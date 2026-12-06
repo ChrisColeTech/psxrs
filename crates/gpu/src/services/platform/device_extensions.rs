@@ -31,7 +31,7 @@ pub(super) struct Chained {
     alpha: vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>,
     barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR<'static>,
     /// `bufferDeviceAddress`, for guest memory read by address (`guest_imports.rs`), and the
-    /// arrays of images a bindless table needs (`Supported::image_tables`).
+    /// arrays of images a bindless table needs (`Supported::image_tables`, `kept_tables`).
     addresses: vk::PhysicalDeviceVulkan12Features<'static>,
     /// Mesh programs, for fast-launch draws (`mesh.rs`).
     mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT<'static>,
@@ -77,13 +77,34 @@ impl Chained {
         self.addresses.runtime_descriptor_array = on(supported.image_tables);
         self.addresses
             .shader_sampled_image_array_non_uniform_indexing = on(supported.image_tables);
-        if supported.guest_addresses || supported.image_tables {
+        let kept = supported.kept_tables.is_some();
+        self.addresses
+            .descriptor_binding_sampled_image_update_after_bind = on(kept);
+        self.addresses.descriptor_binding_partially_bound = on(kept);
+        if supported.guest_addresses || supported.image_tables || kept {
             info = info.push_next(&mut self.addresses);
         }
         if supported.mesh.is_some() {
             info = info.push_next(&mut self.mesh);
         }
         info
+    }
+}
+
+impl Supported {
+    /// The features to turn on: the ones every device must have, and these.
+    pub(super) fn features(&self) -> vk::PhysicalDeviceFeatures {
+        vk::PhysicalDeviceFeatures::default()
+            .depth_clamp(true)
+            .robust_buffer_access(self.robust_buffers)
+            .sampler_anisotropy(self.anisotropic)
+            .texture_compression_bc(true)
+            .geometry_shader(self.rectangles)
+            .pipeline_statistics_query(self.rectangles)
+            .occlusion_query_precise(self.exact_samples)
+            .shader_storage_image_write_without_format(self.storage_without_format)
+            .shader_storage_image_read_without_format(self.storage_read_without_format)
+            .independent_blend(self.independent_blend)
     }
 }
 

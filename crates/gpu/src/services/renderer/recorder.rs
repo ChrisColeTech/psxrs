@@ -23,7 +23,7 @@ use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
-use crate::services::platform::{KeptIndex, RenderDevice};
+use crate::services::platform::{KeptIndex, RenderDevice, TableImageIndex};
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
@@ -40,6 +40,8 @@ pub(crate) struct Recorder {
     /// The targets of every draw so far, noted before it is recorded.
     targets: HashSet<u64>,
     textures: KeptIndex,
+    /// The kept tables' images, looked up as `textures` are (`TableImageIndex`).
+    table_images: TableImageIndex,
     robust: bool,
 }
 
@@ -57,6 +59,7 @@ impl Recorder {
             thread: Arc::new(CommandThread::new()?),
             robust: device.robust_buffers(),
             textures: device.texture_index(),
+            table_images: device.table_images(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: HashSet::new(),
@@ -120,6 +123,10 @@ impl Recorder {
     /// Without the device's lock: the cache's own (`KeptIndex`).
     pub fn kept_texture(&self, key: &TextureKey) -> Option<KeptTexture> {
         self.textures.kept(key)
+    }
+
+    pub fn table_images(&self) -> &TableImageIndex {
+        &self.table_images
     }
 
     pub fn robust_buffers(&self) -> bool {

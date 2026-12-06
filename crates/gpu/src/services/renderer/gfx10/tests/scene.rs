@@ -137,7 +137,13 @@ fn run(
     // to the next.
     let modules = Modules::default();
     let textures = |_: &TextureKey| None;
-    let kept = (rendered, &modules, &textures as Lookup);
+    let (tables, table_images) = (Default::default(), Default::default());
+    let kept = (
+        rendered,
+        &modules,
+        &textures as Lookup,
+        (&tables, &table_images),
+    );
     request(draw, kept, preserves, memory).map_err(|error| error.to_string())
 }
 

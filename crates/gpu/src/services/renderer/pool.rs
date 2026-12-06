@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use super::read_plan::{Cursor, Plan, Scratch};
-use super::request::{Bound, DrawRequest, StreamBytes, TextureBytes, VertexStream};
+use super::request::{Bound, DrawRequest, StreamBytes, TableEntry, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
 use crate::services::measured::{Span, spent};
@@ -148,14 +148,16 @@ impl Pool {
                     TextureBytes::New(bytes) => self.keep(bytes),
                     TextureBytes::Kept(_) => {}
                 },
-                Bound::Textures(entries) => {
-                    for texture in entries.into_iter().flatten() {
-                        if let TextureBytes::New(bytes) = texture.bytes {
+                Bound::Table(used) => {
+                    for change in used.changes {
+                        if let TableEntry::New(texture) = change.entry
+                            && let TextureBytes::New(bytes) = texture.bytes
+                        {
                             self.keep(bytes);
                         }
                     }
                 }
-                Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) | Bound::Samplers(_) => {}
+                Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) => {}
             }
         }
     }

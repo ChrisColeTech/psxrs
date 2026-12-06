@@ -18,7 +18,8 @@
 use ash::vk;
 
 use super::key_parts::{
-    Bindings, Color, Face, Stream, color, depth_target, face, format, stage, stream,
+    Bindings, Color, Face, Stream, TableSlot, color, depth_target, face, format, stage, stream,
+    tables,
 };
 use crate::model::pipeline_state::{DepthTest, Raster, Viewport};
 use crate::services::kept::Shared;
@@ -31,6 +32,8 @@ pub(super) struct PipelineKey {
     pub mesh: bool,
     pub geometry: Option<Shared<u32>>,
     pub pixel: Option<(Shared<u32>, Bindings)>,
+    /// The kept tables' sets, after the stages' (`key_parts::TableSlot`).
+    pub tables: Vec<TableSlot>,
     pub streams: Vec<Stream>,
     pub topology: vk::PrimitiveTopology,
     /// The viewport's six numbers, as their bits: x, y, width, height, least and greatest
@@ -97,6 +100,7 @@ impl PipelineKey {
             mesh: mesh.is_some(),
             geometry: geometry.clone().map(Shared::from),
             pixel: pixel.as_ref().map(stage),
+            tables: tables([Some(vertex), pixel.as_ref()]),
             streams: streams.iter().map(stream).collect(),
             topology: *topology,
             viewport: [x, y, width, height, min_depth, max_depth].map(f32::to_bits),

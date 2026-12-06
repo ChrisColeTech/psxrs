@@ -61,11 +61,14 @@ fn a_built_v_sharp_binds_the_memory_it_describes() {
         reads: Mutex::default(),
     };
     let user = [0x4000_0000, 0];
+    let (tables, table_images) = (Default::default(), Default::default());
     let guest = Guest {
         rendered: &rendered,
         memory: &memory,
         modules: &modules,
         textures: &|_| None,
+        tables: &tables,
+        table_images: &table_images,
     };
     let bound = resources::bound(&module, guest.with(&user), None).expect("bound");
     // Stride 1, 0x20 records: 32 bytes from 0x4000_0000.
@@ -100,11 +103,14 @@ fn prepare_integrated_ps5_resources_use_shared_plan_and_refresh_each_call() {
         memory.mode.store(mode, Ordering::Relaxed);
         memory.reads.lock().expect("reads").clear();
         let user = [root, 0];
+        let (tables, table_images) = (Default::default(), Default::default());
         let sources = Guest {
             rendered: &rendered,
             memory: &memory,
             modules: &modules,
             textures: &|_| None,
+            tables: &tables,
+            table_images: &table_images,
         }
         .with(&user);
         let bound = resources::bound(&module, sources, None).expect("real PS5 resource binding");

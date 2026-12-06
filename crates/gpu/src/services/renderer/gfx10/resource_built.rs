@@ -3,14 +3,14 @@
 //! out for the draw from its user data and the memory its tables are in, then bound as a
 //! buffer, a sampler or a texture is.
 
+use std::collections::HashMap;
+
 use shader::{BufferShape, CompiledShader, FetchedBuffer, ImageShape, ResourcePlan};
 
 use super::{Sources, read, sampler_bound, sampler_spec};
-use crate::constants::gfx10_draw::{
-    SAMPLER_ENTRY_BYTES, TABLE_ENTRIES_COUNTED, TABLE_ENTRIES_LIMIT, TABLE_ENTRY_BYTES,
-};
+use crate::constants::gfx10_draw::{SAMPLER_ENTRY_BYTES, TABLE_ENTRIES_COUNTED, TABLE_ENTRY_BYTES};
 use crate::model::Error;
-use crate::services::renderer::request::Bound;
+use crate::services::renderer::request::{Bound, TableEntry, TableKey, TableKind};
 use os::GuestAccess;
 
 /// Each built descriptor's binding.
@@ -62,33 +62,29 @@ pub(super) fn bound(
     Ok(found)
 }
 
-/// A bindless table's address and its whole entries of `entry` bytes, from its V#: its size is
-/// its records, times its stride when it has one. A table past the limit is refused by name.
-fn entries(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error> {
-    let (address, entries) = extent(words, entry, what)?;
-    if entries > TABLE_ENTRIES_LIMIT {
-        return Err(Error::Unsupported(format!(
-            "a bindless table of {entries} {what} at {address:#x}, past {TABLE_ENTRIES_LIMIT}"
-        )));
-    }
-    Ok((address, entries))
+/// A table's key: its address and whole entries of its kind, from its V#: its size is its
+/// records, times its stride when it has one. The device refuses one past its limits by name.
+fn key(words: [u32; 4], kind: TableKind) -> Result<TableKey, Error> {
+    let (what, entry) = match kind {
+        TableKind::Images(_) => ("T#s", TABLE_ENTRY_BYTES),
+        TableKind::Samplers => ("S#s", SAMPLER_ENTRY_BYTES),
+    };
+    let (address, entries) = extent(words, entry)?;
+    let entries = u32::try_from(entries).ok().filter(|it| *it < u32::MAX);
+    let entries = entries.ok_or_else(|| {
+        Error::Unsupported(format!(
+            "a bindless table of {what} at {address:#x} past 2^32"
+        ))
+    })?;
+    Ok(TableKey {
+        address,
+        entries,
+        kind,
+    })
 }
 
-/// A table of T#s past the limit, refused with how many of its T#s aren't zeros and how many
-/// of those differ: what binding only the ones in use would have to make.
-fn past_limit(memory: &dyn GuestAccess, address: u64, entries: u64) -> Error {
-    let readable = entries <= TABLE_ENTRIES_COUNTED;
-    let bytes = readable.then(|| read(memory, address, entries * TABLE_ENTRY_BYTES));
-    let bytes = bytes.unwrap_or_else(|| Err(Error::Unsupported("too many to count".into())));
-    let counted = bytes.map(|bytes| super::super::table_use::counted(&bytes));
-    let counted = counted.unwrap_or_else(|error| format!("its T#s unread: {error}"));
-    Error::Unsupported(format!(
-        "a bindless table of {entries} T#s at {address:#x} ({counted}), past {TABLE_ENTRIES_LIMIT}"
-    ))
-}
-
-/// A table's address and whole entries, as `entries`, with no limit.
-fn extent(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error> {
+/// A table's address and whole entries of `entry` bytes.
+fn extent(words: [u32; 4], entry: u64) -> Result<(u64, u64), Error> {
     let shape = BufferShape::of(words);
     let shape = shape.map_err(|error| Error::Shader(format!("a table: {error}")))?;
     let table = FetchedBuffer {
@@ -108,78 +104,90 @@ fn extent(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error> 
     } else {
         stride * records
     };
-    let entries = size / entry;
-    first_sight(address, entries, what);
-    Ok((address, entries))
+    Ok((address, size / entry))
 }
 
-/// Every whole T# in a bindless table's memory, then the null image (`TableImageResource`).
-/// A T# of zeros is the null image too, as the console reads one as 0. A table past the
-/// limit, or a T# that is a render target or a stored image, is refused by name.
+/// A kept table of T#s (`TableImageResource`, `renderer/kept_tables.rs`): the entries that
+/// changed since the device last had it. A T# of zeros is the null image, as the console reads
+/// one as 0; one the device has an image for is that image; one seen earlier in this use is
+/// that element's; any other is read as a texture is. A T# that is a render target or a stored
+/// image, or one no rule takes, is refused by name with its entry.
 fn table_bound(sources: Sources<'_>, words: [u32; 4], shape: ImageShape) -> Result<Bound, Error> {
-    let (address, entries) = extent(words, TABLE_ENTRY_BYTES, "T#s")?;
-    if entries > TABLE_ENTRIES_LIMIT {
-        return Err(past_limit(sources.guest.memory, address, entries));
-    }
-    let bytes = read(sources.guest.memory, address, entries * TABLE_ENTRY_BYTES)?;
-    let mut bound = Vec::with_capacity(entries as usize + 1);
-    for (entry, chunk) in bytes.as_chunks::<32>().0.iter().enumerate() {
-        let words: [u32; 8] = std::array::from_fn(|index| {
-            let at = index * 4;
-            u32::from_le_bytes([chunk[at], chunk[at + 1], chunk[at + 2], chunk[at + 3]])
-        });
+    let key = key(words, TableKind::Images(shape))?;
+    let guest = sources.guest;
+    first_sight(key, guest.memory);
+    let mut seen: HashMap<[u32; 8], u32> = HashMap::new();
+    let used = guest.tables.use_of(key, guest.memory, |element, words| {
         if words == [0; 8] {
-            bound.push(None);
-            continue;
+            return Ok(TableEntry::Null);
         }
-        match sources.texture(words, shape)? {
-            Bound::Texture(texture) => bound.push(Some(texture)),
-            _ => {
-                return Err(Error::Unsupported(format!(
-                    "entry {entry} of the bindless table at {address:#x} is a render target or \
-                     a stored image"
-                )));
-            }
+        if let Some(first) = seen.get(&words) {
+            return Ok(TableEntry::As(*first));
         }
-    }
-    bound.push(None);
-    Ok(Bound::Textures(bound))
-}
-
-/// Every whole S# in a bindless table's memory, made as any S# is, then a sampler of zeros,
-/// which an index past the table's whole S#s picks (`TableSamplerResource`). An S# with a
-/// field no rule takes is refused by name, with its entry.
-fn sampler_table(sources: Sources<'_>, words: [u32; 4]) -> Result<Bound, Error> {
-    let (address, entries) = entries(words, SAMPLER_ENTRY_BYTES, "S#s")?;
-    let bytes = read(sources.guest.memory, address, entries * SAMPLER_ENTRY_BYTES)?;
-    let mut bound = Vec::with_capacity(entries as usize + 1);
-    for (entry, chunk) in bytes.as_chunks::<16>().0.iter().enumerate() {
-        let words: [u32; 4] = std::array::from_fn(|index| {
-            let at = index * 4;
-            u32::from_le_bytes([chunk[at], chunk[at + 1], chunk[at + 2], chunk[at + 3]])
-        });
-        let named = |error: Error| {
+        seen.insert(words, element);
+        if let Some(made) = guest.table_images.made(&words, shape) {
+            return Ok(TableEntry::Made(made));
+        }
+        let named = |what: String| {
             Error::Unsupported(format!(
-                "entry {entry} of the S# table at {address:#x}: {error}"
+                "entry {element} of the bindless table at {:#x}: {what}",
+                key.address
             ))
         };
-        bound.push(sampler_spec(words).map_err(named)?);
-    }
-    bound.push(sampler_spec([0; 4])?);
-    Ok(Bound::Samplers(bound))
+        match sources.texture(words, shape) {
+            Ok(Bound::Texture(texture)) => Ok(TableEntry::New(texture)),
+            Ok(_) => Err(named("a render target or a stored image".into())),
+            Err(error) => Err(named(error.to_string())),
+        }
+    })?;
+    Ok(Bound::Table(used))
 }
 
-/// Prints each table's place and size the first time a draw binds it (W-BUFFERS measures
-/// GTA VI's tables with it).
-fn first_sight(address: u64, entries: u64, what: &str) {
-    static SEEN: std::sync::Mutex<Vec<(u64, u64)>> = std::sync::Mutex::new(Vec::new());
+/// A kept table of S#s (`TableSamplerResource`): each changed S# made as any S# is; the
+/// device's array starts as samplers of zeros, the last one, which an index past the table's
+/// whole S#s picks, included. An S# with a field no rule takes is refused by name.
+fn sampler_table(sources: Sources<'_>, words: [u32; 4]) -> Result<Bound, Error> {
+    let key = key(words, TableKind::Samplers)?;
+    let guest = sources.guest;
+    first_sight(key, guest.memory);
+    let used = guest.tables.use_of(key, guest.memory, |element, words| {
+        let [a, b, c, d, ..] = words;
+        let named = |error: Error| {
+            Error::Unsupported(format!(
+                "entry {element} of the S# table at {:#x}: {error}",
+                key.address
+            ))
+        };
+        Ok(TableEntry::Sampler(
+            sampler_spec([a, b, c, d]).map_err(named)?,
+        ))
+    })?;
+    Ok(Bound::Table(used))
+}
+
+/// Prints each table's place and size the first time a draw binds it, and for T#s how many
+/// aren't zeros, differ, the surfaces they show and their memory (`table_use.rs`): what the
+/// device's first use of it makes.
+fn first_sight(key: TableKey, memory: &dyn GuestAccess) {
+    static SEEN: std::sync::Mutex<Vec<TableKey>> = std::sync::Mutex::new(Vec::new());
     let Ok(mut seen) = SEEN.lock() else {
         return;
     };
-    if !seen.contains(&(address, entries)) {
-        seen.push((address, entries));
-        eprintln!("bindless table at {address:#x}: {entries} {what}");
+    if seen.contains(&key) {
+        return;
     }
+    seen.push(key);
+    let (address, entries) = (key.address, key.entries);
+    let TableKind::Images(_) = key.kind else {
+        eprintln!("bindless table at {address:#x}: {entries} S#s");
+        return;
+    };
+    let counted = match u64::from(entries) <= TABLE_ENTRIES_COUNTED {
+        true => read(memory, address, key.bytes()).map(|it| super::super::table_use::counted(&it)),
+        false => Err(Error::Unsupported("too many to count".into())),
+    };
+    let counted = counted.unwrap_or_else(|error| format!("its T#s unread: {error}"));
+    eprintln!("bindless table at {address:#x}: {entries} T#s ({counted})");
 }
 
 #[cfg(test)]

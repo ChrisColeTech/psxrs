@@ -8,18 +8,18 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use ash::vk;
 use os::watch::Stamp;
 
 use super::kept_texture::KeptTexture;
+#[path = "texture_batch.rs"]
+mod batch;
 #[path = "texture_room.rs"]
 mod room;
-use super::texture_limits::check;
 use crate::constants::TEXTURE_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::measured::{self, Compared};
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::{Commands, HostBuffer, Image, Parts, layers};
+use crate::services::platform::resources::{Commands, Image};
 use crate::services::renderer::request::{TextureBytes, TextureKey, TextureSpec};
 use room::lock;
 
@@ -48,9 +48,6 @@ pub(super) struct Textures {
     context: Arc<Context>,
 }
 
-/// Where a level starts in the staging buffer: a multiple of any element and of four.
-const LEVEL_ALIGNMENT: usize = 16;
-
 impl Textures {
     pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
@@ -67,9 +64,16 @@ impl Textures {
     /// The image of `texture`: a kept one, or made anew when there is none or its bytes have
     /// changed.
     pub fn image(&mut self, texture: &TextureSpec) -> Result<Arc<Image>, Error> {
+        let mut made = self.images(&[texture])?;
+        made.pop()
+            .ok_or_else(|| Error::Driver("a texture upload made no image".into()))
+    }
+
+    /// The kept image of `texture`, when it has one with the same bytes; counted as a use.
+    fn found(&mut self, texture: &TextureSpec) -> Option<Arc<Image>> {
         self.uses += 1;
         let (key, bytes) = match &texture.bytes {
-            TextureBytes::Kept(kept) => return Ok(self.kept_image(texture, kept)),
+            TextureBytes::Kept(kept) => return Some(self.kept_image(texture, kept)),
             TextureBytes::New(bytes) => (&texture.key, bytes),
         };
         let (shared, uses) = (Arc::clone(&self.held), self.uses);
@@ -81,26 +85,28 @@ impl Textures {
             held.stamp = texture.stamp;
             held.used = uses;
             measured::texture(key, bytes.len(), || Compared::Same);
-            return Ok(Arc::clone(&held.image));
+            return Some(Arc::clone(&held.image));
         }
         let kept = Compared::different(map.contains_key(key));
         drop(map);
         measured::texture(key, bytes.len(), || kept);
-        let image = Arc::new(self.upload(key, bytes)?);
+        None
+    }
+
+    /// Keeps a new image of `texture`.
+    fn hold(&mut self, texture: &TextureSpec, image: &Arc<Image>) {
         self.made.0 += 1;
         self.made.1 += image.bytes;
         let held = Held {
-            image: Arc::clone(&image),
-            source: Arc::from(bytes.as_slice()),
+            image: Arc::clone(image),
+            source: Arc::from(texture.bytes.bytes()),
             stamp: texture.stamp,
             used: self.uses,
         };
         self.bytes += held.source.len() as u64;
-        if let Some(old) = lock(&shared).insert(*key, held) {
+        if let Some(old) = lock(&self.held).insert(texture.key, held) {
             self.bytes -= old.source.len() as u64;
         }
-        self.make_room();
-        Ok(image)
     }
 
     /// A kept image whose every byte this draw's read matched. Since the lookup, its entry
@@ -122,66 +128,6 @@ impl Textures {
     /// one keeps it even when another has taken its place.
     pub fn take_made(&mut self) -> (usize, u64) {
         std::mem::take(&mut self.made)
-    }
-
-    /// Detiles every level and copies it to a new image.
-    fn upload(&mut self, key: &TextureKey, source: &[u8]) -> Result<Image, Error> {
-        let surface = &key.surface;
-        check(&self.context, key)?;
-        let layout = surface.layout()?;
-        let (mut bytes, mut regions) = (Vec::new(), Vec::new());
-        let color = vk::ImageAspectFlags::COLOR;
-        for (index, level) in (0..).zip(&layout.levels) {
-            bytes.resize(bytes.len().next_multiple_of(LEVEL_ALIGNMENT), 0);
-            let size = |whole: u32| (whole >> index).max(1);
-            let place = layers(color).mip_level(index).layer_count(surface.layers);
-            regions.push(
-                vk::BufferImageCopy::default()
-                    .buffer_offset(bytes.len() as u64)
-                    .image_subresource(place)
-                    .image_extent(vk::Extent3D {
-                        width: size(surface.width),
-                        height: size(surface.height),
-                        depth: size(surface.depth),
-                    }),
-            );
-            bytes.extend(surface.read_level(source, level, key.swizzle)?);
-        }
-        let parts = Parts {
-            levels: surface.levels,
-            layers: surface.layers,
-            depth: key.volume.then_some(surface.depth),
-            line: key.line,
-            views: &[],
-        };
-        let extent = vk::Extent2D {
-            width: surface.width,
-            height: surface.height,
-        };
-        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
-        let mut image = Image::with_parts(&self.context, key.format, extent, parts, usage, color)?;
-        let source = vk::BufferUsageFlags::TRANSFER_SRC;
-        let mut staging = HostBuffer::create(&self.context, bytes.len() as u64, source)?;
-        staging.bytes_mut()[..bytes.len()].copy_from_slice(&bytes);
-        let device = &self.context.device;
-        self.commands.run(None, None, |buffer| {
-            let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
-            image.transition(buffer, writing);
-            // SAFETY: the staging buffer holds every region's tight rows, the image is in the
-            // transfer layout and each region is one of its whole levels.
-            unsafe {
-                device.cmd_copy_buffer_to_image(
-                    buffer,
-                    staging.buffer,
-                    image.image,
-                    writing,
-                    &regions,
-                );
-            }
-            image.transition(buffer, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-            Ok(())
-        })?;
-        Ok(image)
     }
 }
 

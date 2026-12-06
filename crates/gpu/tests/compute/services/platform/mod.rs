@@ -21,6 +21,10 @@ mod device_name;
 mod device_order;
 #[path = "../../../../src/services/platform/mesh.rs"]
 mod mesh;
+// Only draws keep tables.
+#[allow(dead_code)]
+#[path = "../../../../src/services/platform/table_limits.rs"]
+mod table_limits;
 // Only the guest-memory tests read by address.
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/guest_import_calls.rs"]

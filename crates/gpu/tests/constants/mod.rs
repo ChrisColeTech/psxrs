@@ -2,6 +2,8 @@
 
 #[path = "../../src/constants/descriptors.rs"]
 pub mod descriptors;
+#[path = "../../src/constants/gfx10_draw.rs"]
+pub mod gfx10_draw;
 #[path = "../../src/constants/objects.rs"]
 pub mod objects;
 #[path = "../../src/constants/opcodes.rs"]
@@ -20,6 +22,7 @@ pub const ENTRY_POINT: &std::ffi::CStr = c"main";
 pub const APPLICATION_NAME: &std::ffi::CStr = c"psxrs";
 pub const SPIRV_MAGIC: u32 = 0x0723_0203;
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
+pub const TEXTURE_UPLOAD_CHUNK_BYTES: usize = 256 << 20;
 pub const STREAM_CACHE_BYTES: usize = 1 << 30;
 pub const STREAM_BLOCK_BYTES: u64 = 64 << 20;
 pub const KEPT_PIPELINES: usize = 1024;

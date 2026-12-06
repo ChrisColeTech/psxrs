@@ -11,6 +11,7 @@ use super::pipeline_key::PipelineKey;
 use super::sampler_cache::Samplers;
 use super::stored::Stored;
 use super::stream_buffers::StreamBuffers;
+use super::tables::DeviceTables;
 use super::textures::Textures;
 use crate::constants::KEPT_PIPELINES;
 use crate::model::Error;
@@ -30,6 +31,8 @@ pub(super) struct Held {
     pub(super) parts: PartImages,
     /// The images dispatches stored to, by guest address (`stored.rs`).
     pub(super) stored: HashMap<u64, Stored>,
+    /// The kept bindless tables (`tables.rs`).
+    pub(super) tables: DeviceTables,
 }
 
 impl Held {
@@ -44,6 +47,7 @@ impl Held {
             pipelines: Kept::new(KEPT_PIPELINES),
             parts: PartImages::default(),
             stored: HashMap::new(),
+            tables: DeviceTables::default(),
         })
     }
 }

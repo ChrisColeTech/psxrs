@@ -104,6 +104,7 @@ fn only_the_supported_extensions_are_turned_on() {
             subgroups_of_32: robust,
             image_tables: false,
             mesh: mesh.then_some(limits),
+            kept_tables: None,
         };
         let expected = [
             (range, RANGE),

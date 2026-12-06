@@ -50,6 +50,7 @@ pub(super) fn create(
         mesh,
         geometry: _,
         pixel: _,
+        tables: _,
         streams,
         topology,
         viewport,

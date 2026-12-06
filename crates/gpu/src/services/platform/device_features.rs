@@ -8,6 +8,7 @@ use ash::{Instance, vk};
 use super::depth_clamp;
 use super::device_extensions::{Chained, OPTIONAL, listed};
 use super::mesh::MeshLimits;
+use super::table_limits::TableLimits;
 
 /// The lanes of a wave of 32, one subgroup on the device.
 const WAVE: u32 = 32;
@@ -67,6 +68,9 @@ pub(crate) struct Supported {
     /// Mesh programs and their workgroup limits (`VK_EXT_mesh_shader` and its `meshShader`,
     /// both on): a fast-launch draw needs them (`mesh.rs`), and is refused by name without.
     pub mesh: Option<MeshLimits>,
+    /// Bindless tables kept as sets of their own (`table_limits.rs`), with `image_tables`; a
+    /// draw with a table is refused by name without.
+    pub kept_tables: Option<TableLimits>,
 }
 
 impl Supported {
@@ -136,9 +140,11 @@ impl Supported {
         let on = |feature: vk::Bool32| feature == vk::TRUE;
         let mut floats = vk::PhysicalDeviceFloatControlsProperties::default();
         let mut subgroups = vk::PhysicalDeviceSubgroupProperties::default();
+        let mut indexing = vk::PhysicalDeviceDescriptorIndexingProperties::default();
         let mut properties = vk::PhysicalDeviceProperties2::default()
             .push_next(&mut floats)
-            .push_next(&mut subgroups);
+            .push_next(&mut subgroups)
+            .push_next(&mut indexing);
         let mut mesh_limits = vk::PhysicalDeviceMeshShaderPropertiesEXT::default();
         if has_mesh {
             properties = properties.push_next(&mut mesh_limits);
@@ -175,22 +181,8 @@ impl Supported {
                 && on(vulkan12.runtime_descriptor_array)
                 && on(vulkan12.shader_sampled_image_array_non_uniform_indexing),
             mesh: (has_mesh && on(mesh.mesh_shader)).then(|| MeshLimits::of(&mesh_limits)),
+            kept_tables: TableLimits::of(&vulkan12, &indexing),
         }
-    }
-
-    /// The features to turn on: the ones every device must have, and these.
-    pub(super) fn features(&self) -> vk::PhysicalDeviceFeatures {
-        vk::PhysicalDeviceFeatures::default()
-            .depth_clamp(true)
-            .robust_buffer_access(self.robust_buffers)
-            .sampler_anisotropy(self.anisotropic)
-            .texture_compression_bc(true)
-            .geometry_shader(self.rectangles)
-            .pipeline_statistics_query(self.rectangles)
-            .occlusion_query_precise(self.exact_samples)
-            .shader_storage_image_write_without_format(self.storage_without_format)
-            .shader_storage_image_read_without_format(self.storage_read_without_format)
-            .independent_blend(self.independent_blend)
     }
 }
 

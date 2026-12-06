@@ -1,8 +1,9 @@
 //! A pixel draw on the device that picks a T# per lane from a bindless table in a waterfall
 //! loop, as GTA VI's pixel programs do (docs/waves/RDNA.md batch 15): each pixel takes entry
 //! `x & 3` of a table of three 1x1 textures, so the fourth column reads past the table, which
-//! the console reads as a T# of zeros: 0. The table is bound as one array of four (the null
-//! descriptor last). Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`). `llvm-mc -mcpu=gfx1013`
+//! the console reads as a T# of zeros: 0. The table is kept on the device as a set of one
+//! array of four (the null descriptor last); a second draw changes entry 1 to zeros, and only
+//! that element is written. Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`). `llvm-mc -mcpu=gfx1013`
 //! assembled the words.
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
@@ -24,7 +25,8 @@ use gpu::model;
 use gpu::model::descriptors::Texture;
 use perspective::PERSPECTIVE;
 use services::renderer::request::{
-    Bound, SamplerSpec, TextureBytes, TextureKey, TextureSpec, TextureView,
+    Bound, SamplerSpec, TableChange, TableEntry, TableKey, TableKind, TableUse, TextureBytes,
+    TextureKey, TextureSpec, TextureView,
 };
 use shader::{CompiledShader, Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
 
@@ -123,9 +125,68 @@ fn a_t_sharp_picked_per_lane_from_a_bindless_table_in_a_pixel_draw() {
     let [table] = resources.table_images.as_slice() else {
         panic!("{resources:?}");
     };
-    let mut entries: Vec<Option<TextureSpec>> = (0..ENTRIES).map(texture).map(Some).collect();
-    entries.push(None);
-    let sampler = SamplerSpec {
+    let key = TableKey {
+        address: 0x70_0000,
+        entries: ENTRIES,
+        kind: TableKind::Images(table.shape),
+    };
+    // The first use brings every entry; the second, entry 1 now zeros.
+    let first: Vec<_> = (0..ENTRIES)
+        .map(|element| TableChange {
+            element,
+            words: [element + 1, 0, 0, 0, 0, 0, 0, 0],
+            entry: TableEntry::New(texture(element)),
+        })
+        .collect();
+    let second = vec![TableChange {
+        element: 1,
+        words: [0; 8],
+        entry: TableEntry::Null,
+    }];
+    let mut device = Device::create();
+    println!("{}", device.name);
+    for (step, changes) in [first, second].into_iter().enumerate() {
+        let used = TableUse {
+            key,
+            step: step as u64,
+            stamp: None,
+            changes,
+        };
+        let mut bindings = user_words(&pixel, &user_data);
+        bindings.push((table.binding, Bound::Table(used)));
+        bindings.push((resources.samplers[0].binding, Bound::Sampler(sampler())));
+        let texels = device.draw(Draw {
+            vertex: &vertex,
+            vertex_bindings: Vec::new(),
+            pixel: &pixel,
+            pixel_bindings: bindings,
+            format: Format::R32_SFLOAT,
+            size: (WIDTH, HEIGHT),
+            topology: PrimitiveTopology::TRIANGLE_LIST,
+            vertices: (0, 3),
+            indices: &[],
+        });
+        let zeros = |entry: u32| entry >= ENTRIES || (step == 1 && entry == 1);
+        let mut wrong = 0;
+        for (index, bits) in texels.iter().enumerate() {
+            let entry = (index as u32 % WIDTH) & 3;
+            let wanted = match zeros(entry) {
+                false => (40 * (entry + 1)) as f32 / 255.0,
+                true => 0.0,
+            };
+            let found = f32::from_bits(*bits);
+            if (found - wanted).abs() > 1e-6 {
+                wrong += 1;
+                println!("pixel {index}: {found}, not {wanted}");
+            }
+        }
+        println!("use {step}: {} pixels, {wrong} wrong", texels.len());
+        assert_eq!(wrong, 0);
+    }
+}
+
+fn sampler() -> SamplerSpec {
+    SamplerSpec {
         magnify: Filter::NEAREST,
         minify: Filter::NEAREST,
         mip: SamplerMipmapMode::NEAREST,
@@ -133,36 +194,5 @@ fn a_t_sharp_picked_per_lane_from_a_bindless_table_in_a_pixel_draw() {
         levels: [0.0, 0.25],
         bias: 0.0,
         anisotropy: None,
-    };
-    let mut bindings = user_words(&pixel, &user_data);
-    bindings.push((table.binding, Bound::Textures(entries)));
-    bindings.push((resources.samplers[0].binding, Bound::Sampler(sampler)));
-    let mut device = Device::create();
-    println!("{}", device.name);
-    let texels = device.draw(Draw {
-        vertex: &vertex,
-        vertex_bindings: Vec::new(),
-        pixel: &pixel,
-        pixel_bindings: bindings,
-        format: Format::R32_SFLOAT,
-        size: (WIDTH, HEIGHT),
-        topology: PrimitiveTopology::TRIANGLE_LIST,
-        vertices: (0, 3),
-        indices: &[],
-    });
-    let mut wrong = 0;
-    for (index, bits) in texels.iter().enumerate() {
-        let entry = (index as u32 % WIDTH) & 3;
-        let wanted = match entry < ENTRIES {
-            true => (40 * (entry + 1)) as f32 / 255.0,
-            false => 0.0,
-        };
-        let found = f32::from_bits(*bits);
-        if (found - wanted).abs() > 1e-6 {
-            wrong += 1;
-            println!("pixel {index}: {found}, not {wanted}");
-        }
     }
-    println!("{} pixels, {wrong} wrong", texels.len());
-    assert_eq!(wrong, 0);
 }

@@ -16,7 +16,8 @@ pub(super) fn counted(bytes: &[u8]) -> String {
     let distinct: HashSet<&[u8; 32]> = used.clone().collect();
     // Each surface by its address, with the most bytes any T# of it covers.
     let mut surfaces: HashMap<u64, u64> = HashMap::new();
-    let mut unknown = 0;
+    // Each reason a T# isn't sized, with how many and the first one's words.
+    let mut unknown: HashMap<String, (u32, [u32; 8])> = HashMap::new();
     for entry in &distinct {
         let words: [u32; 8] = std::array::from_fn(|index| {
             let at = index * 4;
@@ -27,15 +28,25 @@ pub(super) fn counted(bytes: &[u8]) -> String {
                 let held = surfaces.entry(texture.address).or_default();
                 *held = (*held).max(bytes);
             }
-            Err(_) => unknown += 1,
+            Err(reason) => unknown.entry(reason.to_string()).or_insert((0, words)).0 += 1,
         }
     }
     let total: u64 = surfaces.values().sum();
     let mib = total as f64 / f64::from(1 << 20);
+    let not_sized: u32 = unknown.values().map(|(count, _)| count).sum();
+    let mut reasons: Vec<_> = unknown.into_iter().collect();
+    reasons.sort_by_key(|(_, (count, _))| std::cmp::Reverse(*count));
+    let reasons: Vec<String> = (reasons.iter().take(REASONS))
+        .map(|(reason, (count, words))| format!("{count}: {reason} (first {words:08x?})"))
+        .collect();
     format!(
-        "{} not zeros, {} different, {} surfaces of {mib:.1} MiB, {unknown} not sized",
+        "{} not zeros, {} different, {} surfaces of {mib:.1} MiB, {not_sized} not sized [{}]",
         used.count(),
         distinct.len(),
-        surfaces.len()
+        surfaces.len(),
+        reasons.join("; ")
     )
 }
+
+/// The most reasons for unsized T#s a count names.
+const REASONS: usize = 4;

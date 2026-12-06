@@ -1,16 +1,17 @@
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::panic)]
 
-//! A bindless table of S#s, bound as one array of samplers (`sampler_table`): every whole S#
-//! in its memory, then a sampler of zeros. With no device.
+//! Bindless tables as kept tables (`table_bound`, `sampler_table`): what a first use brings.
+//! With no device.
 
-use ash::vk;
 use os::{GuestAccess, RegistryError};
 
 use super::super::super::modules::Modules;
 use super::super::Guest;
 use super::{sampler_table, table_bound};
 use crate::model::gfx10::surfaces::Rendered;
-use crate::services::renderer::request::{Bound, SamplerSpec, TextureKey};
+use crate::services::platform::TableImageIndex;
+use crate::services::renderer::kept_tables::KeptTables;
+use crate::services::renderer::request::{Bound, TableEntry, TableKind, TableUse, TextureKey};
 use shader::ImageShape;
 
 const TABLE: u64 = 0x1000;
@@ -37,71 +38,76 @@ fn table(bytes: u32) -> [u32; 4] {
     [TABLE as u32, 0, bytes, 0x3004_dfac]
 }
 
-/// The samplers bound for a table of `bytes` over memory holding these S#s.
-fn bound(entries: &[[u32; 4]], bytes: u32) -> Result<Vec<SamplerSpec>, String> {
+/// The first use of a table of `bytes` over memory holding these entries' words.
+fn first_use(entries: &[u32], bytes: u32, images: bool) -> Result<TableUse, String> {
     let mut memory = vec![0; TABLE as usize];
-    memory.extend(entries.iter().flatten().flat_map(|word| word.to_le_bytes()));
+    memory.extend(entries.iter().flat_map(|word| word.to_le_bytes()));
     memory.resize(memory.len() + 64, 0);
     let (memory, rendered, modules) = (Memory(memory), Rendered::default(), Modules::default());
+    let (tables, table_images) = (KeptTables::default(), TableImageIndex::default());
     let textures = |_: &TextureKey| None;
     let guest = Guest {
         rendered: &rendered,
         memory: &memory,
         modules: &modules,
         textures: &textures,
+        tables: &tables,
+        table_images: &table_images,
     };
-    match sampler_table(guest.with(&[]), table(bytes)) {
-        Ok(Bound::Samplers(samplers)) => Ok(samplers),
-        Ok(_) => Err("not an array of samplers".to_owned()),
+    let bound = match images {
+        true => table_bound(guest.with(&[]), table(bytes), ImageShape::Plane),
+        false => sampler_table(guest.with(&[]), table(bytes)),
+    };
+    match bound {
+        Ok(Bound::Table(used)) => Ok(used),
+        Ok(_) => Err("not a kept table".to_owned()),
         Err(error) => Err(error.to_string()),
     }
 }
 
-/// Two whole S#s and half of a third: the two, then a sampler of zeros, which is what an S# of
-/// zeros makes. The second clamps x another way (word 0 bits 0-2).
+/// Two whole S#s and half of a third: both, then the sampler of zeros past them, which is
+/// what an S# of zeros makes. The second clamps x another way (word 0 bits 0-2).
 #[test]
 fn every_whole_s_sharp_then_one_of_zeros() {
-    let samplers = bound(&[[0; 4], [1, 0, 0, 0], [1, 0, 0, 0]], 40).expect("bound");
+    let used = first_use(&[0, 0, 0, 0, 1, 0, 0, 0, 1, 0], 40, false).expect("bound");
+    assert_eq!((used.key.entries, used.key.kind), (2, TableKind::Samplers));
+    let samplers: Vec<_> = (used.changes.iter())
+        .map(|change| match &change.entry {
+            TableEntry::Sampler(spec) => (change.element, spec.address),
+            _ => panic!("not a sampler"),
+        })
+        .collect();
+    let zeros = samplers[0].1;
     assert_eq!(samplers.len(), 3);
-    let zeros = samplers[0].address;
-    assert_ne!(samplers[1].address, zeros, "the second's clamp");
-    assert_eq!(samplers[2].address, zeros, "the sampler of zeros");
-    assert_eq!(samplers[1].address[1], zeros[1]);
-    let empty = bound(&[], 0).expect("an empty table");
-    assert_eq!(empty.len(), 1, "only the sampler of zeros");
-    let _: vk::SamplerAddressMode = empty[0].address[0];
+    assert_ne!(samplers[1].1, zeros, "the second's clamp");
+    assert_eq!(samplers[2], (2, zeros), "the sampler of zeros past them");
+    let empty = first_use(&[], 0, false).expect("an empty table");
+    assert_eq!(empty.changes.len(), 1, "only the sampler of zeros");
 }
 
-/// GTA VI's o3 draw binds a table of 131,072 T#s; one past the limit is refused with how many
-/// of its T#s aren't zeros and how many of those differ.
+/// GTA VI's o4 table: a T# of zeros is the null image, which the device's array starts as, so
+/// a first use brings only the others; one no rule takes is refused with its entry.
 #[test]
-fn a_table_of_t_sharps_past_the_limit_is_refused_with_those_in_use() {
-    let entries = crate::constants::gfx10_draw::TABLE_ENTRIES_LIMIT as usize + 1;
-    let mut memory = vec![0; TABLE as usize + entries * 32];
-    for (entry, first) in [(3, 1u8), (9, 1), (entries - 1, 2)] {
-        memory[TABLE as usize + entry * 32] = first;
-    }
-    let (memory, rendered, modules) = (Memory(memory), Rendered::default(), Modules::default());
-    let textures = |_: &TextureKey| None;
-    let guest = Guest {
-        rendered: &rendered,
-        memory: &memory,
-        modules: &modules,
-        textures: &textures,
+fn a_table_of_t_sharps_brings_only_those_that_are_not_zeros() {
+    let mut words = vec![0; 16 * 8];
+    words[3 * 8] = 1;
+    let Err(error) = first_use(&words, 16 * 32, true) else {
+        panic!("not an image");
     };
-    let bytes = (entries * 32) as u32;
-    let refused = table_bound(guest.with(&[]), table(bytes), ImageShape::Plane);
-    let error = refused.err().expect("past the limit").to_string();
-    // Their words are no image, so no surface is sized.
-    let named = format!("{entries} T#s at 0x1000 (3 not zeros, 2 different, 0 surfaces");
-    assert!(error.contains(&named), "{error}");
-    assert!(error.contains("2 not sized), past 16384"), "{error}");
+    assert!(
+        error.contains("entry 3 of the bindless table at 0x1000"),
+        "{error}"
+    );
+    let used = first_use(&[0; 16 * 8], 16 * 32, true).expect("zeros");
+    assert_eq!((used.key.entries, used.changes.len()), (16, 0));
 }
 
 /// An S# with a field no rule takes is refused by name, with its entry.
 #[test]
 fn an_s_sharp_with_other_fields_is_refused_with_its_entry() {
-    let error = bound(&[[0; 4], [0, 0, 0, 1]], 32).err().expect("refused");
+    let Err(error) = first_use(&[0, 0, 0, 0, 0, 0, 0, 1], 32, false) else {
+        panic!("refused");
+    };
     assert!(
         error.contains("entry 1 of the S# table at 0x1000"),
         "{error}"

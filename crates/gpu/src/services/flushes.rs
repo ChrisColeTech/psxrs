@@ -27,9 +27,11 @@ pub enum Flush {
     Alone,
     /// A target is filled with a fast clear's colour (`gfx10/dcc_fill.rs`).
     TargetCleared,
+    /// A kept bindless table that recorded draws use changes (`platform/render/tables.rs`).
+    TableChanged,
 }
 
-pub(crate) const NAMES: [&str; 9] = [
+pub(crate) const NAMES: [&str; 10] = [
     "end of pipe",
     "end of shader",
     "wait",
@@ -39,6 +41,7 @@ pub(crate) const NAMES: [&str; 9] = [
     "target shown",
     "alone",
     "target cleared",
+    "table changed",
 ];
 
 /// Each reason's batches and their draws.

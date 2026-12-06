@@ -8,7 +8,7 @@ use super::fetch::Indices;
 use super::htile::Use;
 use super::modules::Modules;
 use super::reader::Reader;
-use super::resources::Guest;
+use super::resources::{Guest, Tables};
 use super::{Draw, colors, dcc_start, depth, fixed, mesh, points, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
@@ -44,10 +44,10 @@ fn apart(stage: &StageRequest, targets: &[Target]) -> Result<(), Error> {
 
 /// The draw's request; `None` when its scissor leaves nothing to draw. `preserves` says
 /// whether the device can keep special floats. Its programs' modules are kept in `modules`,
-/// and `textures` finds the device's kept textures.
+/// `textures` finds the device's kept textures, and `tables` the kept tables (`Guest`).
 pub(super) fn request(
     draw: Draw<'_>,
-    (rendered, modules, textures): (&Rendered, &Modules, Lookup<'_>),
+    (rendered, modules, textures, tables): (&Rendered, &Modules, Lookup<'_>, Tables<'_>),
     preserves: bool,
     memory: &dyn GuestAccess,
 ) -> Result<Option<Made>, Error> {
@@ -99,6 +99,8 @@ pub(super) fn request(
         memory,
         modules,
         textures,
+        tables: tables.0,
+        table_images: tables.1,
     };
     let index_buffer = resources::indices(draw, memory)?;
     // What the hardware adds to an index before the program starts. The bases that the

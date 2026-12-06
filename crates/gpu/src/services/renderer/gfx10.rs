@@ -86,6 +86,8 @@ impl DeviceRenderer {
             return Ok(false);
         };
         depth_log::log(&made);
+        // Queued below either way: the device's tables now hold what this draw brings.
+        self.tables.commit(&made.request);
         for target in &made.targets {
             self.rendered.add(*target);
         }
@@ -127,7 +129,8 @@ impl DeviceRenderer {
         let preserves = self.preserves_special_floats;
         let recorder = &self.recorder;
         let textures = |key: &TextureKey| recorder.kept_texture(key);
-        let kept = (rendered, &self.gfx10_modules, &textures as Lookup);
+        let tables = (&self.tables, recorder.table_images());
+        let kept = (rendered, &self.gfx10_modules, &textures as Lookup, tables);
         let build = || build::request(draw, kept, preserves, &memory);
         gfx10_times::timed(Part::Building, build)
     }

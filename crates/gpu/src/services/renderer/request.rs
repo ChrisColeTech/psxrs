@@ -15,6 +15,11 @@ pub(crate) use stored_key::StoredKey;
 #[path = "target_spec.rs"]
 mod target_spec;
 pub(crate) use target_spec::{ColorSpec, DepthSpec, TargetSpec};
+#[path = "table_request.rs"]
+mod table_request;
+// `tests/services` compiles this file without the renderer that makes changes.
+#[allow(unused_imports)]
+pub(crate) use table_request::{TableChange, TableEntry, TableKey, TableKind, TableUse};
 
 /// One vertex attribute with the bytes of the buffer it is read from.
 pub(crate) struct VertexStream {
@@ -131,10 +136,9 @@ pub(crate) enum Bound {
     /// as the descriptor shows it (its channel selects, levels and layers).
     Stored(StoredKey, TextureView),
     Sampler(SamplerSpec),
-    /// A bindless table's T#s as one array binding; `None` is the null image.
-    Textures(Vec<Option<TextureSpec>>),
-    /// A bindless table's S#s as one array binding, then a sampler of zeros.
-    Samplers(Vec<SamplerSpec>),
+    /// A bindless table of T#s or S#s, kept on the device in a set of its own
+    /// (`table_request.rs`): not a binding of the stage's set.
+    Table(TableUse),
 }
 
 /// A stage's module and its descriptor set, by binding number.
