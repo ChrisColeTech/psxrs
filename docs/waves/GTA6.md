@@ -1625,8 +1625,16 @@ by the owner, then `gta6-play` once and the APR lines compared with z1's table.
 memory from address 0. Both references cover all memory; AnyPS5's words are taken (page 1,
 the most blocks, as for Tetris's base 0x100), `a1d0be40`, test in `ps5_agc_memory_queries`.
 
+**z3** (`a1d0be40` host, bus 04, extended `gta6-play`): past the acquire; the story load's
+dark screen with its spinner at a steady 30 (33.3 ms median every 10 s) until 668.4 s,
+then the stop **`gpu gfx10 submit: a draw with context register 0x2ce set to 0x80`** (the
+buffer at `0x104b360040`, packet word 257, through a jump to `0x104b3600d0`): the first
+draw after the load.
+
 **Handover (next, in order).**
-1. z3 (`a1d0be40` host, running at handover): read its stop or its last shots and go on.
+1. The z3 stop: name context register 0x2ce (gfx10 context offset; check the register
+   tables in `gpu` and rps5e/AnyPS5), model the 0x80 setting if it is a small render-state
+   row here, else hand it to the lead for the shader/render agent.
 2. G50 (b) cold measure once the owner clears the cache (above).
 3. Item 4: keep extending `gta6-play` toward gameplay at a steady 30.
 
