@@ -44,7 +44,8 @@ pub(super) fn serve(
     if trace::imports() {
         trace::write(&trace::import_line(library, nid, &site(), &result));
     }
-    progress::record(library, nid, thread, context, &result, took);
+    let at = (thread, context.caller());
+    progress::record((library, nid), at, context, &result, took);
     if trace::threads() && lifecycle_nid(nid) {
         trace::write(&trace::thread_line(nid, thread, &result));
     }

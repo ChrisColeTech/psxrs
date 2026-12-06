@@ -1397,6 +1397,50 @@ tick) made a yield for its first 2 ms: no change, 10.0 fps and the same load len
 guest words, or GPU labels written by the gfx queue, which runs only when the render thread
 submits, once per 100 ms frame in a load).
 
+### The load's gate: APR reads wait on AMM counters that come seconds late (v9-v12)
+
+Lead: a wait that always times out at 100 ms looks like a missing signal, and console loading
+screens animate at 30; find it, fix the real signal, measure a 30 fps loading screen and a
+shorter load. New diagnostics (all on `PSXRS_LIFT_PROGRESS` lines):
+
+- `lift progress apr:` (`os` `ampr/usage.rs`, host `graphics_rate/apr.rs`): per 10 s the
+  submissions, their mean and longest time from submission, the reads, the blocked heads by
+  engine, priority and what they wait for, and the counter writes by engine.
+- `lift image: condition <cv> from <site>: waits, timed out (timeout), signals` (runner
+  `runner_transport_c/sync_watch.rs`, a relink): the in-image condition waits waited on most.
+- `thread=N amm submit buffer= size= priority= from <site>` (host `progress.rs`): every
+  `sceAmprAmmSubmitCommandBuffer`.
+
+**Found.** In the first load (90-130 s) one APR submission finishes per 10 s, 7.8 to 26.9 s
+after it was submitted, with one read of 57 KiB taking 0.1 ms. APR priority 1's heads are
+blocked on counters 10, 12, 14, 16 ... (5-10 s each per 10 s), and **every one of those
+counters is written by an AMM submission** (`counters written: amm 12 x1`). AMM's queues
+never block: its submissions arrive late. They come from guest threads 18 and 21, both from
+`1483fa5d3`, in bursts: 89.1-89.6 s, 100.1 s, 101.6-101.7 s, then nothing until 126.8 s.
+Thread 21 polls a semaphore (`Zxa0VhQVTsk` from `14841653d`, about 2 ms timeouts); **thread
+18 spends 98.7% in `sceKernelWaitEventFlag` (`JTvBflhYazQ`) from `148ae6ef4`**: its work
+(the AMM maps and counter writes the loader's reads wait for) starts only when that event
+flag is set, or its wait ends. The bursts about 10 s apart suggest a long timeout, not a set.
+The render thread (19) during the load sits at `144492ecb` (the title's condition-wait
+wrapper, so the reported site is the wrapper's, not its caller's); `800007100` from
+`144492f16` times out every 13 ms with no signal at any time (a 13 ms tick, steady at the
+menus too).
+
+**Handover (next, in order).**
+1. Who sets thread 18's event flag (waited at `148ae6ef4`): read the wait's arguments there
+   (flag id, pattern, timeout) and find the guest's `sceKernelSetEventFlag` calls on that id,
+   or a system source (a GPU/flip/vblank event, an AGC label callback) that psxrs does not
+   deliver. If it is a missed system event, deliver it; the AMM bursts should then follow
+   the loader's reads and the load shorten.
+2. The render thread's 100 ms: the in-image condition report shows the wrapper's site; give
+   `sync_watch` the caller's caller (one frame up the guest stack) to name the waiting code,
+   or read `144492ecb`'s callers from the v10 `lift thread running` stack of thread 19
+   (`144492ecb <- 14447bb48 <- 14447c102 <- 1404f69d1 <- 144478e34 ...`).
+3. Then rerun `gta6-play` (500 s) past the 413 s DCC-keyed texture stop (the all-0xff rule is
+   in; not yet run there).
+
+Runs v9-v12: bus 04, 150 s each; the owner's rpcs3 ran on bus 02 during v12.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
