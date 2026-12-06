@@ -183,6 +183,8 @@ impl<'a> Machine<'a> {
                 "exp" => self.export(instruction),
                 "v_interp_p1ll_f16" | "v_interp_p2_f16" => self.half_interpolation(instruction),
                 _ if name.contains(typed::FORMAT) => self.format_load(instruction, name),
+                "buffer_load_ubyte" | "buffer_load_sbyte" | "buffer_load_ushort"
+                | "buffer_load_sshort" | "buffer_load_dword" => self.small_load(instruction, name),
                 "global_load_dword" => self.global_load(instruction, 1),
                 "global_load_dwordx2" => self.global_load(instruction, 2),
                 "global_load_dwordx3" => self.global_load(instruction, 3),

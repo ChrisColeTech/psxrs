@@ -110,6 +110,7 @@ impl Translator<'_> {
             }
             ("vop1", vop1::V_READFIRSTLANE_B32) => self.first_lane(instruction),
             ("vop1", vop1::V_MOVRELS_B32) => self.relative_read(instruction),
+            ("vop3", vop3::V_CVT_PK_U8_F32) => self.byte_pack(instruction),
             ("vop3", vop3::V_READLANE_B32) => self.read_lane(instruction),
             ("vop3", vop3::V_WRITELANE_B32) => self.write_lane(instruction),
             ("vopc", vopc::V_CMP_CLASS_F32) => self.class_compare(instruction, false),
@@ -161,6 +162,13 @@ impl Translator<'_> {
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
             ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
+            (
+                "mubuf",
+                mubuf::BUFFER_LOAD_UBYTE
+                | mubuf::BUFFER_LOAD_SBYTE
+                | mubuf::BUFFER_LOAD_USHORT
+                | mubuf::BUFFER_LOAD_SSHORT,
+            ) => self.typed_buffer_load(instruction, 1),
             ("mtbuf", number) => {
                 let channels = number.checked_add(1).and_then(|it| u8::try_from(it).ok());
                 let channels = channels.ok_or_else(|| self.untranslated(instruction))?;

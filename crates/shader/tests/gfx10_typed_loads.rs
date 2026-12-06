@@ -77,6 +77,25 @@ fn every_channel_reads_what_the_interpreter_reads() {
     }
 }
 
+/// `buffer_load_ubyte`, `_sbyte`, `_ushort` and `_sshort` (MUBUF): a byte or two at any byte,
+/// zero- or sign-extended.
+const SMALL: [[u32; 2]; 6] = [
+    [0xe020_1005, 0x8002_0401], // buffer_load_ubyte v4, v1, s[8:11], 0 offen offset:5
+    [0xe024_1002, 0x8002_0401], // buffer_load_sbyte v4, v1, s[8:11], 0 offen offset:2
+    [0xe028_1003, 0x8002_0401], // buffer_load_ushort v4, v1, s[8:11], 0 offen offset:3
+    [0xe02c_2004, 0x8003_0401], // buffer_load_sshort v4, v1, s[12:15], 0 idxen offset:4
+    [0xe028_c00a, 0x8042_0400], // buffer_load_ushort v4, off, s[8:11], 0 offset:10 glc slc dlc
+    [0xe02c_1001, 0x0402_0401], // buffer_load_sshort v4, v1, s[8:11], s4 offen offset:1
+];
+
+#[test]
+fn a_byte_or_a_short_reads_what_the_interpreter_reads() {
+    for load in SMALL {
+        let program = agree(&[&SETUP[..], &load, &[move_from(0)]].concat());
+        assert!(!program.compiled.ir.byte_reads.is_empty());
+    }
+}
+
 #[test]
 fn a_channel_past_the_format_is_zero_whatever_the_selects() {
     // Format 8_UNORM read as xyzw: the IR writes the constant 0 to v5 to v7.
