@@ -50,7 +50,18 @@ fn translate(
     fingerprint: &mut u64,
 ) -> Result<(), Error> {
     let count = named.program.user_data_count()?;
-    let mut binary = named.program.binary(vec![0; count])?;
+    // `PSXRS_GFX10_USER`: a live draw's user words, in hex, separated by spaces (a live stop's
+    // own words, so the blocks they reach are translated), zeros after them.
+    let mut user = vec![0; count];
+    if let Ok(words) = std::env::var("PSXRS_GFX10_USER") {
+        let words = words
+            .split_whitespace()
+            .map(|word| u32::from_str_radix(word, 16));
+        for (slot, word) in user.iter_mut().zip(words) {
+            *slot = word.expect("hex user words");
+        }
+    }
+    let mut binary = named.program.binary(user)?;
     binary.registers.assume_2d_images = true;
     // More than one, so that a layer the program exports is translated.
     binary.registers.target_layers = Some(6);

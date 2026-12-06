@@ -2630,4 +2630,33 @@ doesn't see through); then images through a T# loaded at run time (about 480, wh
 bindless image path in dispatches, as `TableImage` is for draws); then the handover's items
 2-5.
 
+## Live stop: bindless S# tables in draws; `v_readlane` where arms meet (2026-12-06)
+
+At 696.1 s, pixel program `510863a1` (`shaders.rpf@3287025`) was refused at `image_sample_a`:
+"Sgpr(12) does not hold 4 consecutive draw-call words; word 0 of the descriptor built in
+Sgpr(12) depends on more than the draw's words". It loops over its materials (the index is a
+loop variable): per material, `s_buffer_load_dwordx8 s[0:7], s[20:23], e << 5` takes the T#
+from a bindless table of T#s (batch 15's `TableImage`) and `s_buffer_load_dwordx4 s[12:15],
+s[16:19], e << 4` the S# from a table of S#s, which nothing covered. (The live byte offsets
+are 0x44 below this listing's: its `0x55c` is the listing's `0x5a0`, `image_sample_a ...
+s[12:15]`.)
+
+| Rule | How it is checked |
+|---|---|
+| **An S# each lane picks from a bindless table** (`ValueKind::TableSampler`, `translate/gfx10/image/sampler_word.rs`, the table and entry rules shared with `table_image.rs`, now `table_index` with the entry's size): an S# whose four words are a table's `BufferWord`s at `(e << 4) >> 2` + 0-3 (after an `_a` sample's reserved bits are dropped) is element `e` of an array of samplers, or past the table's whole S#s their count. `ResourcePlan::table_samplers` (after the T# tables), `CompiledShader::sampler_table_descriptors`; the module declares a runtime array of samplers, the element, the loaded sampler and the combined image `NonUniform` | `shader gfx10_table_samplers`: a waterfall loop picking a T# and an S# per lane: the S#'s index is the T#'s entry (the device-checked path, `gpu gfx10_table_images`), the count evaluated from the IR for five table shapes; `spirv-val` |
+| **`v_readlane_b32` where branches of the writer's block meet again** (`gfx10/lane_slots.rs` `ran_inside`): a read's predicate counts as inside the write's when it is `implies`, an OR each of whose sides is inside, or an AND one of whose sides is (three edges meeting at one join stay an OR the rejoin rule doesn't fold). gfx10 only | `shader gfx10_lane_joins`: a spill read after an `if`/`else` whose `else` arm has its own skip: the stored word is the spilled one for 24 threads and v2 is each arm's (IR evaluated; refused with the old rule); a write in one arm only is still refused |
+
+**The renderer half is not written** (renderer files are the picture agent's): a draw whose
+module has `table_samplers` must bind, at each one's binding, every whole S# in the table's
+memory (the V# from `sampler_table_descriptors`; size = records, times the stride when it has
+one; 16 bytes an S#) built as `sampler_bound` builds one, then one sampler of zeros, as one
+array binding: a `Bound::Samplers(Vec<SamplerSpec>)` beside `Bound::Textures`, with its set
+layout and writes in `platform/render/sets.rs`, `key_parts.rs`, `pool.rs`, `draw_log.rs`, as
+`table_bound` does for T#s. Until then a draw with such a module isn't bound right: don't
+merge without it.
+
+**Counts:** graphics passing `spirv-val` 5,476 → **5,524** (45 programs with S# tables, 3 with
+the `v_readlane` rule), none lost by name; compute dispatchable 707. `coverage_dumps` takes
+`PSXRS_GFX10_USER` (a live draw's user words, in hex) for live stops.
+
 

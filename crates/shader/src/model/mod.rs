@@ -79,7 +79,7 @@ pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
 pub use packed::{Half, HalfInterpolation, Packed};
 pub use plan::{
     BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,
-    ImageResource, ResourcePlan, SamplerResource, TableImageResource,
+    ImageResource, ResourcePlan, SamplerResource, TableImageResource, TableSamplerResource,
 };
 pub use program::{
     ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program, RecordAccess, SlotStore,

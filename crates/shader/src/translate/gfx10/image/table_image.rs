@@ -19,7 +19,6 @@ use crate::translate::gfx10::COMPARE_EQUAL as EQUAL;
 
 /// The bytes of one T#, as a shift.
 const ENTRY_SHIFT: u32 = 5;
-const ENTRY_BYTES: u32 = 1 << ENTRY_SHIFT;
 /// A byte offset to a dword number.
 const DWORD_SHIFT: u32 = 2;
 
@@ -43,8 +42,8 @@ impl Translator<'_> {
         }
     }
 
-    /// The table and the first dword of eight `BufferWord`s at consecutive dwords.
-    fn table_words(&self, words: &[ValueId]) -> Option<(ValueId, ValueId)> {
+    /// The table and the first dword of `BufferWord`s at consecutive dwords.
+    pub(super) fn table_words(&self, words: &[ValueId]) -> Option<(ValueId, ValueId)> {
         let mut found = None;
         for (index, word) in (0..).zip(words) {
             let ValueKind::BufferWord { buffer, dword } = self.kind_of(*word)? else {
@@ -59,29 +58,37 @@ impl Translator<'_> {
         found
     }
 
-    /// The entry a first dword of `(e << 5) >> 2`, or of `((e << 5) + 32 k) >> 2`, names.
-    fn table_entry(&mut self, first: ValueId) -> Result<Option<ValueId>, Error> {
+    /// The entry a first dword of `(e << s) >> 2`, or of `((e << s) + k << s) >> 2`, names,
+    /// for entries of `1 << s` bytes (`shift`).
+    pub(super) fn table_entry(
+        &mut self,
+        first: ValueId,
+        shift: u32,
+    ) -> Result<Option<ValueId>, Error> {
         let Some((bytes, DWORD_SHIFT)) = self.with_constant(first, BinaryOp::ShiftRightLogical)
         else {
             return Ok(None);
         };
         // Scalar writes in this block show as written (`scalar_seen`).
         let bytes = self.scalar_seen(bytes);
+        let entry_bytes = 1 << shift;
         let (shifted, more) = match self.with_constant(bytes, BinaryOp::Add) {
-            Some((shifted, more)) if more.is_multiple_of(ENTRY_BYTES) => (shifted, more),
+            Some((shifted, more)) if more.is_multiple_of(entry_bytes) => (shifted, more),
             Some(_) => return Ok(None),
             None => (bytes, 0),
         };
         let shifted = self.scalar_seen(shifted);
-        let Some((entry, ENTRY_SHIFT)) = self.with_constant(shifted, BinaryOp::ShiftLeft) else {
-            return Ok(None);
-        };
-        let entry = self.scalar_seen(entry);
-        match more {
-            0 => Ok(Some(entry)),
-            _ => self
-                .with(BinaryOp::Add, entry, more / ENTRY_BYTES)
-                .map(Some),
+        match self.with_constant(shifted, BinaryOp::ShiftLeft) {
+            Some((entry, found)) if found == shift => {
+                let entry = self.scalar_seen(entry);
+                match more {
+                    0 => Ok(Some(entry)),
+                    _ => self
+                        .with(BinaryOp::Add, entry, more / entry_bytes)
+                        .map(Some),
+                }
+            }
+            _ => Ok(None),
         }
     }
 
@@ -121,11 +128,32 @@ impl Translator<'_> {
                 Err(_) => return Ok(None),
             }
         }
-        let Some((buffer, first)) = self.table_words(&words) else {
+        let Some((table, index)) = self.table_index(&words, ENTRY_SHIFT)? else {
             return Ok(None);
         };
-        let (Some(entry), Some(table)) = (self.table_entry(first)?, self.table_descriptor(buffer)?)
-        else {
+        Ok(Some(ValueKind::TableImage {
+            table,
+            index,
+            shape,
+        }))
+    }
+
+    /// The table's V# and the entry `words` (`BufferWord`s at consecutive dwords) are, of
+    /// `1 << shift` bytes each: past the table's whole entries, their count, which names what
+    /// the renderer binds after them.
+    pub(super) fn table_index(
+        &mut self,
+        words: &[ValueId],
+        shift: u32,
+    ) -> Result<Option<([ValueId; 4], ValueId)>, Error> {
+        let Some((buffer, first)) = self.table_words(words) else {
+            return Ok(None);
+        };
+        let found = (
+            self.table_entry(first, shift)?,
+            self.table_descriptor(buffer)?,
+        );
+        let (Some(entry), Some(table)) = found else {
             return Ok(None);
         };
         let descriptor = Descriptor::Built(table);
@@ -135,13 +163,8 @@ impl Translator<'_> {
         let raw = self.compare_values(Domain::Unsigned, EQUAL, stride, zero)?;
         let product = self.binary(BinaryOp::Multiply, stride, records)?;
         let size = self.select(raw, records, product)?;
-        let entries = self.with(BinaryOp::ShiftRightLogical, size, ENTRY_SHIFT)?;
+        let entries = self.with(BinaryOp::ShiftRightLogical, size, shift)?;
         let inside = self.compare_values(Domain::Unsigned, LESS, entry, entries)?;
-        let index = self.select(inside, entry, entries)?;
-        Ok(Some(ValueKind::TableImage {
-            table,
-            index,
-            shape,
-        }))
+        Ok(Some((table, self.select(inside, entry, entries)?)))
     }
 }

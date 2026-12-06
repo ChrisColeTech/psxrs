@@ -130,6 +130,7 @@ impl Emitter<'_> {
                     shape,
                     ..
                 } => self.table_image(index, *entry, *shape)?,
+                ValueKind::TableSampler(_, entry) => self.table_sampler(index, *entry)?,
                 ValueKind::FetchedWord { load, word } => {
                     self.ids[index] = Some(self.fetched_word(*load, *word)?);
                 }

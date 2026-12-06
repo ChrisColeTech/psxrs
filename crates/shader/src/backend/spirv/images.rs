@@ -42,7 +42,7 @@ impl Emitter<'_> {
             );
             return Err(Error::Spirv(text));
         }
-        let table = image;
+        let (table, sampler_value) = (image, sampler);
         let (image, image_type, shape) = self.loaded_image(image)?;
         let sampler_variable = self.id(sampler)?;
         let sampler_type = self.builder.type_sampler();
@@ -55,7 +55,7 @@ impl Emitter<'_> {
             .builder
             .sampled_image(sampled_type, None, image, sampler)
             .map_err(backend_error)?;
-        self.non_uniform(table, &[combined]);
+        self.non_uniform_sample((table, sampler_value), sampler, combined);
         Ok((combined, shape))
     }
 
