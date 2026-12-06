@@ -12,8 +12,10 @@ use os::GuestAccess;
 use super::dcc_start::colour;
 use super::refuse;
 use crate::model::Error;
-use crate::model::gfx10::surfaces::{Format, Target};
+use crate::model::gfx10::surfaces::{Format, Layout, Target};
 use crate::services::renderer::DeviceRenderer;
+
+type Done = Result<(), Error>;
 
 /// The drawn colour target whose DCC keys hold all of these bytes.
 pub(crate) fn keys_of(targets: &[Target], address: u64, bytes: u64) -> Option<Target> {
@@ -31,16 +33,36 @@ impl DeviceRenderer {
         keys_of(self.rendered.targets(), address, bytes)
     }
 
-    /// The target's keys were filled: its device image becomes their clear colour.
-    pub fn keys_filled(&mut self, target: &Target, guest: &dyn GuestAccess) -> Result<(), Error> {
+    /// The target's keys in `filled` (an address and bytes) were filled: each level whose keys
+    /// are there becomes their clear colour on the device, and counts as drawn.
+    pub fn keys_filled(
+        &mut self,
+        target: &Target,
+        (at, bytes): (u64, u64),
+        guest: &dyn GuestAccess,
+    ) -> Done {
+        for level in target.levels_in(at, bytes) {
+            self.level_filled(target, level, guest)?;
+            let layout = Layout {
+                level,
+                ..target.layout
+            };
+            self.rendered.add(Target { layout, ..*target });
+        }
+        Ok(())
+    }
+
+    /// `keys_filled` for one level.
+    fn level_filled(&mut self, target: &Target, level: u32, guest: &dyn GuestAccess) -> Done {
         let Format::Color { order, .. } = target.layout.format else {
             return refuse(format!(
                 "DCC keys of the depth target at {:#x}",
                 target.address
             ));
         };
-        let (address, at) = (target.layout.htile, target.address);
-        let mut keys = vec![0; target.layout.htile_bytes() as usize];
+        let at = target.address;
+        let (address, bytes) = target.level_metadata(level).unwrap_or_default();
+        let mut keys = vec![0; bytes as usize];
         guest.read(address, &mut keys)?;
         let code = keys.first().copied().unwrap_or(0);
         let one = keys.iter().all(|key| *key == code);
@@ -55,7 +77,7 @@ impl DeviceRenderer {
                 }
             ));
         };
-        match self.recorder.device()?.fill_target(at, color)? {
+        match self.recorder.device()?.fill_target(at, color, level)? {
             true => Ok(()),
             false => Err(Error::Driver(format!(
                 "the device has no target at {at:#x}"

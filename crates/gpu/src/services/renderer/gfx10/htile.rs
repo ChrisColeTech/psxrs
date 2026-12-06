@@ -68,11 +68,10 @@ struct Clear {
     held: Result<Vec<u8>, String>,
 }
 
-/// The last full clear of each surface, by the surface's address, and the clears that wait in
-/// the open batch (`pending.rs`).
+/// Each surface level's last full clear, and the clears that wait in the batch (`pending.rs`).
 #[derive(Default)]
 pub(in crate::services::renderer) struct Cleared {
-    done: HashMap<u64, Clear>,
+    done: HashMap<(u64, u32), Clear>,
     pub(super) pending: Vec<Pending>,
 }
 
@@ -148,7 +147,8 @@ impl Cleared {
             (Ok(_), Ok(_)) => Err("it changed during the clear".to_owned()),
             (Err(reason), _) | (_, Err(reason)) => Err(reason),
         };
-        self.done.insert(target.address, Clear { point, held });
+        self.done
+            .insert(target.surface_level(), Clear { point, held });
     }
 
     /// Refuses a test that the host's image might not answer as the console would.
@@ -158,9 +158,9 @@ impl Cleared {
         point: u64,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        let htile = target.layout.htile;
+        let (htile, _) = target.htile().unwrap_or_default();
         let what = format!("a depth test on a surface with HTILE at {htile:#x}");
-        let Some(clear) = self.done.get(&target.address) else {
+        let Some(clear) = self.done.get(&target.surface_level()) else {
             return refuse(format!("{what}, which no draw has cleared in full"));
         };
         if clear.point != point {

@@ -136,6 +136,8 @@ fn a_stencil_test_without_a_depth_test_is_drawn() {
         format: Format::Depth(3),
         htile: 0,
         stencil: STENCIL,
+        levels: 1,
+        level: 0,
     };
     rendered.add(Target {
         address: DEPTH,

@@ -82,13 +82,15 @@ pub(super) fn stream(stream: &VertexStream) -> Stream {
     }
 }
 
-/// A target's format. Its image and its size are the draw's, not the pipeline's.
+/// A target's format. Its image, its size and its levels are the draw's, not the pipeline's.
 pub(super) fn format(target: TargetSpec) -> vk::Format {
     let TargetSpec {
         format,
         address: _,
         width: _,
         height: _,
+        levels: _,
+        level: _,
     } = target;
     format
 }

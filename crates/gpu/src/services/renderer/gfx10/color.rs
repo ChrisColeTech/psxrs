@@ -1,6 +1,7 @@
 //! A draw's colour target: target 0, of any format the device has (`formats::color`), one
-//! level, one layer and one sample, in linear rows or 64 KiB colour blocks. Nothing reads the
-//! memory, so the swizzle mode only says which target it is.
+//! layer and one sample, in linear rows or 64 KiB colour blocks; in blocks it may hold levels,
+//! one of which is drawn (`surfaces/levels.rs`). Nothing reads the memory, so the swizzle mode
+//! only says which target it is.
 //!
 //! reference-matched: rps5e `ps5gpu/src/render/mod.rs:1172-1272` (`resolve_color_target`) and
 //! AnyPS5 `Graphics/src/State.cpp:2595-2660` (`DecodeColorBuffer`). Both: a channel is written
@@ -37,6 +38,10 @@ const CLAMP: u32 = 1 << 15;
 /// `CB_COLOR0_INFO` bit 18, how unorm values round and packed floats truncate.
 const ROUND_MODE: u32 = 1 << 18;
 const TYPE_2D: u32 = 1;
+/// `CB_COLOR0_VIEW` bits 26-29: the level drawn into (`MIP_LEVEL`).
+const VIEW_LEVEL: u32 = 0xf << 26;
+/// `CB_COLOR0_ATTRIB3` bit 30: the DCC keys are laid out per level (AnyPS5 `State.cpp:2788`).
+const DCC_PIPE_ALIGNED: u32 = 1 << 30;
 
 /// The channels of every target that the draw writes, four bits each.
 pub(super) fn written(reader: Reader<'_>) -> Result<u32, Error> {
@@ -82,9 +87,10 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
              context register {COLOR_INFO:#x} is {info:#x}"
         ));
     }
-    reader.equals(COLOR_VIEW, 0, "a colour target's view")?;
+    // The level drawn into is in bits 26-29 of the view; its slices must be 0.
+    let view = reader.only(COLOR_VIEW, VIEW_LEVEL, "a colour target's view")?;
     reader.equals(COLOR_ATTRIBUTES, 0, "a colour target's attributes")?;
-    let size = reader.only(COLOR_SIZE, 0x0fff_ffff, "a colour target with levels")?;
+    let size = reader.get(COLOR_SIZE)?;
     let surface = reader.get(COLOR_SURFACE)?;
     let (depth, swizzle) = (surface & 0x1fff, surface >> 14 & 0x1f);
     if surface >> 24 & 3 != TYPE_2D || depth != 0 || ![LINEAR, COLOR_BLOCKS].contains(&swizzle) {
@@ -109,6 +115,13 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
              at {dcc:#x}, in swizzle mode {swizzle}"
         ));
     }
+    let (levels, level) = ((size >> 28) + 1, view >> 26 & 0xf);
+    if info & DCC != 0 && levels > 1 && surface & DCC_PIPE_ALIGNED == 0 {
+        return refuse(format!(
+            "a colour target of {levels} levels with DCC keys not pipe aligned: context register \
+             {COLOR_SURFACE:#x} is {surface:#x}"
+        ));
+    }
     let (width, height) = ((size >> 14 & 0x3fff) + 1, (size & 0x3fff) + 1);
     let format = formats::color(&ColorTarget {
         address,
@@ -124,6 +137,8 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
         width,
         height,
         format,
+        levels,
+        level,
     };
     let format = Format::Color {
         data,
@@ -137,6 +152,13 @@ pub(super) fn target(reader: Reader<'_>) -> Result<Option<(TargetSpec, Target)>,
         format,
         htile: dcc,
         stencil: 0,
+        levels,
+        level,
     };
+    layout.check_levels()?;
     Ok(Some((spec, Target { address, layout })))
 }
+
+#[cfg(test)]
+#[path = "tests/target_levels.rs"]
+mod tests;

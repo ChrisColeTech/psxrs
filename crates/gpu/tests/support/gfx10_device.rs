@@ -135,6 +135,8 @@ impl Device {
                 width,
                 height,
                 format: draw.format,
+                levels: 1,
+                level: 0,
             }),
             color_start: None,
             depth_start: None,

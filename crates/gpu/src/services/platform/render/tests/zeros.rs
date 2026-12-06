@@ -36,6 +36,8 @@ fn depth(side: u32) -> TargetSpec {
         width: side,
         height: side,
         format: vk::Format::D32_SFLOAT_S8_UINT,
+        levels: 1,
+        level: 0,
     }
 }
 
@@ -145,6 +147,8 @@ fn what_a_new_target_costs() {
             width: 1920,
             height: 1088 + 8 * (index as u32 % 2),
             format,
+            levels: 1,
+            level: 0,
         };
         match index % 3 {
             0 => (side(vk::Format::D32_SFLOAT_S8_UINT), true),
@@ -197,10 +201,15 @@ fn a_fast_cleared_new_target_starts_as_its_colour() {
 fn a_drawn_target_is_filled_after_the_draws_before() {
     let Some(mut device) = dirty() else { return };
     device.record(&draw((AT, SIDE), RED, SIDE)).expect("red");
-    assert!(device.fill_target(AT, [1.0; 4]).expect("filled"));
+    assert!(device.fill_target(AT, [1.0; 4], 0).expect("filled"));
     let found = texels(&mut device, AT);
     assert!(found.iter().all(|(_, texel)| *texel == [255; 4]), "white");
-    assert!(!device.fill_target(AT + 0x10_0000, [1.0; 4]).expect("none"));
+    assert!(
+        !device
+            .fill_target(AT + 0x10_0000, [1.0; 4], 0)
+            .expect("none")
+    );
+    assert!(!device.fill_target(AT, [1.0; 4], 1).expect("no level 1"));
 }
 
 /// Nothing has drawn into these targets, as when their first draw was refused.

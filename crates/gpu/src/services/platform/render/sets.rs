@@ -158,12 +158,20 @@ impl DrawObjects {
                 target.spec.address
             )));
         }
+        // A target of levels shows the levels the T# names (`Image::is` keeps them inside).
+        let levels = match target.spec.levels {
+            1 => (0, vk::REMAINING_MIP_LEVELS),
+            _ => (
+                texture.base_level,
+                texture.last_level - texture.base_level + 1,
+            ),
+        };
         let mut key = ViewKey::new(
             vk::ImageViewType::TYPE_2D,
             format,
             channels,
             target.image.aspect & !vk::ImageAspectFlags::STENCIL,
-            (0, vk::REMAINING_MIP_LEVELS),
+            levels,
             (0, vk::REMAINING_ARRAY_LAYERS),
         );
         if other {

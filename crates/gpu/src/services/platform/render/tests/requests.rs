@@ -74,6 +74,8 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
             width: side,
             height: side,
             format: vk::Format::R8G8B8A8_UNORM,
+            levels: 1,
+            level: 0,
         }),
         color_start: None,
         depth_start: None,

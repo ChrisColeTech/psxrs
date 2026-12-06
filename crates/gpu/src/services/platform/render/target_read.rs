@@ -42,13 +42,14 @@ impl RenderDevice {
             height: height.min(target.spec.height),
         };
         read_bytes(target.spec.format, extent)?;
-        let texels = copy_out(self, address, extent, 4)?;
+        let texels = copy_out(self, address, &[extent], 4)?;
         Ok(Some(texels))
     }
 
-    /// Every texel of the colour target at `address`, as tight rows of its own bytes (four, or
-    /// one for a one-channel target); the device keeps the target no longer, and a later draw
-    /// there starts a new one. `None` when it keeps no colour target there.
+    /// Every texel of the colour target at `address`, every level, level 0 first, as tight
+    /// rows of its own bytes (four, or one for a one-channel target); the device keeps the
+    /// target no longer, and a later draw there starts a new one. `None` when it keeps no
+    /// colour target there.
     pub fn take_target(&mut self, address: u64) -> Result<Option<Vec<u8>>, Error> {
         self.finish(Flush::TargetShown)?;
         let Some(target) = self.targets.get(&address) else {
@@ -62,42 +63,62 @@ impl RenderDevice {
             let reason = format!("putting a target of format {format:?} in memory");
             return Err(Error::Unsupported(reason));
         };
-        let extent = vk::Extent2D {
-            width: target.spec.width,
-            height: target.spec.height,
-        };
-        let texels = copy_out(self, address, extent, texel)?;
+        let side = |size: u32, level: u32| (size >> level).max(1);
+        let extents: Vec<vk::Extent2D> = (0..target.spec.levels)
+            .map(|level| vk::Extent2D {
+                width: side(target.spec.width, level),
+                height: side(target.spec.height, level),
+            })
+            .collect();
+        let texels = copy_out(self, address, &extents, texel)?;
         self.targets.remove(&address);
         Ok(Some(texels))
     }
 }
 
-/// The top-left `extent` of the colour target at `address`, `texel` bytes a texel.
+/// The top-left `extents[level]` of each level of the colour target at `address`, one after
+/// the other, `texel` bytes a texel.
 fn copy_out(
     device: &mut RenderDevice,
     address: u64,
-    extent: vk::Extent2D,
+    extents: &[vk::Extent2D],
     texel: u64,
 ) -> Result<Vec<u8>, Error> {
     let missing = || Error::Driver(format!("the device keeps no target at {address:#x}"));
     let target: &mut Target = device.targets.get_mut(&address).ok_or_else(missing)?;
-    let bytes = u64::from(extent.width) * u64::from(extent.height) * texel;
+    // Each level's copy starts at a multiple of 16 bytes in the staging buffer; the answer is
+    // the levels' tight rows one after the other.
+    let mut regions = Vec::with_capacity(extents.len());
+    let (mut parts, mut bytes) = (Vec::with_capacity(extents.len()), 0);
+    for (level, extent) in (0..).zip(extents) {
+        let subresource = layers(vk::ImageAspectFlags::COLOR).mip_level(level);
+        regions.push(
+            vk::BufferImageCopy::default()
+                .buffer_offset(bytes)
+                .image_subresource(subresource)
+                .image_extent((*extent).into()),
+        );
+        let size = u64::from(extent.width) * u64::from(extent.height) * texel;
+        parts.push((bytes as usize, size as usize));
+        bytes = (bytes + size).next_multiple_of(16);
+    }
     let staging = HostBuffer::read_back(&device.context, bytes)?;
     let (vulkan, image) = (device.context.device.clone(), &mut target.image);
     device.commands.run(None, None, |buffer| {
         let reading = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
         image.transition(buffer, reading);
-        let region = [vk::BufferImageCopy::default()
-            .image_subresource(layers(vk::ImageAspectFlags::COLOR))
-            .image_extent(extent.into())];
-        // SAFETY: the image is in the transfer layout, the region is inside it, and the
-        // staging buffer holds its texels, `texel` bytes each, the format's own size.
+        // SAFETY: the image is in the transfer layout, each region is inside its level, and
+        // the staging buffer holds all of them, `texel` bytes a texel, the format's own size.
         unsafe {
-            vulkan.cmd_copy_image_to_buffer(buffer, image.image, reading, staging.buffer, &region)
+            vulkan.cmd_copy_image_to_buffer(buffer, image.image, reading, staging.buffer, &regions)
         };
         Ok(())
     })?;
-    Ok(staging.bytes()[..bytes as usize].to_vec())
+    let held = staging.bytes();
+    let tight = parts
+        .iter()
+        .map(|&(start, size)| &held[start..start + size]);
+    Ok(tight.flatten().copied().collect())
 }
 
 #[cfg(test)]

@@ -110,6 +110,8 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
                 width: target.layout.width,
                 height: target.layout.height,
                 format: format(&target)?,
+                levels: target.layout.levels,
+                level: target.layout.level,
             },
             clear: None,
             stencil_clear: None,

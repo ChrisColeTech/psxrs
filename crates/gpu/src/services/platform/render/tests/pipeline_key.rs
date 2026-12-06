@@ -18,6 +18,8 @@ fn target(address: u64, format: vk::Format) -> TargetSpec {
         width: 64,
         height: 64,
         format,
+        levels: 1,
+        level: 0,
     }
 }
 

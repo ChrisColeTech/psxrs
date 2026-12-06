@@ -26,6 +26,8 @@ fn color(size: (u32, u32), swizzle: u32, data: u32) -> Target {
             format,
             htile: 0,
             stencil: 0,
+            levels: 1,
+            level: 0,
         },
     }
 }

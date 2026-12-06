@@ -56,6 +56,8 @@ fn into(color: [f32; 4], depth: bool) -> DrawRequest {
                 width: SIDE,
                 height: SIDE,
                 format: vk::Format::D32_SFLOAT,
+                levels: 1,
+                level: 0,
             },
             clear: None,
             stencil_clear: None,

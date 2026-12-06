@@ -163,6 +163,8 @@ fn ps5_checked_target_stencil_and_htile_ranges_cannot_reach_watch() {
                 format: Format::Depth(3),
                 stencil,
                 htile,
+                levels: 1,
+                level: 0,
             },
         });
         let memory = Memory::default();

@@ -41,6 +41,8 @@ fn color(registers: &Registers) -> Result<Option<TargetSpec>, Error> {
         width: target.pitch,
         height: target.height,
         format: formats::color(&target)?,
+        levels: 1,
+        level: 0,
     }))
 }
 
@@ -78,6 +80,8 @@ pub(super) fn targets(registers: &Registers) -> Result<Option<Targets>, Error> {
                     width: target.pitch,
                     height: target.height,
                     format,
+                    levels: 1,
+                    level: 0,
                 },
                 clear: target.clear,
                 stencil_clear: target.stencil_clear.filter(|_| target.stencil),

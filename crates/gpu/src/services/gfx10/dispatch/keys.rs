@@ -76,12 +76,12 @@ pub(super) fn apply(filled: &Filled, outside: Outside<'_>) -> Result<(), Error> 
     let Some(source) = outside.source else {
         return Ok(());
     };
-    for (_, target) in filled {
+    for (range, target) in filled {
         let host = source.host()?;
         let mut renderer = host.renderer()?;
         match target.layout.format {
-            Format::Depth(_) => renderer.htile_filled(target, outside.guest)?,
-            Format::Color { .. } => renderer.keys_filled(target, outside.guest)?,
+            Format::Depth(_) => renderer.htile_filled(target, *range, outside.guest)?,
+            Format::Color { .. } => renderer.keys_filled(target, *range, outside.guest)?,
         }
     }
     Ok(())

@@ -17,6 +17,8 @@ fn surface(format: Format) -> Target {
             format,
             htile: HTILE,
             stencil: 0xfb_c3da_0000,
+            levels: 1,
+            level: 0,
         },
     }
 }

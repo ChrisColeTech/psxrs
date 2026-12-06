@@ -37,6 +37,41 @@ fn a_taken_target_is_all_its_texels_and_then_gone() {
     }
 }
 
+/// A target of three levels: a draw into level 1 (half level 0's size) fills only that level,
+/// a fill of level 2 only that one. Taken back, the levels follow each other, level 0 first,
+/// and level 0 holds the zeros a new target starts with. Run with the validation layer.
+#[test]
+fn a_draw_into_a_level_fills_only_that_level() {
+    let Some(mut device) = device() else { return };
+    let half = SIDE / 2;
+    let mut request = draw((AT, half), [1.0, 0.0, 0.0, 1.0], half);
+    let color = request.color.as_mut().expect("a target");
+    (color.width, color.height, color.levels, color.level) = (SIDE, SIDE, 3, 1);
+    device.draw(&request).expect("drawn");
+    assert!(
+        device
+            .fill_target(AT, [0.0, 0.0, 1.0, 1.0], 2)
+            .expect("filled")
+    );
+    let taken = device.take_target(AT).expect("taken").expect("a target");
+    let sizes = [SIDE, half, half / 2].map(|side| (side * side * 4) as usize);
+    assert_eq!(taken.len(), sizes.iter().sum::<usize>());
+    let (zero, rest) = taken.split_at(sizes[0]);
+    let (one, two) = rest.split_at(sizes[1]);
+    assert!(zero.iter().all(|byte| *byte == 0), "level 0");
+    let red = one.as_chunks::<4>().0.iter();
+    assert!(
+        red.clone().all(|texel| *texel == [255, 0, 0, 255]),
+        "level 1"
+    );
+    assert_eq!(red.count(), (half * half) as usize);
+    let blue = two.as_chunks::<4>().0.iter();
+    assert!(
+        blue.clone().all(|texel| *texel == [0, 0, 255, 255]),
+        "level 2"
+    );
+}
+
 /// A target of eight bytes a texel (`R32G32_SFLOAT`) is refused by name. It used to get a
 /// buffer for four, half of what the copy writes.
 #[test]

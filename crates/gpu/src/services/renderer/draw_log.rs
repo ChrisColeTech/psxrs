@@ -131,8 +131,8 @@ fn line(request: &DrawRequest) -> String {
         .color
         .map_or("no colour target".to_owned(), |target| {
             format!(
-                "into {:#x} {}x{}",
-                target.address, target.width, target.height
+                "into {:#x} {}x{} level {} of {}",
+                target.address, target.width, target.height, target.level, target.levels
             )
         });
     let depth = request.depth.map_or(String::new(), |depth| {

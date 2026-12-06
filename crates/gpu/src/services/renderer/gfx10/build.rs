@@ -92,7 +92,7 @@ pub(super) fn request(
     targets.extend(depth.as_ref().map(|depth| (depth.target, clear.is_none())));
     let starts = dcc_start::check(&targets, rendered, reader, memory)?;
     let targets: Vec<Target> = targets.into_iter().map(|(target, _)| target).collect();
-    let sizes = targets.iter().map(|it| (it.layout.width, it.layout.height));
+    let sizes = targets.iter().map(|it| it.layout.drawn());
     let Some(extent) = sizes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1))) else {
         return refuse("a draw that writes neither colour nor depth");
     };

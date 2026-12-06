@@ -6,7 +6,7 @@ mod target_read;
 use ash::vk;
 
 use super::RenderDevice;
-use super::zeros::{Fill, ZEROS, fill};
+use super::zeros::{Fill, ZEROS, fill, fill_planes};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::new_targets::counted;
@@ -50,11 +50,11 @@ impl RenderDevice {
     /// new one is all zeros before anything uses it.** Its first draw may cover only part of
     /// it, and a draw may sample one whose own first draw was refused.
     pub(super) fn ensure(&mut self, spec: TargetSpec, depth: bool) -> Result<(), Error> {
-        if self
-            .targets
-            .get(&spec.address)
-            .is_some_and(|held| held.spec == spec)
+        if let Some(held) = self.targets.get_mut(&spec.address)
+            && held.spec.same_image(&spec)
         {
+            // Another level of the same image is drawn into.
+            held.spec = spec;
             return Ok(());
         }
         if self.targets.contains_key(&spec.address) {
@@ -92,7 +92,7 @@ impl RenderDevice {
         };
         let image = counted(self.targets.contains_key(&spec.address), || {
             let parts = Parts {
-                levels: 1,
+                levels: spec.levels,
                 layers: 1,
                 depth: None,
                 line: false,
@@ -138,7 +138,9 @@ impl RenderDevice {
 
     /// `ensure`, and a target that nothing has drawn into yet holds `start`: a colour target's
     /// DCC fast clear before its first draw (`gfx10/dcc_start.rs`), a depth surface's cleared
-    /// HTILE and one stencil value (`gfx10/depth_start.rs`); zeros without one.
+    /// HTILE and one stencil value (`gfx10/depth_start.rs`); zeros without one. With levels,
+    /// `start` is the drawn level's, which the renderer gives only for a level nothing drew
+    /// into: only that level is filled, after the draws recorded before.
     fn ensure_from(
         &mut self,
         spec: TargetSpec,
@@ -146,17 +148,21 @@ impl RenderDevice {
         start: Option<Fill>,
     ) -> Result<(), Error> {
         self.ensure(spec, depth)?;
-        let (Some(value), Some(target)) = (start, self.targets.get_mut(&spec.address)) else {
+        let Some(value) = start else {
             return Ok(());
         };
-        if !target.fresh {
+        let fresh = self.targets.get(&spec.address).is_some_and(|it| it.fresh);
+        if !fresh && spec.levels == 1 {
             return Ok(());
         }
-        fill(
-            &mut self.fills,
-            &self.context.device,
-            &mut target.image,
-            value,
-        )
+        if !fresh {
+            self.finish(Flush::TargetCleared)?;
+        }
+        let Some(target) = self.targets.get_mut(&spec.address) else {
+            return Ok(());
+        };
+        let planes = (target.image.aspect, (spec.level, 1));
+        let device = &self.context.device;
+        fill_planes(&mut self.fills, device, &mut target.image, value, planes)
     }
 }

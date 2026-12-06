@@ -12,31 +12,9 @@ pub(crate) use crate::services::platform::KeptTexture;
 #[path = "stored_key.rs"]
 mod stored_key;
 pub(crate) use stored_key::StoredKey;
-
-/// A render target: a host image keyed by the guest address the registers give it.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct TargetSpec {
-    pub address: u64,
-    pub width: u32,
-    pub height: u32,
-    pub format: vk::Format,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct DepthSpec {
-    pub target: TargetSpec,
-    /// The depth the target is cleared to before the draw.
-    pub clear: Option<f32>,
-    /// The value its stencil plane is cleared to before the draw.
-    pub stencil_clear: Option<u32>,
-}
-
-impl TargetSpec {
-    /// Whether the format has a stencil plane.
-    pub fn has_stencil(&self) -> bool {
-        self.format == vk::Format::D32_SFLOAT_S8_UINT
-    }
-}
+#[path = "target_spec.rs"]
+mod target_spec;
+pub(crate) use target_spec::{DepthSpec, TargetSpec};
 
 /// One vertex attribute with the bytes of the buffer it is read from.
 pub(crate) struct VertexStream {

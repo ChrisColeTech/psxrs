@@ -1,6 +1,7 @@
 //! A draw's depth and stencil surface (`depth.rs`): 16-bit unorm or 32-bit float depth, the
-//! latter with or without stencil (`device_format`), in 64 KiB depth blocks, one level, one
-//! layer and one sample. reference-matched: rps5e `ps5gpu/src/render/mod.rs:1276-1367` and
+//! latter with or without stencil (`device_format`), in 64 KiB depth blocks, one layer and one
+//! sample; it may hold levels, one of which is drawn, never one in the mip tail
+//! (`surfaces/levels.rs`). reference-matched: rps5e `ps5gpu/src/render/mod.rs:1276-1367` and
 //! AnyPS5 `Graphics/src/State.cpp:491-647`.
 
 use ash::vk;
@@ -19,6 +20,10 @@ const SWIZZLE_BITS: u32 = 0x1f0;
 pub(super) const HTILE: u32 = 1 << 29;
 /// How precisely HTILE keeps a depth range.
 const RANGE_PRECISION: u32 = 1 << 31;
+/// `DB_Z_INFO` bits 16-19, the surface's last level (`MAXMIP`); `DB_DEPTH_VIEW` bits 26-29,
+/// the level drawn into (`MIPID`).
+const MAX_LEVEL: u32 = 0xf << 16;
+const VIEW_LEVEL: u32 = 0xf << 26;
 
 /// The device's format of a surface: 16-bit unorm or 32-bit float depth, the latter with or
 /// without 8-bit stencil. 16-bit depth with stencil has no format every device has (rps5e and
@@ -34,7 +39,7 @@ pub(super) fn device_format(depth: u32, stencil: bool) -> Option<vk::Format> {
 }
 
 pub(super) fn surface(reader: Reader<'_>) -> Result<Target, Error> {
-    let bits = 3 | SWIZZLE_BITS | HTILE | RANGE_PRECISION | DEPTH_COMPRESSION_HINTS;
+    let bits = 3 | SWIZZLE_BITS | MAX_LEVEL | HTILE | RANGE_PRECISION | DEPTH_COMPRESSION_HINTS;
     let depth = reader.only(DEPTH_INFO, bits, "a depth surface")?;
     let stencil = reader.only(STENCIL_INFO, 1 | SWIZZLE_BITS | HTILE, "a stencil surface")?;
     let swizzle = |info: u32| info >> 4 & 0x1f;
@@ -47,7 +52,10 @@ pub(super) fn surface(reader: Reader<'_>) -> Result<Target, Error> {
              {STENCIL_INFO:#x} are {depth:#x} and {stencil:#x}"
         ));
     }
-    reader.equals(DEPTH_VIEW, 0, "a depth surface's view")?;
+    let view = reader.only(DEPTH_VIEW, VIEW_LEVEL, "a depth surface's view")?;
+    // A surface of one level draws level 0 whatever the view names (AnyPS5 `State.cpp:495`).
+    let levels = (depth >> 16 & 0xf) + 1;
+    let level = if levels == 1 { 0 } else { view >> 26 & 0xf };
     let base = |index| reader.address(DEPTH_BASES + index, DEPTH_BASES_HIGH + index);
     let bases = [base(0)?, base(1)?, base(2)?, base(3)?];
     let [address, mut stencil, ..] = bases;
@@ -79,6 +87,9 @@ pub(super) fn surface(reader: Reader<'_>) -> Result<Target, Error> {
         format: Format::Depth(depth & 3),
         htile,
         stencil,
+        levels,
+        level,
     };
+    layout.check_levels()?;
     Ok(Target { address, layout })
 }
