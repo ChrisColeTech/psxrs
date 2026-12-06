@@ -106,7 +106,7 @@ impl PipelineKey {
         let depth = depth.map(depth_target);
         Self {
             vertex: stage(vertex),
-            mesh: *mesh,
+            mesh: mesh.is_some(),
             geometry: geometry.clone().map(Shared::from),
             pixel: pixel.as_ref().map(stage),
             streams: streams.iter().map(stream).collect(),

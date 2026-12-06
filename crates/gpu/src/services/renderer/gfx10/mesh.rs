@@ -8,6 +8,8 @@
 //! and `Draw.cpp:1889-1910` (indexed fast-launch draws are refused; a draw of fewer indices
 //! than one primitive's draws nothing; one workgroup a primitive).
 
+use shader::MeshShape;
+
 use super::reader::Reader;
 use super::refuse;
 use crate::constants::gfx10_draw::STAGES;
@@ -33,3 +35,17 @@ pub(super) fn fast_launch(reader: Reader<'_>, source: DrawSource) -> Result<bool
         )),
     }
 }
+
+/// The mesh shape of a draw that `fast_launch` says is one, which its program must have; a
+/// program with one in a draw that isn't, and the other way round, are refused.
+pub(super) fn shape(fast: bool, program: Option<MeshShape>) -> Result<Option<MeshShape>, Error> {
+    match (fast, program) {
+        (true, None) => refuse("a fast-launch draw whose program isn't a mesh program"),
+        (false, Some(_)) => refuse("a mesh program in a draw without fast launch"),
+        (_, program) => Ok(program),
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/mesh.rs"]
+mod tests;

@@ -85,6 +85,7 @@ fn only_the_supported_extensions_are_turned_on() {
         let limits = crate::services::platform::mesh::MeshLimits {
             counts: [1; 3],
             total: 1,
+            shape: [1; 4],
         };
         let supported = Supported {
             anisotropic: false,

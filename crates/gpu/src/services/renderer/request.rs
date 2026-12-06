@@ -175,8 +175,8 @@ pub(crate) struct DrawRequest {
     /// The front and back stencil state, when the stencil test is on.
     pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
     pub vertex: StageRequest,
-    /// `vertex` is a mesh program, drawn as `count` workgroups of one primitive (`mesh.rs`).
-    pub mesh: bool,
+    /// `vertex` is a mesh program of this shape, drawn as `count` workgroups (`mesh.rs`).
+    pub mesh: Option<shader::MeshShape>,
     /// Makes each triangle of a rectangle list a rectangle, all by the draw's end (`rectangles`).
     pub geometry: Option<Vec<u32>>,
     /// `None` runs no pixel program, in a draw that writes no colour.

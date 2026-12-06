@@ -188,7 +188,7 @@ impl DeviceRenderer {
                     bound: vertex_bound,
                     spirv: vertex_words,
                 },
-                mesh: false,
+                mesh: None,
                 geometry: None,
                 pixel: Some(StageRequest {
                     bound: pixel_bound,

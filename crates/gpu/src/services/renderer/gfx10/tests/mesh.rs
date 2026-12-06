@@ -5,9 +5,9 @@
 
 use os::{GuestAccess, RegistryError};
 
-use super::super::mesh::fast_launch;
+use super::super::build::scene::words;
 use super::super::reader::Reader;
-use super::scene::words::context;
+use super::{fast_launch, shape};
 use crate::formats::gfx10::decode;
 use crate::model::gfx10::DrawSource;
 use crate::services::gfx10::State;
@@ -31,7 +31,7 @@ impl GuestAccess for Nothing {
 /// What `fast_launch` answers with `VGT_SHADER_STAGES_EN` set to `stages`.
 fn launch(stages: u32, source: DrawSource) -> Result<bool, String> {
     let mut state = State::new().expect("a state");
-    let words = context(0x2d5, &[stages]);
+    let words = words::context(0x2d5, &[stages]);
     let (command, _) = decode(&words, 0).expect("a packet");
     assert_eq!(state.apply(&command, &Nothing), Ok(true));
     fast_launch(Reader(&state), source).map_err(|error| error.to_string())
@@ -57,4 +57,21 @@ fn gta_vi_s_stages_are_a_fast_launch_draw_unless_indexed() {
             "{error}"
         );
     }
+}
+
+/// The draw and its program agree: a mesh shape exactly in a fast-launch draw.
+#[test]
+fn a_fast_launch_draw_needs_a_mesh_program_and_only_it_has_one() {
+    let mesh = shader::MeshShape {
+        threads: 128,
+        max_vertices: 128,
+        max_primitives: 128,
+    };
+    let answer = |fast, program| shape(fast, program).map_err(|error| error.to_string());
+    assert_eq!(answer(true, Some(mesh)), Ok(Some(mesh)));
+    assert_eq!(answer(false, None), Ok(None));
+    let missing = answer(true, None).expect_err("no shape");
+    assert!(missing.contains("isn't a mesh program"), "{missing}");
+    let stray = answer(false, Some(mesh)).expect_err("no fast launch");
+    assert!(stray.contains("without fast launch"), "{stray}");
 }

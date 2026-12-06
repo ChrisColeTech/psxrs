@@ -58,6 +58,8 @@ pub(super) struct Vertex {
     pub stage: StageRequest,
     pub geometry: Option<Vec<u32>>,
     pub fetched: Vec<(u32, FetchedBuffer)>,
+    /// A fast-launch program's mesh shape (`mesh.rs`).
+    pub mesh: Option<shader::MeshShape>,
 }
 
 /// The vertex stage. `layers` is how many layers the view of the draw's target has.
@@ -97,6 +99,7 @@ pub(super) fn vertex(
         stage,
         geometry,
         fetched: fetched.collect(),
+        mesh: binary.registers.mesh,
     })
 }
 

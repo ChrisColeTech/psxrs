@@ -14,9 +14,9 @@ pub(super) fn grid<'a>(
     request: &DrawRequest,
     context: &'a Context,
 ) -> Result<Option<(&'a ash::ext::mesh_shader::Device, [u32; 3])>, Error> {
-    if !request.mesh {
+    let Some(shape) = &request.mesh else {
         return Ok(None);
-    }
+    };
     let (Some(limits), Some(tasks)) = (context.supported.mesh, &context.mesh_tasks) else {
         let what = "a fast-launch (mesh) draw, without VK_EXT_mesh_shader";
         return Err(Error::Unsupported(what.to_owned()));
@@ -27,6 +27,7 @@ pub(super) fn grid<'a>(
             "a fast-launch (mesh) draw with vertex streams, indices or rectangles".to_owned(),
         ));
     }
+    limits.check(shape)?;
     Ok(Some((
         tasks,
         limits.grid(request.count, request.instances)?,
