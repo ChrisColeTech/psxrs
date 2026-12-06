@@ -21,7 +21,7 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
         (context(0x8e, &[7, 0xf]), ["0x7", "0x8e"]),
         (context(0x206, &[0x3f]), ["0x206", "0x3f"]),
         (context(0x83, &[0xfffe]), ["clip rectangles", "0xfffe"]),
-        (context(0x203, &[0x50]), ["0x203", "0x50"]),
+        (context(0x203, &[0x90]), ["0x203", "0x90"]),
         (context(0x2d5, &[0x0240_2000]), ["wave", ""]),
         (context(0x80, &[4]), ["window offset", "0x4"]),
         (shader(0x80, &[9]), ["no footer", "00000009"]),

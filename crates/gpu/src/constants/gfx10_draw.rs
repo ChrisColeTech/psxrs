@@ -158,6 +158,14 @@ pub const SHADER_COMPUTE: usize = 0x200;
 /// `DB_SHADER_CONTROL` bits that make a pixel program run with no colour output, in either
 /// reference (rps5e `render/mod.rs:857` has `0x741`, AnyPS5 `State.cpp:264` has `0x207c7`).
 pub const PIXEL_RUNS: u32 = 0x0002_07c7;
+/// `DB_SHADER_CONTROL`'s `Z_ORDER` (bits 4-5) and `KILL_ENABLE` (bit 6). With `Z_ORDER`'s low
+/// bit set and no `KILL_ENABLE`, the DB tests and writes depth before the pixel program runs
+/// (reference-matched: AnyPS5 `ShaderInputState.cpp:243-249`).
+pub const Z_ORDER: u32 = 0x30;
+pub const Z_ORDER_EARLY: u32 = 0x10;
+pub const KILL_ENABLE: u32 = 0x40;
+/// The `DB_SHADER_CONTROL` bits a draw's pixel program may run with.
+pub const PIXEL_CONTROL: u32 = Z_ORDER | KILL_ENABLE;
 
 /// A program's footer, in memory after its code (docs/waves/RDNA.md, "How the programs are
 /// stored"), and the debug block between them.

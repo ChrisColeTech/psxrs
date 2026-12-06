@@ -156,8 +156,8 @@ pub(super) fn pixel(
     memory: &dyn GuestAccess,
 ) -> Result<ShaderBinary, Error> {
     reader.equals(DEPTH_EXPORT_FORMAT, 0, "a depth export")?;
-    // When depth is tested (bits 4 and 5) changes nothing: the program can't discard.
-    reader.only(SHADER_CONTROL, 0x30, "what the pixel program does")?;
+    // A discard's effect on depth is checked with the program (`stage::pixel`).
+    reader.only(SHADER_CONTROL, PIXEL_CONTROL, "what the pixel program does")?;
     let control = reader.only(PIXEL_IN_CONTROL, IN_CONTROL_BITS, "pixel inputs")?;
     let wave = match control & PIXEL_WAVE32 {
         0 => WaveSize::Wave64,

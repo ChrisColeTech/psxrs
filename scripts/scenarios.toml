@@ -177,8 +177,8 @@ steps = ["(wait 10 | shot boot) * 11"]
 extends = "gta6-smoke"
 purpose = "play"
 about = "Timed: first screen at ~70 s, Cross through the setup, the legal notices, the story load"
-seconds = 1000
-window = [80, 980]
+seconds = 1500
+window = [80, 1480]
 steps = [
   "wait 80", "shot first",
   "press Cross~0.3 ; 20", "shot continued",
@@ -189,7 +189,7 @@ steps = [
   "press Down~0.2 ; 2", "press Cross~0.3 ; 20", "shot confirmed",
   "(press Cross~0.3 ; 20 | shot onward) * 6",
   "(wait 20 | shot story) * 10",
-  "(wait 20 | shot opening) * 12",
+  "(wait 20 | shot opening) * 37",
 ]
 
 [neptunia-smoke]

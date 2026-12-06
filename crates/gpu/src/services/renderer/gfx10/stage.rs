@@ -6,6 +6,14 @@
 //! whatever its code does: what its lanes or stores would do never happens. reference-matched:
 //! AnyPS5 `State.cpp:3071-3083` (`PixelProgramSkipped`), rps5e `pipeline/provider.rs:6312`.
 //! Any of those bits is refused by name.
+//!
+//! **A program that discards.** Its discards are the lanes outside EXEC at an export carrying
+//! the valid mask: the hardware writes no colour there whatever `DB_SHADER_CONTROL` says, as a
+//! device's discard doesn't. `KILL_ENABLE` only tells the DB whether it may test and write
+//! depth and stencil before the program runs; without it and with an early `Z_ORDER`, it does,
+//! so a discarded pixel's depth and stencil are still written. A device's discard tests after
+//! the program, so the two differ only in a draw that writes depth or stencil: that one is
+//! refused by name (it would need the module's early tests).
 
 use std::sync::Arc;
 
@@ -101,11 +109,11 @@ pub(super) fn vertex(
 }
 
 /// The pixel stage. It is `None` when the draw writes no colour and nothing in
-/// `DB_SHADER_CONTROL` makes the hardware run the program bound. `shape` is the target's layers and whether the draw is
-/// a rectangle list.
+/// `DB_SHADER_CONTROL` makes the hardware run the program bound. `shape` is the target's layers
+/// and whether the draw is a rectangle list; `writes_depth`, whether it writes depth or stencil.
 pub(super) fn pixel(
     reader: Reader<'_>,
-    (writes_color, shape): (bool, (u32, bool)),
+    (writes_color, writes_depth, shape): (bool, bool, (u32, bool)),
     preserves: bool,
     guest: Guest<'_>,
 ) -> Result<Option<(StageRequest, Vec<u32>)>, Error> {
@@ -119,11 +127,13 @@ pub(super) fn pixel(
     let mut binary = programs::pixel(reader, shape, memory)?;
     let program = compile(&mut binary, preserves, guest.modules)?;
     let discards = |operation: &Operation| matches!(operation, Operation::Discard { .. });
-    if program.ir.block.iter().any(discards) {
-        // The register's bit for this is off, or `programs::pixel` would have refused it.
+    let control = reader.get(SHADER_CONTROL)?;
+    let early = control & Z_ORDER_EARLY != 0 && control & KILL_ENABLE == 0;
+    if writes_depth && early && program.ir.block.iter().any(discards) {
+        // The module's notes: the DB writes a discarded pixel's depth before the program.
         return refuse(format!(
-            "a pixel program that discards, while context register {SHADER_CONTROL:#x} is {:#x}",
-            reader.get(SHADER_CONTROL)?
+            "a pixel program that discards in a draw that writes depth or stencil, tested \
+             before the program (context register {SHADER_CONTROL:#x} is {control:#x})"
         ));
     }
     let route = |input: u32| programs::input_route(reader, &program, input);
