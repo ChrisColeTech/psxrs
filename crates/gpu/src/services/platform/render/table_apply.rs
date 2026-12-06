@@ -1,13 +1,16 @@
 //! A use's changes written to its kept table (`tables.rs`): every new T#'s texture made first,
 //! together (`texture_batch.rs`), then each changed element set and the changed ones written.
 
+use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
+use ash::vk;
 use shader::ImageShape;
 
 use super::super::sampler_cache::Samplers;
 use super::super::sets::shown_view;
+use super::super::targets::Target;
 use super::super::textures::Textures;
 use super::table_set::{DeviceTable, Elements, TableImage};
 use super::{DeviceTables, TableImageIndex};
@@ -28,8 +31,8 @@ impl DeviceTables {
         context: &Arc<Context>,
         used: &TableUse,
         repeated: bool,
-        (textures, samplers): (&mut Textures, &mut Samplers),
-    ) -> Result<Arc<DeviceTable>, Error> {
+        (textures, samplers, targets): (&mut Textures, &mut Samplers, &mut HashMap<u64, Target>),
+    ) -> Result<(), Error> {
         let key = used.key;
         let index = self.index.clone();
         let table = match self.tables.entry(key) {
@@ -48,7 +51,7 @@ impl DeviceTables {
             return Err(out_of_step(key, table.step, used.step));
         }
         if repeated || !changes {
-            return Ok(Arc::clone(table));
+            return Ok(());
         }
         let Some(held) = Arc::get_mut(table) else {
             let what = format!("the kept table at {:#x} is held by a draw", key.address);
@@ -63,10 +66,15 @@ impl DeviceTables {
         let started = std::time::Instant::now();
         let mut made = timed(Phase::Textures, || textures.images(&new))?.into_iter();
         let mut written = Vec::with_capacity(used.changes.len());
+        let mut makers = Makers {
+            made: &mut made,
+            index: &index,
+            samplers,
+            targets,
+            context,
+        };
         for change in &used.changes {
-            let images: &mut dyn Iterator<Item = Arc<Image>> = &mut made;
-            let parts = (images, &index, &mut *samplers);
-            set(&mut held.elements, change, key, parts)?;
+            set(held, change, key, &mut makers)?;
             written.push(change.element);
         }
         written.sort_unstable();
@@ -87,20 +95,26 @@ impl DeviceTables {
                 started.elapsed().as_secs_f64() * 1e3
             );
         }
-        Ok(Arc::clone(table))
+        Ok(())
     }
 }
 
-/// One changed element, as its entry says. `made` holds the new textures' images in order.
+/// What a changed element is made with: the new textures' images in order, the index they
+/// go in, the samplers, and the render targets with the device that views them.
+pub(super) struct Makers<'a> {
+    pub made: &'a mut dyn Iterator<Item = Arc<Image>>,
+    pub index: &'a TableImageIndex,
+    pub samplers: &'a mut Samplers,
+    pub targets: &'a mut HashMap<u64, Target>,
+    pub context: &'a Context,
+}
+
+/// One changed element, as its entry says; the table's targets by address follow it.
 fn set(
-    elements: &mut Elements,
+    table: &mut DeviceTable,
     change: &TableChange,
     key: TableKey,
-    (made, index, samplers): (
-        &mut dyn Iterator<Item = Arc<Image>>,
-        &TableImageIndex,
-        &mut Samplers,
-    ),
+    makers: &mut Makers<'_>,
 ) -> Result<(), Error> {
     let at = change.element as usize;
     let wrong = || Error::Driver(format!("element {at} of the kept table {key:?}"));
@@ -108,33 +122,66 @@ fn set(
         TableKind::Images(shape) => Some(shape),
         TableKind::Samplers => None,
     };
-    match (elements, &change.entry, shape) {
+    match (&mut table.elements, &change.entry, shape) {
         (Elements::Images(images), entry, Some(shape)) => {
             let image = match entry {
                 TableEntry::Null => None,
                 TableEntry::Made(made) => Some(Arc::clone(made)),
                 TableEntry::As(first) => images.get(*first as usize).cloned().flatten(),
                 TableEntry::New(texture) => {
-                    let image = made.next().ok_or_else(wrong)?;
+                    let image = makers.made.next().ok_or_else(wrong)?;
                     let shown = shown_view(&texture.view, texture.key.format);
-                    let view = image.sampled_view(shown)?;
                     let made = Arc::new(TableImage {
-                        _image: image,
-                        view,
+                        view: image.sampled_view(shown)?,
+                        _image: Some(image),
+                        layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                        target: None,
                     });
-                    index.insert(change.words, shape, &made);
+                    makers.index.insert(change.words, shape, &made);
                     Some(made)
+                }
+                TableEntry::Target(address, texture) => {
+                    let found = makers.targets.get_mut(address);
+                    let target = found.ok_or_else(|| missing_target(*address))?;
+                    Some(super::table_targets::shown(
+                        makers.context,
+                        target,
+                        texture,
+                    )?)
                 }
                 TableEntry::Sampler(_) => return Err(wrong()),
             };
-            *images.get_mut(at).ok_or_else(wrong)? = image;
+            let place = images.get_mut(at).ok_or_else(wrong)?;
+            let before = place.as_ref().and_then(|it| it.target.map(|(at, ..)| at));
+            let after = image.as_ref().and_then(|it| it.target.map(|(at, ..)| at));
+            *place = image;
+            if let Some(address) = before {
+                let elements = table.targets.entry(address).or_default();
+                elements.retain(|it| *it != change.element);
+                if elements.is_empty() {
+                    table.targets.remove(&address);
+                }
+            }
+            if let Some(address) = after {
+                table
+                    .targets
+                    .entry(address)
+                    .or_default()
+                    .push(change.element);
+            }
         }
         (Elements::Samplers(all), TableEntry::Sampler(spec), None) => {
-            *all.get_mut(at).ok_or_else(wrong)? = Some(samplers.get(spec)?);
+            *all.get_mut(at).ok_or_else(wrong)? = Some(makers.samplers.get(spec)?);
         }
         _ => return Err(wrong()),
     }
     Ok(())
+}
+
+pub(super) fn missing_target(address: u64) -> Error {
+    Error::Driver(format!(
+        "a kept table shows no render target at {address:#x}"
+    ))
 }
 
 fn out_of_step(key: TableKey, device: u64, draw: u64) -> Error {

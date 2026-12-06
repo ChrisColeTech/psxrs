@@ -8,6 +8,8 @@
 
 #[path = "resource_built.rs"]
 mod built;
+#[path = "resource_tables.rs"]
+mod tables;
 #[path = "resource_textures.rs"]
 mod texture;
 

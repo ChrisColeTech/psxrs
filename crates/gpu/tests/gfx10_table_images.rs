@@ -3,7 +3,9 @@
 //! `x & 3` of a table of three 1x1 textures, so the fourth column reads past the table, which
 //! the console reads as a T# of zeros: 0. The table is kept on the device as a set of one
 //! array of four (the null descriptor last); a second draw changes entry 1 to zeros, and only
-//! that element is written. Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`). `llvm-mc -mcpu=gfx1013`
+//! that element is written; a third makes entry 0 the target the second drew and entry 2 its
+//! own target, sampled in the feedback-loop layout while drawn into (the validation layer
+//! must stay silent). Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`). `llvm-mc -mcpu=gfx1013`
 //! assembled the words.
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
@@ -145,11 +147,24 @@ fn a_t_sharp_picked_per_lane_from_a_bindless_table_in_a_pixel_draw() {
     }];
     let mut device = Device::create();
     println!("{}", device.name);
-    for (step, changes) in [first, second].into_iter().enumerate() {
+    let mut uses = [first, second].into_iter();
+    for step in 0..3 {
+        // The third: entry 0 the target the second drew, entry 2 the draw's own target,
+        // which it samples in the feedback-loop layout while drawing into it.
+        let own = device.next_target();
+        let changes = uses.next().unwrap_or_else(|| {
+            let target = |element, address| TableChange {
+                element,
+                words: [9, element, 0, 0, 0, 0, 0, 0],
+                entry: TableEntry::Target(address, target_texture(address)),
+            };
+            vec![target(0, own - 0x1000), target(2, own)]
+        });
         let used = TableUse {
             key,
             step: step as u64,
             stamp: None,
+            targets: 0,
             changes,
         };
         let mut bindings = user_words(&pixel, &user_data);
@@ -166,22 +181,50 @@ fn a_t_sharp_picked_per_lane_from_a_bindless_table_in_a_pixel_draw() {
             vertices: (0, 3),
             indices: &[],
         });
-        let zeros = |entry: u32| entry >= ENTRIES || (step == 1 && entry == 1);
+        let zeros = |entry: u32| entry >= ENTRIES || (step >= 1 && entry == 1);
         let mut wrong = 0;
         for (index, bits) in texels.iter().enumerate() {
             let entry = (index as u32 % WIDTH) & 3;
             let wanted = match zeros(entry) {
+                // The second draw wrote entry 0's 40 at the texel sampled, (8, 4).
+                false if step == 2 => 40.0 / 255.0,
                 false => (40 * (entry + 1)) as f32 / 255.0,
                 true => 0.0,
             };
             let found = f32::from_bits(*bits);
-            if (found - wanted).abs() > 1e-6 {
+            // The draw's own target, read while it is written: either value.
+            let racing = step == 2 && entry == 2 && (found == 0.0 || found == wanted);
+            if (found - wanted).abs() > 1e-6 && !racing {
                 wrong += 1;
                 println!("pixel {index}: {found}, not {wanted}");
             }
         }
         println!("use {step}: {} pixels, {wrong} wrong", texels.len());
         assert_eq!(wrong, 0);
+    }
+}
+
+/// A T# that is a 16 x 8 `R32_SFLOAT` target at `address`, as `resource_textures` brings it.
+fn target_texture(address: u64) -> Texture {
+    Texture {
+        address,
+        width: WIDTH,
+        height: HEIGHT,
+        pitch: WIDTH,
+        data_format: 4,
+        number_format: 7,
+        channels: [4, 5, 6, 7],
+        base_level: 0,
+        last_level: 0,
+        levels: 1,
+        least_level: 0,
+        tile_mode: 0,
+        padded: false,
+        kind: 9,
+        depth: 1,
+        base_layer: 0,
+        last_layer: 0,
+        neo: false,
     }
 }
 

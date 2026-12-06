@@ -22,6 +22,27 @@ pub(super) struct Target {
     /// The draws recorded into it so far. A part copied at one count shows what any later
     /// draw would copy until this changes (`parts.rs`, shared parts).
     pub writes: u64,
+    /// A kept table has shown it: from then on it is drawn into and sampled in the
+    /// feedback-loop layout (`table_targets.rs`).
+    pub in_table: bool,
+}
+
+impl Target {
+    /// The layout a draw samples it in.
+    pub fn sampled_layout(&self) -> vk::ImageLayout {
+        match self.in_table {
+            true => vk::ImageLayout::ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT,
+            false => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+        }
+    }
+
+    /// The layout a draw draws into it in, `usual` unless a kept table has shown it.
+    pub fn drawn_layout(&self, usual: vk::ImageLayout) -> vk::ImageLayout {
+        match self.in_table {
+            true => vk::ImageLayout::ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT,
+            false => usual,
+        }
+    }
 }
 
 impl RenderDevice {
@@ -86,6 +107,11 @@ impl RenderDevice {
                 vk::ImageAspectFlags::COLOR,
             )
         };
+        // Any target may come to be in a kept table, and then in the feedback-loop layout.
+        let usage = match self.context.supported.feedback_loop {
+            true => usage | vk::ImageUsageFlags::ATTACHMENT_FEEDBACK_LOOP_EXT,
+            false => usage,
+        };
         let extent = vk::Extent2D {
             width: spec.width,
             height: spec.height,
@@ -114,6 +140,7 @@ impl RenderDevice {
             image,
             fresh,
             writes: 0,
+            in_table: false,
         };
         self.targets.insert(spec.address, target);
         Ok(())

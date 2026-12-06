@@ -71,6 +71,8 @@ pub(crate) struct Supported {
     /// Bindless tables kept as sets of their own (`table_limits.rs`), with `image_tables`; a
     /// draw with a table is refused by name without.
     pub kept_tables: Option<TableLimits>,
+    /// `VK_EXT_attachment_feedback_loop_layout`, on: targets in kept tables (`table_targets.rs`).
+    pub feedback_loop: bool,
 }
 
 impl Supported {
@@ -84,6 +86,7 @@ impl Supported {
             self.barycentric,
             self.guest_addresses,
             self.mesh.is_some(),
+            self.feedback_loop,
         ];
         let pairs = OPTIONAL.into_iter().zip(on);
         pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()))
@@ -106,6 +109,7 @@ impl Supported {
             has_barycentric,
             has_host,
             has_mesh,
+            has_feedback,
         ] = listed;
         if let Some(problem) = problem {
             eprintln!("{problem}");
@@ -131,6 +135,10 @@ impl Supported {
         let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
         if has_mesh {
             all = all.push_next(&mut mesh);
+        }
+        let mut feedback = vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT::default();
+        if has_feedback {
+            all = all.push_next(&mut feedback);
         }
         // SAFETY: physical belongs to instance, which is for Vulkan 1.3. The device has each
         // chained structure's extension, and the structures live through the call.
@@ -182,6 +190,7 @@ impl Supported {
                 && on(vulkan12.shader_sampled_image_array_non_uniform_indexing),
             mesh: (has_mesh && on(mesh.mesh_shader)).then(|| MeshLimits::of(&mesh_limits)),
             kept_tables: TableLimits::of(&vulkan12, &indexing),
+            feedback_loop: has_feedback && on(feedback.attachment_feedback_loop_layout),
         }
     }
 }

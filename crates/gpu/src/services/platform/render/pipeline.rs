@@ -60,6 +60,7 @@ pub(super) fn create(
         colors,
         depth,
         has_stencil,
+        feedback,
     } = key;
     let Raster {
         cull_front,
@@ -143,7 +144,21 @@ pub(super) fn create(
         .color_attachment_formats(&formats)
         .depth_attachment_format(depth.unwrap_or(none))
         .stencil_attachment_format(stencil_format.unwrap_or(none));
-    let mut info = vk::GraphicsPipelineCreateInfo::default();
+    let loops = [
+        (
+            feedback.0,
+            vk::PipelineCreateFlags::COLOR_ATTACHMENT_FEEDBACK_LOOP_EXT,
+        ),
+        (
+            feedback.1,
+            vk::PipelineCreateFlags::DEPTH_STENCIL_ATTACHMENT_FEEDBACK_LOOP_EXT,
+        ),
+    ];
+    let flags = loops
+        .iter()
+        .filter(|(on, _)| *on)
+        .fold(vk::PipelineCreateFlags::empty(), |all, it| all | it.1);
+    let mut info = vk::GraphicsPipelineCreateInfo::default().flags(flags);
     // A mesh pipeline makes its primitives itself, and has neither.
     if !mesh {
         info = info

@@ -10,6 +10,7 @@ use os::{GuestAccess, RegistryError};
 use shader::ImageShape;
 
 use super::KeptTables;
+use crate::model::descriptors::Texture;
 use crate::services::renderer::request::{TableEntry, TableKey, TableKind, TableUse};
 
 const AT: u64 = 0x1000;
@@ -89,10 +90,12 @@ fn images(entries: u32) -> TableKey {
     }
 }
 
-/// A use whose entries are made as nulls: only which changed matters here.
+/// A use whose entries are made as nulls: only which changed matters here. No T# shows a
+/// target.
 fn use_of(tables: &KeptTables, key: TableKey, guest: &Guest) -> TableUse {
     let made = |_, _| Ok(TableEntry::Null);
-    tables.use_of(key, guest, made).expect("use")
+    let never = |_: &[u32; 8]| false;
+    tables.use_of(key, (guest, (0, &never)), made).expect("use")
 }
 
 fn elements(used: &TableUse) -> Vec<u32> {
@@ -148,13 +151,43 @@ fn a_new_table_of_s_sharps_brings_every_element_and_the_one_past_them() {
     assert_eq!(after.changes.len(), 0);
 }
 
+/// When the drawn targets change, a T# whose memory became a target is brought again, though
+/// its words didn't change and memory is unchanged; one brought as a target, and still one,
+/// isn't.
+#[test]
+fn a_texture_whose_memory_became_a_target_is_brought_again() {
+    let (key, guest) = (images(8), Guest::new(8 * 32));
+    guest.put(AT + 32, &[1]);
+    guest.put(AT + 64, &[2]);
+    let mut tables = KeptTables::default();
+    let is_target = |words: &[u32; 8]| words[0] == 2;
+    let texture = Texture::from_words([0x6000, 10 << 20, 0, 0x9080_0fac, 63 << 13, 0, 0, 0]);
+    let made = |_, words: [u32; 8]| match words[0] {
+        2 => Ok(TableEntry::Target(0, texture)),
+        _ => Ok(TableEntry::Null),
+    };
+    let first = tables
+        .use_of(key, (&guest, (1, &is_target)), made)
+        .expect("use");
+    assert_eq!(elements(&first), [1, 2]);
+    tables.take(&first);
+    *guest.unchanged.lock().expect("unchanged") = true;
+    let both = |_: &[u32; 8]| true;
+    let again = tables.use_of(key, (&guest, (2, &both)), made).expect("use");
+    assert_eq!((elements(&again), again.targets), (vec![1], 2));
+    tables.take(&again);
+    let same = tables.use_of(key, (&guest, (2, &both)), made).expect("use");
+    assert_eq!(same.changes.len(), 0);
+}
+
 #[test]
 fn an_entry_no_rule_takes_refuses_the_use() {
     let (key, guest) = (images(4), Guest::new(4 * 32));
     guest.put(AT + 32, &[1]);
     let tables = KeptTables::default();
     let refused = |element: u32, _| Err(crate::model::Error::Unsupported(format!("{element}")));
-    let Err(error) = tables.use_of(key, &guest, refused) else {
+    let never = |_: &[u32; 8]| false;
+    let Err(error) = tables.use_of(key, (&guest, (0, &never)), refused) else {
         panic!("taken");
     };
     assert!(error.to_string().contains('1'), "{error}");

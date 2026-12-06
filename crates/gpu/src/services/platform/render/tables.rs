@@ -13,8 +13,10 @@ mod table_apply;
 pub(super) mod table_set;
 #[path = "table_spirv.rs"]
 pub(super) mod table_spirv;
+#[path = "table_targets.rs"]
+mod table_targets;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 use shader::ImageShape;
@@ -57,6 +59,15 @@ pub(super) struct DeviceTables {
     index: TableImageIndex,
 }
 
+impl DeviceTables {
+    /// The table at `key`, for a draw to hold.
+    fn held(&self, key: &TableKey) -> Result<Arc<DeviceTable>, Error> {
+        let table = self.tables.get(key);
+        let missing = || Error::Driver(format!("no kept table at {:#x}", key.address));
+        table.map(Arc::clone).ok_or_else(missing)
+    }
+}
+
 /// The draw's table uses, the vertex stage's then the pixel stage's (`key_parts::tables`).
 fn uses(request: &DrawRequest) -> impl Iterator<Item = &TableUse> {
     let stages = [Some(&request.vertex), request.pixel.as_ref()];
@@ -73,24 +84,29 @@ impl RenderDevice {
         self.held.tables.index.clone()
     }
 
-    /// The draw's objects, its kept tables' sets after its stages': the tables first, as a
-    /// changed one may end the batch, then its targets.
+    /// The draw's objects, its kept tables' sets after its stages': its targets first, then
+    /// its tables (a changed one, or one whose target was made again, may end the batch).
     pub(super) fn objects(&mut self, request: &DrawRequest) -> Result<(DrawObjects, Load), Error> {
-        let tables = self.kept_tables(request)?;
         self.ensure_targets(request)?;
+        let mut shown = HashSet::new();
+        let tables = self.kept_tables(request, &mut shown)?;
         if !self.batch.is_open() {
             self.held.parts.shared.clear();
         }
         let (mut objects, load) =
             DrawObjects::build(&self.context, request, &self.targets, &mut self.held)?;
-        objects.add_tables(tables);
+        objects.add_tables(tables, shown.into_iter().collect());
         Ok((objects, load))
     }
 
     /// The draw's tables, in the order of its pipeline's table sets, each written as its use
-    /// brings it. Refused by name: a device without kept tables, tables past its limits, and a
-    /// use out of step with the table.
-    fn kept_tables(&mut self, request: &DrawRequest) -> Result<Vec<Arc<DeviceTable>>, Error> {
+    /// brings it; the targets they show go in `shown`. Refused by name: a device without kept
+    /// tables, tables past its limits, and a use out of step with the table.
+    fn kept_tables(
+        &mut self,
+        request: &DrawRequest,
+        shown: &mut HashSet<u64>,
+    ) -> Result<Vec<Arc<DeviceTable>>, Error> {
         let all: Vec<&TableUse> = uses(request).collect();
         if all.is_empty() {
             return Ok(Vec::new());
@@ -109,20 +125,26 @@ impl RenderDevice {
             (kind, used.key.elements())
         };
         limits.check(&all.iter().map(kind).collect::<Vec<_>>())?;
+        let tables = &self.held.tables;
         let held = |used: &&TableUse| {
-            let table = self.held.tables.tables.get(&used.key);
-            !used.changes.is_empty() && table.is_some_and(|it| Arc::strong_count(it) > 1)
+            let changed = !used.changes.is_empty() || tables.stale(&used.key, &self.targets);
+            let table = tables.tables.get(&used.key);
+            changed && table.is_some_and(|it| Arc::strong_count(it) > 1)
         };
         if all.iter().any(held) {
             self.finish(Flush::TableChanged)?;
         }
         let held = &mut *self.held;
+        let targets = &mut *self.targets;
         let mut done: Vec<TableKey> = Vec::new();
         let mut sets = Vec::with_capacity(all.len());
         for used in all {
             let repeated = done.contains(&used.key);
-            let parts = (&mut held.textures, &mut held.samplers);
-            sets.push(held.tables.apply(&self.context, used, repeated, parts)?);
+            let parts = (&mut held.textures, &mut held.samplers, &mut *targets);
+            held.tables.apply(&self.context, used, repeated, parts)?;
+            held.tables
+                .refresh(&used.key, (targets, &self.context), shown)?;
+            sets.push(held.tables.held(&used.key)?);
             done.push(used.key);
         }
         Ok(sets)

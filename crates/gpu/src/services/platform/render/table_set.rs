@@ -3,9 +3,12 @@
 //! Every element is written when it is made, the null image or the sampler of zeros, and from
 //! then on only the elements that change.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ash::vk;
+
+use crate::model::descriptors::Texture;
 
 use super::super::sampler_cache::Sampler;
 use crate::model::Error;
@@ -48,10 +51,15 @@ pub(in crate::services::platform::render) fn layout(
 }
 
 /// A T#'s image as a table's element shows it: kept alive while any element or draw has it.
+/// A render target's is a view of the target's own image, sampled in the feedback-loop layout
+/// (`table_targets.rs`).
 pub(crate) struct TableImage {
-    /// Held for the view.
-    pub(in crate::services::platform::render) _image: Arc<Image>,
+    /// Held for the view; a target's image is the target's.
+    pub(in crate::services::platform::render) _image: Option<Arc<Image>>,
     pub(in crate::services::platform::render) view: Arc<ImageView>,
+    pub(in crate::services::platform::render) layout: vk::ImageLayout,
+    /// A target's address, its image when the view was made, and the T# that shows it.
+    pub(in crate::services::platform::render) target: Option<(u64, vk::Image, Texture)>,
 }
 
 /// The elements a table holds. A sampler table's are written first by its first use, which
@@ -69,6 +77,8 @@ pub(crate) struct DeviceTable {
     /// The renderer's changes it has had (`TableUse::step`).
     pub(in crate::services::platform::render) step: u64,
     pub(in crate::services::platform::render) elements: Elements,
+    /// The elements that show each render target, by its address.
+    pub(in crate::services::platform::render) targets: HashMap<u64, Vec<u32>>,
 }
 
 impl DeviceTable {
@@ -89,6 +99,7 @@ impl DeviceTable {
                 true => Elements::Images(vec![None; count as usize]),
                 false => Elements::Samplers(vec![None; count as usize]),
             },
+            targets: HashMap::new(),
         };
         let sizes = [vk::DescriptorPoolSize::default()
             .ty(kind)
@@ -127,7 +138,7 @@ impl DeviceTable {
                     let image = images.get(*element as usize).and_then(Option::as_ref);
                     vk::DescriptorImageInfo::default()
                         .image_view(image.map_or(vk::ImageView::null(), |it| it.view.handle))
-                        .image_layout(reading)
+                        .image_layout(image.map_or(reading, |it| it.layout))
                 }
                 Elements::Samplers(samplers) => {
                     let sampler = samplers.get(*element as usize).and_then(Option::as_ref);

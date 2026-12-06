@@ -53,8 +53,10 @@ pub(super) struct DrawObjects {
     pub samples: Option<super::samples::Samples>,
     /// The token its count is kept under once its batch has finished, when it is counted.
     pub counted: Option<u64>,
-    /// The kept tables whose sets follow the stages' in `sets` (`tables.rs`).
+    /// The kept tables whose sets follow the stages' in `sets` (`tables.rs`), and the render
+    /// targets they show, which the draw moves into the feedback-loop layout.
     tables: Vec<Arc<DeviceTable>>,
+    pub table_targets: Vec<u64>,
 }
 
 impl DrawObjects {
@@ -72,20 +74,17 @@ impl DrawObjects {
                 crate::services::phases::pipeline_created();
                 Pipeline::create(context, key)
             };
-            held.pipelines.get_or(PipelineKey::new(request), make)
+            let mut key = PipelineKey::new(request);
+            key.feedback = super::pipeline_key::feedback(request, targets);
+            held.pipelines.get_or(key, make)
         })?;
         let rectangles = super::rectangles::Count::create(context, request)?.map(Arc::new);
         let stages = [Some(&request.vertex), request.pixel.as_ref()];
         let mut needed = Capacity::new(stages.iter().flatten().count())?;
-        for stage in stages.iter().flatten() {
-            // A kept table has a set of its own (`tables.rs`).
-            let own = stage
-                .bound
-                .iter()
-                .filter(|(_, it)| !matches!(it, Bound::Table(_)));
-            for (_, bound) in own {
-                needed.add(kind(bound), 1)?;
-            }
+        let bound = stages.iter().flatten().flat_map(|stage| &stage.bound);
+        // A kept table has a set of its own (`tables.rs`).
+        for (_, bound) in bound.filter(|(_, it)| !matches!(it, Bound::Table(_))) {
+            needed.add(kind(bound), 1)?;
         }
         let Allocation { sets, lease } = held
             .descriptors
@@ -109,6 +108,7 @@ impl DrawObjects {
             samples: None,
             counted: None,
             tables: Vec::new(),
+            table_targets: Vec::new(),
         };
         for (index, stage) in stages.into_iter().flatten().enumerate() {
             objects.stage_set(stage, objects.sets[index], targets, held)?;
@@ -174,9 +174,10 @@ pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
 impl DrawObjects {
     /// The draw's kept tables, held until its batch has finished: their sets are bound after
     /// the stages', in the pipeline's order (`key_parts::tables`).
-    pub fn add_tables(&mut self, tables: Vec<Arc<DeviceTable>>) {
+    pub fn add_tables(&mut self, tables: Vec<Arc<DeviceTable>>, targets: Vec<u64>) {
         self.sets.extend(tables.iter().map(|table| table.set));
         self.tables = tables;
+        self.table_targets = targets;
     }
 
     fn destroy_views(&mut self) {

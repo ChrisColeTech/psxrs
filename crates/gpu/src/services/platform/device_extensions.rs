@@ -11,7 +11,7 @@ use super::depth_clamp;
 use super::device_features::Supported;
 
 /// How many optional extensions there are.
-pub(super) const COUNT: usize = 7;
+pub(super) const COUNT: usize = 8;
 
 /// The extensions that only some devices have, in the order that `listed` answers.
 pub(super) const OPTIONAL: [&CStr; COUNT] = [
@@ -22,6 +22,7 @@ pub(super) const OPTIONAL: [&CStr; COUNT] = [
     ash::khr::fragment_shader_barycentric::NAME,
     ash::ext::external_memory_host::NAME,
     ash::ext::mesh_shader::NAME,
+    ash::ext::attachment_feedback_loop_layout::NAME,
 ];
 
 /// The features of optional extensions that are turned on when the device is made.
@@ -35,6 +36,8 @@ pub(super) struct Chained {
     addresses: vk::PhysicalDeviceVulkan12Features<'static>,
     /// Mesh programs, for fast-launch draws (`mesh.rs`).
     mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT<'static>,
+    /// A target in a kept table drawn into and sampled at once (`table_targets.rs`).
+    feedback: vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT<'static>,
 }
 
 impl Chained {
@@ -48,6 +51,8 @@ impl Chained {
                 .fragment_shader_barycentric(true),
             addresses: vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true),
             mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true),
+            feedback: vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT::default()
+                .attachment_feedback_loop_layout(true),
         }
     }
 
@@ -86,6 +91,9 @@ impl Chained {
         }
         if supported.mesh.is_some() {
             info = info.push_next(&mut self.mesh);
+        }
+        if supported.feedback_loop {
+            info = info.push_next(&mut self.feedback);
         }
         info
     }

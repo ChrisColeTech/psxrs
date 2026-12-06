@@ -112,6 +112,11 @@ impl Device {
         }
     }
 
+    /// The address of the next draw's target; the one before's is 0x1000 lower.
+    pub fn next_target(&self) -> u64 {
+        self.next
+    }
+
     /// Draws into a new target, which starts as zeros, and returns its texels, row by row.
     pub fn draw(&mut self, draw: Draw<'_>) -> Vec<u32> {
         self.draw_shaped(draw, None)

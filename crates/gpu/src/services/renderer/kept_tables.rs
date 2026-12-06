@@ -5,7 +5,11 @@
 //! entries whose words differ. Nothing changes here until the draw is queued (`commit`): a
 //! draw made again (`stored_back.rs`) or refused leaves each table as the device has it.
 
-use std::collections::HashMap;
+#[path = "kept_retarget.rs"]
+mod retarget;
+use retarget::retargeted;
+
+use std::collections::{HashMap, HashSet};
 
 use os::GuestAccess;
 use os::watch::Stamp;
@@ -18,7 +22,13 @@ struct Kept {
     bytes: Vec<u8>,
     stamp: Option<Stamp>,
     step: u64,
+    /// The elements brought as render targets, and the drawn targets' count of changes then.
+    targets: HashSet<u32>,
+    seen: u64,
 }
+
+/// The drawn targets' count of changes, and whether a T# shows one (`use_of`).
+pub(crate) type Targets<'a> = (u64, &'a dyn Fn(&[u32; 8]) -> bool);
 
 #[derive(Default)]
 pub(crate) struct KeptTables {
@@ -39,10 +49,15 @@ impl KeptTables {
     /// `made` from its index and words. A new table of T#s starts as zeros, as the device's
     /// array of null images; a new one of S#s brings every element, the one past its entries
     /// (words of zeros) included, as the device's samplers are first written then.
+    ///
+    /// `targets` is the drawn targets' count of changes (`Rendered::changes`) and whether a
+    /// T# shows one: when the count has changed since the device's table was made, every T#
+    /// whose answer differs from when it was brought is brought again (a texture whose memory
+    /// became a target, or the other way).
     pub fn use_of(
         &self,
         key: TableKey,
-        memory: &dyn GuestAccess,
+        (memory, targets): (&dyn GuestAccess, Targets<'_>),
         mut made: impl FnMut(u32, [u32; 8]) -> Result<TableEntry, Error>,
     ) -> Result<TableUse, Error> {
         let kept = self.tables.get(&key);
@@ -54,9 +69,11 @@ impl KeptTables {
             key,
             step,
             stamp: watched.stamp,
+            targets: targets.0,
             changes: Vec::new(),
         };
         if since.is_some() && watched.unchanged {
+            retargeted(kept, &mut used, targets.1, &mut made)?;
             return Ok(used);
         }
         let ranges = since.and_then(|since| memory.written_since(key.address, length, since));
@@ -107,6 +124,7 @@ impl KeptTables {
                 entry,
             });
         }
+        retargeted(kept, &mut used, targets.1, &mut made)?;
         Ok(used)
     }
 
@@ -135,6 +153,8 @@ impl KeptTables {
             bytes: vec![0; used.key.bytes() as usize],
             stamp: None,
             step: 0,
+            targets: HashSet::new(),
+            seen: 0,
         });
         // The element past the entries has no bytes in memory.
         let inside = used
@@ -147,8 +167,13 @@ impl KeptTables {
             for (byte, value) in kept.bytes[at..at + entry].iter_mut().zip(words) {
                 *byte = value;
             }
+            match change.entry {
+                TableEntry::Target(..) => kept.targets.insert(change.element),
+                _ => kept.targets.remove(&change.element),
+            };
         }
         kept.stamp = used.stamp;
+        kept.seen = used.targets;
         kept.step += u64::from(!used.changes.is_empty());
     }
 }

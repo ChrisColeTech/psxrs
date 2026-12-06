@@ -15,6 +15,7 @@ use super::{Held, Target};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::phases::{Phase, timed};
+use crate::services::platform::context::Context;
 use crate::services::platform::resources::ViewKey;
 use crate::services::renderer::request::{
     Bound, StageRequest, StoredKey, TextureSpec, TextureView,
@@ -72,8 +73,8 @@ impl DrawObjects {
                         Error::Driver(format!("no render target at {address:#x}"))
                     })?;
                     self.sampled_targets.push(*address);
-                    let view = self.target((target, texture), &mut held.parts)?;
-                    writes.image(*binding, kind(bound), image(view));
+                    let (view, layout) = self.target((target, texture), &mut held.parts)?;
+                    writes.image(*binding, kind(bound), image(view).image_layout(layout));
                 }
                 Bound::Stored(key, shown) => {
                     let view = self.stored(key, shown, &held.stored)?;
@@ -133,45 +134,60 @@ impl DrawObjects {
 
     /// A render target as a texture: its own size of it, in the descriptor's number type
     /// (`target_view`), with its channels, and the depth plane alone when it has a stencil plane
-    /// too.
+    /// too; and the layout it is sampled in (a part's copy is always shader-read).
     fn target(
         &mut self,
         (target, texture): (&Target, &Texture),
         images: &mut PartImages,
-    ) -> Result<vk::ImageView, Error> {
-        let (format, channels) = target_view(texture, target.spec.format)?;
-        let sampled = vk::FormatFeatureFlags::SAMPLED_IMAGE;
-        let other = format != target.spec.format;
-        if other && !self.context.format_features(format).contains(sampled) {
-            return Err(Error::Unsupported(format!(
-                "the render target at {:#x} sampled as {format:?}, which the device can't sample",
-                target.spec.address
-            )));
-        }
-        // A target of levels shows the levels the T# names (`Image::is` keeps them inside).
-        let levels = match target.spec.levels {
-            1 => (0, vk::REMAINING_MIP_LEVELS),
-            _ => (
-                texture.base_level,
-                texture.last_level - texture.base_level + 1,
-            ),
+    ) -> Result<(vk::ImageView, vk::ImageLayout), Error> {
+        let (key, format) = target_key(&self.context, target, texture)?;
+        let shown = self.shown_part(target, texture, format, images)?;
+        let layout = match std::ptr::eq(shown, &target.image) {
+            true => target.sampled_layout(),
+            false => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         };
-        let mut key = ViewKey::new(
-            vk::ImageViewType::TYPE_2D,
-            format,
-            channels,
-            target.image.aspect & !vk::ImageAspectFlags::STENCIL,
-            levels,
-            (0, vk::REMAINING_ARRAY_LAYERS),
-        );
-        if other {
-            key = key.sampled_only();
-        }
-        let view = self
-            .shown_part(target, texture, format, images)?
-            .sampled_view(key)?;
+        let view = shown.sampled_view(key)?;
         let handle = view.handle;
         self.views.push(view);
-        Ok(handle)
+        Ok((handle, layout))
     }
+}
+
+/// The view of a render target a T# that is it shows (`DrawObjects::target`, kept tables):
+/// in the descriptor's number type (`target_view`), with its channels and the levels it names,
+/// the depth plane alone when there is a stencil plane too; and the view's format.
+pub(super) fn target_key(
+    context: &Context,
+    target: &Target,
+    texture: &Texture,
+) -> Result<(ViewKey, vk::Format), Error> {
+    let (format, channels) = target_view(texture, target.spec.format)?;
+    let sampled = vk::FormatFeatureFlags::SAMPLED_IMAGE;
+    let other = format != target.spec.format;
+    if other && !context.format_features(format).contains(sampled) {
+        return Err(Error::Unsupported(format!(
+            "the render target at {:#x} sampled as {format:?}, which the device can't sample",
+            target.spec.address
+        )));
+    }
+    // A target of levels shows the levels the T# names (`Image::is` keeps them inside).
+    let levels = match target.spec.levels {
+        1 => (0, vk::REMAINING_MIP_LEVELS),
+        _ => (
+            texture.base_level,
+            texture.last_level - texture.base_level + 1,
+        ),
+    };
+    let mut key = ViewKey::new(
+        vk::ImageViewType::TYPE_2D,
+        format,
+        channels,
+        target.image.aspect & !vk::ImageAspectFlags::STENCIL,
+        levels,
+        (0, vk::REMAINING_ARRAY_LAYERS),
+    );
+    if other {
+        key = key.sampled_only();
+    }
+    Ok((key, format))
 }

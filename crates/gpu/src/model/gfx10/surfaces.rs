@@ -104,6 +104,9 @@ pub struct Rendered {
     pub stored: StoredImages,
     /// The depth targets a draw wrote depth into: their HTILE in memory is not the console's.
     pub depth_written: Vec<u64>,
+    /// Counts the targets added and forgotten: a kept table looks again at its T#s when it
+    /// changes (`renderer/kept_tables.rs`).
+    pub changes: u64,
 }
 
 impl Rendered {
@@ -167,6 +170,7 @@ impl Rendered {
     pub fn add(&mut self, target: Target) {
         if !self.targets.contains(&target) {
             self.targets.push(target);
+            self.changes += 1;
         }
     }
 

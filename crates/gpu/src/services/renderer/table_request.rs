@@ -10,6 +10,7 @@ use shader::ImageShape;
 
 use super::{SamplerSpec, TextureSpec};
 use crate::constants::gfx10_draw::{SAMPLER_ENTRY_BYTES, TABLE_ENTRY_BYTES};
+use crate::model::descriptors::Texture;
 use crate::services::platform::TableImage;
 
 /// A table: where it is, its whole entries, and what they are. The device's array has one
@@ -58,6 +59,9 @@ pub(crate) enum TableEntry {
     New(TextureSpec),
     /// The same T# as the element given, changed before this one in the same use: its image.
     As(u32),
+    /// A render target drawn earlier, by its guest address, as the T# shows it: the device's
+    /// element is a view of the target's image (`platform/render/table_targets.rs`).
+    Target(u64, Texture),
     Sampler(SamplerSpec),
 }
 
@@ -77,5 +81,7 @@ pub(crate) struct TableUse {
     pub key: TableKey,
     pub step: u64,
     pub stamp: Option<os::watch::Stamp>,
+    /// The drawn targets' count of changes when the use was made (`Rendered::changes`).
+    pub targets: u64,
     pub changes: Vec<TableChange>,
 }
