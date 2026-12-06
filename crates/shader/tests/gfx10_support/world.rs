@@ -131,6 +131,8 @@ impl World {
             Input::GroupId(axis) => self.group[usize::from(axis)],
             // A subgroup of 32, as the test device's: the thread's x modulo 32.
             Input::SubgroupLane => self.thread[0] % 32,
+            // The wave's number in a group of waves of 64, at bit 24.
+            Input::MeshWaveInfo => (self.thread[0] / 64) << 24,
             // The fragment's `Layer`, as the draw's vertex program exported it.
             Input::Ancillary { class } => self.layer << 16 | u32::from(class),
             Input::VertexWord {

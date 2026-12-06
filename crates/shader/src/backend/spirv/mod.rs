@@ -190,6 +190,7 @@ pub(crate) fn emit(
         ShaderStage::Vertex => ExecutionModel::Vertex,
         ShaderStage::Pixel => ExecutionModel::Fragment,
         ShaderStage::Compute => ExecutionModel::GLCompute,
+        ShaderStage::Mesh => ExecutionModel::MeshEXT,
     };
     let interface = std::mem::take(&mut emitter.interface);
     emitter

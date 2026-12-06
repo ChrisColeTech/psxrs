@@ -72,6 +72,13 @@ const SOPP: [(u16, u16); 9] = [
     (ownp::S_CBRANCH_EXECNZ, sopp::S_CBRANCH_EXECNZ),
 ];
 
+const CONDITIONAL_DEBUG: [(Encoding, u16); 4] = [
+    (Encoding::Sopp, ownp::S_CBRANCH_CDBGSYS),
+    (Encoding::Sopp, ownp::S_CBRANCH_CDBGUSER),
+    (Encoding::Sopp, ownp::S_CBRANCH_CDBGSYS_OR_USER),
+    (Encoding::Sopp, ownp::S_CBRANCH_CDBGSYS_AND_USER),
+];
+
 /// SOPK: the immediate is sign-extended by the translator.
 const SOPK: [(u16, u16); 3] = [
     (ownk::S_MOVK_I32, sopk::S_MOVK_I32),
@@ -106,7 +113,7 @@ const OWN: [(Encoding, &[u16]); 5] = [
         own1::S_NOR_SAVEEXEC_B32, own1::S_XNOR_SAVEEXEC_B32, own1::S_ANDN1_SAVEEXEC_B32,
         own1::S_ORN1_SAVEEXEC_B32, own1::S_ANDN1_WREXEC_B32, own1::S_ANDN2_WREXEC_B32,
         own1::S_WQM_B32, own1::S_QUADMASK_B32, own1::S_QUADMASK_B64, own1::S_GETPC_B64,
-        own1::S_FF1_I32_B64,
+        own1::S_FF1_I32_B64, own1::S_SWAPPC_B64,
     ]),
     (Encoding::Sopc, &[
         ownc::S_BITCMP0_B32, ownc::S_BITCMP1_B32, ownc::S_CMP_EQ_U64, ownc::S_CMP_LG_U64,
@@ -159,7 +166,9 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         return record(&wait, Class::Sopp, sopp::S_WAITCNT);
     }
     // An instruction cache hint, which gfx7 does not have. It computes nothing.
-    if key == (Encoding::Sopp, ownp::S_INST_PREFETCH) {
+    // The branches on the debugger's conditional bits, which are clear outside a debugger:
+    // never taken (rps5e `translate/mod.rs:973`, AnyPS5 `ScalarInstructions.cpp:491`).
+    if key == (Encoding::Sopp, ownp::S_INST_PREFETCH) || CONDITIONAL_DEBUG.contains(&key) {
         return record(instruction, Class::Sopp, sopp::S_NOP);
     }
     if own(key) {

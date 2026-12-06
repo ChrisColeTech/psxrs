@@ -23,7 +23,7 @@ impl Emitter<'_> {
                         .execution_mode(function, ExecutionMode::DepthReplacing, []);
                 }
             }
-            ShaderStage::Vertex => {}
+            ShaderStage::Vertex | ShaderStage::Mesh => {}
         }
         let (binary, earlier) = (self.binary, self.binary.generation == Generation::Gfx10);
         let preserves = binary.registers.preserves_special_floats;

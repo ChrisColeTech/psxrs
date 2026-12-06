@@ -76,6 +76,7 @@ fn stage_name(stage: ShaderStage) -> &'static str {
         ShaderStage::Pixel => "pixel",
         ShaderStage::Vertex => "vertex",
         ShaderStage::Compute => "compute",
+        ShaderStage::Mesh => "mesh",
     }
 }
 
