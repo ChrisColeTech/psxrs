@@ -138,17 +138,23 @@ fn a_geometry_vertex_limit_changes_nothing_without_a_geometry_stage() {
     refused(&geometry, &["VGT_SHADER_STAGES_EN", "0x2002020"]);
 }
 
-/// GTA VI draws a point list (type 1) after its story load: one pixel a point, with the point
-/// list output primitive (0). Another output primitive, a point size the program gives, or any
-/// size but a clear's is refused.
+/// GTA VI draws point lists (type 1) after its story load: one pixel a point, with the point
+/// list output primitive (0) or the triangle strip (2). Another output primitive, a point size
+/// the program gives, or any size but a clear's is refused.
 #[test]
 fn a_point_list_is_drawn_one_pixel_a_point() {
+    for output in [0, 2] {
+        let points = and(and(colored(), config(0x242, 1)), context(0x29b, &[output]));
+        let made = build(&points).expect("a request").expect("pixels");
+        let topology = made.request.topology;
+        assert_eq!(topology, ash::vk::PrimitiveTopology::POINT_LIST);
+        assert!(made.request.geometry.is_none(), "no rectangle stage");
+    }
+    refused(
+        &and(colored(), config(0x242, 1)),
+        &["0x29b is 0x3", "not 0x0"],
+    );
     let points = and(and(colored(), config(0x242, 1)), context(0x29b, &[0]));
-    let made = build(&points).expect("a request").expect("pixels");
-    let topology = made.request.topology;
-    assert_eq!(topology, ash::vk::PrimitiveTopology::POINT_LIST);
-    assert!(made.request.geometry.is_none(), "no rectangle stage");
-    refused(&and(colored(), config(0x242, 1)), &["0x29b", "not 0x0"]);
     let sized = and(points.clone(), context(0x207, &[1 << 16]));
     refused(&sized, &["sized by the vertex program", "0x207"]);
     let larger = and(points, context(0x280, &[0x0010_0010]));

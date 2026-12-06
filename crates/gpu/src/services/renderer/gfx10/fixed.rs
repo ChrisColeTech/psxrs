@@ -14,7 +14,7 @@
 //! two after it in order, then the fourth), so a rectangle would be culled as its triangle.
 
 use super::depth::Depth;
-use super::points::POINTS;
+use super::points::{self, POINTS};
 use super::range::range;
 use super::reader::Reader;
 use super::refuse;
@@ -61,7 +61,11 @@ pub(super) fn primitives(
 ) -> Result<(vk::PrimitiveTopology, bool), Error> {
     let primitive = reader.0.user_config(PRIMITIVE);
     let (output, topology, rectangles) = match primitive {
-        POINTS => (0, vk::PrimitiveTopology::POINT_LIST, false),
+        POINTS => (
+            points::output(reader)?,
+            vk::PrimitiveTopology::POINT_LIST,
+            false,
+        ),
         TRIANGLES => (2, vk::PrimitiveTopology::TRIANGLE_LIST, false),
         STRIP => (2, vk::PrimitiveTopology::TRIANGLE_STRIP, false),
         RECTANGLES => (3, vk::PrimitiveTopology::TRIANGLE_LIST, true),
