@@ -96,7 +96,9 @@ fn silent_ports_are_counted_and_paced() {
     assert!(os::silent_audio().open(48_000, 0).is_err());
 }
 
-/// Files under `folder` that name any Windows interface that can make a sound.
+/// Files under `folder` that name any Windows interface that can make a sound. Other tests make
+/// and remove scratch folders under `crates/` while this walks, so an entry gone by the time it
+/// is read is skipped: a file that no longer exists holds no source.
 fn sound_users(folder: &Path, found: &mut Vec<String>) {
     const INTERFACES: [&str; 12] = [
         "waveOutOpen",
@@ -112,14 +114,25 @@ fn sound_users(folder: &Path, found: &mut Vec<String>) {
         "DirectSoundCreate",
         "XAudio2Create",
     ];
-    for entry in std::fs::read_dir(folder).expect("folder") {
-        let path = entry.expect("entry").path();
+    let gone = |error: &std::io::Error| error.kind() == std::io::ErrorKind::NotFound;
+    let entries = match std::fs::read_dir(folder) {
+        Err(error) if gone(&error) => return,
+        entries => entries.expect("folder"),
+    };
+    for entry in entries {
+        let path = match entry {
+            Err(error) if gone(&error) => continue,
+            entry => entry.expect("entry").path(),
+        };
         if path.is_dir() {
             if path.file_name().is_some_and(|name| name != "tests") {
                 sound_users(&path, found);
             }
         } else if path.extension().is_some_and(|kind| kind == "rs") {
-            let text = std::fs::read_to_string(&path).expect("source");
+            let text = match std::fs::read_to_string(&path) {
+                Err(error) if gone(&error) => continue,
+                text => text.expect("source"),
+            };
             if INTERFACES.iter().any(|name| text.contains(name)) {
                 found.push(path.display().to_string().replace('\\', "/"));
             }
