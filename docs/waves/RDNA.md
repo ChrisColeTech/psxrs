@@ -2544,4 +2544,48 @@ v01.002.001`):
 - `os event_flag_semaphore_queries` failed once in a full workspace run and passed 3 of 3
   alone (timing; no os change here).
 
+## Handover for successor 10 (2026-12-06, at `02ef0aed` = `gameplay-60fps`)
+
+Successor 9 landed `eaebb448` (own-record read-modify-write), `9d9f1fc6` + `f52a2c9d`
+(batch 17 and its fix), `e722d266` (format stores), all merged. Counts at `02ef0aed`:
+graphics passing `spirv-val` **5,476** (pixel 3,118, vertex 2,353), compute dispatchable
+**702** (5 + 697); PS4 `348123fa99a19c2e`. Gates: `cargo test --workspace --no-fail-fast`
+and read every binary's result line (a plain run stops at the first failing binary).
+
+**The lead's order (2026-12-06):** live GTA VI stops first, then:
+
+1. **Bindless tables in dispatches** (1,066 compute first blockers, "s_buffer_load_dwordx2:
+   ... word 0 of the descriptor built in Sgpr(N) depends on more than the draw's words";
+   `shaders.rpf@8d45eb9`). The V# itself is loaded at run time: `s_load_dwordx4 s[8:11],
+   s[0:1], 0x20` gives a table V#, `s_buffer_load_dwordx2 vcc, s[8:11], s16 * 0x74 + 0xc`
+   an index, `s_buffer_load_dwordx4 s[24:27], s[8:11], index * 16` the V#, then `buffer_load_*
+   v, s[24:27] idxen` and `s_buffer_load` through it. No binding can name that memory before
+   the dispatch runs. **Design (not started):** as `gfx10/guest.rs` does for VGPR pointers, a
+   third fallback in `built.rs` `any_buffer`, in a dispatch only: `ValueKind::GuestBuffer {
+   descriptor: [ValueId; 4] }` (the words as operands, not draw values); a `BufferWord` on it is
+   emitted as a guest-map read (`constants::guest_map`, `backend` `GuestWord`'s path) at
+   base (words 0-1, 48 bits) + the dword's bytes, under the V#'s range rule (stride 0: bytes
+   below word 2; with a stride: index below word 2), 0 outside; `memory_access` reports these
+   reads with the dispatch's guest reads (batch 12) and adds no binding. Stores, atomics and
+   formatted loads through such a V# refused by name at first. Check the V# words are the
+   same in every lane (scalar loads are), and the shape bits (stride, swizzle, format) at run
+   time or refuse. Then count how many of the 1,066 move.
+2. **The 2,486 vertex programs at `v_readfirstlane_b32`** (EXEC not known to be every lane, or
+   a block predicate that differs between lanes at the read) and the stops behind the ones
+   that moved: `global_load_dword` through a VGPR pointer in a draw (`162952`; draws can't
+   report guest reads yet), `exp pos1` layers (449), `s_buffer_load` after a store (534).
+3. **64-bit image atomics** (pixel `image_atomic_umax` `dmask` 3, 460).
+4. **`s_getpc_b64` data after the code** (pixel `shaders.rpf@351ab52`, about 247 programs
+   with "Sgpr(4) does not hold 4 consecutive draw-call words" outside compute): `s_getpc_b64
+   s[4:5]`, `+0x438`, `s6 = 32`, `s7 = 0x10005004`, then `s_buffer_load_dwordx2` at
+   `v_readfirstlane` offsets: a constant table inside the program's own bytes. The module can
+   carry those bytes as a constant array (no binding), when the table lies inside the
+   program's code bytes (`ShaderBinary::code`); `translate/copies.rs` holds the refusal.
+5. The rest of the successor-9 list below (items 4-7 there).
+
+Scratch tools successor 9 used (rewrite as needed, never commit): a fold of the coverage's
+first blockers by reason with registers and numbers normalised, a passing-names diff between
+two coverage runs (`compiles` and `needs a dispatch check` lines), and an IR evaluator for
+one thread (now `tests/gfx10_support/lane_values.rs`).
+
 
