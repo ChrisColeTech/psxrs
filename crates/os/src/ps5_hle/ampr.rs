@@ -14,6 +14,7 @@ mod commands;
 mod engine;
 mod fetch;
 mod lanes;
+mod read_ahead;
 pub(crate) mod read_order;
 mod reads;
 mod records;

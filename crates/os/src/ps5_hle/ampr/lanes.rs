@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use super::super::apr::Ids;
+use super::read_ahead::{self, Blocks};
 use crate::FileSource;
 
 /// Reads in flight at once.
@@ -35,6 +36,8 @@ type Job = (usize, Read, Sender<(usize, Fetched)>);
 pub(in crate::ps5_hle) struct Lanes {
     ids: Ids,
     jobs: OnceLock<Mutex<Sender<Job>>>,
+    /// The blocks every lane reads through (`read_ahead.rs`).
+    blocks: Arc<Mutex<Blocks>>,
 }
 
 impl Lanes {
@@ -42,6 +45,7 @@ impl Lanes {
         Self {
             ids,
             jobs: OnceLock::new(),
+            blocks: Arc::default(),
         }
     }
 
@@ -69,9 +73,10 @@ impl Lanes {
         let queue = Arc::new(Mutex::new(queue));
         for lane in 0..LANES {
             let (queue, ids) = (Arc::clone(&queue), self.ids.clone());
+            let blocks = Arc::clone(&self.blocks);
             let spawned = std::thread::Builder::new()
                 .name(format!("ampr-read-{lane}"))
-                .spawn(move || serve(&queue, &ids));
+                .spawn(move || serve(&queue, (&ids, &blocks)));
             // A lane that didn't start leaves the others; with none, fetch's replies are lost
             // with their jobs and it says None.
             drop(spawned);
@@ -80,7 +85,7 @@ impl Lanes {
     }
 }
 
-fn serve(queue: &Mutex<Receiver<Job>>, ids: &Ids) {
+fn serve(queue: &Mutex<Receiver<Job>>, (ids, blocks): (&Ids, &Mutex<Blocks>)) {
     let mut open: HashMap<u32, Box<dyn FileSource>> = HashMap::new();
     loop {
         let job = match queue.lock() {
@@ -90,11 +95,15 @@ fn serve(queue: &Mutex<Receiver<Job>>, ids: &Ids) {
         let Ok((index, read, reply)) = job else {
             return;
         };
-        let _ = reply.send((index, fetch_one(&mut open, ids, read)));
+        let _ = reply.send((index, fetch_one(&mut open, (ids, blocks), read)));
     }
 }
 
-fn fetch_one(open: &mut HashMap<u32, Box<dyn FileSource>>, ids: &Ids, read: Read) -> Fetched {
+fn fetch_one(
+    open: &mut HashMap<u32, Box<dyn FileSource>>,
+    (ids, blocks): (&Ids, &Mutex<Blocks>),
+    read: Read,
+) -> Fetched {
     let (id, offset, size) = read;
     let missing = Fetched {
         bytes: None,
@@ -114,7 +123,7 @@ fn fetch_one(open: &mut HashMap<u32, Box<dyn FileSource>>, ids: &Ids, read: Read
     };
     let mut bytes = vec![0u8; size as usize];
     let reading = Instant::now();
-    let got = file.read_at(offset, &mut bytes).unwrap_or(0);
+    let got = read_ahead::read(blocks, (id, file.as_mut()), offset, &mut bytes);
     let in_file = reading.elapsed();
     let got = got.min(bytes.len());
     bytes[got..].fill(0);
