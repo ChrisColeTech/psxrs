@@ -2195,6 +2195,13 @@ target's or stored image's is refused before any read, by name, and so owed (nul
 sampling a depth target's stencil plane is added to the owed list. The renderer's half of a
 first use is now timed too ("kept table at ...: N changes read in T ms").
 
+**o9** (`42e67ca9`, bus 04, owner idle 99 min, kept awake): to 425.5 s (the story load at
+29.9-30.6 fps from 397 s): the table's first use read an entry in **unmapped memory**
+(`0x8042f800000+0x160000`: `0x8042f810000` has no view): a heap keeps T#s of freed textures.
+Now such an entry (a guest read error) is null and named once ("memory unread: ..."), as the
+console would fault if a program read it. Caveat: an entry nulled so stays null if its memory
+is mapped again under the same words (the table's watch doesn't see texture memory).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

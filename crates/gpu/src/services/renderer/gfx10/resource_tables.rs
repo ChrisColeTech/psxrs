@@ -103,6 +103,9 @@ pub(super) fn table_bound(
                 Ok(Bound::Target(address, texture)) => Ok(TableEntry::Target(address, texture)),
                 Ok(_) => Ok(unbuilt("a stored image".into())),
                 Err(Error::Unsupported(reason)) => Ok(unbuilt(reason)),
+                // A heap keeps T#s of freed textures: one whose memory can't be read (not
+                // mapped) has no texels to show, and the console would fault if it were read.
+                Err(Error::Guest(reason)) => Ok(unbuilt(format!("memory unread: {reason}"))),
                 Err(error) => Err(error),
             }
         })?;
