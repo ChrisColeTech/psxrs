@@ -30,8 +30,20 @@ pub(super) fn fill(
     image: &mut Image,
     value: Fill,
 ) -> Result<(), Error> {
+    let planes = image.aspect;
+    fill_planes(commands, device, image, value, planes)
+}
+
+/// `fill`, of only these planes of the image (depth alone, of a depth and stencil image).
+fn fill_planes(
+    commands: &mut Commands,
+    device: &ash::Device,
+    image: &mut Image,
+    value: Fill,
+    planes: vk::ImageAspectFlags,
+) -> Result<(), Error> {
     let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
-    let whole = [range(image.aspect)];
+    let whole = [range(planes)];
     let color = vk::ClearColorValue {
         float32: value.color,
     };
@@ -76,6 +88,25 @@ impl RenderDevice {
             value,
         )?;
         // A part copied before the clear shows the old texels (`shared_parts.rs`).
+        target.writes += 1;
+        target.fresh = false;
+        Ok(true)
+    }
+
+    /// Fills the depth plane of the depth target at `address` with `depth` after every draw
+    /// recorded before, and keeps its stencil (HTILE rewritten by a dispatch,
+    /// `renderer/gfx10/htile_fill.rs`). Answers false when the device has no depth target there.
+    pub fn fill_depth(&mut self, address: u64, depth: f32) -> Result<bool, Error> {
+        self.finish(Flush::TargetCleared)?;
+        let Some(target) = self.targets.get_mut(&address) else {
+            return Ok(false);
+        };
+        if !target.image.aspect.contains(vk::ImageAspectFlags::DEPTH) {
+            return Ok(false);
+        }
+        let (value, device) = (Fill { depth, ..ZEROS }, &self.context.device);
+        let planes = vk::ImageAspectFlags::DEPTH;
+        fill_planes(&mut self.fills, device, &mut target.image, value, planes)?;
         target.writes += 1;
         target.fresh = false;
         Ok(true)
