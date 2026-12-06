@@ -84,7 +84,16 @@ pub(super) fn run(
         compute,
         guest: imported,
     } = &mut *inner;
-    let (module, user_data) = modules.get(state, initiator, outside.memory)?;
+    let read_dword = |address: u64| {
+        let mut bytes = [0; 4];
+        outside.memory.read(address, &mut bytes).ok()?;
+        Some(u32::from_le_bytes(bytes))
+    };
+    let mut read = read_dword;
+    // The module for float texels names the images; one for their T#s' integers if any.
+    let (module, user_data) = modules.get(state, (initiator, &[]), outside.memory)?;
+    let numbers = images::texel_numbers(module, &user_data, &mut read)?;
+    let (module, user_data) = modules.get(state, (initiator, &numbers), outside.memory)?;
     let first_group = match initiator & FORCE_START_AT_000 {
         0 => [0, 1, 2].map(|axis| state.shader(START + axis)),
         _ => [0; 3],
@@ -99,12 +108,6 @@ pub(super) fn run(
         0 => DispatchSize::Groups(size),
         _ => DispatchSize::Threads(size),
     };
-    let read_dword = |address: u64| {
-        let mut bytes = [0; 4];
-        outside.memory.read(address, &mut bytes).ok()?;
-        Some(u32::from_le_bytes(bytes))
-    };
-    let mut read = read_dword;
     let name = named(state);
     let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
     let mut bindings = module

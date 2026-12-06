@@ -105,7 +105,8 @@ impl DeviceRenderer {
         let mut found = Vec::with_capacity(bound.len());
         for it in bound {
             let (texture, bytes, _) = image_memory(it.words)?;
-            let (key, view) = stored_key(&texture, it.shape, it.atomic)?;
+            // The module takes the T#'s integers (`dispatch/images.rs`), unless atomically.
+            let (key, view) = stored_key(&texture, it.shape, (it.atomic, !it.atomic))?;
             images.push(DispatchImage {
                 binding: it.binding,
                 key,

@@ -5,9 +5,28 @@
 /// first byte; a target has it in either order). reference-matched: rps5e
 /// `ps5gpu/src/pipeline/sharps.rs:314-401` (the device format of each number), AnyPS5
 /// `Graphics/include/VertexInput.hpp:42` (its vertex formats have the same numbers).
-/// `32_UINT` (20) is only bound as the `R32ui` image of an image atomic
-/// (`renderer/textures.rs`): the modules read floats.
-pub(super) const FORMATS: [(u32, (u32, u32)); 39] = [
+/// The integer formats (number types 4 `UINT` and 5 `SINT`) are bound only as a dispatch's
+/// stored images, whose module takes the texels as integers (`shader::TexelNumber`), and
+/// `32_UINT` (20) also as the `R32ui` image of an image atomic (`renderer/textures.rs`); a
+/// sampled one is refused, as the modules sample floats.
+pub(super) const FORMATS: [(u32, (u32, u32)); 56] = [
+    (5, (1, 4)),
+    (6, (1, 5)),
+    (11, (2, 4)),
+    (12, (2, 5)),
+    (18, (3, 4)),
+    (19, (3, 5)),
+    (21, (4, 5)),
+    (27, (5, 4)),
+    (28, (5, 5)),
+    (60, (10, 4)),
+    (61, (10, 5)),
+    (62, (11, 4)),
+    (63, (11, 5)),
+    (69, (12, 4)),
+    (70, (12, 5)),
+    (75, (14, 4)),
+    (76, (14, 5)),
     (1, (1, 0)),
     (2, (1, 1)),
     (7, (2, 0)),

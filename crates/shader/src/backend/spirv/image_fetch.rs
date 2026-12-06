@@ -11,9 +11,11 @@ impl Emitter<'_> {
     /// A fetch that gives 0 for a texel outside the mip: it reads texel 0 then, which every
     /// image has. Only dispatches take it so far: graphics programs keep the plain fetch
     /// until their own runs check it.
+    /// `component` is the texels' type: integer texels' words are given as the float vector
+    /// every texel value is.
     pub(super) fn fetch_inside(
         &mut self,
-        image: Word,
+        (image, component): (Word, Word),
         coordinates: &[ValueId],
         lod: Word,
     ) -> Result<Word, Error> {
@@ -25,12 +27,21 @@ impl Emitter<'_> {
         let (at, inside) = self.inside(coordinates, size)?;
         let at = self.inside_or_origin(at, inside, count)?;
         let operands = [Operand::IdRef(lod)];
-        let vec4 = self.types.vec4;
+        let texel = self.builder.type_vector(component, 4);
         let fetched =
             self.builder
-                .image_fetch(vec4, None, image, at, Some(ImageOperands::LOD), operands);
-        let fetched = fetched.map_err(backend_error)?;
+                .image_fetch(texel, None, image, at, Some(ImageOperands::LOD), operands);
+        let fetched = self.as_floats(fetched.map_err(backend_error)?, texel)?;
         self.zero_outside(fetched, inside)
+    }
+
+    /// A texel read as `texel` (a vector of floats or of integers), as floats.
+    fn as_floats(&mut self, read: Word, texel: Word) -> Result<Word, Error> {
+        let vec4 = self.types.vec4;
+        match texel == vec4 {
+            true => Ok(read),
+            false => (self.builder.bitcast(vec4, None, read)).map_err(backend_error),
+        }
     }
 
     /// `at` when `inside`, texel 0 when not.
@@ -77,9 +88,11 @@ impl Emitter<'_> {
         let size = (self.builder.image_query_size(vector, None, loaded)).map_err(backend_error)?;
         let (at, inside) = self.inside(coordinates, size)?;
         let at = self.inside_or_origin(at, inside, count)?;
-        let vec4 = self.types.vec4;
+        let component = self.texel_component(image);
+        let texel = self.builder.type_vector(component, 4);
         let read =
-            (self.builder.image_read(vec4, None, loaded, at, None, [])).map_err(backend_error)?;
+            (self.builder.image_read(texel, None, loaded, at, None, [])).map_err(backend_error)?;
+        let read = self.as_floats(read, texel)?;
         self.zero_outside(read, inside)
     }
 }

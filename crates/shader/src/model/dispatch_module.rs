@@ -21,7 +21,7 @@ use super::dispatch_memory::{DispatchMemory, DispatchSize};
 use super::draw_values::{DrawValues, ReadDword};
 use super::memory_access::MemoryAccess;
 use super::thread_address::AXES;
-use super::{CompiledShader, Error, Generation, Program, ResourcePlan, ValueId};
+use super::{CompiledShader, Error, Generation, Program, ResourcePlan, TexelNumber, ValueId};
 
 /// A compute program's module and what it accesses. `check` is the only way to its words.
 #[derive(Debug)]
@@ -30,6 +30,8 @@ pub struct DispatchModule {
     pub(super) accesses: Vec<MemoryAccess>,
     pub(super) group_size: [u32; 3],
     pub(super) generation: Generation,
+    /// What the module's stored images hold (`ShaderRegisters::texel_numbers`).
+    pub(super) texel_numbers: Vec<(u32, TexelNumber)>,
 }
 
 pub(super) use super::dispatch_threads::Threads;
@@ -50,7 +52,19 @@ impl DispatchModule {
             accesses,
             group_size,
             generation,
+            texel_numbers: Vec::new(),
         }
+    }
+
+    /// The module as compiled for stored images holding `numbers`.
+    pub(crate) fn with_texel_numbers(mut self, numbers: Vec<(u32, TexelNumber)>) -> Self {
+        self.texel_numbers = numbers;
+        self
+    }
+
+    /// The numbers its stored images were compiled to hold, by binding (floats if unlisted).
+    pub fn texel_numbers(&self) -> &[(u32, TexelNumber)] {
+        &self.texel_numbers
     }
 
     /// What the module loads and stores. No store's memory may overlap a load's, the
