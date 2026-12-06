@@ -9,7 +9,7 @@
 #[path = "resource_built.rs"]
 mod built;
 #[path = "resource_tables.rs"]
-mod tables;
+pub(super) mod tables;
 #[path = "resource_textures.rs"]
 mod texture;
 

@@ -86,25 +86,54 @@ pub(super) fn table_bound(
                 return Ok(TableEntry::As(*first));
             }
             seen.insert(words, element);
+            // Of another kind: no binding of this type reads it (lead, 2026-12-06).
+            if super::texture::other_kind(words, shape) {
+                return Ok(TableEntry::Null);
+            }
             let made = (!shows_target(&words)).then(|| guest.table_images.made(&words, shape));
             if let Some(made) = made.flatten() {
                 return Ok(TableEntry::Made(made));
             }
-            let named = |what: String| {
-                Error::Unsupported(format!(
-                    "entry {element} of the bindless table at {:#x}: {what}",
-                    key.address
-                ))
-            };
-            let (rendered, memory) = (guest.rendered, guest.memory);
-            match super::texture::table_entry(words, rendered, memory, guest.textures) {
+            let at = (guest.memory, guest.textures);
+            let unbuilt = |reason: String| owed((key.address, element), words, &reason);
+            match super::texture::table_entry(words, shape, guest.rendered, at) {
                 Ok(Bound::Texture(texture)) => Ok(TableEntry::New(texture)),
                 Ok(Bound::Target(address, texture)) => Ok(TableEntry::Target(address, texture)),
-                Ok(_) => Err(named("a stored image".into())),
-                Err(error) => Err(named(error.to_string())),
+                Ok(_) => Ok(unbuilt("a stored image".into())),
+                Err(Error::Unsupported(reason)) => Ok(unbuilt(reason)),
+                Err(error) => Err(error),
             }
         })?;
     Ok(Bound::Table(used))
+}
+
+thread_local! {
+    /// The program whose resources are being bound, for `owed`'s line (`stage.rs` names it).
+    static PROGRAM: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// Names the program whose tables are bound next.
+pub(in crate::services::renderer::gfx10) fn binding(program: String) {
+    PROGRAM.with_borrow_mut(|it| *it = program);
+}
+
+/// An entry of the program's kind that no rule builds yet: the null image until it is built
+/// (lead, 2026-12-06: owed work, counted at first sight). Named once, by its words.
+fn owed((table, element): (u64, u32), words: [u32; 8], reason: &str) -> TableEntry {
+    static NAMED: std::sync::Mutex<Vec<[u32; 8]>> = std::sync::Mutex::new(Vec::new());
+    let first = NAMED.lock().is_ok_and(|mut named| {
+        let new = !named.contains(&words);
+        new.then(|| named.push(words));
+        new
+    });
+    if first {
+        let program = PROGRAM.with_borrow(Clone::clone);
+        eprintln!(
+            "kept table at {table:#x}: entry {element} ({words:08x?}) is null until built, \
+             program {program}: {reason}"
+        );
+    }
+    TableEntry::Null
 }
 
 /// A kept table of S#s: each changed S# made as any S# is; a new table brings every element,
@@ -147,17 +176,19 @@ fn first_sight(key: TableKey, memory: &dyn GuestAccess) {
     }
     seen.push(key);
     let (address, entries) = (key.address, key.entries);
-    let TableKind::Images(_) = key.kind else {
+    let TableKind::Images(shape) = key.kind else {
         eprintln!("bindless table at {address:#x}: {entries} S#s");
         return;
     };
+    let refused = |words| super::texture::entry_refused(words, shape);
+    let other = |words| super::texture::other_kind(words, shape);
     let counted = match u64::from(entries) <= TABLE_ENTRIES_COUNTED {
         true => read(memory, address, key.bytes())
-            .map(|it| super::super::table_use::counted(&it, super::texture::entry_refused)),
+            .map(|it| super::super::table_use::counted(&it, (refused, other))),
         false => Err(Error::Unsupported("too many to count".into())),
     };
     let counted = counted.unwrap_or_else(|error| format!("its T#s unread: {error}"));
-    eprintln!("bindless table at {address:#x}: {entries} T#s ({counted})");
+    eprintln!("bindless table at {address:#x}: {entries} T#s as {shape:?} ({counted})");
 }
 
 #[cfg(test)]

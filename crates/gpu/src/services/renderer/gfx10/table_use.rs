@@ -16,7 +16,11 @@ fn tally(words: &[[u32; 8]], reason: impl Fn([u32; 8]) -> Option<String>) -> (u3
     let mut found: HashMap<String, (u32, [u32; 8])> = HashMap::new();
     for words in words {
         if let Some(reason) = reason(*words) {
-            let general = reason.split(" at 0x").next().unwrap_or_default().to_owned();
+            let cut = [" at 0x", ", with the words", " with the words"];
+            let general = (cut.iter()).fold(reason.as_str(), |it, cut| {
+                it.split(cut).next().unwrap_or_default()
+            });
+            let general = general.to_owned();
             found.entry(general).or_insert((0, *words)).0 += 1;
         }
     }
@@ -29,8 +33,15 @@ fn tally(words: &[[u32; 8]], reason: impl Fn([u32; 8]) -> Option<String>) -> (u3
     (all, named.join("; "))
 }
 
-/// The table's T#s, 32 bytes each, counted; `refused` says why one has no entry.
-pub(super) fn counted(bytes: &[u8], refused: impl Fn([u32; 8]) -> Option<String>) -> String {
+/// The table's T#s, 32 bytes each, counted; `refused` says why one of the program's kind has
+/// no entry, `other` whether one is of another kind (the null image by design).
+pub(super) fn counted(
+    bytes: &[u8],
+    (refused, other): (
+        impl Fn([u32; 8]) -> Option<String>,
+        impl Fn([u32; 8]) -> bool,
+    ),
+) -> String {
     let used = bytes
         .as_chunks::<32>()
         .0
@@ -57,9 +68,11 @@ pub(super) fn counted(bytes: &[u8], refused: impl Fn([u32; 8]) -> Option<String>
     let mib = total as f64 / f64::from(1 << 20);
     let (not_sized, why) = tally(&words, |it| image_memory(it).err().map(|e| e.to_string()));
     let (not_made, refusals) = tally(&words, refused);
+    let others = words.iter().filter(|it| other(**it)).count();
     format!(
         "{} not zeros, {} different, {} surfaces of {mib:.1} MiB, {not_sized} not sized [{why}], \
-         {not_made} with no entry as memory [{refusals}]",
+         {others} of another kind (null), {not_made} of its kind with no entry as memory (null \
+         until built unless a target) [{refusals}]",
         used.count(),
         distinct.len(),
         surfaces.len(),

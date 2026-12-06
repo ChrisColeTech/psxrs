@@ -7,7 +7,9 @@ mod texture_keys;
 use os::GuestAccess;
 use shader::ImageShape;
 
-use crate::constants::tiling::{IMAGE_1D, IMAGE_1D_ARRAY, IMAGE_2D_ARRAY, IMAGE_3D, IMAGE_CUBE};
+use crate::constants::tiling::{
+    IMAGE_1D, IMAGE_1D_ARRAY, IMAGE_2D, IMAGE_2D_ARRAY, IMAGE_3D, IMAGE_CUBE,
+};
 use crate::model::Error;
 use crate::model::gfx10::descriptors::Image;
 use crate::model::gfx10::stored_images::StoredImage;
@@ -34,38 +36,49 @@ pub(super) fn bound(
     entry(words, (image, shape, false), rendered, (memory, kept))
 }
 
-/// A kept table's entry as it is (`resource_tables.rs`): viewed as its own kind of image, and
-/// integer texels as integers. A bindless table holds every kind; a program reads only those of
-/// the type it declares, as the console's does, and the others are never read through it.
+/// A kept table's entry for a program that declares `shape` (`resource_tables.rs`), integer
+/// texels as integers.
 pub(super) fn table_entry(
     words: [u32; 8],
+    shape: ImageShape,
     rendered: &Rendered,
-    memory: &dyn GuestAccess,
-    kept: Lookup<'_>,
+    (memory, kept): (&dyn GuestAccess, Lookup<'_>),
 ) -> Result<Bound, Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
-    let shape = own_shape(&image);
     entry(words, (image, shape, true), rendered, (memory, kept))
 }
 
-fn own_shape(image: &Image) -> ImageShape {
+/// The image type a T#'s kind is read as; none for multisampled images (types 14 and 15),
+/// which no table's program type reads.
+fn own_shape(image: &Image) -> Option<ImageShape> {
     match image.texture.kind {
-        IMAGE_1D => ImageShape::Line,
-        IMAGE_1D_ARRAY => ImageShape::LineLayers,
-        IMAGE_3D => ImageShape::Volume,
-        IMAGE_CUBE | IMAGE_2D_ARRAY => ImageShape::Layers,
-        _ => ImageShape::Plane,
+        IMAGE_1D => Some(ImageShape::Line),
+        IMAGE_1D_ARRAY => Some(ImageShape::LineLayers),
+        IMAGE_2D => Some(ImageShape::Plane),
+        IMAGE_3D => Some(ImageShape::Volume),
+        IMAGE_CUBE | IMAGE_2D_ARRAY => Some(ImageShape::Layers),
+        _ => None,
     }
 }
 
-/// Why a kept table's entry, as a texture in memory, has no view: for a table's first sight,
-/// without reading memory (a target's own T# shows here as its memory's reason).
-pub(super) fn entry_refused(words: [u32; 8]) -> Option<String> {
+/// Whether a T# is of another kind than the `shape` a program declares: no binding of that
+/// type can read it, so it is the null image there by design (lead, 2026-12-06). A T# whose
+/// kind can't be read is not: it is refused as its own kind would be.
+pub(super) fn other_kind(words: [u32; 8], shape: ImageShape) -> bool {
+    Image::from_words(words).is_ok_and(|image| own_shape(&image) != Some(shape))
+}
+
+/// Why a kept table's entry of the program's kind, as a texture in memory, has no view: for a
+/// table's first sight, without reading memory (a target's own T# shows here as its memory's
+/// reason). One of another kind has none by design and isn't named.
+pub(super) fn entry_refused(words: [u32; 8], shape: ImageShape) -> Option<String> {
     let image = match Image::from_words(words) {
         Ok(image) => image,
         Err(reason) => return Some(reason),
     };
-    let shape = own_shape(&image);
+    if other_kind(words, shape) {
+        return None;
+    }
     let texture = match image.in_memory() {
         Ok(texture) => texture,
         Err(reason) => return Some(reason),

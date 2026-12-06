@@ -88,6 +88,7 @@ pub(super) fn vertex(
         })
     });
     let sources = guest.with(&binary.registers.user_sgprs);
+    resources::tables::binding(programs::VERTEX.named(reader));
     let bound = timed(Part::VertexBound, || {
         resources::bound(&program, sources, Some((&loads, indices)))
     })?;
@@ -138,6 +139,7 @@ pub(super) fn pixel(
     }
     let route = |input: u32| programs::input_route(reader, &program, input);
     let sources = guest.with(&binary.registers.user_sgprs);
+    resources::tables::binding(programs::PIXEL.named(reader));
     // The render targets it exports to (`colors::exported`).
     let mut exports: Vec<u32> = program.ir.block.iter().filter_map(exported).collect();
     exports.sort_unstable();

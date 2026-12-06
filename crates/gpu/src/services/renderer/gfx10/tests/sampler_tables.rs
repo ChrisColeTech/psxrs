@@ -86,18 +86,18 @@ fn every_whole_s_sharp_then_one_of_zeros() {
 }
 
 /// GTA VI's o4 table: a T# of zeros is the null image, which the device's array starts as, so
-/// a first use brings only the others; one no rule takes is refused with its entry.
+/// a first use brings only the others; one of another kind than the program's 2D images (here
+/// type 0) is the null image by design.
 #[test]
 fn a_table_of_t_sharps_brings_only_those_that_are_not_zeros() {
     let mut words = vec![0; 16 * 8];
     words[3 * 8] = 1;
-    let Err(error) = first_use(&words, 16 * 32, true) else {
-        panic!("not an image");
+    let used = first_use(&words, 16 * 32, true).expect("used");
+    let [change] = used.changes.as_slice() else {
+        panic!("{} changes", used.changes.len());
     };
-    assert!(
-        error.contains("entry 3 of the bindless table at 0x1000"),
-        "{error}"
-    );
+    assert_eq!(change.element, 3);
+    assert!(matches!(change.entry, TableEntry::Null));
     let used = first_use(&[0; 16 * 8], 16 * 32, true).expect("zeros");
     assert_eq!((used.key.entries, used.changes.len()), (16, 0));
 }

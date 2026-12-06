@@ -2147,6 +2147,39 @@ changes; `table_targets.rs`):
   the target the second draw drew (reads its 40/255), entry 2 the draw's own target, sampled
   in the feedback-loop layout while drawn into: 128 pixels, 0 wrong, no validation message.
 
+**o6** (`b871082c`, bus 04, owner idle 55 min, kept awake): past the target entries, the
+loading screen at 29.9-30.1 fps, to 506.5 s: **entry 10, an `8_8_8_8` UINT texture**, refused
+as a float one. `d65da39f`: a kept table's entry is viewed as its own kind of image (1D, 2D,
+array, cube, volume, from the T#'s type) with integer texels as integers
+(`resource_textures::table_entry`): a heap holds every kind, and a program reads only those
+of the type it declares. First sight also tallies, by reason, the T#s that would have no
+entry as memory (`resource_textures::entry_refused`).
+
+**o7** (`d65da39f`, bus 04, owner idle 70 min, kept awake): to 448.1 s, **entry 20: a T# of
+type 14 (2D MSAA)**, words `1059d200 03800000 00000000 e1b30fac 00000000 00700030 0 0`. First
+sight: 18,189 not zeros, 15,797 different, 13,729 surfaces of 3,635.0 MiB; with no entry as
+memory 501: 415 DCC-compressed targets (they come as target elements), 10 "a linear volume,
+compressed texture or chain of levels", and about 70 T#s the decoder refuses (MSAA, a cube of
+depth 0xb, others; the tally's grouping cut their reasons apart, now fixed). 13 volumes of
+8-byte elements in swizzle mode 27 can't be sized but do get an entry.
+
+**Lead's decision (2026-12-06), as built:** (1) an entry of another kind than the image type
+the binding program declares (MSAA, a cube or a volume in a 2D table, ...) is the null image
+by design: no binding of that type can read it (`resource_textures::other_kind`; the
+2D-only rule replaces `d65da39f`'s view of each entry as its own kind; integer texels stay
+integers). (2) An entry of the program's kind that no rule builds is the null image too, but
+**owed work**: named once in the log ("kept table at ...: entry N (words) is null until built,
+program ...: reason") and counted at first sight ("N of another kind (null), M of its kind with
+no entry as memory (null until built unless a target) [reasons]"). A guest read error still
+stops the draw.
+
+**Owed (null until built), from the census, to build as one batch once a run reaches the
+opening:** MSAA 2D (a resolve or a sampled-MSAA path; type 14 and 15 T#s, null in 2D tables by
+rule 1 until a program declares them), linear volumes / compressed textures / chains of
+levels (10 in o7), cubes the decoder refuses (type 11 with depth 0xb), the 13 volumes of
+8-byte elements in swizzle mode 27 (sizing), and the T# forms `Image::from_words` refuses.
+Exact counts per class: the next run's first-sight line.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
