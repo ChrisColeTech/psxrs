@@ -6,6 +6,10 @@ use crate::model::{Class, Instruction, Operand};
 
 /// The most registers a scalar load writes (`s_load_dwordx16`).
 const SCALAR_LOAD_MOST: u32 = 16;
+/// The most registers another memory instruction's scalar source covers: a T#.
+const DESCRIPTOR_MOST: u32 = 8;
+/// An image instruction's sources after its T#: an S# (`formats/gfx10/lower/image.rs`).
+const SAMPLER_DWORDS: u32 = 4;
 
 /// The instruction at `index` when its name is one of `names`.
 pub(super) fn named<'a>(
@@ -33,14 +37,16 @@ fn number(operand: Operand) -> Option<u32> {
 /// destination) may cover: a scalar load's dwords (`s_buffer_load_dwordx8`: 8) as its
 /// destination, its V# (4) or address (2) as its first source and one register as its offset;
 /// in a wave of 32 (`wide` false), where a lane mask is one register, one for an ALU
-/// instruction with no 64-bit operand in its name; a pair for anything else. Another memory
-/// instruction's descriptor source is counted as a pair, as before wave-32 masks: its lowered
-/// record doesn't say which source is a V# (4) or a T# (8), so a descriptor whose later
-/// registers hold a mask isn't seen (RDNA.md).
+/// instruction with no 64-bit operand in its name; a pair for anything else ALU. Another
+/// memory instruction's lowered record doesn't say which source is a V# (4), a T# (8) or an
+/// S# (4), so each of its scalar sources counts as a T#, but a buffer instruction's third
+/// (its offset register, `formats/gfx10/lower/memory.rs`) and an image instruction's after
+/// the first (its S#): no descriptor overlapping a mask goes unseen.
 fn covered(instruction: &Instruction, source: Option<usize>, wide: bool) -> u32 {
     let name = instruction.mnemonic();
     let scalar_load = instruction.class == Class::Smrd;
     let alu = !scalar_load && (name.starts_with("s_") || name.starts_with("v_"));
+    let buffer = name.starts_with("buffer_") || name.starts_with("tbuffer_");
     match (source, name.split_once("load_dword")) {
         (None, Some((_, ""))) => 1,
         (None, Some((_, count))) => count
@@ -50,7 +56,9 @@ fn covered(instruction: &Instruction, source: Option<usize>, wide: bool) -> u32 
         (Some(0), _) if scalar_load && name.starts_with("s_buffer") => 4,
         (Some(0), _) if scalar_load => 2,
         (Some(_), _) if scalar_load => 1,
-        (Some(_), _) if !alu => 2,
+        (Some(2), _) if buffer => 1,
+        (Some(1..), _) if name.starts_with("image_") => SAMPLER_DWORDS,
+        (Some(_), _) if !alu => DESCRIPTOR_MOST,
         _ if !wide && !name.contains("64") => 1,
         _ => 2,
     }

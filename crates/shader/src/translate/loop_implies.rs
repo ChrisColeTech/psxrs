@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 
 use super::Translator;
-use crate::model::{LogicOp, ValueId, ValueKind};
+use crate::model::{Error, LogicOp, ValueId, ValueKind};
 
 /// How deep the search goes: past it, the answer is no.
 const DEPTH: u32 = 16;
@@ -62,5 +62,25 @@ impl Translator<'_> {
             }
             _ => false,
         }
+    }
+
+    /// Whether any of `values` is computed from a loop variable (`ValueKind::Carried`).
+    pub(super) fn uses_loop_variables(
+        &self,
+        values: impl IntoIterator<Item = ValueId>,
+    ) -> Result<bool, Error> {
+        let (mut open, mut seen): (Vec<_>, HashSet<_>) =
+            (values.into_iter().collect(), HashSet::new());
+        while let Some(id) = open.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let kind = &self.program.value(id)?.kind;
+            if *kind == ValueKind::Carried {
+                return Ok(true);
+            }
+            open.extend(kind.operands());
+        }
+        Ok(false)
     }
 }

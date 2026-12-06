@@ -2832,6 +2832,22 @@ V# into a store (`shader` will have `gfx10_dispatch_formatted` for the module si
 compare stored words with the CPU reference over formats, the way `gfx10_table_store_formats`
 does.
 
+## Successor 12, batch 3: formatted loads in loops; descriptor registers in waterfall bodies
+
+Base `0464f515`. The lead's order after `4d3f5c07`.
+
+| Rule | How it is checked |
+|---|---|
+| **A loop pass that is undone undoes its records** (`translate/iterate/snapshot.rs`, moved out of `iterate.rs`): `restore` cut back values, effects and loops, but not the program's record lists, which hold value ids: `formatted`, `untyped`, `records`, `slots`, `byte_reads`, `scalar`, `bounded`, `requires`, `built_formats`. A pass that found more loop variables left its records behind, naming ids the next pass reused for other values. Each list only grows, so the snapshot keeps its length and `restore` truncates it | the loop test below (one load planned, not one per pass); PS4 fingerprint, see the commit |
+| **A formatted load inside a loop** (`gfx10/formatted.rs`, `loop_implies.rs` `uses_loop_variables`): with the lists cut back, each pass numbers its loads from where it began. The draw works the V# and the scalar offset out on the CPU (`FetchPlan`), so a load whose V# words or scalar offset are computed from a loop variable (`Carried`) is refused by name: "a formatted load whose V# or offset changes in its loop has no rule" | `shader gfx10_fetch_loops`: a `buffer_load_format_xyzw` read twice in a loop and summed, against the interpreter over 50 vertices (more than 30 different results); `fetch_plan` finds one load; a V# stepped in the loop refused |
+| **Descriptor registers in waterfall bodies** (`waterfall_shapes.rs` `covered`): a memory instruction's scalar sources other than a scalar load's now count as a T# (8 registers). The exceptions are a buffer instruction's third source (its offset register, 1) and an image instruction's sources after the first (its S#, 4). Before, all counted as a pair, so a V# or T# whose upper registers hold the loop's mask went unseen. Counting S#s as T#s lost 107 programs to false overlaps (`shaders.rpf@3f85729`: `image_sample_a ... s[44:51], s[80:83]` beside a saved mask in `s[86:87]`). Counting them as 4 loses none | `gfx10_waterfall` (`llvms_shape_is_refused_when_the_body_touches_its_masks`): `buffer_load_dword v20, v0, s[8:11]` in a body whose mask is `s[10:11]` is no waterfall loop (it was taken for one with the pair count) |
+
+**Counts (GTA VI, `4d3f5c07` → batch 3):** graphics 5,541, compute 792, none lost, none
+gained. "A formatted load inside a loop" 298 → 0 first blockers. Of the 538 programs that
+moved, **444 now stop at a V# that changes in the loop** (`shaders.rpf@3294423`: the V# is
+picked per turn, as with bindless tables), 57 at `v_writelane_b32` inside a loop, 13 at the
+dispatch check.
+
 ## Handover for successor 13 (2026-12-06, at the batch-2 commit)
 
 Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics passing
@@ -2843,13 +2859,9 @@ Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics pas
    `FetchedBuffer` its `ResourcePlan::fetched` binding in the check (place: the dword its
    element reads), have `DispatchModule` evaluate the `FetchPlan` as draws do, and spec the
    runner half (binding the reached bytes in `dispatch_gfx10`) for the picture agent.
-2. **Formatted loads inside loops** (298 vertex programs, `gfx10/formatted.rs`): a loop body is
-   translated more than once, and `Program::formatted` (like `records`, `bounded`,
-   `byte_reads`, `slots`, `scalar`) isn't cut back by `iterate.rs` `restore`. Cut each back to
-   the snapshot (the record lists hold value ids the restore drops), number a load by its
-   place, and refuse a load whose V# words or scalar offset depend on a `Carried` value (the
-   draw evaluates them on the CPU: `FetchPlan`). `iterate.rs` is at 199 lines: move
-   `Snapshot` out first.
+2. ~~Formatted loads inside loops~~: done in batch 3. Next behind them: 444 loads whose V#
+   changes per turn. They need a run-time V# (a bindless table of V#s, as `TableImage` does
+   for T#s), and 57 `v_writelane_b32` inside loops.
 3. **Item 3's other 936**: fold them again; the lane-bit and control-graph rules both fail on
    these (lane masks spilled, words that differ between lanes, writes a path skips).
 4. **Item 2's 266**: mask halves by identity (above), then subgroup operations for `s_cmp_lg_u64

@@ -118,11 +118,8 @@ impl Translator<'_> {
         else {
             return Err(self.untranslated(instruction));
         };
-        // A loop's body is translated more than once, which would number its loads again.
-        if !self.frames.is_empty() {
-            let reason = "a formatted load inside a loop has no rule";
-            return Err(self.error(instruction, FIELD_RESOURCE, reason));
-        }
+        // A loop body's passes number its loads again from where they started: the restore
+        // cuts `formatted` back (`iterate/snapshot.rs`).
         let load = u32::try_from(self.program.formatted.len())
             .map_err(|_| Error::InvalidIr("formatted loads exceed u32".into()))?;
         let shape = self.binary.registers.buffer_shapes.get(load as usize);
@@ -135,10 +132,19 @@ impl Translator<'_> {
             *slot = self.read(instruction, Operand::Sgpr(register))?;
         }
         let format = shape.format()?;
+        let scalar = self.read(instruction, scalar)?;
+        // The draw works the V# and the scalar offset out on the CPU (`FetchPlan`): in a loop,
+        // they may not change from turn to turn.
+        if !self.frames.is_empty()
+            && self.uses_loop_variables(descriptor.iter().copied().chain([scalar]))?
+        {
+            let reason = "a formatted load whose V# or offset changes in its loop has no rule";
+            return Err(self.error(instruction, FIELD_RESOURCE, reason));
+        }
         let address = Address {
             load,
             index: self.read(instruction, index)?,
-            scalar: self.read(instruction, scalar)?,
+            scalar,
             offset: u32::from(control.offset),
             bytes: format.bytes(),
         };

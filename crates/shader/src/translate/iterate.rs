@@ -9,15 +9,15 @@
 //! by translating the body, comparing the register file with the one at the header, and
 //! translating again with the changed registers carried, until none is left over.
 
-use std::collections::BTreeMap;
+mod snapshot;
+
 use std::ops::Range;
 
 use super::Translator;
 use super::access::transient;
-use super::doubts::Doubts;
-use super::registers::{Registers, Slot};
+use super::registers::Slot;
 use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
-use crate::model::{Error, Instruction, Operand, SharedOp, ValueId};
+use crate::model::{Error, Instruction, Operand, ValueId};
 
 /// A loop being translated: its header's byte offset and the predicate under which the lane
 /// goes round again, the OR of the backward branches met so far.
@@ -27,17 +27,6 @@ pub(super) struct Frame {
     /// Why every thread of the group must turn the loop as often, if it must: the body has a
     /// group barrier (`shared.rs`) or reads another lane (`dpp.rs`).
     pub together: Option<&'static str>,
-}
-
-struct Snapshot {
-    values: usize,
-    effects: usize,
-    loops: usize,
-    registers: Registers,
-    pending: BTreeMap<usize, Vec<ValueId>>,
-    active: ValueId,
-    doubts: Doubts,
-    shared: (bool, Option<SharedOp>),
 }
 
 impl Translator<'_> {
@@ -77,25 +66,6 @@ impl Translator<'_> {
         Ok(())
     }
 
-    fn restore(&mut self, snapshot: Snapshot) {
-        let kept = |id: &ValueId| (id.0 as usize) < snapshot.values;
-        self.program.values.truncate(snapshot.values);
-        self.program.block.truncate(snapshot.effects);
-        self.program.loops.truncate(snapshot.loops);
-        self.constants.retain(|_, id| kept(id));
-        self.resources.retain(|_, id| kept(id));
-        self.bits.retain(|_, id| kept(id));
-        self.faces.retain(kept);
-        for flag in &mut self.flags {
-            *flag = flag.filter(kept);
-        }
-        self.registers = snapshot.registers;
-        self.pending = snapshot.pending;
-        self.active = snapshot.active;
-        self.doubts = snapshot.doubts;
-        self.shared.restore(snapshot.shared);
-    }
-
     fn iterate(
         &mut self,
         instructions: &[Instruction],
@@ -120,16 +90,7 @@ impl Translator<'_> {
                     }
                 }
             }
-            let snapshot = Snapshot {
-                values: self.program.values.len(),
-                effects: self.program.block.len(),
-                loops: self.program.loops.len(),
-                registers: self.registers.clone(),
-                pending: self.pending.clone(),
-                active: self.active,
-                doubts: self.doubts.clone(),
-                shared: self.shared.since(),
-            };
+            let snapshot = self.snapshot();
             let changed = self.pass(instructions, head..latch + 1, &carried, &fresh)?;
             // What the end of a turn left in shared memory meets the start of the next.
             if changed.is_empty() && self.shared.unsettled {

@@ -128,12 +128,14 @@ fn llvms_waterfall_shape_runs_its_body_once_with_the_lanes_own_value() {
 
 #[test]
 fn llvms_shape_is_refused_when_the_body_touches_its_masks() {
-    // The body also writes s_mov_b64 s[10:11], 0, or reads the saved mask
-    // (s_mov_b64 s[14:15], s[12:13]), so the lane's EXEC after its turn isn't shown off.
-    for extra in [0xbe8a_0480, 0xbe8e_040c] {
+    // The body also writes s_mov_b64 s[10:11], 0, reads the saved mask (s_mov_b64 s[14:15],
+    // s[12:13]) or loads through a V# over the mask (buffer_load_dword v20, v0, s[8:11], 0
+    // offen), so the lane's EXEC after its turn isn't shown off.
+    let extras: [&[u32]; 3] = [&[0xbe8a_0480], &[0xbe8e_040c], &[0xe030_1000, 0x8002_1400]];
+    for extra in extras {
         let mut words = SAVEEXEC64.to_vec();
-        words.insert(7, extra);
-        words[9] = 0xbf89_fff7;
+        words.splice(7..7, extra.iter().copied());
+        words[8 + extra.len()] = 0xbf89_fff8 - extra.len() as u32;
         let error = compile(&exporting(&[&FILL[..], &words].concat())).expect_err("refused");
         let error = error.to_string();
         assert!(error.contains("may differ between lanes"), "{error}");
