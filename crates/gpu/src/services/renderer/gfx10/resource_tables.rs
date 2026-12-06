@@ -53,7 +53,9 @@ fn key(words: [u32; 4], kind: TableKind) -> Result<TableKey, Error> {
 /// is the null image, as the console reads one as 0; one the device has an image for is that
 /// image; one seen earlier in this use is that element's; a render target drawn earlier is
 /// that target, as a T# that is it shows it (`resource_textures.rs`); any other is read as a
-/// texture is. A stored image, or a T# no rule takes, is refused by name with its entry.
+/// texture is, as its own kind of image with integer texels as integers (`table_entry`: the
+/// table holds every kind, the program reads only its own). A stored image, or a T# no rule
+/// takes, is refused by name with its entry.
 pub(super) fn table_bound(
     sources: Sources<'_>,
     words: [u32; 4],
@@ -94,7 +96,8 @@ pub(super) fn table_bound(
                     key.address
                 ))
             };
-            match sources.texture(words, shape) {
+            let (rendered, memory) = (guest.rendered, guest.memory);
+            match super::texture::table_entry(words, rendered, memory, guest.textures) {
                 Ok(Bound::Texture(texture)) => Ok(TableEntry::New(texture)),
                 Ok(Bound::Target(address, texture)) => Ok(TableEntry::Target(address, texture)),
                 Ok(_) => Err(named("a stored image".into())),
@@ -149,7 +152,8 @@ fn first_sight(key: TableKey, memory: &dyn GuestAccess) {
         return;
     };
     let counted = match u64::from(entries) <= TABLE_ENTRIES_COUNTED {
-        true => read(memory, address, key.bytes()).map(|it| super::super::table_use::counted(&it)),
+        true => read(memory, address, key.bytes())
+            .map(|it| super::super::table_use::counted(&it, super::texture::entry_refused)),
         false => Err(Error::Unsupported("too many to count".into())),
     };
     let counted = counted.unwrap_or_else(|error| format!("its T#s unread: {error}"));

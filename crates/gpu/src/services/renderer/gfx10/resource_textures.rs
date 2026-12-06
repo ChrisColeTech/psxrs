@@ -7,6 +7,7 @@ mod texture_keys;
 use os::GuestAccess;
 use shader::ImageShape;
 
+use crate::constants::tiling::{IMAGE_1D, IMAGE_1D_ARRAY, IMAGE_2D_ARRAY, IMAGE_3D, IMAGE_CUBE};
 use crate::model::Error;
 use crate::model::gfx10::descriptors::Image;
 use crate::model::gfx10::stored_images::StoredImage;
@@ -30,6 +31,55 @@ pub(super) fn bound(
     kept: Lookup<'_>,
 ) -> Result<Bound, Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
+    entry(words, (image, shape, false), rendered, (memory, kept))
+}
+
+/// A kept table's entry as it is (`resource_tables.rs`): viewed as its own kind of image, and
+/// integer texels as integers. A bindless table holds every kind; a program reads only those of
+/// the type it declares, as the console's does, and the others are never read through it.
+pub(super) fn table_entry(
+    words: [u32; 8],
+    rendered: &Rendered,
+    memory: &dyn GuestAccess,
+    kept: Lookup<'_>,
+) -> Result<Bound, Error> {
+    let image = Image::from_words(words).map_err(Error::Unsupported)?;
+    let shape = own_shape(&image);
+    entry(words, (image, shape, true), rendered, (memory, kept))
+}
+
+fn own_shape(image: &Image) -> ImageShape {
+    match image.texture.kind {
+        IMAGE_1D => ImageShape::Line,
+        IMAGE_1D_ARRAY => ImageShape::LineLayers,
+        IMAGE_3D => ImageShape::Volume,
+        IMAGE_CUBE | IMAGE_2D_ARRAY => ImageShape::Layers,
+        _ => ImageShape::Plane,
+    }
+}
+
+/// Why a kept table's entry, as a texture in memory, has no view: for a table's first sight,
+/// without reading memory (a target's own T# shows here as its memory's reason).
+pub(super) fn entry_refused(words: [u32; 8]) -> Option<String> {
+    let image = match Image::from_words(words) {
+        Ok(image) => image,
+        Err(reason) => return Some(reason),
+    };
+    let shape = own_shape(&image);
+    let texture = match image.in_memory() {
+        Ok(texture) => texture,
+        Err(reason) => return Some(reason),
+    };
+    let made = textures::shaped(&texture, shape, (false, true));
+    made.err().map(|error| error.to_string())
+}
+
+fn entry(
+    words: [u32; 8],
+    (image, shape, integers): (Image, ImageShape, bool),
+    rendered: &Rendered,
+    (memory, kept): (&dyn GuestAccess, Lookup<'_>),
+) -> Result<Bound, Error> {
     let at = image.texture.address;
     if let Some(stored) = rendered.stored.at(at) {
         return stored_bound(&image, shape, stored);
@@ -43,7 +93,7 @@ pub(super) fn bound(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
             target.layout
         ))),
-        None => in_memory(&image, shape, memory, kept),
+        None => in_memory(&image, (shape, integers), memory, kept),
     }
 }
 
@@ -75,13 +125,13 @@ fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Resul
 
 fn in_memory(
     image: &Image,
-    shape: ImageShape,
+    (shape, integers): (ImageShape, bool),
     memory: &dyn GuestAccess,
     kept: Lookup<'_>,
 ) -> Result<Bound, Error> {
     let image = texture_keys::uncompressed(image, memory)?;
     let texture = image.in_memory().map_err(Error::Unsupported)?;
-    let (key, view) = textures::texture(&texture, shape)?;
+    let (key, view) = textures::shaped(&texture, shape, (false, integers))?;
     let length = key.surface.layout()?.bytes;
     // A skip must satisfy the same full-range limit as the read it replaces. Checked::watch
     // retains target/HTILE exclusion; build::apart also checks this draw's own new targets.
