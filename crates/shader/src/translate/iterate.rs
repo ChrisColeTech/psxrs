@@ -24,6 +24,8 @@ use crate::model::{Error, Instruction, Operand, ValueId};
 pub(super) struct Frame {
     pub header: usize,
     pub again: ValueId,
+    /// The lane's predicate at the header (a loop variable) and the one it arrived with.
+    pub entered: (ValueId, ValueId),
     /// Why every thread of the group must turn the loop as often, if it must: the body has a
     /// group barrier (`shared.rs`) or reads another lane (`dpp.rs`).
     pub together: Option<&'static str>,
@@ -137,6 +139,7 @@ impl Translator<'_> {
         self.frames.push(Frame {
             header: header.offset,
             again,
+            entered: opened.active(),
             together: None,
         });
         // The header and the end of the loop are joins.

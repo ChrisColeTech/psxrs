@@ -23,6 +23,14 @@ fn index(count: usize) -> Result<u32, Error> {
     u32::try_from(count).map_err(|_| Error::InvalidIr("a loop exceeds u32 indices".into()))
 }
 
+impl Opened {
+    /// The lane's predicate at the header, as a loop variable, and its first value.
+    pub(super) fn active(&self) -> (ValueId, ValueId) {
+        let (_, variable, initial) = self.variables[0];
+        (variable, initial)
+    }
+}
+
 impl Translator<'_> {
     /// Starts a loop body: `active` and every register in `carried` become loop variables,
     /// and the registers in `fresh` hold nothing.
