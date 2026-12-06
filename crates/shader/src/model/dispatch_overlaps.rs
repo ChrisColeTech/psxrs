@@ -1,11 +1,13 @@
 //! What a dispatch's stores may overlap: nothing it loads, its tables, or what other work
-//! uses. One exception: an image the module loads and stores only at one texel place, which
-//! no two threads share (`dispatch_texels.rs`). Each thread then loads only the texel it alone
-//! stores, and its load and store run in its own program order (a load after a store in one
-//! stretch is refused when translating, `translate/order.rs`).
+//! uses. Two exceptions: an image the module loads and stores only at one texel place, which
+//! no two threads share (`dispatch_texels.rs`), and a buffer whose every dword load is at a
+//! byte the same thread stores (`dispatch_own_dwords.rs`). Each thread then loads only what it
+//! alone stores, and its load and store run in its own program order (a load after a store in
+//! one stretch is refused when translating, `translate/order.rs`).
 
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, refuse};
+use super::dispatch_own_dwords::own_dwords;
 use super::dispatch_races::{Store, StorePlace};
 use super::{Error, memory_access::Place};
 use crate::constants::DWORD_BYTES;
@@ -60,6 +62,10 @@ impl DispatchModule {
             for load in self.accesses.iter().filter(|other| !other.stores) {
                 let texel = matches!(load.place, Place::Texel(..));
                 if load.binding == binding && texel && one_texel_place(found, binding) {
+                    continue;
+                }
+                let dword = matches!(load.place, Place::Dword(_));
+                if load.binding == binding && dword && own_dwords(found, binding) {
                     continue;
                 }
                 if dispatch.bound(load.binding)?.overlaps(range) {

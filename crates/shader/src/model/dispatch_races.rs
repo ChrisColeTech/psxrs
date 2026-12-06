@@ -3,6 +3,7 @@
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
+use super::dispatch_own_dwords::dword_place;
 use super::dispatch_records::check_record;
 use super::dispatch_slots::SlotPlace;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -29,8 +30,8 @@ pub(super) enum StorePlace {
 }
 
 /// A store's binding, its memory, and where each thread's store is in it. A texel load of a
-/// stored image is one too, with `stores` false: it must be at the stores' place
-/// (`dispatch_overlaps.rs`).
+/// stored image, and a dword load, is one too, with `stores` false: one through a stored
+/// binding must be at a store's place (`dispatch_overlaps.rs`).
 pub(super) struct Store {
     pub binding: u32,
     pub range: MemoryRange,
@@ -141,14 +142,14 @@ impl DispatchModule {
                 let text = format!("a {what} through binding {binding} isn't at a whole dword");
                 return refuse(text);
             }
-            if access.stores {
-                stores.push(Store {
-                    binding,
-                    range,
-                    place: StorePlace::Bytes(address),
-                    stores: true,
-                });
-            }
+            let whole_dword = matches!(access.place, Place::Dword(_));
+            let kept = dword_place(
+                (binding, range),
+                address,
+                (unit, whole_dword),
+                access.stores,
+            );
+            stores.extend(kept);
         }
         Ok(stores)
     }
