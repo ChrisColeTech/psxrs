@@ -9,7 +9,7 @@ use super::htile::Use;
 use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
-use super::{Draw, color, dcc_start, depth, fixed, points, refuse, resources, stage};
+use super::{Draw, color, dcc_start, depth, fixed, mesh, points, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
@@ -66,6 +66,7 @@ pub(super) fn request(
 ) -> Result<Option<Made>, Error> {
     let reader = Reader(draw.state);
     reader.check_known()?;
+    let mesh = mesh::fast_launch(reader, draw.source)?;
     let written = color::written(reader)?;
     let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
     let (topology, rectangle_list) = fixed::primitives(reader, draw.count)?;
@@ -141,6 +142,7 @@ pub(super) fn request(
         },
         stencil: depth.as_ref().and_then(|depth| depth.stencil),
         vertex,
+        mesh,
         geometry,
         pixel,
         streams: Vec::new(),
@@ -180,6 +182,9 @@ mod depth_start;
 #[cfg(test)]
 #[path = "tests/lanes.rs"]
 mod lanes;
+#[cfg(test)]
+#[path = "tests/mesh.rs"]
+mod mesh_tests;
 #[cfg(test)]
 #[path = "tests/range.rs"]
 mod range;

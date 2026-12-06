@@ -2,7 +2,7 @@
 
 use ash::vk;
 
-use super::key_parts::{Face, Stream};
+use super::key_parts::Face;
 use super::pipeline_key::PipelineKey;
 use crate::constants::ENTRY_POINT;
 use crate::model::Error;
@@ -47,6 +47,7 @@ pub(super) fn create(
     let PipelineKey {
         // Made into `modules` and `layout` (`layouts`).
         vertex: _,
+        mesh,
         geometry: _,
         pixel: _,
         streams,
@@ -73,24 +74,7 @@ pub(super) fn create(
         // Always 2, filled: both renderers refuse the others.
         polygon_mode: _,
     } = *raster;
-    let (mut bindings, mut attributes) = (Vec::new(), Vec::new());
-    for (binding, stream) in (0..).zip(streams) {
-        let Stream {
-            location,
-            format,
-            stride,
-            offset,
-            per_instance,
-        } = *stream;
-        let rate = match per_instance {
-            true => vk::VertexInputRate::INSTANCE,
-            false => vk::VertexInputRate::VERTEX,
-        };
-        let buffer = vk::VertexInputBindingDescription::default().binding(binding);
-        bindings.push(buffer.stride(stride).input_rate(rate));
-        let attribute = vk::VertexInputAttributeDescription::default().binding(binding);
-        attributes.push(attribute.location(location).format(format).offset(offset));
-    }
+    let (bindings, attributes) = super::vertex_input::descriptions(streams);
     let vertex_input = vk::PipelineVertexInputStateCreateInfo::default()
         .vertex_binding_descriptions(&bindings)
         .vertex_attribute_descriptions(&attributes);
@@ -173,10 +157,15 @@ pub(super) fn create(
         .color_attachment_formats(formats)
         .depth_attachment_format(depth.unwrap_or(none))
         .stencil_attachment_format(stencil_format.unwrap_or(none));
-    let info = [vk::GraphicsPipelineCreateInfo::default()
+    let mut info = vk::GraphicsPipelineCreateInfo::default();
+    // A mesh pipeline makes its primitives itself, and has neither.
+    if !mesh {
+        info = info
+            .vertex_input_state(&vertex_input)
+            .input_assembly_state(&assembly);
+    }
+    let info = [info
         .stages(&stages)
-        .vertex_input_state(&vertex_input)
-        .input_assembly_state(&assembly)
         .viewport_state(&viewport)
         .rasterization_state(&raster)
         .multisample_state(&multisample)

@@ -30,6 +30,8 @@ pub(crate) struct Context {
     /// The greatest anisotropy a sampler may have; `None` when the device has none.
     pub max_anisotropy: Option<f32>,
     pub supported: Supported,
+    /// The mesh draw's command, where `supported.mesh` is.
+    pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
     pub place: Place,
     /// Every pipeline this device makes goes through it; kept per title (docs/12 F9).
     pub pipeline_cache: PipelineCache,
@@ -79,6 +81,10 @@ impl Context {
             .map_err(|error| vk_error("instance creation", error))?;
         match Self::create_device(&instance, index, presenting) {
             Ok(parts) => Ok(Self {
+                mesh_tasks: parts
+                    .supported
+                    .mesh
+                    .map(|_| ash::ext::mesh_shader::Device::new(&instance, &parts.device)),
                 entry,
                 instance,
                 physical: parts.physical,

@@ -77,6 +77,7 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
         }),
         color_start: None,
         depth_start: None,
+        mesh: false,
         depth: None,
         extent: vk::Extent2D {
             width: side,

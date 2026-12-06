@@ -147,8 +147,7 @@ pub(crate) enum Bound {
     /// The block of draw words.
     Words(Vec<u8>),
     Texture(TextureSpec),
-    /// A texture that is a render target drawn earlier, by its guest address, as the
-    /// descriptor that shows it.
+    /// A render target drawn earlier, by its guest address, as the descriptor shows it.
     Target(u64, Texture),
     /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
     /// as the descriptor shows it (its channel selects, levels and layers).
@@ -176,6 +175,8 @@ pub(crate) struct DrawRequest {
     /// The front and back stencil state, when the stencil test is on.
     pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
     pub vertex: StageRequest,
+    /// `vertex` is a mesh program, drawn as `count` workgroups of one primitive (`mesh.rs`).
+    pub mesh: bool,
     /// Makes each triangle of a rectangle list a rectangle, all by the draw's end (`rectangles`).
     pub geometry: Option<Vec<u32>>,
     /// `None` runs no pixel program, in a draw that writes no colour.
@@ -186,8 +187,7 @@ pub(crate) struct DrawRequest {
     pub topology: vk::PrimitiveTopology,
     pub count: u32,
     pub instances: u32,
-    /// Added to every vertex index: the fetch shader's offset, lowered by a PS4 draw's least
-    /// vertex record, where its per-vertex streams start (`renderer/vertex_range.rs`).
+    /// Added to every vertex index, where the per-vertex streams start (`vertex_range.rs`).
     pub vertex_offset: i32,
     pub viewport: Viewport,
     pub scissor: Scissor,
