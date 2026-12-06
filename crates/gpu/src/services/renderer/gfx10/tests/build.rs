@@ -197,6 +197,14 @@ fn a_depth_clear_replaces_both_planes_and_runs_no_pixel_program() {
     // And one that the register says runs anyway.
     let runs = and(clear.clone(), context(0x203, &[0x400]));
     refused(&runs, &["0x203", "0x400"]);
+    // GTA VI's DB_Z_INFO: HTILE's iteration and decompression hints change no texel's place;
+    // two samples (bit 2) do.
+    let hinted = and(clear.clone(), context(0x10, &[0x2290_0983]));
+    assert!(build(&hinted).expect("hints").is_some());
+    refused(
+        &and(clear.clone(), context(0x10, &[0x2290_0987])),
+        &["0x10", "0x22900987"],
+    );
     // Only one rectangle that passed every texel of the surface has cleared all of it.
     let target = made.targets[0];
     let all = u64::from(SIZE.0 * SIZE.1);

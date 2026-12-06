@@ -63,6 +63,13 @@ pub const COLOR_BASE_HIGH: usize = 0x390;
 pub const COLOR_SIZE: usize = 0x3b0;
 pub const COLOR_SURFACE: usize = 0x3b8;
 
+/// `DB_Z_INFO` bits that say how the DB works through HTILE, not where a texel is:
+/// `ITERATE_FLUSH` (11), `ITERATE_256` (20) and `DECOMPRESS_ON_N_ZPLANES` (23-26). AnyPS5 reads
+/// `ITERATE_256` only into a multisampled surface's layout (`State.cpp:509`,
+/// `GuestTextureResource.cpp:245`); rps5e reads only the format, swizzle, `MAXMIP` and
+/// `PARTIALLY_RESIDENT` (`render/mod.rs:904,1277`). A depth surface here has one sample.
+pub const DEPTH_COMPRESSION_HINTS: u32 = 1 << 11 | 1 << 20 | 0xf << 23;
+
 /// In the user-config bank.
 pub const PRIMITIVE: usize = 0x242;
 pub const INDEX_TYPE: usize = 0x243;

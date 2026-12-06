@@ -12,6 +12,7 @@ pub(crate) mod dcc_fill;
 mod dcc_start;
 mod depth;
 mod depth_log;
+mod depth_surface;
 pub(crate) mod dispatch_images;
 mod fetch;
 mod fixed;
