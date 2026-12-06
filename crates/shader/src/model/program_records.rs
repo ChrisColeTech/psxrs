@@ -16,6 +16,17 @@ pub struct DwordUpdate {
     pub indexed: bool,
 }
 
+/// A dword stored with `idxen` at a slot a counter gave: the record's index is `result` (what
+/// a buffer `add` with `glc` found), plus `plus` when there is one. The store's guard includes
+/// the console's range rule for its V# (`translate/gfx10/slot_store.rs`); the dispatch's check
+/// shows that no two threads get one slot (`dispatch_slots.rs`). `place` is the store's byte.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SlotStore {
+    pub place: ValueId,
+    pub result: ValueId,
+    pub plus: Option<ValueId>,
+}
+
 /// One user-data word's bits a module depends on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct UserWord {

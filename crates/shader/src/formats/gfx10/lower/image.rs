@@ -35,26 +35,21 @@ fn shape(instruction: &gfx10::Instruction, dimension: Dimension) -> Result<Image
     }
 }
 
-/// An image atomic with a rule: one 32-bit word and an outcome no order of threads changes:
-/// swap, compare-swap, increment and decrement are refused by name. `glc` returns the texel
-/// it found, that of one order of the atomics, as on the console (the lead, 2026-12-05).
+/// An image atomic with a rule: a 32-bit texel (`dmask` 1; a compare-swap's two words, 3).
+/// Each stays atomic on the device and any order of them is one the console may run, so
+/// `glc` returns the texel found in one such order (the lead's decisions, 2026-12-05).
 fn check_atomic(
     instruction: &gfx10::Instruction,
     control: &gfx10::ImageControl,
 ) -> Result<(), Error> {
-    let ordered = [
-        mimg::IMAGE_ATOMIC_SWAP,
-        mimg::IMAGE_ATOMIC_CMPSWAP,
-        mimg::IMAGE_ATOMIC_INC,
-        mimg::IMAGE_ATOMIC_DEC,
-    ];
-    let reason = if ordered.contains(&instruction.opcode) {
-        "its outcome depends on the order threads run it in: no rule"
-    } else if control.data_mask != 1 {
-        "a 64-bit atomic has no rule"
-    } else {
-        return Ok(());
+    let words = match instruction.opcode {
+        mimg::IMAGE_ATOMIC_CMPSWAP => 3,
+        _ => 1,
     };
+    if control.data_mask == words {
+        return Ok(());
+    }
+    let reason = "a 64-bit atomic has no rule";
     Err(refuse(instruction, FIELD_IMAGE_FLAGS, reason))
 }
 

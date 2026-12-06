@@ -10,7 +10,7 @@ use super::batch::Load;
 use super::descriptor_arena::{Allocation, Lease};
 use super::descriptor_capacity::Capacity;
 use super::draw_memory::{Place, lengths};
-use super::key_parts::kind;
+use super::key_parts::{count, kind};
 use super::layouts::Pipeline;
 use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
@@ -73,7 +73,7 @@ impl DrawObjects {
         let mut needed = Capacity::new(stages.iter().flatten().count())?;
         for stage in stages.iter().flatten() {
             for (_, bound) in &stage.bound {
-                needed.add(kind(bound), 1)?;
+                needed.add(kind(bound), count(bound))?;
             }
         }
         let Allocation { sets, lease } =

@@ -14,6 +14,7 @@ use crate::services::platform::context::{Context, vk_error};
 const HEADER_WORDS: usize = 5;
 const CAPABILITY: u32 = 2 << 16 | 17;
 const FRAGMENT_BARYCENTRIC: u32 = 5284;
+const RUNTIME_DESCRIPTOR_ARRAY: u32 = 5302;
 
 /// Whether a module declares a capability: the capabilities come first after the header.
 fn declares(spirv: &[u32], capability: u32) -> bool {
@@ -72,11 +73,11 @@ impl Pipeline {
     }
 
     fn add_set(&mut self, bindings: &Bindings, flags: vk::ShaderStageFlags) -> Result<(), Error> {
-        let binding = |(number, kind): &(u32, vk::DescriptorType)| {
+        let binding = |(number, kind, count): &(u32, vk::DescriptorType, u32)| {
             vk::DescriptorSetLayoutBinding::default()
                 .binding(*number)
                 .descriptor_type(*kind)
-                .descriptor_count(1)
+                .descriptor_count(*count)
                 .stage_flags(flags)
         };
         let bindings: Vec<_> = bindings.iter().map(binding).collect();
@@ -99,6 +100,11 @@ impl Pipeline {
         if !self.context.supported.barycentric && declares(spirv, FRAGMENT_BARYCENTRIC) {
             let what = "a pixel module reading each vertex's words (16-bit interpolation), \
                         without VK_KHR_fragment_shader_barycentric";
+            return Err(Error::Unsupported(what.to_owned()));
+        }
+        if !self.context.supported.image_tables && declares(spirv, RUNTIME_DESCRIPTOR_ARRAY) {
+            let what = "a module indexing a bindless table of T#s per lane, without \
+                        Supported::image_tables";
             return Err(Error::Unsupported(what.to_owned()));
         }
         let info = vk::ShaderModuleCreateInfo::default().code(spirv);

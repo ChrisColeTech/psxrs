@@ -130,25 +130,32 @@ pub(crate) fn accesses(
         let Operation::StoreDword {
             resource,
             byte_offset,
+            value,
             update,
             ..
         } = operation
         else {
             return Err(Error::Dispatch(format!("{operation:?} has no rule")));
         };
-        let (place, record) = match update {
-            Some(update) => {
-                let (op, inside, indexed) = (update.op, update.inside, update.indexed);
-                let byte = *byte_offset;
+        let byte = *byte_offset;
+        let slot = program.slots.iter().find(|slot| slot.place == byte);
+        let (place, record) = match (update, slot) {
+            (Some(update), _) => {
                 let place = Place::Update {
-                    op,
+                    op: update.op,
                     byte,
-                    inside,
-                    indexed,
+                    inside: update.inside,
+                    indexed: update.indexed,
+                    value: *value,
+                    result: update.result,
                 };
                 (place, None)
             }
-            None => (Place::Byte(*byte_offset), record(*byte_offset)),
+            (None, Some(slot)) => {
+                let (result, plus) = (slot.result, slot.plus);
+                (Place::Slot { byte, result, plus }, record(byte))
+            }
+            (None, None) => (Place::Byte(byte), record(byte)),
         };
         found.push(MemoryAccess {
             binding: buffer(*resource)?,

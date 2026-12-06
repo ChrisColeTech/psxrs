@@ -19,12 +19,21 @@ pub enum Place {
     Atomic([Option<ValueId>; 3]),
     /// The dword a buffer atomic updates with `op`, from byte `byte` on, where the module's
     /// guard holds (`DwordUpdate`): `inside` is the offset in its record, `indexed` whether
-    /// it has one.
+    /// it has one. `value` is the word it combines, `result` what it found (`glc`).
     Update {
         op: TexelAtomic,
         byte: ValueId,
         inside: ValueId,
         indexed: bool,
+        value: ValueId,
+        result: Option<ValueId>,
+    },
+    /// A dword stored at a slot a counter gave (`SlotStore`), from byte `byte` on: the
+    /// record's index is the update result `result` plus `plus`.
+    Slot {
+        byte: ValueId,
+        result: ValueId,
+        plus: Option<ValueId>,
     },
 }
 
@@ -32,16 +41,23 @@ impl Place {
     pub(super) fn value(self) -> Option<ValueId> {
         match self {
             Self::Dword(id) | Self::Byte(id) | Self::Bytes(id, _) => Some(id),
-            Self::Image | Self::Texel(..) | Self::Atomic(_) | Self::Update { .. } => None,
+            Self::Image | Self::Texel(..) | Self::Atomic(_) => None,
+            Self::Update { .. } | Self::Slot { .. } => None,
         }
     }
 
-    /// Every value the place is made from.
+    /// Every value the place is made from (a slot's: the word added to the result).
     pub(super) fn values(self) -> impl Iterator<Item = ValueId> {
         let (coordinates, level) = match self {
             Self::Texel(coordinates, level) => (coordinates, level),
             Self::Atomic(coordinates) => (coordinates, None),
-            Self::Update { byte, inside, .. } => ([Some(byte), Some(inside), None], None),
+            Self::Update {
+                byte,
+                inside,
+                value,
+                ..
+            } => ([Some(byte), Some(inside), Some(value)], None),
+            Self::Slot { plus, .. } => ([plus, None, None], None),
             _ => ([None; 3], None),
         };
         self.value()

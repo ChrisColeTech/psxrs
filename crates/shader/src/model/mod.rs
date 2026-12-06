@@ -13,6 +13,7 @@ mod dispatch_module;
 mod dispatch_overlaps;
 mod dispatch_races;
 mod dispatch_records;
+mod dispatch_slots;
 mod dispatch_texels;
 mod dispatch_threads;
 mod dispatch_updates;
@@ -39,7 +40,7 @@ mod program_records;
 mod sdwa;
 mod thread_address;
 mod untyped_format;
-mod update_kind;
+mod value_type;
 mod vertex;
 
 pub use agc::{
@@ -66,19 +67,20 @@ pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, ShapedImage,
     mnemonic,
 };
-pub use ir::{ValueId, ValueKind, ValueType};
+pub use ir::ValueKind;
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
 pub use packed::{Half, HalfInterpolation, Packed};
 pub use plan::{
     BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,
-    ImageResource, ResourcePlan, SamplerResource,
+    ImageResource, ResourcePlan, SamplerResource, TableImageResource,
 };
 pub use program::{
-    ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program, RecordAccess, UserWord,
-    Value,
+    ByteRead, Carry, DwordUpdate, ExportTarget, Loop, Operation, Program, RecordAccess, SlotStore,
+    UserWord, Value,
 };
 pub use sdwa::{Sdwa, SdwaSource, field as sdwa_field};
 pub use untyped_format::UntypedFormat;
+pub use value_type::{ValueId, ValueType};
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

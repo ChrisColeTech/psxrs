@@ -46,7 +46,7 @@ impl ValueKind {
             Self::Extract { vector, .. } | Self::SharedWord { dword: vector } => vec![*vector],
             Self::BufferWord { buffer, dword } => vec![*buffer, *dword],
             Self::GuestWord(address) => address.to_vec(),
-            Self::FirstOn(on) => vec![*on],
+            Self::FirstOn(on) | Self::TableImage { index: on, .. } => vec![*on],
             Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
             _ => Vec::new(),
         }

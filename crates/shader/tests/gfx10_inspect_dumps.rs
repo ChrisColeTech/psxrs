@@ -10,7 +10,7 @@ use std::path::Path;
 
 use gfx10_support::text;
 use gfx10_support::title::{self, Named};
-use shader::{AgcRegister, AgcSemantic, disassemble_gfx10};
+use shader::{AgcRegister, AgcSemantic, compile_dispatch, disassemble_gfx10};
 
 fn registers(list: &mut String, name: &str, registers: &[AgcRegister]) {
     for register in registers {
@@ -72,7 +72,24 @@ fn listing(named: &Named) -> String {
         let word = instruction.offset / 4;
         writeln!(list, "{word:04x}  {}", text::print(instruction)).expect("write");
     }
+    dispatch_summary(&mut list, named);
     list
+}
+
+/// A compute program's dispatch module, as its dispatches compile it with zero user data:
+/// its stores at counters' slots, or why it doesn't compile.
+fn dispatch_summary(list: &mut String, named: &Named) {
+    let module = (named.program.user_data_count())
+        .and_then(|count| named.program.binary(vec![0; count]))
+        .and_then(|binary| compile_dispatch(&binary));
+    let line = match module {
+        Ok(module) => format!(
+            "dispatch module: {} slot stores",
+            module.program().slots.len()
+        ),
+        Err(error) => format!("no dispatch module: {error}"),
+    };
+    writeln!(list, "; {line}").expect("write");
 }
 
 #[test]
