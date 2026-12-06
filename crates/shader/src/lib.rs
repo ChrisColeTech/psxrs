@@ -149,7 +149,11 @@ pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> 
     let size = binary.registers.workgroup_size;
     let generation = binary.generation;
     let numbers = binary.registers.texel_numbers.clone();
-    Ok(DispatchModule::new(shader, accesses, size, generation).with_texel_numbers(numbers))
+    let shapes = binary.registers.buffer_shapes.clone();
+    let module = DispatchModule::new(shader, accesses, size, generation);
+    Ok(module
+        .with_texel_numbers(numbers)
+        .with_buffer_shapes(shapes))
 }
 
 fn emit(

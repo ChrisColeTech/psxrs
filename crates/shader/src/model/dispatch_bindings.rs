@@ -12,8 +12,8 @@ use crate::constants::{
 };
 
 impl DispatchModule {
-    /// Each buffer binding's memory: from its V#'s address, the record count, times the
-    /// stride when it has one. That is all an access in range can reach, and the check then
+    /// Each buffer binding's memory, formatted loads' included: from its V#'s address, the
+    /// record count, times the stride when it has one. That is all an access in range can reach, and the check then
     /// shows that every access is in range. An image's memory comes from its T#
     /// (`image_words`), which whoever runs the dispatch knows the layout of. A sampler has no
     /// memory: its words are in the approval (`DispatchInputs::samplers`).
@@ -41,6 +41,11 @@ impl DispatchModule {
                 binding: buffer.binding,
                 range: MemoryRange { address, bytes },
             });
+        }
+        // A formatted load's: the bytes it can reach (`dispatch_fetched.rs`).
+        for (binding, load) in self.fetched_loads(&mut values)? {
+            let range = Self::fetched_memory(&load)?;
+            found.push(BoundMemory { binding, range });
         }
         Ok(found)
     }

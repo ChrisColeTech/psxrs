@@ -57,10 +57,8 @@ impl Descriptors {
         dispatch: &DispatchMemory<'_>,
         values: &mut DrawValues<'_>,
     ) -> Result<Self, Error> {
+        // Formatted loads: `dispatch_fetched.rs`.
         let plan = &module.shader.resources;
-        if !plan.fetched.is_empty() {
-            return refuse("a formatted load in a dispatch has no check");
-        }
         if plan.built.iter().any(|built| !built.sampler) {
             return refuse("a V# a dispatch builds in registers has no check");
         }

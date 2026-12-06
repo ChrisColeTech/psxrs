@@ -17,7 +17,7 @@
 //! - keep each binding on the memory that was checked until the dispatch has finished.
 
 use super::dispatch_tables::TableImages;
-use super::{BoundMemory, OtherWork, ResourcePlan};
+use super::{BoundMemory, FetchedBuffer, OtherWork, ResourcePlan};
 
 /// What a dispatch binds and runs. Only a check makes one.
 #[derive(Debug)]
@@ -41,6 +41,10 @@ pub struct DispatchInputs<'a> {
     /// Each bindless table's T#s, by binding (`dispatch_tables.rs`): bound as one array,
     /// then the null image. Its memory in `memory` is all of its images'.
     pub table_images: TableImages,
+    /// Each formatted load's buffer, by binding: bind a copy of the bytes its memory in
+    /// `memory` names, read before the dispatch runs (`dispatch_fetched.rs`). Its three words
+    /// are in `words` already.
+    pub fetched: Vec<(u32, FetchedBuffer)>,
 }
 
 /// One checked dispatch, good for one run.

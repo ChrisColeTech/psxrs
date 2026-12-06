@@ -9,6 +9,7 @@ mod dispatch;
 mod dispatch_approval;
 mod dispatch_bindings;
 mod dispatch_descriptors;
+mod dispatch_fetched;
 mod dispatch_memory;
 mod dispatch_module;
 mod dispatch_overlaps;

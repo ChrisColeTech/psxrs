@@ -8,7 +8,7 @@ use os::GuestAccess;
 use shader::gfx10::WaveSize;
 use shader::{
     AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, DispatchModule, TexelNumber,
-    compile_dispatch,
+    compile_dispatch, fetch_plan,
 };
 
 use super::super::State;
@@ -129,6 +129,7 @@ impl Modules {
             requires.iter().all(|word| word.holds(&user_data))
                 && module.texel_numbers() == numbers
                 && formats.is_ok_and(|formats| module.compiled_for(&formats))
+                && module.loads_fit(&user_data, &mut read)
         };
         if let Some(index) = modules.iter().position(&mut fits) {
             return Ok((&modules[index], user_data));
@@ -140,6 +141,9 @@ impl Modules {
             let compiled = program.binary(user_data.clone()).and_then(|mut binary| {
                 binary.registers.texel_numbers = numbers.to_vec();
                 binary.registers.store_formats = formats.clone();
+                // Formatted loads: compiled for their V#s' shapes, as a draw's are.
+                let loads = fetch_plan(&binary)?.evaluate(&user_data, &mut read)?;
+                binary.registers.buffer_shapes = loads.iter().map(|load| load.shape).collect();
                 compile_dispatch(&binary)
             });
             let module = compiled.map_err(|reason| {

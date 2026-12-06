@@ -62,6 +62,8 @@ pub(crate) fn accesses(
         let found = found.or_else(|| table().map(|table| table.binding));
         found.ok_or_else(|| unknown(id))
     };
+    let fetched = |id: ValueId| plan.fetched.iter().find(|it| it.value == id);
+    let fetched = |id: ValueId| fetched(id).map(|it| it.binding);
     let record = |place: ValueId| {
         let mut records = program.records.iter();
         let found = records.find(|record| record.place == place);
@@ -77,6 +79,10 @@ pub(crate) fn accesses(
     let emitted = program.values.iter().zip(live).filter(|(_, live)| **live);
     for (value, _) in emitted {
         let (binding, place) = match &value.kind {
+            // A formatted load reads anywhere in its copy (`dispatch_fetched.rs`).
+            ValueKind::BufferWord { buffer: from, .. } if fetched(*from).is_some() => {
+                (fetched(*from).ok_or_else(|| unknown(*from))?, Place::Image)
+            }
             ValueKind::BufferWord {
                 buffer: from,
                 dword,

@@ -21,7 +21,9 @@ use super::dispatch_memory::{DispatchMemory, DispatchSize};
 use super::draw_values::{DrawValues, ReadDword};
 use super::memory_access::MemoryAccess;
 use super::thread_address::AXES;
-use super::{CompiledShader, Error, Generation, Program, ResourcePlan, TexelNumber, ValueId};
+use super::{
+    BufferShape, CompiledShader, Error, Generation, Program, ResourcePlan, TexelNumber, ValueId,
+};
 
 /// A compute program's module and what it accesses. `check` is the only way to its words.
 #[derive(Debug)]
@@ -32,6 +34,8 @@ pub struct DispatchModule {
     pub(super) generation: Generation,
     /// What the module's stored images hold (`ShaderRegisters::texel_numbers`).
     pub(super) texel_numbers: Vec<(u32, TexelNumber)>,
+    /// The formatted loads' V# shapes it was compiled for (`dispatch_fetched.rs`).
+    pub(super) buffer_shapes: Vec<BufferShape>,
 }
 
 pub(super) use super::dispatch_threads::Threads;
@@ -53,6 +57,7 @@ impl DispatchModule {
             group_size,
             generation,
             texel_numbers: Vec::new(),
+            buffer_shapes: Vec::new(),
         }
     }
 
@@ -131,29 +136,6 @@ impl DispatchModule {
         Ok(threads)
     }
 
-    /// The word block's contents.
-    fn words(
-        &self,
-        dispatch: &DispatchMemory<'_>,
-        values: &mut DrawValues<'_>,
-    ) -> Result<Vec<u32>, Error> {
-        let plan = &self.shader.resources;
-        let mut words = vec![0; plan.words.len()];
-        for word in &plan.words {
-            let Some(slot) = words.get_mut(word.index as usize) else {
-                return refuse(format!("word {} is outside the block", word.index));
-            };
-            *slot = values.at(&word.location)?;
-        }
-        if let (Some(first), DispatchSize::Threads(limits)) = (plan.thread_limits, dispatch.size) {
-            if first as usize != words.len() {
-                return refuse(format!("the thread limits are at word {first}"));
-            }
-            words.extend(limits);
-        }
-        Ok(words)
-    }
-
     /// Checks one dispatch. `read` reads a dword of guest memory. Each address is read at
     /// most once, and the approval supplies what was read.
     pub fn check<'a>(
@@ -167,7 +149,8 @@ impl DispatchModule {
         let mut tables = BTreeMap::new();
         let mut once = |address| *tables.entry(address).or_insert_with(|| read(address));
         let mut values = DrawValues::new(&self.shader.ir, dispatch.user_data, &mut once);
-        let words = self.words(dispatch, &mut values)?;
+        let fetched = self.fetched_for(dispatch, &mut values)?;
+        let words = self.words(dispatch, &mut values, &fetched)?;
         let descriptors = Descriptors::read(self, dispatch, &mut values)?;
         let stores = self.places(dispatch, &descriptors, &mut values, &threads)?;
         drop(values);
@@ -175,7 +158,10 @@ impl DispatchModule {
         self.check_overlaps(dispatch, &others, (&tables, &stores))?;
         Self::check_stores(&stores, &threads)?;
         let mut memory = Vec::new();
-        for binding in descriptors.memory_bindings() {
+        for binding in descriptors
+            .memory_bindings()
+            .chain(fetched.iter().map(|it| it.0))
+        {
             let range = dispatch.bound(binding)?;
             memory.push(super::BoundMemory { binding, range });
         }
@@ -191,6 +177,7 @@ impl DispatchModule {
             images: descriptors.images,
             samplers: descriptors.samplers,
             table_images: descriptors.tables,
+            fetched,
         };
         Ok(CheckedDispatch::new(inputs, dispatch.others))
     }

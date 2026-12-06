@@ -4,7 +4,7 @@
 //! didn't store to changes. Memory inside a render target is refused (`Checked`).
 
 use os::GuestAccess;
-use shader::{BoundMemory, DispatchInputs};
+use shader::{BoundMemory, DispatchInputs, FetchedBuffer};
 
 use super::program::refused;
 use crate::constants::gfx10_dispatch::BINDING_LIMIT;
@@ -64,17 +64,30 @@ pub(super) fn run(
 ) -> Result<usize, Error> {
     let mut memories = Vec::new();
     let mut bindings = Vec::new();
-    let buffer = |bound: &&BoundMemory| inputs.buffers.iter().any(|it| it.0 == bound.binding);
+    // A formatted load's binding is a copy of the bytes it can reach, at least a dword: one
+    // out of range reads dword 0 (`shader::DispatchInputs::fetched`). Never stored to.
+    let loaded = |binding: u32| inputs.fetched.iter().any(|it| it.0 == binding);
+    let buffer = |bound: &&BoundMemory| {
+        inputs.buffers.iter().any(|it| it.0 == bound.binding) || loaded(bound.binding)
+    };
     let buffers: Vec<&BoundMemory> = inputs.memory.iter().filter(buffer).collect();
     for bound in &buffers {
+        let mut bytes = match bound.range.bytes {
+            0 if loaded(bound.binding) => Vec::new(),
+            _ => read(memory, bound)?,
+        };
+        if loaded(bound.binding) {
+            let reach = u32::try_from(bytes.len()).map_err(|_| refused("loads too much"))?;
+            bytes.resize(FetchedBuffer::binding_bytes(0, reach) as usize, 0);
+        }
         bindings.push(Binding {
             binding: bound.binding,
             kind: Kind::Storage,
             memory: memories.len(),
             offset: 0,
-            bytes: bound.range.bytes,
+            bytes: bytes.len() as u64,
         });
-        memories.push(read(memory, bound)?);
+        memories.push(bytes);
     }
     if let Some(binding) = inputs.resources.words_binding {
         let words: Vec<u8> = inputs.words.iter().flat_map(|w| w.to_le_bytes()).collect();

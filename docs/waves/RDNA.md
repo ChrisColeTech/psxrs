@@ -2804,6 +2804,11 @@ registers, 7 at `v_readfirstlane` of a varying value.
 
 ## Spec for the picture agent: formatted loads in dispatches (renderer half)
 
+**Superseded (batch 4, below):** binding a dispatch's buffers happens in
+`gpu/src/services/gfx10/dispatch/device.rs` and compiling its module in `dispatch/program.rs`.
+Both are this track's files, not the renderer's, so this track did both halves and the
+picture agent has nothing to do. The spec is kept for the record.
+
 At least 469 GTA VI compute programs (e.g. `shaders.rpf@8d6ddee`, `8cc5d5e`) load through
 `buffer_load_format_*` (`ValueKind::FetchedBuffer`, `ResourcePlan::fetched`). Draws bind these
 (`renderer/gfx10/fetch.rs` `plan` and `bind`, called from `resources.rs`, which refuses them
@@ -2848,17 +2853,26 @@ moved, **444 now stop at a V# that changes in the loop** (`shaders.rpf@3294423`:
 picked per turn, as with bindless tables), 57 at `v_writelane_b32` inside a loop, 13 at the
 dispatch check.
 
+## Successor 12, batch 4: formatted loads in dispatches, both halves
+
+Base `49b2788e`.
+
+| Rule | How it is checked |
+|---|---|
+| **The module and the check** (`model/dispatch_fetched.rs`, `memory_access.rs`, `dispatch_module.rs`, `dispatch_bindings.rs`, `lib.rs`): a `FetchedBuffer`'s reads are `Place::Image` on its `fetched` binding, so the module reads anywhere in its binding's memory and any store over it (the dispatch's or other work's) is refused as an overlap. `DispatchModule` keeps the `buffer_shapes` it was compiled for. `fetched_loads` works each load's V# and scalar offset out from the dispatch's words, as `FetchPlan` does for a draw; a V# of another shape, or one the words don't give, is refused. `buffer_memory` gives the load's memory: from the V#'s address, `FetchedBuffer::reach` with no vertex or instance index, so up to the last record and past it where the range check lets a load go. `check` refuses memory that isn't that, puts each load's three words (`words(0)`) in the block before the thread limits, and hands the loads to the run (`DispatchInputs::fetched`). `loads_fit` says whether a module fits a dispatch's loads | `shader gfx10_dispatch_formatted`: words and memory handed on; another shape, a store over the loaded bytes, and memory 4 bytes short refused; `spirv-val` |
+| **The runner** (`gpu/src/services/gfx10/dispatch/program.rs`, `device.rs`): a module is compiled with `buffer_shapes` from `fetch_plan(...).evaluate(user data, guest reads)` and kept only for dispatches it `loads_fit`. A load's binding is a copy of its memory read before the run, padded to `FetchedBuffer::binding_bytes` (at least a dword: a load out of range reads dword 0), and never written back | **Device, bus 02** (`gpu gfx10_dispatch_formatted`; validation layer; before the run no owner game or emulator, bus 02 only the desktop's processes): every format whose x is a whole 32-bit word (12 formats) × strides of the element plus 0, 1, 2, 3 and 6 bytes (elements at every byte of a dword) × records 64, 40 and 1. **60 dispatches, 3,840 dwords, 0 wrong**: each thread's dword is its element's first four bytes, or 0 past the records |
+
+**Counts (GTA VI, `49b2788e` → batch 4):** graphics 5,541, compute dispatchable 792 →
+**963**: **171 gained, none lost by name**. The coverage compiles each with one float shape
+for every load, as for draws; the runner compiles for the shapes it finds.
+
 ## Handover for successor 13 (2026-12-06, at the batch-2 commit)
 
 Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics passing
 `spirv-val` **5,541**, compute dispatchable **792**; PS4 `348123fa99a19c2e`.
 
 **Next, by size:**
-1. **Formatted loads in a dispatch** (at least 469 compute programs, "value N
-   (`FetchedBuffer`) isn't a buffer or an image with a rule", `model/memory_access.rs`): give a
-   `FetchedBuffer` its `ResourcePlan::fetched` binding in the check (place: the dword its
-   element reads), have `DispatchModule` evaluate the `FetchPlan` as draws do, and spec the
-   runner half (binding the reached bytes in `dispatch_gfx10`) for the picture agent.
+1. ~~Formatted loads in a dispatch~~: done in batch 4, both halves.
 2. ~~Formatted loads inside loops~~: done in batch 3. Next behind them: 444 loads whose V#
    changes per turn. They need a run-time V# (a bindless table of V#s, as `TableImage` does
    for T#s), and 57 `v_writelane_b32` inside loops.
