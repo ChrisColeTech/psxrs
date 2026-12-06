@@ -89,6 +89,7 @@ fn only_the_supported_extensions_are_turned_on() {
             alpha_targets: alpha,
             barycentric,
             guest_addresses: host,
+            subgroups_of_32: robust,
         };
         let expected = [
             (range, RANGE),

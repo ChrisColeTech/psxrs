@@ -48,6 +48,7 @@ mod vector_tables;
 mod vector_wide;
 mod vertex_input;
 mod waterfall;
+mod waterfall_shapes;
 mod wave;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -128,6 +129,7 @@ impl Translator<'_> {
                 Ok(())
             }
             Class::Sopp if SOPP_BRANCHES.contains(&opcode) => self.branch(instruction),
+            Class::Sop2 if self.added_empty(instruction)? => Ok(()),
             Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => self.scalar(instruction),
             Class::Smrd => self.scalar_memory(instruction),
             Class::Vop => self.vector(instruction),

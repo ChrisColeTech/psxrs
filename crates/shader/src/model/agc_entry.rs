@@ -93,6 +93,9 @@ impl AgcProgram {
                 }
                 registers.ps_input_enable = enable;
                 registers.color_formats = context(PIXEL_COLOR_FORMATS, "SPI_SHADER_COL_FORMAT")?;
+                let z_format = context(PIXEL_Z_FORMAT, "SPI_SHADER_Z_FORMAT");
+                let depth_control = context(PIXEL_DEPTH_CONTROL, "DB_SHADER_CONTROL");
+                registers.depth_export = z_format.ok().zip(depth_control.ok());
                 ShaderStage::Pixel
             }
             AgcStage::Geometry => {

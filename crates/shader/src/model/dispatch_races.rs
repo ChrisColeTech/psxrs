@@ -5,9 +5,11 @@ use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_records::check_record;
 use super::dispatch_texels::{TexelPlace, texel_place};
+use super::dispatch_updates::check_update;
 use super::draw_values::DrawValues;
 use super::memory_access::Place;
 use super::thread_address::{ThreadAddress, ThreadAddresses};
+use super::update_kind::Kind;
 use super::{Error, ValueId};
 use crate::constants::DWORD_BYTES;
 
@@ -19,8 +21,9 @@ pub(super) enum StorePlace {
     /// A dword's first byte.
     Bytes(ThreadAddress),
     Texel(TexelPlace),
-    /// An image atomic's texel: any thread's, combined in any order.
-    Atomic,
+    /// An image atomic's texel (no kind), or a buffer atomic's dword: any thread's, combined in
+    /// any order (`dispatch_updates.rs` says which kinds may meet).
+    Atomic(Option<Kind>),
 }
 
 /// A store's binding, its memory, and where each thread's store is in it. A texel load of a
@@ -75,11 +78,13 @@ impl DispatchModule {
             let (id, unit, bytes) = match access.place {
                 Place::Image => continue,
                 // Atomics may meet: each combines, in any order, to the same outcome.
-                Place::Atomic(_) => {
+                Place::Update { .. } | Place::Atomic(_) => {
+                    let at = (&addresses, threads);
+                    let kind = check_update(access, range, descriptors, at)?;
                     stores.push(Store {
                         binding,
                         range,
-                        place: StorePlace::Atomic,
+                        place: StorePlace::Atomic(kind),
                         stores: true,
                     });
                     continue;
@@ -161,8 +166,14 @@ impl DispatchModule {
                     (StorePlace::Texel(first), StorePlace::Texel(second)) if first == second => {
                         continue;
                     }
-                    (StorePlace::Atomic, StorePlace::Atomic) => continue,
-                    _ => return refuse(format!("{} {}", meet("texel"), store.binding)),
+                    (StorePlace::Atomic(Some(first)), StorePlace::Atomic(Some(second)))
+                        if !first.can_share(second) =>
+                    {
+                        let text = "two atomics of different kinds may meet at one dword";
+                        return refuse(format!("{text} of binding {}", store.binding));
+                    }
+                    (StorePlace::Atomic(_), StorePlace::Atomic(_)) => continue,
+                    _ => return refuse(format!("{} {}", meet("place"), store.binding)),
                 };
                 let base = first.base.min(second.base);
                 let end = u64::from(first.base.max(second.base)) + DWORD;

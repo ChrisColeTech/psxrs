@@ -2077,3 +2077,116 @@ subgroup's first active invocation gives the same value in the first case; in a 
 would pick per half. Recommendation: allow it in pixel programs of waves of 32 (one subgroup)
 with that argument recorded, keep waves of 64 refused.
 
+## W-BUFFERS batch 13 plan: buffer atomics (2026-12-05), base `319538a9`
+
+Base counts (`319538a9`, run again here): compute 651 of 3,822 dispatchable (5 + 646),
+graphics 2,368 of 14,518 passing `spirv-val` (2,373 with the 5 compute), scan 2,410 compute and
+5,680 pixel programs with a rule for every instruction; PS4 `348123fa99a19c2e`.
+
+**Lead decisions (2026-12-05):** `v_readfirstlane_b32` in pixel programs of waves of 32 is
+allowed (the device subgroup's first active invocation is the console's first lane); waves of
+64 stay refused. A buffer or image atomic that returns the old value (`glc`) is allowed: the
+console orders a dispatch's atomics in no fixed way, so the value each lane gets is that of
+one valid order of them.
+
+**What GTA VI does** (scan at `319538a9`; listings of 40 blocked programs): `buffer_atomic_add`
+in 682 compute programs (434 blocked by it alone), `umin` 316, `or` 50, `fmin`/`fmax` 48,
+`umax` 40 (and 196 pixel programs blocked only by `umax`), `cmpswap` 27, `sub` 14, `and` 9,
+`or_x2` 12. Forms: `v, v, s[..], 0 idxen` (most), `... idxen glc`, `v, off, s[..], 0
+offset:N [glc]` (a counter; `glc` gives a slot), `v, v, s[..], 0 offen` (umin, swap).
+
+**The range.** The address is a loaded index or offset, so no rule over the thread numbers can
+place it. The console drops an atomic out of its V#'s range (and a `glc` one returns 0:
+rps5e `ps5gpu/src/shader/memory.rs:1645-1668`, reference-matched); the module does the same:
+1. The translator computes the console's rule from the V#'s words: with a stride, the
+   record's index below the record count and the offset's 4 bytes inside the stride (range
+   check 0; without `idxen` the index is 0); without one, the 4 bytes at the byte address
+   inside the record count (range check 3). A scalar offset other than 0 is refused. The
+   update runs only where that holds and the lane is on.
+2. The dispatch's check, per atomic: the binding holds the whole range the V# names; a V#
+   with a stride has range check 0, or 1 with the offset inside the stride for every thread
+   (then both checks agree); a raw V# has check 3, or 1/2 with every thread's dword inside
+   the records; an index with no stride is refused.
+
+**Races.** Atomics through one binding may meet (the image rule); a load or a plain store
+through memory an atomic binding overlaps is refused, as for any store.
+
+**Rows:** `add`, `sub`, `smin`, `umin`, `smax`, `umax`, `and`, `or`, `xor`, with or without
+`glc`. `swap`, `cmpswap`, `inc`, `dec` (their outcome depends on the order), `fmin`/`fmax`
+and the `_x2` forms are decoded and refused by name. Image atomics with `glc` take the same
+result rule.
+
+**Expected files:** `data/gfx10_opcodes.tsv` (rows), `formats/gfx10/lower/memory.rs`
+(lowering), `translate/gfx10/buffer_atomic.rs` (new), `model/program.rs` (the update on
+`StoreDword`, so the renderer's exhaustive match stays as it is), `model/memory_access.rs`,
+`model/dispatch_races.rs` or a new `dispatch_atomics.rs`, `backend/spirv/` (the atomic and
+its result), `passes/ssa.rs`, `backend/spirv/loops.rs` (a result splits a stretch); tests
+`shader gfx10_buffer_atomics`, device `gpu gfx10_buffer_atomics`.
+
+## W-BUFFERS batch 13: built (2026-12-05)
+
+| Rule | How it is checked |
+|---|---|
+| **Buffer atomics** as planned: `add`, `sub`, `smin`, `umin`, `smax`, `umax`, `and`, `or`, `xor` (`formats/gfx10/lower/atomic.rs`, `translate/gfx10/buffer_atomic.rs`), an update on `StoreDword` (`DwordUpdate`), run where the lane is on and the console's range check keeps the dword (computed from the V#'s stride and records: check 0 with a stride, check 3 without; a scalar offset other than 0 refused). The dispatch's check (`model/dispatch_updates.rs`): the binding holds the V#'s whole range; a strided V# has check 0, or 1 with the offset inside the stride for every thread; a raw one check 3, or 1/2 with every dword inside the records; an index into a V# with no stride is refused. `glc` returns the dword found, 0 where dropped (the lead's decision). `swap`, `cmpswap`, `inc`, `dec`, `fcmpswap` (order), `fmin`/`fmax` and the 64-bit forms are refused by name | `shader gfx10_buffer_atomics` (six tests: raw and structured range rules against each check, a short binding, a load or plain store of the same memory, two kinds, refusals); device below |
+| **Two kinds of update through one binding** (`model/update_kind.rs`): an add and a minimum at one dword give different outcomes in different orders, and one wave's two instructions are ordered on the console but not between two invocations here, so they may share a binding only at different dwords every thread names alike, or at fields of one stride that differ (or a dword no record's field is at) | `gfx10_buffer_atomics` (`updates_of_two_kinds_...`) |
+| **Image atomics with `glc`**: the texel found, written to the data register, 0 where the atomic didn't run (`translate/gfx10/image_atomic.rs`; `backend/spirv/updates.rs` shares the guarded update and its phi with buffer atomics) | `gfx10_image_atomics` (`an_atomic_with_glc_...`, `spirv-val`) |
+| **`v_readfirstlane_b32` in a wave of 32 of a pixel program** reads the device subgroup's first active invocation (the lead's decision); waves of 64 stay refused | `gfx10_first_lane` (`a_pixel_wave_of_32_...`, `spirv-val`) |
+| **`s_getpc_b64`** (`translate/copies.rs`): the program's own address isn't known, so the pair, and an `s_add_u32`/`s_addc_u32` of it (sum and carry), hold that reason, and a real read is refused by it | `gfx10_program_address` |
+| **GTA VI's third waterfall shape** (`translate/waterfall_shapes.rs`): `s_ff1_i32_b64 i, r` (or `_b32`), `v_readlane_b32 s, v, i`, `v_cmp_eq_u32 c, s, v`, `s_and_saveexec saved, c`, the body, `s_andn2 r, r, c`, `s_mov exec, saved`, `s_cbranch_scc1` back; `r` must hold EXEC when the loop starts (checked when translating), the body may not name `r`, `c` or `saved`, and `i` holds nothing readable. A scalar load's destination now counts its own dwords (8 for `dwordx8`), not 16, in "the body names a mask" | `gfx10_waterfall` (waves of 64 and 32 against the interpreter, 64 worlds, `spirv-val`; `r` not EXEC refused; `i` read after refused); device below |
+| **`exp mrtz` and `exp null`** (`translate/gfx10/depth_export.rs`): the depth the program's `SPI_SHADER_Z_FORMAT` and `DB_SHADER_CONTROL` say the hardware takes, in the 32-bit formats (rps5e `provider.rs:6465-6467`, shadPS4Plus `export.cpp:148-165`); stencil, sample-mask and alpha exports and 16-bit formats refused by name; a null export, and one nothing takes, carry only their flags. `AgcProgram::binary` reads both registers (`ShaderRegisters::depth_export`); a depth export without them is refused | `gfx10_depth_export` (against the interpreter, 64 worlds; flags only; refusals) |
+| **`v_lshlrev_b64`, `v_lshrrev_b64`, `v_ashrrev_i64`** (`translate/gfx10/wide_shift.rs`) in 32-bit words; the interpreter has its own 64-bit rule | `gfx10_wide_shift` (drawn amounts, inline amounts 0, 1, 31, 32, 33, 63, an inline value, an `s_bfm_b64` mask), `gfx10_scalar_operations` (`wide_cases.rs`); device below |
+| **Guest reads by address with images bound** (`gpu/.../dispatch/guest.rs`): refused only when the module stores to an image (a second run would store to it again); a module that only reads images runs again as it ran | not run on the device with an image (unproven) |
+| **The guest map kept between runs** (`platform/guest_map_buffer.rs`, `Kind::Kept`): one host-visible buffer, its words rewritten only when the views or the imports change, otherwise its status word and bits cleared; read back in place | `gpu gfx10_guest_loads` (device, below) |
+| **Subgroups of 32** (`Supported::subgroups_of_32`: `subgroupSize` 32, ballots and shuffles in compute and fragment stages): a compute module that declares `GroupNonUniform` is refused at pipeline creation without it. Pixel pipelines are the renderer's (not checked there yet) | unit tests `compute_objects`, `device_features` |
+
+**Device, bus 02** (RTX 5090, validation layer on, only the layer's own
+`VUID-VkDeviceCreateInfo-pNext-pNext`; before each run: no owner game or emulator (the owner's
+RPCS3 was open early in the batch, so device runs waited until it was closed), bus 02 only the
+desktop's processes, the picture agent's GTA VI on bus 04, CPU 2-94% from this wave's own
+coverage runs):
+- `gpu gfx10_buffer_atomics`: 64 threads take numbers from a counter (`add ... glc`), combine
+  their numbers at loaded offsets (`umin ... offen`), and read words with `or ... glc` of 0;
+  eight threads' offsets are past the records: **0 wrong in 5 runs** (every number taken once,
+  counter 1064, the eight minimums, out-of-range `glc` results 0, nothing else changed).
+- `gpu gfx10_guest_loads` with the kept map: three passes, 448 dwords, 0 wrong; the four
+  refusals by name as before.
+- `gpu gfx10_pixel_waterfall` (the owed proof): a pixel draw that reads the ancillary input and
+  runs the `s_ff1` waterfall loop with `v_movrels_b32`: **128 pixels, 0 wrong**.
+- `gpu gfx10_arithmetic`: the six 64-bit shift cases, 1,296 inputs each, 0 wrong.
+- `gpu gfx10_first_lane` again (subgroup check on): 5 runs, 0 wrong.
+
+**Counts (GTA VI, `319538a9` → batch 13):** scan, every instruction has a rule: compute
+**2,410 → 3,057**, pixel **5,680 → 6,887**; `gfx10_coverage_dumps`: compute dispatchable
+**651 → 672** (5 + 667), graphics passing `spirv-val` **2,368 → 2,495** (pixel 1,691 → 1,818,
+vertex 677), 0 rejected; no program that compiled (or needed only a check) before stops now
+(by name). **PS4:** fingerprint `348123fa99a19c2e` over all modules of the eight titles,
+unchanged (every new rule is gfx10's; gfx7 keeps refusing buffer atomics).
+
+**Unproven / next:**
+- **Stores at a slot an atomic returned** (`buffer_atomic_add ... glc`, then
+  `buffer_store_dwordx2 v, slot, s[..], 0 idxen`: 932ce26, 932d2ca, 932e7b2, a8c06f9, d7364ab,
+  8f1c067, df6503f among the 21 newly dispatchable): the store's index isn't over the thread
+  numbers, so each such dispatch is refused at its check. A rule needs the slot argument (an add
+  of a constant of 1 or more through a binding nothing else updates gives each thread its own
+  slots) and the same runtime range guard as an update.
+- The T# chosen per lane in a waterfall (99 of the `s_ff1` programs stop there, 110 more after
+  LLVM's shape): a descriptor array indexed per lane, which needs the renderer.
+- `s_getpc_b64` data after the code (74 programs load a V# through the address): needs the
+  program's GPU address as a draw fact.
+- A depth export on the device (the renderer's pipeline with `FragDepth`), guest reads with
+  images bound, and buffer atomics in a real GTA VI dispatch: not run.
+- `v_cmp_ne_u64 vcc, vcc, exec` (181 pixel programs): a comparison of two lane masks as
+  integers, which one lane can't make; stays refused.
+
+**Changed outside this wave's files:** `gpu/.../renderer/gfx10/tests/range.rs` (one expected
+refusal text: a pixel program exporting `mrtz` without its Z format is now refused as "a depth
+export without the program's Z format", not by the decoder's "target 8 is not read"); for the
+lead to confirm with the picture agent. `shader gfx10_refusals` and `dispatch_stores` asserted
+refusals this batch gives rules for (targets 8 and 9, gfx10 buffer atomics); they now assert
+targets 10 and 17 and gfx7's atomics.
+
+**Side finding (not this wave's files):** on bus 02, `gpu gfx10_arithmetic`'s binary also runs
+`render::depth_ranges::draws_that_differ_only_in_their_depth_clamp_have_their_own_pipelines`,
+which fails (`([-1.0, 1.0], Some([0.5, 1.0]))`: drawn when it should not be).
+
+

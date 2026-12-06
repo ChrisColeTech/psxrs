@@ -1,59 +1,9 @@
 //! The memory a compute module loads and stores while it runs. Its words and descriptors
 //! aren't here: they are copied before it starts (`DispatchEntry`).
 
+pub use super::memory_place::Place;
+use super::memory_place::texel;
 use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
-
-/// Where in its binding an access is.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Place {
-    /// Dword number `0`.
-    Dword(ValueId),
-    /// A dword, from byte `0` on.
-    Byte(ValueId),
-    /// A loaded dword, read for `1` bytes from byte `0` on (`ByteRead`).
-    Bytes(ValueId, u8),
-    /// Anywhere in an image.
-    Image,
-    /// The texel at these coordinates (one to three), at a mip level when one is named.
-    Texel([Option<ValueId>; 3], Option<ValueId>),
-    /// The texel an image atomic combines with a word, at these coordinates.
-    Atomic([Option<ValueId>; 3]),
-}
-
-impl Place {
-    pub(super) fn value(self) -> Option<ValueId> {
-        match self {
-            Self::Dword(id) | Self::Byte(id) | Self::Bytes(id, _) => Some(id),
-            Self::Image | Self::Texel(..) | Self::Atomic(_) => None,
-        }
-    }
-
-    /// Every value the place is made from.
-    pub(super) fn values(self) -> impl Iterator<Item = ValueId> {
-        let (coordinates, level) = match self {
-            Self::Texel(coordinates, level) => (coordinates, level),
-            Self::Atomic(coordinates) => (coordinates, None),
-            _ => ([None; 3], None),
-        };
-        self.value()
-            .into_iter()
-            .chain(coordinates.into_iter().flatten())
-            .chain(level)
-    }
-}
-
-/// A texel access's coordinates as a place.
-fn texel(coordinates: &[ValueId]) -> Result<[Option<ValueId>; 3], Error> {
-    let mut place = [None; 3];
-    if coordinates.is_empty() || coordinates.len() > place.len() {
-        let text = format!("a texel access with {} coordinates", coordinates.len());
-        return Err(Error::Dispatch(text));
-    }
-    for (slot, coordinate) in place.iter_mut().zip(coordinates) {
-        *slot = Some(*coordinate);
-    }
-    Ok(place)
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MemoryAccess {
@@ -180,16 +130,31 @@ pub(crate) fn accesses(
         let Operation::StoreDword {
             resource,
             byte_offset,
+            update,
             ..
         } = operation
         else {
             return Err(Error::Dispatch(format!("{operation:?} has no rule")));
         };
+        let (place, record) = match update {
+            Some(update) => {
+                let (op, inside, indexed) = (update.op, update.inside, update.indexed);
+                let byte = *byte_offset;
+                let place = Place::Update {
+                    op,
+                    byte,
+                    inside,
+                    indexed,
+                };
+                (place, None)
+            }
+            None => (Place::Byte(*byte_offset), record(*byte_offset)),
+        };
         found.push(MemoryAccess {
             binding: buffer(*resource)?,
             stores: true,
-            place: Place::Byte(*byte_offset),
-            record: record(*byte_offset),
+            place,
+            record,
             scalar: false,
         });
     }

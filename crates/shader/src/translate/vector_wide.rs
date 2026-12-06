@@ -29,7 +29,7 @@ fn high_half(operand: Operand) -> Option<Operand> {
 
 impl Translator<'_> {
     /// A 64-bit source as its (low, high) words.
-    fn source_pair(
+    pub(super) fn source_pair(
         &mut self,
         instruction: &Instruction,
         index: usize,

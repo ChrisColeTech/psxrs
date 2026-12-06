@@ -1,4 +1,5 @@
 use super::Translator;
+use super::gfx10::Carried;
 use crate::constants::{
     EXPORT_DEPTH, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST, EXPORT_POSITION_FIRST,
     EXPORT_POSITION_LAST, EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT, FIELD_FLAGS, HALF_BITS,
@@ -53,10 +54,22 @@ impl Translator<'_> {
     }
 
     pub(super) fn export(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        let Control::Export(control) = instruction.control else {
+        let Control::Export(mut control) = instruction.control else {
             return Err(self.untranslated(instruction));
         };
         self.check_effect(instruction)?;
+        // gfx10's depth and null exports carry what the program's registers say.
+        if self.binary.generation == Generation::Gfx10 {
+            match self.special_export(instruction, control)? {
+                // No channel: what is written below is only the flags'.
+                Some(Carried::Flags) => {
+                    (control.enable, control.compressed) = (0, false);
+                    control.target = EXPORT_DEPTH;
+                }
+                Some(Carried::Channels(enable)) => control.enable = enable,
+                None => {}
+            }
+        }
         let target = target(control.target).ok_or_else(|| {
             let reason = format!("target {} is not translated", control.target);
             self.error(instruction, FIELD_EXPORT, reason)

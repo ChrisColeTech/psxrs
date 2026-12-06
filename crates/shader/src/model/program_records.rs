@@ -1,6 +1,20 @@
 //! What a compute module records for its dispatches beside its IR (`Program`).
 
-use super::ValueId;
+use super::{TexelAtomic, ValueId};
+
+/// An atomic update of a buffer dword (`Operation::StoreDword`): `op` combines the dword with
+/// the value. `result`, a `ValueKind::UpdateResult`, is the dword it found, when the program
+/// reads it (`glc`), and 0 where it didn't run. The store's guard includes the console's range
+/// rule for the V# (`translate/gfx10/buffer_atomic.rs`), over `inside`, the offset inside the
+/// record (with `indexed`, the record's index is `idxen`'s; else it is 0 and `inside` the byte
+/// address). The dispatch's check matches that rule to each V# (`dispatch_updates.rs`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DwordUpdate {
+    pub op: TexelAtomic,
+    pub result: Option<ValueId>,
+    pub inside: ValueId,
+    pub indexed: bool,
+}
 
 /// One user-data word's bits a module depends on.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

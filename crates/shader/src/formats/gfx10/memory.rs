@@ -2,8 +2,8 @@ use super::Site;
 use super::operand::{fixed, vgpr};
 use crate::constants::FIELD_EXPORT;
 use crate::constants::gfx10::{
-    EXPORT_COLOR_LAST, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST, EXPORT_POSITION_FIRST,
-    EXPORT_POSITION_LAST, EXPORT_PRIMITIVE, FIELD_BUFFER_FLAGS,
+    EXPORT_COLOR_LAST, EXPORT_DEPTH, EXPORT_NULL, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST,
+    EXPORT_POSITION_FIRST, EXPORT_POSITION_LAST, EXPORT_PRIMITIVE, FIELD_BUFFER_FLAGS,
 };
 use crate::formats::operand::{bits, byte, flag};
 use crate::formats::reader::Reader;
@@ -83,6 +83,8 @@ pub(super) fn decode(
 fn target(site: Site, number: u8) -> Result<ExportTarget, Error> {
     Ok(match number {
         0..=EXPORT_COLOR_LAST => ExportTarget::Color(number),
+        EXPORT_DEPTH => ExportTarget::Depth,
+        EXPORT_NULL => ExportTarget::Null,
         EXPORT_POSITION_FIRST..=EXPORT_POSITION_LAST => {
             ExportTarget::Position(number - EXPORT_POSITION_FIRST)
         }

@@ -140,7 +140,7 @@ pub(super) fn run(
             empty.insert(Compute::create(context)?)
         }
     };
-    let by_address = guest::prepare(module, outside, textures.is_empty(), imported)?;
+    let by_address = guest::prepare(module, outside, imported)?;
     // A fast clear's keys are opened to it (`keys.rs`); all else is checked as before.
     let filled = keys::filled(module, &bindings, outside)?;
     let (host, guest) = (outside.source, outside.guest);

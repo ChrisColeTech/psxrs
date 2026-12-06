@@ -17,19 +17,22 @@ pub(crate) enum Kind {
     Storage,
     /// The word block.
     Uniform,
+    /// A storage buffer the caller keeps between runs (the guest map, `guest_map_buffer.rs`):
+    /// bound as it is, not copied; the binding's `memory` isn't used.
+    Kept(vk::Buffer),
 }
 
 impl Kind {
     fn descriptor(self) -> vk::DescriptorType {
         match self {
-            Self::Storage => vk::DescriptorType::STORAGE_BUFFER,
+            Self::Storage | Self::Kept(_) => vk::DescriptorType::STORAGE_BUFFER,
             Self::Uniform => vk::DescriptorType::UNIFORM_BUFFER,
         }
     }
 
     fn usage(self) -> vk::BufferUsageFlags {
         match self {
-            Self::Storage => vk::BufferUsageFlags::STORAGE_BUFFER,
+            Self::Storage | Self::Kept(_) => vk::BufferUsageFlags::STORAGE_BUFFER,
             Self::Uniform => vk::BufferUsageFlags::UNIFORM_BUFFER,
         }
     }
@@ -80,7 +83,8 @@ impl Compute {
     ) -> Result<Vec<Vec<u8>>, Error> {
         let mut buffers = Vec::new();
         for (index, bytes) in memories.iter().enumerate() {
-            let mut users = bindings.iter().filter(|binding| binding.memory == index);
+            let copied = |binding: &&Binding| !matches!(binding.kind, Kind::Kept(_));
+            let mut users = (bindings.iter().filter(copied)).filter(|it| it.memory == index);
             let usage = users.try_fold(vk::BufferUsageFlags::empty(), |usage, binding| {
                 let end = binding.offset + binding.bytes;
                 (end <= bytes.len() as u64).then(|| usage | binding.kind.usage())
@@ -113,11 +117,13 @@ impl Compute {
             unsafe { self.context.device.update_descriptor_sets(&write, &[]) };
         }
         for binding in bindings {
-            let buffer = buffers
-                .get(binding.memory)
-                .ok_or_else(|| Error::Driver("a binding without a memory".into()))?;
+            let buffer = match binding.kind {
+                Kind::Kept(buffer) => buffer,
+                _ => (buffers.get(binding.memory).map(|it| it.buffer))
+                    .ok_or_else(|| Error::Driver("a binding without a memory".into()))?,
+            };
             let info = [vk::DescriptorBufferInfo::default()
-                .buffer(buffer.buffer)
+                .buffer(buffer)
                 .offset(binding.offset)
                 .range(binding.bytes)];
             let write = [vk::WriteDescriptorSet::default()

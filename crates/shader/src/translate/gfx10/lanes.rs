@@ -26,8 +26,11 @@
 //! invocation's lane bit) gives its own register (`OpGroupNonUniformShuffle`). A wave of 32 is
 //! one device subgroup, lane for invocation, under the conditions `translate/dpp.rs` states
 //! (`lanes_together`); an invocation that is on ran every write the lane made, so its own view
-//! of the register is the lane's. A wave of 64 is two subgroups, and where a pixel or vertex
-//! program's lanes sit in its wave isn't known: those stay refused.
+//! of the register is the lane's. **So too in a wave of 32 of a pixel program** (the lead's
+//! decision, 2026-12-05): which pixels share a wave, and so which is first, is the hardware's
+//! choice on the console and on the device alike, and the device subgroup's first active
+//! invocation is a lane the console could have put first. A wave of 64 is two subgroups, and
+//! where a vertex program's lanes sit in its wave isn't known: those stay refused.
 
 use std::collections::HashSet;
 
@@ -116,12 +119,14 @@ impl Translator<'_> {
             return self.write(instruction, instruction.destination, value);
         }
         let wave32 = self.binary.registers.wave_size == WAVE32_LANES;
-        if !is_word || !wave32 || self.binary.stage != ShaderStage::Compute {
+        let pixel = self.binary.stage == ShaderStage::Pixel;
+        if !is_word || !wave32 || !(pixel || self.binary.stage == ShaderStage::Compute) {
             let reason = "the value may differ between lanes, and one lane is followed";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
-        // The first lane that is on gives its own register.
-        self.lanes_together(instruction, false)?;
+        // The first lane that is on gives its own register; in a pixel program, whichever lane
+        // the device put first (the module's doc).
+        self.lanes_together(instruction, pixel)?;
         let own = self.read(instruction, instruction.sources[0])?;
         let on = self.lane()?;
         let first = self.word(ValueKind::FirstOn(on))?;

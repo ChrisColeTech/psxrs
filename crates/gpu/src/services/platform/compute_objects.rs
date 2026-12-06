@@ -18,12 +18,44 @@ pub(super) struct Objects {
     pub set: vk::DescriptorSet,
 }
 
+/// `OpCapability`, as its first word has it (one operand), and `GroupNonUniform`, which every
+/// module that reads another invocation declares (SPIR-V 1.6, 3.31 and 2.4).
+const CAPABILITY_WORD: u32 = 2 << 16 | 17;
+const GROUP_NON_UNIFORM: u32 = 61;
+/// The module's header words, before its first instruction.
+const HEADER: usize = 5;
+
+/// Whether the module reads other invocations of its subgroup: an instruction at a time,
+/// each as long as its first word's high half says.
+fn reads_other_lanes(spirv: &[u32]) -> bool {
+    let mut at = HEADER;
+    while let Some(&first) = spirv.get(at) {
+        if first == CAPABILITY_WORD && spirv.get(at + 1) == Some(&GROUP_NON_UNIFORM) {
+            return true;
+        }
+        match (first >> 16) as usize {
+            0 => return false,
+            words => at += words,
+        }
+    }
+    false
+}
+
 impl Objects {
+    /// Refused by name when the module reads other lanes of a wave and the device's
+    /// subgroups aren't 32 invocations (`Supported::subgroups_of_32`).
     pub fn create(
         context: &Arc<Context>,
         spirv: &[u32],
         bindings: &[(u32, vk::DescriptorType)],
     ) -> Result<Self, Error> {
+        if reads_other_lanes(spirv) && !context.supported.subgroups_of_32 {
+            return Err(Error::Driver(
+                "the module reads other lanes of a wave of 32, and the device's subgroups \
+                 aren't 32 invocations with ballots and shuffles"
+                    .into(),
+            ));
+        }
         let mut objects = Self {
             context: Arc::clone(context),
             set_layout: vk::DescriptorSetLayout::null(),
@@ -130,3 +162,7 @@ impl Drop for Objects {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/compute_objects.rs"]
+mod tests;

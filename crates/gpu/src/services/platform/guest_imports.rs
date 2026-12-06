@@ -13,6 +13,7 @@ use os::sections::{GuestSection, GuestSections};
 
 use super::context::Context;
 use super::guest_import_calls::{Piece, import, map_view, spare, unmap_view};
+use super::guest_map_buffer::KeptMap;
 use crate::model::Error;
 use crate::model::gfx10::guest_map::GuestMap;
 
@@ -35,6 +36,10 @@ pub(crate) struct GuestImports {
     views: BTreeMap<u64, OwnView>,
     spare: Option<Piece>,
     pub map: GuestMap,
+    /// The map the device reads (`guest_map_buffer.rs`), and whether its words are out of date
+    /// (the views or the imports changed since they were written).
+    kept: KeptMap,
+    stale: bool,
 }
 
 impl GuestImports {
@@ -53,6 +58,8 @@ impl GuestImports {
             views: BTreeMap::new(),
             spare: None,
             map: GuestMap::default(),
+            kept: KeptMap::default(),
+            stale: true,
         })
     }
 
@@ -88,6 +95,7 @@ impl GuestImports {
                 .map(|section| (section.address, section.size)),
         );
         self.generation = Some(generation);
+        self.stale = true;
     }
 
     /// The device address of an imported granule's first byte.
@@ -107,6 +115,22 @@ impl GuestImports {
         Ok(self
             .map
             .bytes(spare, |granule| self.device_address(granule)))
+    }
+
+    /// The kept map's buffer and bytes for a run, its bits clear (`guest_map_buffer.rs`).
+    pub fn kept_map(&mut self) -> Result<(ash::vk::Buffer, u64), Error> {
+        let fresh = match self.stale {
+            true => Some(self.map_bytes()?),
+            false => None,
+        };
+        let kept = self.kept.prepare(&self.context, self.map.slots(), fresh)?;
+        self.stale = false;
+        Ok(kept)
+    }
+
+    /// The kept map's words as the last run left them.
+    pub fn kept_bytes(&self) -> &[u8] {
+        self.kept.bytes()
     }
 
     /// Imports the pieces holding `granules`; answers those no live view holds.
@@ -142,6 +166,7 @@ impl GuestImports {
                 let bytes = CHUNK.min(section.size - first);
                 let piece = import(&self.context, &self.host, view.host + first as usize, bytes)?;
                 empty.insert((bytes, piece));
+                self.stale = true;
             }
         }
         Ok(unmapped)

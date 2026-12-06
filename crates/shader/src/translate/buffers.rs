@@ -31,7 +31,7 @@ pub(super) fn has_translation(opcode: u16) -> bool {
 
 impl Translator<'_> {
     /// The V#'s stride field: word 1, bits 16-29.
-    fn stride(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
+    pub(super) fn stride(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
         let word = match descriptor {
             Descriptor::Words(first) => {
                 let location = first
@@ -179,6 +179,7 @@ impl Translator<'_> {
                 byte_offset,
                 value,
                 guard,
+                update: None,
             });
         }
         Ok(())
