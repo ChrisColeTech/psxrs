@@ -170,6 +170,8 @@ steps = ["(wait 10 | shot boot) * 11"]
 # shot before each press. LEGAL NOTICES (~260 s) has its cursor on "Copyright"; each notice is
 # read before "Next" unlocks (the warning counts down): Down, wait, Down to "Next", Cross. LEGAL
 # TERMS & POLICIES: Cross (privacy), Down, Cross (terms), Down, Cross (Confirm), then Cross onward.
+# GTA VI is frame-limited to 30 fps on the console: frame times are read against 33.3 ms, and
+# 30 fps is the target, not a shortfall (owner, 2026-12-05).
 [gta6-play]
 extends = "gta6-smoke"
 purpose = "play"
