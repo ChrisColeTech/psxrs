@@ -2873,9 +2873,16 @@ Branch `wave-buffers` (has `gameplay-60fps` at `8224dfac`). Counts: graphics pas
 
 **Next, by size:**
 1. ~~Formatted loads in a dispatch~~: done in batch 4, both halves.
-2. ~~Formatted loads inside loops~~: done in batch 3. Next behind them: 444 loads whose V#
-   changes per turn. They need a run-time V# (a bindless table of V#s, as `TableImage` does
-   for T#s), and 57 `v_writelane_b32` inside loops.
+2. ~~Formatted loads inside loops~~: done in batch 3. Next behind them: 444 "V# or offset
+   changes in its loop", and 57 `v_writelane_b32` inside loops. **The 444 may not be per-turn
+   V#s.** In `shaders.rpf@3294423` (pixel), the V# `s[40:43]` is loaded once, at 0x146, just
+   before the loop header at 0x14d, and nothing in the body writes it. The load's descriptor
+   word is still `select(c, TableWord(s[2:3] + 0x10), TableWord(...))`: the `s_load` ran under
+   a block predicate `c`, which `scalar_seen` (`implies_through_loops`) doesn't prove from the
+   loop's carried predicate, and `c` reaches a `Carried` value. So the fix is likely in
+   `scalar_seen` / `loop_implies.rs`: a loop entered right after the write runs only where
+   `c` held. A run-time V# table is not the fix. Prove the implication first (IR evaluation),
+   then refold.
 3. **Item 3's other 936**: fold them again; the lane-bit and control-graph rules both fail on
    these (lane masks spilled, words that differ between lanes, writes a path skips).
 4. **Item 2's 266**: mask halves by identity (above), then subgroup operations for `s_cmp_lg_u64
