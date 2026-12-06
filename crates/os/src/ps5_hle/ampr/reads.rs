@@ -54,13 +54,16 @@ impl Reader {
         let mut buffer = vec![0u8; CHUNK.min(size) as usize];
         let mut done = 0u64;
         let mut ended = false;
+        let mut in_file = std::time::Duration::ZERO;
         while done < size {
             let want = (buffer.len() as u64).min(size - done) as usize;
             let chunk = &mut buffer[..want];
+            let reading = std::time::Instant::now();
             let got = match ended {
                 true => 0,
                 false => file.read_at(offset + done, chunk).unwrap_or(0),
             };
+            in_file += reading.elapsed();
             // Past the end of the file (or a failed read) the destination reads as zeros.
             if got < want {
                 ended = true;
@@ -71,7 +74,7 @@ impl Reader {
             }
             done += want as u64;
         }
-        super::usage::read(size, start.elapsed());
+        super::usage::read((id, offset, size), start.elapsed(), in_file);
         0
     }
 }

@@ -6,7 +6,8 @@
 //! the host's straight into its memory, are refused by the system. An image linked before that
 //! request existed answers `ERROR`, which fails the call by name.
 //!
-//! `UNMAP` and `PROTECT` first wait for the GPU work queued so far (`Access::settle`): the
+//! A guest thread's `UNMAP`, and every `PROTECT`, first wait for the GPU work queued so far
+//! (`Access::settle`; the AMM engine's unmaps do not, see `GuestMapper::unmap` below): the
 //! guest may run a frame ahead of the command thread (a CPU flip completes without waiting for
 //! it, X9-NEP §3), and on the console that work was done before the title let its memory go.
 
@@ -115,8 +116,17 @@ pub(super) fn unmap(
     memory: &Access,
     (address, size): (u64, u64),
 ) -> Result<(), RegistryError> {
-    let request = format!("UNMAP {address:x} {size:x}");
     settle(&memory.settle)?;
+    unmapped((channel, thread), memory, (address, size))
+}
+
+/// The unmap itself, after any wait for the GPU.
+fn unmapped(
+    (channel, thread): (&Channel, u64),
+    memory: &Access,
+    (address, size): (u64, u64),
+) -> Result<(), RegistryError> {
+    let request = format!("UNMAP {address:x} {size:x}");
     let line = memory
         .watch
         .changing_range((address, size), || channel.transact(thread, &request))
@@ -149,8 +159,12 @@ impl os::GuestMapper for Access {
         Ok(())
     }
 
+    /// The AMM engine runs beside the graphics queue, not behind it: on the console its unmaps
+    /// never wait for the GPU, and the title orders them against its GPU work with its own
+    /// labels and counters, which this run's GPU writes when that work is done. Waiting for the
+    /// whole queue made every unmap cost a frame and held GTA VI's streaming for seconds.
     fn unmap(&self, address: u64, size: u64) -> Result<(), RegistryError> {
-        unmap((&self.channel, NO_THREAD), self, (address, size))
+        unmapped((&self.channel, NO_THREAD), self, (address, size))
     }
 
     fn protect(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {

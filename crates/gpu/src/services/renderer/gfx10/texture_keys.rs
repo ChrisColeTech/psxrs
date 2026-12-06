@@ -1,9 +1,13 @@
 //! A T# read through DCC keys whose memory is not a target the device holds. When every key
 //! says its block is uncompressed (0xff), the texels are in memory as they are, and the
-//! texture is read from there like any other. Any other key needs the blocks decompressed,
-//! which is refused by name with the codes found.
+//! texture is read from there like any other. When every key is the clear code 0x00 (transparent
+//! black) on a one-level, one-layer surface, it is decompressed in place: its texels become
+//! zeros and its keys 0xff, then it is read as memory. Any other key needs the blocks
+//! decompressed, which is refused by name with the codes found.
 //!
-//! reference-matched: rps5e `ps5gpu/src/dcc.rs:21` (a decompressed surface's keys are 0xff);
+//! reference-matched: rps5e `ps5gpu/src/dcc.rs:7-31` (a surface whose keys are all one clear
+//! code reads as its colour; its keys then become 0xff), `render/formats.rs:519-532` (0x00 is
+//! transparent black);
 //! the keys' size, `Layout::htile_bytes` (rps5e `render/mod.rs:522-534`, four-byte texels).
 
 use std::collections::BTreeMap;
@@ -12,7 +16,7 @@ use os::GuestAccess;
 
 use crate::model::Error;
 use crate::model::gfx10::descriptors::Image;
-use crate::model::gfx10::surfaces::{Format, Layout, UNCOMPRESSED_KEY};
+use crate::model::gfx10::surfaces::{CLEAR_ZERO_KEY, Format, Layout, UNCOMPRESSED_KEY};
 
 /// The T# to read from memory: `image` without its keys when they all say uncompressed.
 pub(super) fn uncompressed(image: &Image, memory: &dyn GuestAccess) -> Result<Image, Error> {
@@ -47,9 +51,18 @@ pub(super) fn uncompressed(image: &Image, memory: &dyn GuestAccess) -> Result<Im
     for key in found {
         *codes.entry(key).or_insert(0u64) += 1;
     }
+    let mut plain = *image;
+    plain.keys = 0;
     if codes.keys().all(|code| *code == UNCOMPRESSED_KEY) {
-        let mut plain = *image;
-        plain.keys = 0;
+        return Ok(plain);
+    }
+    let one_surface = texture.levels <= 1 && texture.depth <= 1;
+    if one_surface && codes.keys().all(|code| *code == CLEAR_ZERO_KEY) {
+        // Every block is the clear to transparent black: decompressed in place, its texels
+        // are zeros and its keys say uncompressed (rps5e's consume pass).
+        let bytes = usize::try_from(layout.color_bytes()).map_err(|_| refuse("size".into()))?;
+        memory.write(at, &vec![0; bytes])?;
+        memory.write(keys, &vec![UNCOMPRESSED_KEY; size])?;
         return Ok(plain);
     }
     let codes: Vec<String> = codes

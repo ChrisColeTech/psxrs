@@ -1457,6 +1457,95 @@ thread 1 sets `0xfe`. A cycle in our run, broken after about 28 s by something n
 
 Runs v9-v12: bus 04, 150 s each; the owner's rpcs3 ran on bus 02 during v12.
 
+### The cycle's real cause, and what paces the loading screen (w1-w7, from `181c5c51`)
+
+**The read helper, from the lifted C** (`chunk_02123.c`; stubs named through `runner.c`'s
+slots and `ps5_nid_names.tsv`). `f_1483f96f0` (thread 1's read) takes the loader lock, sets the
+APR buffer at `0x14e062da0`, records `ReadFile` and `WriteAddress([0x14e062d90] + 0x10100, 4)`,
+submits at priority 1 and polls that word with `usleep(10)`: no counter wait of its own. The
+counter waits belong to the streaming requests (`f_1483fa0a0` makes one: an APR and an AMM
+buffer, two counters from the table at `0x14df5fe90`, so A is even and B odd).
+`f_1483fa6b0` adds a crossing (AMM `WriteCounter A` + APR `WaitOnCounter A > n-1`, or APR
+`WriteCounter B` + AMM wait); `f_1483fa550` adds the final one and a `WriteAddress(req+0x18, 2)`,
+then submits **the AMM buffer first, then the APR buffer, in the same call** (`1483fa5d3`,
+`1483fa5e3`). So no APR wait is ever submitted before its AMM partner: the "late" counters
+were AMM commands that ran late, not submissions that came late. Thread 1's read queues behind
+those streaming heads at priority 1.
+
+**Measured (new diagnostics: the APR line splits read time into host-file time and names the
+slowest read; `amm: N maps in T, longest` per 10 s, `os ampr amm_time`).**
+- w1 (cold file cache): the load's reads are host-file bound, 1,806 reads of 491 KiB in
+  9.7 s (5.4 ms each) at 100-110 s: the owner's GTA VI is on E:, a USB hard disk (random 40 KiB
+  reads 12 ms, cached 0.01 ms). Once cached (w2, minutes later) the same reads take 0.03 ms.
+- w2/w3 (warm): APR p1 heads blocked 5-9 s per 10 s on counters 2-16, and the AMM engine busy
+  the whole window: **84 maps in 10.1 s, 120 ms each, all `UnmapToPrt`**. At quit the AMM was
+  inside an unmap: "the command thread has stopped". Each AMM unmap called
+  `Access::settle` -> `CommandThread::drain`, i.e. waited for every GPU job queued before it,
+  about one loading-screen frame (100-120 ms) each.
+
+**Fix (`crates/build` `lift_protocol/protect.rs`, host only).** The AMM engine's unmaps
+(`GuestMapper::unmap`) no longer settle the GPU queue: the console's AMM runs beside the
+graphics queue and the title orders the two with its own labels and counters, which this run's
+GPU writes when the work is done. A guest thread's `munmap` and every protect still settle
+(the X9-NEP flip-ahead case). w4/w5 (same package, no rebuild): AMM 318 maps in 80 ms,
+1,482 in 409 ms; APR blocked at most 73 ms per 10 s; the load's reads and maps are all done by
+about 100 s instead of 130 s; no fault, no refusal; the setup screens ("NAVIGATION EXPERIENCE")
+show at 152 s.
+
+**The loading screen is not paced by the APR.** The 10 fps window is the same length with and
+without the fix (frames.csv clock: 80-130 s at 103-123 ms, then 33.3 ms, in v13, w1-w5): the
+loading screen runs about 440 frames, so its length is set by its frame rate; 30 fps would make
+it about 15 s. In it, with the APR idle (w4/w5): main thread 1 is 99% in `sceKernelWaitSema`
+from `148bd3bba` (`f_148bd3a50`: signals semaphore `[0x14e6b6fc8]`, waits `[0x14e6b6fd0]`, one
+round per frame, the render thread's frame handshake); render thread 19 is 42% in
+`scePthreadYield` from `140255ea0` <- `142de7c74` (`f_142de7c10`: end of frame, waits for the
+job of the frame before last in a two-slot ring, `[0x14e3bd3c0]`) <- `148522362` <-
+`141a1e59e` <- `14113d226` (the loading-screen loop `f_14113c130`, which also polls a state
+word `[0x14afaedf0]` 2/3/4 with `usleep(1000)`), and 28% in the in-image condition waits
+(`144492ecb` <- `14447bb48` <- `14447c102`). w7 sampled all 54 guest threads: none computes
+(lifted work under 1% everywhere) except workers 27 and 28, which run jobs about 28% of the
+time and wait on the image's conditions the rest; the GPU's frame work is about 5 ms with no
+waits (`frames.csv`); the host TSC is exact (CPUID.15H 3,686,400,000 Hz, measured the same).
+So every thread waits on another inside the job graph of one frame, about 100 ms each, and
+no thread is busy: a signal or a timeout inside the job system, not yet named.
+
+The ring's handles are completion fences in a table at `[0x14e3bf118]` (32-byte entries): the
+thread function `f_148bbcf30` patches an entry's address and value into an
+end-of-pipe action (`sceAgcQueueEndOfPipeActionPatchAddress`/`PatchData`) and submits an ACB
+(`sceAgcDriverSubmitAcb`), so the render thread waits for **async compute** work's EOP write
+each frame. Threads 23-26 (`f_148bbcf30`) wait on event flags `0x104`-`0x10c` from
+`148bbcfef` and in w4 were never woken in 153 s; thread 20 waits in `sceKernelWaitEqueue`
+from `14851e267` the whole time.
+
+4. **A T# whose DCC keys all clear to black** (`gpu` `renderer/gfx10/texture_keys.rs`). x1
+   stopped at 413.7 s on the texture at `0x105ef60000` with keys `0x00 x 61440`: every block is
+   the clear code of transparent black. Such a one-level, one-layer surface is now
+   decompressed in place, as rps5e's consume pass does (`dcc.rs:7-31`, `formats.rs:529`): its
+   texels become zeros, its keys 0xff, and it is read as memory. Mixed codes are still refused
+   by name. Test `keys_that_all_clear_to_zero_are_decompressed_in_place` (the 4 MiB of texels
+   zeroed, the 16 KiB of keys 0xff; two codes refused with nothing written).
+
+**x2 (`0ca911b5` host, bus 04, `gta6-play` 560 s, owner idle 19 min, no other game).** The
+whole route: 48 of 48 steps, exit 0, no fault. Past 413 s. Frames: menus and setup 33.3 ms
+(200-300 s median 33.3-34.6, p95 37), the legal screens 39-43 ms at 320-380 s, then 33.3 ms
+(p95 34.5) to the end. The first loading screen still 110-153 ms a frame (80-140 s). After
+CONFIRM (407 s) the screen is dark with the loading spinner in its corner until the end (528
+s): the story load. It is bound by the host files: about 1,500 reads per 10 s, 9.9 s of each
+10 s in host-file reads (6.5 ms each, cold, on the owner's USB hard disk E:), one read at a
+time; the AMM heads wait on the APR's counters behind them (`amm p0 counter 3` up to 10 s per
+10 s).
+
+**Handover (next, in order).**
+1. The loading screen's 10 fps: the render thread's frame ring waits on async-compute EOP
+   fences (above). Check how `submit_compute` orders an ACB against the gfx queue and when its
+   `RELEASE_MEM` value lands, and what threads 20 and 23-26 wait for (the equeue events and
+   event flags the console's compute queue would set); a missing compute-queue event is the
+   likely "missing signal".
+2. The story load: APR reads run one at a time on one worker; the console's APR reads a
+   submission's files in parallel from NVMe. Issuing a run of `ReadFile`s (no wait between
+   them) concurrently, with positional reads on separate handles, would let the disk and the
+   OS cache overlap them.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

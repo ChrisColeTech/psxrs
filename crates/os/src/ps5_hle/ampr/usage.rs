@@ -18,6 +18,9 @@ static LATENCY_MAX_US: AtomicU64 = AtomicU64::new(0);
 static READS: AtomicU64 = AtomicU64::new(0);
 static READ_BYTES: AtomicU64 = AtomicU64::new(0);
 static READ_US: AtomicU64 = AtomicU64::new(0);
+static READ_FILE_US: AtomicU64 = AtomicU64::new(0);
+/// The slowest read: microseconds, file id, offset and size.
+static SLOWEST: Mutex<Option<SlowRead>> = Mutex::new(None);
 /// Microseconds a head waited, by engine, priority and what for.
 static WAITS: Mutex<Option<HashMap<Blocked, u64>>> = Mutex::new(None);
 /// Counter writes, by engine and counter.
@@ -39,6 +42,15 @@ pub struct Blocked {
     pub on: Waited,
 }
 
+/// One read: how long it took, its file id, offset and size.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SlowRead {
+    pub us: u64,
+    pub file: u32,
+    pub offset: u64,
+    pub size: u64,
+}
+
 /// The engines' use since the last `take`.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct AprUse {
@@ -49,6 +61,11 @@ pub struct AprUse {
     pub reads: u64,
     pub read_bytes: u64,
     pub read_us: u64,
+    /// Of `read_us`, the time in the host file reads (the rest opens files and writes guest
+    /// memory).
+    pub read_file_us: u64,
+    pub slowest: Option<SlowRead>,
+    pub amm: super::amm_time::AmmTime,
     /// Every wait's microseconds, most first.
     pub waits: Vec<(Blocked, u64)>,
     /// Counter writes: engine, counter and how many, by counter.
@@ -77,6 +94,12 @@ impl AprUse {
             reads: swap(&READS),
             read_bytes: swap(&READ_BYTES),
             read_us: swap(&READ_US),
+            read_file_us: swap(&READ_FILE_US),
+            slowest: SLOWEST
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .take(),
+            amm: super::amm_time::take(),
             waits,
             writes,
         }
@@ -95,10 +118,22 @@ pub(super) fn finished(queued: Instant) {
     LATENCY_MAX_US.fetch_max(took, Ordering::Relaxed);
 }
 
-pub(super) fn read(bytes: u64, took: Duration) {
+/// A read of `size` bytes of `file` at `offset` took `took`, `in_file` of it in the host file.
+pub(super) fn read((file, offset, size): (u32, u64, u64), took: Duration, in_file: Duration) {
+    let us = micros(took);
     READS.fetch_add(1, Ordering::Relaxed);
-    READ_BYTES.fetch_add(bytes, Ordering::Relaxed);
-    READ_US.fetch_add(micros(took), Ordering::Relaxed);
+    READ_BYTES.fetch_add(size, Ordering::Relaxed);
+    READ_US.fetch_add(us, Ordering::Relaxed);
+    READ_FILE_US.fetch_add(micros(in_file), Ordering::Relaxed);
+    let mut slowest = SLOWEST.lock().unwrap_or_else(PoisonError::into_inner);
+    if slowest.is_none_or(|it| it.us < us) {
+        *slowest = Some(SlowRead {
+            us,
+            file,
+            offset,
+            size,
+        });
+    }
 }
 
 /// A head waited `took`.

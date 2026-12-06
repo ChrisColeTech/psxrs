@@ -162,10 +162,10 @@ fn execute(shared: &Shared, command: &Command) -> u64 {
             size,
             protection,
         } => match (&shared.amm, shared.amm.as_ref().map(|amm| amm.pool.lock())) {
-            (Some(amm), Some(Ok(mut pool))) => {
+            (Some(amm), Some(Ok(mut pool))) => super::amm_time::timed(kind, || {
                 let command = (kind, address, size);
                 amm_pool::execute(&mut pool, amm.mapper.as_ref(), command, protection)
-            }
+            }),
             (None, _) => amm_pool::INVALID,
             _ => FAULT,
         },

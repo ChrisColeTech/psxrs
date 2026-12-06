@@ -19,7 +19,16 @@ fn use_is_counted_and_taken_once() {
     AprUse::take();
     submitted();
     finished(Instant::now() - Duration::from_millis(3));
-    read(4096, Duration::from_micros(250));
+    read(
+        (9, 0x2000, 4096),
+        Duration::from_micros(250),
+        Duration::from_micros(200),
+    );
+    read(
+        (3, 0, 16),
+        Duration::from_micros(50),
+        Duration::from_micros(40),
+    );
     waited(blocked(1, Waited::Counter(5)), Duration::from_micros(100));
     waited(blocked(2, Waited::Word(0x1000)), Duration::from_micros(700));
     waited(blocked(1, Waited::Counter(5)), Duration::from_micros(100));
@@ -27,9 +36,16 @@ fn use_is_counted_and_taken_once() {
     wrote("ampr-amm", 5);
     wrote("ampr-apr", 3);
     let used = AprUse::take();
-    assert_eq!((used.submitted, used.finished, used.reads), (1, 1, 1));
+    assert_eq!((used.submitted, used.finished, used.reads), (1, 1, 2));
     assert!(used.latency_us >= 3000 && used.latency_max_us == used.latency_us);
-    assert_eq!((used.read_bytes, used.read_us), (4096, 250));
+    assert_eq!((used.read_bytes, used.read_us), (4112, 300));
+    assert_eq!(used.read_file_us, 240);
+    let slowest = used.slowest.map(|it| (it.us, it.file, it.offset, it.size));
+    assert_eq!(
+        slowest,
+        Some((250, 9, 0x2000, 4096)),
+        "the slowest read is named"
+    );
     assert_eq!(
         used.waits,
         vec![
