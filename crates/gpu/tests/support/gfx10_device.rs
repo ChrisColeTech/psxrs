@@ -114,6 +114,11 @@ impl Device {
 
     /// Draws into a new target, which starts as zeros, and returns its texels, row by row.
     pub fn draw(&mut self, draw: Draw<'_>) -> Vec<u32> {
+        self.draw_shaped(draw, None)
+    }
+
+    /// As `draw`; with `mesh`, `vertex` is a mesh program drawn as `vertices.1` workgroups.
+    pub fn draw_shaped(&mut self, draw: Draw<'_>, mesh: Option<shader::MeshShape>) -> Vec<u32> {
         let (width, height) = draw.size;
         let address = self.next;
         self.next += 0x1000;
@@ -133,7 +138,7 @@ impl Device {
             }),
             color_start: None,
             depth_start: None,
-            mesh: None,
+            mesh,
             depth: None,
             extent: vk::Extent2D { width, height },
             stencil: None,
