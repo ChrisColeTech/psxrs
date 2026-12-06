@@ -1873,8 +1873,26 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     target (still refused by name, "samples its own target"); a level nothing drew into is
     never uploaded from memory.
 
-**Handover.** Rerun `gta6-play` on item 16: the opening (`opening` shots to 1,000 s), then
-movement presses. Cargo at below-normal priority, 8 jobs; never beside a run.
+17. **n1** (`d30eaac2` host, bus 04) is void: the PC went to sleep on idle from 255 s to
+    572 s (System log, Kernel-Power 42/107, 09:48:01 to 09:53:23; every thread's log stops at
+    once), then the window was used and closed at 942 s with no stop. Later runs keep the
+    system awake for their length (a process holding `SetThreadExecutionState`
+    `ES_SYSTEM_REQUIRED`, ended after; no setting changed). **n2** (same host, owner idle, no
+    other game): past m9's stop on the levelled target (no stop on draw 1), the story load and
+    opening at 29.0-31.1 fps on the 10 s lines (585-686 s), to 696.1 s: draw 5 of a submit,
+    pixel program **`510863a1`** (`0x106a496e00`, vertex `21f9534a`), stops in translation:
+    `image_sample_a` at byte 0x55c (word 0x157): "Sgpr(12) does not hold 4 consecutive
+    draw-call words; word 0 of the descriptor built in Sgpr(12) depends on more than the
+    draw's words and constants" (user words `0141acd0 00000010 0f28f890 00000010 4b6bd950
+    00000010`; the T# is built in the program, so no T# words are known). **A shader row
+    (lead).** No bindless table sizes printed. **The same draw's gpu side comes next:** it
+    writes three of five colour targets (target mask `0xf0f0f`: MRT 0, 2 and 4, each a 2048 x
+    2048 `8_8_8_8` target of levels with DCC at view level 3; MRT 0 sRGB, the others UNORM),
+    which `color.rs` refuses (target 0 only): **multiple render targets** are the next gpu row.
+
+**Handover.** The shader row for `510863a1` (item 17), then multiple render targets on the gpu
+side, then rerun `gta6-play` (keep the system awake). Cargo at below-normal priority, 8 jobs;
+never beside a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
