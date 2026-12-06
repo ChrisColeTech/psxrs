@@ -1709,6 +1709,21 @@ draw after the load.
     triangle strip GTA VI sets with its other types). With the pass-through stages both
     references draw type 1 as points from the type alone (AnyPS5 `State.cpp:233`, rps5e
     `render/mod.rs:244`); 0 and 2 are taken, others refused (`3d83a49a`, the test covers both).
+11. **a6** (`3d83a49a`, owner idle 33 min, no other game): through the story load's dark
+    screen at a steady 30 (the 10 s lines 29.5-30.1 fps at 520-548 s) to 550.6 s, the same
+    UINT image as a4: **dispatch program `0x1055c1ce00` (hash `86973c2e`) stores to binding 0**
+    (one 2D texel store, no read) of the `8_8_8_8_UINT` T# above. That is the stop to clear
+    next: a shader row (an integer storage image's type and texel values), with the lead.
+12. gameplay-60fps (W-BUFFERS batch 15, per-lane T#s from bindless tables) merged at the end;
+    a6 ran the host before it, so no bindless-table sizes were printed yet.
+
+**Handover (next, in order).**
+1. The `8_8_8_8_UINT` storage image (item 11), once the shader row lands: relink nothing (a
+   host change), run `gta6-play` again. The story load's draws and dispatches now come in a
+   different order each run (stops at 414-652 s), so one run may meet a later stop first.
+2. Past the load: the opening (no input, `opening` shots to 1,000 s), then movement presses.
+3. Not reproduced on bus 04: `depth_ranges::draws_that_differ_only_in_their_depth_clamp_...`
+   (item 2); G50 (b) cold measure only once the owner clears the OS file cache.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
