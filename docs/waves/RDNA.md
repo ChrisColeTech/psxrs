@@ -1854,3 +1854,28 @@ Stopped by the lead (track folded into the shader agent); this is the handover.
 tests `gfx10_dispatch_{samplers,shapes,atomics}.rs`, `gfx10_mips.rs`, `gfx10_swizzle_modes.rs`,
 `support/gfx10_images.rs` (new), and updated `gfx10_swizzle.rs`, `gfx10_texture_words.rs`.
 
+## W-BUFFERS batch 11 plan: the pixel ancillary input, then `v_movrels_b32` (2026-12-05)
+
+Merged `gameplay-60fps` at `86c3fba3` (`1d82394d`). Base counts (`86c3fba3`, batch 10's
+results): compute 583 of 3,822 dispatchable, graphics 2,236 of 14,518 passing `spirv-val`,
+scan 4,174 pixel programs with a rule for every instruction; PS4 `348123fa99a19c2e`.
+
+**The ancillary input** (`SPI_PS_INPUT_ENA` bit 13, 873 + 539 + 179 first blockers). The word
+is `layer << 16 | sample << 8 | primitive class` (rps5e `ps5gpu/src/shader/io.rs`
+`pack_ancillary`, the layer 13 bits; `ps5shader/src/resources/request.rs`: class 0 point, 1
+line, 2 triangle, 3 rectangle; the sample 0 unless the draw iterates samples):
+1. **Draw facts in `ShaderRegisters`** (lead-approved): `primitive_class: Option<u32>` and
+   `per_sample: Option<bool>`; the layer count is the existing `target_layers`, which the pixel
+   program now reads too. Missing facts refuse the input by name when it is read; no default.
+2. **Translation**: one layer and no per-sample shading make the word the constant class. More
+   layers read the fragment's `Layer` (`Input::Layer`, `Geometry` capability, `Flat`), masked
+   and shifted, ORed with the class (rps5e reads the same built-in). Per-sample shading is
+   refused by name (the renderer draws single-sampled targets only).
+3. **Renderer** (`gpu/.../renderer/gfx10/{build,stage,programs}.rs`): the class from the
+   primitive type `fixed::primitives` already accepts (triangle lists and strips 2, rectangle
+   lists 3), `per_sample` false (`PA_SC_MODE_CNTL_1` is not among the known registers, so a
+   draw that sets it is refused before this), the layers as the vertex program gets them.
+4. **Tests**: the interpreter loads the ancillary word in its slot (after the front face) from
+   the same facts and the world's layer; programs extract class, sample and layer fields; a
+   missing fact and per-sample shading are refused by name.
+

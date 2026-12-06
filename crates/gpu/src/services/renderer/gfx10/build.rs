@@ -117,7 +117,7 @@ pub(super) fn request(
     })?;
     let (vertex, geometry, fetched) = (vertex.stage, vertex.geometry, vertex.fetched);
     let pixel = gfx10_times::timed(Part::PixelStages, || {
-        stage::pixel(reader, writes_color, preserves, guest)
+        stage::pixel(reader, (writes_color, shape), preserves, guest)
     })?;
     for stage in [Some(&vertex), pixel.as_ref()].into_iter().flatten() {
         apart(stage, &targets)?;

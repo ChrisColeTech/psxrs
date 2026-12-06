@@ -79,7 +79,7 @@ impl Program {
     /// The registers of a pixel program's first export, as the interpreter exports them with
     /// 32-bit denormals flushed or kept.
     pub fn interpreted(&self, world: &World, flush: bool) -> [u32; 4] {
-        let mut machine = Machine::pixel(world, self.binary.registers.ps_input_enable);
+        let mut machine = Machine::pixel(world, &self.binary.registers);
         machine.flush = flush;
         machine.run(&self.decoded);
         machine.exports[0].registers
@@ -87,7 +87,7 @@ impl Program {
 
     pub fn compare(&self, world: &World) -> Result<Agreement, String> {
         let mut machine = match self.binary.stage {
-            ShaderStage::Pixel => Machine::pixel(world, self.binary.registers.ps_input_enable),
+            ShaderStage::Pixel => Machine::pixel(world, &self.binary.registers),
             ShaderStage::Vertex => Machine::vertex(world),
             ShaderStage::Compute => panic!("a compute program exports nothing"),
         };

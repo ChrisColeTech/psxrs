@@ -34,6 +34,7 @@ fn scalar_number(register: Register) -> usize {
         Register::VccLo => VCC,
         Register::M0 => M0,
         Register::ExecLo => EXEC,
+        Register::ExecHi => EXEC + 1,
         other => panic!("{other:?}"),
     }
 }
@@ -149,7 +150,7 @@ impl Wave {
             let holds = |[a, b, _]: [u32; 3]| match name {
                 "v_cmp_eq_u32" | "v_cmpx_eq_u32" => a == b,
                 "v_cmp_ne_u32" => a != b,
-                "v_cmpx_gt_u32" => a > b,
+                "v_cmp_gt_u32" | "v_cmpx_gt_u32" => a > b,
                 other => panic!("{other}"),
             };
             let lanes = (0..LANES).filter(|lane| on(*lane) && holds(values[*lane]));
@@ -162,10 +163,14 @@ impl Wave {
         let Register::Vgpr(number) = instruction.destination.expect("a result").register else {
             panic!("{instruction:?}");
         };
+        let mask = sources.get(2).filter(|_| name == "v_cndmask_b32");
+        let picks = mask.map_or(0, |mask| self.wide(mask));
         for lane in (0..LANES).filter(|lane| on(*lane) && writes[*lane]) {
             let [a, b, c] = values[lane];
             self.vector[usize::from(number)][lane] = match name {
                 "v_mov_b32" => a,
+                "v_cndmask_b32" if picks >> lane & 1 == 1 => b,
+                "v_cndmask_b32" => a,
                 "v_add_nc_u32" => a.wrapping_add(b),
                 "v_and_b32" => a & b,
                 "v_or_b32" => a | b,

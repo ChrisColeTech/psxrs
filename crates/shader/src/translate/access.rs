@@ -49,6 +49,10 @@ impl Translator<'_> {
                 let reason = format!("reads {operand:?}, which nothing has written");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
             }
+            Slot::Missing(why) => {
+                let reason = format!("reads {operand:?}: {why}");
+                Err(self.error(instruction, FIELD_REGISTER, reason))
+            }
         }
     }
 
@@ -131,10 +135,10 @@ impl Translator<'_> {
                 return Err(self.error(instruction, FIELD_OPERAND, reason));
             }
         };
-        let mut replaced = old == Slot::Undefined;
+        let mut replaced = matches!(old, Slot::Undefined | Slot::Missing(_));
         let old = match old {
             _ if self.known(guard) == Some(true) => None,
-            Slot::Undefined => None,
+            Slot::Undefined | Slot::Missing(_) => None,
             Slot::Value(id) => Some(id),
             Slot::Entry(kind) => Some(self.word(kind)?),
         };
@@ -171,7 +175,7 @@ impl Translator<'_> {
         match slot {
             Slot::Value(id) => self.program.values.get(id.0 as usize).map(|v| &v.kind),
             Slot::Entry(kind) => Some(kind),
-            Slot::Undefined => None,
+            Slot::Undefined | Slot::Missing(_) => None,
         }
     }
 

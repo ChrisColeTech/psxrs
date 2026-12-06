@@ -2,6 +2,7 @@
 //! was written from AMD's ISA text and shares nothing with the translator: masks are 64-bit
 //! registers, a vertex program's primitive prologue is run, and 16-bit exports stay packed.
 
+mod entry;
 mod float;
 mod formatted;
 mod global;
@@ -9,6 +10,7 @@ mod half;
 mod image;
 mod interpolation;
 mod packed;
+mod relative;
 mod scalar;
 mod scalar_more;
 mod typed;
@@ -71,37 +73,6 @@ impl<'a> Machine<'a> {
         let user = first_user..first_user + world.user_data.len();
         machine.scalar[user].copy_from_slice(&world.user_data);
         machine.set_wide(EXEC, 1);
-        machine
-    }
-
-    /// A pixel program's start: each enabled input, in the hardware's order.
-    pub fn pixel(world: &'a World, enable: u32) -> Self {
-        let mut machine = Self::new(world, 0);
-        let mut next = 0;
-        let mut load = |values: &[f32]| {
-            for value in values {
-                machine.vector[next] = value.to_bits();
-                next += 1;
-            }
-        };
-        assert_eq!(enable & !0xf02, 0, "inputs 0x{enable:x}");
-        if enable & 2 != 0 {
-            load(&world.weights);
-        }
-        for (axis, value) in world.position.iter().enumerate() {
-            if enable >> (8 + axis) & 1 != 0 {
-                load(&[*value]);
-            }
-        }
-        machine
-    }
-
-    /// A vertex program's start: one vertex and one primitive in the wave.
-    pub fn vertex(world: &'a World) -> Self {
-        let mut machine = Self::new(world, 8);
-        machine.scalar[3] = 0x0101;
-        machine.vector[5] = world.vertex;
-        machine.vector[8] = world.instance;
         machine
     }
 

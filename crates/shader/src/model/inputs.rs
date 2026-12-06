@@ -45,6 +45,12 @@ pub enum Input {
     /// The invocation's number in its device subgroup (`SubgroupLocalInvocationId`): no
     /// console register, the index a `ValueKind::Shuffle` reads by.
     SubgroupLane,
+    /// The pixel ancillary word of a draw into a target of more than one layer, sampled once
+    /// a pixel: the fragment's layer (`Layer`, 13 bits) at bit 16 and the draw's primitive
+    /// `class` in bits 0-1.
+    Ancillary {
+        class: u8,
+    },
 }
 
 /// Where a draw-time word lives. With no hops it is user-data SGPR `register` itself.

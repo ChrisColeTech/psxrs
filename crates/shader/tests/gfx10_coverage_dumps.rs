@@ -54,6 +54,9 @@ fn translate(
     binary.registers.assume_2d_images = true;
     // More than one, so that a layer the program exports is translated.
     binary.registers.target_layers = Some(6);
+    // Triangles, a pixel at a time: what a pixel program's ancillary input reports.
+    binary.registers.primitive_class = Some(2);
+    binary.registers.per_sample = Some(false);
     // `gfx10_fetch_dumps` compiles and validates the other shapes.
     let float = BufferShape::of([0, 16 << 16, 1, 77 << 12 | 0xfac])?;
     binary.registers.buffer_shapes = vec![float; fetch_plan(&binary)?.loads()];

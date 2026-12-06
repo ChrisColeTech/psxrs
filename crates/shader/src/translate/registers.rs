@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 
+use super::ancillary::ancillary;
 use crate::constants::{
-    PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST, PS_INPUT_PULL_MODEL_BIT,
-    PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS, VERTEX_INSTANCE_REGISTER,
-    VGPR_COUNT, gfx10,
+    PS_INPUT_ANCILLARY_BIT, PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST,
+    PS_INPUT_PULL_MODEL_BIT, PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS,
+    VERTEX_INSTANCE_REGISTER, VGPR_COUNT, gfx10,
 };
 use crate::model::{
-    Generation, Input, Interpolation, Operand, ShaderBinary, ShaderStage, ValueId, ValueKind,
+    Generation, Input, Interpolation, Operand, ShaderBinary, ShaderRegisters, ShaderStage, ValueId,
+    ValueKind,
 };
 
 /// What a register holds: nothing yet, a value the hardware loads at entry (made into an IR value
@@ -16,6 +18,9 @@ pub(super) enum Slot {
     Undefined,
     Entry(ValueKind),
     Value(ValueId),
+    /// A value the hardware loads whose draw fact wasn't supplied: holds nothing, and a read
+    /// is refused for this reason.
+    Missing(String),
 }
 
 #[derive(Clone)]
@@ -32,10 +37,18 @@ pub(super) struct Registers {
     pub scc: Slot,
     /// What `v_writelane_b32` put in one lane of a VGPR, by register and lane, until the
     /// register is written again (`gfx10/lane_slots.rs`).
-    pub lanes: BTreeMap<(u8, u32), ValueId>,
+    pub lanes: BTreeMap<(u8, u32), Kept>,
     /// `Operand::Selected`: an SDWA instruction's selected sources and its unplaced result,
     /// for that instruction only (`sdwa.rs`).
     pub selected: [Slot; 3],
+}
+
+/// One lane `v_writelane_b32` wrote: a word, a lane bit, or (`None`) the high half of a lane
+/// mask, which holds nothing readable; and the block predicate it was written under.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Kept {
+    pub value: Option<ValueId>,
+    pub written: ValueId,
 }
 
 /// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
@@ -129,7 +142,7 @@ impl Registers {
                     *slot = Slot::Entry(ValueKind::Input(Input::GroupId(component)));
                 }
             }
-            ShaderStage::Pixel => Self::pixel_inputs(&mut vgpr, registers.ps_input_enable),
+            ShaderStage::Pixel => Self::pixel_inputs(&mut vgpr, registers),
         }
         Self {
             sgpr,
@@ -146,13 +159,16 @@ impl Registers {
 
     /// Enabled inputs are packed into consecutive VGPRs in bit order. Inputs this translator has
     /// no value for keep their registers but stay undefined, so a read of one fails by name.
-    fn pixel_inputs(vgpr: &mut [Slot], enable: u32) {
+    fn pixel_inputs(vgpr: &mut [Slot], registers: &ShaderRegisters) {
         let mut next = 0_usize;
         for bit in 0..PS_INPUT_BITS {
-            if enable & (1 << bit) == 0 {
+            if registers.ps_input_enable & (1 << bit) == 0 {
                 continue;
             }
-            if let Some(mode) = barycentric_mode(bit) {
+            if bit == PS_INPUT_ANCILLARY_BIT {
+                vgpr[next] = ancillary(registers);
+                next += 1;
+            } else if let Some(mode) = barycentric_mode(bit) {
                 for component in 0..2 {
                     vgpr[next] =
                         Slot::Entry(ValueKind::Input(Input::Barycentric { mode, component }));

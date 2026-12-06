@@ -118,7 +118,7 @@ pub(super) fn vertex(
 /// Helper lanes are never pixels that are drawn, and without the program there are none.
 fn only_exports_colour(
     reader: Reader<'_>,
-    preserves: bool,
+    (shape, preserves): ((u32, bool), bool),
     guest: Guest<'_>,
     code: &[u8],
 ) -> Result<bool, Error> {
@@ -126,7 +126,7 @@ fn only_exports_colour(
     if let Some(what) = code::unfollowed(code)? {
         return refuse(what);
     }
-    let mut binary = programs::pixel(reader, guest.memory)?;
+    let mut binary = programs::pixel(reader, shape, guest.memory)?;
     let program = compile(&mut binary, preserves, guest.modules)?;
     Ok(program.ir.block.iter().all(|operation| match operation {
         Operation::Export { target, .. } => matches!(target, ExportTarget::RenderTarget(_)),
@@ -141,10 +141,11 @@ fn only_exports_colour(
 }
 
 /// The pixel stage. It is `None` when the draw writes no colour and the program bound, if
-/// there is one, could change nothing.
+/// there is one, could change nothing. `shape` is the target's layers and whether the draw is
+/// a rectangle list.
 pub(super) fn pixel(
     reader: Reader<'_>,
-    writes_color: bool,
+    (writes_color, shape): (bool, (u32, bool)),
     preserves: bool,
     guest: Guest<'_>,
 ) -> Result<Option<StageRequest>, Error> {
@@ -162,7 +163,7 @@ pub(super) fn pixel(
         let what =
             format!("a draw with no colour output whose pixel program could do something: {what}");
         // Only a clear answer counts. Without a reason, it has another effect.
-        let why = match only_exports_colour(reader, preserves, guest, &bytes) {
+        let why = match only_exports_colour(reader, (shape, preserves), guest, &bytes) {
             Ok(true) => return Ok(None),
             Ok(false) => String::new(),
             Err(error) => format!(": {error}"),
@@ -171,7 +172,7 @@ pub(super) fn pixel(
             "{what}, and its translation can't rule that out{why}"
         ));
     }
-    let mut binary = programs::pixel(reader, memory)?;
+    let mut binary = programs::pixel(reader, shape, memory)?;
     let program = compile(&mut binary, preserves, guest.modules)?;
     let discards = |operation: &Operation| matches!(operation, Operation::Discard { .. });
     if program.ir.block.iter().any(discards) {

@@ -53,7 +53,10 @@ impl Translator<'_> {
         while index < range.end {
             match self.plan.latches.get(&index).copied() {
                 Some(latch) if !(inside && index == range.start) => {
-                    self.iterate(instructions, index, latch)?;
+                    match self.plan.waterfalls.get(&index).copied() {
+                        Some(loop_) => self.waterfall(instructions, (index, latch), loop_)?,
+                        None => self.iterate(instructions, index, latch)?,
+                    }
                     index = latch + 1;
                 }
                 _ => {
