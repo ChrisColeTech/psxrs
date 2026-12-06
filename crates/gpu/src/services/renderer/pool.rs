@@ -150,7 +150,9 @@ impl Pool {
                 },
                 Bound::Table(used) => {
                     for change in used.changes {
+                        // Only bytes nothing else shares (`kept_prepared.rs`).
                         if let TableEntry::New(texture) = change.entry
+                            && let Ok(texture) = std::sync::Arc::try_unwrap(texture)
                             && let TextureBytes::New(bytes) = texture.bytes
                         {
                             self.keep(bytes);

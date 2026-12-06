@@ -2216,6 +2216,60 @@ game's) is refused by name where a border clamp reads it; modes 3, 4, 5 and 7 st
 `:450-452`). Test `samplers::tests::a_border_clamp_takes_its_colour`. The device's half of the
 first use isn't measured yet (the draw never reached it).
 
+**o11** (`2e73f930`, bus 04, owner idle 127 min, kept awake; **my compiles ran beside its first
+three minutes, in the menus: a breach, not to be repeated**): the table (now at
+`0x100427dfa0`) reached the device at 646 s. Renderer: 25,026 changes read in 5,473 ms, then the
+draw was made again four times (2,890-3,546 ms each). Device: **18,101 new textures, 5,593 MiB,
+detiled, uploaded in chunks and written in 12,903 ms**. 30 s at 0 fps in all; at 676.3 s the
+lift peer exited `0xc0000005`. **Cause, from the runner's fault report** (`player.out.txt`, "lift
+host exception"): guest `rip 0x148bd3a40` writes 0x21 to guest address 0 (`c7 04 25 00 00 00
+00 21`): GTA VI's own trap, called from `f_14847c190` (lifted `chunk_02128.c`, return
+`0x14847c55a`), **a watchdog**: it checks a progress value about once a second (`rdi` = 1,000,000
+us), counts 30 checks (`r13` = `0x1e`) in which it doesn't change, then traps. Our 30 s stall
+tripped it: the console has no such stall.
+
+**Why the draw was made again** (lead's question): not the cache key, the watch or the layouts.
+The draw reads memory a dispatch stored to, so `stored_back.rs` reads the image back and builds
+the draw again; a table use counts only once its draw is queued, so each build read every
+change again. Now (`kept_prepared.rs`): a use made for a draw that wasn't queued is kept (its
+textures' bytes shared, `TableEntry::New(Arc<TextureSpec>)`), and the next build from the same
+start takes it as it is while the table's memory is unchanged since its look; a queued use
+drops it. Test `kept_tables::tests::a_use_not_queued_is_taken_again_by_the_next_build`. The
+renderer's line now splits the new textures' reads out; the device's, detile+upload from the
+descriptor writes.
+
+**o12** (`659a84ae`, bus 04, owner idle 148 min, kept awake, no compiles beside it): the table's
+first use, at 513 s, in full: renderer **18,465 changes read in 4,469 ms, of which 13,454 new
+textures (4,643 MiB) read in 4,353 ms**; the draw was still made again twice (2,241 and
+2,120 ms): the kept use wasn't taken because **the table's memory changed between the builds**
+(18,465, then 18,485, then 18,494 changes: the game's threads write the heap while the GPU
+thread builds); device **13,454 textures detiled and uploaded in 9,295 ms, all written in
+9,318 ms**. About 18 s at 0 fps; the watchdog (30 s) didn't trip, no peer fault. Past the
+table, at 535.9 s: **a dispatch binds an image it can't: the DCC-compressed target at
+`0xfbc97e0000`** (keys at `0xfbcad40000`), one of o8's 416 DCC entries, as a dispatch's T#
+(`dispatch/images.rs` `image_memory`: "a texture in memory ... read through DCC keys").
+
+**Handover (successor 10; next, in order).**
+1. **The dispatch's DCC target image** (o12's stop): a dispatch that reads a drawn colour target
+   with DCC through a T# must bind the device's target image (as a draw's `Bound::Target`
+   does), not memory; the dispatch path (`gfx10/dispatch/images.rs`,
+   `renderer/gfx10/dispatch_images.rs`, `platform/render/stored.rs`) has stored images but not
+   drawn targets. Then rerun `gta6-play` toward 1,500 s, into the opening.
+2. **The first-use stall** (lead's row, 2026-12-06; one-time ~18 s now, the console has none):
+   detile on the GPU (compute) instead of the CPU (`texture_batch.rs` `stage`: 4.6 GB of
+   `read_level`), sub-allocate images from large blocks instead of 13-18k
+   `vkAllocateMemory`s (`image_allocation.rs`), upload in the background while the game keeps
+   flipping, and read the textures' bytes off the GPU thread. Also: a kept use is taken again
+   only when the table is unchanged; make it a base instead (re-read only `written_since` its
+   look and re-make only those entries) so a heap written during the builds costs one read.
+3. **Owed (null until built)**: the list above (MSAA 2D, linear volumes/chains, type-11 cubes,
+   `from_words` refusals, swizzle-27 volume sizing, stencil planes sampled through a T#); one
+   batch once a run is in the opening; the first-sight line and the "null until built" lines
+   give the counts.
+4. Movement inputs once in control, fps over minutes (the assignment's bar).
+- Rules learnt: never compile or gate beside one's own run (o11 breach); keep-awake process
+  per run, killed by PID; precheck owner idle and games before each launch.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

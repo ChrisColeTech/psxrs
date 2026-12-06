@@ -50,13 +50,15 @@ impl TableKey {
 }
 
 /// What an element becomes.
+#[derive(Clone)]
 pub(crate) enum TableEntry {
     /// A T# of zeros: the null image, which reads 0 as the console reads such a T#.
     Null,
     /// A T# whose image the device already has, under its words (`TableImages`).
     Made(Arc<TableImage>),
-    /// A T# new to the device, with its texture's bytes.
-    New(TextureSpec),
+    /// A T# new to the device, with its texture's bytes, shared with the use kept for a draw
+    /// made again (`kept_prepared.rs`).
+    New(Arc<TextureSpec>),
     /// The same T# as the element given, changed before this one in the same use: its image.
     As(u32),
     /// A render target drawn earlier, by its guest address, as the T# shows it: the device's
@@ -67,6 +69,7 @@ pub(crate) enum TableEntry {
 
 /// One element that changed: its index, the words it holds now (an S#'s four, then zeros)
 /// and what it becomes.
+#[derive(Clone)]
 pub(crate) struct TableChange {
     pub element: u32,
     pub words: [u32; 8],

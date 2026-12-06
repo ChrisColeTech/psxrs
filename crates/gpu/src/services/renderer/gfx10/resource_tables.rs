@@ -77,6 +77,8 @@ pub(super) fn table_bound(
     );
     let mut seen: HashMap<[u32; 8], u32> = HashMap::new();
     let started = std::time::Instant::now();
+    // The textures read for new T#s: their time and bytes.
+    let mut textures = (std::time::Duration::ZERO, 0_usize, 0_usize);
     let used = guest
         .tables
         .use_of(key, (guest.memory, targets), |element, words| {
@@ -98,8 +100,15 @@ pub(super) fn table_bound(
             let at = (guest.memory, guest.textures);
             let owed = super::super::table_use::owed;
             let unbuilt = |reason: String| owed((key.address, element), words, &reason);
-            match super::texture::table_entry(words, shape, guest.rendered, at) {
-                Ok(Bound::Texture(texture)) => Ok(TableEntry::New(texture)),
+            let reading = std::time::Instant::now();
+            let found = super::texture::table_entry(words, shape, guest.rendered, at);
+            textures.0 += reading.elapsed();
+            match found {
+                Ok(Bound::Texture(texture)) => {
+                    textures.1 += 1;
+                    textures.2 += texture.bytes.len();
+                    Ok(TableEntry::New(std::sync::Arc::new(texture)))
+                }
                 Ok(Bound::Target(address, texture)) => Ok(TableEntry::Target(address, texture)),
                 Ok(_) => Ok(unbuilt("a stored image".into())),
                 Err(Error::Unsupported(reason)) => Ok(unbuilt(reason)),
@@ -114,7 +123,12 @@ pub(super) fn table_bound(
     if used.changes.len() >= LOGGED_CHANGES {
         let took = started.elapsed().as_secs_f64() * 1e3;
         let (address, count) = (key.address, used.changes.len());
-        eprintln!("kept table at {address:#x}: {count} changes read in {took:.1} ms");
+        let (spent, new, bytes) = textures;
+        let (spent, mib) = (spent.as_secs_f64() * 1e3, bytes as f64 / f64::from(1 << 20));
+        eprintln!(
+            "kept table at {address:#x}: {count} changes read in {took:.1} ms, of which {new} \
+             new textures ({mib:.1} MiB) read in {spent:.1} ms"
+        );
     }
     Ok(Bound::Table(used))
 }
