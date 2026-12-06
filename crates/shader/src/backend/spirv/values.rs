@@ -120,6 +120,11 @@ impl Emitter<'_> {
                 ValueKind::WaveQuads { .. } => return Err(Error::Spirv(WAVE_QUADS_USED.into())),
                 ValueKind::Shuffle { value, lane } => self.shuffle(index, *value, *lane)?,
                 ValueKind::FirstOn(on) => self.first_on(index, *on)?,
+                ValueKind::TableImage {
+                    index: entry,
+                    shape,
+                    ..
+                } => self.table_image(index, *entry, *shape)?,
                 ValueKind::FetchedWord { load, word } => {
                     self.ids[index] = Some(self.fetched_word(*load, *word)?);
                 }

@@ -1,3 +1,5 @@
+mod table_images;
+
 use rspirv::dr::Operand;
 use rspirv::spirv::{Decoration, StorageClass, Word};
 
@@ -107,6 +109,6 @@ impl Emitter<'_> {
                     .variable(pointer, None, StorageClass::UniformConstant, None);
             self.bind(variable, value, set, binding);
         }
-        Ok(())
+        self.declare_tables()
     }
 }

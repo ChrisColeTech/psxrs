@@ -2,6 +2,8 @@
 //! (`formats/gfx10/lower/image.rs`). The forms are gfx7's, so their address order and sample
 //! rules are `translate/image_address.rs`'s.
 
+mod table_image;
+
 use super::operation;
 use crate::constants::HALF_BITS;
 use crate::constants::gfx10::{FIELD_DIMENSION, FIELD_IMAGE_FLAGS};
@@ -66,9 +68,15 @@ impl Translator<'_> {
                     shape: control.shape,
                 }
             }
-            Err(refused) => ValueKind::BuiltImage {
-                descriptor: self.built(instruction, operand, refused)?,
-                shape: control.shape,
+            Err(refused) => match self.built(instruction, operand, refused) {
+                Ok(descriptor) => ValueKind::BuiltImage {
+                    descriptor,
+                    shape: control.shape,
+                },
+                // A T# each lane picks from a bindless table (`image/table_image.rs`).
+                Err(error) => {
+                    (self.table_image(instruction, operand, control.shape)?).ok_or(error)?
+                }
             },
         };
         self.resource(ValueType::Image, kind)

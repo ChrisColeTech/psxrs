@@ -79,6 +79,18 @@ impl DrawObjects {
                     let view = self.stored(key, shown, &held.stored)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
+                // A null entry is the null descriptor (robustness2's `nullDescriptor`).
+                Bound::Textures(entries) => {
+                    let mut infos = Vec::with_capacity(entries.len());
+                    for entry in entries {
+                        let view = match entry {
+                            Some(texture) => self.texture(texture, &mut held.textures)?,
+                            None => vk::ImageView::null(),
+                        };
+                        infos.push(image(view));
+                    }
+                    writes.images(*binding, kind(bound), infos);
+                }
                 Bound::Sampler(sampler) => {
                     let sampler = held.samplers.get(sampler)?;
                     let info = vk::DescriptorImageInfo::default().sampler(sampler.handle);

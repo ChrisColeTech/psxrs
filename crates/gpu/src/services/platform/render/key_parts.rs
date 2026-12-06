@@ -9,8 +9,8 @@ use crate::services::renderer::request::{
     Bound, DepthSpec, StageRequest, TargetSpec, VertexStream,
 };
 
-/// A stage's set: each binding's number and type.
-pub(super) type Bindings = Vec<(u32, vk::DescriptorType)>;
+/// A stage's set: each binding's number, type and count of descriptors.
+pub(super) type Bindings = Vec<(u32, vk::DescriptorType, u32)>;
 
 /// A vertex stream's layout, without its bytes.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -29,16 +29,24 @@ pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
     match bound {
         Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
         Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
-        Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) => {
+        Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) | Bound::Textures(_) => {
             vk::DescriptorType::SAMPLED_IMAGE
         }
         Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
     }
 }
 
+/// How many descriptors the binding is: one, or a table's.
+pub(super) fn count(bound: &Bound) -> u32 {
+    match bound {
+        Bound::Textures(entries) => u32::try_from(entries.len()).unwrap_or(u32::MAX),
+        _ => 1,
+    }
+}
+
 pub(super) fn stage(stage: &StageRequest) -> (Shared<u32>, Bindings) {
     let StageRequest { spirv, bound } = stage;
-    let bindings = bound.iter().map(|(number, bound)| (*number, kind(bound)));
+    let bindings = (bound.iter()).map(|(number, bound)| (*number, kind(bound), count(bound)));
     (spirv.clone(), bindings.collect())
 }
 

@@ -29,6 +29,7 @@ impl Emitter<'_> {
             .builder
             .load(image_type, None, variable, None, [])
             .map_err(backend_error)?;
+        self.non_uniform(image, &[loaded]);
         Ok((loaded, image_type, shape))
     }
 
@@ -38,6 +39,7 @@ impl Emitter<'_> {
             let text = format!("image {} is stored to and sampled: no rule", image.0);
             return Err(Error::Spirv(text));
         }
+        let table = image;
         let (image, image_type, shape) = self.loaded_image(image)?;
         let sampler_variable = self.id(sampler)?;
         let sampler_type = self.builder.type_sampler();
@@ -50,6 +52,7 @@ impl Emitter<'_> {
             .builder
             .sampled_image(sampled_type, None, image, sampler)
             .map_err(backend_error)?;
+        self.non_uniform(table, &[combined]);
         Ok((combined, shape))
     }
 

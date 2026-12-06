@@ -3,9 +3,10 @@
 //! for the draw from its user data and the memory its tables are in, then bound as a buffer,
 //! a sampler or a texture is.
 
-use shader::{CompiledShader, ResourcePlan};
+use shader::{BufferShape, CompiledShader, FetchedBuffer, ImageShape, ResourcePlan};
 
-use super::{Sources, sampler_bound};
+use super::{Sources, read, sampler_bound};
+use crate::constants::gfx10_draw::{TABLE_ENTRIES_LIMIT, TABLE_ENTRY_BYTES};
 use crate::model::Error;
 use crate::services::renderer::request::Bound;
 
@@ -15,7 +16,7 @@ pub(super) fn bound(
     plan: &ResourcePlan,
     sources: Sources<'_>,
 ) -> Result<Vec<(u32, Bound)>, Error> {
-    if plan.built.is_empty() && plan.built_images.is_empty() {
+    if plan.built.is_empty() && plan.built_images.is_empty() && plan.table_images.is_empty() {
         return Ok(Vec::new());
     }
     let mut reason = None;
@@ -27,11 +28,13 @@ pub(super) fn bound(
     };
     let words = program.built_descriptors(sources.user_data, &mut word);
     let images = program.built_images(sources.user_data, &mut word);
+    let tables = program.table_descriptors(sources.user_data, &mut word);
     if let Some(reason) = reason {
         return Err(Error::Guest(format!("a built descriptor: {reason}")));
     }
     let failed = |error: shader::Error| Error::Shader(format!("a built descriptor: {error}"));
     let (words, images) = (words.map_err(failed)?, images.map_err(failed)?);
+    let tables = tables.map_err(failed)?;
     let pairs = plan.built.iter().zip(words);
     let mut found = pairs
         .map(|(planned, words)| {
@@ -45,5 +48,76 @@ pub(super) fn bound(
     for (planned, words) in plan.built_images.iter().zip(images) {
         found.push((planned.binding, sources.texture(words, planned.shape)?));
     }
+    for (planned, table) in plan.table_images.iter().zip(tables) {
+        found.push((planned.binding, table_bound(sources, table, planned.shape)?));
+    }
     Ok(found)
+}
+
+/// Every whole T# in a bindless table's memory, then the null image (`TableImageResource`).
+/// A T# of zeros is the null image too, as the console reads one as 0. A table past the
+/// limit, or a T# that is a render target or a stored image, is refused by name.
+fn table_bound(sources: Sources<'_>, words: [u32; 4], shape: ImageShape) -> Result<Bound, Error> {
+    let shape_of = BufferShape::of(words);
+    let shape_of = shape_of.map_err(|error| Error::Shader(format!("a table: {error}")))?;
+    let table = FetchedBuffer {
+        shape: shape_of,
+        descriptor: words,
+        offset: 0,
+        scalar_offset: 0,
+        index: None,
+    };
+    let (address, stride, records) = (
+        table.address(),
+        u64::from(table.stride()),
+        u64::from(table.records()),
+    );
+    let size = if stride == 0 {
+        records
+    } else {
+        stride * records
+    };
+    let entries = size / TABLE_ENTRY_BYTES;
+    first_sight(address, entries);
+    if entries > TABLE_ENTRIES_LIMIT {
+        return Err(Error::Unsupported(format!(
+            "a bindless table of {entries} T#s at {address:#x}, past {TABLE_ENTRIES_LIMIT}"
+        )));
+    }
+    let bytes = read(sources.guest.memory, address, entries * TABLE_ENTRY_BYTES)?;
+    let mut bound = Vec::with_capacity(entries as usize + 1);
+    for (entry, chunk) in bytes.as_chunks::<32>().0.iter().enumerate() {
+        let words: [u32; 8] = std::array::from_fn(|index| {
+            let at = index * 4;
+            u32::from_le_bytes([chunk[at], chunk[at + 1], chunk[at + 2], chunk[at + 3]])
+        });
+        if words == [0; 8] {
+            bound.push(None);
+            continue;
+        }
+        match sources.texture(words, shape)? {
+            Bound::Texture(texture) => bound.push(Some(texture)),
+            _ => {
+                return Err(Error::Unsupported(format!(
+                    "entry {entry} of the bindless table at {address:#x} is a render target or \
+                     a stored image"
+                )));
+            }
+        }
+    }
+    bound.push(None);
+    Ok(Bound::Textures(bound))
+}
+
+/// Prints each table's place and size the first time a draw binds it (W-BUFFERS measures
+/// GTA VI's tables with it).
+fn first_sight(address: u64, entries: u64) {
+    static SEEN: std::sync::Mutex<Vec<(u64, u64)>> = std::sync::Mutex::new(Vec::new());
+    let Ok(mut seen) = SEEN.lock() else {
+        return;
+    };
+    if !seen.contains(&(address, entries)) {
+        seen.push((address, entries));
+        eprintln!("bindless table at {address:#x}: {entries} T#s");
+    }
 }

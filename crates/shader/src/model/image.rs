@@ -6,7 +6,9 @@ impl ValueKind {
     /// The shape of an image value, whether the draw supplies its T# or works it out.
     pub fn image_shape(&self) -> Option<ImageShape> {
         match self {
-            Self::Image { shape, .. } | Self::BuiltImage { shape, .. } => Some(*shape),
+            Self::Image { shape, .. }
+            | Self::BuiltImage { shape, .. }
+            | Self::TableImage { shape, .. } => Some(*shape),
             _ => None,
         }
     }

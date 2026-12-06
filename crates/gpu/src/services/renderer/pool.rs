@@ -148,6 +148,13 @@ impl Pool {
                     TextureBytes::New(bytes) => self.keep(bytes),
                     TextureBytes::Kept(_) => {}
                 },
+                Bound::Textures(entries) => {
+                    for texture in entries.into_iter().flatten() {
+                        if let TextureBytes::New(bytes) = texture.bytes {
+                            self.keep(bytes);
+                        }
+                    }
+                }
                 Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) => {}
             }
         }

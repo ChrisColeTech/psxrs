@@ -8,7 +8,7 @@ use super::registers::Slot;
 use crate::model::{Error, LogicOp, Operand, ValueId, ValueKind};
 
 impl Translator<'_> {
-    fn kind_of(&self, id: ValueId) -> Option<&ValueKind> {
+    pub(super) fn kind_of(&self, id: ValueId) -> Option<&ValueKind> {
         self.program
             .values
             .get(id.0 as usize)
