@@ -3,9 +3,9 @@
 //! and `SPI_SHADER_COL_FORMAT` gives each export's format by N. A slot is written where its
 //! nibble of the target mask and of the shader mask and its export's format are all set, and
 //! colour control isn't off (mode 0). Each written slot has its own target (`color.rs`) and its
-//! own blend control (`CB_BLEND0_CONTROL` + the slot). A slot whose channels are only partly
-//! written, two slots with one target and an export the program doesn't make are refused by
-//! name.
+//! own blend control (`CB_BLEND0_CONTROL` + the slot) and writes the channels both masks set
+//! (the device's write mask). A slot written in only some channels with its components swapped,
+//! two slots with one target and an export the program doesn't make are refused by name.
 //!
 //! reference-matched: AnyPS5 `Graphics/src/State.cpp:1749-1768` (`ColorExportSlots`,
 //! `ColorExportCount`), `:1931-1970` (the written slots and their export index), `:1944-1945`
@@ -23,6 +23,10 @@ use crate::services::renderer::request::{ColorSpec, TargetSpec};
 /// The colour slots (MRT 0-7).
 pub(super) const SLOTS: usize = 8;
 const ALL_CHANNELS: u32 = 0xf;
+/// `CB_COLOR0_INFO`'s component order (bits 11-12) in which channel N of the export is
+/// channel N of the target, so a mask's bit N is the device's channel N (AnyPS5
+/// `State.cpp:2121-2124` maps each bit through the order's swap).
+const STANDARD_ORDER: u32 = 0;
 /// Normal rendering, with the operation that copies the source.
 const NORMAL: u32 = 0x00cc_0010;
 
@@ -59,10 +63,12 @@ pub(super) fn outputs(reader: Reader<'_>) -> Result<Vec<Output>, Error> {
             continue;
         }
         let mask = nibble(targets, slot) & nibble(shader, slot);
-        if mask != ALL_CHANNELS {
+        let order = reader.get(register(COLOR_INFO, slot))? >> 11 & 3;
+        if mask != ALL_CHANNELS && order != STANDARD_ORDER {
             return refuse(format!(
                 "a draw that writes the colour channels {mask:#x} of slot {slot} (context \
-                 registers {TARGET_MASK:#x} and {SHADER_MASK:#x}), not all four"
+                 registers {TARGET_MASK:#x} and {SHADER_MASK:#x}) of a target in component \
+                 order {order}"
             ));
         }
         let (spec, target) = color::target(reader, slot)?;
@@ -75,7 +81,7 @@ pub(super) fn outputs(reader: Reader<'_>) -> Result<Vec<Output>, Error> {
                 other.slot, target.address
             ));
         }
-        let blend = blend(reader, slot)?;
+        let blend = blend(reader, slot, mask)?;
         let index = u32::try_from(index).unwrap_or(u32::MAX);
         outputs.push(Output {
             index,
@@ -88,10 +94,10 @@ pub(super) fn outputs(reader: Reader<'_>) -> Result<Vec<Output>, Error> {
     Ok(outputs)
 }
 
-/// The blending of `slot`, writing all four channels. The factors of an equation that is off
-/// aren't read.
-fn blend(reader: Reader<'_>, slot: usize) -> Result<Blend, Error> {
-    let mut blend = blend_equation(reader.get(BLEND_CONTROL + slot)?, ALL_CHANNELS);
+/// The blending of `slot`, writing the channels of `mask`. The factors of an equation that is
+/// off aren't read.
+fn blend(reader: Reader<'_>, slot: usize, mask: u32) -> Result<Blend, Error> {
+    let mut blend = blend_equation(reader.get(BLEND_CONTROL + slot)?, mask);
     if !blend.enabled {
         (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));
     }

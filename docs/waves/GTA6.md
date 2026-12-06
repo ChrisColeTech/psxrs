@@ -1949,6 +1949,112 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
 load is slow: give `opening` shots to 1,500 s) on items 18-19, keep the system awake, check the
 owner is idle. Cargo at below-normal priority, 8 jobs; never beside a run.
 
+### n3's endless load was a full view log, not the disk (successor 8, from `c3d062e2`)
+
+**n2 and n3 read the story load alike** (the APR lines per 10 s, 400-700 s, put on the
+`lift progress N ms` clock): n2 36,378 reads, 2.20 GiB, 7.8 MiB/s; n3 37,096 reads, 2.42 GiB,
+8.3 MiB/s. Both cold (host-file time 20-100 s summed per 10 s on 16 lanes, mostly far reads,
+about 50 a second at the slowest), the same AMM map counts (n2 14,003 by 691 s, n3 15,391 by
+703 s), the same CPU (n2 131-151 %, n3 114-141 % of a core per 50 s), 30 fps on both (n3's
+gfx10 lines 300 buffers, 1,800 draws per 10 s from 400 s to the end). So n3's load was not
+slower: **it stopped.** At 702.7 s two AMM maps failed: `AllocatePaForPrt 0x80590400000+0x150000:
+lift protocol amm map: ... placed at 0x0` (and `0x80590380000+0x60000`), each submission stopped
+with `0x8002000e`. After 703 s n3 has no APR line and no AMM submission to the end (981 s): the
+streaming requests wait on counters those submissions would have written, the loading screen's
+loop runs on at 30 fps, and the draw n2 reached at 696 s (it was still streaming then) never
+comes. n2's run ended at 696 s before the same point.
+
+**Why the map failed.** `MAPPED 0` comes from the runner's `view_commit`, which needs one entry
+of the view log per new section (`runner_c/views.rs` `view_add`); the log held 65,536, and a
+dead entry is free only once the host has seen it die. **o1** (`b850a3ae`'s diagnostics alone:
+a high-water line every 8,192 new entries) measured 8,192 at 13.8 s, 49,152 at 22.4 s (start-up
+holds about 50,000 views) and 57,344 at 406.4 s, the story load's first seconds. Fix
+(`b850a3ae`): 262,144 entries (the block grows 9 MiB, touched as used); a failed commit prints
+its step (placeholder, section, view, log full, query, protect), the system's error and the
+log's live, dead-awaiting and free counts; a view that a full log can't hold is unmapped again
+(it stayed mapped and unlogged before). n3 printed no reason, so "log full" is inferred from
+the count; the next failure, if any, names itself.
+
+So the disk (E:, the USB HDD) costs the story load about 300 s cold in both runs, the same in
+each. A cold-cache measure of read-ahead (G50 (b)) is still owed.
+
+**o1 also stopped at 420.7 s** on a draw whose pixel program discards, with
+`DB_SHADER_CONTROL` 0x10. The discard is the valid-mask export's: a lane outside EXEC writes no
+colour whatever the register says, as the device's discard. `KILL_ENABLE` (bit 6) only says
+whether the DB may test and write depth before the program (AnyPS5 `ShaderInputState.cpp:243-249`:
+early when `Z_ORDER` bit 0 and no `KILL_ENABLE`). Now (`stage.rs`, `programs.rs`): `KILL_ENABLE`
+is taken, a discarding program is drawn, and only a draw that writes depth or stencil with
+tests before the program is refused by name (it would need the module's early tests). Tests
+`build::discards` (2: colour draws at 0, 0x10, 0x50 drawn, 0x90 refused; a stencil draw at 0x10
+refused, at 0 and 0x50 drawn); `refusals` now uses 0x90.
+
+`gta6-play` runs to 1,500 s (`opening` x 37).
+
+**Is the view log only growing? No, but not yet shown to keep up.** `view_unmap` zeroes an
+entry's handle and stamps the generation it died at; `view_sweep` (every commit) closes it and
+frees the entry once the host's `SEEN` has passed that generation (the host follows on every
+guest read). So `LOG_COUNT` is the most entries ever held at once, live plus dead-awaiting.
+o1 and o2 both: about 50,000 by 22-50 s (start-up), then +8,192 by 406-438 s while about
+11,000 AMM maps and unmaps ran (o2, to 564 s). The growth line now prints live, dead-awaiting
+and free counts (`view_report`), so the next run says whether the start-up's 50,000 are live
+views (fragments of partly unmapped ones included) or dead ones the host hasn't seen.
+
+**o3's growth lines: every entry live.** At each 8,192 mark to 57,344 (the story load):
+57,344 live, 0 dead awaiting the host, 0 free. So the log's high-water mark is GTA VI's count of
+separately mapped sections (about 50,000 after start-up), with no recycling backlog. The bound:
+guest memory over the smallest map, 13.5 GiB in 64 KiB AMM pieces, about 221,000, under 262,144.
+**Caveat:** maps of 16 KiB pieces (`MAP_PAGE`) over that much memory would pass it. Lead's
+decision (2026-12-06): no structural change now; the growth line stays; mapping fewer, larger
+sections (a section per 2 MiB granule, pages committed inside it) is a ledger follow-up.
+
+**o2** (`b850a3ae`, bus 04, owner idle, no other game, kept awake): past o1's 420.7 s discard,
+the story load to 571.9 s (before n3's 702.7 s failure point, so the new cap is not yet seen
+there): **a draw that writes colour channels 0x7 of slot 0** (`CB_TARGET_MASK` &
+`CB_SHADER_MASK`). Now each written slot's device write mask is the channels both masks set
+(`colors.rs`), in the standard component order (`CB_COLOR0_INFO` bits 11-12 = 0, where bit N
+is the device's channel N); with a swapped order a partial mask is refused by name (AnyPS5
+`State.cpp:2121-2124` maps each bit through the swap). Test `colors::tests`
+`a_slot_writes_the_channels_both_masks_set` (masks 0xf, 0x7, 0xf; order 1 refused).
+
+**Bindless T# tables in dispatches** (lead's row; the shader half is wave-buffers `e11b1bc8`,
+RDNA.md): `aa397905`. The runner reads each table's T#s (`table_image_words`), makes every
+entry that isn't zeros a sampled image at its element of the table's binding, gives the
+binding the span of its images' memory, and refuses an entry of integer texels by name; the
+device binds one array (compute objects take a descriptor count per binding), every unfilled
+element the null descriptor; no image tables on the device is refused by name. Test
+`gpu gfx10_dispatch_tables` (opt-in, bus 04, the whole AGC path, 1.4.363 layer from
+`D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin` via `VK_LAYER_PATH`, silent):
+elements 0 and 32 of a 40-entry table, each wave its own; a zero entry reads 0. The SDK's
+1.3.268 layer (`VULKAN_SDK`) rejects the device's create info: use the vksdk-x one.
+
+**o3** (`077bc4c2`, owner idle 13 min, no other game, kept awake): past o2's colour mask, to
+555.3 s: n2's draw (`510863a1`, packet word 754) binds **a bindless table of 131,072 T#s at
+`0x100427e420`** (the first table size printed), past `TABLE_ENTRIES_LIMIT` (16,384).
+`650b0cfa`: such a refusal now reads the table and names how many T#s aren't zeros, how many
+differ, how many surfaces they show and their memory (`table_use.rs`; test
+`a_table_of_t_sharps_past_the_limit_is_refused_with_those_in_use`).
+
+**Lead's decision on the table (2026-12-06), not started:** a persistent, renderer-only
+descriptor table. One descriptor-indexing array per guest table address (update-after-bind,
+partially bound, variable count), sized to the table, under the device's
+`maxDescriptorSetUpdateAfterBindSampledImages` and
+`maxPerStageDescriptorUpdateAfterBindSampledImages`, refused by name past them. The module
+indexes it by slot as now; the renderer relinks the table variable's `DescriptorSet` and
+`Binding` decorations into the table's own set (no translator change). One device image per
+distinct T#, made on first use, kept by its words across draws and tables; zero entries the
+null descriptor. Changes only: the write watch (READS.md (g)) on the table's memory, and on a
+change only the entries that differ are read and rewritten. The S# table the same way.
+Measure the first-use and per-draw costs in a run; 30 fps is the bar.
+
+**Handover (next, in order).**
+1. **o4**: `gta6-play` on `650b0cfa` (package relinked with it already), for the table's
+   counts: not zeros, different, surfaces and their MiB. Send them to the lead before building
+   the table; if the distinct images won't fit in VRAM or first use stalls frames badly, the
+   lead revisits AnyPS5's compact array and map (shader + renderer).
+2. Then the persistent table above, and rerun toward 1,500 s.
+3. `os ps5_kernel_internal_queries` `rusage_signals_and_stack_addresses` failed once in a
+   full workspace run ("process CPU time") and passed 3 of 3 alone; no `os` change here.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

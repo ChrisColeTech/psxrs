@@ -43,6 +43,18 @@ static unsigned char*views_reserve(void){const char*off=getenv("PSXRS_LIFT_VIEWS
  lx_unmap2=(LxUnmap2)(void*)GetProcAddress(k,"UnmapViewOfFile2");if(!alloc2||!lx_map3||!lx_unmap2)return 0;
  unsigned char*b=alloc2(0,LX_GUEST_AT,(SIZE_T)LX_GUEST_BOUND,MEM_RESERVE|MEM_RESERVE_PLACEHOLDER,PAGE_NOACCESS,0,0);lx_views=b!=0;
  if(lx_views)InterlockedExchange64(view_word(LX_VIEW_FLAG),1);return b;}
+/* Why the last commit failed: the step and the system's error, for `view_report`. */
+static const char*view_step="none";static DWORD view_error;
+static int view_fail(const char*step){view_step=step;view_error=GetLastError();return 0;}
+/* The log's state: entries used (the most ever at once), live views, dead ones whose handles
+   wait for the host to see them die, and free entries; after a failed commit of [a, a+n) when
+   n isn't 0, else as the log reaches another multiple of 8,192 entries. */
+static void view_report(uint64_t a,uint64_t n){uint64_t count=(uint64_t)*view_word(LX_VIEW_COUNT),live=0,waiting=0;LxView*v=view_log();
+ for(uint64_t i=0;i<count;i++){if(v[i].handle)live++;else if(view_handles[i])waiting++;}char text[352],what[128];DWORD wrote;
+ if(n)snprintf(what,sizeof what,"commit of %llx+%llx failed (%s, error %lu);",(unsigned long long)a,(unsigned long long)n,view_step,(unsigned long)view_error);else snprintf(what,sizeof what,"view log grew:");
+ int k=snprintf(text,sizeof text,"lift image: %s view log %llu of %llu entries: %llu live, %llu dead awaiting the host (seen %lld of %lld), %llu free\n",
+  what,(unsigned long long)count,(unsigned long long)LX_VIEW_ENTRIES,(unsigned long long)live,(unsigned long long)waiting,
+  (long long)*view_word(LX_VIEW_SEEN),(long long)*view_word(LX_VIEW_GENERATION),(unsigned long long)view_frees);if(k>0)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)k,&wrote,0);}
 /* Closes the handles of views the host has seen die, and frees their entries. */
 static void view_sweep(void){uint64_t seen=(uint64_t)*view_word(LX_VIEW_SEEN),n=(uint64_t)*view_word(LX_VIEW_COUNT);LxView*v=view_log();
  for(uint64_t i=0;i<n;i++)if(view_handles[i]&&!v[i].handle&&v[i].died&&(uint64_t)v[i].died<=seen){CloseHandle(view_handles[i]);view_handles[i]=0;view_free[view_frees++]=i;}}
@@ -50,18 +62,7 @@ static int view_add(uint64_t a,uint64_t size,uint64_t offset,HANDLE h){uint64_t 
  if(view_frees)i=view_free[--view_frees];else if(n<LX_VIEW_ENTRIES)i=n;else return 0;LxView*v=view_log()+i;
  v->address=(LONG64)a;v->size=(LONG64)size;v->offset=(LONG64)offset;v->died=0;v->serial=(LONG64)++view_serial;view_handles[i]=h;
  InterlockedExchange64(&v->handle,(LONG64)(uintptr_t)h);if(i==n)InterlockedExchange64(view_word(LX_VIEW_COUNT),(LONG64)(n+1));
- if(i==n&&!((n+1)&0x1fff)){char text[128];DWORD wrote;int k=snprintf(text,sizeof text,"lift image: view log at %llu of %llu entries\n",(unsigned long long)(n+1),(unsigned long long)LX_VIEW_ENTRIES);
-  if(k>0)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)k,&wrote,0);}return 1;}
-/* Why the last commit failed: the step and the system's error, for `view_report`. */
-static const char*view_step="none";static DWORD view_error;
-static int view_fail(const char*step){view_step=step;view_error=GetLastError();return 0;}
-/* A failed commit, with the log's state: entries used, live views, dead ones whose handles wait
-   for the host to see them die, and free entries. */
-static void view_report(uint64_t a,uint64_t n){uint64_t count=(uint64_t)*view_word(LX_VIEW_COUNT),live=0,waiting=0;LxView*v=view_log();
- for(uint64_t i=0;i<count;i++){if(v[i].handle)live++;else if(view_handles[i])waiting++;}char text[320];DWORD wrote;
- int k=snprintf(text,sizeof text,"lift image: commit of %llx+%llx failed (%s, error %lu); view log %llu of %llu entries: %llu live, %llu dead awaiting the host (seen %lld of %lld), %llu free\n",
-  (unsigned long long)a,(unsigned long long)n,view_step,(unsigned long)view_error,(unsigned long long)count,(unsigned long long)LX_VIEW_ENTRIES,(unsigned long long)live,(unsigned long long)waiting,
-  (long long)*view_word(LX_VIEW_SEEN),(long long)*view_word(LX_VIEW_GENERATION),(unsigned long long)view_frees);if(k>0)WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)k,&wrote,0);}
+ if(i==n&&!((n+1)&0x1fff))view_report(0,0);return 1;}
 static void view_marks(uint64_t a,uint64_t e,int on){for(uint64_t q=a;q<e&&q<LX_GUEST_SIZE;q+=0x1000)track_set(LX_VIEW_MAPPED,q>>12,on);}
 /* Where the run of pages from `q` that all have a view (or all have none) ends, before `e`;
    `*mapped` says which, -1 when the system cannot say. */

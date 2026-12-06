@@ -8,9 +8,10 @@ use os::{GuestAccess, RegistryError};
 
 use super::super::super::modules::Modules;
 use super::super::Guest;
-use super::sampler_table;
+use super::{sampler_table, table_bound};
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::renderer::request::{Bound, SamplerSpec, TextureKey};
+use shader::ImageShape;
 
 const TABLE: u64 = 0x1000;
 
@@ -69,6 +70,32 @@ fn every_whole_s_sharp_then_one_of_zeros() {
     let empty = bound(&[], 0).expect("an empty table");
     assert_eq!(empty.len(), 1, "only the sampler of zeros");
     let _: vk::SamplerAddressMode = empty[0].address[0];
+}
+
+/// GTA VI's o3 draw binds a table of 131,072 T#s; one past the limit is refused with how many
+/// of its T#s aren't zeros and how many of those differ.
+#[test]
+fn a_table_of_t_sharps_past_the_limit_is_refused_with_those_in_use() {
+    let entries = crate::constants::gfx10_draw::TABLE_ENTRIES_LIMIT as usize + 1;
+    let mut memory = vec![0; TABLE as usize + entries * 32];
+    for (entry, first) in [(3, 1u8), (9, 1), (entries - 1, 2)] {
+        memory[TABLE as usize + entry * 32] = first;
+    }
+    let (memory, rendered, modules) = (Memory(memory), Rendered::default(), Modules::default());
+    let textures = |_: &TextureKey| None;
+    let guest = Guest {
+        rendered: &rendered,
+        memory: &memory,
+        modules: &modules,
+        textures: &textures,
+    };
+    let bytes = (entries * 32) as u32;
+    let refused = table_bound(guest.with(&[]), table(bytes), ImageShape::Plane);
+    let error = refused.err().expect("past the limit").to_string();
+    // Their words are no image, so no surface is sized.
+    let named = format!("{entries} T#s at 0x1000 (3 not zeros, 2 different, 0 surfaces");
+    assert!(error.contains(&named), "{error}");
+    assert!(error.contains("2 not sized), past 16384"), "{error}");
 }
 
 /// An S# with a field no rule takes is refused by name, with its entry.

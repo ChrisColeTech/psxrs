@@ -30,6 +30,7 @@ mod reader;
 mod resources;
 mod stage;
 pub(crate) mod stored_back;
+mod table_use;
 mod target_back;
 
 use os::GuestAccess;
