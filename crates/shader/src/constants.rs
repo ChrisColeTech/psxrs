@@ -1,6 +1,7 @@
 pub mod agc;
 mod encoding;
 pub mod gfx10;
+pub mod guest_map;
 
 pub use encoding::*;
 
@@ -36,6 +37,8 @@ pub const WAVE32_LANES: u32 = 32;
 pub const STORAGE_DESCRIPTOR_SET: u32 = 0;
 pub const SPIRV_MAJOR: u8 = 1;
 pub const SPIRV_MINOR: u8 = 3;
+/// Device addresses in a SPIR-V 1.3 module (`ValueKind::GuestWord`).
+pub const PHYSICAL_STORAGE_EXTENSION: &str = "SPV_KHR_physical_storage_buffer";
 
 pub const ERROR_WAVE_SIZE: &str =
     "a compute shader has waves of 64 lanes, or of 32 on gfx10 (a vertex program 64 only)";

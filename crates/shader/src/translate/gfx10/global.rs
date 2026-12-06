@@ -82,13 +82,16 @@ impl Translator<'_> {
         let Operand::Vgpr(data) = instruction.destination else {
             return Err(self.untranslated(instruction));
         };
-        let buffer = self.global_buffer(instruction, instruction.sources[1])?;
         let encoded = match instruction.control {
             Control::Immediate(offset) => u32::from(offset),
             _ => 0,
         };
         let spare = u32::BITS - OFFSET_BITS;
         let offset = ((encoded << spare).cast_signed() >> spare).cast_unsigned();
+        if instruction.sources[1] == Operand::None {
+            return self.guest_load(instruction, (data, *dwords), offset.cast_signed());
+        }
+        let buffer = self.global_buffer(instruction, instruction.sources[1])?;
         let offset = offset.wrapping_add(BEFORE);
         let address = self.read(instruction, instruction.sources[0])?;
         let mut loaded = Vec::new();

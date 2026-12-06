@@ -2,6 +2,8 @@ mod arithmetic;
 mod convert;
 mod draw;
 mod effects;
+mod guest;
+mod guest_word;
 mod image_atomics;
 mod image_fetch;
 mod image_gather;
@@ -27,9 +29,7 @@ use std::collections::HashMap;
 
 use rspirv::binary::Assemble;
 use rspirv::dr::Builder;
-use rspirv::spirv::{
-    AddressingModel, Capability, ExecutionModel, FunctionControl, MemoryModel, Word,
-};
+use rspirv::spirv::{Capability, ExecutionModel, FunctionControl, MemoryModel, Word};
 
 use crate::constants::{ENTRY_POINT, SPIRV_MAJOR, SPIRV_MINOR};
 use crate::model::{
@@ -91,6 +91,8 @@ pub(super) struct Emitter<'a> {
     pub carried: HashMap<u32, Word>,
     /// The shared-memory array, its element pointer type and its length in dwords.
     pub shared: Option<(Word, Word, u32)>,
+    /// The guest map's variable (`guest.rs`).
+    pub guest_map: Option<Word>,
 }
 
 impl Emitter<'_> {
@@ -123,7 +125,8 @@ pub(crate) fn emit(
     let mut builder = Builder::new();
     builder.set_version(SPIRV_MAJOR, SPIRV_MINOR);
     builder.capability(Capability::Shader);
-    builder.memory_model(AddressingModel::Logical, MemoryModel::GLSL450);
+    let addressing = guest::addressing(&analysis.discovery.resources);
+    builder.memory_model(addressing, MemoryModel::GLSL450);
     let word = builder.type_int(32, 0);
     let float = builder.type_float(32);
     let types = Types {
@@ -162,8 +165,10 @@ pub(crate) fn emit(
         glsl: None,
         carried: HashMap::new(),
         shared: None,
+        guest_map: None,
     };
     emitter.declare_resources()?;
+    emitter.declare_guest_map();
     emitter.declare_shared()?;
     emitter.declare_words()?;
     emitter.declare_vertex_inputs();

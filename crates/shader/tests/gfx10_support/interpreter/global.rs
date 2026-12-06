@@ -1,5 +1,5 @@
-//! `global_load_dword*` with a scalar base, from the ISA text: the SGPR pair, plus the VGPR
-//! zero-extended, plus the 12-bit offset sign-extended, all 64-bit.
+//! `global_load_dword*`, from the ISA text: the SGPR pair, plus the VGPR zero-extended, plus
+//! the 12-bit offset sign-extended, all 64-bit; with `off`, the VGPR pair plus the offset.
 
 use shader::gfx10::{Control, Instruction};
 
@@ -10,8 +10,14 @@ impl Machine<'_> {
         if !self.on() {
             return;
         }
-        let base = self.long(&instruction.sources[1]);
-        let offset = u64::from(self.word(&instruction.sources[0]));
+        // With `off` there is no scalar base: the VGPR pair is the whole address.
+        let (base, offset) = match instruction.sources.get(1) {
+            Some(base) => (
+                self.long(base),
+                u64::from(self.word(&instruction.sources[0])),
+            ),
+            None => (self.long(&instruction.sources[0]), 0),
+        };
         let Control::Immediate(encoded) = instruction.control else {
             panic!("{instruction:?}");
         };

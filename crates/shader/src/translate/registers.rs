@@ -38,6 +38,8 @@ pub(super) struct Registers {
     /// What `v_writelane_b32` put in one lane of a VGPR, by register and lane, until the
     /// register is written again (`gfx10/lane_slots.rs`).
     pub lanes: BTreeMap<(u8, u32), Kept>,
+    /// A pixel program's `ds_write_addtid_b32` spills, by byte address (`gfx10/lane_spills.rs`).
+    pub spills: BTreeMap<u32, Kept>,
     /// `Operand::Selected`: an SDWA instruction's selected sources and its unplaced result,
     /// for that instruction only (`sdwa.rs`).
     pub selected: [Slot; 3],
@@ -153,6 +155,7 @@ impl Registers {
             exec: Slot::Undefined,
             scc: Slot::Undefined,
             lanes: BTreeMap::new(),
+            spills: BTreeMap::new(),
             selected: [Slot::Undefined, Slot::Undefined, Slot::Undefined],
         }
     }

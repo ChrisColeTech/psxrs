@@ -36,4 +36,28 @@ impl Emitter<'_> {
         self.ids[index] = Some(id);
         Ok(())
     }
+
+    /// Emits value `index`: the first subgroup invocation whose `on` holds, by
+    /// `OpGroupNonUniformBallot` and `OpGroupNonUniformBallotFindLSB`; 0 when none does
+    /// (the search answers -1 then, and an invocation number is below 128).
+    pub(super) fn first_on(&mut self, index: usize, on: ValueId) -> Result<(), Error> {
+        self.capability_once(Capability::GroupNonUniform);
+        self.capability_once(Capability::GroupNonUniformBallot);
+        let word = self.types.word;
+        let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
+        let ballot_type = self.builder.type_vector(word, 4);
+        let operands = [scope, self.id(on)?];
+        let ballot = self.instruction(Op::GroupNonUniformBallot, ballot_type, &operands)?;
+        let operands = [scope, ballot];
+        let first = self.instruction(Op::GroupNonUniformBallotFindLSB, word, &operands)?;
+        let (limit, zero) = (
+            self.builder.constant_bit32(word, 128),
+            self.builder.constant_bit32(word, 0),
+        );
+        let boolean = self.builder.type_bool();
+        let some = self.instruction(Op::ULessThan, boolean, &[first, limit])?;
+        let id = self.instruction(Op::Select, word, &[some, first, zero])?;
+        self.ids[index] = Some(id);
+        Ok(())
+    }
 }

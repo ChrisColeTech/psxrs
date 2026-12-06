@@ -77,6 +77,10 @@ pub(super) fn run(
         .map_err(|_| Error::Driver(format!("{HOST}: the dispatches' lock is poisoned")))?;
     let Inner { modules, compute } = &mut *inner;
     let (module, user_data) = modules.get(state, initiator, outside.memory)?;
+    if module.resources().guest_map.is_some() {
+        let reason = "reads guest memory through pointers in VGPRs, which the device can't yet";
+        return Err(refused(reason));
+    }
     let first_group = match initiator & FORCE_START_AT_000 {
         0 => [0, 1, 2].map(|axis| state.shader(START + axis)),
         _ => [0; 3],

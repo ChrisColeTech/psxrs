@@ -1,7 +1,7 @@
-//! FLAT, two dwords: loads through a 64-bit address. Only the global segment with a scalar
-//! base (`saddr`) is read: the address is that SGPR pair plus the 32-bit VGPR, unsigned, plus
-//! the signed 12-bit offset. The flat and scratch segments, and a global access whose whole
-//! address is a VGPR pair (`off`), are refused by name.
+//! FLAT, two dwords: loads through a 64-bit address. Only the global segment is read: with a
+//! scalar base (`saddr`) the address is that SGPR pair plus the 32-bit VGPR, unsigned, plus
+//! the signed 12-bit offset; with `off` it is the VGPR pair plus the offset. The flat and
+//! scratch segments are refused by name.
 
 use super::Site;
 use super::operand::{fixed, vgpr};
@@ -44,12 +44,14 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
         return refuse("glc, slc or dlc");
     }
     let saddr = bits(second, 16, 7);
-    if saddr == NULL {
-        return refuse("an address that is all in VGPRs");
-    }
     instruction.destination = Some(vgpr(site, second, 24, operation.output)?);
-    instruction.sources.push(vgpr(site, second, 0, 1)?);
-    instruction.sources.push(fixed(site, saddr, 2)?);
+    // With `off` the whole 64-bit address is the VGPR pair, and there is no second source.
+    if saddr == NULL {
+        instruction.sources.push(vgpr(site, second, 0, 2)?);
+    } else {
+        instruction.sources.push(vgpr(site, second, 0, 1)?);
+        instruction.sources.push(fixed(site, saddr, 2)?);
+    }
     instruction.control = Control::Immediate(bits(word, 0, 12) as u16);
     Ok(instruction)
 }

@@ -143,6 +143,7 @@ impl Translator<'_> {
             return self.set_scc(instruction, value);
         }
         match opcode {
+            sop1::S_MOV_B32 if self.copied_empty(instruction)? => Ok(()),
             sop1::S_MOV_B32 => {
                 let value = self.read(instruction, instruction.sources[0])?;
                 self.write(instruction, instruction.destination, value)

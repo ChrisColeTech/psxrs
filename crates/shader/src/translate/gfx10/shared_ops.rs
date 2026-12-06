@@ -5,7 +5,9 @@
 
 use super::shared_rows::{PAIRS, UPDATES, WHOLE, register, stores};
 use crate::constants::gfx10_opcodes::ds;
-use crate::model::{BinaryOp as Op, Error, Instruction, Operand, SharedOp, ValueId, ValueKind};
+use crate::model::{
+    BinaryOp as Op, Error, Instruction, Operand, ShaderStage, SharedOp, ValueId, ValueKind,
+};
 use crate::translate::Translator;
 use crate::translate::shared::Access;
 
@@ -138,6 +140,9 @@ impl Translator<'_> {
         offset: u16,
     ) -> Result<(), Error> {
         let store = number == ds::DS_WRITE_ADDTID_B32;
+        if self.binary.stage == ShaderStage::Pixel && self.shared_dwords() == 0 {
+            return self.lane_spill(instruction, store, offset);
+        }
         let access = match store {
             true => Access::Write(SharedOp::Store),
             false => Access::Read,

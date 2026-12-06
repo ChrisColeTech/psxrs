@@ -5,6 +5,7 @@ mod built;
 mod carry;
 mod compare;
 mod control_graph;
+mod copies;
 mod coverage;
 mod cube;
 mod descriptors;
