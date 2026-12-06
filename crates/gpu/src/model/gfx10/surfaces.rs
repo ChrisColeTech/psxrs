@@ -95,6 +95,12 @@ impl Target {
         ]
     }
 
+    /// The bytes of its stencil plane; 0 without one.
+    pub fn stencil_bytes(&self) -> u64 {
+        let [_, (_, bytes), _] = self.ranges();
+        bytes
+    }
+
     /// Its HTILE: the address and the bytes. `None` without one, and for colour.
     pub fn htile(&self) -> Option<(u64, u64)> {
         let [.., htile] = self.ranges();

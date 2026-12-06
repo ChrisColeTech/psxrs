@@ -48,19 +48,22 @@ fn face(control: u32, operations: u32, compare: u32, reference: u32) -> StencilF
 /// face uses the front's.
 pub fn stencil(registers: &Registers) -> Option<Stencil> {
     let control = registers.get(DEPTH_CONTROL);
+    let operations = registers.get(STENCIL_CONTROL);
+    let references = [1, 2].map(|index| registers.get(STENCIL_CONTROL + index));
+    from_words(control, operations, references)
+}
+
+/// The same from the words themselves: the depth control, the stencil control and the front
+/// and back reference words. PS5's gfx10 context keeps them at the same offsets (rps5e
+/// `render/regs.rs:46-48`, `0x10b` to `0x10d`).
+pub fn from_words(control: u32, operations: u32, [front, back]: [u32; 2]) -> Option<Stencil> {
     if control & 1 == 0 {
         return None;
     }
-    let operations = registers.get(STENCIL_CONTROL);
-    let front = face(control, operations, 8, registers.get(STENCIL_CONTROL + 1));
+    let front = face(control, operations, 8, front);
     let back = match control & 1 << 7 {
         0 => front,
-        _ => face(
-            control,
-            operations >> 12,
-            20,
-            registers.get(STENCIL_CONTROL + 2),
-        ),
+        _ => face(control, operations >> 12, 20, back),
     };
     Some(Stencil { front, back })
 }

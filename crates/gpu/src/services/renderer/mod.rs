@@ -27,9 +27,8 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
-use std::sync::Arc;
-
 use os::GuestAccess;
+use std::sync::Arc;
 
 use super::executor::Renderer;
 use super::measured::{Span, spent};
@@ -167,6 +166,7 @@ impl DeviceRenderer {
             Ok(Some(DrawRequest {
                 color,
                 color_start: None,
+                depth_start: None,
                 depth,
                 extent,
                 stencil,

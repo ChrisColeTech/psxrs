@@ -11,7 +11,7 @@ use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::new_targets::counted;
 use crate::services::platform::resources::{Image, Parts};
-use crate::services::renderer::request::TargetSpec;
+use crate::services::renderer::request::{DrawRequest, TargetSpec};
 use crate::services::renderer::textures::target_views::view_family;
 
 pub(super) struct Target {
@@ -119,21 +119,39 @@ impl RenderDevice {
         Ok(())
     }
 
-    /// `ensure` for a colour target, which holds `start` if nothing has drawn into it yet (a
-    /// DCC fast clear before its first draw, `gfx10/dcc_start.rs`); zeros without one.
-    pub(super) fn ensure_from(
+    /// The request's targets, each holding what the request says it starts with.
+    pub(super) fn ensure_targets(&mut self, request: &DrawRequest) -> Result<(), Error> {
+        if let Some(color) = request.color {
+            let start = request.color_start.map(|color| Fill { color, ..ZEROS });
+            self.ensure_from(color, false, start)?;
+        }
+        if let Some(spec) = &request.depth {
+            let start = request.depth_start.map(|(depth, stencil)| Fill {
+                depth,
+                stencil,
+                ..ZEROS
+            });
+            self.ensure_from(spec.target, true, start)?;
+        }
+        Ok(())
+    }
+
+    /// `ensure`, and a target that nothing has drawn into yet holds `start`: a colour target's
+    /// DCC fast clear before its first draw (`gfx10/dcc_start.rs`), a depth surface's cleared
+    /// HTILE and one stencil value (`gfx10/depth_start.rs`); zeros without one.
+    fn ensure_from(
         &mut self,
         spec: TargetSpec,
-        start: Option<[f32; 4]>,
+        depth: bool,
+        start: Option<Fill>,
     ) -> Result<(), Error> {
-        self.ensure(spec, false)?;
-        let (Some(color), Some(target)) = (start, self.targets.get_mut(&spec.address)) else {
+        self.ensure(spec, depth)?;
+        let (Some(value), Some(target)) = (start, self.targets.get_mut(&spec.address)) else {
             return Ok(());
         };
         if !target.fresh {
             return Ok(());
         }
-        let value = Fill { color, ..ZEROS };
         fill(
             &mut self.fills,
             &self.context.device,

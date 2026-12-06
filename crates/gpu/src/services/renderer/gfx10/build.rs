@@ -9,7 +9,7 @@ use super::htile::Use;
 use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
-use super::{Draw, color, dcc_start, depth, fixed, refuse, resources, stage};
+use super::{Draw, color, dcc_start, depth, fixed, points, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
@@ -69,6 +69,7 @@ pub(super) fn request(
     let written = color::written(reader)?;
     let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
     let (topology, rectangle_list) = fixed::primitives(reader, draw.count)?;
+    points::check(reader, topology, draw.alpha_targets)?;
     let mut raster = fixed::raster(reader, rectangle_list)?;
     let clear = depth.as_ref().and_then(|depth| depth.clear);
     let unrestricted = draw.unrestricted_depth;
@@ -88,7 +89,7 @@ pub(super) fn request(
     let mut targets = Vec::new();
     targets.extend(color.map(|(_, target)| (target, blend.enabled)));
     targets.extend(depth.as_ref().map(|depth| (depth.target, clear.is_none())));
-    let color_start = dcc_start::check(&targets, rendered, reader, memory)?;
+    let starts = dcc_start::check(&targets, rendered, reader, memory)?;
     let targets: Vec<Target> = targets.into_iter().map(|(target, _)| target).collect();
     let sizes = targets.iter().map(|it| (it.layout.width, it.layout.height));
     let Some(extent) = sizes.reduce(|a, b| (a.0.min(b.0), a.1.min(b.1))) else {
@@ -131,7 +132,8 @@ pub(super) fn request(
     let htile = depth.as_ref().and_then(|depth| depth.htile);
     let request = DrawRequest {
         color: color.map(|(spec, _)| spec),
-        color_start,
+        color_start: starts.color,
+        depth_start: starts.depth,
         depth: depth.as_ref().map(|depth| depth.spec),
         extent: vk::Extent2D {
             width: extent.0,
@@ -172,6 +174,9 @@ pub(super) fn request(
     }))
 }
 
+#[cfg(test)]
+#[path = "tests/depth_start.rs"]
+mod depth_start;
 #[cfg(test)]
 #[path = "tests/lanes.rs"]
 mod lanes;

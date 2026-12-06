@@ -76,6 +76,7 @@ impl PipelineKey {
             blend_constants: _,
             // Filled into a new target before the draw, not part of the pipeline.
             color_start: _,
+            depth_start: _,
         } = request;
         let Viewport {
             x,

@@ -47,19 +47,26 @@ pub(super) fn texel_numbers(
     Ok(numbers)
 }
 
-/// Each image's memory, added to `bindings`, and the images.
+/// Each image's memory, added to `bindings`, and the images. `name` is the program's, as a
+/// refusal names it.
 pub(super) fn bind(
-    module: &DispatchModule,
+    (module, name): (&DispatchModule, &str),
     user_data: &[u32],
     read: ReadDword<'_>,
     bindings: &mut Vec<BoundMemory>,
 ) -> Result<Vec<DispatchTexture>, Error> {
-    let shader = |error: shader::Error| refused(&format!("isn't run: {error}"));
+    let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
     let words = module.image_words(user_data, read).map_err(shader)?;
     let mut found = Vec::with_capacity(words.len());
     for (binding, words) in words {
-        let (texture, _, (start, bytes)) = image_memory(words)
-            .map_err(|error| refused(&format!("binds an image it can't: {error}")))?;
+        let (texture, _, (start, bytes)) = image_memory(words).map_err(|error| {
+            let uses = module.accesses().iter().filter(|it| it.binding == binding);
+            let places: Vec<_> = uses.map(|it| (it.stores, it.place)).collect();
+            refused(&format!(
+                "{name} binds an image it can't at binding {binding} (stores and places: \
+                 {places:?}): {error}"
+            ))
+        })?;
         let range = MemoryRange {
             address: texture.address + start,
             bytes,

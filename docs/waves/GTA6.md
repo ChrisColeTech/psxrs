@@ -1638,6 +1638,134 @@ draw after the load.
 2. G50 (b) cold measure once the owner clears the cache (above).
 3. Item 4: keep extending `gta6-play` toward gameplay at a steady 30.
 
+### Past the story load (from `05a73d76`)
+
+1. **Context register 0x2ce is `VGT_GS_MAX_VERT_OUT`** (rps5e `render/regs.rs:79`; AnyPS5
+   `State.cpp:1434` reads it only on its geometry path, `GS_EN` in `VGT_SHADER_STAGES_EN`): the
+   most vertices a geometry program emits for one input primitive. GTA VI's 0x80 is 128. The
+   renderer takes only the pass-through stages (`0x0200_2000`, checked by
+   `shader` `agc_entry.rs` `check_geometry`), which have no geometry program, so the register
+   limits nothing there: it joins `CONTEXT_KNOWN` with that reason (`gpu`
+   `constants/gfx10_draw.rs`, `6309f0e5`). A draw with a geometry stage is still refused by its
+   stages register; that would be a shader row. Test `refusals`
+   `a_geometry_vertex_limit_changes_nothing_without_a_geometry_stage` (0x2ce = 0x80 draws as
+   without it; with `GS_EN` refused by `VGT_SHADER_STAGES_EN`); before the change the first
+   draw was refused by `check_known`.
+2. **The lead's side finding** (`render::depth_ranges::
+   draws_that_differ_only_in_their_depth_clamp_have_their_own_pipelines`, failing on bus 02 in
+   the shader agent's run): on bus 04 with this branch (batch 13 merged) both `depth_ranges`
+   device tests pass, and so do all 339 `gpu` lib tests with `PSXRS_VULKAN=1` (54.6 s). Not
+   reproduced here; bus 02 was not granted to this wave.
+3. `gta6-play` extended: after the story shots, twelve 20 s shots of the opening with no input
+   (never skipped), 1,000 s.
+4. **a1** (`2941452a` host, bus 04, owner idle 19 min at launch; the owner touched the window at
+   244-248 s, events dropped): past 0x2ce. The story load took about 8 s this time (its files
+   cached), and at 421.6 s, 8 s after CONFIRM on the dark loading screen, the next draw stopped:
+   **`DB_DEPTH_CONTROL` (0x200) `0x700771`**: the stencil test on (bit 0), the depth test off,
+   both stencil compares always (7), separate back faces off. Frames: 25.4 fps mean over the
+   window (the setup and legal screens, as before).
+5. **Stencil tests** (`gpu` `renderer/gfx10/depth.rs`, `model/stencil_state.rs`, `12bf81b9`).
+   gfx10's context keeps `DB_STENCIL_CONTROL` and the front and back `DB_STENCILREFMASK` at the
+   PS4 offsets (`0x10b`-`0x10d`, rps5e `render/regs.rs:46-48`), so the PS4 path's model reads
+   them (`stencil_state::from_words`, shared) and its operation table makes the device's faces
+   (`renderer::stencil`: keep, zero, replace with either value when they agree, clamped and
+   wrapping steps of one, invert; ones, other steps and logic operations refused by name). The
+   depth test and its write now follow their own bits (the write only with the test); a clear
+   is as before. The surface rules are unchanged: a test reads what the surface held, so a
+   surface nothing drew is refused, and HTILE surfaces go through `htile.rs`. Test `build`
+   `a_stencil_test_without_a_depth_test_is_drawn` (GTA VI's control word: no depth test, both
+   faces always/replace/keep with reference 0x80; an undrawn surface refused; operation 2
+   refused by name); `depth_control_0x7007b0_uses_no_depth_surface` no longer expects bit 0
+   refused.
+6. **a2** (`12bf81b9`): past the stencil test; stopped at 414.0 s on the depth surface,
+   **`DB_Z_INFO` (0x10) `0x22900983`**: besides the format, swizzle, HTILE and range precision,
+   `ITERATE_FLUSH` (11), `ITERATE_256` (20) and `DECOMPRESS_ON_N_ZPLANES` 5 (23-26), how the DB
+   works through HTILE. AnyPS5 reads `ITERATE_256` only into a multisampled surface's layout
+   (`State.cpp:509`, `GuestTextureResource.cpp:245`), rps5e none of the three
+   (`render/mod.rs:904,1277`); a surface here has one sample (bits 2-3 still refused). They are
+   taken (`DEPTH_COMPRESSION_HINTS`, `63f5e1a7`; the surface reading moved to
+   `depth_surface.rs` for the line limit). Test: the clear test with GTA VI's word, and the same
+   with two samples refused.
+7. **a3** (`63f5e1a7`, owner idle 10 min): through the story load's dark screen with the
+   spinner (shots 410-594 s, as in z3) to 651.7 s: **primitive type 1, a point list**.
+8. **Point lists** (`gpu` `renderer/gfx10/points.rs`, `52d36ed7`): type 1 draws as
+   `POINT_LIST` with the point list output primitive (0). A clear leaves `PA_SU_POINT_SIZE`
+   `0x00080008` (half a pixel each way, 12.4 fixed point: one pixel) and neither it nor
+   `PA_SU_POINT_MINMAX` is in `CONTEXT_KNOWN`, so another size is refused by name; the device's
+   point with no size written is 1.0 under `VK_KHR_maintenance5` (on here; refused without
+   it); a size from the vertex program (`PA_CL_VS_OUT_CNTL` bit 16) is refused. The pixel
+   program's ancillary class is 0 for points. Test `refusals`
+   `a_point_list_is_drawn_one_pixel_a_point` (topology, no rectangle stage; output primitive
+   3, a vertex size and a size of 0x100010 refused).
+9. **a4** (`52d36ed7`): the stops now come in another order from run to run (the story load's
+   draws and dispatches race the streaming). Stopped at 446.5 s: **a dispatch binds the T#
+   `[107ba280, c3c00000, 001fc00f, 90000fac, 0, 00700000, 0, 0]`**: format 60
+   (`8_8_8_8_UINT`), 64 x 128, linear, 2D, at `0x107ba28000`. The device's modules read and
+   write float images only (`shader` `backend/spirv/images.rs`; `R32ui` only for atomics): an
+   integer-texel image needs a `Uint` image type chosen from the bound format, **a shader
+   row, handed to the lead**. The refusal now names the program, the binding and its uses
+   (`25bf2771`).
+10. **a5** (`25bf2771`): stopped at 519.2 s on a point list whose output primitive is 2 (the
+    triangle strip GTA VI sets with its other types). With the pass-through stages both
+    references draw type 1 as points from the type alone (AnyPS5 `State.cpp:233`, rps5e
+    `render/mod.rs:244`); 0 and 2 are taken, others refused (`3d83a49a`, the test covers both).
+11. **a6** (`3d83a49a`, owner idle 33 min, no other game): through the story load's dark
+    screen at a steady 30 (the 10 s lines 29.5-30.1 fps at 520-548 s) to 550.6 s, the same
+    UINT image as a4: **dispatch program `0x1055c1ce00` (hash `86973c2e`) stores to binding 0**
+    (one 2D texel store, no read) of the `8_8_8_8_UINT` T# above. That is the stop to clear
+    next: a shader row (an integer storage image's type and texel values), with the lead.
+12. gameplay-60fps (W-BUFFERS batch 15, per-lane T#s from bindless tables) merged at the end;
+    a6 ran the host before it, so no bindless-table sizes were printed yet.
+
+**Handover (next, in order).**
+1. The `8_8_8_8_UINT` storage image (item 11), once the shader row lands: relink nothing (a
+   host change), run `gta6-play` again. The story load's draws and dispatches now come in a
+   different order each run (stops at 414-652 s), so one run may meet a later stop first.
+2. Past the load: the opening (no input, `opening` shots to 1,000 s), then movement presses.
+3. Not reproduced on bus 04: `depth_ranges::draws_that_differ_only_in_their_depth_clamp_...`
+   (item 2); G50 (b) cold measure only once the owner clears the OS file cache.
+
+### Past the UINT image: a new stencil surface, then a mesh program (from `fb193b03`)
+
+gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Runs: bus 04,
+`play.py gta6-play`, branch host, `gta6-slots`, precheck before each.
+
+1. **b1**: ended at 237 s by the harness: the owner started `inFamousRecomp.exe` on the card.
+   Waited until it had exited.
+2. **b2** (owner idle, no other game): past the UINT image (no stop on dispatch `86973c2e`),
+   the story load's dark screen at 29-31 fps from 393 s, then at 503.3 s the first draw after
+   the load: **52 points with a stencil test on a new 256 x 256 surface** (`0xfbc1b70000`,
+   stencil plane `0xfbc1bb0000`, HTILE `0xfbc1bc0000`): `DB_DEPTH_CONTROL` `0x700771` (stencil
+   test, compares always; depth test off), `DB_STENCIL_CONTROL` `0x30030` (pass: replace),
+   reference words `0x102ffff`/`0x10000ff` (write mask 0x02), `DB_STENCIL_INFO` `0x20000181`
+   (bit 29: stencil kept out of HTILE). Nothing of ours had drawn the surface, so what it held
+   was unknown: "a draw that uses what the target ... held, and nothing was drawn there".
+3. **A new depth surface's start** (`gpu` `renderer/gfx10/depth_start.rs`, `depth.rs`,
+   `platform/render/targets.rs`). The DB reads depth through HTILE and a stencil plane kept out
+   of HTILE as its bytes, so a new surface that a draw reads starts as they say: every HTILE
+   word one cleared word (depth-only: 0 is 0.0, `0xfffffff0` 1.0; AnyPS5 `htileProvesClear`,
+   `DepthSurface.cpp:356-366`) equal to the register clear depth, and every stencil byte one
+   value (AnyPS5 `:620-647` requires the same before taking a surface as cleared). The host's
+   image is filled with that depth and stencil before the draw (`DrawRequest::depth_start`, as
+   `color_start` for DCC). Mixed words or bytes, a word that is not a cleared tile, another
+   clear depth, no HTILE, stencil in HTILE, or memory a dispatch stored to or a target covers
+   are refused by name. A stencil test without a depth test no longer counts as an HTILE
+   depth test (`htile::Use::Tests`): it reads only the stencil plane. Tests `build`
+   `depth_start` (3).
+4. **b3**: through the story load (29.9-30.1 fps on the 10 s lines to 553 s) to 557.6 s: the
+   same first draw, now on a 2048 x 2048 surface (`0xfbc2da0000`), passes its start (HTILE and
+   stencil plane uniform) and stops in its vertex program **`92176903`**: `VGT_SHADER_STAGES_EN`
+   `0x82030` (ES and GS on, `PRIMGEN_EN`, `GS_FAST_LAUNCH` 1), not the pass-through
+   `0x2002000`. That is an NGG fast-launch (mesh) program: AnyPS5 builds it as a Vulkan mesh
+   shader (`State.cpp:1428-1487`, `tests/Mesh.cpp` with `0x482030`). **A shader row, handed to
+   the lead** (shader agent). No draw can go around it without faking it, and every run's first
+   draw after the load is this program, so the picture track waits on it.
+5. **Bindless tables:** none printed in b2 or b3 (no draw with a table was reached before the
+   stop).
+
+**Handover.** Once the mesh-program row lands, merge it and run `gta6-play` again: the opening
+(`opening` shots to 1,000 s), then movement presses.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
