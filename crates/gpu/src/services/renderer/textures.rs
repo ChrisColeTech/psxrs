@@ -111,8 +111,8 @@ pub(crate) fn texture(
 }
 
 /// As `texture`; an `atomic` image may also be `32_UINT`, and one a dispatch's module takes as
-/// `integers` (`shader::TexelNumber`) integer texels.
-fn shaped(
+/// `integers` (`shader::TexelNumber`) integer texels; so may a kept table's entry.
+pub(crate) fn shaped(
     texture: &Texture,
     shape: ImageShape,
     (atomic, integers): (bool, bool),

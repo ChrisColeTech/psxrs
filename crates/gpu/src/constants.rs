@@ -48,6 +48,8 @@ pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
+/// The most staging bytes one submit of new textures copies (`texture_batch.rs`).
+pub const TEXTURE_UPLOAD_CHUNK_BYTES: usize = 256 << 20;
 /// The most bytes of vertex streams kept between draws for the write watch (READS.md (g)); a
 /// full cache drops its least used until it is down to three quarters of this.
 pub const STREAM_CACHE_BYTES: usize = 1 << 30;

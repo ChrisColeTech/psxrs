@@ -37,8 +37,9 @@ const FIRST_BITS: [u32; 2] = [0xfff << 8, 3 << 12 | 0xf << 28];
 /// The block swizzle of a compressed format.
 const THIRD_BITS: u32 = 7 << 25;
 
-/// Clamp modes and the anisotropy ratio; levels; the bias and the four filters.
-const SAMPLER_BITS: [u32; 4] = [0xfff, 0xff_ffff, 0x0ff0_3fff, 0];
+/// Clamp modes and the anisotropy ratio; levels; the bias and the four filters; the border
+/// colour's type.
+const SAMPLER_BITS: [u32; 4] = [0xfff, 0xff_ffff, 0x0ff0_3fff, 0xc000_0000];
 
 /// A 1D or 2D texture, an array of them, or a volume, with its levels (`texture_shape.rs`), as
 /// the renderer's own descriptor, with its swizzle mode.

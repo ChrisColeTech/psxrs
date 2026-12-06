@@ -34,6 +34,7 @@ mod shared_parts;
 mod slots;
 mod stored;
 mod stream_buffers;
+mod tables;
 mod targets;
 mod texture_limits;
 mod textures;
@@ -53,6 +54,7 @@ use samples::Samples;
 use std::collections::HashMap;
 use std::sync::Arc;
 pub(crate) use stored::{DispatchImage, DispatchRun};
+pub(crate) use tables::{TableImage, TableImageIndex};
 use targets::Target;
 
 pub(crate) struct RenderDevice {
@@ -148,12 +150,7 @@ impl RenderDevice {
         self.commands.check()?;
         self.retention.check()?;
         self.held.descriptors.check()?;
-        self.ensure_targets(request)?;
-        if !self.batch.is_open() {
-            self.held.parts.shared.clear();
-        }
-        let (mut objects, load) =
-            DrawObjects::build(&self.context, request, &self.targets, &mut self.held)?;
+        let (mut objects, load) = self.objects(request)?;
         if counted.is_some() {
             objects.samples = Samples::create(&self.context)?;
         }

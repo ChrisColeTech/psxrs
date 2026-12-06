@@ -121,12 +121,15 @@ pub(super) fn unmade(
     let reach = Indices::new((indices, count), offset, draw.state.instances)?;
     // A report keeps nothing: its programs are compiled for it alone.
     let modules = Modules::default();
+    let (tables, table_images) = (Default::default(), Default::default());
     let guest = Guest {
         rendered,
         memory,
         modules: &modules,
-        // Nor does it use a kept texture: every texture is read as new.
+        // Nor does it use a kept texture or table: every texture and table is read as new.
         textures: &|_| None,
+        tables: &tables,
+        table_images: &table_images,
     };
     // The layers, the rectangles and special floats change the module, and not what it reads.
     let vertex = stage::vertex(Reader(draw.state), (1, false), &reach, false, guest)?;

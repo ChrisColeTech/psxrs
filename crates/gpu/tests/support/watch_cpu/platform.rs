@@ -7,6 +7,9 @@ pub mod resources {
 mod kept_texture;
 pub(crate) use kept_texture::KeptTexture;
 
+/// A kept table's image, which no CPU case makes.
+pub struct TableImage;
+
 pub fn kept(bytes: Vec<u8>, stamp: Option<os::watch::Stamp>) -> KeptTexture {
     KeptTexture {
         image: std::sync::Arc::new(resources::Image),

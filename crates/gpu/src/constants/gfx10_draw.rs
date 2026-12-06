@@ -183,8 +183,5 @@ pub const PROGRAM_LIMIT: usize = 0x2_0000;
 pub const TABLE_ENTRY_BYTES: u64 = 32;
 /// The bytes of one S# in a bindless table (`shader::TableSamplerResource`).
 pub const SAMPLER_ENTRY_BYTES: u64 = 16;
-/// The most T#s a draw binds from one bindless table: each is made as a texture. Not a
-/// console limit: a table past it is refused by name.
-pub const TABLE_ENTRIES_LIMIT: u64 = 16_384;
-/// The most T#s a refusal of a table past the limit reads, to count those in use (32 MiB).
+/// The most T#s a table's first sight reads, to count those in use (32 MiB).
 pub const TABLE_ENTRIES_COUNTED: u64 = 1 << 20;

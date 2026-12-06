@@ -22,6 +22,7 @@ mod queue;
 mod render;
 mod resources;
 mod state;
+mod table_limits;
 mod vulkan;
 
 pub(crate) use compute::{Binding, Compute, Kind};
@@ -30,5 +31,7 @@ pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
 pub(crate) use present::Presenter;
-pub(crate) use render::{DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice};
+pub(crate) use render::{
+    DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,
+};
 pub use vulkan::execute_compute;

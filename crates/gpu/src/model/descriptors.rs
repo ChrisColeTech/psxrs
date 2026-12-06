@@ -122,6 +122,9 @@ pub struct Sampler {
     /// The least and greatest level, and what is added to one, in units of 1/256.
     pub levels: [u32; 2],
     pub bias: i32,
+    /// The border clamp modes' colour (word 3 bits 30-31): 0 transparent black, 1 opaque
+    /// black, 2 opaque white, 3 one from a table of the game's.
+    pub border: u32,
 }
 
 impl Sampler {
@@ -135,6 +138,7 @@ impl Sampler {
             levels: [words[1] & 0xfff, words[1] >> 12 & 0xfff],
             // A signed number of 14 bits.
             bias: (words[2] << 18).cast_signed() >> 18,
+            border: words[3] >> 30,
         }
     }
 }

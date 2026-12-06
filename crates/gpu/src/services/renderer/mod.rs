@@ -12,6 +12,7 @@ mod execution;
 mod float_pairs;
 mod formats;
 pub(crate) mod gfx10;
+mod kept_tables;
 mod look_batch;
 mod module_key;
 mod modules;
@@ -61,6 +62,8 @@ pub(crate) struct DeviceRenderer {
     preserves_special_floats: bool,
     /// The buffers that PS4 draws read into, used again.
     pool: Pool,
+    /// PS5 draws' bindless tables as the device keeps them (`kept_tables.rs`).
+    tables: kept_tables::KeptTables,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -78,6 +81,7 @@ impl DeviceRenderer {
             cleared: Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
             pool: Pool::default(),
+            tables: kept_tables::KeptTables::default(),
         })
     }
 

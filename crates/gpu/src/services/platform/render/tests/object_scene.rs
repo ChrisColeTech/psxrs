@@ -77,6 +77,7 @@ pub fn sampling(side: u32, swapped: bool, linear: bool) -> DrawRequest {
                 levels: [0.0, 0.0],
                 bias: 0.0,
                 anisotropy: None,
+                border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
             }),
         ),
     ];

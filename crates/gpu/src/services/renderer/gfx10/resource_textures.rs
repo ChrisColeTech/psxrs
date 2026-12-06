@@ -7,6 +7,9 @@ mod texture_keys;
 use os::GuestAccess;
 use shader::ImageShape;
 
+use crate::constants::tiling::{
+    IMAGE_1D, IMAGE_1D_ARRAY, IMAGE_2D, IMAGE_2D_ARRAY, IMAGE_3D, IMAGE_CUBE,
+};
 use crate::model::Error;
 use crate::model::gfx10::descriptors::Image;
 use crate::model::gfx10::stored_images::StoredImage;
@@ -30,6 +33,66 @@ pub(super) fn bound(
     kept: Lookup<'_>,
 ) -> Result<Bound, Error> {
     let image = Image::from_words(words).map_err(Error::Unsupported)?;
+    entry(words, (image, shape, false), rendered, (memory, kept))
+}
+
+/// A kept table's entry for a program that declares `shape` (`resource_tables.rs`), integer
+/// texels as integers.
+pub(super) fn table_entry(
+    words: [u32; 8],
+    shape: ImageShape,
+    rendered: &Rendered,
+    (memory, kept): (&dyn GuestAccess, Lookup<'_>),
+) -> Result<Bound, Error> {
+    let image = Image::from_words(words).map_err(Error::Unsupported)?;
+    entry(words, (image, shape, true), rendered, (memory, kept))
+}
+
+/// The image type a T#'s kind is read as; none for multisampled images (types 14 and 15),
+/// which no table's program type reads.
+fn own_shape(image: &Image) -> Option<ImageShape> {
+    match image.texture.kind {
+        IMAGE_1D => Some(ImageShape::Line),
+        IMAGE_1D_ARRAY => Some(ImageShape::LineLayers),
+        IMAGE_2D => Some(ImageShape::Plane),
+        IMAGE_3D => Some(ImageShape::Volume),
+        IMAGE_CUBE | IMAGE_2D_ARRAY => Some(ImageShape::Layers),
+        _ => None,
+    }
+}
+
+/// Whether a T# is of another kind than the `shape` a program declares: no binding of that
+/// type can read it, so it is the null image there by design (lead, 2026-12-06). A T# whose
+/// kind can't be read is not: it is refused as its own kind would be.
+pub(super) fn other_kind(words: [u32; 8], shape: ImageShape) -> bool {
+    Image::from_words(words).is_ok_and(|image| own_shape(&image) != Some(shape))
+}
+
+/// Why a kept table's entry of the program's kind, as a texture in memory, has no view: for a
+/// table's first sight, without reading memory (a target's own T# shows here as its memory's
+/// reason). One of another kind has none by design and isn't named.
+pub(super) fn entry_refused(words: [u32; 8], shape: ImageShape) -> Option<String> {
+    let image = match Image::from_words(words) {
+        Ok(image) => image,
+        Err(reason) => return Some(reason),
+    };
+    if other_kind(words, shape) {
+        return None;
+    }
+    let texture = match image.in_memory() {
+        Ok(texture) => texture,
+        Err(reason) => return Some(reason),
+    };
+    let made = textures::shaped(&texture, shape, (false, true));
+    made.err().map(|error| error.to_string())
+}
+
+fn entry(
+    words: [u32; 8],
+    (image, shape, integers): (Image, ImageShape, bool),
+    rendered: &Rendered,
+    (memory, kept): (&dyn GuestAccess, Lookup<'_>),
+) -> Result<Bound, Error> {
     let at = image.texture.address;
     if let Some(stored) = rendered.stored.at(at) {
         return stored_bound(&image, shape, stored);
@@ -43,7 +106,22 @@ pub(super) fn bound(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
             target.layout
         ))),
-        None => in_memory(&image, shape, memory, kept),
+        // A kept table's entry in a target's or stored image's memory (a stencil plane, say)
+        // is refused here, by name, and is owed (`resource_tables.rs`); a draw's own texture
+        // is refused by the memory's check as it is read.
+        None if integers => {
+            let range = image.in_memory().ok().and_then(|it| {
+                let bytes = it.surface().ok()?.layout().ok()?.bytes;
+                Some((it.address, bytes))
+            });
+            if let Some((address, bytes)) = range {
+                rendered
+                    .check_memory(address, bytes)
+                    .map_err(Error::Unsupported)?;
+            }
+            in_memory(&image, (shape, integers), memory, kept)
+        }
+        None => in_memory(&image, (shape, integers), memory, kept),
     }
 }
 
@@ -75,13 +153,13 @@ fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Resul
 
 fn in_memory(
     image: &Image,
-    shape: ImageShape,
+    (shape, integers): (ImageShape, bool),
     memory: &dyn GuestAccess,
     kept: Lookup<'_>,
 ) -> Result<Bound, Error> {
     let image = texture_keys::uncompressed(image, memory)?;
     let texture = image.in_memory().map_err(Error::Unsupported)?;
-    let (key, view) = textures::texture(&texture, shape)?;
+    let (key, view) = textures::shaped(&texture, shape, (false, integers))?;
     let length = key.surface.layout()?.bytes;
     // A skip must satisfy the same full-range limit as the read it replaces. Checked::watch
     // retains target/HTILE exclusion; build::apart also checks this draw's own new targets.

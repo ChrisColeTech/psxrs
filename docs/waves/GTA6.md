@@ -2055,6 +2055,167 @@ Measure the first-use and per-draw costs in a run; 30 fps is the bar.
 3. `os ps5_kernel_internal_queries` `rusage_signals_and_stack_addresses` failed once in a
    full workspace run ("process CPU time") and passed 3 of 3 alone; no `os` change here.
 
+### The kept bindless tables (successor 9, from `9d0396c5`, gameplay-60fps `b8a5efe0` merged)
+
+**o4** (`9be070f6` host, package as relinked at `650b0cfa`, bus 04, owner idle 3 min, no other
+game, kept awake): to 420.6 s, then the same table, now counted: **131,072 T#s at
+`0x100427e420`: 17,894 not zeros, 15,502 different, 13,423 surfaces of 3,505.5 MiB, 516 not
+sized.** It came 135 s earlier than o3's (files cached). The 25-30 fps lines before it are the
+setup, legal screens and the load's start: over [200, 420] o4 had 24.7 fps mean (median
+39.4 ms), o2 22.3 and o3 21.8 in the same window, so no regression. Lead (2026-12-06): build the
+table; AnyPS5's compact array would make the same 15.5k images, so batch the uploads from the
+start; say what the 516 are.
+
+**The table** (`229cd725`, `gpu`). Lead's decision above, as built:
+- Renderer (`renderer/kept_tables.rs`, `table_request.rs`): a draw's table is
+  `Bound::Table(TableUse)` (key: address, whole entries, T#s of the program's image type or
+  S#s), with only the entries whose words differ from what the device has: the write watch
+  looks at the table's memory; unchanged since the last look reads nothing, changed reads only
+  `written_since`'s pages, memory that can't say reads it whole. A new T# table brings its
+  entries that aren't zeros (the device's array starts as null images); a new S# table brings
+  every element and the one past them (the device's samplers are first written then). A T#
+  the device already has an image of (`TableImageIndex`, by words and image type, looked up
+  without the device) comes as that image; one repeated in the same use as the first one's
+  element; the rest are read as any texture (target or stored images, and T#s no rule takes,
+  refused by name with their entry). The renderer takes a use as the device's only when its
+  draw is queued (`commit`), so a draw made again or refused changes nothing; a `step` count
+  keeps both sides in step, and a use out of step is refused by name.
+- Device (`platform/render/tables.rs`, `table_set.rs`, `table_apply.rs`): one set per table,
+  binding 0 of `elements = entries + 1` descriptors, `UPDATE_AFTER_BIND | PARTIALLY_BOUND`, in
+  an update-after-bind pool of its own, seen from the vertex, mesh and pixel stages. Variable
+  count is not used: each table has its own layout sized to it, which is what variable count
+  would give. `table_limits.rs`: `descriptorBindingSampledImageUpdateAfterBind` and
+  `descriptorBindingPartiallyBound` turned on where listed; a table past
+  `maxDescriptorSetUpdateAfterBind{SampledImages,Samplers}`, or a pipeline's tables past the
+  per-stage update-after-bind limits or `maxPerStageUpdateAfterBindResources`, is refused by
+  name. A change to a table that recorded draws still hold ends their batch first (flush
+  reason "table changed"); then only the changed elements are written, runs of consecutive ones
+  one write each. The pipeline's layout has each table's set after the stages' sets
+  (`PipelineKey::tables`), and the module's table variable is moved there, `DescriptorSet` and
+  `Binding` rewritten (`table_spirv.rs`; no translator change).
+- Uploads (`texture_batch.rs`): every new image of one call is detiled into one staging buffer
+  and copied by one submit, up to 256 MiB a submit (`TEXTURE_UPLOAD_CHUNK_BYTES`); every
+  texture upload goes this way now (one image is a chunk of one).
+- A use of 64 or more changes prints `kept table at ...: step, changed, new textures (MiB),
+  written in ms`: the first-use cost. First sight of a T# table prints its counts and, for the
+  T#s that can't be sized, up to four reasons with a count and the first one's words.
+- **The 516 "not sized"**: `table_use::counted` sizes a T# with the dispatch rule
+  (`image_memory`), which refuses a pipe and bank XOR and anything `Image::in_memory` refuses;
+  the draw path takes T#s through `resource_textures::bound` (which handles the XOR), so they
+  are not dropped: each is read as a texture or refused by name with its entry. The next run's
+  first-sight line names their reasons.
+- Not covered: a T#'s texture memory rewritten under the same words keeps the image made
+  first (the lead's "kept by its words"); dispatch tables still bind per dispatch
+  (`dispatch/images.rs`, no limit there); each image is still its own memory allocation.
+- Tests: `renderer::kept_tables::tests` (3: a new table's entries not zeros, then nothing
+  read when unchanged, then only the written page; a new S# table's every element and the one
+  past; a refused entry), `gfx10::resources::built::tests` (3, rewritten for kept tables),
+  `table_spirv::tests` (2), `flushes` (the new reason). Device (opt-in, bus 04, 1.4.363 layer,
+  silent): `gfx10_table_images` now draws twice through the kept table, the second use
+  changing entry 1 to zeros: 128 pixels, 0 wrong, both.
+
+**o5** (`229cd725` host, bus 04, owner idle 31 min, no other game, kept awake): the same table
+at 436.7 s, first sight: 18,068 not zeros, 15,676 different, 13,593 surfaces of 3,590.6 MiB,
+**514 not sized: all DCC-compressed render targets we draw** (the dispatch rule refuses a
+texture read through DCC keys): `0xfbc97e0000` (37 T#s), `0xfbd0360000` (m9's MRT 0, 37),
+`0xfbcc2e0000` (25), `0xfbcede0000` (25). The first use stopped on **entry 2: a render
+target** (the table refused targets), before any image was made, so no first-use cost yet.
+GTA VI's table holds its G-buffer targets, the ones the draw that binds it writes.
+
+**Targets in kept tables** (lead: feedback-loop layout, barriers only where the layout
+changes; `table_targets.rs`):
+- Renderer: an entry whose memory is a drawn target is `TableEntry::Target(address, T#)`,
+  checked before the image index (a texture image of memory a target now covers is never
+  used). `Rendered::changes` counts targets added and forgotten; when it moved since a table
+  was brought, every T# whose "shows a target" answer differs from its element's is brought
+  again (`kept_retarget.rs`), memory unchanged or not.
+- Device: `VK_EXT_attachment_feedback_loop_layout` and its feature turned on where listed
+  (`Supported::feedback_loop`); every target image is made with `ATTACHMENT_FEEDBACK_LOOP`
+  usage there. A target element is a view of the target's own image (as a T# that is it
+  shows it, `sets::target_key`), in `ATTACHMENT_FEEDBACK_LOOP_OPTIMAL`; the target is then
+  `in_table` for good: drawn into (`record.rs` `attach`) and sampled (`Bound::Target`, the
+  table) in that layout, its pipelines made with the colour or depth feedback-loop flag
+  (`PipelineKey::feedback`, set from the device's targets, not the request). A draw moves its
+  tables' other targets into that layout; `Image::transition` records a barrier only when the
+  layout changes. An element whose target was made again (another image) is viewed again
+  before the draw, its batch ended first if a draw still holds the table. Refused by name: a
+  target in a table on a device without the extension, a T# showing part of a target, a stored
+  image in a table.
+- Tests: `kept_tables::tests` (4: + a texture whose memory became a target brought again, a
+  target still one not), `device_features` (eight extensions). Device (opt-in, bus 04,
+  1.4.363 layer loaded (`VK_LOADER_DEBUG`), silent): `gfx10_table_images` third use: entry 0
+  the target the second draw drew (reads its 40/255), entry 2 the draw's own target, sampled
+  in the feedback-loop layout while drawn into: 128 pixels, 0 wrong, no validation message.
+
+**o6** (`b871082c`, bus 04, owner idle 55 min, kept awake): past the target entries, the
+loading screen at 29.9-30.1 fps, to 506.5 s: **entry 10, an `8_8_8_8` UINT texture**, refused
+as a float one. `d65da39f`: a kept table's entry is viewed as its own kind of image (1D, 2D,
+array, cube, volume, from the T#'s type) with integer texels as integers
+(`resource_textures::table_entry`): a heap holds every kind, and a program reads only those
+of the type it declares. First sight also tallies, by reason, the T#s that would have no
+entry as memory (`resource_textures::entry_refused`).
+
+**o7** (`d65da39f`, bus 04, owner idle 70 min, kept awake): to 448.1 s, **entry 20: a T# of
+type 14 (2D MSAA)**, words `1059d200 03800000 00000000 e1b30fac 00000000 00700030 0 0`. First
+sight: 18,189 not zeros, 15,797 different, 13,729 surfaces of 3,635.0 MiB; with no entry as
+memory 501: 415 DCC-compressed targets (they come as target elements), 10 "a linear volume,
+compressed texture or chain of levels", and about 70 T#s the decoder refuses (MSAA, a cube of
+depth 0xb, others; the tally's grouping cut their reasons apart, now fixed). 13 volumes of
+8-byte elements in swizzle mode 27 can't be sized but do get an entry.
+
+**Lead's decision (2026-12-06), as built:** (1) an entry of another kind than the image type
+the binding program declares (MSAA, a cube or a volume in a 2D table, ...) is the null image
+by design: no binding of that type can read it (`resource_textures::other_kind`; the
+2D-only rule replaces `d65da39f`'s view of each entry as its own kind; integer texels stay
+integers). (2) An entry of the program's kind that no rule builds is the null image too, but
+**owed work**: named once in the log ("kept table at ...: entry N (words) is null until built,
+program ...: reason") and counted at first sight ("N of another kind (null), M of its kind with
+no entry as memory (null until built unless a target) [reasons]"). A guest read error still
+stops the draw.
+
+**Owed (null until built), from the census, to build as one batch once a run reaches the
+opening:** MSAA 2D (a resolve or a sampled-MSAA path; type 14 and 15 T#s, null in 2D tables by
+rule 1 until a program declares them), linear volumes / compressed textures / chains of
+levels (10 in o7), cubes the decoder refuses (type 11 with depth 0xb), the 13 volumes of
+8-byte elements in swizzle mode 27 (sizing), and the T# forms `Image::from_words` refuses.
+Exact counts per class: the next run's first-sight line.
+
+**o8** (`583e3fb3`, bus 04, owner idle 84 min, kept awake): first sight (the table is read as
+`Plane`): 18,316 not zeros, 15,924 different, 13,850 surfaces of 3,528.6 MiB; **1,791 of another
+kind (null by rule 1)**; **503 of its kind with no entry as memory**: 416 DCC-compressed (targets
+when drawn, else owed), 65 T# forms `Image::from_words` refuses ("a texture"), 14 cubes of
+type 11 refused, 6 linear volumes / compressed / chains, 2 MSAA type 14; 13 swizzle-27
+volumes unsized. 106 owed entries were named in the log (program `0x106a7c4c00`, hash
+`0f67c104`). The loading screen ran at 29.9-30.8 fps to 515 s, then 0 fps for the ten seconds
+of the table's first use, which never finished: at 528.6 s **an entry inside a drawn target's
+memory**: 4 MiB at `0xfbc3da0000`, the stencil plane of the 2048 x 2048 depth target
+`0xfbc2da0000` (a T# that samples a stencil plane). The memory check stopped the draw (a guest
+error, not a refusal). Now (`resource_textures::entry`): a table entry whose memory is in a
+target's or stored image's is refused before any read, by name, and so owed (null, named);
+sampling a depth target's stencil plane is added to the owed list. The renderer's half of a
+first use is now timed too ("kept table at ...: N changes read in T ms").
+
+**o9** (`42e67ca9`, bus 04, owner idle 99 min, kept awake): to 425.5 s (the story load at
+29.9-30.6 fps from 397 s): the table's first use read an entry in **unmapped memory**
+(`0x8042f800000+0x160000`: `0x8042f810000` has no view): a heap keeps T#s of freed textures.
+Now such an entry (a guest read error) is null and named once ("memory unread: ..."), as the
+console would fault if a program read it. Caveat: an entry nulled so stays null if its memory
+is mapped again under the same words (the table's watch doesn't see texture memory).
+
+**o10** (`2ebab4d9`, bus 04, owner idle 111 min, kept awake): the T# table's first use
+completed on the renderer's side: **18,354 changes read in 4,351 ms**, then the draw was made
+again twice (a stored image read back between, `stored_back.rs`), 18,386 changes read in
+2,119 and 2,093 ms each (a use counts only once its draw is queued, so each build reads them
+all again): about 8.5 s at 0 fps (the frame line at 538 s). Then the S# table: **entry 9,
+`000001b6 00fff000 0a500000 40000000`**: clamp to the border on all three axes (mode 6) with
+an opaque black border (word 3 bits 30-31 = 1), refused. Now: clamp mode 6 is
+`CLAMP_TO_BORDER` and the border colour types 0-2 the device's transparent black, opaque black
+and opaque white (`SamplerSpec::border`, in the sampler's key); type 3 (from a table of the
+game's) is refused by name where a border clamp reads it; modes 3, 4, 5 and 7 stay refused
+(reference-matched: shadPS4Plus `liverpool_to_vk.cpp:289-310`, `:377-386`; `resource.h:357-366`,
+`:450-452`). Test `samplers::tests::a_border_clamp_takes_its_colour`. The device's half of the
+first use isn't measured yet (the draw never reached it).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

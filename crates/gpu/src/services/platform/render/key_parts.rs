@@ -7,7 +7,7 @@ use ash::vk;
 use crate::model::pipeline_state::Blend;
 use crate::services::kept::Shared;
 use crate::services::renderer::request::{
-    Bound, ColorSpec, DepthSpec, StageRequest, TargetSpec, VertexStream,
+    Bound, ColorSpec, DepthSpec, StageRequest, TableKind, TargetSpec, VertexStream,
 };
 
 /// A colour attachment: its place (the export index), its format, whether it blends, its
@@ -70,26 +70,52 @@ pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
     match bound {
         Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
         Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
-        Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) | Bound::Textures(_) => {
+        Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) => {
             vk::DescriptorType::SAMPLED_IMAGE
         }
-        Bound::Sampler(_) | Bound::Samplers(_) => vk::DescriptorType::SAMPLER,
+        Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
+        Bound::Table(used) => table_kind(used.key.kind),
     }
 }
 
-/// How many descriptors the binding is: one, or a table's.
-pub(super) fn count(bound: &Bound) -> u32 {
-    match bound {
-        Bound::Textures(entries) => u32::try_from(entries.len()).unwrap_or(u32::MAX),
-        Bound::Samplers(entries) => u32::try_from(entries.len()).unwrap_or(u32::MAX),
-        _ => 1,
+/// A kept table's descriptors.
+pub(super) fn table_kind(kind: TableKind) -> vk::DescriptorType {
+    match kind {
+        TableKind::Images(_) => vk::DescriptorType::SAMPLED_IMAGE,
+        TableKind::Samplers => vk::DescriptorType::SAMPLER,
     }
 }
 
+/// A kept table in a pipeline's layout (`tables.rs`): the stage that binds it (0 the vertex
+/// or mesh stage, 1 the pixel stage), its binding in the module, and its descriptors' type and
+/// count. Its set follows the stages' sets, in the order of these.
+pub(super) type TableSlot = (u8, u32, vk::DescriptorType, u32);
+
+/// A stage's set, without its kept tables, which have sets of their own.
 pub(super) fn stage(stage: &StageRequest) -> (Shared<u32>, Bindings) {
     let StageRequest { spirv, bound } = stage;
-    let bindings = (bound.iter()).map(|(number, bound)| (*number, kind(bound), count(bound)));
-    (spirv.clone(), bindings.collect())
+    let own = bound
+        .iter()
+        .filter(|(_, bound)| !matches!(bound, Bound::Table(_)));
+    (
+        spirv.clone(),
+        own.map(|(number, bound)| (*number, kind(bound), 1))
+            .collect(),
+    )
+}
+
+/// The kept tables of the stages, in order: the vertex stage's, then the pixel stage's.
+pub(super) fn tables(stages: [Option<&StageRequest>; 2]) -> Vec<TableSlot> {
+    let mut slots = Vec::new();
+    for (index, stage) in (0..).zip(stages) {
+        for (binding, bound) in stage.iter().flat_map(|it| &it.bound) {
+            if let Bound::Table(used) = bound {
+                let kind = table_kind(used.key.kind);
+                slots.push((index, *binding, kind, used.key.elements()));
+            }
+        }
+    }
+    slots
 }
 
 pub(super) fn face(state: &vk::StencilOpState) -> Face {

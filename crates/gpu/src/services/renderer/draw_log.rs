@@ -89,14 +89,14 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 key.address, key.extent.width, key.extent.height, key.extent.depth, key.format
             ),
             Bound::Sampler(_) => format!("{binding}: sampler"),
-            Bound::Samplers(entries) => format!("{binding}: table of {} samplers", entries.len()),
-            Bound::Textures(entries) => {
-                let made = entries.iter().flatten().count();
-                format!(
-                    "{binding}: table of {} textures, {made} not null",
-                    entries.len()
-                )
-            }
+            Bound::Table(used) => format!(
+                "{binding}: kept table {:#x} of {} {:?}, step {}, {} changed",
+                used.key.address,
+                used.key.entries,
+                used.key.kind,
+                used.step,
+                used.changes.len()
+            ),
         })
         .collect();
     format!("{name} [{}]", bound.join("; "))

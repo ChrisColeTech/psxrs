@@ -36,13 +36,24 @@ pub(super) fn sampler(sampler: &Sampler) -> Result<SamplerSpec, Error> {
         0 => vk::Filter::NEAREST,
         _ => vk::Filter::LINEAR,
     };
+    // Clamp to the border is the device's own; the half-border modes (4, 5) and mirror once
+    // to the border (7) have none, and mirror once (3) needs a feature not turned on.
     let address = |mode: u32| match mode {
         0 => Ok(vk::SamplerAddressMode::REPEAT),
         1 => Ok(vk::SamplerAddressMode::MIRRORED_REPEAT),
         2 => Ok(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+        6 => Ok(vk::SamplerAddressMode::CLAMP_TO_BORDER),
         other => refuse(format!("sampler clamp mode {other}")),
     };
     let [x, y, z] = sampler.clamp;
+    let border = match sampler.border {
+        0 => vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
+        1 => vk::BorderColor::FLOAT_OPAQUE_BLACK,
+        2 => vk::BorderColor::FLOAT_OPAQUE_WHITE,
+        // Only a border clamp reads it.
+        _ if !sampler.clamp.contains(&6) => vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
+        other => return refuse(format!("a sampler border colour of type {other}")),
+    };
     let [least, greatest] = sampler.levels.map(|level| level as f32 / 256.0);
     // Without a mip filter only the first level is read; a greatest level below a half keeps
     // the nearest one there and still tells magnifying from minifying.
@@ -61,6 +72,7 @@ pub(super) fn sampler(sampler: &Sampler) -> Result<SamplerSpec, Error> {
         levels,
         bias: sampler.bias as f32 / 256.0,
         anisotropy: anisotropy(sampler)?,
+        border,
     })
 }
 

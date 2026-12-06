@@ -16,6 +16,7 @@ const ALPHA: &CStr = c"VK_KHR_maintenance5";
 const BARYCENTRIC: &CStr = c"VK_KHR_fragment_shader_barycentric";
 const HOST: &CStr = c"VK_EXT_external_memory_host";
 const MESH: &CStr = c"VK_EXT_mesh_shader";
+const FEEDBACK: &CStr = c"VK_EXT_attachment_feedback_loop_layout";
 
 fn extension(name: &CStr) -> vk::ExtensionProperties {
     let extension = vk::ExtensionProperties::default();
@@ -32,8 +33,9 @@ fn each_extension_is_found_only_by_its_own_name() {
         c"VK_NV_fragment_shader_barycentric",
         c"VK_EXT_external_memory_dma_buf",
         c"VK_NV_mesh_shader",
+        c"VK_EXT_attachment_feedback_loop_dynamic_state",
     ];
-    let none = [false; 7];
+    let none = [false; 8];
     let only = |index: usize| std::array::from_fn(|at| at == index);
     for (names, wanted) in [
         (vec![], none),
@@ -42,16 +44,26 @@ fn each_extension_is_found_only_by_its_own_name() {
         (vec![others[1], CLAMP], only(1)),
         (
             vec![CLAMP, RANGE],
-            [true, true, false, false, false, false, false],
+            [true, true, false, false, false, false, false, false],
         ),
         (vec![others[2], ROBUST], only(2)),
         (vec![others[3], ALPHA], only(3)),
         (vec![others[4], BARYCENTRIC], only(4)),
         (vec![others[5], HOST], only(5)),
         (vec![others[6], MESH], only(6)),
+        (vec![others[7], FEEDBACK], only(7)),
         (
-            vec![MESH, HOST, BARYCENTRIC, ALPHA, ROBUST, CLAMP, RANGE],
-            [true; 7],
+            vec![
+                FEEDBACK,
+                MESH,
+                HOST,
+                BARYCENTRIC,
+                ALPHA,
+                ROBUST,
+                CLAMP,
+                RANGE,
+            ],
+            [true; 8],
         ),
     ] {
         let list = names.iter().map(|name| extension(name)).collect();
@@ -66,10 +78,19 @@ fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
     let error = vk::Result::ERROR_OUT_OF_HOST_MEMORY;
     let (on, line) = listed(Err(error));
     let line = line.expect("a line");
-    assert_eq!(on, [false; 7]);
+    assert_eq!(on, [false; 8]);
     assert_eq!(line.lines().count(), 1);
     let code = error.as_raw().to_string();
-    let names = [RANGE, CLAMP, ROBUST, ALPHA, BARYCENTRIC, HOST, MESH];
+    let names = [
+        RANGE,
+        CLAMP,
+        ROBUST,
+        ALPHA,
+        BARYCENTRIC,
+        HOST,
+        MESH,
+        FEEDBACK,
+    ];
     let names = names.map(|name| name.to_str().expect("a name"));
     for part in names.into_iter().chain(["aren't used", &code]) {
         assert!(line.contains(part), "{part}: {line}");
@@ -79,9 +100,17 @@ fn a_list_that_cannot_be_read_turns_all_off_with_one_line() {
 /// Only what is supported is turned on.
 #[test]
 fn only_the_supported_extensions_are_turned_on() {
-    for bits in 0..128 {
-        let [range, clamp, robust, alpha, barycentric, host, mesh] =
-            [1, 2, 4, 8, 16, 32, 64].map(|bit| bits & bit != 0);
+    for bits in 0..256 {
+        let [
+            range,
+            clamp,
+            robust,
+            alpha,
+            barycentric,
+            host,
+            mesh,
+            feedback,
+        ] = [1, 2, 4, 8, 16, 32, 64, 128].map(|bit| bits & bit != 0);
         let limits = crate::services::platform::mesh::MeshLimits {
             counts: [1; 3],
             total: 1,
@@ -104,6 +133,8 @@ fn only_the_supported_extensions_are_turned_on() {
             subgroups_of_32: robust,
             image_tables: false,
             mesh: mesh.then_some(limits),
+            kept_tables: None,
+            feedback_loop: feedback,
         };
         let expected = [
             (range, RANGE),
@@ -113,6 +144,7 @@ fn only_the_supported_extensions_are_turned_on() {
             (barycentric, BARYCENTRIC),
             (host, HOST),
             (mesh, MESH),
+            (feedback, FEEDBACK),
         ];
         let expected: Vec<&CStr> = expected
             .iter()

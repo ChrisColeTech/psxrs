@@ -39,6 +39,7 @@ fn spec(bias: f32) -> SamplerSpec {
         levels: [0.0, 1.0],
         bias,
         anisotropy: None,
+        border: vk::BorderColor::FLOAT_TRANSPARENT_BLACK,
     }
 }
 

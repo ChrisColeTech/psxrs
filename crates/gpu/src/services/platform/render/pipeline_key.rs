@@ -15,11 +15,15 @@
 //!   its device. **Read something else there only if it's fixed when the device is created.**
 //!   What can differ from draw to draw belongs in the request.
 
+use std::collections::HashMap;
+
 use ash::vk;
 
 use super::key_parts::{
-    Bindings, Color, Face, Stream, color, depth_target, face, format, stage, stream,
+    Bindings, Color, Face, Stream, TableSlot, color, depth_target, face, format, stage, stream,
+    tables,
 };
+use super::targets::Target;
 use crate::model::pipeline_state::{DepthTest, Raster, Viewport};
 use crate::services::kept::Shared;
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
@@ -31,6 +35,8 @@ pub(super) struct PipelineKey {
     pub mesh: bool,
     pub geometry: Option<Shared<u32>>,
     pub pixel: Option<(Shared<u32>, Bindings)>,
+    /// The kept tables' sets, after the stages' (`key_parts::TableSlot`).
+    pub tables: Vec<TableSlot>,
     pub streams: Vec<Stream>,
     pub topology: vk::PrimitiveTopology,
     /// The viewport's six numbers, as their bits: x, y, width, height, least and greatest
@@ -46,6 +52,18 @@ pub(super) struct PipelineKey {
     pub colors: Vec<Color>,
     pub depth: Option<vk::Format>,
     pub has_stencil: bool,
+    /// Whether a colour attachment, and the depth one, is drawn into in the feedback-loop
+    /// layout (`table_targets.rs`). **Not from the request**: set by `feedback`, from the
+    /// device's targets, as the attachments' layouts are when the draw is recorded.
+    pub feedback: (bool, bool),
+}
+
+/// `PipelineKey::feedback` for the draw: whether a kept table has shown one of its targets.
+pub(super) fn feedback(request: &DrawRequest, targets: &HashMap<u64, Target>) -> (bool, bool) {
+    let in_table = |address: u64| targets.get(&address).is_some_and(|it| it.in_table);
+    let colors = request.colors.iter().any(|it| in_table(it.target.address));
+    let depth = (request.depth.as_ref()).is_some_and(|it| in_table(it.target.address));
+    (colors, depth)
 }
 
 impl PipelineKey {
@@ -97,6 +115,7 @@ impl PipelineKey {
             mesh: mesh.is_some(),
             geometry: geometry.clone().map(Shared::from),
             pixel: pixel.as_ref().map(stage),
+            tables: tables([Some(vertex), pixel.as_ref()]),
             streams: streams.iter().map(stream).collect(),
             topology: *topology,
             viewport: [x, y, width, height, min_depth, max_depth].map(f32::to_bits),
@@ -106,6 +125,7 @@ impl PipelineKey {
             colors: colors.iter().map(color).collect(),
             depth: depth.map(format),
             has_stencil: depth.as_ref().is_some_and(TargetSpec::has_stencil),
+            feedback: (false, false),
         }
     }
 }

@@ -8,6 +8,8 @@
 
 #[path = "resource_built.rs"]
 mod built;
+#[path = "resource_tables.rs"]
+mod tables;
 #[path = "resource_textures.rs"]
 mod texture;
 
@@ -24,8 +26,10 @@ use crate::model::gfx10::DrawSource;
 use crate::model::gfx10::descriptors::sampler;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::gfx10_times::{self, Part};
+use crate::services::platform::TableImageIndex;
 use crate::services::renderer::bindings::fixed;
 use crate::services::renderer::bound::Lookup;
+use crate::services::renderer::kept_tables::KeptTables;
 use crate::services::renderer::read_plan::Cursor;
 use crate::services::renderer::request::{Bound, SamplerSpec};
 use crate::services::renderer::samplers;
@@ -35,15 +39,20 @@ use crate::services::renderer::stages::read;
 /// two (rps5e `render/mod.rs:194-200`, AnyPS5 `Execution/src/Pm4.cpp:158`).
 const INDEX_TYPE_BITS: u32 = 0x403;
 
+/// The kept tables as the device has them, and its tables' images.
+pub(super) type Tables<'a> = (&'a KeptTables, &'a TableImageIndex);
+
 /// What a draw can read: the targets drawn into, and the memory that isn't theirs. With them,
-/// the modules kept for its programs, and the device's kept textures (a lookup that changes
-/// nothing there).
+/// the modules kept for its programs, the device's kept textures and tables' images (looks
+/// that change nothing there), and the kept tables as the device has them.
 #[derive(Clone, Copy)]
 pub(super) struct Guest<'a> {
     pub rendered: &'a Rendered,
     pub memory: &'a dyn GuestAccess,
     pub modules: &'a Modules,
     pub textures: Lookup<'a>,
+    pub tables: &'a KeptTables,
+    pub table_images: &'a TableImageIndex,
 }
 
 impl<'a> Guest<'a> {
