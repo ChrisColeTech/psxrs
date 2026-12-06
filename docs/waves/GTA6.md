@@ -1999,6 +1999,14 @@ o1 and o2 both: about 50,000 by 22-50 s (start-up), then +8,192 by 406-438 s whi
 and free counts (`view_report`), so the next run says whether the start-up's 50,000 are live
 views (fragments of partly unmapped ones included) or dead ones the host hasn't seen.
 
+**o3's growth lines: every entry live.** At each 8,192 mark to 57,344 (the story load):
+57,344 live, 0 dead awaiting the host, 0 free. So the log's high-water mark is GTA VI's count of
+separately mapped sections (about 50,000 after start-up), with no recycling backlog. The bound:
+guest memory over the smallest map, 13.5 GiB in 64 KiB AMM pieces, about 221,000, under 262,144.
+**Caveat:** maps of 16 KiB pieces (`MAP_PAGE`) over that much memory would pass it. Lead's
+decision (2026-12-06): no structural change now; the growth line stays; mapping fewer, larger
+sections (a section per 2 MiB granule, pages committed inside it) is a ledger follow-up.
+
 **o2** (`b850a3ae`, bus 04, owner idle, no other game, kept awake): past o1's 420.7 s discard,
 the story load to 571.9 s (before n3's 702.7 s failure point, so the new cap is not yet seen
 there): **a draw that writes colour channels 0x7 of slot 0** (`CB_TARGET_MASK` &

@@ -6,9 +6,12 @@
 use shader::{BufferShape, CompiledShader, FetchedBuffer, ImageShape, ResourcePlan};
 
 use super::{Sources, read, sampler_bound, sampler_spec};
-use crate::constants::gfx10_draw::{SAMPLER_ENTRY_BYTES, TABLE_ENTRIES_LIMIT, TABLE_ENTRY_BYTES};
+use crate::constants::gfx10_draw::{
+    SAMPLER_ENTRY_BYTES, TABLE_ENTRIES_COUNTED, TABLE_ENTRIES_LIMIT, TABLE_ENTRY_BYTES,
+};
 use crate::model::Error;
 use crate::services::renderer::request::Bound;
+use os::GuestAccess;
 
 /// Each built descriptor's binding.
 pub(super) fn bound(
@@ -62,6 +65,30 @@ pub(super) fn bound(
 /// A bindless table's address and its whole entries of `entry` bytes, from its V#: its size is
 /// its records, times its stride when it has one. A table past the limit is refused by name.
 fn entries(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error> {
+    let (address, entries) = extent(words, entry, what)?;
+    if entries > TABLE_ENTRIES_LIMIT {
+        return Err(Error::Unsupported(format!(
+            "a bindless table of {entries} {what} at {address:#x}, past {TABLE_ENTRIES_LIMIT}"
+        )));
+    }
+    Ok((address, entries))
+}
+
+/// A table of T#s past the limit, refused with how many of its T#s aren't zeros and how many
+/// of those differ: what binding only the ones in use would have to make.
+fn past_limit(memory: &dyn GuestAccess, address: u64, entries: u64) -> Error {
+    let readable = entries <= TABLE_ENTRIES_COUNTED;
+    let bytes = readable.then(|| read(memory, address, entries * TABLE_ENTRY_BYTES));
+    let bytes = bytes.unwrap_or_else(|| Err(Error::Unsupported("too many to count".into())));
+    let counted = bytes.map(|bytes| super::super::table_use::counted(&bytes));
+    let counted = counted.unwrap_or_else(|error| format!("its T#s unread: {error}"));
+    Error::Unsupported(format!(
+        "a bindless table of {entries} T#s at {address:#x} ({counted}), past {TABLE_ENTRIES_LIMIT}"
+    ))
+}
+
+/// A table's address and whole entries, as `entries`, with no limit.
+fn extent(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error> {
     let shape = BufferShape::of(words);
     let shape = shape.map_err(|error| Error::Shader(format!("a table: {error}")))?;
     let table = FetchedBuffer {
@@ -83,11 +110,6 @@ fn entries(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error>
     };
     let entries = size / entry;
     first_sight(address, entries, what);
-    if entries > TABLE_ENTRIES_LIMIT {
-        return Err(Error::Unsupported(format!(
-            "a bindless table of {entries} {what} at {address:#x}, past {TABLE_ENTRIES_LIMIT}"
-        )));
-    }
     Ok((address, entries))
 }
 
@@ -95,7 +117,10 @@ fn entries(words: [u32; 4], entry: u64, what: &str) -> Result<(u64, u64), Error>
 /// A T# of zeros is the null image too, as the console reads one as 0. A table past the
 /// limit, or a T# that is a render target or a stored image, is refused by name.
 fn table_bound(sources: Sources<'_>, words: [u32; 4], shape: ImageShape) -> Result<Bound, Error> {
-    let (address, entries) = entries(words, TABLE_ENTRY_BYTES, "T#s")?;
+    let (address, entries) = extent(words, TABLE_ENTRY_BYTES, "T#s")?;
+    if entries > TABLE_ENTRIES_LIMIT {
+        return Err(past_limit(sources.guest.memory, address, entries));
+    }
     let bytes = read(sources.guest.memory, address, entries * TABLE_ENTRY_BYTES)?;
     let mut bound = Vec::with_capacity(entries as usize + 1);
     for (entry, chunk) in bytes.as_chunks::<32>().0.iter().enumerate() {
