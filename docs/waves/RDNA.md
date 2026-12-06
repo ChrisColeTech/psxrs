@@ -2443,11 +2443,17 @@ GTA VI's only formatted store, and its format is the dispatch's V#, so every for
 Loads (`buffer_load_format_*`) already had every format and channel select, checked on the
 device by `gpu gfx10_formats`.
 
+**Counts (`e722d266`):** GTA VI compute dispatchable 698 → **708** (graphics 5,476 unchanged),
+10 gained, none lost; PS4 fingerprint `348123fa99a19c2e`. **Next here:** sub-dword elements
+(formats 1-19) need a masked update at `address & !3` that the dispatch check's affine
+address proof (`thread_address.rs`) can place; the USCALED/SSCALED store rule needs a
+measured source.
+
 ## Handover for successor 9 (2026-12-06, at `e4f5262d`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`; merge `gameplay-60fps` first.
-**Successor 9's current state is batch 17 above** (counts there: graphics 5,476, compute
-698; its "Next" comes ahead of item 1 below).
+**Successor 9's current state is batch 17 and the format-store live stop above** (counts:
+graphics 5,476, compute 708; their "Next" items come ahead of item 1 below).
 Counts at handover: graphics passing `spirv-val` 4,300 (pixel 3,078, vertex 1,222), compute
 dispatchable 692 (5 + 687), scan compute 3,074 / pixel 6,887; PS4 fingerprint
 `348123fa99a19c2e`.
