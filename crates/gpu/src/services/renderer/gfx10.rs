@@ -18,6 +18,7 @@ pub(crate) mod dispatch_images;
 mod fetch;
 mod fixed;
 pub(super) mod htile;
+pub(crate) mod htile_fill;
 mod mesh;
 pub(super) mod modules;
 mod pending;
@@ -85,6 +86,14 @@ impl DeviceRenderer {
         depth_log::log(&made);
         for target in &made.targets {
             self.rendered.add(*target);
+        }
+        let written = made
+            .request
+            .depth
+            .as_ref()
+            .filter(|_| made.request.depth_test.write);
+        if let Some(depth) = written.map(|depth| depth.target.address) {
+            htile_fill::wrote(&mut self.rendered, depth);
         }
         let used = made.htile.map(|htile| (htile, draw.point));
         let depth = made.request.depth.as_ref();

@@ -22,8 +22,8 @@ use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
 
 /// A depth-only HTILE word of a tile cleared to 0.0, and of one cleared to 1.0.
-const CLEARED_TO_ZERO: u32 = 0;
-const CLEARED_TO_ONE: u32 = 0xffff_fff0;
+pub(super) const CLEARED_TO_ZERO: u32 = 0;
+pub(super) const CLEARED_TO_ONE: u32 = 0xffff_fff0;
 
 /// The depth and stencil the new surface `target` holds, read from its HTILE and stencil
 /// plane; refused by name when they don't each hold one value.

@@ -1,14 +1,16 @@
 //! A dispatch that only stores into a drawn colour target's DCC keys: a fast clear
-//! (`renderer/gfx10/dcc_fill.rs`). Its memory there is opened to it, and only there: every
-//! other use still goes through the check (`Checked`). After it ran, the target becomes the
-//! keys' clear colour, or the run stops by name.
+//! (`renderer/gfx10/dcc_fill.rs`); or one that rewrites a drawn depth surface's HTILE, whose
+//! depth no draw of ours wrote (`renderer/gfx10/htile_fill.rs`). Its memory there is opened to
+//! it, and only there: every other use still goes through the check (`Checked`). After it ran,
+//! the target becomes the keys' clear colour or the HTILE's cleared depth, or the run stops by
+//! name.
 
 use os::GuestAccess;
 use shader::{BoundMemory, DispatchModule};
 
 use super::super::{HostSource, Outside, device};
 use crate::model::Error;
-use crate::model::gfx10::surfaces::Target;
+use crate::model::gfx10::surfaces::{Format, Target};
 
 /// The keys a dispatch fills: a binding's range, and the target whose keys hold it.
 pub(super) type Filled = Vec<((u64, u64), Target)>;
@@ -28,12 +30,26 @@ pub(super) fn filled(
         let first = uses.next();
         first.is_some_and(|it| it.stores) && uses.all(|it| it.stores)
     };
+    // A depth surface's HTILE may also be loaded: it is the console's (`htile_fill.rs`).
+    let stores = |binding: u32| {
+        let mut uses = accesses.iter().filter(|access| access.binding == binding);
+        uses.any(|it| it.stores)
+    };
     let host = source.host()?;
     let renderer = host.renderer()?;
-    let found = bindings.iter().filter(|bound| stored_only(bound.binding));
-    let found = found.filter_map(|bound| {
-        let (address, bytes) = (bound.range.address, bound.range.bytes);
-        let target = renderer.keys_target(address, bytes)?;
+    let found = bindings.iter().filter_map(|bound| {
+        let (address, bytes, binding) = (bound.range.address, bound.range.bytes, bound.binding);
+        let keys = || {
+            renderer
+                .keys_target(address, bytes)
+                .filter(|_| stored_only(binding))
+        };
+        let htile = || {
+            renderer
+                .htile_target(address, bytes)
+                .filter(|_| stores(binding))
+        };
+        let target = keys().or_else(htile)?;
         Some(((address, bytes), target))
     });
     Ok(found.collect())
@@ -62,7 +78,11 @@ pub(super) fn apply(filled: &Filled, outside: Outside<'_>) -> Result<(), Error> 
     };
     for (_, target) in filled {
         let host = source.host()?;
-        host.renderer()?.keys_filled(target, outside.guest)?;
+        let mut renderer = host.renderer()?;
+        match target.layout.format {
+            Format::Depth(_) => renderer.htile_filled(target, outside.guest)?,
+            Format::Color { .. } => renderer.keys_filled(target, outside.guest)?,
+        }
     }
     Ok(())
 }

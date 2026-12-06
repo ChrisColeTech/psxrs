@@ -133,6 +133,8 @@ impl Target {
 pub struct Rendered {
     targets: Vec<Target>,
     pub stored: StoredImages,
+    /// The depth targets a draw wrote depth into: their HTILE in memory is not the console's.
+    pub depth_written: Vec<u64>,
 }
 
 impl Rendered {
