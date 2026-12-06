@@ -12,7 +12,7 @@ use shader::MeshShape;
 
 use super::reader::Reader;
 use super::refuse;
-use crate::constants::gfx10_draw::STAGES;
+use crate::constants::gfx10_draw::{MESH_OUTPUTS, POSITION_CONTROL, STAGES};
 use crate::model::Error;
 use crate::model::gfx10::DrawSource;
 
@@ -34,6 +34,18 @@ pub(super) fn fast_launch(reader: Reader<'_>, source: DrawSource) -> Result<bool
             "fast launch mode {mode}: context register {STAGES:#x} is {stages:#x}"
         )),
     }
+}
+
+/// The context registers the vertex program is given: its position control, and a fast-launch
+/// program's output limits (`MESH_OUTPUTS`), which make its mesh shape.
+pub(super) fn vertex_context(reader: Reader<'_>) -> Result<&'static [usize], Error> {
+    const VERTEX: [usize; 1] = [POSITION_CONTROL];
+    const MESH: [usize; 3] = [POSITION_CONTROL, MESH_OUTPUTS[0], MESH_OUTPUTS[1]];
+    let stages = reader.get(STAGES)?;
+    Ok(match stages >> FAST_LAUNCH_SHIFT & FAST_LAUNCH_BITS {
+        FAST_LAUNCH => &MESH,
+        _ => &VERTEX,
+    })
 }
 
 /// The mesh shape of a draw that `fast_launch` says is one, which its program must have; a

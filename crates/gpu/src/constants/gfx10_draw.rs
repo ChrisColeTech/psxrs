@@ -51,6 +51,9 @@ pub const POSITION_CONTROL: usize = 0x207;
 pub const SCAN_CONTROL: usize = 0x292;
 pub const OUTPUT_PRIMITIVE: usize = 0x29b;
 pub const STAGES: usize = 0x2d5;
+/// A fast-launch program's most output vertices (`GE_MAX_OUTPUT_PER_SUBGROUP`) and primitives
+/// (`GE_NGG_SUBGRP_CNTL`), which its mesh shape is made from (`shader` `agc_mesh.rs`).
+pub const MESH_OUTPUTS: [usize; 2] = [0x1ff, 0x2d3];
 pub const COLOR_BASE: usize = 0x318;
 pub const COLOR_VIEW: usize = 0x31b;
 pub const COLOR_INFO: usize = 0x31c;

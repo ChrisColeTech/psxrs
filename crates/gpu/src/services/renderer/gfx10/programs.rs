@@ -143,7 +143,7 @@ pub(super) fn vertex(
     };
     let kind = (AgcStage::Geometry, wave);
     let code = VERTEX.read(reader, memory)?;
-    let program = VERTEX.program(reader, kind, &[POSITION_CONTROL], code)?;
+    let program = VERTEX.program(reader, kind, super::mesh::vertex_context(reader)?, code)?;
     let mut binary = VERTEX.binary(reader, &program)?;
     binary.registers.target_layers = Some(layers);
     Ok(binary)
