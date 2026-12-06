@@ -111,14 +111,13 @@ impl Translator<'_> {
         Ok((self.resource(ValueType::Buffer, kind)?, descriptor))
     }
 
-    /// `s_load_dword*`: words behind the pointer in an SGPR pair, at a constant dword offset,
-    /// or on gfx10 also at an offset in bytes from a register.
+    /// `s_load_dword*`: words behind a pointer, at a constant dword offset or (gfx10) bytes.
     fn table_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
         let pointer = self.descriptor(instruction, instruction.sources[0], POINTER_DWORDS)?;
         let (offset, generation) = (instruction.sources[1], self.binary.generation);
         let bytes = match (offset, generation) {
             (Operand::Constant(_), _) => None,
-            (register, Generation::Gfx10) => Some(self.read(instruction, register)?),
+            (_, Generation::Gfx10) => Some(self.register_bytes(instruction)?),
             _ => {
                 let reason = "a table load with a register offset is not translated";
                 return Err(self.error(instruction, FIELD_OPERAND, reason));
@@ -157,6 +156,15 @@ impl Translator<'_> {
         (0..count).map(register).collect()
     }
 
+    /// A scalar load's register offset of bytes, plus the constant gfx10 adds (`lower/memory.rs`).
+    fn register_bytes(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
+        let bytes = self.read(instruction, instruction.sources[1])?;
+        match instruction.sources[2] {
+            Operand::Constant(more) => self.with(BinaryOp::Add, bytes, more),
+            _ => Ok(bytes),
+        }
+    }
+
     /// `s_buffer_load_dword*`: dwords of the buffer a V# describes. An immediate offset counts
     /// dwords, a register offset bytes.
     fn buffer_load(&mut self, instruction: &Instruction, count: u8) -> Result<(), Error> {
@@ -166,20 +174,13 @@ impl Translator<'_> {
         };
         let first = match instruction.sources[1] {
             Operand::Constant(dword) => self.constant(dword)?,
-            register => {
-                let mut bytes = self.read(instruction, register)?;
-                // gfx10 adds a constant of bytes to the register (`lower/memory.rs`).
-                if let Operand::Constant(more) = instruction.sources[2] {
-                    let more = self.constant(more)?;
-                    bytes = self.binary(BinaryOp::Add, bytes, more)?;
-                }
-                let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
-                self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?
+            _ => {
+                let bytes = self.register_bytes(instruction)?;
+                self.with(BinaryOp::ShiftRightLogical, bytes, BYTE_TO_DWORD_SHIFT)?
             }
         };
         for (index, register) in (0..).zip(registers) {
-            let step = self.constant(index)?;
-            let dword = self.binary(BinaryOp::Add, first, step)?;
+            let dword = self.with(BinaryOp::Add, first, index)?;
             self.program.scalar.push(dword);
             let value = self.word(ValueKind::BufferWord { buffer, dword })?;
             self.write(instruction, register, value)?;

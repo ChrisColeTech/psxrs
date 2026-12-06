@@ -77,6 +77,8 @@ pub(super) struct Emitter<'a> {
     pub instance_index: Option<Word>,
     /// `SubgroupLocalInvocationId`, when a shuffle reads by it.
     pub subgroup_lane: Option<Word>,
+    /// A fragment's `Layer`, when the ancillary input reads it.
+    pub layer: Option<Word>,
     /// The per-vertex arrays by attribute, and the barycentric weights by mode
     /// (`vertex_words.rs`).
     pub vertex_words: HashMap<u8, Word>,
@@ -153,6 +155,7 @@ pub(crate) fn emit(
         fragment_position: None,
         instance_index: None,
         subgroup_lane: None,
+        layer: None,
         vertex_words: HashMap::new(),
         barycentrics: HashMap::new(),
         vertex_inputs: HashMap::new(),

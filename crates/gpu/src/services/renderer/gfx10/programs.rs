@@ -149,8 +149,12 @@ pub(super) fn vertex(
     Ok(binary)
 }
 
-/// The pixel program of a draw that runs one.
-pub(super) fn pixel(reader: Reader<'_>, memory: &dyn GuestAccess) -> Result<ShaderBinary, Error> {
+/// The pixel program of a draw that runs one, with its ancillary input's facts (RDNA.md, batch 11).
+pub(super) fn pixel(
+    reader: Reader<'_>,
+    (layers, rectangle_list): (u32, bool),
+    memory: &dyn GuestAccess,
+) -> Result<ShaderBinary, Error> {
     reader.equals(DEPTH_EXPORT_FORMAT, 0, "a depth export")?;
     // When depth is tested (bits 4 and 5) changes nothing: the program can't discard.
     reader.only(SHADER_CONTROL, 0x30, "what the pixel program does")?;
@@ -167,7 +171,10 @@ pub(super) fn pixel(reader: Reader<'_>, memory: &dyn GuestAccess) -> Result<Shad
     ];
     let code = PIXEL.read(reader, memory)?;
     let program = PIXEL.program(reader, (AgcStage::Pixel, wave), &context, code)?;
-    PIXEL.binary(reader, &program)
+    let mut binary = PIXEL.binary(reader, &program)?;
+    (binary.registers.target_layers, binary.registers.per_sample) = (Some(layers), Some(false));
+    binary.registers.primitive_class = Some(if rectangle_list { 3 } else { 2 });
+    Ok(binary)
 }
 
 /// Where pixel input `input` comes from: the vertex program's attribute in the low five bits

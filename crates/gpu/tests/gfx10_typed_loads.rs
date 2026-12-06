@@ -1,7 +1,8 @@
-//! Typed buffer loads (`tbuffer_load_format_*`) on physical device `PSXRS_GPU_BUS`: 64 threads
-//! read elements at byte addresses of every alignment and store what they got, through the
-//! check every dispatch needs. Opt-in: `PSXRS_VULKAN=1`. `llvm-mc -mcpu=gfx1013` assembled the
-//! words.
+//! Typed buffer loads (`tbuffer_load_format_*`) and byte and short loads
+//! (`buffer_load_ubyte`/`_sbyte`/`_ushort`/`_sshort`) on physical device `PSXRS_GPU_BUS`: 64
+//! threads read elements at byte addresses of every alignment and store what they got,
+//! through the check every dispatch needs. Opt-in: `PSXRS_VULKAN=1`. `llvm-mc -mcpu=gfx1013`
+//! assembled the words.
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
 mod constants;
@@ -38,6 +39,28 @@ const PROGRAM: [u32; 17] = [
     0x8001_0709,
     0xbf81_0000, // s_endpgm
 ];
+/// Thread x loads a byte at 3x + 1 and at 3x + 2 (zero- and sign-extended) and a short at
+/// 5x + 1 and 5x + 3 (the same; every other one crosses a dword), and stores the four
+/// dwords at byte 16x of the V# in s[4:7].
+const SMALL: [u32; 17] = [
+    0xd746_0001, // v_lshl_add_u32 v1, v0, 1, v0
+    0x0401_0300,
+    0xe020_1001, // buffer_load_ubyte v2, v1, s[0:3], 0 offen offset:1
+    0x8000_0201,
+    0xe024_1002, // buffer_load_sbyte v3, v1, s[0:3], 0 offen offset:2
+    0x8000_0301,
+    0xd746_0006, // v_lshl_add_u32 v6, v0, 2, v0
+    0x0401_0500,
+    0xe028_1001, // buffer_load_ushort v4, v6, s[0:3], 0 offen offset:1
+    0x8000_0406,
+    0xe02c_1003, // buffer_load_sshort v5, v6, s[0:3], 0 offen offset:3
+    0x8000_0506,
+    0x3412_0084, // v_lshlrev_b32 v9, 4, v0
+    0xbf8c_3f70, // s_waitcnt vmcnt(0)
+    0xe078_1000, // buffer_store_dwordx4 v[2:5], v9, s[4:7], 0 offen
+    0x8001_0209,
+    0xbf81_0000, // s_endpgm
+];
 /// Eight user words and thread x.
 const RESOURCES: u32 = 8 << 1;
 const THREADS: usize = 64;
@@ -50,29 +73,31 @@ fn source() -> Vec<u8> {
 }
 
 /// What thread `x` stores, from the ISA's conversions: `n / 255`, and `max(n / 32767, -1)`.
-fn expected(memory: &[u8], x: usize) -> [u32; 6] {
+fn expected(memory: &[u8], x: usize) -> Vec<u32> {
     let unorm = |at: usize| (f64::from(memory[at]) / 255.0) as f32;
     let snorm = |at: usize| {
         let value = i16::from_le_bytes([memory[at], memory[at + 1]]);
         (f64::from(value) / 32767.0).max(-1.0) as f32
     };
     let (first, second) = (3 * x, 5 * x + 1);
-    [
-        unorm(first),
-        unorm(first + 1),
-        unorm(first + 2),
-        unorm(first + 3),
-    ]
-    .into_iter()
-    .chain([snorm(second), snorm(second + 2)])
-    .map(f32::to_bits)
-    .collect::<Vec<_>>()
-    .try_into()
-    .expect("six channels")
+    let unorms = (0..4).map(|byte| unorm(first + byte));
+    let snorms = [snorm(second), snorm(second + 2)];
+    unorms.chain(snorms).map(f32::to_bits).collect()
 }
 
-#[test]
-fn typed_loads_read_every_alignment() {
+/// What thread `x` stores from the byte and short loads, from the ISA's text.
+fn expected_small(memory: &[u8], x: usize) -> Vec<u32> {
+    let short = |at: usize| u16::from_le_bytes([memory[at], memory[at + 1]]);
+    vec![
+        u32::from(memory[3 * x + 1]),
+        i32::from(memory[3 * x + 2] as i8) as u32,
+        u32::from(short(5 * x + 1)),
+        i32::from(short(5 * x + 3) as i16) as u32,
+    ]
+}
+
+/// Runs `program` on the device and compares each thread's dwords from byte `stride` x on.
+fn dispatched(program: &[u32], stride: usize, wanted: fn(&[u8], usize) -> Vec<u32>) {
     if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
         println!("skipped: set PSXRS_VULKAN=1");
         return;
@@ -84,7 +109,7 @@ fn typed_loads_read_every_alignment() {
     let mut registers = ShaderRegisters::compute(vec![0; 8]);
     registers.workgroup_size = [THREADS as u32, 1, 1];
     registers.dispatch = Some(DispatchEntry::of(Generation::Gfx10, RESOURCES).expect("entry"));
-    let code = PROGRAM.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let code = program.iter().flat_map(|word| word.to_le_bytes()).collect();
     let binary = ShaderBinary {
         generation: Generation::Gfx10,
         stage: ShaderStage::Compute,
@@ -93,14 +118,16 @@ fn typed_loads_read_every_alignment() {
     };
     let module = compile_dispatch(&binary).unwrap_or_else(|error| panic!("{error}"));
     let buffers = module.resources().buffers.clone();
+    let register = |binding: u32| {
+        let index = buffers.iter().position(|it| it.binding == binding);
+        buffers[index.expect("a buffer")].location.register
+    };
     let loaded = source();
     let after = dispatch::run(&module, DispatchSize::Groups([1; 3]), &[0; 8], |inputs| {
         let mut memories = Vec::new();
         let mut bindings = Vec::new();
         for bound in &inputs.memory {
-            let index = buffers.iter().position(|it| it.binding == bound.binding);
-            let register = buffers[index.expect("a buffer")].location.register;
-            memories.push(match register {
+            memories.push(match register(bound.binding) {
                 0 => loaded.clone(),
                 _ => vec![POISON; bound.range.bytes as usize],
             });
@@ -112,10 +139,7 @@ fn typed_loads_read_every_alignment() {
                 bytes: bound.range.bytes,
             });
         }
-        let stored = inputs.memory.iter().position(|bound| {
-            let index = buffers.iter().position(|it| it.binding == bound.binding);
-            buffers[index.expect("a buffer")].location.register == 4
-        });
+        let stored = (inputs.memory.iter()).position(|bound| register(bound.binding) == 4);
         (
             device.run(inputs.spirv, &bindings, &memories, inputs.groups),
             stored,
@@ -126,20 +150,36 @@ fn typed_loads_read_every_alignment() {
     let stored = &after[stored.expect("the stored buffer")];
     let mut wrong = 0;
     for x in 0..THREADS {
-        let found = std::array::from_fn::<u32, 6, _>(|channel| {
-            let at = 24 * x + 4 * channel;
-            u32::from_le_bytes(stored[at..at + 4].try_into().expect("a dword"))
-        });
-        if found != expected(&loaded, x) {
+        let expected = wanted(&loaded, x);
+        let at = |channel: usize| stride * x + 4 * channel;
+        let found: Vec<u32> = (0..expected.len())
+            .map(|channel| {
+                u32::from_le_bytes(
+                    stored[at(channel)..at(channel) + 4]
+                        .try_into()
+                        .expect("a dword"),
+                )
+            })
+            .collect();
+        if found != expected {
             wrong += 1;
-            println!(
-                "thread {x}: {found:08x?}, not {:08x?}",
-                expected(&loaded, x)
-            );
+            println!("thread {x}: {found:08x?}, not {expected:08x?}");
         }
     }
-    let untouched = stored[24 * THREADS..].iter().all(|byte| *byte == POISON);
-    println!("{THREADS} threads, 6 channels each: {wrong} wrong; past them untouched: {untouched}");
+    let untouched = stored[stride * THREADS..]
+        .iter()
+        .all(|byte| *byte == POISON);
+    println!("{THREADS} threads: {wrong} wrong; past them untouched: {untouched}");
     assert_eq!(wrong, 0);
     assert!(untouched);
+}
+
+#[test]
+fn typed_loads_read_every_alignment() {
+    dispatched(&PROGRAM, 24, expected);
+}
+
+#[test]
+fn byte_and_short_loads_read_every_alignment() {
+    dispatched(&SMALL, 16, expected_small);
 }

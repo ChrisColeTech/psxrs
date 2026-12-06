@@ -178,6 +178,7 @@ impl Machine<'_> {
                 *word = modified(source, selected(instruction, index, self.word(source)));
             }
         }
+        let name = self.relative(instruction, name, &mut words);
         let flush = self.flush && reads_floats(name);
         if flush {
             words = words.map(flushed);

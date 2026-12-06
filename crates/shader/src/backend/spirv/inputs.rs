@@ -3,6 +3,7 @@
 use rspirv::spirv::{BuiltIn, Capability, Decoration, Op, StorageClass, Word};
 
 use super::{Emitter, backend_error};
+use crate::constants::{ANCILLARY_LAYER_MASK, ANCILLARY_LAYER_SHIFT};
 use crate::model::{Error, Input, ShaderStage};
 
 /// The component of a fragment coordinate that holds 1/w.
@@ -41,6 +42,13 @@ impl Emitter<'_> {
                     self.builder.decorate(lane, Decoration::Flat, []);
                 }
                 self.subgroup_lane = Some(lane);
+            }
+            // rps5e reads the same built-in, with the same capability.
+            Input::Ancillary { .. } if self.layer.is_none() => {
+                self.builder.capability(Capability::Geometry);
+                let layer = self.built_in(class, word, BuiltIn::Layer);
+                self.builder.decorate(layer, Decoration::Flat, []);
+                self.layer = Some(layer);
             }
             _ => {}
         }
@@ -96,6 +104,22 @@ impl Emitter<'_> {
             .map_err(backend_error)
     }
 
+    /// The ancillary word: the layer's 13 bits at bit 16, `class` in bits 0-1.
+    fn ancillary(&mut self, class: u8) -> Result<Word, Error> {
+        let variable = self.layer.ok_or_else(|| Self::missing("layer"))?;
+        let word = self.types.word;
+        let layer = self
+            .builder
+            .load(word, None, variable, None, [])
+            .map_err(backend_error)?;
+        let mask = self.builder.constant_bit32(word, ANCILLARY_LAYER_MASK);
+        let layer = self.instruction(Op::BitwiseAnd, word, &[layer, mask])?;
+        let shift = self.builder.constant_bit32(word, ANCILLARY_LAYER_SHIFT);
+        let layer = self.instruction(Op::ShiftLeftLogical, word, &[layer, shift])?;
+        let class = self.builder.constant_bit32(word, u32::from(class));
+        self.instruction(Op::BitwiseOr, word, &[layer, class])
+    }
+
     /// Emits value `index`, an entry register.
     pub(super) fn input(&mut self, index: usize, input: Input) -> Result<(), Error> {
         let word = match input {
@@ -121,6 +145,7 @@ impl Emitter<'_> {
                     .load(self.types.word, None, variable, None, [])
                     .map_err(backend_error)?
             }
+            Input::Ancillary { class } => self.ancillary(class)?,
             Input::VertexId => self.index(self.vertex_index, "vertex index")?,
             Input::InstanceId => self.index(self.instance_index, "instance index")?,
             Input::FragmentPosition(component) => {

@@ -17,20 +17,41 @@ impl Machine<'_> {
     /// Either class of formatted load, by its mnemonic.
     pub fn format_load(&mut self, instruction: &Instruction, name: &str) {
         let (class, letters) = name.split_once(FORMAT).expect("a formatted load");
-        match class {
-            "" => self.formatted_load(instruction, letters.len()),
-            _ => self.typed_load(instruction, letters.len()),
-        }
-    }
-
-    fn typed_load(&mut self, instruction: &Instruction, channels: usize) {
         let Control::Buffer(control) = instruction.control else {
             panic!("{instruction:?}");
         };
-        let [address, resource, scalar] = instruction.sources.as_slice() else {
+        match class {
+            "" => self.formatted_load(instruction, letters.len()),
+            _ => self.typed_load(instruction, letters.len(), control.format),
+        }
+    }
+
+    /// `buffer_load_ubyte`, `_sbyte`, `_ushort` and `_sshort`: one byte or two, zero- or
+    /// sign-extended (the ISA's text), which is what a one-channel `8_UINT`, `8_SINT`,
+    /// `16_UINT` or `16_SINT` element reads.
+    pub fn small_load(&mut self, instruction: &Instruction, name: &str) {
+        let format = match name {
+            "buffer_load_ubyte" => 5,
+            "buffer_load_sbyte" => 6,
+            "buffer_load_ushort" => 11,
+            "buffer_load_sshort" => 12,
+            // A dword is a one-channel `32_UINT` element.
+            _ => 20,
+        };
+        self.typed_load(instruction, 1, format);
+    }
+
+    fn typed_load(&mut self, instruction: &Instruction, channels: usize, format: u8) {
+        let Control::Buffer(control) = instruction.control else {
             panic!("{instruction:?}");
         };
-        let Register::Vgpr(address) = address.register else {
+        // MUBUF lists no address when neither is enabled.
+        let (address, resource, scalar) = match instruction.sources.as_slice() {
+            [address, resource, scalar] => (address.register, resource, scalar),
+            [resource, scalar] => (Register::Vgpr(0), resource, scalar),
+            _ => panic!("{instruction:?}"),
+        };
+        let Register::Vgpr(address) = address else {
             panic!("{instruction:?}");
         };
         let first = Self::number(resource.register);
@@ -51,7 +72,7 @@ impl Machine<'_> {
         };
         let offset = offset.wrapping_add(u32::from(control.offset));
         let scalar = self.word(scalar);
-        let (widths, number) = layout(u32::from(control.format)).expect("a format");
+        let (widths, number) = layout(u32::from(format)).expect("a format");
         let bytes = u64::from(widths.iter().sum::<u32>() / 8);
         let stride = high >> 16 & 0x3fff;
         let end = u64::from(offset) + bytes;

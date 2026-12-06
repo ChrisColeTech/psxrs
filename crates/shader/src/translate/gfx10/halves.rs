@@ -35,7 +35,7 @@ impl Translator<'_> {
     ) -> Result<ValueId, Error> {
         let destination = instruction.destination;
         let old = match self.registers.slot(destination).cloned() {
-            None | Some(Slot::Undefined) => self.constant(0)?,
+            None | Some(Slot::Undefined | Slot::Missing(_)) => self.constant(0)?,
             Some(_) => self.read(instruction, destination)?,
         };
         let (kept, shift) = match high {

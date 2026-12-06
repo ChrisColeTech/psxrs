@@ -209,8 +209,9 @@ fn only_a_buffer_that_is_never_stored_to_is_marked_read_only() {
     assert_eq!(read_only(&spirv), 0);
 }
 
-/// Dword loads through a V# (GTA VI's vertex pulling) read a buffer of the draw; a load with
-/// no address has no rule.
+/// Dword loads through a V# (GTA VI's vertex pulling) read a buffer of the draw; so does a
+/// load with no address (neither `offen` nor `idxen`), at its offsets alone. Before batch 11
+/// that one read its V# from the wrong source and was refused.
 #[test]
 fn dword_loads_read_a_buffer() {
     // v_mov_b32 v1, 0; buffer_load_dword(x3) v0(-v2), v1, s[0:3], 0 offen
@@ -225,7 +226,8 @@ fn dword_loads_read_a_buffer() {
         assert_eq!(compiled.resources.buffers.len(), 1, "{load:#x}");
     }
     let off = [&[0xe030_0000, 0x8000_0001], &EXPORT_ONE[..], &[S_ENDPGM]].concat();
-    assert!(compile(&pixel(&off, 4)).is_err());
+    let compiled = compile(&pixel(&off, 4)).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(compiled.resources.buffers.len(), 1);
 }
 
 /// gfx7 has sixteen user-data words. The mask register follows the last one here too.

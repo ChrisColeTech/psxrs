@@ -127,3 +127,11 @@ pub const PS_INPUT_POSITION_LAST: u32 = 11;
 pub const PS_INPUT_BITS: u32 = 16;
 pub const PS_INPUT_PULL_MODEL_BIT: u32 = 3;
 pub const PS_INPUT_PULL_MODEL_REGISTERS: u8 = 3;
+/// `SPI_PS_INPUT_ENA` bit 13: the ancillary word, `layer << 16 | sample << 8 | primitive
+/// class` (reference-matched: rps5e `ps5gpu/src/shader/io.rs` `pack_ancillary`).
+pub const PS_INPUT_ANCILLARY_BIT: u32 = 13;
+pub const ANCILLARY_LAYER_SHIFT: u32 = 16;
+/// The layer field's 13 bits.
+pub const ANCILLARY_LAYER_MASK: u32 = 0x1fff;
+/// Primitive classes 0 (points), 1 (lines), 2 (triangles) and 3 (rectangles), in bits 0-1.
+pub const ANCILLARY_CLASS_LAST: u32 = 3;

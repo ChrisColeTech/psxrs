@@ -48,6 +48,14 @@ pub struct ShaderRegisters {
     /// How many layers the view of the draw's target has. A gfx10 vertex program that exports
     /// a layer is refused without it.
     pub target_layers: Option<u32>,
+    /// The class of the primitives the draw rasterizes, as the pixel ancillary input reports
+    /// it: 0 points, 1 lines, 2 triangles, 3 rectangles. A program that reads that input is
+    /// refused without it.
+    pub primitive_class: Option<u32>,
+    /// Whether the draw runs the pixel program once per sample (`PS_ITER_SAMPLE`), which puts
+    /// the sample's number in the ancillary input. A program that reads it is refused
+    /// without it.
+    pub per_sample: Option<bool>,
     /// Descriptor words the caller read from the tables user data points to: the location of
     /// the first word and the words from there.
     pub tables: Vec<(WordPath, Vec<u32>)>,
@@ -87,6 +95,8 @@ impl ShaderRegisters {
             preserves_special_floats: None,
             position_control: 0,
             target_layers: None,
+            primitive_class: None,
+            per_sample: None,
             tables: Vec::new(),
             assume_2d_images: false,
             fetch: Vec::new(),

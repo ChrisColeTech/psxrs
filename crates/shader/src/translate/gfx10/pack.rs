@@ -7,9 +7,33 @@ use crate::model::{BinaryOp as Op, Domain, Error, Instruction, UnaryOp, ValueId}
 use crate::translate::Translator;
 
 const HALF_MASK: u32 = 0xffff;
+const BYTE_MASK: u32 = 0xff;
+const BYTE_INDEX_MASK: u32 = 3;
+const BYTE_TO_BIT_SHIFT: u32 = 3;
 const SNORM_LIMIT: i32 = 0x7fff;
 
 impl Translator<'_> {
+    /// `v_cvt_pk_u8_f32 d, x, n, w`: `x` rounded to the nearest integer, ties to even, held to
+    /// 0..=255 (NaN 0), as byte `n & 3` of `w` (RDNA ISA; reference-matched: rps5e
+    /// `translate/float.rs` `VCvtPkU8F32`, whose hardware rows round 1.5 to 2).
+    pub(super) fn byte_pack(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let value = self.source(instruction, 0, true)?;
+        let place = self.source(instruction, 1, false)?;
+        let into = self.source(instruction, 2, false)?;
+        let nearest = self.unary(UnaryOp::RoundEven, value)?;
+        let integer = self.unary(UnaryOp::FloatToUnsigned, nearest)?;
+        let byte = self.with(Op::UnsignedMinimum, integer, BYTE_MASK)?;
+        let index = self.with(Op::And, place, BYTE_INDEX_MASK)?;
+        let shift = self.with(Op::ShiftLeft, index, BYTE_TO_BIT_SHIFT)?;
+        let mask = self.constant(BYTE_MASK)?;
+        let hole = self.binary(Op::ShiftLeft, mask, shift)?;
+        let keep = self.unary(UnaryOp::Not, hole)?;
+        let kept = self.binary(Op::And, into, keep)?;
+        let moved = self.binary(Op::ShiftLeft, byte, shift)?;
+        let result = self.binary(Op::Or, kept, moved)?;
+        self.write(instruction, instruction.destination, result)
+    }
+
     /// One source as the 16 bits it becomes: an integer held to their range, or a float from
     /// 0 (or -1) to 1 scaled to it and rounded to nearest even.
     pub(super) fn packed_half(
