@@ -2238,6 +2238,38 @@ drops it. Test `kept_tables::tests::a_use_not_queued_is_taken_again_by_the_next_
 renderer's line now splits the new textures' reads out; the device's, detile+upload from the
 descriptor writes.
 
+**o12** (`659a84ae`, bus 04, owner idle 148 min, kept awake, no compiles beside it): the table's
+first use, at 513 s, in full: renderer **18,465 changes read in 4,469 ms, of which 13,454 new
+textures (4,643 MiB) read in 4,353 ms**; the draw was still made again twice (2,241 and
+2,120 ms): the kept use wasn't taken because **the table's memory changed between the builds**
+(18,465, then 18,485, then 18,494 changes: the game's threads write the heap while the GPU
+thread builds); device **13,454 textures detiled and uploaded in 9,295 ms, all written in
+9,318 ms**. About 18 s at 0 fps; the watchdog (30 s) didn't trip, no peer fault. Past the
+table, at 535.9 s: **a dispatch binds an image it can't: the DCC-compressed target at
+`0xfbc97e0000`** (keys at `0xfbcad40000`), one of o8's 416 DCC entries, as a dispatch's T#
+(`dispatch/images.rs` `image_memory`: "a texture in memory ... read through DCC keys").
+
+**Handover (successor 10; next, in order).**
+1. **The dispatch's DCC target image** (o12's stop): a dispatch that reads a drawn colour target
+   with DCC through a T# must bind the device's target image (as a draw's `Bound::Target`
+   does), not memory; the dispatch path (`gfx10/dispatch/images.rs`,
+   `renderer/gfx10/dispatch_images.rs`, `platform/render/stored.rs`) has stored images but not
+   drawn targets. Then rerun `gta6-play` toward 1,500 s, into the opening.
+2. **The first-use stall** (lead's row, 2026-12-06; one-time ~18 s now, the console has none):
+   detile on the GPU (compute) instead of the CPU (`texture_batch.rs` `stage`: 4.6 GB of
+   `read_level`), sub-allocate images from large blocks instead of 13-18k
+   `vkAllocateMemory`s (`image_allocation.rs`), upload in the background while the game keeps
+   flipping, and read the textures' bytes off the GPU thread. Also: a kept use is taken again
+   only when the table is unchanged; make it a base instead (re-read only `written_since` its
+   look and re-make only those entries) so a heap written during the builds costs one read.
+3. **Owed (null until built)**: the list above (MSAA 2D, linear volumes/chains, type-11 cubes,
+   `from_words` refusals, swizzle-27 volume sizing, stencil planes sampled through a T#); one
+   batch once a run is in the opening; the first-sight line and the "null until built" lines
+   give the counts.
+4. Movement inputs once in control, fps over minutes (the assignment's bar).
+- Rules learnt: never compile or gate beside one's own run (o11 breach); keep-awake process
+  per run, killed by PID; precheck owner idle and games before each launch.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
