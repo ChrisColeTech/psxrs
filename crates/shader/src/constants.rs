@@ -45,7 +45,6 @@ pub const ERROR_WAVE_SIZE: &str =
 pub const ERROR_UNCHECKED_STORE: &str =
     "the program stores to memory, so it needs a check of each dispatch (compile_dispatch)";
 pub const ERROR_NOT_COMPUTE: &str = "only a compute program can be dispatched";
-pub const ERROR_MESH_PENDING: &str = "a fast-launch mesh program is not translated yet";
 pub const ERROR_BUFFER_FORM: &str = "a formatted access or addr64 has no bounds rule in a dispatch";
 /// `COMPUTE_PGM_RSRC2`: TGID_X_EN (bit 7; y and z follow) and TIDIG_COMP_CNT (bits 11-12).
 /// With USER_SGPR (bits 1-5) they are all that an entry state may use.

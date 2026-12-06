@@ -27,8 +27,8 @@ pub use model::{
 };
 
 use constants::{
-    DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_MESH_PENDING, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE,
-    ERROR_WAVE_SIZE, WAVE32_LANES,
+    DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE_SIZE,
+    WAVE32_LANES,
 };
 
 /// Decodes every instruction in `code`, including whatever follows `s_endpgm`.
@@ -114,9 +114,6 @@ pub fn verify(program: &Program) -> Result<(), Error> {
 /// Decodes, translates, runs the passes and emits a Vulkan SPIR-V module. A program of any
 /// stage that stores to memory is refused: only `compile_dispatch` takes one.
 pub fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
-    if binary.stage == ShaderStage::Mesh {
-        return Err(Error::Spirv(ERROR_MESH_PENDING.into()));
-    }
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
     if ir.block.iter().any(model::writes_memory) {

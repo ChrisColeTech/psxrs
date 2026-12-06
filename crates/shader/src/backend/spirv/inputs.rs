@@ -3,7 +3,7 @@
 use rspirv::spirv::{BuiltIn, Capability, Decoration, Op, StorageClass, Word};
 
 use super::{Emitter, backend_error};
-use crate::constants::{ANCILLARY_LAYER_MASK, ANCILLARY_LAYER_SHIFT, ERROR_MESH_PENDING};
+use crate::constants::{ANCILLARY_LAYER_MASK, ANCILLARY_LAYER_SHIFT};
 use crate::model::{Error, Input, ShaderStage};
 
 /// The component of a fragment coordinate that holds 1/w.
@@ -20,7 +20,7 @@ impl Emitter<'_> {
         let word = self.types.word;
         let class = StorageClass::Input;
         match input {
-            Input::ThreadId(_) if self.thread_id.is_none() => {
+            Input::ThreadId(_) | Input::MeshWaveInfo if self.thread_id.is_none() => {
                 self.thread_id = Some(self.built_in(class, word3, BuiltIn::LocalInvocationId));
             }
             Input::GroupId(_) if self.group_id.is_none() => {
@@ -168,7 +168,7 @@ impl Emitter<'_> {
                 channel,
                 vertex,
             } => return self.vertex_word(index, (attribute, channel, vertex)),
-            Input::MeshWaveInfo => return Err(Error::Spirv(ERROR_MESH_PENDING.into())),
+            Input::MeshWaveInfo => self.mesh_wave_info()?,
             Input::PrimitiveMask => {
                 return Err(Error::Spirv(
                     "the primitive mask is used as a value; not emitted".into(),

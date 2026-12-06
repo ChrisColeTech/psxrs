@@ -10,6 +10,7 @@ mod half;
 mod image;
 mod memory;
 mod operands;
+mod program_control;
 mod scalar;
 mod sdwa;
 mod typed;

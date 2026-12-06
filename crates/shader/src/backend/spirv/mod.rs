@@ -16,6 +16,8 @@ mod interface;
 mod lanes;
 mod logic;
 mod loops;
+mod mesh;
+mod mesh_tail;
 mod modes;
 mod resources;
 mod shared;
@@ -69,6 +71,8 @@ pub(super) struct Emitter<'a> {
     /// Each attribute's input and the one mode it is read in.
     pub attributes: HashMap<u8, (Word, Interpolation)>,
     pub outputs: HashMap<ExportTarget, Word>,
+    /// A mesh program's outputs, which its staged exports are written to (`mesh.rs`).
+    pub mesh_outputs: HashMap<ExportTarget, Vec<Word>>,
     pub buffer_types: Option<(Word, Word)>,
     /// The uniform block of draw words, when the program reads any.
     pub words: Option<Word>,
@@ -122,7 +126,7 @@ pub(crate) fn emit(
     analysis: &Analysis,
 ) -> Result<Vec<u32>, Error> {
     let mut builder = Builder::new();
-    builder.set_version(SPIRV_MAJOR, SPIRV_MINOR);
+    builder.set_version(SPIRV_MAJOR, modes::minor_version(binary.stage, SPIRV_MINOR));
     builder.capability(Capability::Shader);
     let addressing = guest::addressing(&analysis.discovery.resources);
     builder.memory_model(addressing, MemoryModel::GLSL450);
@@ -152,6 +156,7 @@ pub(crate) fn emit(
         vertex_index: None,
         attributes: HashMap::new(),
         outputs: HashMap::new(),
+        mesh_outputs: HashMap::new(),
         buffer_types: None,
         words: None,
         fragment_position: None,
@@ -185,7 +190,7 @@ pub(crate) fn emit(
     emitter.region(0..program.values.len(), 0..program.block.len())?;
     emitter.builder.end_function().map_err(backend_error)?;
     let model = modes::execution_model(binary.stage);
-    let interface = std::mem::take(&mut emitter.interface);
+    let interface = emitter.entry_interface();
     emitter
         .builder
         .entry_point(model, function, ENTRY_POINT, interface);

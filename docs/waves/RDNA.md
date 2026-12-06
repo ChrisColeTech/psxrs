@@ -2346,4 +2346,39 @@ S#) and carry it through merges to an SCC read the block rule doesn't reach; int
 draws (sampled), refused by name; then, by the fresh ranking: the per-lane V# from a table in
 compute (1,103), 64-bit image atomics (460), `v_readfirstlane` of a varying value (341).
 
+## W-MESH part 1: fast-launch programs as mesh shaders (2026-12-06)
+
+The lead's live stop: GTA VI's first draw after the story load is vertex program
+`92176903` (`shaders.rpf@126f3b6`) with `VGT_SHADER_STAGES_EN` 0x82030, an NGG fast-launch
+(mesh) program. The lead split the work: part 1 (this, the shader) and part 3 (the device
+proof) are this wave's; part 2 (the gpu side: VK_EXT_mesh_shader, the pipeline,
+`vkCmdDrawMeshTasksEXT`, the pixel link) is the picture agent's. Interface commit `5f312873`.
+
+**What the program does.** One workgroup per input point (`GE_CNTL` 1 vertex, 1 primitive),
+two waves of 64 (`GE_MAX_OUTPUT_PER_SUBGROUP` and `GE_NGG_SUBGRP_CNTL` 128): lane 0 stores v5
+(the point) to LDS, `s_barrier`, every lane loads it and `v_readfirstlane_b32` takes it; it
+reads a meshlet record, wave 0 sends `GS_ALLOC_REQ` (M0 = primitives | vertices << 12), each
+lane exports `exp prim` (indices 9 bits apart by 10, bit 31 cull), `exp pos0`, `param0-1`. A
+`s_cbranch_cdbgsys` leads to a debugger's handler after `s_endpgm` (`s_swappc_b64`).
+
+| Rule | How it is checked |
+|---|---|
+| **The stage** (`model/agc_mesh.rs`, AnyPS5 `State.cpp:1428-1487`): 0x82030 binds as `ShaderStage::Mesh` with `MeshShape { threads, max_vertices, max_primitives }`, `workgroup_size [threads, 1, 1]`, LDS from RSRC2_GS bits 19-26 (128-byte blocks); other `GE_CNTL` or output types are refused by name | `shader gfx10_mesh_entry` |
+| **Entry state** (`translate/mesh.rs`, AnyPS5 `InstructionTranslator.cpp:357-374`): s2 = 1 << 12 \| 1 << 22, s3 = wave << 24 \| waves << 28 \| (0x101 in wave 0), v5 = the workgroup's number | `gfx10_mesh_entry` (the program reads s3's wave) |
+| **`s_cbranch_cdbg*`** never taken (rps5e `translate/mod.rs:973`, AnyPS5 `ScalarInstructions.cpp:491`); a debugger's handler after the last `s_endpgm`, reached only from such a branch, is dropped (`formats/gfx10/debug_tail.rs`); `s_swappc_b64` decodes | `gfx10_mesh_entry` (the program has both) |
+| **`s_sendmsg GS_ALLOC_REQ`** keeps its fields through the lowering and, in a mesh program, is an export of the counts under the block's predicate (`translate/mesh_output.rs`); other messages refused | as above |
+| **`exp prim`** in a mesh program (`ExportTarget::Primitive`) | as above |
+| **A constant below 2^31 as a wave-64 mask** in a gfx10 compute or mesh program: the lane's bit, 0 for lanes 32-63 (`s_mov_b64 exec, 1`) | as above; GTA VI's program |
+| **A shared word read alike by every lane** after a group barrier, outside loops, counts as the same in every lane (`v_readfirstlane`, `v_readlane`) when no shared write follows it before the next group barrier, checked after translation (`translate/quiet_shared.rs`) | as above |
+| **`scalar_seen` through loops** (`translate/loop_implies.rs`): a carried lane bit implies a condition when its first and next values do (induction), an OR when both sides do, a select of bits when both values do | GTA VI's program (its V# after the meshlet loop) |
+| **The module** (`backend/spirv/mesh.rs`, `mesh_tail.rs`): SPIR-V 1.4, `MeshEXT`, `LocalSize`, `OutputVertices`, `OutputPrimitivesEXT`, `OutputTrianglesEXT`; every global in the interface. Exports go to the invocation's `Private` variables, the counts to a `Workgroup` one; `Operation::End` runs a group barrier, `OpSetMeshOutputsEXT(min(vertices, max), min(primitives, max))`, then each invocation writes its position (`gl_MeshVerticesEXT` block), parameters (arrays at their locations), primitive indices and cull bit at its own index, below the counts | `gfx10_mesh_entry` (`SetMeshOutputsEXT`, `MeshEXT`, `spirv-val` vulkan1.3) |
+
+**Counts (GTA VI, `e5137b04` → part 1):** `gfx10_coverage_dumps`: graphics passing `spirv-val`
+3,636 → **4,300** (vertex **685 → 1,222**, pixel 2,951 → 3,078), compute dispatchable 674 → 692
+(5 + 687), 0 rejected; 682 gained, none lost. `shaders.rpf@126f3b6` compiles and passes.
+
+**Unproven:** the module on the device (part 3, once the gpu side draws a mesh pipeline); the
+counts' `Workgroup` word is not cleared, so a program that never sends `GS_ALLOC_REQ` outputs
+an undefined count (GTA VI's always sends, from wave 0).
+
 

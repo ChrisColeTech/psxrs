@@ -123,6 +123,7 @@ impl Translator<'_> {
             let reason = format!("lane {lane} of a value that may differ between lanes");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
+        self.note_quiet(value, instruction.offset);
         self.write(instruction, instruction.destination, value)
     }
 }

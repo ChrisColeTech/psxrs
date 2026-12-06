@@ -1,5 +1,6 @@
 use super::Translator;
 use super::gfx10::Carried;
+use crate::constants::gfx10::EXPORT_PRIMITIVE;
 use crate::constants::{
     EXPORT_DEPTH, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST, EXPORT_POSITION_FIRST,
     EXPORT_POSITION_LAST, EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT, FIELD_FLAGS, HALF_BITS,
@@ -70,10 +71,18 @@ impl Translator<'_> {
                 None => {}
             }
         }
-        let target = target(control.target).ok_or_else(|| {
-            let reason = format!("target {} is not translated", control.target);
-            self.error(instruction, FIELD_EXPORT, reason)
-        })?;
+        let mesh = self.binary.stage == ShaderStage::Mesh;
+        let primitive =
+            (mesh && control.target == EXPORT_PRIMITIVE).then_some(ExportTarget::Primitive);
+        let target = primitive
+            .or_else(|| target(control.target))
+            .ok_or_else(|| {
+                let reason = match control.target {
+                    EXPORT_PRIMITIVE => "a primitive export outside a mesh program".into(),
+                    other => format!("target {other} is not translated"),
+                };
+                self.error(instruction, FIELD_EXPORT, reason)
+            })?;
         if (self.binary.generation, target) == (Generation::Gfx10, ExportTarget::Position(1)) {
             return self.layer(instruction, control);
         }

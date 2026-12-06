@@ -7,16 +7,7 @@ pub struct Value {
     pub kind: ValueKind,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum ExportTarget {
-    RenderTarget(u8),
-    /// The pixel's depth, in channel x.
-    Depth,
-    Position(u8),
-    /// The layer of the target to draw to, an integer in channel x.
-    Layer,
-    Parameter(u8),
-}
+pub use super::export_target::ExportTarget;
 
 /// An effect. A `guard` is the lane's predicate at that point of the program: the effect
 /// happens only when it is true. `None` means always.

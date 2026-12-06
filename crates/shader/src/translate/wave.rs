@@ -7,9 +7,10 @@
 //! hardware packed the quads, which nothing here knows, so it has no rule there.
 
 use super::Translator;
-use crate::constants::{COMPARE_NOT_EQUAL, FIELD_REGISTER, WAVE32_LANES};
+use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL, FIELD_REGISTER, WAVE32_LANES};
 use crate::model::{
-    BinaryOp, Domain, Error, Input, Instruction, Operand, ShaderStage, ValueId, ValueKind,
+    BinaryOp, Domain, Error, Generation, Input, Instruction, Operand, ShaderStage, ValueId,
+    ValueKind,
 };
 
 impl Translator<'_> {
@@ -20,8 +21,9 @@ impl Translator<'_> {
 
     /// The lane's place in its wave: its number in the group modulo the wave size.
     pub(super) fn lane_place(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
-        if self.binary.stage != ShaderStage::Compute {
-            let reason = "the place of a lane in its wave is only known in a compute program";
+        if !matches!(self.binary.stage, ShaderStage::Compute | ShaderStage::Mesh) {
+            let reason =
+                "the place of a lane in its wave is only known in a compute or mesh program";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
         let [width, height, depth] = self.binary.registers.workgroup_size;
@@ -52,6 +54,31 @@ impl Translator<'_> {
         let bit = self.with(BinaryOp::And, shifted, 1)?;
         let zero = self.constant(0)?;
         self.compare_values(Domain::Unsigned, COMPARE_NOT_EQUAL, bit, zero)
+    }
+
+    /// Whether a gfx10 lane's place in its wave is known (`lane_place`).
+    pub(super) fn lanes_placed(&self) -> bool {
+        let group = matches!(self.binary.stage, ShaderStage::Compute | ShaderStage::Mesh);
+        group && self.binary.generation == Generation::Gfx10
+    }
+
+    /// This lane's bit of a 64-bit mask whose high word is 0 and low word `word` (an operand
+    /// below 2^31, whose high word is 0 whether the hardware extends it with its sign or with
+    /// zeros): bit `place` of the word for lanes 0-31, 0 for lanes 32-63.
+    pub(super) fn low_lane_bit(
+        &mut self,
+        instruction: &Instruction,
+        word: ValueId,
+    ) -> Result<ValueId, Error> {
+        let place = self.lane_place(instruction)?;
+        let low = self.with(BinaryOp::And, place, u32::BITS - 1)?;
+        let shifted = self.binary(BinaryOp::ShiftRightLogical, word, low)?;
+        let bit = self.with(BinaryOp::And, shifted, 1)?;
+        let zero = self.constant(0)?;
+        let set = self.compare_values(Domain::Unsigned, COMPARE_NOT_EQUAL, bit, zero)?;
+        let first_half = self.constant(u32::BITS)?;
+        let in_low = self.compare_values(Domain::Unsigned, COMPARE_LESS, place, first_half)?;
+        self.and(in_low, set)
     }
 
     /// Whether a 32-bit operation in a wave of 32 works on lane masks: it writes EXEC, or a

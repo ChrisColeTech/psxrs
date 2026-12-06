@@ -2,6 +2,7 @@
 //! compared with LLVM, and refuses everything else by name and word offset.
 
 mod classes;
+mod debug_tail;
 mod dpp;
 mod flat;
 mod image;
@@ -133,6 +134,9 @@ pub(super) fn decode_program(
         (instruction.encoding, instruction.opcode) == (Encoding::Sopp, opcode)
     };
     while decoded.pop_if(|last| is(last, sopp::S_CODE_END)).is_some() {}
+    if let Some(end) = debug_tail::without_handler(&decoded) {
+        decoded.truncate(end);
+    }
     match decoded.last() {
         Some(last) if is(last, sopp::S_ENDPGM) => {}
         Some(last) => return Err(lower::refuse(last, FIELD_PADDING, NO_END)),

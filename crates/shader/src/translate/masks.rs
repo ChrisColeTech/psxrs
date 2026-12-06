@@ -43,6 +43,10 @@ impl Translator<'_> {
             (_, ValueKind::Constant(MASK_ALL_LANES)) => self.flag(true),
             // A wave of 32 keeps a mask in one word, so any word is one: the lane's bit.
             _ if self.wave32() => self.lane_bit(instruction, id),
+            // A constant below 2^31 in a group program, whose lanes have their places.
+            (_, ValueKind::Constant(word)) if *word < 1 << 31 && self.lanes_placed() => {
+                self.low_lane_bit(instruction, id)
+            }
             _ => {
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))

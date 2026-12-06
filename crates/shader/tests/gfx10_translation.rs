@@ -101,15 +101,15 @@ fn operands_and_forms_without_a_rule_are_refused() {
         (&[0x1000_02f9, 0x0615_0600][..], "SDWA", "a float modifier"),
         // s_mov_b32 null, s0
         (&[0xbefd_0300], "operand", "null register"),
-        // exp pos1, off, off, v8, off, then a primitive export outside a prologue
+        // exp pos1, off, off, v8, off, then a primitive export outside a mesh program
         (
             &[0xf800_00d4, 0x0008_0000],
             "layer export",
             "position export 1",
         ),
-        (&[0xf800_0941, 0], "export target", "outside the prologue"),
-        // s_sendmsg sendmsg(MSG_GS_ALLOC_REQ) outside a prologue
-        (&[0xbf90_0009], "translation", "s_sendmsg"),
+        (&[0xf800_0941, 0], "export target", "outside a mesh program"),
+        // s_sendmsg sendmsg(MSG_GS_ALLOC_REQ) outside a mesh program
+        (&[0xbf90_0009], "operand", "in a Pixel program has no rule"),
     ] {
         let (found, text) = refused(words);
         assert_eq!(found, field, "{text}");

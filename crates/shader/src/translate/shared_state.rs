@@ -23,6 +23,10 @@ pub(super) struct Shared {
     tails: HashMap<usize, (bool, Option<SharedOp>)>,
     /// The last body translated left more than its start assumed: translate it again.
     pub unsettled: bool,
+    /// Reads taken to be the same in every lane, as the block's length and the instruction's
+    /// offset there: no thread may write shared memory from there to the next group barrier
+    /// (`quiet_shared.rs`).
+    pub quiet: Vec<(usize, usize)>,
 }
 
 /// Both: a read if either read, and a write that conflicts with both writes.

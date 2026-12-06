@@ -100,7 +100,10 @@ impl Emitter<'_> {
             };
             return self.store(variable, depth, guard);
         }
-        if target == ExportTarget::Layer {
+        if matches!(
+            target,
+            ExportTarget::Layer | ExportTarget::Primitive | ExportTarget::MeshCounts
+        ) {
             let layer = match values[0] {
                 Some(value) => self.id(value)?,
                 None => return Err(Error::Spirv("a layer export without channel x".into())),
@@ -186,7 +189,7 @@ impl Emitter<'_> {
                 Operation::Barrier { group: true, .. } => self.group_barrier()?,
                 // Only orders this thread's values after its effects (`loops.rs`, `stretch`).
                 Operation::Barrier { group: false, .. } => {}
-                Operation::End => self.builder.ret().map_err(backend_error)?,
+                Operation::End => self.end_program()?,
             }
         }
         Ok(())
