@@ -1793,8 +1793,23 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
    and have the translation follow this program's lanes.
    The mesh pipeline itself is not yet made in a run: the draw stops before the device.
 
-**Handover.** After the lead's decision on item 8, rerun `gta6-play`: the opening (`opening`
-shots to 1,000 s), then movement presses.
+9. **Item 8, lead's decision: option A** (`8763dacb`). A draw without colour leaves its pixel
+   program out unless `DB_SHADER_CONTROL` has a `PIXEL_RUNS` bit: the hardware launches no pixel
+   wave. The lane proof is removed; `tests/without_colour.rs`; TETRIS.md marks its rule
+   superseded.
+10. **m4** (`8763dacb`): the mesh draw 92176903 goes through (no stop on draw 1). At 424.6 s,
+    dispatch **`62f2c13c`** (`eboot.bin@a3f6878`) stops in the shader's dispatch check: binding
+    0 stores to memory it loads (0x40000 bytes at `0xfbc41a0000`, the HTILE of the 2048 x 2048
+    surface `0xfbc2da0000`). Each thread loads four HTILE words at its own index, puts user
+    word s4 into each word of a cleared tile (low four bits 0) and stores them back: race-free.
+    The same-index buffer exception is the shader agent's (lead). The gpu side, **`33dc558c`**
+    (`renderer/gfx10/htile_fill.rs`): a drawn depth surface whose depth no draw of ours wrote
+    (`Rendered::depth_written`) has the console's HTILE in memory, so a dispatch that stores
+    there may (loads included); afterwards one cleared word fills the device's depth plane
+    (`RenderDevice::fill_depth`, stencil kept), anything else is refused by name.
+
+**Handover.** Merge the shader agent's same-index exception, rerun `gta6-play`: the opening
+(`opening` shots to 1,000 s), then movement presses.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
