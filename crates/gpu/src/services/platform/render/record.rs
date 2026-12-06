@@ -15,18 +15,19 @@ fn missing(address: u64) -> Error {
 }
 
 /// Puts the target at `address` in `layout` to be drawn into, after every earlier draw, and
-/// returns its view. It is no longer fresh (never drawn into) afterwards.
+/// returns its view: `level`, the drawn level's when it holds more than one, or its own. It is
+/// no longer fresh (never drawn into) afterwards.
 fn attach(
     targets: &mut HashMap<u64, Target>,
     buffer: vk::CommandBuffer,
-    address: u64,
+    (address, level): (u64, Option<vk::ImageView>),
     layout: vk::ImageLayout,
 ) -> Result<vk::ImageView, Error> {
     let target = targets.get_mut(&address).ok_or_else(|| missing(address))?;
     target.image.attach(buffer, layout);
     target.fresh = false;
     target.writes += 1;
-    Ok(target.image.view())
+    Ok(level.unwrap_or_else(|| target.image.view()))
 }
 
 /// Refuses a draw that can't be recorded, **before any of it is**: the rest of its batch must
@@ -37,8 +38,7 @@ pub(super) fn check(
     targets: &HashMap<u64, Target>,
 ) -> Result<(), Error> {
     super::mesh_draw::grid(request, &objects.context)?;
-    let drawn_into = [request.color, request.depth.map(|depth| depth.target)];
-    let drawn_into = || drawn_into.iter().flatten().map(|spec| spec.address);
+    let drawn_into = || request.drawn_into().map(|spec| spec.address);
     let sampled = &objects.sampled_targets;
     if let Some(address) = sampled.iter().find(|it| drawn_into().any(|at| at == **it)) {
         return Err(Error::Unsupported(format!(
@@ -76,11 +76,14 @@ pub(super) fn draw(
             .load_op(vk::AttachmentLoadOp::LOAD)
             .store_op(vk::AttachmentStoreOp::STORE)
     };
-    let mut colors = Vec::new();
-    if let Some(color) = &request.color {
+    // Each colour target at its export index; a place no output has is no attachment (a null
+    // view), as the pipeline has no format there.
+    let places = request.colors.iter().map(|it| it.index as usize + 1).max();
+    let mut colors = vec![vk::RenderingAttachmentInfo::default(); places.unwrap_or(0)];
+    for (color, level) in request.colors.iter().zip(&objects.attachments) {
         let layout = Layout::COLOR_ATTACHMENT_OPTIMAL;
-        let view = attach(targets, buffer, color.address, layout)?;
-        colors.push(attachment(view, layout));
+        let view = attach(targets, buffer, (color.target.address, *level), layout)?;
+        colors[color.index as usize] = attachment(view, layout);
     }
     let mut rendering = vk::RenderingInfo::default()
         .render_area(vk::Rect2D::default().extent(request.extent))
@@ -91,7 +94,13 @@ pub(super) fn draw(
     let mut clears = Vec::new();
     if let Some(depth) = &request.depth {
         let layout = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        let view = attach(targets, buffer, depth.target.address, layout)?;
+        let level = objects
+            .attachments
+            .get(request.colors.len())
+            .copied()
+            .flatten();
+        let at = (depth.target.address, level);
+        let view = attach(targets, buffer, at, layout)?;
         depth_info = attachment(view, layout);
         rendering = rendering.depth_attachment(&depth_info);
         if depth.target.has_stencil() {

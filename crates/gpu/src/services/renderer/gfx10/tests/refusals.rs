@@ -12,7 +12,10 @@ fn what_is_not_built_is_refused_with_its_register_and_value() {
         (config(0x242, 5), ["primitive type 5", "0x242"]),
         (context(0x29b, &[2]), ["0x29b", "0x2, not 0x3"]),
         (context(0x31c, &[0x1000_8028]), ["0x31c", "0x10008028"]),
-        (context(0x31c, &[0x8628]), ["number type 6", "0x8628"]),
+        (
+            context(0x31c, &[0x8428]),
+            ["number type 4", "data format 10"],
+        ),
         (context(0x3b8, &[0x4dc4_0000]), ["0x3b8", "0x4dc40000"]),
         (context(0x31b, &[1 << 13]), ["0x31b", "0x2000"]),
         (context(0x8e, &[7, 0xf]), ["0x7", "0x8e"]),
@@ -61,7 +64,13 @@ fn a_new_target_with_cleared_dcc_keys_starts_as_the_clear() {
     let draw = [colored(), dcc, blend.clone()].concat();
     let start = |key: &[u8]| {
         let bytes: Vec<u8> = key.iter().copied().cycle().take(0x1000).collect();
-        build_with(&draw, keys, &bytes).map(|made| made.expect("a draw").request.color_start)
+        let made = build_with(&draw, keys, &bytes);
+        made.map(|made| {
+            made.expect("a draw")
+                .request
+                .first_color()
+                .and_then(|it| it.start)
+        })
     };
     assert_eq!(start(&[0x20]), Ok(Some([0.0, 0.0, 0.0, 1.0])));
     assert_eq!(start(&[0x80]), Ok(Some([1.0, 1.0, 1.0, 0.0])));
@@ -76,7 +85,7 @@ fn a_new_target_with_cleared_dcc_keys_starts_as_the_clear() {
         &["nothing was drawn there"],
     );
     let plain = build(&colored()).expect("a request").expect("pixels");
-    assert_eq!(plain.request.color_start, None);
+    assert_eq!(plain.request.first_color().and_then(|it| it.start), None);
 }
 
 /// GTA VI's targets have DCC keys (`CB_COLOR0_INFO` bit 28). The device's image holds the

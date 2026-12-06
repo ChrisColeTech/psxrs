@@ -9,7 +9,7 @@ use ash::vk;
 use super::PipelineKey;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::services::renderer::request::{
-    Bound, DepthSpec, DrawRequest, StageRequest, StreamBytes, TargetSpec, VertexStream,
+    Bound, ColorSpec, DepthSpec, DrawRequest, StageRequest, StreamBytes, TargetSpec, VertexStream,
 };
 
 fn target(address: u64, format: vk::Format) -> TargetSpec {
@@ -18,6 +18,8 @@ fn target(address: u64, format: vk::Format) -> TargetSpec {
         width: 64,
         height: 64,
         format,
+        levels: 1,
+        level: 0,
     }
 }
 
@@ -29,8 +31,19 @@ fn request() -> DrawRequest {
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
     let face = vk::StencilOpState::default();
     DrawRequest {
-        color: Some(target(0x1000, vk::Format::B8G8R8A8_UNORM)),
-        color_start: None,
+        colors: vec![ColorSpec {
+            index: 0,
+            target: target(0x1000, vk::Format::B8G8R8A8_UNORM),
+            start: None,
+            blend: Blend {
+                enabled: false,
+                color: (1, 0, 0),
+                alpha: (1, 0, 0),
+                write_mask: 0xf,
+            },
+            factors: [one, zero, one, zero],
+            functions: [vk::BlendOp::ADD; 2],
+        }],
         depth_start: None,
         mesh: None,
         depth: Some(DepthSpec {
@@ -79,14 +92,6 @@ fn request() -> DrawRequest {
             depth_minus_one_to_one: false,
             depth_clamp: None,
         },
-        blend: Blend {
-            enabled: false,
-            color: (1, 0, 0),
-            alpha: (1, 0, 0),
-            write_mask: 0xf,
-        },
-        blend_factors: [one, zero, one, zero],
-        blend_functions: [vk::BlendOp::ADD; 2],
         blend_constants: [0.0; 4],
         depth_test: DepthTest {
             test: true,
@@ -101,6 +106,18 @@ type Change = fn(&mut DrawRequest);
 
 fn stencil(it: &mut DrawRequest) -> &mut (vk::StencilOpState, vk::StencilOpState) {
     it.stencil.as_mut().expect("a stencil state")
+}
+
+/// The first colour output.
+fn c(it: &mut DrawRequest) -> &mut ColorSpec {
+    &mut it.colors[0]
+}
+
+/// A second colour output, at export `index`, into another target.
+fn second(it: &mut DrawRequest, index: u32) {
+    let mut other = it.colors[0];
+    (other.index, other.target.address) = (index, 0x3000);
+    it.colors.push(other);
 }
 
 const IN_THE_KEY: &[Change] = &[
@@ -136,14 +153,26 @@ const IN_THE_KEY: &[Change] = &[
     |it| it.raster.depth_clamp = Some([0, 1f32.to_bits()]),
     |it| it.raster.depth_clamp = Some([0, 0.5f32.to_bits()]),
     |it| it.raster.depth_clamp = Some([(-0f32).to_bits(), 1f32.to_bits()]),
-    |it| it.blend.enabled = true,
-    |it| it.blend.write_mask = 7,
-    |it| it.blend_factors[0] = vk::BlendFactor::SRC_ALPHA,
-    |it| it.blend_factors[1] = vk::BlendFactor::SRC_ALPHA,
-    |it| it.blend_factors[2] = vk::BlendFactor::SRC_ALPHA,
-    |it| it.blend_factors[3] = vk::BlendFactor::SRC_ALPHA,
-    |it| it.blend_functions[0] = vk::BlendOp::MAX,
-    |it| it.blend_functions[1] = vk::BlendOp::MAX,
+    |it| c(it).blend.enabled = true,
+    |it| c(it).blend.write_mask = 7,
+    |it| c(it).factors[0] = vk::BlendFactor::SRC_ALPHA,
+    |it| c(it).factors[1] = vk::BlendFactor::SRC_ALPHA,
+    |it| c(it).factors[2] = vk::BlendFactor::SRC_ALPHA,
+    |it| c(it).factors[3] = vk::BlendFactor::SRC_ALPHA,
+    |it| c(it).functions[0] = vk::BlendOp::MAX,
+    |it| c(it).functions[1] = vk::BlendOp::MAX,
+    // More outputs, and where each is: every export index has its own attachment.
+    |it| c(it).index = 1,
+    |it| second(it, 1),
+    |it| second(it, 2),
+    |it| {
+        second(it, 7);
+        it.colors[1].blend.enabled = true;
+    },
+    |it| {
+        second(it, 1);
+        it.colors[1].target.format = vk::Format::R16G16B16A16_SFLOAT;
+    },
     |it| it.depth_test.test = false,
     |it| it.depth_test.write = false,
     |it| it.depth_test.compare = 2,
@@ -156,8 +185,8 @@ const IN_THE_KEY: &[Change] = &[
     |it| stencil(it).0.write_mask = 1,
     |it| stencil(it).0.reference = 1,
     |it| stencil(it).1.reference = 1,
-    |it| it.color = None,
-    |it| it.color = Some(target(0x1000, vk::Format::R8G8B8A8_UNORM)),
+    |it| it.colors.clear(),
+    |it| c(it).target.format = vk::Format::R8G8B8A8_UNORM,
     |it| it.depth = None,
     |it| it.depth.as_mut().expect("depth").target.format = vk::Format::D32_SFLOAT,
 ];
@@ -171,9 +200,11 @@ const NOT_IN_THE_KEY: &[Change] = &[
     |it| it.extent.width = 8,
     |it| it.scissor.right = 8,
     |it| it.blend_constants = [1.0; 4],
-    |it| (it.blend.color, it.blend.alpha) = ((0, 1, 0), (0, 1, 0)),
+    |it| (c(it).blend.color, c(it).blend.alpha) = ((0, 1, 0), (0, 1, 0)),
     |it| it.depth_test.stencil = true,
-    |it| it.color.as_mut().expect("colour").address = 0x3000,
+    |it| c(it).target.address = 0x3000,
+    |it| (c(it).target.levels, c(it).target.level) = (4, 2),
+    |it| c(it).start = Some([1.0; 4]),
     |it| it.depth.as_mut().expect("depth").clear = Some(1.0),
     |it| it.depth.as_mut().expect("depth").stencil_clear = Some(1),
 ];

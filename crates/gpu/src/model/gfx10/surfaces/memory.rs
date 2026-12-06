@@ -18,22 +18,54 @@ pub const UNCOMPRESSED_KEY: u8 = 0xff;
 /// `ps5gpu/src/render/formats.rs:529`.
 pub const CLEAR_ZERO_KEY: u8 = 0x00;
 
+impl Format {
+    /// The bytes of one texel of its first plane, by the registers' data format: colour 8 (1),
+    /// 16, 8_8 and 5_6_5 (2, 3, 16), 32_32 and 16_16_16_16 (11, 12), 32_32_32_32 (14), depth
+    /// Z_16 (1); four for the other colour formats and Z_32_FLOAT.
+    pub fn texel_bytes(&self) -> u32 {
+        match self {
+            Format::Color { data: 1, .. } => 1,
+            Format::Color {
+                data: 2 | 3 | 16, ..
+            }
+            | Format::Depth(1) => 2,
+            Format::Color { data: 11 | 12, .. } => 8,
+            Format::Color { data: 14, .. } => 16,
+            _ => 4,
+        }
+    }
+}
+
+/// The texels of a 64 KiB block (`_R_X`, `_Z_X`) of `texel`-byte texels, across and down:
+/// a square of 256 for one byte, halved along y, then x, for each doubling. reference-matched:
+/// rps5e `tiling_equations.rs` (the 64 KiB block's dimensions by element size).
+pub(super) fn block(texel: u32) -> (u64, u64) {
+    match texel {
+        1 => (256, 256),
+        2 => (256, 128),
+        8 => (128, 64),
+        16 => (64, 64),
+        _ => (128, 128),
+    }
+}
+
 impl Target {
-    /// Its texels' layout in memory: a colour target's, one or four bytes a texel. A depth
-    /// target, or another swizzle mode, is refused by name.
+    /// Its texels' layout in memory, every level: a colour target's, one, four or eight bytes a
+    /// texel. A depth target, or another swizzle mode, is refused by name.
     pub fn surface(&self) -> Result<Surface, Error> {
         let Layout {
             width,
             height,
             swizzle,
             format,
+            levels,
             ..
         } = self.layout;
-        let Format::Color { data, .. } = format else {
+        let Format::Color { .. } = format else {
             let text = format!("putting the depth target at {:#x} in memory", self.address);
             return Err(Error::Unsupported(text));
         };
-        let element_bytes = if data == 1 { 1 } else { 4 };
+        let element_bytes = format.texel_bytes();
         let (index, pitch) = match swizzle {
             LINEAR => {
                 let row =
@@ -57,12 +89,13 @@ impl Target {
             pitch,
             depth: 1,
             layers: 1,
-            levels: 1,
+            levels,
             padded: false,
         })
     }
 
-    /// A colour target's DCC keys: the address and the bytes. `None` without them.
+    /// A colour target's DCC keys, every level's: the address and the bytes. `None` without
+    /// them.
     pub fn keys(&self) -> Option<(u64, u64)> {
         let [.., keys] = self.ranges();
         let color = matches!(self.layout.format, Format::Color { .. });
@@ -98,6 +131,8 @@ impl Rendered {
             },
             htile: 0,
             stencil: 0,
+            levels: 1,
+            level: 0,
         };
         self.check_memory(address, layout.plane(4))
     }

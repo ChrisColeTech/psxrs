@@ -22,7 +22,7 @@ fn one_shot_record(
     counts: &Rc<Counts>,
 ) -> Retained<OneShot> {
     device
-        .ensure(request.color.expect("color"), false)
+        .ensure(request.color_target().expect("color"), false)
         .expect("output");
     let (objects, load) =
         DrawObjects::build(&device.context, request, &device.targets, &mut device.held)

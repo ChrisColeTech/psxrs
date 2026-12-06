@@ -17,8 +17,10 @@
 
 use ash::vk;
 
-use super::key_parts::{Bindings, Face, Stream, depth_target, face, format, stage, stream};
-use crate::model::pipeline_state::{Blend, DepthTest, Raster, Viewport};
+use super::key_parts::{
+    Bindings, Color, Face, Stream, color, depth_target, face, format, stage, stream,
+};
+use crate::model::pipeline_state::{DepthTest, Raster, Viewport};
 use crate::services::kept::Shared;
 use crate::services::renderer::request::{DrawRequest, TargetSpec};
 
@@ -36,15 +38,12 @@ pub(super) struct PipelineKey {
     pub viewport: [u32; 6],
     /// Whole, so a new field of it is in the key as soon as there is one.
     pub raster: Raster,
-    pub blend_enabled: bool,
-    pub write_mask: u32,
-    pub blend_factors: [vk::BlendFactor; 4],
-    pub blend_functions: [vk::BlendOp; 2],
     /// Whether depth is tested, whether it is written, and how it is compared.
     pub depth_test: (bool, bool, u32),
     /// The front and the back, when the stencil test is on.
     pub stencil: Option<[Face; 2]>,
-    pub color: Option<vk::Format>,
+    /// The colour attachments, by export index.
+    pub colors: Vec<Color>,
     pub depth: Option<vk::Format>,
     pub has_stencil: bool,
 }
@@ -54,7 +53,7 @@ impl PipelineKey {
     /// named as left out, with the reason.
     pub fn new(request: &DrawRequest) -> Self {
         let DrawRequest {
-            color,
+            colors,
             depth,
             stencil,
             vertex,
@@ -65,9 +64,6 @@ impl PipelineKey {
             topology,
             viewport,
             raster,
-            blend,
-            blend_factors,
-            blend_functions,
             depth_test,
             // Set, bound or given to the draw as it is recorded.
             extent: _,
@@ -78,7 +74,6 @@ impl PipelineKey {
             scissor: _,
             blend_constants: _,
             // Filled into a new target before the draw, not part of the pipeline.
-            color_start: _,
             depth_start: _,
         } = request;
         let Viewport {
@@ -89,14 +84,7 @@ impl PipelineKey {
             min_depth,
             max_depth,
         } = *viewport;
-        // The factors and functions above are the equations' in the device's terms. The
-        // stencil state above is there only when its test is on.
-        let Blend {
-            enabled,
-            write_mask,
-            color: _,
-            alpha: _,
-        } = *blend;
+        // The stencil state above is there only when its test is on.
         let DepthTest {
             test,
             write,
@@ -113,13 +101,9 @@ impl PipelineKey {
             topology: *topology,
             viewport: [x, y, width, height, min_depth, max_depth].map(f32::to_bits),
             raster: *raster,
-            blend_enabled: enabled,
-            write_mask,
-            blend_factors: *blend_factors,
-            blend_functions: *blend_functions,
             depth_test: (test, write, compare),
             stencil: stencil.map(|(front, back)| [face(&front), face(&back)]),
-            color: color.map(format),
+            colors: colors.iter().map(color).collect(),
             depth: depth.map(format),
             has_stencil: depth.as_ref().is_some_and(TargetSpec::has_stencil),
         }

@@ -8,7 +8,8 @@
 //! reference-matched: rps5e `ps5gpu/src/dcc.rs:7-31` (a surface whose keys are all one clear
 //! code reads as its colour; its keys then become 0xff), `render/formats.rs:519-532` (0x00 is
 //! transparent black);
-//! the keys' size, `Layout::htile_bytes` (rps5e `render/mod.rs:522-534`, four-byte texels).
+//! the keys' size, `Layout::htile_bytes` (rps5e `render/mod.rs:522-534`, four-byte texels;
+//! every level's, `surfaces/levels.rs`).
 
 use std::collections::BTreeMap;
 
@@ -43,6 +44,8 @@ pub(super) fn uncompressed(image: &Image, memory: &dyn GuestAccess) -> Result<Im
         },
         htile: keys,
         stencil: 0,
+        levels: texture.levels.max(1),
+        level: 0,
     };
     let size = usize::try_from(layout.htile_bytes()).map_err(|_| refuse("their size".into()))?;
     let mut found = vec![0; size];

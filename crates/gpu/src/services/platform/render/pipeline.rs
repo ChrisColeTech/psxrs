@@ -54,13 +54,9 @@ pub(super) fn create(
         topology,
         viewport,
         raster,
-        blend_enabled,
-        write_mask,
-        blend_factors,
-        blend_functions,
         depth_test,
         stencil,
-        color,
+        colors,
         depth,
         has_stencil,
     } = key;
@@ -126,19 +122,8 @@ pub(super) fn create(
         .push_next(&mut clipping);
     let multisample = vk::PipelineMultisampleStateCreateInfo::default()
         .rasterization_samples(vk::SampleCountFlags::TYPE_1);
-    let [color_source, color_target, alpha_source, alpha_target] = *blend_factors;
-    let attachments = [vk::PipelineColorBlendAttachmentState::default()
-        .blend_enable(*blend_enabled)
-        .src_color_blend_factor(color_source)
-        .dst_color_blend_factor(color_target)
-        .color_blend_op(blend_functions[0])
-        .src_alpha_blend_factor(alpha_source)
-        .dst_alpha_blend_factor(alpha_target)
-        .alpha_blend_op(blend_functions[1])
-        .color_write_mask(vk::ColorComponentFlags::from_raw(*write_mask))];
-    let formats = color.as_slice();
-    let blending =
-        vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments[..formats.len()]);
+    let (attachments, formats) = super::blend_states::attachments(context, colors)?;
+    let blending = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments);
     let (test, write, comparison) = *depth_test;
     let faces = stencil.as_ref().map(|faces| faces.each_ref().map(face));
     let [front, back] = faces.unwrap_or_default();
@@ -154,7 +139,7 @@ pub(super) fn create(
     let none = vk::Format::UNDEFINED;
     let stencil_format = depth.filter(|_| *has_stencil);
     let mut rendering = vk::PipelineRenderingCreateInfo::default()
-        .color_attachment_formats(formats)
+        .color_attachment_formats(&formats)
         .depth_attachment_format(depth.unwrap_or(none))
         .stencil_attachment_format(stencil_format.unwrap_or(none));
     let mut info = vk::GraphicsPipelineCreateInfo::default();

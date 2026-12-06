@@ -11,7 +11,7 @@ use super::RenderDevice;
 use crate::model::pipeline_state::{Blend, DepthTest, Raster, Scissor, Viewport};
 use crate::services::kept::Shared;
 use crate::services::platform::context::Context;
-use crate::services::renderer::request::{DrawRequest, StageRequest, TargetSpec};
+use crate::services::renderer::request::{ColorSpec, DrawRequest, StageRequest, TargetSpec};
 
 pub const SIDE: u32 = 64;
 pub const AT: u64 = 0x1000;
@@ -38,7 +38,7 @@ const COVER: [u32; 17] = [
     0xbf81_0000,
 ];
 
-fn module(stage: ShaderStage, code: &[u32]) -> Shared<u32> {
+pub fn module(stage: ShaderStage, code: &[u32]) -> Shared<u32> {
     let compiled = shader::compile(&ShaderBinary {
         generation: Generation::Gfx7,
         stage,
@@ -68,14 +68,28 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
         bound: Vec::new(),
     };
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
+    let target = TargetSpec {
+        address,
+        width: side,
+        height: side,
+        format: vk::Format::R8G8B8A8_UNORM,
+        levels: 1,
+        level: 0,
+    };
     DrawRequest {
-        color: Some(TargetSpec {
-            address,
-            width: side,
-            height: side,
-            format: vk::Format::R8G8B8A8_UNORM,
-        }),
-        color_start: None,
+        colors: vec![ColorSpec {
+            index: 0,
+            target,
+            start: None,
+            blend: Blend {
+                enabled: false,
+                color: (1, 0, 0),
+                alpha: (1, 0, 0),
+                write_mask: 0xf,
+            },
+            factors: [one, zero, one, zero],
+            functions: [vk::BlendOp::ADD; 2],
+        }],
         depth_start: None,
         mesh: None,
         depth: None,
@@ -116,14 +130,6 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
             depth_minus_one_to_one: false,
             depth_clamp: None,
         },
-        blend: Blend {
-            enabled: false,
-            color: (1, 0, 0),
-            alpha: (1, 0, 0),
-            write_mask: 0xf,
-        },
-        blend_factors: [one, zero, one, zero],
-        blend_functions: [vk::BlendOp::ADD; 2],
         blend_constants: [0.0; 4],
         depth_test: DepthTest {
             test: false,

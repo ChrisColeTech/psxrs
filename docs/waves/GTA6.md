@@ -1818,8 +1818,136 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     20 (V# words `010000fb, 00014004`) has no rule for a store of 4 channels (word 0x6). A
     shader row (lead). No bindless table sizes printed yet.
 
-**Handover.** Merge the shader agent's format-20 store rule, rerun `gta6-play`: the opening
-(`opening` shots to 1,000 s), then movement presses.
+13. **m7** (`8e190b7a`, store formats `e722d266`): past `94382e5b`, steady 30 to 664.7 s, then
+    the first non-8_8_8_8 colour target: `CB_COLOR0_INFO` `0x40730` (16_16_16_16 float,
+    `ROUND_MODE`). `f9a62281` drew it; then, at the lead's request, **`25caf705`**: every colour
+    format and number type whose device format lays texels out as the console does (AnyPS5
+    `DecodeColorFormatRaw`, `State.cpp:1125-1225`), integer targets and those needing a
+    channel remap or packing refused by name; depth `Z_16`, `Z_32_FLOAT`, `Z_32_FLOAT` + S8;
+    texel bytes and 64 KiB block sizes for 1/2/4/8/16-byte texels; `tests/target_formats.rs`.
+14. **m8** is void (the gate compiled beside it; the player stopped answering at 273 s). From
+    here every cargo command runs at below-normal priority with 8 jobs (lead).
+15. **m9** (`25caf705`, owner idle): past the 16-bit float targets, 29.7 fps on the 10 s lines,
+    to 579.2 s: the mesh draw `92176903` (52 points), now writing colour into MRT 0 (2048 x
+    2048 8_8_8_8 sRGB with DCC, `0xfbd0360000`) with **`CB_COLOR0_VIEW` `0xc000000`: mip level
+    3** (bits 26-29; AnyPS5 `State.cpp:2624-2630`, rps5e `render/mod.rs:1201-1204`: levels in
+    `CB_COLOR0_ATTRIB2` bits 28-31), the 256 x 256 viewport being 2048 >> 3. Targets 1-4
+    (2048 x 2048 8_8_8_8 with DCC) are bound with writes 0. **Next: render targets with mip
+    levels** (gpu): device target images with the surface's levels and a view per level
+    drawn, `Target`/`Layout` with levels and the drawn level, the mip chain's memory in
+    64 KiB blocks (mip tail) for overlap checks and read-back, DCC keys per level (AnyPS5
+    allows DCC on 2D mips), and textures that sample such a target's levels. L-sized; not
+    started here.
+
+16. **Render targets with levels** (`gpu`, item 15's row). Model (`model/gfx10/surfaces/`,
+    `levels.rs`, `level_memory.rs`): `Layout` carries `levels` and the drawn `level`. A colour
+    target's levels are `CB_COLOR0_ATTRIB2` bits 28-31 + 1 and its drawn level
+    `CB_COLOR0_VIEW` bits 26-29 (its slices must be 0); a depth surface's `DB_Z_INFO` bits
+    16-19 + 1 and `DB_DEPTH_VIEW` bits 26-29, read only with more than one level (AnyPS5
+    `State.cpp:495`). The chain is `model::tiling`'s gfx10 chain (`mips.rs`, now with
+    `tail_start`): the mip tail's 64 KiB block first, then the smallest level up, level 0
+    last. The compression data is a chain in the same order (AnyPS5 `DccMipKeyOffset`,
+    `State.cpp:545-560`): one block for the tail, then each level's 4 KiB DCC blocks of
+    512 x 512 or 32 KiB HTILE blocks of 1024 x 512. **Each level drawn into is its own entry
+    in `Rendered`, covering only that level's texels, stencil and compression data**: a level
+    nothing drew into is memory as before (its keys can be read for a new level's start, a
+    copy can use it). The draw's area is the drawn level's size. Refused by name: a level
+    past the last, a chain in linear rows, DCC keys with levels that aren't pipe aligned
+    (`CB_COLOR0_ATTRIB3` bit 30, which the per-level offsets need), a depth or stencil level
+    drawn in its mip tail (AnyPS5 refuses it too), and a T# showing a level nothing drew
+    into or filled (the device's image doesn't hold what memory does). DCC starts read the
+    drawn level's keys; dispatch fills of keys or HTILE fill each level whose slice the
+    dispatch's range meets, and count it as drawn; HTILE clear records are per level.
+    Device (`platform/render/`): target images with the surface's levels, a view of the drawn
+    level for the attachment (`attachments.rs`, kept by the draw), a level's start filled
+    alone (after the draws before, when the image isn't new), fills by level, read-back of
+    every level (`take_target`: the levels one after another), and a T# that holds the
+    target's levels is the target, viewed at its own levels (`sets.rs`). `target_back` writes
+    back only the drawn levels and their keys. Tests: `gpu gfx10_target_levels` (6: the
+    chain's places and keys for m9's 2048 x 2048 12-level target, a level's memory, the
+    refusals, a depth surface's HTILE and stencil levels, a T# of the chain), `color::tests`
+    (3: m9's registers decode to level 3 of 12 with a 256 x 256 area and keys at +0x2000;
+    refusals; depth levels and the stencil tail). Device (opt-in, bus 04, 1.4.363 validation
+    layer, silent): `target_read::tests::a_draw_into_a_level_fills_only_that_level` and the
+    `zeros` tests (10 passed). **Not covered:** a draw that samples another level of its own
+    target (still refused by name, "samples its own target"); a level nothing drew into is
+    never uploaded from memory.
+
+17. **n1** (`d30eaac2` host, bus 04) is void: the PC went to sleep on idle from 255 s to
+    572 s (System log, Kernel-Power 42/107, 09:48:01 to 09:53:23; every thread's log stops at
+    once), then the window was used and closed at 942 s with no stop. **That was the owner:**
+    the wake source was the Power Button (09:53:23), the window took input from 866 s and was
+    closed by a window close at 942 s (09:59:30), not by the pipe. The owner was still at the
+    PC at n2's launch (input dropped in n2's first 9.5 s, none after). Before every launch
+    now: no owner game running **and** the owner idle (`GetLastInputInfo`). Later runs keep the
+    system awake for their length (a process holding `SetThreadExecutionState`
+    `ES_SYSTEM_REQUIRED`, ended after; no setting changed). **n2** (same host, owner idle, no
+    other game): past m9's stop on the levelled target (no stop on draw 1), the story load and
+    opening at 29.0-31.1 fps on the 10 s lines (585-686 s), to 696.1 s: draw 5 of a submit,
+    pixel program **`510863a1`** (`0x106a496e00`, vertex `21f9534a`), stops in translation:
+    `image_sample_a` at byte 0x55c (word 0x157): "Sgpr(12) does not hold 4 consecutive
+    draw-call words; word 0 of the descriptor built in Sgpr(12) depends on more than the
+    draw's words and constants" (user words `0141acd0 00000010 0f28f890 00000010 4b6bd950
+    00000010`; the T# is built in the program, so no T# words are known). **A shader row
+    (lead).** No bindless table sizes printed. **The same draw's gpu side comes next:** it
+    writes three of five colour targets (target mask `0xf0f0f`: MRT 0, 2 and 4, each a 2048 x
+    2048 `8_8_8_8` target of levels with DCC at view level 3; MRT 0 sRGB, the others UNORM),
+    which `color.rs` refuses (target 0 only): **multiple render targets** are the next gpu row.
+
+18. **Multiple render targets** (`gpu`, lead's row: all 8 slots, each with its own format,
+    levels, DCC and blending, matched to the pixel program's exports). gfx10 compacts the
+    exports (AnyPS5 `State.cpp:1749-1768`, `:1931-1970`): export N goes to the Nth slot whose
+    `CB_SHADER_MASK` nibble is set, and `SPI_SHADER_COL_FORMAT` names export N's format, so
+    n2's mask `0xf0f0f` with formats `0x444` is exports 0, 1, 2 into slots 0, 2, 4.
+    `renderer/gfx10/colors.rs`: a slot is written where its target-mask and shader-mask
+    nibbles and its export's format are all set and colour control isn't mode 0 (no colour,
+    AnyPS5 `:1944`); each written slot is decoded by `color::target(reader, slot)` (slot 0's
+    registers + 15 x slot in the colour block, + slot among the high address, size and
+    surface words), with its own blend control (`CB_BLEND0_CONTROL` + slot) and DCC start
+    (its own clear word). Refused by name: a slot written in only some channels, two slots
+    with one target, and **a written export the pixel program doesn't make** (its `exp mrtN`
+    exports, read from the translated IR: `stage::pixel`). `DrawRequest` now has
+    `colors: Vec<ColorSpec>` (export index, target, start, blend, factors, functions) in place
+    of one colour target and one blend; the PS4 path makes one at export 0. Device: the
+    pipeline key holds each attachment (place, format, blending, write mask); the pipeline's
+    attachments are by export index, a place with no output having no format and a null view
+    (`blend_states.rs`); more than `maxColorAttachments`, or attachments blended differently
+    without `independentBlend` (now turned on where the device has it), are refused by name.
+    Every colour target is ensured, started, given its level view and attached. Tests:
+    `colors::tests` (3: n2's draw, slots 0/2/4 with their own formats and slot 2's blending;
+    exports counted over the shader mask, format-0 exports skipped; the refusals),
+    `pipeline_key` (outputs, places, per-output blending and formats in the key; target,
+    levels and start not), device (opt-in, bus 04, 1.4.363 layer, silent):
+    `each_export_is_drawn_into_its_own_target` (exports at 0 and 2, the one at 1 with no
+    target, BGRA and blended at 2). The layer first caught `VUID-...-pAttachments-00605`
+    (independent blending off), fixed by turning the feature on.
+
+19. **Bindless S# tables, the renderer half** (lead: wave-buffers `27791f6d` merged, the
+    shader half of n2's `510863a1` stop, RDNA.md "Live stop: bindless S# tables"). A module
+    with `resources.table_samplers` binds, at each one's binding, every whole 16-byte S# in
+    the table's memory (the V# from `sampler_table_descriptors`; size = records, times the
+    stride when it has one), each made as any S# is, then a sampler of zeros, as one array
+    binding: `Bound::Samplers` beside `Bound::Textures` (`resource_built.rs`, its set layout
+    and writes in `sets.rs`, `key_parts.rs`; `pool.rs`, `draw_memory.rs`, `draw_log.rs`). The
+    table size is printed on first sight ("bindless table at ...: N S#s"), as for T#s; a table
+    past `TABLE_ENTRIES_LIMIT`, or an S# with a field no rule takes, is refused by name with
+    its entry. Tests `resources::built::tests` (2: two whole S#s and half a third bind three
+    samplers, the last of zeros; an empty table binds the one of zeros; a bad S# names entry
+    1).
+
+20. **n3** (`fbe7b9f1` host, bus 04, owner idle 27 min, no other game, system kept awake):
+    the whole route, 981 s and 92 of 92 steps, **no stop**, no owner input, 28.5 fps mean
+    over [80, 980] and 29.5-30.6 on the 10 s lines from 857 s on. But it never reached n2's
+    696 s draw: no bindless table line was printed (that draw binds a T# and an S# table),
+    and every shot from 615 s to 980 s (`story`, `opening`) is the dark loading screen with
+    only its corner spinner moving. The story load took longer than n2's; the order and
+    timing of these loads vary from run to run (item 9). One read-back of the 3840 x 2160
+    target (`0x1060480000`, one level) as before. So MRT and the S# tables are not yet seen
+    in a run.
+
+**Handover.** Rerun `gta6-play` longer (the opening needs more than 1,000 s when the story
+load is slow: give `opening` shots to 1,500 s) on items 18-19, keep the system awake, check the
+owner is idle. Cargo at below-normal priority, 8 jobs; never beside a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 

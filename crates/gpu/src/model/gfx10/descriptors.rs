@@ -176,10 +176,12 @@ impl Image {
             Format::Depth(_) => false,
         };
         let size = (texture.width, texture.height);
-        // A target is one level and one layer; a T# that shows more reads memory past it.
-        let parts = [texture.last_level, texture.last_layer];
+        // A target is one layer, and holds the levels its surface does; a T# that holds other
+        // levels or shows more layers reads memory past it.
+        let levels = texture.levels == layout.levels && texture.last_level < layout.levels;
         same_texels
-            && parts == [0; 2]
+            && levels
+            && texture.last_layer == 0
             && (texture.address, size) == (target.address, (layout.width, layout.height))
             && self.swizzle == layout.swizzle
     }

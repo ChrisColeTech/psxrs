@@ -36,6 +36,8 @@ fn depth(side: u32) -> TargetSpec {
         width: side,
         height: side,
         format: vk::Format::D32_SFLOAT_S8_UINT,
+        levels: 1,
+        level: 0,
     }
 }
 
@@ -145,6 +147,8 @@ fn what_a_new_target_costs() {
             width: 1920,
             height: 1088 + 8 * (index as u32 % 2),
             format,
+            levels: 1,
+            level: 0,
         };
         match index % 3 {
             0 => (side(vk::Format::D32_SFLOAT_S8_UINT), true),
@@ -174,7 +178,7 @@ fn what_a_new_target_costs() {
 fn a_fast_cleared_new_target_starts_as_its_colour() {
     let Some(mut device) = dirty() else { return };
     let mut request = first(SIDE, SIDE);
-    request.color_start = Some([0.0, 0.0, 1.0, 1.0]);
+    request.color_mut().start = Some([0.0, 0.0, 1.0, 1.0]);
     device.draw(&request).expect("drawn");
     let found = texels(&mut device, AT);
     let blue = |texel: [u8; 4]| texel[2] == 255 && texel[0] == 0 && texel[3] == 255;
@@ -182,7 +186,7 @@ fn a_fast_cleared_new_target_starts_as_its_colour() {
         assert!(*x < DRAWN || blue(*texel), "({x}, {y}) {texel:?}");
     }
     let mut again = first(SIDE, SIDE);
-    again.color_start = Some([1.0; 4]);
+    again.color_mut().start = Some([1.0; 4]);
     device.draw(&again).expect("drawn again");
     let still = texels(&mut device, AT);
     assert!(
@@ -197,17 +201,22 @@ fn a_fast_cleared_new_target_starts_as_its_colour() {
 fn a_drawn_target_is_filled_after_the_draws_before() {
     let Some(mut device) = dirty() else { return };
     device.record(&draw((AT, SIDE), RED, SIDE)).expect("red");
-    assert!(device.fill_target(AT, [1.0; 4]).expect("filled"));
+    assert!(device.fill_target(AT, [1.0; 4], 0).expect("filled"));
     let found = texels(&mut device, AT);
     assert!(found.iter().all(|(_, texel)| *texel == [255; 4]), "white");
-    assert!(!device.fill_target(AT + 0x10_0000, [1.0; 4]).expect("none"));
+    assert!(
+        !device
+            .fill_target(AT + 0x10_0000, [1.0; 4], 0)
+            .expect("none")
+    );
+    assert!(!device.fill_target(AT, [1.0; 4], 1).expect("no level 1"));
 }
 
 /// Nothing has drawn into these targets, as when their first draw was refused.
 #[test]
 fn a_target_that_nothing_drew_into_is_zero() {
     let Some(mut device) = dirty() else { return };
-    let color = first(SIDE, SIDE).color.expect("a colour target");
+    let color = first(SIDE, SIDE).color_target().expect("a colour target");
     device.ensure(color, false).expect("a colour target");
     device.ensure(depth(SIDE), true).expect("a depth target");
     let read = device.read_target(AT, SIDE, SIDE).expect("read");

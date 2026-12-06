@@ -7,8 +7,9 @@
 //! where the tail starts and its places), which rps5e checked against the console's address
 //! library (`ADDRLIB_VECTORS`; `tests/gfx10_mips.rs` repeats some of them).
 
-use super::{Level, Surface, SurfaceLayout, Swizzle};
+use super::{Arrangement, Level, Order, Surface, SurfaceLayout, Swizzle};
 use crate::constants::tiling::{TAIL_4K, TAIL_64K_FIRST, THICK_TAIL_UNIT};
+use crate::model::Error;
 
 const BLOCK_4K: u64 = 4096;
 const BLOCK_64K: u64 = 65536;
@@ -75,6 +76,19 @@ fn tail(block: u64, sides: [u32; 3], thick: bool) -> ([u32; 2], u32) {
 }
 
 impl Surface {
+    /// The first level in the mip tail, or `levels` when none is (and in a mode without
+    /// swizzle blocks, which has no tail).
+    pub fn tail_start(&self) -> Result<u32, Error> {
+        let Arrangement::Swizzled { mode } = self.mode.arrangement else {
+            return Ok(self.levels);
+        };
+        let thick = self.mode.order == Order::Thick;
+        let swizzle = Swizzle::new(mode, self.element_bytes, thick)?;
+        let sides = [self.width, self.height].map(|it| it.div_ceil(self.block));
+        let (fits, slots) = tail(swizzle.block_bytes(), swizzle.block, thick);
+        Ok(first_tail(self.levels, sides, fits, slots))
+    }
+
     /// Every level's place in swizzle mode `swizzle`; `thick` for a volume's thick blocks.
     pub(super) fn chain(&self, swizzle: &Swizzle, thick: bool) -> SurfaceLayout {
         let [width, height, depth] = swizzle.block;

@@ -22,7 +22,7 @@ use crate::constants::gfx10_draw::*;
 use ash::vk;
 
 use crate::model::Error;
-use crate::model::pipeline_state::{Blend, Raster, Scissor, Viewport, blend_equation};
+use crate::model::pipeline_state::{Raster, Scissor, Viewport};
 
 const TRIANGLES: u32 = 4;
 const STRIP: u32 = 6;
@@ -188,13 +188,4 @@ pub(super) fn scissor(reader: Reader<'_>, (width, height): (u32, u32)) -> Result
         right: least(right_bottom.iter().map(|corner| corner.0).collect()),
         bottom: least(right_bottom.iter().map(|corner| corner.1).collect()),
     })
-}
-
-/// Target 0's blending. The factors of an equation that is off aren't read.
-pub(super) fn blend(reader: Reader<'_>, write_mask: u32) -> Result<Blend, Error> {
-    let mut blend = blend_equation(reader.get(BLEND_CONTROL)?, write_mask);
-    if !blend.enabled {
-        (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));
-    }
-    Ok(blend)
 }

@@ -47,8 +47,7 @@ pub(super) fn start(
              {STENCIL_INFO:#x} is {stencil_info:#x})"
         ));
     }
-    let stencil = target.layout.stencil;
-    let plane = target.stencil_bytes();
+    let (stencil, plane) = target.stencil_plane().unwrap_or_default();
     for (address, size) in [(htile, bytes), (stencil, plane)] {
         if let Err(reason) = rendered.check_memory(address, size) {
             return refuse(format!("{what}: {reason}"));
@@ -87,7 +86,11 @@ pub(super) fn start(
              (context register {DEPTH_CLEAR:#x}) is {clear}"
         ));
     }
-    let texels = read(memory, stencil, plane).map_err(|error| unread(&what, error))?;
+    // A surface without a stencil plane has nothing more to start with.
+    let texels = match stencil {
+        0 => Vec::new(),
+        _ => read(memory, stencil, plane).map_err(|error| unread(&what, error))?,
+    };
     let value = texels.first().copied().unwrap_or(0);
     if let Some(at) = texels.iter().position(|texel| *texel != value) {
         return refuse(format!(

@@ -1,0 +1,78 @@
+//! A draw's targets in the device's terms (`request.rs`).
+
+use ash::vk;
+
+use crate::model::pipeline_state::Blend;
+
+/// A render target: a host image keyed by the guest address the registers give it, of
+/// `width` x `height` at level 0, with `levels` levels, of which a draw draws into `level`.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct TargetSpec {
+    pub address: u64,
+    pub width: u32,
+    pub height: u32,
+    pub format: vk::Format,
+    pub levels: u32,
+    pub level: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct DepthSpec {
+    pub target: TargetSpec,
+    /// The depth the target is cleared to before the draw.
+    pub clear: Option<f32>,
+    /// The value its stencil plane is cleared to before the draw.
+    pub stencil_clear: Option<u32>,
+}
+
+/// One colour output: the pixel program's export `index` (its output location and the
+/// attachment's place), the target it is written to, and how it is blended there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ColorSpec {
+    pub index: u32,
+    pub target: TargetSpec,
+    /// What a new target holds before its first draw, zeros if `None` (`gfx10/dcc_start.rs`).
+    pub start: Option<[f32; 4]>,
+    pub blend: Blend,
+    /// The source and target factors of colour, then of alpha, and the two functions: the
+    /// blend equations in the device's terms.
+    pub factors: [vk::BlendFactor; 4],
+    pub functions: [vk::BlendOp; 2],
+}
+
+impl super::DrawRequest {
+    /// Every target the draw draws into: its colour targets, then its depth target.
+    pub fn drawn_into(&self) -> impl Iterator<Item = super::TargetSpec> + '_ {
+        let colors = self.colors.iter().map(|color| color.target);
+        colors.chain(self.depth.map(|depth| depth.target))
+    }
+
+    /// The colour output of export 0, if it has one (the PS4's only colour target).
+    pub fn first_color(&self) -> Option<&ColorSpec> {
+        self.colors.iter().find(|color| color.index == 0)
+    }
+
+    /// The target of export 0's output, if it has one.
+    #[cfg(test)]
+    pub fn color_target(&self) -> Option<TargetSpec> {
+        self.first_color().map(|color| color.target)
+    }
+
+    /// For a test: the first colour output, which it has.
+    #[cfg(test)]
+    pub fn color_mut(&mut self) -> &mut ColorSpec {
+        &mut self.colors[0]
+    }
+}
+
+impl TargetSpec {
+    /// Whether the format has a stencil plane.
+    pub fn has_stencil(&self) -> bool {
+        self.format == vk::Format::D32_SFLOAT_S8_UINT
+    }
+
+    /// Whether both are the same image, whatever level each draws into.
+    pub fn same_image(&self, other: &TargetSpec) -> bool {
+        TargetSpec { level: 0, ..*self } == TargetSpec { level: 0, ..*other }
+    }
+}

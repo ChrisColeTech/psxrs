@@ -19,7 +19,7 @@ use os::GuestAccess;
 use super::depth_start::{CLEARED_TO_ONE, CLEARED_TO_ZERO};
 use super::refuse;
 use crate::model::Error;
-use crate::model::gfx10::surfaces::{Format, Rendered, Target};
+use crate::model::gfx10::surfaces::{Format, Layout, Rendered, Target};
 use crate::services::renderer::DeviceRenderer;
 
 /// Notes that a draw wrote the depth of the surface at `address`.
@@ -35,9 +35,9 @@ pub(crate) fn htile_of(rendered: &Rendered, address: u64, bytes: u64) -> Option<
     let inside = |target: &&Target| {
         let depth = matches!(target.layout.format, Format::Depth(_));
         let unwritten = !rendered.depth_written.contains(&target.address);
-        let within = target
-            .htile()
-            .is_some_and(|(at, size)| address >= at && address.saturating_add(bytes) <= at + size);
+        // Every level's HTILE.
+        let (at, size) = (target.layout.htile, target.layout.htile_bytes());
+        let within = at != 0 && address >= at && address.saturating_add(bytes) <= at + size;
         depth && unwritten && within
     };
     rendered.targets().iter().find(inside).copied()
@@ -49,10 +49,35 @@ impl DeviceRenderer {
         htile_of(&self.rendered, address, bytes)
     }
 
-    /// The surface's HTILE was rewritten: its device depth becomes the words' cleared depth.
-    pub fn htile_filled(&mut self, target: &Target, guest: &dyn GuestAccess) -> Result<(), Error> {
+    /// The surface's HTILE in `rewritten` (an address and bytes) was rewritten: the device
+    /// depth of each level whose HTILE is there becomes the words' cleared depth.
+    pub fn htile_filled(
+        &mut self,
+        target: &Target,
+        (at, bytes): (u64, u64),
+        guest: &dyn GuestAccess,
+    ) -> Result<(), Error> {
+        let levels = target.levels_in(at, bytes);
+        for level in levels {
+            self.level_rewritten(target, level, guest)?;
+            let layout = Layout {
+                level,
+                ..target.layout
+            };
+            self.rendered.add(Target { layout, ..*target });
+        }
+        Ok(())
+    }
+
+    /// `htile_filled` for one level.
+    fn level_rewritten(
+        &mut self,
+        target: &Target,
+        level: u32,
+        guest: &dyn GuestAccess,
+    ) -> Result<(), Error> {
         let at = target.address;
-        let Some((address, bytes)) = target.htile() else {
+        let Some((address, bytes)) = target.level_metadata(level) else {
             return refuse(format!("HTILE of the surface at {at:#x}, which has none"));
         };
         let mut held = vec![0; bytes as usize];
@@ -80,7 +105,7 @@ impl DeviceRenderer {
                 ));
             }
         };
-        match self.recorder.device()?.fill_depth(at, depth)? {
+        match self.recorder.device()?.fill_depth(at, depth, level)? {
             true => Ok(()),
             false => Err(Error::Driver(format!(
                 "the device has no depth target at {at:#x}"

@@ -57,7 +57,7 @@ pub(super) fn covers(request: &DrawRequest, target: &Target, passed: Option<u64>
 
 /// Whether a clear of one rectangle that passed this many samples covered the whole surface.
 pub(super) fn covered(one: bool, target: &Target, passed: Option<u64>) -> bool {
-    let (width, height) = (target.layout.width, target.layout.height);
+    let (width, height) = target.layout.drawn();
     one && passed == Some(u64::from(width) * u64::from(height))
 }
 

@@ -38,12 +38,27 @@ pub(super) fn bound(
         Some(_) if shape != ImageShape::Plane => Err(Error::Unsupported(format!(
             "the render target at {at:#x} read as {shape:?}"
         ))),
-        Some(target) if image.is(target) => Ok(Bound::Target(at, image.texture)),
+        Some(target) if image.is(target) => drawn(&image, rendered),
         Some(target) => Err(Error::Unsupported(format!(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
             target.layout
         ))),
         None => in_memory(&image, shape, memory, kept),
+    }
+}
+
+/// A target sampled through a T# that is it. The device's image holds only the levels drawn
+/// into (or filled); one that nothing drew into holds what memory holds, which the image
+/// doesn't, so a T# that shows one is refused by name.
+fn drawn(image: &Image, rendered: &Rendered) -> Result<Bound, Error> {
+    let (at, texture) = (image.texture.address, image.texture);
+    let drawn = rendered.drawn_levels(at);
+    match (texture.base_level..=texture.last_level).find(|level| !drawn.contains(level)) {
+        None => Ok(Bound::Target(at, texture)),
+        Some(level) => Err(Error::Unsupported(format!(
+            "level {level} of the render target at {at:#x}, which nothing drew into, sampled \
+             (levels {drawn:?} were drawn)"
+        ))),
     }
 }
 

@@ -12,6 +12,8 @@ fn scene(format: Format) -> Target {
             format,
             htile: 0xfb_df06_0000,
             stencil: 0,
+            levels: 1,
+            level: 0,
         },
     }
 }

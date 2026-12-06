@@ -24,6 +24,8 @@ fn spec(format: vk::Format) -> TargetSpec {
         width: SIDE,
         height: SIDE,
         format,
+        levels: 1,
+        level: 0,
     }
 }
 

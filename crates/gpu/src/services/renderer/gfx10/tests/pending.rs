@@ -27,6 +27,8 @@ fn target(index: u64) -> Target {
             format: Format::Depth(3),
             htile: 0x80_0000 + 0x1000 * index,
             stencil: 0x40_0000 + 0x1_0000 * index,
+            levels: 1,
+            level: 0,
         },
     }
 }
