@@ -2264,4 +2264,52 @@ past the V#'s range reads 0, and a T# of zeros samples as 0.
 **Open:** the tables' sizes in a real GTA VI frame decide the cost (every entry is made and
 kept as a texture); measured in the first device run.
 
+## W-BUFFERS batch 15: the per-lane T# (2026-12-05), base `9ae9246e`
+
+The lead's go (2026-12-05): the per-lane T# as designed, renderer edit included (the picture
+agent was told), the tables' sizes measured in its first GTA VI run; then the slot rule's
+middle stores if sound; then the owed device proofs.
+
+| Rule | How it is checked |
+|---|---|
+| **A T# picked per lane from a bindless table** (`translate/gfx10/image/table_image.rs`): when the draw can't work a T# out (`built`), eight `BufferWord`s of one draw-known V# at dwords `first + i`, with `first = (e << 5) >> 2` (or `((e << 5) + 32 k) >> 2`; scalar writes of the block seen as written), become `ValueKind::TableImage { table, index, shape }`: `table` the V#'s words as values the draw works out, `index` the entry, or past the whole T#s of the V#'s range (records, times the stride if any, over 32) the null image's place after them | `shader gfx10_table_images` (the waterfall shape compiles to one table and passes `spirv-val`; entries 16 bytes apart stay refused) |
+| **The module** (`backend/spirv/resources/table_images.rs`): a runtime array of sampled images per table, `SPV_EXT_descriptor_indexing`, `RuntimeDescriptorArray`, `SampledImageArrayNonUniformIndexing`; the element's pointer, the image loaded from it and the sampled image are `NonUniform`. A table stored to or used atomically is refused by name. Plan: `TableImageResource`, bound after the built T#s; `CompiledShader::table_descriptors` evaluates the V#s | as above |
+| **The renderer** (files below): `Bound::Textures(Vec<Option<TextureSpec>>)`, one array binding (layout `descriptor_count`, the pool's demand, one write of all elements; `None` the null descriptor). `resource_built.rs` reads every whole T# of the table (a T# of zeros is the null image, as the console reads it as 0), makes each as a built T# is made, then the null image; a table past 16,384 T#s (`TABLE_ENTRIES_LIMIT`, not a console limit), or an entry that is a render target or a stored image, is refused by name. Each table's place and size is printed the first time a draw binds it (`bindless table at ...: N T#s`). `Supported::image_tables` (`runtimeDescriptorArray`, `shaderSampledImageArrayNonUniformIndexing`, robustness2's `nullDescriptor`, turned on only where supported); a module that declares `RuntimeDescriptorArray` without it is refused by name | `gpu gfx10_table_images` (device, below); `device_features` unit tests |
+
+**Renderer files touched** (for the picture agent): `renderer/request.rs` (the variant;
+two doc comments shortened for the line limit), `renderer/gfx10/resource_built.rs`,
+`renderer/pool.rs`, `renderer/draw_log.rs`, `platform/render/{key_parts, layouts, objects,
+sets, descriptor_writes, draw_memory}.rs`, `platform/{device_features, device_extensions}.rs`
+(+ its test), `constants/gfx10_draw.rs`. Also `shader/src/model/value_type.rs` (`ValueId`
+and `ValueType` moved out of `ir.rs` for its line limit).
+
+**Device, bus 02** (RTX 5090, validation layer on, no message; the picture agent's GTA VI on
+bus 04, bus 02 only the desktop's processes, no owner game or emulator):
+- `gpu gfx10_table_images` (new): a pixel draw whose waterfall loop picks entry `x & 3` of a
+  table of three 1x1 textures bound as an array of four (the null descriptor last): **128
+  pixels, 0 wrong**, the fourth column 0.
+- **GTA VI** (`gta6-play`, this host, the shared `gta6-slots` package, bus 02): ran 420.8 s and
+  stopped at 419.5 s on a draw the renderer refuses ("a draw with context register 0x2ce set to
+  0x80", the picture agent's area, not this wave's files); mean 27.0 fps over the window. **No
+  draw bound a bindless table in those 420 s** (no `bindless table` line): the tables' sizes
+  are still unmeasured. The picture agent's route past the story load is where they'd show.
+
+**The slot rule's middle stores are not sound** (932d2ca, 932e7b2): the counter adds each
+lane's count of slots (`v_add_co_ci` of its conditions), but the stores at the number plus
+`s5` run under `s_cbranch_vccz` on a per-lane `vcc` with EXEC unchanged, so a lane stores
+`s5 + 1` records even where it reserved fewer, into slots other lanes took. The console races
+there too; no rule shows those stores apart, so those dispatches stay refused.
+
+**Counts (GTA VI, batch 14 → 15):** `gfx10_coverage_dumps`: graphics passing `spirv-val`
+**2,495 → 2,574** (pixel **1,818 → 1,895**, vertex 677 → 679), 0 rejected, 79 programs gained,
+none lost by name; compute dispatchable 673 → 673. Scan (rules per instruction) unchanged:
+compute 3,074, pixel 6,887. **PS4:** fingerprint `348123fa99a19c2e`, unchanged. Workspace
+fmt, clippy (warnings denied), tests and the line limits clean.
+
+**Unproven / next:** the tables' sizes in a real frame (needs a route that draws them); a
+bindless table in a compute dispatch (refused: no binding rule in `memory_access`); the T# at
+7666065's 0x315 (a T# loaded before its block, not this shape); still owed: depth export through
+the renderer pipeline, guest reads with images bound (the runner's image path), and a real GTA
+VI dispatch of the slot programs (the lead arranges).
+
 

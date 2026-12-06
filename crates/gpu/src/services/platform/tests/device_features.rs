@@ -90,6 +90,7 @@ fn only_the_supported_extensions_are_turned_on() {
             barycentric,
             guest_addresses: host,
             subgroups_of_32: robust,
+            image_tables: false,
         };
         let expected = [
             (range, RANGE),

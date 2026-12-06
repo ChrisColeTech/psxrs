@@ -1,23 +1,7 @@
 use super::{
     BinaryOp, Domain, FetchedWord, ImageShape, Input, Interpolation, LogicOp, SampleLevel,
-    SampleOp, TernaryOp, UnaryOp, WordPath,
+    SampleOp, TernaryOp, UnaryOp, ValueId, WordPath,
 };
-
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct ValueId(pub u32);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ValueType {
-    /// A 32-bit register word; the consuming operation decides how the bits are read.
-    U32,
-    /// One lane's bit of a 64-lane mask (VCC, EXEC, a saved mask), or SCC.
-    Bool,
-    /// Four floats, the result of an image sample.
-    Vector4,
-    Buffer,
-    Image,
-    Sampler,
-}
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum ValueKind {
@@ -192,6 +176,15 @@ pub enum ValueKind {
     /// A T# the draw works out, as a `BuiltBuffer` (bindless tables too); the instruction's shape.
     BuiltImage {
         descriptor: [ValueId; 8],
+        shape: ImageShape,
+    },
+    /// A T# each lane picks from a bindless table (`translate/gfx10/table_image.rs`): entry
+    /// `index` of the T#s, 32 bytes each, in the memory of the V# whose words the draw works out
+    /// from `table` (not operands, as `BuiltImage`'s). `index` is at most the count of whole
+    /// T#s there, which names the null image the renderer binds after them.
+    TableImage {
+        table: [ValueId; 4],
+        index: ValueId,
         shape: ImageShape,
     },
     Sampler {

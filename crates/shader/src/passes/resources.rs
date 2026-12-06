@@ -4,8 +4,8 @@ use crate::constants::{
 };
 use crate::model::{
     BufferResource, BuiltImageResource, BuiltResource, DrawWord, Error, FetchedResource,
-    FetchedWord, ImageResource, Program, ResourcePlan, SamplerResource, ShaderRegisters, ValueId,
-    ValueKind, VertexInput, WordPath,
+    FetchedWord, ImageResource, Program, ResourcePlan, SamplerResource, ShaderRegisters,
+    TableImageResource, ValueId, ValueKind, VertexInput, WordPath,
 };
 
 pub(crate) struct Discovery {
@@ -81,6 +81,15 @@ pub(crate) fn discover(
                     binding,
                 })
             }
+            ValueKind::TableImage { table, shape, .. } => {
+                plan.table_images.push(TableImageResource {
+                    value: id,
+                    table: *table,
+                    shape: *shape,
+                    descriptor_set,
+                    binding,
+                })
+            }
             ValueKind::Buffer {
                 descriptor: location,
             } => plan.buffers.push(BufferResource {
@@ -133,8 +142,10 @@ pub(crate) fn discover(
         .chain(plan.samplers.iter_mut().map(|r| &mut r.binding))
         .chain(plan.fetched.iter_mut().map(|r| &mut r.binding))
         .chain(plan.built.iter_mut().map(|r| &mut r.binding))
-        .chain(plan.built_images.iter_mut().map(|r| &mut r.binding));
+        .chain(plan.built_images.iter_mut().map(|r| &mut r.binding))
+        .chain(plan.table_images.iter_mut().map(|r| &mut r.binding));
     number(bindings.enumerate())?;
+    let tables = plan.table_images.len();
     words.sort();
     words.dedup();
     let first_words = (words.len()..).step_by(FetchedWord::COUNT);
@@ -149,14 +160,14 @@ pub(crate) fn discover(
         let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
         let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len();
         let mut binding = 0;
-        number(std::iter::once((next, &mut binding)))?;
+        number(std::iter::once((next + tables, &mut binding)))?;
         plan.words_binding = Some(binding);
     }
     let guest = |value: &crate::model::Value| matches!(value.kind, ValueKind::GuestWord { .. });
     if program.values.iter().any(guest) {
         let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
         let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len();
-        let next = next + usize::from(plan.words_binding.is_some());
+        let next = next + tables + usize::from(plan.words_binding.is_some());
         let mut binding = 0;
         number(std::iter::once((next, &mut binding)))?;
         plan.guest_map = Some(binding);

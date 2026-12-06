@@ -64,6 +64,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         | ValueKind::FetchedBuffer { .. }
         | ValueKind::BuiltBuffer { .. } => (ValueType::Buffer, vec![]),
         ValueKind::Image { .. } | ValueKind::BuiltImage { .. } => (ValueType::Image, vec![]),
+        ValueKind::TableImage { .. } => (ValueType::Image, vec![WORD]),
         ValueKind::Sampler { .. } | ValueKind::BuiltSampler { .. } => (ValueType::Sampler, vec![]),
     }
 }

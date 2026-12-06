@@ -49,7 +49,7 @@ fn operation(number: u16) -> Option<TexelAtomic> {
 }
 
 impl Translator<'_> {
-    fn records(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
+    pub(super) fn records(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
         match descriptor {
             Descriptor::Words(first) => {
                 let location = first.offset(RECORDS_WORD).ok_or_else(|| {

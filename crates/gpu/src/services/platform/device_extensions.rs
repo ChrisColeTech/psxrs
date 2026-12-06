@@ -29,7 +29,8 @@ pub(super) struct Chained {
     robust: vk::PhysicalDeviceRobustness2FeaturesEXT<'static>,
     alpha: vk::PhysicalDeviceMaintenance5FeaturesKHR<'static>,
     barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR<'static>,
-    /// `bufferDeviceAddress`, for guest memory read by address (`guest_imports.rs`).
+    /// `bufferDeviceAddress`, for guest memory read by address (`guest_imports.rs`), and the
+    /// arrays of images a bindless table needs (`Supported::image_tables`).
     addresses: vk::PhysicalDeviceVulkan12Features<'static>,
 }
 
@@ -55,7 +56,11 @@ impl Chained {
         if supported.depth_clamp_control {
             info = info.push_next(&mut self.clamp);
         }
-        if supported.robust_buffers {
+        // Each feature on only where it is supported (`all_on` turned them all on).
+        let on = |it: bool| vk::Bool32::from(it);
+        self.robust.robust_buffer_access2 = on(supported.robust_buffers);
+        self.robust.null_descriptor = on(supported.image_tables);
+        if supported.robust_buffers || supported.image_tables {
             info = info.push_next(&mut self.robust);
         }
         if supported.alpha_targets {
@@ -64,7 +69,11 @@ impl Chained {
         if supported.barycentric {
             info = info.push_next(&mut self.barycentric);
         }
-        if supported.guest_addresses {
+        self.addresses.buffer_device_address = on(supported.guest_addresses);
+        self.addresses.runtime_descriptor_array = on(supported.image_tables);
+        self.addresses
+            .shader_sampled_image_array_non_uniform_indexing = on(supported.image_tables);
+        if supported.guest_addresses || supported.image_tables {
             info = info.push_next(&mut self.addresses);
         }
         info

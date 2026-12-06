@@ -154,3 +154,8 @@ pub const DEBUG_MAGIC: [u8; 4] = *b"sl00";
 pub const DEBUG_ALIGNMENT: usize = 16;
 /// The most a program may span up to its footer.
 pub const PROGRAM_LIMIT: usize = 0x2_0000;
+/// The bytes of one T# in a bindless table (`shader::TableImageResource`).
+pub const TABLE_ENTRY_BYTES: u64 = 32;
+/// The most T#s a draw binds from one bindless table: each is made as a texture. Not a
+/// console limit: a table past it is refused by name.
+pub const TABLE_ENTRIES_LIMIT: u64 = 16_384;

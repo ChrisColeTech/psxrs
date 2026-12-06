@@ -56,6 +56,11 @@ pub(crate) struct Supported {
     /// stages: the modules read another lane of a wave of 32 as an invocation of the subgroup
     /// (`shader::translate::dpp`). A module that does is refused by name without it.
     pub subgroups_of_32: bool,
+    /// Arrays of sampled images indexed per invocation, with null descriptors in them
+    /// (`runtimeDescriptorArray`, `shaderSampledImageArrayNonUniformIndexing`, robustness2's
+    /// `nullDescriptor`, all on): a bindless table of T#s needs it (`TableImageResource`), and
+    /// a draw with one is refused by name without it.
+    pub image_tables: bool,
 }
 
 impl Supported {
@@ -64,7 +69,7 @@ impl Supported {
         let on = [
             self.unrestricted_depth_range,
             self.depth_clamp_control,
-            self.robust_buffers,
+            self.robust_buffers || self.image_tables,
             self.alpha_targets,
             self.barycentric,
             self.guest_addresses,
@@ -148,6 +153,10 @@ impl Supported {
             barycentric: has_barycentric && on(barycentric.fragment_shader_barycentric),
             guest_addresses: has_host && on(vulkan12.buffer_device_address),
             subgroups_of_32,
+            image_tables: has_robust
+                && on(robust.null_descriptor)
+                && on(vulkan12.runtime_descriptor_array)
+                && on(vulkan12.shader_sampled_image_array_non_uniform_indexing),
         }
     }
 

@@ -155,6 +155,8 @@ pub(crate) enum Bound {
     /// as the descriptor shows it (its channel selects, levels and layers).
     Stored(StoredKey, TextureView),
     Sampler(SamplerSpec),
+    /// A bindless table's T#s as one array binding; `None` is the null image.
+    Textures(Vec<Option<TextureSpec>>),
 }
 
 /// A stage's module and its descriptor set, by binding number.
@@ -174,8 +176,7 @@ pub(crate) struct DrawRequest {
     /// The front and back stencil state, when the stencil test is on.
     pub stencil: Option<(vk::StencilOpState, vk::StencilOpState)>,
     pub vertex: StageRequest,
-    /// The module that makes each triangle a rectangle (`formats::rectangles`), in a
-    /// rectangle list. Every rectangle must have been made when the draw is done.
+    /// Makes each triangle of a rectangle list a rectangle, all by the draw's end (`rectangles`).
     pub geometry: Option<Vec<u32>>,
     /// `None` runs no pixel program, in a draw that writes no colour.
     pub pixel: Option<StageRequest>,
@@ -185,9 +186,8 @@ pub(crate) struct DrawRequest {
     pub topology: vk::PrimitiveTopology,
     pub count: u32,
     pub instances: u32,
-    /// Added to every vertex index. A PS4 draw's per-vertex streams start at its least vertex
-    /// record, and this is the fetch shader's offset lowered by that record
-    /// (`renderer/vertex_range.rs`).
+    /// Added to every vertex index: the fetch shader's offset, lowered by a PS4 draw's least
+    /// vertex record, where its per-vertex streams start (`renderer/vertex_range.rs`).
     pub vertex_offset: i32,
     pub viewport: Viewport,
     pub scissor: Scissor,
