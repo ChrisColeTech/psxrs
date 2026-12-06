@@ -30,6 +30,9 @@ pub struct Agreement {
 fn target(target: gfx10::ExportTarget) -> Option<ExportTarget> {
     Some(match target {
         gfx10::ExportTarget::Color(index) => ExportTarget::RenderTarget(index),
+        gfx10::ExportTarget::Depth => ExportTarget::Depth,
+        // Nothing is written there.
+        gfx10::ExportTarget::Null => return None,
         gfx10::ExportTarget::Position(1) => ExportTarget::Layer,
         gfx10::ExportTarget::Position(index) => ExportTarget::Position(index),
         gfx10::ExportTarget::Parameter(index) => ExportTarget::Parameter(index),

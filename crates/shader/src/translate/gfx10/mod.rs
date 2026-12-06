@@ -5,6 +5,7 @@ mod buffer_atomic;
 mod classes;
 mod color;
 mod component;
+mod depth_export;
 mod exec;
 mod formatted;
 mod formatted_store;
@@ -38,6 +39,9 @@ mod shared_rows;
 mod typed_buffer;
 mod vector;
 mod vector_ops;
+mod wide_shift;
+
+pub(super) use depth_export::Carried;
 
 use super::Translator;
 use crate::constants::gfx10_opcodes::{
@@ -127,6 +131,9 @@ impl Translator<'_> {
             // Every other `v_cmpx_*`: gfx10 numbers its outcomes as gfx7 does.
             ("vopc", number) if instruction_writes_exec(number) => {
                 self.compare_exec(instruction, number)
+            }
+            ("vop3", n @ (vop3::V_LSHLREV_B64 | vop3::V_LSHRREV_B64 | vop3::V_ASHRREV_I64)) => {
+                self.wide_shift(instruction, n)
             }
             operation if vector_ops::integer(operation) => {
                 self.gfx10_integer(instruction, operation)
