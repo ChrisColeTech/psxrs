@@ -8,6 +8,7 @@ mod support;
 use shader::gfx10::WaveSize;
 use shader::{
     AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, MeshShape, ShaderStage, compile,
+    fetch_plan,
 };
 
 const fn register(index: u32, value: u32) -> AgcRegister {
@@ -114,6 +115,8 @@ fn a_mesh_program_stages_its_exports_and_passes_spirv_val() {
     let mut program = mesh(0x201, 2);
     program.code = PROGRAM.iter().flat_map(|word| word.to_le_bytes()).collect();
     let binary = program.binary(vec![0; 10]).expect("a mesh program");
+    // The draw's plan reads the same program: the debugger's handler is dropped there too.
+    fetch_plan(&binary).expect("a fetch plan");
     let compiled = compile(&binary).expect("compiles");
     let opcodes: Vec<u32> = compiled.spirv[5..]
         .iter()
