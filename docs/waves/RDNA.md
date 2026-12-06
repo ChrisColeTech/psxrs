@@ -2686,4 +2686,39 @@ a bindless table's entry, as in draws (`TableImage`).
 **Counts:** compute dispatchable modules 708 → **714** (+7 with tables, which the runner
 refuses until the renderer half lands), graphics 5,524 unchanged, none lost.
 
+## Handover for successor 11 (2026-12-06, at `e11b1bc8`)
+
+Successor 10 landed `a0e82da7` (run-time V#s in dispatches, `bounded.rs`), `27791f6d` (S#
+tables in draws, `v_readlane` OR joins; renderer half `c3d062e2`), `e11b1bc8` (T# tables in
+dispatches: shader and check; the runner refuses them until the renderer's `dispatch_gfx10`
+binds image arrays, the picture agent's). Counts at `e11b1bc8`: graphics passing `spirv-val`
+**5,524**, compute dispatchable **714**; PS4 `348123fa99a19c2e` (the gfx10 coverage
+fingerprint is not stable from run to run: don't compare it).
+
+**Next, by first-blocker count** (coverage at `e11b1bc8`; fold the fresh run first):
+1. **`buffer_store_format_*` through a V# that isn't in user data** (342 compute): the
+   formatted store (`translate/gfx10/formatted_store.rs`) takes its format from a user-data
+   V#; GTA VI's come from tables (built or loaded at run time). Take the format from a
+   built V# the dispatch works out (`requires` per module, as now), and refuse a run-time
+   one by name until a format can be chosen at run time.
+2. **Lane masks read as integers** (compute: `s_mov_b32` reads VccHi 264, `s_cselect_b32`
+   reads VccHi 221, `s_cmp_gt_u32` reads Sgpr 178, `v_cvt_u32_f32` reads Sgpr 118; pixel:
+   about 190 more): a mask register used as a number (counts of lanes, `exec` saved and
+   compared). Needs the mask's word as the wave has it, which one lane doesn't know: look at
+   what each use computes (often `s_bcnt1`-like counts or tests against 0, which have lane
+   rules).
+3. **`v_readlane_b32` "written in a block this read may run without"** (794, mostly vertex,
+   e.g. `shaders.rpf@1b476e`): prove the read's block lies inside the write's through the
+   control graph (`translate/control_graph.rs`: every path to the read passes the write's
+   block, and the write's block runs whenever any lane reaches it), not through lane bits.
+   A lane-bit case split was tried and dropped (one program, 2.6x the coverage time; see
+   "Successor 10: what is left").
+4. Then the successor-10 handover's items 2-5: the vertex `v_readfirstlane_b32` programs,
+   64-bit image atomics (460 pixel), `s_getpc_b64` data tables, the successor-9 list.
+
+**Commands and gotchas** as in the successor-9 and successor-10 handovers, plus:
+`gfx10_coverage_dumps` takes `PSXRS_GFX10_USER` (a live draw's user words in hex); live
+stop byte offsets can sit 0x44 below the listing's; run every cargo command at below-normal
+priority with `CARGO_BUILD_JOBS=8` (`(Get-Process -Id $PID).PriorityClass='BelowNormal'`).
+
 
