@@ -133,6 +133,7 @@ impl Device {
             }),
             color_start: None,
             depth_start: None,
+            mesh: None,
             depth: None,
             extent: vk::Extent2D { width, height },
             stencil: None,

@@ -121,9 +121,8 @@ impl DeviceRenderer {
         }
         let (source, function, target) = blend.color;
         let (alpha_source, alpha_function, alpha_target) = blend.alpha;
-        let programs = timed(Phase::Programs, || {
-            stages::load(registers, &mut self.modules, memory)
-        });
+        let modules = &mut self.modules;
+        let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         let is_target = |address: u64| self.recorder.has_target(address);
         let kept = |key: &request::TextureKey| self.recorder.kept_texture(key);
@@ -189,6 +188,7 @@ impl DeviceRenderer {
                     bound: vertex_bound,
                     spirv: vertex_words,
                 },
+                mesh: None,
                 geometry: None,
                 pixel: Some(StageRequest {
                     bound: pixel_bound,

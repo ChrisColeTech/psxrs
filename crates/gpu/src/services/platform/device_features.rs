@@ -7,6 +7,7 @@ use ash::{Instance, vk};
 
 use super::depth_clamp;
 use super::device_extensions::{Chained, OPTIONAL, listed};
+use super::mesh::MeshLimits;
 
 /// The lanes of a wave of 32, one subgroup on the device.
 const WAVE: u32 = 32;
@@ -61,6 +62,9 @@ pub(crate) struct Supported {
     /// `nullDescriptor`, all on): a bindless table of T#s needs it (`TableImageResource`), and
     /// a draw with one is refused by name without it.
     pub image_tables: bool,
+    /// Mesh programs and their workgroup limits (`VK_EXT_mesh_shader` and its `meshShader`,
+    /// both on): a fast-launch draw needs them (`mesh.rs`), and is refused by name without.
+    pub mesh: Option<MeshLimits>,
 }
 
 impl Supported {
@@ -73,6 +77,7 @@ impl Supported {
             self.alpha_targets,
             self.barycentric,
             self.guest_addresses,
+            self.mesh.is_some(),
         ];
         let pairs = OPTIONAL.into_iter().zip(on);
         pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()))
@@ -94,6 +99,7 @@ impl Supported {
             has_alpha,
             has_barycentric,
             has_host,
+            has_mesh,
         ] = listed;
         if let Some(problem) = problem {
             eprintln!("{problem}");
@@ -116,6 +122,10 @@ impl Supported {
         if has_barycentric {
             all = all.push_next(&mut barycentric);
         }
+        let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
+        if has_mesh {
+            all = all.push_next(&mut mesh);
+        }
         // SAFETY: physical belongs to instance, which is for Vulkan 1.3. The device has each
         // chained structure's extension, and the structures live through the call.
         unsafe { instance.get_physical_device_features2(physical, &mut all) };
@@ -127,8 +137,12 @@ impl Supported {
         let mut properties = vk::PhysicalDeviceProperties2::default()
             .push_next(&mut floats)
             .push_next(&mut subgroups);
+        let mut mesh_limits = vk::PhysicalDeviceMeshShaderPropertiesEXT::default();
+        if has_mesh {
+            properties = properties.push_next(&mut mesh_limits);
+        }
         // SAFETY: physical belongs to instance, which is for Vulkan 1.3, and the chained
-        // structures live through the call.
+        // structures live through the call; the mesh one only where the device has it.
         unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
         let stages = vk::ShaderStageFlags::COMPUTE | vk::ShaderStageFlags::FRAGMENT;
         let operations = vk::SubgroupFeatureFlags::BASIC
@@ -157,6 +171,7 @@ impl Supported {
                 && on(robust.null_descriptor)
                 && on(vulkan12.runtime_descriptor_array)
                 && on(vulkan12.shader_sampled_image_array_non_uniform_indexing),
+            mesh: (has_mesh && on(mesh.mesh_shader)).then(|| MeshLimits::of(&mesh_limits)),
         }
     }
 

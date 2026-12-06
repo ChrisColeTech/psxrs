@@ -18,6 +18,7 @@ pub(crate) mod dispatch_images;
 mod fetch;
 mod fixed;
 pub(super) mod htile;
+mod mesh;
 pub(super) mod modules;
 mod pending;
 mod points;

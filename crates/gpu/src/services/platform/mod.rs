@@ -13,6 +13,7 @@ mod graphics;
 mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
+mod mesh;
 mod pipeline;
 mod pipeline_cache;
 mod present;

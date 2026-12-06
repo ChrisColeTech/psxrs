@@ -9,7 +9,7 @@ use super::htile::Use;
 use super::modules::Modules;
 use super::reader::Reader;
 use super::resources::Guest;
-use super::{Draw, color, dcc_start, depth, fixed, points, refuse, resources, stage};
+use super::{Draw, color, dcc_start, depth, fixed, mesh, points, refuse, resources, stage};
 use crate::constants::gfx10_draw::*;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Rendered, Target};
@@ -66,6 +66,7 @@ pub(super) fn request(
 ) -> Result<Option<Made>, Error> {
     let reader = Reader(draw.state);
     reader.check_known()?;
+    let fast = mesh::fast_launch(reader, draw.source)?;
     let written = color::written(reader)?;
     let (color, depth) = (color::target(reader)?, depth::depth(reader)?);
     let (topology, rectangle_list) = fixed::primitives(reader, draw.count)?;
@@ -116,6 +117,7 @@ pub(super) fn request(
     let vertex = gfx10_times::timed(Part::VertexStages, || {
         stage::vertex(reader, shape, &indices, preserves, guest)
     })?;
+    let mesh = mesh::shape(fast, vertex.mesh)?;
     let (vertex, geometry, fetched) = (vertex.stage, vertex.geometry, vertex.fetched);
     let pixel = gfx10_times::timed(Part::PixelStages, || {
         stage::pixel(reader, (writes_color, shape), preserves, guest)
@@ -141,6 +143,7 @@ pub(super) fn request(
         },
         stencil: depth.as_ref().and_then(|depth| depth.stencil),
         vertex,
+        mesh,
         geometry,
         pixel,
         streams: Vec::new(),
@@ -188,7 +191,7 @@ mod range;
 mod refusals;
 #[cfg(test)]
 #[path = "tests/scene.rs"]
-mod scene;
+pub(super) mod scene;
 #[cfg(test)]
 #[path = "tests/build.rs"]
 mod tests;

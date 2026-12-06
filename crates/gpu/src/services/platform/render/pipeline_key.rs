@@ -25,6 +25,8 @@ use crate::services::renderer::request::{DrawRequest, TargetSpec};
 #[derive(Clone, Eq, Hash, PartialEq)]
 pub(super) struct PipelineKey {
     pub vertex: (Shared<u32>, Bindings),
+    /// `vertex` is a mesh program, and the pipeline has no vertex input.
+    pub mesh: bool,
     pub geometry: Option<Shared<u32>>,
     pub pixel: Option<(Shared<u32>, Bindings)>,
     pub streams: Vec<Stream>,
@@ -56,6 +58,7 @@ impl PipelineKey {
             depth,
             stencil,
             vertex,
+            mesh,
             geometry,
             pixel,
             streams,
@@ -103,6 +106,7 @@ impl PipelineKey {
         let depth = depth.map(depth_target);
         Self {
             vertex: stage(vertex),
+            mesh: mesh.is_some(),
             geometry: geometry.clone().map(Shared::from),
             pixel: pixel.as_ref().map(stage),
             streams: streams.iter().map(stream).collect(),

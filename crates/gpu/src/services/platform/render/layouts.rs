@@ -36,6 +36,10 @@ pub(super) struct Pipeline {
 
 impl Pipeline {
     pub fn create(context: &Arc<Context>, key: &PipelineKey) -> Result<Self, Error> {
+        if key.mesh && context.supported.mesh.is_none() {
+            let what = "a fast-launch (mesh) draw, without VK_EXT_mesh_shader";
+            return Err(Error::Unsupported(what.to_owned()));
+        }
         let mut created = Self {
             context: Arc::clone(context),
             set_layouts: Vec::new(),
@@ -43,7 +47,11 @@ impl Pipeline {
             pipeline: vk::Pipeline::null(),
             modules: Vec::new(),
         };
-        let (vertex, pixel) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
+        let pixel = vk::ShaderStageFlags::FRAGMENT;
+        let vertex = match key.mesh {
+            true => vk::ShaderStageFlags::MESH_EXT,
+            false => vk::ShaderStageFlags::VERTEX,
+        };
         created.add_set(&key.vertex.1, vertex)?;
         if let Some((_, bindings)) = &key.pixel {
             created.add_set(bindings, pixel)?;
@@ -55,7 +63,7 @@ impl Pipeline {
         let pixel_words = key.pixel.as_ref().map(|(words, _)| words);
         let mut stages = Vec::new();
         for (flag, spirv, name) in [
-            (vertex, Some(&key.vertex.0), "vertex"),
+            (vertex, Some(&key.vertex.0), "vertex or mesh"),
             (
                 vk::ShaderStageFlags::GEOMETRY,
                 key.geometry.as_ref(),
