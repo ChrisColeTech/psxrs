@@ -2695,7 +2695,10 @@ binds image arrays, the picture agent's). Counts at `e11b1bc8`: graphics passing
 **5,524**, compute dispatchable **714**; PS4 `348123fa99a19c2e` (the gfx10 coverage
 fingerprint is not stable from run to run: don't compare it).
 
-**Next, by first-blocker count** (coverage at `e11b1bc8`; fold the fresh run first):
+**Next, by first-blocker count** (coverage at `e11b1bc8`; fold the fresh run first). Item 1
+and the VCC_HI part of item 2 are done: "Successor 11, batch 1" below (graphics 5,540,
+compute 791); 28 formatted stores stay refused by name (25 V#s loaded at run time, 3 built in
+registers).
 1. **`buffer_store_format_*` through a V# that isn't in user data** (342 compute): the
    formatted store (`translate/gfx10/formatted_store.rs`) takes its format from a user-data
    V#; GTA VI's come from tables (built or loaded at run time). Take the format from a
@@ -2720,5 +2723,25 @@ fingerprint is not stable from run to run: don't compare it).
 `gfx10_coverage_dumps` takes `PSXRS_GFX10_USER` (a live draw's user words in hex); live
 stop byte offsets can sit 0x44 below the listing's; run every cargo command at below-normal
 priority with `CARGO_BUILD_JOBS=8` (`(Get-Process -Id $PID).PriorityClass='BelowNormal'`).
+
+## Successor 11, batch 1: formatted stores through table V#s; masks in VCC_HI (2026-12-06)
+
+Base `dd2ca212` (`e884a083` + `gameplay-60fps`). Items 1 and part of 2 of the handover above.
+
+| Rule | How it is checked |
+|---|---|
+| **A formatted store's V# in a table the user data points to** (`translate/gfx10/formatted_store.rs`, `model/dispatch_store_formats.rs`, `gpu` `dispatch/program.rs`): GTA VI's (`shaders.rpf@8c0e2d3`: `s_load_dwordx4 s[0:3], s[2:3], 0`, then `buffer_store_format_x v1, v0, s[0:3], 0 idxen`) take the format from memory, which no module knows when it compiles. The store is compiled for `ShaderRegisters::store_formats` (by the store's byte offset: the V#'s swizzle bit and fourth word; words of 0, format 0, when not given) and records them with the V#'s `WordPath` (`Program::built_formats`, `BuiltFormat`). `DispatchModule::store_formats` reads words 1 and 3 at that path as `buffer_memory` reads a binding's; the runner keeps a module only when `compiled_for` them, and otherwise compiles again for the words found (two rounds: a format can't change a V# read before the program runs). Words 1 and 3 only: some programs' word 0 or 2 isn't the same for the whole dispatch at that point, which doesn't touch the format. A V# built in registers (`Descriptors::read` refuses those at run time) and one loaded at run time (`s_buffer_load` at a `v_readfirstlane` offset: no module can choose its format) are refused by name | `shader gfx10_table_store_formats`: the table program in every format x 1-4 channels x 36 register sets, compiled the runner's way, each stored dword evaluated from the IR equal to `gfx10_support/store_reference.rs` (5,000+ elements; format 0 stores the registers); the record and `compiled_for` against other tables' words; a swizzled V# refused; the check takes the module with the table read through it, `spirv-val`; a run-time V# refused by name. **Device, bus 02** (`gpu gfx10_table_store_formats`; validation layer, only its own `VUID-VkDeviceCreateInfo-pNext-pNext`; before the run no owner game or emulator, bus 02 only the desktop's processes): 37 formats x 36 register sets, **1,332 dispatches, 1,363,968 bytes of 64 records each, 0 wrong** |
+| **A whole mask in VCC_HI in a wave of 32** (`translate/masks.rs` `holds_mask`): in a wave of 32 VCC is VCC_LO alone and VCC_HI one more SGPR; GTA VI writes masks there (`v_cmp_le_u32_sdwa vcc_hi`, `s_andn1_saveexec_b32 vcc_hi, s0`) and saves or selects them (`s_mov_b32 s6, vcc_hi`, `s_cselect_b32 ..., vcc_hi`). `holds_mask` didn't look at VCC_HI, so `on_masks` sent those to the word path, which refused "reads VccHi as an integer, but it holds a lane mask". Gated to waves of 32 | `shader gfx10_scalar_operations` (`a_wave_of_32_keeps_its_masks_in_one_register`): a compare into VCC_HI, `s_mov_b32` and `s_cselect_b32` of it, used by `v_cndmask`, against the interpreter over the edge inputs; refused with the live reason without the rule; `spirv-val` |
+
+**Counts (GTA VI, base → batch 1):** graphics passing `spirv-val` 5,524 → **5,540**, compute
+dispatchable 714 → **791**: **93 gained, none lost by name** (the table formats alone: compute
+754, 40 gained). The formatted-store first blockers 342 → 28 (25 loaded at run time, 3 built
+in registers); "reads VccHi as an integer" 485 → 11 (none in waves of 32). PS4 fingerprint
+`348123fa99a19c2e` (unchanged).
+
+**Item 2, what is left** (827 "as an integer, but it holds a lane mask" first blockers, all
+stages): real integer uses of a mask (`s_cmp_gt_u32`,
+`v_cvt_u32_f32`, `s_bcnt1`-like counts). One lane can't see the wave's word; each use needs a
+rule of its own (a count of lanes is a subgroup ballot count, a test against 0 is "any lane").
 
 

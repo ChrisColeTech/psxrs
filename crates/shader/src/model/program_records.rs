@@ -1,6 +1,6 @@
 //! What a compute module records for its dispatches beside its IR (`Program`).
 
-use super::{TexelAtomic, ValueId};
+use super::{TexelAtomic, ValueId, WordPath};
 
 /// An atomic update of a buffer dword (`Operation::StoreDword`): `op` combines the dword with
 /// the value. `result`, a `ValueKind::UpdateResult`, is the dword it found, when the program
@@ -42,6 +42,17 @@ impl UserWord {
             .get(self.index)
             .is_some_and(|word| word & self.mask == self.value)
     }
+}
+
+/// A formatted store whose V# is in a table the dispatch's user data points to: the store at
+/// byte `offset` was compiled for a V# whose second word's swizzle bit and whole
+/// fourth word are `words` (`ShaderRegisters::store_formats`). The dispatch reads those words
+/// at `location`, the V#'s first word, and needs another module when they differ.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BuiltFormat {
+    pub offset: usize,
+    pub location: WordPath,
+    pub words: [u32; 2],
 }
 
 /// A dword a compute program loads or stores with `idxen`: `place` is the load's dword number
