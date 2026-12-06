@@ -41,7 +41,8 @@ use crate::startup_sync::State;
 use crate::{ModuleRecord, Registry, RegistryError};
 /// What the AMPR engines did, for the host's progress line.
 pub mod ampr_use {
-    pub use super::ampr::usage::{AprUse, Blocked, Waited};
+    pub use super::ampr::amm_time::AmmTime;
+    pub use super::ampr::usage::{AprUse, Blocked, SlowRead, Waited};
 }
 pub(crate) use pad_modes::{REMOTE_CONTROLLER, VIBRATION_MODE};
 pub(crate) use pad_triggers::{EFFECT_STATE, SET_EFFECT};

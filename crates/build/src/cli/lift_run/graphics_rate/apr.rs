@@ -10,7 +10,8 @@ fn engine(name: &str) -> &str {
 }
 
 pub(super) fn line(used: &os::AprUse) -> String {
-    if used.submitted == 0 && used.finished == 0 && used.waits.is_empty() {
+    let idle = used.submitted == 0 && used.finished == 0 && used.amm.commands == 0;
+    if idle && used.waits.is_empty() {
         return String::new();
     }
     let mean = used.latency_us as f64 / used.finished.max(1) as f64 / 1000.0;
@@ -36,15 +37,36 @@ pub(super) fn line(used: &os::AprUse) -> String {
         true => "none".to_owned(),
         false => list.join(", "),
     };
+    let slowest = match used.slowest {
+        Some(it) => format!(
+            ", slowest {:.2} ms (file {} at {:#x}, {:#x} bytes)",
+            it.us as f64 / 1000.0,
+            it.file,
+            it.offset,
+            it.size
+        ),
+        None => String::new(),
+    };
+    let amm = match &used.amm.longest {
+        Some((most, kind)) => format!(
+            "; amm: {} maps in {:.1} ms, longest {:.2} ms ({kind})",
+            used.amm.commands,
+            used.amm.us as f64 / 1000.0,
+            *most as f64 / 1000.0
+        ),
+        None => String::new(),
+    };
     format!(
         "lift progress apr: {} submitted, {} finished (mean {mean:.2} ms, longest {:.2} ms); {} \
-         reads, {} KiB in {:.1} ms; blocked: {}; counters written: {}\n",
+         reads, {} KiB in {:.1} ms ({:.1} ms in host files{slowest}); blocked: {}; counters \
+         written: {}{amm}\n",
         used.submitted,
         used.finished,
         used.latency_max_us as f64 / 1000.0,
         used.reads,
         used.read_bytes / 1024,
         used.read_us as f64 / 1000.0,
+        used.read_file_us as f64 / 1000.0,
         or_none(waits),
         or_none(writes)
     )
