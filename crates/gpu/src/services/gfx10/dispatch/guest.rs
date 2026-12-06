@@ -1,0 +1,53 @@
+//! A dispatch that reads guest memory through pointers in VGPRs (docs/waves/RDNA.md batch 12):
+//! what it needs before it runs. The runs themselves and the check of what they read are
+//! `guest_rounds.rs`.
+
+use os::sections::GuestSections;
+use shader::{DispatchInputs, DispatchModule, MemoryRange};
+
+use super::super::Outside;
+use super::program::refused;
+use crate::model::Error;
+use crate::services::platform::GuestImports;
+
+/// The guest map's binding, the guest's sections and the imports, for a module that reads by
+/// address.
+pub(super) type ByAddress<'a> = Option<(u32, &'a dyn GuestSections, &'a mut GuestImports)>;
+
+/// What a module that reads guest memory by address needs; refused by name when there isn't.
+pub(super) fn prepare<'a>(
+    module: &DispatchModule,
+    outside: Outside<'a>,
+    no_images: bool,
+    imported: &'a mut Option<GuestImports>,
+) -> Result<ByAddress<'a>, Error> {
+    let Some(binding) = module.resources().guest_map else {
+        return Ok(None);
+    };
+    if !no_images {
+        return Err(refused(
+            "reads guest memory by address and binds images: no rule yet",
+        ));
+    }
+    let sections = outside.guest.sections().ok_or_else(|| {
+        refused("reads guest memory by address, which isn't kept as sections here")
+    })?;
+    let imports = match imported {
+        Some(imports) => imports,
+        empty => {
+            let source = outside
+                .source
+                .ok_or_else(|| refused("has no device to run on"))?;
+            let context = source.host()?.lock()?.context().clone();
+            empty.insert(GuestImports::create(context)?)
+        }
+    };
+    Ok(Some((binding, sections, imports)))
+}
+
+/// The memory of the bindings in `stored`.
+pub(super) fn stored(inputs: &DispatchInputs<'_>, stored: &[u32]) -> Vec<MemoryRange> {
+    let bound = inputs.memory.iter();
+    let bound = bound.filter(|bound| stored.contains(&bound.binding));
+    bound.map(|bound| bound.range).collect()
+}

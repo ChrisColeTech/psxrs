@@ -166,8 +166,7 @@ impl GuestAccess for Access {
         Ok(())
     }
 
-    /// Only an image that answers `BASE` can be asked, and only one reserved with the write
-    /// watch answers.
+    /// Asked only of an image that answers `BASE`; answered only with the write watch.
     fn watch(&self, address: u64, length: u64, since: Option<Stamp>) -> Watched {
         match self.base() {
             Some(base) => self
@@ -188,6 +187,11 @@ impl GuestAccess for Access {
     /// From the tracker's record of which report listed each page (`write_watch_since.rs`).
     fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
         self.watch.written_since(address, length, since)
+    }
+
+    fn sections(&self) -> Option<&dyn os::sections::GuestSections> {
+        self.mirror()
+            .map(|view| view as &dyn os::sections::GuestSections)
     }
 }
 

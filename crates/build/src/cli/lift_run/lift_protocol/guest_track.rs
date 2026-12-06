@@ -33,6 +33,19 @@ impl View {
 }
 
 #[cfg(not(windows))]
+impl os::sections::GuestSections for View {
+    fn generation(&self) -> u64 {
+        0
+    }
+    fn live(&self) -> Vec<os::sections::GuestSection> {
+        Vec::new()
+    }
+    fn open(&self, _section: &os::sections::GuestSection) -> Result<u64, String> {
+        Err(UNSUPPORTED.to_owned())
+    }
+}
+
+#[cfg(not(windows))]
 const UNSUPPORTED: &str = "page-protection tracking is implemented for Windows only";
 
 /// Whether the guest's protection allows `access` (`Protections::READ` or `WRITE`) at both ends

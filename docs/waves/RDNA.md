@@ -2024,3 +2024,48 @@ read across PCIe from host memory (pinned, not copied). Per dispatch: zeroing th
 (4 KiB for each GiB with a view: two bits per 64 KiB) and scanning them back. Per new granule: its
 view's import, once. A rebuild of the map when the mirror changes: one entry per view.
 
+### Built (batch 12)
+
+| Rule | How it is checked |
+|---|---|
+| **Global loads through a pointer in VGPRs** as designed: decode with `saddr = off` (one address source, the pair); `translate/gfx10/guest.rs` adds the offset as 64 bits and makes a `GuestWord` per dword, compute only; `backend/spirv/guest.rs`, `guest_word.rs` read it through the map (`constants::guest_map`), `PhysicalStorageBuffer64` addressing only in such a module; a load after a store elsewhere keeps its rule (`order.rs`: the run refuses reads that meet stores) | `shader gfx10_guest_loads` (planned binding after the word block, `spirv-val`, a draw refused by name, no map without such a load) |
+| **The device path**: `Supported::guest_addresses` (`VK_EXT_external_memory_host` + `bufferDeviceAddress`, both optional); `platform/guest_imports.rs` (own views of the guest's sections, 2 MiB pieces imported on demand, freed before the view is unmapped, at the next `sync` after the guest drops it); `model/gfx10/guest_map.rs` (the words); `dispatch/guest_rounds.rs` (runs while granules are wanted, at most 4; then the reads are checked against the dispatch's stores and `Checked`'s rule before any write-back); `os::sections` (the mirror's live views, `GuestView` in the player; `Ordered` lands every deferred write before handing them out). A dispatch that also binds images is refused by name for now | `gpu gfx10_guest_loads` (device, below); unit tests `guest_map` (layout, bits, slot 0) and `device_features` (six optional extensions) |
+| **`v_readfirstlane_b32` of a value that differs between lanes**, in a wave of 32 of a compute program: `ValueKind::FirstOn` (`OpGroupNonUniformBallot` + `BallotFindLSB`, 0 when none is on) and a shuffle of the lane's own register, under `lanes_together`'s conditions. A wave of 64 (two subgroups) and pixel and vertex programs (where lanes sit isn't known) stay refused | `shader gfx10_first_lane`; `gpu gfx10_first_lane` (device, below) |
+| **An `s_mov_b32` of a register nothing wrote** carries the emptiness (`translate/copies.rs`): GTA VI saves M0 before using it and restores it after; a real read of the copy, or of M0 after the restore, is refused as before | `shader gfx10_saved_m0` |
+| **A pixel program's `ds_*_addtid_b32` with no shared memory** is a VGPR spill: at one known base each lane reads its own dword, kept beside the registers (`gfx10/lane_spills.rs`, the `Kept` rule of `v_writelane_b32`); another base, a base not known, a write in a loop, or a read from a block the write may skip are refused | `shader gfx10_lane_spills` |
+
+**Device, bus 02** (RTX 5090, validation layer on, no message; before each run: no owner game,
+bus 02 only the desktop's processes, the picture agent's `psxrs-build` on bus 04, CPU 4%):
+- `gpu gfx10_guest_loads`: two adjacent 1 MiB pagefile sections at 4 GiB, mapped and imported
+  as the player's mirror would; 64 lanes read 7 dwords each through pointers that cross the
+  seam (`-8`, `+2044`, `0..16`): **448 dwords, 0 wrong, nothing else written**, three passes (the
+  first imports over several runs, the others reuse the pieces). Refused by name: a read past the
+  sections in their GiB ("which no view holds"), in another GiB (`UNMAPPED`), one over a store
+  ("which it also stores to"), and one into a section the guest dropped (its import freed first).
+- `gpu gfx10_first_lane`: 64 threads, lanes 0-7 off, waves of 32: every thread read the first
+  lane on in its wave, 5 runs, 0 wrong.
+
+**Counts (GTA VI, `8a7af35c` → batch 12):** scan, every instruction has a rule: compute **1,723 →
+2,410**, pixel 5,678 → 5,680; `gfx10_coverage_dumps`: compute dispatchable **648 → 651** (5 + 646),
+graphics passing `spirv-val` **2,339 → 2,368** (2,344 → 2,373 with the 5 compute), 0 rejected; no
+program that compiled before stops now (by name). The pointer loads and the first-lane rule move
+the GPU-driven compute family past both, to `buffer_atomic_umin` (MUBUF 0x36, 261) and
+`buffer_atomic_add` (0x32, 206) first; most of the 306 spilling pixel programs move on to
+`v_readfirstlane_b32` in a pixel program (639).
+
+**Slip:** one `sed` on `crates/shader/src/translate/gfx10/lanes.rs` (the imports), at once undone
+by `git checkout` of the file, which also dropped two Edit-tool changes; those were made again
+with the Edit tool. The committed file has no `sed` change.
+
+**Next:** buffer atomics (`umin`, `add`, `or`, `umax`, `fmin`/`fmax`; an `Operation` like
+`AtomicTexel`, the check's "atomics may meet" rule), the bindless per-lane T# after a waterfall
+(a descriptor array indexed per lane: 110 pixel programs), `s_getpc_b64`/`s_swappc_b64`,
+`s_ff1_i32_b64`; the guest path with images bound; and the question below.
+
+**Question for the lead:** `v_readfirstlane_b32` in pixel programs (639 first blockers). Outside
+a waterfall the compiler emits it for values its own analysis found uniform (or for the
+HLSL `WaveReadLaneFirst`, whose "first" is the implementation's lane order). Taking the device
+subgroup's first active invocation gives the same value in the first case; in a wave of 64 it
+would pick per half. Recommendation: allow it in pixel programs of waves of 32 (one subgroup)
+with that argument recorded, keep waves of 64 refused.
+

@@ -19,6 +19,8 @@ use os::mapper::AMM_SIZE;
 
 #[path = "guest_view_map.rs"]
 mod map;
+#[path = "guest_view_sections.rs"]
+mod sections;
 
 #[derive(Default)]
 struct Mirror {
@@ -101,9 +103,8 @@ impl GuestView {
         }
         drop(read);
         let mut mirror = self.mirror.write().unwrap_or_else(PoisonError::into_inner);
-        // Only the slots whose handle or serial moved since they were last settled are read
-        // whole: reading every entry made each mapping cost as much as all the views there
-        // were (GTA VI's 30,000, about 1.5 ms a mapping, so its start-up passed its 30 s watchdog).
+        // Only slots whose handle or serial moved are read whole: reading all of GTA VI's 30,000
+        // made each mapping cost about 1.5 ms, so its start-up passed its 30 s watchdog.
         let count = self.block.log_count();
         mirror.marks.resize(count, UNSETTLED);
         let moved: Vec<usize> = (0..count)
@@ -142,8 +143,7 @@ impl GuestView {
         self.block.log_seen(generation);
     }
 
-    /// Runs `copy` on the mirror's address of `[address, address + length)`, or refuses a range
-    /// that is not wholly mirrored.
+    /// Runs `copy` on the mirror's address of `[address, address + length)`, if wholly mirrored.
     fn with<T>(
         &self,
         address: u64,

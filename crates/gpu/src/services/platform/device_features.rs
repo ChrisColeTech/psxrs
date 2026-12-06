@@ -45,6 +45,10 @@ pub(crate) struct Supported {
     /// (`VK_KHR_fragment_shader_barycentric` and its feature, both on): 16-bit interpolation
     /// needs it, and a draw with such a module is refused by name without it.
     pub barycentric: bool,
+    /// Guest memory may be imported and read by address (`VK_EXT_external_memory_host` and
+    /// `bufferDeviceAddress`, both on): a dispatch that reads through pointers in VGPRs needs
+    /// it (`guest_imports.rs`), and is refused by name without it.
+    pub guest_addresses: bool,
 }
 
 impl Supported {
@@ -56,6 +60,7 @@ impl Supported {
             self.robust_buffers,
             self.alpha_targets,
             self.barycentric,
+            self.guest_addresses,
         ];
         let pairs = OPTIONAL.into_iter().zip(on);
         pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()))
@@ -76,6 +81,7 @@ impl Supported {
             has_robust,
             has_alpha,
             has_barycentric,
+            has_host,
         ] = listed;
         if let Some(problem) = problem {
             eprintln!("{problem}");
@@ -84,7 +90,8 @@ impl Supported {
         let mut robust = vk::PhysicalDeviceRobustness2FeaturesEXT::default();
         let mut alpha = vk::PhysicalDeviceMaintenance5FeaturesKHR::default();
         let mut barycentric = vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR::default();
-        let mut all = vk::PhysicalDeviceFeatures2::default();
+        let mut vulkan12 = vk::PhysicalDeviceVulkan12Features::default();
+        let mut all = vk::PhysicalDeviceFeatures2::default().push_next(&mut vulkan12);
         if has_clamp {
             all = all.push_next(&mut clamp);
         }
@@ -122,6 +129,7 @@ impl Supported {
             storage_read_without_format: on(features.shader_storage_image_read_without_format),
             alpha_targets: has_alpha && on(alpha.maintenance5),
             barycentric: has_barycentric && on(barycentric.fragment_shader_barycentric),
+            guest_addresses: has_host && on(vulkan12.buffer_device_address),
         }
     }
 
