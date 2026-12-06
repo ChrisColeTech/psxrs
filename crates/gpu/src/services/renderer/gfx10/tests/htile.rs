@@ -28,6 +28,8 @@ fn target(htile: u64) -> Target {
             format: Format::Depth(3),
             htile,
             stencil: 0x2_0000,
+            levels: 1,
+            level: 0,
         },
     }
 }

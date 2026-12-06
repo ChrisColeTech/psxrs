@@ -50,14 +50,15 @@ pub(super) fn block(texel: u32) -> (u64, u64) {
 }
 
 impl Target {
-    /// Its texels' layout in memory: a colour target's, one, four or eight bytes a texel. A depth
-    /// target, or another swizzle mode, is refused by name.
+    /// Its texels' layout in memory, every level: a colour target's, one, four or eight bytes a
+    /// texel. A depth target, or another swizzle mode, is refused by name.
     pub fn surface(&self) -> Result<Surface, Error> {
         let Layout {
             width,
             height,
             swizzle,
             format,
+            levels,
             ..
         } = self.layout;
         let Format::Color { .. } = format else {
@@ -88,12 +89,13 @@ impl Target {
             pitch,
             depth: 1,
             layers: 1,
-            levels: 1,
+            levels,
             padded: false,
         })
     }
 
-    /// A colour target's DCC keys: the address and the bytes. `None` without them.
+    /// A colour target's DCC keys, every level's: the address and the bytes. `None` without
+    /// them.
     pub fn keys(&self) -> Option<(u64, u64)> {
         let [.., keys] = self.ranges();
         let color = matches!(self.layout.format, Format::Color { .. });
@@ -129,6 +131,8 @@ impl Rendered {
             },
             htile: 0,
             stencil: 0,
+            levels: 1,
+            level: 0,
         };
         self.check_memory(address, layout.plane(4))
     }

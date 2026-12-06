@@ -209,6 +209,8 @@ fn ps5_cached_texture_over_target_or_htile_cannot_skip_the_check() {
                 format: Format::Depth(3),
                 stencil: 0,
                 htile,
+                levels: 1,
+                level: 0,
             },
         });
         let error = bind(&memory, &cache, &rendered)

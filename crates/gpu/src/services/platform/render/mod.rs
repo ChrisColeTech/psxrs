@@ -3,6 +3,7 @@
 //! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
 //! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
 
+mod attachments;
 mod batch;
 mod descriptor_arena;
 mod descriptor_capacity;

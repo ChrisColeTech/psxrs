@@ -80,6 +80,8 @@ fn a_texture_is_a_target_only_with_its_address_size_and_format() {
         },
         htile: 0,
         stencil: 0,
+        levels: 1,
+        level: 0,
     };
     let address = AT;
     let target = Target { address, layout };
@@ -124,6 +126,8 @@ fn a_texture_read_through_dcc_keys_is_only_its_target() {
         format,
         htile: image.keys,
         stencil: 0,
+        levels: 1,
+        level: 0,
     };
     let address = 0xfb_f61c_0000;
     assert!(image.is(&Target { address, layout }));
@@ -163,6 +167,8 @@ fn an_srgb_texture_over_a_unorm_target_is_the_target() {
         format,
         htile: 0x804_05fe_0000,
         stencil: 0,
+        levels: 1,
+        level: 0,
     };
     let address = 0x804_0400_0000;
     assert_eq!(image.keys, layout.htile);

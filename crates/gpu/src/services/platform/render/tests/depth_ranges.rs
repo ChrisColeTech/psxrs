@@ -25,6 +25,8 @@ fn drawn(device: &mut RenderDevice, color: u64, ([least, greatest], clamp): Dept
             width: SIDE,
             height: SIDE,
             format: vk::Format::D32_SFLOAT,
+            levels: 1,
+            level: 0,
         },
         clear: Some(0.25),
         stencil_clear: None,

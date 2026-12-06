@@ -62,8 +62,8 @@ pub(super) fn check(
     Ok(start)
 }
 
-/// The colour (red, green, blue, alpha) `target` holds before its first draw, from its keys;
-/// `None` for a target without keys, and for depth.
+/// The colour (red, green, blue, alpha) `target`'s drawn level holds before its first draw,
+/// from its keys; `None` for a target without keys, and for depth.
 fn start(
     reader: Reader<'_>,
     target: &Target,
@@ -72,11 +72,11 @@ fn start(
     let Format::Color { order, .. } = target.layout.format else {
         return Ok(None);
     };
-    let address = target.layout.htile;
-    if address == 0 {
+    // The drawn level's keys: the others say what the other levels hold.
+    let Some((address, bytes)) = target.level_metadata(target.layout.level) else {
         return Ok(None);
-    }
-    let mut keys = vec![0; target.layout.htile_bytes() as usize];
+    };
+    let mut keys = vec![0; bytes as usize];
     memory
         .read(address, &mut keys)
         .map_err(|error| Error::Unsupported(error.to_string()))?;

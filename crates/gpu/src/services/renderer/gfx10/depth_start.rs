@@ -47,8 +47,7 @@ pub(super) fn start(
              {STENCIL_INFO:#x} is {stencil_info:#x})"
         ));
     }
-    let stencil = target.layout.stencil;
-    let plane = target.stencil_bytes();
+    let (stencil, plane) = target.stencil_plane().unwrap_or_default();
     for (address, size) in [(htile, bytes), (stencil, plane)] {
         if let Err(reason) = rendered.check_memory(address, size) {
             return refuse(format!("{what}: {reason}"));

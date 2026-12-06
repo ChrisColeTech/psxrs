@@ -15,18 +15,19 @@ fn missing(address: u64) -> Error {
 }
 
 /// Puts the target at `address` in `layout` to be drawn into, after every earlier draw, and
-/// returns its view. It is no longer fresh (never drawn into) afterwards.
+/// returns its view: `level`, the drawn level's when it holds more than one, or its own. It is
+/// no longer fresh (never drawn into) afterwards.
 fn attach(
     targets: &mut HashMap<u64, Target>,
     buffer: vk::CommandBuffer,
-    address: u64,
+    (address, level): (u64, Option<vk::ImageView>),
     layout: vk::ImageLayout,
 ) -> Result<vk::ImageView, Error> {
     let target = targets.get_mut(&address).ok_or_else(|| missing(address))?;
     target.image.attach(buffer, layout);
     target.fresh = false;
     target.writes += 1;
-    Ok(target.image.view())
+    Ok(level.unwrap_or_else(|| target.image.view()))
 }
 
 /// Refuses a draw that can't be recorded, **before any of it is**: the rest of its batch must
@@ -79,7 +80,8 @@ pub(super) fn draw(
     let mut colors = Vec::new();
     if let Some(color) = &request.color {
         let layout = Layout::COLOR_ATTACHMENT_OPTIMAL;
-        let view = attach(targets, buffer, color.address, layout)?;
+        let at = (color.address, objects.attachments[0]);
+        let view = attach(targets, buffer, at, layout)?;
         colors.push(attachment(view, layout));
     }
     let mut rendering = vk::RenderingInfo::default()
@@ -91,7 +93,8 @@ pub(super) fn draw(
     let mut clears = Vec::new();
     if let Some(depth) = &request.depth {
         let layout = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        let view = attach(targets, buffer, depth.target.address, layout)?;
+        let at = (depth.target.address, objects.attachments[1]);
+        let view = attach(targets, buffer, at, layout)?;
         depth_info = attachment(view, layout);
         rendering = rendering.depth_attachment(&depth_info);
         if depth.target.has_stencil() {

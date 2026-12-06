@@ -1839,8 +1839,59 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     allows DCC on 2D mips), and textures that sample such a target's levels. L-sized; not
     started here.
 
-**Handover.** Render targets with mip levels (item 15), then rerun `gta6-play`: the opening
-(`opening` shots to 1,000 s), then movement presses. Cargo at below-normal priority, 8 jobs;
+16. **Render targets with levels** (`gpu`, item 15's row). Model (`model/gfx10/surfaces/`,
+    `levels.rs`, `level_memory.rs`): `Layout` carries `levels` and the drawn `level`. A colour
+    target's levels are `CB_COLOR0_ATTRIB2` bits 28-31 + 1 and its drawn level
+    `CB_COLOR0_VIEW` bits 26-29 (its slices must be 0); a depth surface's `DB_Z_INFO` bits
+    16-19 + 1 and `DB_DEPTH_VIEW` bits 26-29, read only with more than one level (AnyPS5
+    `State.cpp:495`). The chain is `model::tiling`'s gfx10 chain (`mips.rs`, now with
+    `tail_start`): the mip tail's 64 KiB block first, then the smallest level up, level 0
+    last. The compression data is a chain in the same order (AnyPS5 `DccMipKeyOffset`,
+    `State.cpp:545-560`): one block for the tail, then each level's 4 KiB DCC blocks of
+    512 x 512 or 32 KiB HTILE blocks of 1024 x 512. **Each level drawn into is its own entry
+    in `Rendered`, covering only that level's texels, stencil and compression data**: a level
+    nothing drew into is memory as before (its keys can be read for a new level's start, a
+    copy can use it). The draw's area is the drawn level's size. Refused by name: a level
+    past the last, a chain in linear rows, DCC keys with levels that aren't pipe aligned
+    (`CB_COLOR0_ATTRIB3` bit 30, which the per-level offsets need), a depth or stencil level
+    drawn in its mip tail (AnyPS5 refuses it too), and a T# showing a level nothing drew
+    into or filled (the device's image doesn't hold what memory does). DCC starts read the
+    drawn level's keys; dispatch fills of keys or HTILE fill each level whose slice the
+    dispatch's range meets, and count it as drawn; HTILE clear records are per level.
+    Device (`platform/render/`): target images with the surface's levels, a view of the drawn
+    level for the attachment (`attachments.rs`, kept by the draw), a level's start filled
+    alone (after the draws before, when the image isn't new), fills by level, read-back of
+    every level (`take_target`: the levels one after another), and a T# that holds the
+    target's levels is the target, viewed at its own levels (`sets.rs`). `target_back` writes
+    back only the drawn levels and their keys. Tests: `gpu gfx10_target_levels` (6: the
+    chain's places and keys for m9's 2048 x 2048 12-level target, a level's memory, the
+    refusals, a depth surface's HTILE and stencil levels, a T# of the chain), `color::tests`
+    (3: m9's registers decode to level 3 of 12 with a 256 x 256 area and keys at +0x2000;
+    refusals; depth levels and the stencil tail). Device (opt-in, bus 04, 1.4.363 validation
+    layer, silent): `target_read::tests::a_draw_into_a_level_fills_only_that_level` and the
+    `zeros` tests (10 passed). **Not covered:** a draw that samples another level of its own
+    target (still refused by name, "samples its own target"); a level nothing drew into is
+    never uploaded from memory.
+
+17. **n1** (`d30eaac2` host, bus 04) is void: the PC went to sleep on idle from 255 s to
+    572 s (System log, Kernel-Power 42/107, 09:48:01 to 09:53:23; every thread's log stops at
+    once), then the window was used and closed at 942 s with no stop. Later runs keep the
+    system awake for their length (a process holding `SetThreadExecutionState`
+    `ES_SYSTEM_REQUIRED`, ended after; no setting changed). **n2** (same host, owner idle, no
+    other game): past m9's stop on the levelled target (no stop on draw 1), the story load and
+    opening at 29.0-31.1 fps on the 10 s lines (585-686 s), to 696.1 s: draw 5 of a submit,
+    pixel program **`510863a1`** (`0x106a496e00`, vertex `21f9534a`), stops in translation:
+    `image_sample_a` at byte 0x55c (word 0x157): "Sgpr(12) does not hold 4 consecutive
+    draw-call words; word 0 of the descriptor built in Sgpr(12) depends on more than the
+    draw's words and constants" (user words `0141acd0 00000010 0f28f890 00000010 4b6bd950
+    00000010`; the T# is built in the program, so no T# words are known). **A shader row
+    (lead).** No bindless table sizes printed. **The same draw's gpu side comes next:** it
+    writes three of five colour targets (target mask `0xf0f0f`: MRT 0, 2 and 4, each a 2048 x
+    2048 `8_8_8_8` target of levels with DCC at view level 3; MRT 0 sRGB, the others UNORM),
+    which `color.rs` refuses (target 0 only): **multiple render targets** are the next gpu row.
+
+**Handover.** The shader row for `510863a1` (item 17), then multiple render targets on the gpu
+side, then rerun `gta6-play` (keep the system awake). Cargo at below-normal priority, 8 jobs;
 never beside a run.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
