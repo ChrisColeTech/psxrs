@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use super::amm_pool::Pool;
 use super::buffer::Command;
+use super::lanes::Lanes;
 use super::reads::Reader;
 use crate::{GuestAccess, GuestMapper, RegistryError};
 
@@ -39,6 +40,8 @@ pub(super) struct Parts {
     pub(super) reader: Arc<Mutex<Reader>>,
     pub(super) counters: Arc<Counters>,
     pub(super) amm: Option<Amm>,
+    /// The read lanes (APR's engine; `lanes.rs`).
+    pub(super) lanes: Option<Lanes>,
 }
 
 pub(super) struct Amm {
@@ -57,6 +60,7 @@ pub(super) struct Shared {
     pub(super) memory: Arc<dyn GuestAccess>,
     pub(super) reader: Arc<Mutex<Reader>>,
     pub(super) amm: Option<Amm>,
+    pub(super) lanes: Option<Lanes>,
     worker: OnceLock<()>,
 }
 
@@ -90,6 +94,7 @@ impl Engine {
             memory: parts.memory,
             reader: parts.reader,
             amm: parts.amm,
+            lanes: parts.lanes,
             worker: OnceLock::new(),
         }))
     }

@@ -74,6 +74,7 @@ impl Reader {
             }
             done += want as u64;
         }
+        super::read_order::placed(id, offset, size);
         super::usage::read((id, offset, size), start.elapsed(), in_file);
         0
     }
