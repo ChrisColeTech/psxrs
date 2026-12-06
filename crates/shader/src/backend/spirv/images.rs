@@ -21,8 +21,8 @@ impl Emitter<'_> {
         }
         let stored = self.stored(image);
         let image_type = match stored {
-            true => self.storage_image_type(shape),
-            false => self.image_type(shape),
+            true => self.storage_image_type(image, shape),
+            false => self.bound_image_type(image, shape),
         };
         let variable = self.id(image)?;
         let loaded = self
@@ -35,8 +35,11 @@ impl Emitter<'_> {
 
     /// The image of a sample, which is never a stored one, with its sampler.
     fn combined(&mut self, image: ValueId, sampler: ValueId) -> Result<(Word, ImageShape), Error> {
-        if self.stored(image) {
-            let text = format!("image {} is stored to and sampled: no rule", image.0);
+        if self.stored(image) || self.texel_component(image) != self.types.float {
+            let text = format!(
+                "image {} is stored to or of integers, and sampled: no rule",
+                image.0
+            );
             return Err(Error::Spirv(text));
         }
         let table = image;
@@ -170,6 +173,7 @@ impl Emitter<'_> {
         if self.stored(image) {
             return self.read_stored(image, coordinates, lod);
         }
+        let component = self.texel_component(image);
         let (image, ..) = self.loaded_image(image)?;
         let at = self.word_vector(coordinates)?;
         let lod = match lod {
@@ -177,7 +181,7 @@ impl Emitter<'_> {
             None => self.builder.constant_bit32(self.types.word, 0),
         };
         if self.binary.stage == ShaderStage::Compute {
-            return self.fetch_inside(image, coordinates, lod);
+            return self.fetch_inside((image, component), coordinates, lod);
         }
         let lod = [Operand::IdRef(lod)];
         self.builder

@@ -61,7 +61,7 @@ pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};
 pub use fetch_plan::FetchPlan;
 pub use fetched_buffer::{FetchedBuffer, FetchedWord, FormattedLoad, IndexSource};
-pub use image::{ImageShape, SampleLevel, SampleOp, TexelAtomic};
+pub use image::{ImageShape, SampleLevel, SampleOp, TexelAtomic, TexelNumber};
 pub use inputs::{Input, Interpolation, WordPath};
 pub use instruction::{
     BufferControl, Class, Control, ExportControl, ImageControl, Instruction, Operand, ShapedImage,

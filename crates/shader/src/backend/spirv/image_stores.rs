@@ -7,6 +7,10 @@
 //! the device's robust image access is on, so the module checks each coordinate against the
 //! image's size: a store outside is skipped, and a fetch outside reads texel 0 and gives 0.
 //!
+//! **Numbers.** An image whose T# has an integer number format is a storage image of integer
+//! texels (`texel_number`), whose view has that format: a store writes the data registers'
+//! words as they are, and a read gives the texel's words.
+//!
 //! **Levels.** A storage view has one mip level. A store that names one (`image_store_mip`)
 //! is emitted to the bound view: the dispatch's check refuses any level but 0 by name
 //! (`dispatch_texels.rs`) until the device binds a view of the named level.
@@ -14,7 +18,7 @@
 use rspirv::spirv::{Capability, SelectionControl, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, Operation, ValueId};
+use crate::model::{Error, Operation, TexelNumber, ValueId};
 
 impl Emitter<'_> {
     /// Whether the program stores to the image: it is then declared a storage image.
@@ -58,7 +62,7 @@ impl Emitter<'_> {
         let Some(shape) = self.program.value(image)?.kind.image_shape() else {
             return Err(Error::Spirv(format!("value {} is not an image", image.0)));
         };
-        let image_type = self.storage_image_type(shape);
+        let image_type = self.storage_image_type(image, shape);
         let variable = self.id(image)?;
         let loaded =
             (self.builder.load(image_type, None, variable, None, [])).map_err(backend_error)?;
@@ -72,14 +76,22 @@ impl Emitter<'_> {
             condition = (self.builder.logical_and(boolean, None, condition, lane))
                 .map_err(backend_error)?;
         }
+        let component = self.texel_component(image);
         let mut channels = Vec::with_capacity(values.len());
         for value in values {
-            channels.push(self.float(value)?);
+            let channel = match self.texel_number(image) {
+                TexelNumber::Float => self.float(value)?,
+                TexelNumber::Unsigned => self.id(value)?,
+                TexelNumber::Signed => {
+                    let word = self.id(value)?;
+                    (self.builder.bitcast(component, None, word)).map_err(backend_error)?
+                }
+            };
+            channels.push(channel);
         }
-        let texel = (self
-            .builder
-            .composite_construct(self.types.vec4, None, channels))
-        .map_err(backend_error)?;
+        let vector = self.builder.type_vector(component, 4);
+        let texel =
+            (self.builder.composite_construct(vector, None, channels)).map_err(backend_error)?;
         let (then, merge) = (self.builder.id(), self.builder.id());
         let builder = &mut self.builder;
         builder

@@ -1,4 +1,4 @@
-use super::{BufferShape, DispatchEntry, FetchAttribute, UntypedFormat, WordPath};
+use super::{BufferShape, DispatchEntry, FetchAttribute, TexelNumber, UntypedFormat, WordPath};
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
@@ -77,6 +77,10 @@ pub struct ShaderRegisters {
     pub untyped_formats: Vec<UntypedFormat>,
     /// A first compile that learns where the untyped loads' V#s are (`UntypedFormat::PLANNING`).
     pub untyped_planning: bool,
+    /// The numbers the texels of each image a dispatch stores to or fetches from hold, by
+    /// binding; a binding not listed holds floats. The dispatch reads them from its T#s and
+    /// compiles again when they differ.
+    pub texel_numbers: Vec<(u32, TexelNumber)>,
 }
 
 impl ShaderRegisters {
@@ -107,6 +111,7 @@ impl ShaderRegisters {
             buffer_shapes: Vec::new(),
             untyped_formats: Vec::new(),
             untyped_planning: false,
+            texel_numbers: Vec::new(),
         }
     }
 

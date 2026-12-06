@@ -17,7 +17,7 @@ fn refuse<T>(what: String) -> Result<T, Error> {
     Err(Error::Unsupported(what))
 }
 
-/// A texture's format. Integer formats are refused: the modules read floats.
+/// A texture's format. Integer formats are refused here: the modules sample floats.
 fn format(data: u32, number: u32) -> Option<vk::Format> {
     use vk::Format as F;
     Some(match (data, number) {
@@ -96,6 +96,9 @@ const RGBA: [vk::ComponentSwizzle; 4] = {
 #[path = "textures/target_views.rs"]
 pub(crate) mod target_views;
 
+#[path = "textures/integer_formats.rs"]
+pub(crate) mod integer_formats;
+
 /// The data format and number type of `32_UINT`, which an image atomic's `R32ui` image takes.
 const UINT32: (u32, u32) = (4, 4);
 
@@ -104,19 +107,21 @@ pub(crate) fn texture(
     texture: &Texture,
     shape: ImageShape,
 ) -> Result<(TextureKey, TextureView), Error> {
-    shaped(texture, shape, false)
+    shaped(texture, shape, (false, false))
 }
 
-/// As `texture`; an `atomic` image may also be `32_UINT`.
+/// As `texture`; an `atomic` image may also be `32_UINT`, and one a dispatch's module takes as
+/// `integers` (`shader::TexelNumber`) integer texels.
 fn shaped(
     texture: &Texture,
     shape: ImageShape,
-    atomic: bool,
+    (atomic, integers): (bool, bool),
 ) -> Result<(TextureKey, TextureView), Error> {
     let (at, data, number) = (texture.address, texture.data_format, texture.number_format);
     let surface = texture.surface()?;
     let uint = (atomic && (data, number) == UINT32).then_some(vk::Format::R32_UINT);
-    let Some(format) = format(data, number).or(uint) else {
+    let integer = integers.then(|| integer_formats::integer_format(data, number));
+    let Some(format) = format(data, number).or(uint).or(integer.flatten()) else {
         return refuse(format!(
             "a texture of data format {data}, number format {number} at {at:#x}"
         ));
@@ -165,13 +170,14 @@ fn shaped(
 /// The device image a texture is kept as when a dispatch stores to it, and the part of it a
 /// program addressing it as `shape` reads. The key is the whole surface's (every level and
 /// layer), so a T# that shows other levels or layers of it finds the same image; a draw that
-/// samples the image later finds it by the same key. An `atomic` binding's may be `32_UINT`.
+/// samples the image later finds it by the same key. An `atomic` binding's may be `32_UINT`,
+/// and one a module takes as `integers` of integer texels.
 pub(crate) fn stored_key(
     texture: &Texture,
     shape: ImageShape,
-    atomic: bool,
+    (atomic, integers): (bool, bool),
 ) -> Result<(StoredKey, TextureView), Error> {
-    let (key, view) = shaped(texture, shape, atomic)?;
+    let (key, view) = shaped(texture, shape, (atomic, integers))?;
     let depth = if key.volume { texture.depth } else { 1 };
     let stored = StoredKey {
         address: texture.address,

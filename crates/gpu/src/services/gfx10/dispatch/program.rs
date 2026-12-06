@@ -7,7 +7,8 @@ use std::collections::HashMap;
 use os::GuestAccess;
 use shader::gfx10::WaveSize;
 use shader::{
-    AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, DispatchModule, compile_dispatch,
+    AgcProgram, AgcRegister, AgcShader, AgcSpecials, AgcStage, DispatchModule, TexelNumber,
+    compile_dispatch,
 };
 
 use super::super::State;
@@ -81,11 +82,12 @@ fn program(state: &State, code: Vec<u8>, initiator: u32) -> AgcProgram {
 
 impl Modules {
     /// The module for the bound program and its user data, compiled on first use. A program
-    /// that doesn't compile stops the dispatch by name, with the translator's reason.
+    /// that doesn't compile stops the dispatch by name, with the translator's reason. `numbers`
+    /// are the integer texels of its stored images (`images::texel_numbers`), by binding.
     pub fn get(
         &mut self,
         state: &State,
-        initiator: u32,
+        (initiator, numbers): (u32, &[(u32, TexelNumber)]),
         memory: &dyn GuestAccess,
     ) -> Result<(&DispatchModule, Vec<u32>), Error> {
         let low = u64::from(state.shader(PROGRAM_LOW));
@@ -118,14 +120,15 @@ impl Modules {
         let modules = self.0.entry(key).or_default();
         let fits = |module: &DispatchModule| {
             let requires = &module.program().requires;
-            requires.iter().all(|word| word.holds(&user_data))
+            requires.iter().all(|word| word.holds(&user_data)) && module.texel_numbers() == numbers
         };
         let index = match modules.iter().position(fits) {
             Some(index) => index,
             None => {
-                let compiled = program
-                    .binary(user_data.clone())
-                    .and_then(|binary| compile_dispatch(&binary));
+                let compiled = program.binary(user_data.clone()).and_then(|mut binary| {
+                    binary.registers.texel_numbers = numbers.to_vec();
+                    compile_dispatch(&binary)
+                });
                 let module = compiled.map_err(|reason| {
                     let hash = state.shader(CHECKSUM);
                     let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");

@@ -84,8 +84,8 @@ impl Emitter<'_> {
             // The translator took the shape from the T#'s type field and the instruction.
             let image_type = match (self.stored(value), self.atomic(value)) {
                 (_, true) => self.atomic_image_type(value, shape)?,
-                (true, false) => self.storage_image_type(shape),
-                (false, false) => self.image_type(shape),
+                (true, false) => self.storage_image_type(value, shape),
+                (false, false) => self.bound_image_type(value, shape),
             };
             let pointer =
                 self.builder

@@ -22,8 +22,8 @@ pub use model::{
     Operand, Operation, OtherAccess, OtherWork, Place, Program, RangeCheck, ReadDword,
     RecordAccess, ResourcePlan, SampleLevel, SampleOp, SamplerResource, ShaderBinary,
     ShaderRegisters, ShaderStage, ShapedImage, SharedOp, SlotStore, TableImageResource, TernaryOp,
-    TexelAtomic, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType,
-    VertexInput, WordPath, Work, mnemonic,
+    TexelAtomic, TexelNumber, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind,
+    ValueType, VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{
@@ -147,7 +147,8 @@ pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> 
     let shader = emit(binary, ir, analysis)?;
     let size = binary.registers.workgroup_size;
     let generation = binary.generation;
-    Ok(DispatchModule::new(shader, accesses, size, generation))
+    let numbers = binary.registers.texel_numbers.clone();
+    Ok(DispatchModule::new(shader, accesses, size, generation).with_texel_numbers(numbers))
 }
 
 fn emit(

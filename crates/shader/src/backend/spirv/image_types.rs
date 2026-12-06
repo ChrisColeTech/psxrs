@@ -4,7 +4,7 @@
 use rspirv::spirv::{Capability, Dim, ImageFormat, Word};
 
 use super::{Emitter, backend_error};
-use crate::model::{Error, ImageShape, ValueId};
+use crate::model::{Error, ImageShape, TexelNumber, ValueId};
 
 impl Emitter<'_> {
     /// The SPIR-V dimension of a shape and whether it is arrayed. 1D needs a capability:
@@ -35,15 +35,47 @@ impl Emitter<'_> {
             .type_image(float, dim, 0, arrayed, 0, 1, ImageFormat::Unknown, None)
     }
 
-    /// A storage image of float texels, its format taken from the bound view (Vulkan's
-    /// `shaderStorageImageWriteWithoutFormat`, and `...ReadWithoutFormat` to read it).
-    pub(super) fn storage_image_type(&mut self, shape: ImageShape) -> Word {
+    /// The sampled-image type `image` is declared and loaded as: `image_type`'s, with the
+    /// texels it holds (`texel_number`; a dispatch fetches integer texels, never filters them).
+    pub(super) fn bound_image_type(&mut self, image: ValueId, shape: ImageShape) -> Word {
+        let (dim, arrayed) = self.dimension(shape, false);
+        let component = self.texel_component(image);
+        self.builder
+            .type_image(component, dim, 0, arrayed, 0, 1, ImageFormat::Unknown, None)
+    }
+
+    /// A storage image of the texels `image` holds (`texel_number`), its format taken from the
+    /// bound view (Vulkan's `shaderStorageImageWriteWithoutFormat`, and `...ReadWithoutFormat`
+    /// to read it).
+    pub(super) fn storage_image_type(&mut self, image: ValueId, shape: ImageShape) -> Word {
         let (dim, arrayed) = self.dimension(shape, true);
         self.builder
             .capability(Capability::StorageImageWriteWithoutFormat);
-        let float = self.types.float;
+        let component = self.texel_component(image);
         self.builder
-            .type_image(float, dim, 0, arrayed, 0, 2, ImageFormat::Unknown, None)
+            .type_image(component, dim, 0, arrayed, 0, 2, ImageFormat::Unknown, None)
+    }
+
+    /// What the stored image `image` holds: the dispatch's number for its binding, else floats.
+    pub(super) fn texel_number(&self, image: ValueId) -> TexelNumber {
+        let plan = &self.analysis.discovery.resources;
+        let images = plan.images.iter().map(|it| (it.value, it.binding));
+        let mut bindings = images.chain(plan.built_images.iter().map(|it| (it.value, it.binding)));
+        let Some((_, binding)) = bindings.find(|(value, _)| *value == image) else {
+            return TexelNumber::Float;
+        };
+        let numbers = &self.binary.registers.texel_numbers;
+        let found = numbers.iter().find(|(at, _)| *at == binding);
+        found.map_or(TexelNumber::Float, |(_, number)| *number)
+    }
+
+    /// The component type of `image`'s texels.
+    pub(super) fn texel_component(&self, image: ValueId) -> Word {
+        match self.texel_number(image) {
+            TexelNumber::Float => self.types.float,
+            TexelNumber::Unsigned => self.types.word,
+            TexelNumber::Signed => self.types.int,
+        }
     }
 
     /// A vector of `count` of `component`, or `component` itself for one.
