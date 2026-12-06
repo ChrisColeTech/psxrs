@@ -1808,7 +1808,17 @@ gameplay-60fps `fb193b03` (integer storage images, `88f3693a`) merged first. Run
     there may (loads included); afterwards one cleared word fills the device's depth plane
     (`RenderDevice::fill_depth`, stencil kept), anything else is refused by name.
 
-**Handover.** Merge the shader agent's same-index exception, rerun `gta6-play`: the opening
+11. gameplay-60fps (`41018b0d`, with the same-index exception `eaebb448`) merged. **m5** never
+    reached the game: the gate ran beside it on the CPU, the player answered no status after
+    11.8 s and the harness found no graphics line by 30 s (the package's image was current:
+    `relink` said "unchanged"). Gates and runs don't overlap again.
+12. **m6** (`41018b0d`, owner idle, no other game): past `62f2c13c` and its HTILE fill, the story
+    load at 29.6-30.6 fps, to 539.3 s: dispatch **`94382e5b`** (the DCC fast-clear program of
+    `dcc_fill.rs`, 400 groups, word 0x1fe) doesn't compile: `buffer_store_format_xyzw`: format
+    20 (V# words `010000fb, 00014004`) has no rule for a store of 4 channels (word 0x6). A
+    shader row (lead). No bindless table sizes printed yet.
+
+**Handover.** Merge the shader agent's format-20 store rule, rerun `gta6-play`: the opening
 (`opening` shots to 1,000 s), then movement presses.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
