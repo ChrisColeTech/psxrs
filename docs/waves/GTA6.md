@@ -1509,10 +1509,42 @@ waits (`frames.csv`); the host TSC is exact (CPUID.15H 3,686,400,000 Hz, measure
 So every thread waits on another inside the job graph of one frame, about 100 ms each, and
 no thread is busy: a signal or a timeout inside the job system, not yet named.
 
-**Next.** Name the job the render thread's ring waits for (`f_140255cc0`'s counter table at
-`[0x14e3bf118]`, 32-byte entries, and who completes it), and what workers 27/28 wait for
-between their jobs (`sync_watch` with the caller's caller; their `144492ecb` waits are
-signalled once per frame each).
+The ring's handles are completion fences in a table at `[0x14e3bf118]` (32-byte entries): the
+thread function `f_148bbcf30` patches an entry's address and value into an
+end-of-pipe action (`sceAgcQueueEndOfPipeActionPatchAddress`/`PatchData`) and submits an ACB
+(`sceAgcDriverSubmitAcb`), so the render thread waits for **async compute** work's EOP write
+each frame. Threads 23-26 (`f_148bbcf30`) wait on event flags `0x104`-`0x10c` from
+`148bbcfef` and in w4 were never woken in 153 s; thread 20 waits in `sceKernelWaitEqueue`
+from `14851e267` the whole time.
+
+4. **A T# whose DCC keys all clear to black** (`gpu` `renderer/gfx10/texture_keys.rs`). x1
+   stopped at 413.7 s on the texture at `0x105ef60000` with keys `0x00 x 61440`: every block is
+   the clear code of transparent black. Such a one-level, one-layer surface is now
+   decompressed in place, as rps5e's consume pass does (`dcc.rs:7-31`, `formats.rs:529`): its
+   texels become zeros, its keys 0xff, and it is read as memory. Mixed codes are still refused
+   by name. Test `keys_that_all_clear_to_zero_are_decompressed_in_place` (the 4 MiB of texels
+   zeroed, the 16 KiB of keys 0xff; two codes refused with nothing written).
+
+**x2 (`0ca911b5` host, bus 04, `gta6-play` 560 s, owner idle 19 min, no other game).** The
+whole route: 48 of 48 steps, exit 0, no fault. Past 413 s. Frames: menus and setup 33.3 ms
+(200-300 s median 33.3-34.6, p95 37), the legal screens 39-43 ms at 320-380 s, then 33.3 ms
+(p95 34.5) to the end. The first loading screen still 110-153 ms a frame (80-140 s). After
+CONFIRM (407 s) the screen is dark with the loading spinner in its corner until the end (528
+s): the story load. It is bound by the host files: about 1,500 reads per 10 s, 9.9 s of each
+10 s in host-file reads (6.5 ms each, cold, on the owner's USB hard disk E:), one read at a
+time; the AMM heads wait on the APR's counters behind them (`amm p0 counter 3` up to 10 s per
+10 s).
+
+**Handover (next, in order).**
+1. The loading screen's 10 fps: the render thread's frame ring waits on async-compute EOP
+   fences (above). Check how `submit_compute` orders an ACB against the gfx queue and when its
+   `RELEASE_MEM` value lands, and what threads 20 and 23-26 wait for (the equeue events and
+   event flags the console's compute queue would set); a missing compute-queue event is the
+   likely "missing signal".
+2. The story load: APR reads run one at a time on one worker; the console's APR reads a
+   submission's files in parallel from NVMe. Issuing a run of `ReadFile`s (no wait between
+   them) concurrently, with positional reads on separate handles, would let the disk and the
+   OS cache overlap them.
 
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
