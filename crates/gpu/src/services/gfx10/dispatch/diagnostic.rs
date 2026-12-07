@@ -60,10 +60,13 @@ impl Verdicts {
             Ok(()) => ("ran".to_owned(), None),
             Err(error) => {
                 let text = error.to_string();
-                let refusal = matches!(
-                    error,
-                    Error::Unsupported(_) | Error::Shader(_) | Error::Request(_)
-                );
+                // A read of a target's memory is a refusal of the memory it names.
+                let drawn = matches!(error, Error::Guest(it) if it.contains(CONSEQUENCES[1]));
+                let refusal = drawn
+                    || matches!(
+                        error,
+                        Error::Unsupported(_) | Error::Shader(_) | Error::Request(_)
+                    );
                 let driver = matches!(error, Error::Driver(_));
                 // Only after a skip can a failure be its consequence.
                 let follows = self.skipped_any && CONSEQUENCES.iter().any(|it| text.contains(it));
@@ -97,7 +100,7 @@ impl Verdicts {
             _ => {}
         }
         self.judged += 1;
-        if self.judged.is_multiple_of(TOTALS_EVERY) {
+        if self.judged.is_multiple_of(TOTALS_EVERY) && self.skipped_any {
             lines.extend(self.totals());
         }
         self.skipped_any |= skipped == Some("SKIPPED");
