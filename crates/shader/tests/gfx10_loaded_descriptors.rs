@@ -177,12 +177,9 @@ fn an_s_sharp_built_in_a_block_is_what_that_block_sees() {
     assert_eq!(words.expect("the S#"), [[0x400, 0xff_f000, 0x0a50_0000, 0]]);
     support::spirv_val(&program.compiled.spirv);
 
-    // After the block a lane that skipped it may see the user words (no lane ran the block,
-    // so the scalar writes didn't happen): refused, naming the word.
+    // After the block a lane that skipped it may see the user words while the wave holds the
+    // S# (`kept_words/wave_words.rs`): the S# isn't the draw's, refused.
     let after = compile(&exporting(&[&BLOCK[..], &SAMPLE].concat()));
     let error = after.expect_err("refused").to_string();
-    assert!(
-        error.contains("word 0 of the descriptor built in"),
-        "{error}"
-    );
+    assert!(error.contains("does not hold 4 consecutive"), "{error}");
 }

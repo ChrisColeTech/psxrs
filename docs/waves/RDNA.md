@@ -2962,3 +2962,36 @@ that reads, after such a loop, a scalar the loop goes on writing gets the lane's
 the wave's. The rule needs either a refusal (a scalar the loop writes, read after a loop
 whose lanes may leave by EXEC) or the wave's view of a scalar (written under the block's
 wave-wide predicate, not the lane's). Not done here; the proof stores v3, v5 and v7 only.
+
+## Successor 13, batch 4: the refusal of scalars the wave may hold otherwise (2026-12-06)
+
+Base `99e3cf05` (`gameplay-60fps`, with batch 3). The lead's order: the wrong scalar after a
+loop lanes leave by EXEC first, its refusal landed alone so that nothing ships wrong while the
+proper fix (scalar writes that follow the wave) is built.
+
+| Rule | How it is checked |
+|---|---|
+| **A scalar word the lane may see where the wave doesn't** (`translate/kept_words/wave_words.rs`; `access.rs` `write` notes the select a scalar word write under a predicate makes, `read` checks; `carry.rs` marks scalar loop variables, `iterate.rs` checks a recorded loop's): a select a scalar write made is the hardware's value only where the condition is false for the whole wave. A word read from a scalar register is followed through its values; at each such select the reader's predicate must imply the condition (`implies`, `implies_through_loops`), or each part of the condition (through ANDs, ORs and selects of lane bits) must be implied or the wave's (`same_in_every_lane`, or an `s_cbranch_scc0/1` bit). A scalar loop variable is checked when its loop is recorded: its first value where the lane arrived, its next where it goes round again. Otherwise the read is refused by name ("the wave's word may differ from the lane's"). It catches the device's wrong counter (a loop lanes leave by EXEC) and the same after a block under `s_cbranch_execz` or a VCCZ branch on a vector compare (the translator's lane-bit view of VCCZ). gfx10 only | `shader gfx10_wave_words`: the batch-3 device program reading `s6` after its loop refused (and accepted without the read); `s_mov_b32 s5, 7` under `v_cmpx`/`s_cbranch_execz` read after the block refused; under an SCC branch, and inside the writing block, accepted |
+
+Two earlier proofs read such a scalar and changed: batch 2's `gfx10_lane_loops` exported the
+loop counter `s4` after lanes left by EXEC (its IR evaluation was the lane's count, not the
+wave's) and now exports a per-lane count in v6; batch 1's refused shape and an S# built in a
+block are now refused by this rule first.
+
+**Counts (GTA VI, `99e3cf05` → batch 4):** graphics 5,585 → **5,430**, compute dispatchable
+980 → **926**: **209 lost, by this refusal only** (0 gained). These programs' translations
+may have been wrong; they are refused until the proper fix. Their first blockers now: 660
+`Sgpr(N)` reads of this kind (`shaders.rpf@8d99d86`: `s_buffer_load_dwordx4 s[12:15]` after
+a VCCZ branch on `s_cselect_b32 vcc, exec_lo, 0`), 473 at `s_cmp_lg_u32`
+(`shaders.rpf@529b465`), 140 at loop variables (`shaders.rpf@8495020`, `shaders.rpf@4a577`;
+in `shaders.rpf@1003310` a loop counter written under a block predicate that holds a
+vector compare's lane bit). PS4 fingerprint: see the commit.
+
+**The proper fix (next):** in a wave of 32 of a compute (and pixel) program the wave is the
+device's subgroup, so a scalar write can be guarded by `OpGroupNonUniformAny` of the block's
+predicate (the wave ran the block) instead of the lane's predicate; every invocation computes
+the written value from scalars that are the wave's. After a loop, a scalar variable is taken
+from the invocation that turned the most (`OpGroupNonUniformUMax` of a turn count, then
+`FirstOn` and a shuffle). `scalar_seen`, `implies` and the kept-word rules must see that a
+lane's predicate implies the wave's. Waves of 64 and vertex or geometry programs keep the
+refusal.

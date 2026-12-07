@@ -100,5 +100,7 @@ fn a_v_sharp_written_on_one_arm_is_refused_after_the_arms_meet() {
     binary.registers.buffer_shapes =
         vec![shader::BufferShape::of([0, 16 << 16, 1, 77 << 12]).expect("a shape")];
     let error = compile(&binary).expect_err("refused").to_string();
-    assert!(error.contains("changes in its loop"), "{error}");
+    // The lane's V# isn't the wave's either (`kept_words/wave_words.rs`), which stops it first.
+    let named = ["changes in its loop", "the wave's word may differ"];
+    assert!(named.iter().any(|it| error.contains(it)), "{error}");
 }

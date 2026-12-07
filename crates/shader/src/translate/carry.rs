@@ -53,6 +53,9 @@ impl Translator<'_> {
             };
             let ty = self.program.value(initial)?.ty;
             let variable = self.program.add_value(ty, ValueKind::Carried)?;
+            if !matches!(key, Operand::Vgpr(_)) {
+                self.registers.kept.wave.scalars.insert(variable);
+            }
             if let Some(slot) = self.registers.slot(*key) {
                 *slot = Slot::Value(variable);
             }

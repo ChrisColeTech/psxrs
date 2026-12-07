@@ -40,7 +40,11 @@ struct KeptWord {
 pub(super) struct KeptWords {
     words: Vec<KeptWord>,
     pub scc_branches: Vec<ValueId>,
+    /// Scalar words the wave may hold another value of (`wave_words.rs`).
+    pub wave: wave_words::WaveWords,
 }
+
+mod wave_words;
 
 impl Translator<'_> {
     /// `id` (what `fetched`, the register's value, shows this block) as a word: a lane mask is

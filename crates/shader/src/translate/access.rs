@@ -72,6 +72,7 @@ impl Translator<'_> {
             _ => fetched,
         };
         self.doubts.inexact |= id != fetched;
+        self.check_wave_word(instruction, operand, id)?;
         // As a source, SCC is the word 0 or 1 on both consoles.
         if operand == Operand::Scc {
             let doubts = self.in_doubt(operand);
@@ -157,6 +158,7 @@ impl Translator<'_> {
             None => value,
         };
         self.keep_word(operand, old, (value, stored, guard))?;
+        self.note_scalar_join(operand, (value, stored, guard));
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
         }

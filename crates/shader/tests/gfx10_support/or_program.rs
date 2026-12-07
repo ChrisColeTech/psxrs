@@ -3,8 +3,7 @@
 //! has bit `lane` (v1) and leaves after `thread & 7` turns (v2); each turn ORs the bits of
 //! the lanes still on, a row of 16 at a time, and the lanes on shift them into v3 (lanes
 //! 0-15) and v5 (lanes 16-31), and add the first lane on's thread number to v7
-//! (`v_readfirstlane_b32`). v6 is how often the wave turned. Each thread stores v3, v5 and
-//! v7. `llvm-mc -mcpu=gfx1013 -mattr=+wavefrontsize32` assembled the words. Used by
+//! (`v_readfirstlane_b32`). Each thread stores v3, v5 and v7. `llvm-mc -mcpu=gfx1013 -mattr=+wavefrontsize32` assembled the words. Used by
 //! `shader gfx10_wave_or` and, on the device, `gpu gfx10_wave_or`.
 
 use shader::{DispatchEntry, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
@@ -14,18 +13,17 @@ use super::shared_program::{PLACE, S_ENDPGM, store};
 /// Four user words, group x, no shared memory.
 pub const RESOURCES: u32 = 0x88;
 /// The registers each thread stores, in order.
-/// v6 (`s6` after the loop) is not among them: the translator follows one lane, which keeps
-/// the count of its own turns, while the wave goes on counting after the lane has left (on
-/// the device, the 24 lanes of 32 that leave early store their own count, not 6). That is
-/// the translator's scalar rule (`access.rs`: a scalar write follows the block), not this
-/// shape's: see RDNA.md, "Successor 13, batch 3".
+/// `s6` after the loop is not read: the translator follows one lane, which keeps the count of
+/// its own turns, while the wave goes on counting after the lane has left (on the device, the
+/// 24 lanes of 32 that left early stored their own count, not 6). Such a read is refused
+/// (`translate/kept_words/wave_words.rs`, RDNA.md "Successor 13, batch 4").
 pub const STORED: [u8; 3] = [3, 5, 7];
 /// The turns the loop may take, and the lanes of a wave.
 const TURNS: u32 = 6;
 const LANES: u32 = 32;
 const ROW: u32 = 16;
 
-pub const BODY: [u32; 37] = [
+pub const BODY: [u32; 36] = [
     0xd51a_0001, // v_lshlrev_b32 v1, v0, 1
     0x0201_0300,
     0x3604_0087, // v_and_b32 v2, 7, v0
@@ -62,8 +60,10 @@ pub const BODY: [u32; 37] = [
     0xbf0a_8606, // s_cmp_lt_u32 s6, 6
     0xbf85_ffe5, // s_cbranch_scc1 LOOP
     0xbefe_0314, // OUT: s_mov_b32 exec_lo, s20
-    0x7e0c_0206, // v_mov_b32 v6, s6
 ];
+
+/// `v_mov_b32 v6, s6` after the loop: the turns as the wave counted them (refused: `STORED`).
+pub const WAVE_COUNT: u32 = 0x7e0c_0206;
 
 pub fn words() -> Vec<u32> {
     let stores = STORED

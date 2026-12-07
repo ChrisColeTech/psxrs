@@ -159,6 +159,9 @@ impl Translator<'_> {
         let again = frame.map_or(again, |frame| frame.again);
         ran?;
         let changed = self.close(opened, again, carried, fresh)?;
+        if let (true, Some(recorded)) = (changed.is_empty(), self.program.loops.last().cloned()) {
+            self.check_wave_loop(header, &recorded)?;
+        }
         if let (true, Some(reason)) = (changed.is_empty(), together) {
             self.check_loop_together(header, again, reason)?;
         }
