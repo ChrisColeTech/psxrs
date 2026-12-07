@@ -18,6 +18,25 @@ const WORDS: [u32; 8] = [
     0,
 ];
 
+/// Run p23diag2: T# format 132 is the shared-exponent float (5_9_9_9, number type float).
+#[test]
+fn format_132_is_the_shared_exponent_float() {
+    let words = [
+        0xfb33_c700,
+        0xc840_0000,
+        0x0007_c007,
+        0x9010_03ac,
+        0,
+        0x0070_0000,
+        0,
+        0,
+    ];
+    let texture = Image::from_words(words).expect("a texture").texture;
+    assert_eq!((texture.data_format, texture.number_format), (34, 7));
+    let layout = texture.surface().expect("a surface");
+    assert_eq!(layout.element_bytes, 4);
+}
+
 /// Run p19: a 512 x 512 texture of 16-byte texels whose MAX_MIP says 12 levels has the ten its
 /// size holds, not an error.
 #[test]

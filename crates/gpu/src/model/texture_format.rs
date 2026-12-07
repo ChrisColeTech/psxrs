@@ -12,7 +12,7 @@ pub fn element(data_format: u32) -> Option<(u32, u32)> {
     match data_format {
         1 => Some((1, 1)),
         2 | 3 | 16 => Some((2, 1)),
-        4..=6 | 9 | 10 => Some((4, 1)),
+        4..=6 | 9 | 10 | 34 => Some((4, 1)),
         11 | 12 => Some((8, 1)),
         14 => Some((16, 1)),
         35 | 38 => Some((8, 4)),

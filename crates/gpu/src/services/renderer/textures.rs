@@ -35,6 +35,7 @@ fn format(data: u32, number: u32) -> Option<vk::Format> {
         (5, 1) => F::R16G16_SNORM,
         (5, 7) => F::R16G16_SFLOAT,
         (6, 7) => F::B10G11R11_UFLOAT_PACK32,
+        (34, 7) => F::E5B9G9R9_UFLOAT_PACK32,
         (9, 0) => F::A2B10G10R10_UNORM_PACK32,
         (9, 1) => F::A2B10G10R10_SNORM_PACK32,
         (10, 0) => F::R8G8B8A8_UNORM,

@@ -42,6 +42,45 @@ fn stenciled(control: u32) -> Result<Option<super::Made>, String> {
     build_over(&packets, &rendered, (true, true))
 }
 
+/// GTA VI's depth view with `STENCIL_READ_ONLY` (`DB_DEPTH_VIEW` 0x2000000, run p23diag2): the
+/// stencil test is drawn, and writes no stencil whatever its operations say; `Z_READ_ONLY` writes
+/// no depth.
+#[test]
+fn a_read_only_view_writes_no_stencil_or_depth() {
+    let draw = |view: u32, control: u32| {
+        let words = context(0x10b, &[0x0003_3030, 0x01ff_ff80, 0x01ff_ff80]);
+        let surface = depth(DEPTH, STENCIL, SIZE, 0);
+        let packets = [colored(), vec![surface, context(0x200, &[control])]].concat();
+        let packets = [packets, vec![words, context(0x002, &[view])]].concat();
+        let mut rendered = Rendered::default();
+        let layout = Layout {
+            width: SIZE.0,
+            height: SIZE.1,
+            swizzle: DEPTH_BLOCKS,
+            format: Format::Depth(3),
+            htile: 0,
+            stencil: STENCIL,
+            levels: 1,
+            level: 0,
+        };
+        let address = DEPTH;
+        rendered.add(Target { address, layout });
+        build_over(&packets, &rendered, (true, true))
+            .expect("built")
+            .expect("pixels")
+            .request
+    };
+    let writes = |request: &crate::services::renderer::request::DrawRequest| {
+        let (front, back) = request.stencil.expect("a stencil test");
+        (front.write_mask, back.write_mask)
+    };
+    assert_eq!(writes(&draw(0, 0x0070_0771)), (0xff, 0xff));
+    assert_eq!(writes(&draw(0x200_0000, 0x0070_0771)), (0, 0));
+    // The depth test and write (0x7007b3: both tests and the write), read-only: no write.
+    assert!(draw(0, 0x0070_0777).depth_test.write);
+    assert!(!draw(0x100_0000, 0x0070_0777).depth_test.write);
+}
+
 #[test]
 fn a_colour_draw_whose_program_discards_is_drawn_whatever_the_kill_bit() {
     // Late tests (0), early tests (0x10, GTA VI's), and early tests with KILL_ENABLE (0x50).
