@@ -10,6 +10,7 @@ mod build;
 pub(crate) mod code;
 mod color;
 mod colors;
+mod conservative;
 pub(crate) mod dcc_fill;
 mod dcc_start;
 mod depth;

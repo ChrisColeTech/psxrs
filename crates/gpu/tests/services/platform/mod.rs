@@ -21,6 +21,8 @@ mod device_features;
 mod device_name;
 #[path = "../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../src/services/platform/extras.rs"]
+mod extras;
 #[path = "../../../src/services/platform/mesh.rs"]
 mod mesh;
 #[path = "../../../src/services/platform/pipeline_cache.rs"]
