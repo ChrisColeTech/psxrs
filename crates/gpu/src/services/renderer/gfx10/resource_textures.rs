@@ -145,7 +145,11 @@ fn drawn(image: &Image, _rendered: &Rendered) -> Result<Bound, Error> {
 /// The device's image of a dispatch's store, read as the texels it was stored as. Its guest
 /// memory doesn't hold them (`Rendered`).
 fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Result<Bound, Error> {
-    let texture = image.in_memory().map_err(Error::Unsupported)?;
+    // The device's image has the texels whatever the keys in memory say, as a target's does
+    // (p3: a draw read GTA VI's `0xfbc97e0000`, a dispatch's store, through its DCC keys).
+    let mut plain = *image;
+    plain.keys = 0;
+    let texture = plain.in_memory().map_err(Error::Unsupported)?;
     if let Some(reason) = stored.refuses(&texture) {
         return Err(Error::Unsupported(reason));
     }

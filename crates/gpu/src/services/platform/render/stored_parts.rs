@@ -13,6 +13,7 @@ use crate::services::platform::compute_images::staged;
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{HostBuffer, Image, ImageView, Parts, ViewKey};
 use crate::services::renderer::request::StoredKey;
+use crate::services::renderer::textures::target_views::view_family;
 
 /// Where each level's texels start in a staging buffer.
 const LEVEL_ALIGNMENT: usize = 16;
@@ -46,9 +47,11 @@ pub(super) fn new_image(
         depth: key.volume.then_some(key.extent.depth),
         line: key.line,
         // An image atomic reaches 32-bit float texels through an `R32ui` view.
-        views: match stored && key.format == vk::Format::R32_SFLOAT {
-            true => &[vk::Format::R32_UINT],
-            false => &[],
+        // A draw may sample it in another number type of its family (`target_views.rs`).
+        views: match (stored, key.format) {
+            (true, vk::Format::R32_SFLOAT) => &[vk::Format::R32_UINT],
+            (true, format) => view_family(format),
+            (false, _) => &[],
         },
     };
     Image::with_parts(&device.context, key.format, extent, parts, usage, color)

@@ -122,11 +122,16 @@ impl DrawObjects {
         shown: &TextureView,
         stored: &HashMap<u64, Stored>,
     ) -> Result<vk::ImageView, Error> {
-        let kept = stored.get(&key.address).filter(|it| it.key == *key);
+        let kept = stored.get(&key.address).filter(|it| it.key.is_read_as(key));
         let kept = kept.ok_or_else(|| {
             Error::Driver(format!("no stored image at {:#x} as {key:?}", key.address))
         })?;
-        let view = kept.image.sampled_view(shown_view(shown, key.format))?;
+        let mut shown = shown_view(shown, key.format);
+        if key.format != kept.key.format {
+            // Another format of its family: sampled only (SRGB can't be stored to).
+            shown = shown.sampled_only();
+        }
+        let view = kept.image.sampled_view(shown)?;
         let handle = view.handle;
         self.views.push(view);
         Ok(handle)
