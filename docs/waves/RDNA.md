@@ -3279,6 +3279,47 @@ sums, row permutes and lane reads reach the right lanes. (3) The lane of thread 
 8 x 8 group is x + 8 y (the repository's own thread numbering). Not rps5e or AnyPS5: no rule of
 this batch rests on their measurements.
 
+## WP5 spec for the shader crate: gather with a level, implicit LOD in compute (2026-12-08, picture agent)
+
+What the shader module declares, and what the renderer binds, per form. Facts from AnyPS5
+(`core/shader/recompiler/SpirvBackend/src/SpirvImageEmitter.cpp:1133-1215,2195-2215`,
+`SpirvMemory/SpirvModuleSetup.cpp:495-497,582-583`, `Optimization/src/DescriptorBindingBuilder.cpp:466-490`),
+read for facts, not copied.
+
+1. **`image_gather4_l` (a gather with an explicit level, 12 lines; 2D, no cube, no depth
+   compare, no offset, a level in a VGPR).** Vulkan's `OpImageGather` takes its level from the
+   sampler's LOD range, not from an operand, so a per-lane level can't be a sampler. AnyPS5
+   emulates it in the module: the level is worked out in the shader (the level operand plus the
+   S#'s bias, clamped to the S#'s min and max LOD, raised to the T#'s min LOD, clamped to the
+   image's last level, rounded to the nearest level; `mip_filter` none takes the T#'s base
+   level), the extent of that level is taken from `OpImageQuerySizeLod` (the T#'s shape when the
+   query gives 0), the four corners are `floor(coord * extent - 0.5)` plus the corner offsets
+   `(0,1) (1,1) (1,0) (0,0)` with the S#'s clamp/wrap modes applied per axis, and each is an
+   `OpImageFetch` with `Lod` = the level, channel = the dmask's component. **Renderer binds
+   nothing new:** every input (the S# words, the T# words, shape and min LOD) is a descriptor
+   word the draw or dispatch already evaluates (`DrawValues`), so the module can bake them as
+   constants (the module is keyed by them already; AnyPS5 passes them as specialization
+   constants instead, `GatherLodBase`, `GatherLodBiasBase`, `GatherImageShapeBase`,
+   `GatherImageMinLodBase`). A sampler of min LOD = max LOD (the coordinator's first idea) only
+   serves a level that is the same for the whole draw; the form above serves per-lane levels. The
+   hardware gather is the fallback when the address modes are ones fetch can't mirror (AnyPS5
+   `GatherLodSupported`: modes 4 and 6, the border modes).
+2. **Implicit LOD in compute (`image_sample`, `image_sample_b`, `image_sample_c` outside a pixel
+   program; `b6e41de7` and kin).** The derivatives come from the quad the lane is in. Declare
+   `OpCapability ComputeDerivativeGroupLinearKHR` (or `...QuadsKHR`) and
+   `OpExtension "SPV_KHR_compute_shader_derivatives"`, and give the entry point
+   `OpExecutionMode DerivativeGroupLinearKHR` (AnyPS5 uses linear: `SpirvModuleSetup.cpp:495-497,
+   582-583`; quads needs the local size's x and y both even, linear needs `x*y*z` a multiple of
+   4). **Renderer (mine): the device feature and extension** `VK_KHR_compute_shader_derivatives`,
+   feature `computeDerivativeGroupLinear` (and Quads), turned on in the device chain when the
+   device has them; `Supported::compute_derivatives` says so, and a module that declares it is
+   refused by name on a device that has not. The dispatch's local size is the guest's (64
+   threads, 1x1: linear is satisfied).
+3. **What the shader module must not assume:** that lanes of a quad are consecutive threads
+   (for linear: the group's thread index, four at a time, are the quads, as on the console's
+   wave64 with a linear group); the hardware gather and fetch forms differ only by the filter,
+   which the gather has none.
+
 ## Live stop: `43532242` (`shaders.rpf@d80ab5e`), `v_movreld_b32`, and the VOP census (2026-12-07, run p18)
 
 "VOP1 opcode: unsupported opcode 0x42" at word 0x801 is `v_movreld_b32 v12, v162` (VGPR
