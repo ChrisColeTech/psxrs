@@ -2355,6 +2355,12 @@ clear rule refused (one level only). Now every level is decompressed in place (t
 keys both cover the whole chain); a chain that can't be laid out is refused by name. Test
 `texture_keys::tests::a_chain_of_levels_that_all_clear_to_zero_is_decompressed_whole`.
 
+**o19** (diagnostic host again, with `86e0c921`): ended by hand at 14 s when the shader fix landed.
+**o20** (gameplay-60fps `6052dde7` merged, the real host): stopped at about 498 s, before the
+table, on the shader track's scalar-word refusal in pixel program `0f67c104`
+(`0x106a7c4c00`, the program that binds the T# table; `s_add_i32 Sgpr(25)` at byte 0xbdc);
+reported to the lead. **The real host's first-use numbers are owed until it runs.**
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
