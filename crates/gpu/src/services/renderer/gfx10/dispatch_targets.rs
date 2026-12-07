@@ -14,6 +14,7 @@ use shader::ImageShape;
 
 use super::dispatch_images::{image_span, texture_span};
 use super::resources::uncompressed;
+use super::undrawn_levels::hold_zeros;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::model::gfx10::descriptors::Image;
@@ -97,16 +98,30 @@ impl Drawn<'_> {
             return Err(Error::Unsupported(text));
         }
         let drawn = self.drawn_levels(at);
-        let mut read = match stores {
+        let read = match stores {
             true => texture.base_level..=texture.base_level,
             false => texture.base_level..=texture.last_level,
         };
-        match read.find(|level| reads && !drawn.contains(level)) {
-            Some(level) => Err(Error::Unsupported(format!(
-                "a dispatch reads level {level} of the render target at {at:#x}, which nothing \
-                 drew into (levels {drawn:?} were drawn)"
+        let undrawn: Vec<u32> = read
+            .filter(|level| reads && !drawn.contains(level))
+            .collect();
+        if undrawn.is_empty() {
+            return Ok(());
+        }
+        // The console reads their memory: the image's zeros are that when memory says zeros.
+        match (self.memory, self.at(at)) {
+            (Some(memory), Some(target)) => hold_zeros(target, &undrawn, memory).map_err(|error| {
+                Error::Unsupported(format!(
+                    "a dispatch reads {undrawn:?} of the render target at {at:#x} (T# levels \
+                     {}..={}, levels {drawn:?} were drawn): {error}",
+                    texture.base_level, texture.last_level
+                ))
+            }),
+            _ => Err(Error::Unsupported(format!(
+                "a dispatch reads level {} of the render target at {at:#x}, which nothing drew \
+                 into (levels {drawn:?} were drawn)",
+                undrawn[0]
             ))),
-            None => Ok(()),
         }
     }
 

@@ -137,17 +137,9 @@ fn entry(
 
 /// A target sampled through a T# that is it. The device's image holds only the levels drawn
 /// into (or filled); one that nothing drew into holds what memory holds, which the image
-/// doesn't, so a T# that shows one is refused by name.
-fn drawn(image: &Image, rendered: &Rendered) -> Result<Bound, Error> {
-    let (at, texture) = (image.texture.address, image.texture);
-    let drawn = rendered.drawn_levels(at);
-    match (texture.base_level..=texture.last_level).find(|level| !drawn.contains(level)) {
-        None => Ok(Bound::Target(at, texture)),
-        Some(level) => Err(Error::Unsupported(format!(
-            "level {level} of the render target at {at:#x}, which nothing drew into, sampled \
-             (levels {drawn:?} were drawn)"
-        ))),
-    }
+/// doesn't: the caller checks that memory says zeros (`undrawn_levels.rs`).
+fn drawn(image: &Image, _rendered: &Rendered) -> Result<Bound, Error> {
+    Ok(Bound::Target(image.texture.address, image.texture))
 }
 
 /// The device's image of a dispatch's store, read as the texels it was stored as. Its guest

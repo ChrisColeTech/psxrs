@@ -95,13 +95,9 @@ impl Sources<'_> {
     }
 
     fn texture(&self, words: [u32; 8], shape: ImageShape) -> Result<Bound, Error> {
-        texture::bound(
-            words,
-            shape,
-            self.guest.rendered,
-            self.guest.memory,
-            self.guest.textures,
-        )
+        let (rendered, memory) = (self.guest.rendered, self.guest.memory);
+        let bound = texture::bound(words, shape, rendered, memory, self.guest.textures)?;
+        super::undrawn_levels::shown(bound, rendered, memory)
     }
 }
 

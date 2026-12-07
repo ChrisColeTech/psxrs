@@ -148,3 +148,41 @@ fn levels_read_must_be_drawn_and_a_store_makes_its_level_drawn() {
     assert_eq!((level.address, level.layout.level), (AT, 1));
     assert_eq!(level.layout.htile, KEYS);
 }
+
+/// Memory whose every byte is `.0`.
+struct Filled(u8);
+
+impl GuestAccess for Filled {
+    fn read(&self, _: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        bytes.fill(self.0);
+        Ok(())
+    }
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
+        Ok(())
+    }
+    fn watch(&self, _: u64, _: u64, _: Option<Stamp>) -> Watched {
+        Watched::unknown()
+    }
+}
+
+/// p2: a T# naming levels of a target that only drew level 0 reads memory there. The image's
+/// zeros are that when the keys say clear to zero, or uncompressed over zero texels; any
+/// other memory is refused by name.
+#[test]
+fn undrawn_levels_are_read_where_memory_says_zeros() {
+    let mut chain = target(0);
+    chain.layout.levels = 3;
+    let mut texture = Image::from_words(compressed()).expect("a T#").texture;
+    (texture.base_level, texture.last_level, texture.levels) = (0, 2, 3);
+    let check = |memory: &dyn GuestAccess| {
+        let mut rendered = Rendered::default();
+        rendered.add(chain);
+        let found = Drawn::of(&rendered).reading(memory);
+        found.check(&texture, ImageShape::Plane, (false, true))
+    };
+    assert!(check(&Filled(0x00)).is_ok(), "keys that all clear to zero");
+    let error = check(&Filled(0xff)).expect_err("texels that are not zeros");
+    assert!(error.to_string().contains("not zeros"), "{error}");
+    let error = check(&Filled(0x07)).expect_err("another key");
+    assert!(error.to_string().contains("DCC keys 0x07"), "{error}");
+}
