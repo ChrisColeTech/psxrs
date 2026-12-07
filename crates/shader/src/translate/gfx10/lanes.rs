@@ -37,6 +37,7 @@
 //! value is computed again from its thread number (`lanes/first.rs`).
 
 mod first;
+mod lane_zero;
 mod reduce;
 mod wrote;
 

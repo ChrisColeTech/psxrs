@@ -147,12 +147,16 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         Operation::Shared {
             dword,
             value,
+            compare,
             guard,
             result,
             ..
         } => {
             require(program, *dword, ValueType::U32)?;
             require(program, *value, ValueType::U32)?;
+            if let Some(compare) = compare {
+                require(program, *compare, ValueType::U32)?;
+            }
             found(*result)?;
             guarded(guard)
         }

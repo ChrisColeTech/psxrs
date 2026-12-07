@@ -58,6 +58,7 @@ sop1	9	s_wqm_b32	1	1	-
 sop1	10	s_wqm_b64	2	2	-
 sop1	11	s_brev_b32	1	1	-
 sop1	15	s_bcnt1_i32_b32	1	1	-
+sop1	16	s_bcnt1_i32_b64	1	2	-
 sop1	19	s_ff1_i32_b32	1	1	-
 sop1	20	s_ff1_i32_b64	1	2	-
 sop1	21	s_flbit_i32_b32	1	1	-
@@ -642,6 +643,7 @@ ds	41	ds_and_rtn_b32	1	1 1	-
 ds	42	ds_or_rtn_b32	1	1 1	-
 ds	43	ds_xor_rtn_b32	1	1 1	-
 ds	45	ds_wrxchg_rtn_b32	1	1 1	-
+ds	48	ds_cmpst_rtn_b32	1	1 1 1	-
 ds	54	ds_read_b32	1	1	-
 ds	55	ds_read2_b32	2	1	-
 ds	56	ds_read2st64_b32	2	1	-

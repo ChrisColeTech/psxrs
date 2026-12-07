@@ -55,8 +55,12 @@ pub(super) fn has_rule(number: u16) -> bool {
     let rows = UPDATES.iter().map(|row| row.0);
     let rows = rows.chain(PAIRS.iter().map(|row| row.0));
     let rows = rows.chain(WHOLE.iter().map(|row| row.0));
-    rows.chain([ds::DS_READ_ADDTID_B32, ds::DS_WRITE_ADDTID_B32])
-        .any(|row| row == number)
+    rows.chain([
+        ds::DS_READ_ADDTID_B32,
+        ds::DS_WRITE_ADDTID_B32,
+        ds::DS_CMPST_RTN_B32,
+    ])
+    .any(|row| row == number)
         || super::shared_narrow::has_rule(number)
 }
 

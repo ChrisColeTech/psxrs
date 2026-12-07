@@ -189,6 +189,10 @@ impl Machine<'_> {
                 (value, value != 0)
             }
             "s_ff1_i32_b32" => (if a == 0 { u32::MAX } else { a.trailing_zeros() }, self.scc),
+            "s_bcnt1_i32_b64" => {
+                let count = self.long(&sources[0]).count_ones();
+                (count, count != 0)
+            }
             "s_ff1_i32_b64" => {
                 let all = self.long(&sources[0]);
                 let first = if all == 0 {

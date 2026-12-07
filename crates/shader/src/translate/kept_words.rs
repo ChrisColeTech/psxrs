@@ -39,11 +39,14 @@ struct KeptWord {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct KeptWords {
     words: Vec<KeptWord>,
+    /// The words the high registers of mask pairs held (`high_words.rs`).
+    highs: Vec<KeptWord>,
     pub scc_branches: Vec<ValueId>,
     /// Scalar words the wave may hold another value of (`wave_words.rs`).
     pub wave: wave_state::WaveWords,
 }
 
+mod high_words;
 mod vcc_branches;
 mod wave_follow;
 mod wave_state;
@@ -80,6 +83,7 @@ impl Translator<'_> {
         old: Option<ValueId>,
         (value, stored, guard): (ValueId, ValueId, ValueId),
     ) -> Result<(), Error> {
+        self.drop_high(operand);
         let words = &mut self.registers.kept.words;
         let index = words.iter().position(|it| it.operand == operand);
         let earlier = index.map(|index| words.swap_remove(index));

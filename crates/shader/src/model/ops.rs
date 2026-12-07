@@ -106,6 +106,8 @@ pub enum SharedOp {
     Or,
     Xor,
     Exchange,
+    /// The word becomes the value where it equals the comparand, and stays otherwise.
+    CompareSwap,
 }
 
 /// How a compare reads its two words.

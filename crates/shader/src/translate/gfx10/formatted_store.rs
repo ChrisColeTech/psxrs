@@ -115,10 +115,12 @@ impl Translator<'_> {
         Ok((high, control))
     }
 
-    pub(super) fn formatted_store(
+    /// `half` is `Some(high)` for a D16 store (`formatted_half.rs`): `high` for `_hi_x`.
+    pub(super) fn store_format(
         &mut self,
         instruction: &Instruction,
         channels: u8,
+        half: Option<bool>,
     ) -> Result<(), Error> {
         let Operand::Sgpr(resource) = instruction.sources[1] else {
             return Err(self.untranslated(instruction));
@@ -141,11 +143,22 @@ impl Translator<'_> {
         let Operand::Vgpr(data) = instruction.destination else {
             return Err(self.untranslated(instruction));
         };
-        let registers = (0..channels).map(|channel| Operand::Vgpr(data.wrapping_add(channel)));
-        let values: Result<Vec<_>, _> = registers
-            .map(|register| self.read(instruction, register))
-            .collect();
-        let values = values?;
+        let values = match half {
+            None => {
+                let registers =
+                    (0..channels).map(|channel| Operand::Vgpr(data.wrapping_add(channel)));
+                let values: Result<Vec<_>, _> = registers
+                    .map(|register| self.read(instruction, register))
+                    .collect();
+                values?
+            }
+            Some(high) => {
+                let Some(format) = BufferFormat::of(number) else {
+                    return Err(self.error(instruction, FIELD_BUFFER, refused()));
+                };
+                self.half_values(instruction, data, channels, high, format)?
+            }
+        };
         // An invalid format (0) stores the registers as dwords (reference-matched: rps5e
         // `memory.rs` `format_store`); a known one its element (`pack.rs`).
         let element = match BufferFormat::of(number) {

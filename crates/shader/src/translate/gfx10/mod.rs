@@ -7,7 +7,9 @@ mod color;
 mod component;
 mod depth_export;
 mod exec;
+mod format_rows;
 mod formatted;
+mod formatted_half;
 mod formatted_store;
 mod global;
 mod guest;
@@ -171,14 +173,9 @@ impl Translator<'_> {
             ("vop1", vop1::V_FRACT_F32 | vop1::V_SIN_F32 | vop1::V_COS_F32)
             | ("vop2", vop2::V_FMAC_F32)
             | ("vop3", vop3::V_MED3_F32) => self.gfx10_vector(instruction, operation, true),
-            ("mubuf", mubuf::BUFFER_STORE_FORMAT_X) => self.formatted_store(instruction, 1),
-            ("mubuf", mubuf::BUFFER_STORE_FORMAT_XY) => self.formatted_store(instruction, 2),
-            ("mubuf", mubuf::BUFFER_STORE_FORMAT_XYZ) => self.formatted_store(instruction, 3),
-            ("mubuf", mubuf::BUFFER_STORE_FORMAT_XYZW) => self.formatted_store(instruction, 4),
-            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_X) => self.formatted_load(instruction, 1),
-            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XY) => self.formatted_load(instruction, 2),
-            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZ) => self.formatted_load(instruction, 3),
-            ("mubuf", mubuf::BUFFER_LOAD_FORMAT_XYZW) => self.formatted_load(instruction, 4),
+            ("mubuf", number) if let Some(row) = format_rows::format_row(number) => {
+                self.format_row(instruction, row)
+            }
             (
                 "mubuf",
                 mubuf::BUFFER_LOAD_UBYTE
