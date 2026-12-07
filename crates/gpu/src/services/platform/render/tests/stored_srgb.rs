@@ -7,6 +7,7 @@
 use ash::vk;
 
 use super::super::super::requests::{AT, RED, SIDE, device, draw};
+use super::shown_target;
 use crate::model::descriptors::Texture;
 use crate::services::platform::{Compute, DispatchImage, DispatchRun};
 use crate::services::renderer::request::{StoredKey, TextureView};
@@ -220,4 +221,21 @@ fn a_store_through_the_srgb_view_is_refused_by_name() {
         .expect_err("refused");
     let text = error.to_string();
     assert!(text.contains("which the device can't store to"), "{text}");
+}
+
+/// A T# of one 32-bit integer channel over the 8_8_8_8 target (run p15's mip reader) is read
+/// through an `R32_UINT` view of the image, which the format list names.
+#[test]
+fn a_32_bit_integer_view_reads_an_srgb_targets_bytes() {
+    let Some(mut device) = device() else { return };
+    let mut request = draw((AT, SIDE), RED, SIDE);
+    let target = &mut request.color_mut().target;
+    (target.format, target.levels) = (vk::Format::R8G8B8A8_SRGB, 2);
+    device.draw(&request).expect("drawn");
+    let (mut read, mut words) = (stores(4), texture(4));
+    (read.stored, words.data_format) = (false, 4);
+    read.target = Some(words);
+    let held = device.targets.remove(&AT).expect("the target");
+    let view = shown_target(&device.context, &held, (&read, &words)).expect("a view");
+    assert_ne!(view.handle, vk::ImageView::null());
 }

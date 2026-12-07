@@ -16,6 +16,9 @@ use super::{RGBA, channels, format};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 
+/// How many of a family's formats are number types of its data format.
+const NUMBER_TYPES: usize = 5;
+
 /// The data formats a target holds, each in every number type a T# may read it as.
 const FAMILIES: [&[vk::Format]; 2] = {
     use vk::Format as F;
@@ -26,6 +29,8 @@ const FAMILIES: [&[vk::Format]; 2] = {
             F::R8G8B8A8_SRGB,
             F::R8G8B8A8_UINT,
             F::R8G8B8A8_SINT,
+            F::R32_UINT,
+            F::R32_SINT,
         ],
         &[
             F::B8G8R8A8_UNORM,
@@ -33,6 +38,8 @@ const FAMILIES: [&[vk::Format]; 2] = {
             F::B8G8R8A8_SRGB,
             F::B8G8R8A8_UINT,
             F::B8G8R8A8_SINT,
+            F::R32_UINT,
+            F::R32_SINT,
         ],
     ]
 };
@@ -40,7 +47,11 @@ const FAMILIES: [&[vk::Format]; 2] = {
 /// The formats an image of target format `format` may be viewed in, itself among them; empty
 /// when only its own.
 pub(crate) fn view_family(format: vk::Format) -> &'static [vk::Format] {
-    let family = FAMILIES.iter().find(|family| family.contains(&format));
+    // A format's family is the one it is a number type of; the 32-bit integer views at the end
+    // (the same four bytes read as one word) belong to no family of their own.
+    let family = FAMILIES
+        .iter()
+        .find(|family| family[..NUMBER_TYPES].contains(&format));
     family.copied().unwrap_or(&[])
 }
 

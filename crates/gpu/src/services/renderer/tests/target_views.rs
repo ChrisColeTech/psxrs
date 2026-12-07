@@ -33,9 +33,17 @@ fn a_target_is_made_viewable_in_its_data_formats_number_types() {
             F::R8G8B8A8_SNORM,
             F::R8G8B8A8_SRGB,
             F::R8G8B8A8_UINT,
-            F::R8G8B8A8_SINT
+            F::R8G8B8A8_SINT,
+            F::R32_UINT,
+            F::R32_SINT
         ]
     );
+    // The same four bytes read as one integer word (GTA VI's mip-chain reader, run p15).
+    let (format, _) = target_view(&texture(4, 4), F::R8G8B8A8_SRGB).expect("a view");
+    assert_eq!(format, F::R32_UINT);
+    let (format, _) = target_view(&texture(4, 4), F::B8G8R8A8_UNORM).expect("a view");
+    assert_eq!(format, F::R32_UINT);
+    assert!(view_family(F::R32_UINT).is_empty(), "no family of its own");
     let (format, _) = target_view(&texture(10, 4), F::R8G8B8A8_SRGB).expect("a view");
     assert_eq!(
         format,

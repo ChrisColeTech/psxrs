@@ -10,6 +10,8 @@ const VIEWED: [u32; 3] = [0, 1, 9];
 /// views its image in the integer format of its family, `target_views.rs`).
 const INTEGERS: [u32; 2] = [4, 5];
 const EIGHT_BITS: u32 = 10;
+/// The data format of one 32-bit channel.
+const THIRTY_TWO_BITS: u32 = 4;
 
 impl Image {
     /// Whether this is all of the target, with the same texels (and its keys, if read
@@ -35,8 +37,11 @@ impl Image {
         let same_texels = match layout.format {
             Format::Color { data, number, .. } => {
                 let integer = integers && data == EIGHT_BITS && INTEGERS.contains(&read_as);
-                data == texture.data_format
-                    && (number == read_as || VIEWED.contains(&read_as) || integer)
+                // Four bytes a texel read as one 32-bit integer (the same size class).
+                let packed = integer && texture.data_format == THIRTY_TWO_BITS;
+                packed
+                    || data == texture.data_format
+                        && (number == read_as || VIEWED.contains(&read_as) || integer)
             }
             Format::Depth(_) => false,
         };
