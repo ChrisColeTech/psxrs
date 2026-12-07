@@ -171,6 +171,54 @@ remaining per group.
   cases it is: (a) a spilled user-data table (read at `4 * (N - 16)`), (b) a pointer chain to a
   descriptor (needs guest reads in the evaluator), (c) a descriptor built in registers. Then
   extend `DrawValues`/`BuiltResource` into a tape with guest reads and write-generation stamps.
+  **WP2 step 1, result (picture agent, run p26diag at `5b742e44`, 732 s, the log is whole now;
+  read-only on `shader/`).** Method: the program listings of the 101 programs behind the
+  descriptor lines (`gfx10_inspect_dumps`, `PSXRS_GFX10_TITLE`, `PSXRS_GFX10_ONLY` = the
+  hashes), and for each failing instruction the writers of the descriptor's first SGPR before
+  it (a linear scan of the listing, so "several writers" is a hint of merged control flow, not
+  proof). Lines: `build/p26diag-refusals.txt`, `build/p26diag-desc.txt` (not in git). The
+  evaluator (`translate/descriptors.rs`, `built.rs`) already serves (a) user words as a
+  pointer to a table with constant offsets, (b) chains of such hops, and (c) V#s built in
+  registers from draw-known values, so **no refusal of this run is a plain (a), (b) or (c)**:
+  1. **`image_sample*` "resource descriptor" (84 distinct program/byte/register cases, 190 lines
+     with repeats; `image_sample_lz` far most, `_l` and `image_sample` a few)**: all are the **sampler or
+     T# register written on several paths** (class (e), new: a phi of loads, 40 cases, every load
+     at a constant offset: `s_buffer_load_dwordx4 s[40:43], s[56:59], 0x410` against `0x4b0`
+     or `s_load_dwordx4 s[4:5], 0xa0`, chosen by a scalar branch whose condition I did not trace) or **loaded with an offset in a register** (class (d), 39 cases:
+     `s_buffer_load_dwordx8 s[16:23], s[12:15], s1`, `..., s59`, `..., vcc_lo`: an indexed
+     table, the index a computed scalar), plus 5 with `v_readlane_b32`/`v_readfirstlane_b32`
+     feeding it (class (d), a waterfall's index). Every one of the 84 programs also has
+     `s_ff1`, so the waterfall is in the same shader; the Select the evaluator builds for the
+     phi fails `draw_known` through its condition (`built.rs:56`). Examples (hash, byte,
+     register, reason): `4bab1656`, `0x5314`, s16, "Sgpr(16) does not hold 8 consecutive
+     draw-call words (word 0x14c5); and word 0 ... depends on more than the draw's words"
+     (writers `s_buffer_load_dwordx8 s[16:23], s[72:75], s59 offset:0x88` and `..., s[12:15],
+     s1`); `ab14db17`, `0x89c4`, s40 (sampler `s_buffer_load_dwordx4 s[40:43], s[56:59],
+     0x410` / `0x400`, `s_load_dwordx4 s[4:5], 0xa0`: (e)); `be28cf0f`, `0x950c`, s40
+     (`v_readlane_b32 s40, v40, 28`: (d)).
+  2. **"shader resource at user SGPR" (43 lines, 8 programs; s8 40 lines, s4 2, s0 1)**: a V#
+     the program loads with an **offset that is a user word**: `87eb6180` (user words
+     `[0141acd0, 10, 4c2498a0, 10, 20, 1, 1494, 1493]`, dispatch `[0,0,0]`/`[0,1,1]`) does
+     `s_buffer_load_dwordx4 s[8:11], s[20:23], s7` (s7 = 0x1493, a user word: an **index into
+     a table read at a draw-known dynamic offset**) and then `buffer_load_dwordx3 v[1:3], v1,
+     s[8:11]`; WordPath hops carry only constant offsets, so the evaluator falls to "the user
+     SGPR runs out". Class (a)/(b) with a **user-word offset**: the cheapest of the lot, a
+     `PointerWord`/`TableWord` whose offset is itself a draw word.
+  3. **"constant buffer whose V# isn't draw words" (13 lines, 7 programs, all vertex fetch)**:
+     by code (`built.rs:43-49`: `draw_known` accepts a `BufferWord` only of a `Buffer`, not of a
+     `BuiltBuffer`) the V# of that cbuffer was itself built in registers (class (c) feeding a
+     class (a) read). Not yet confirmed on a listing. Example: vertex `856c889c`, value 517;
+     user words vertex `[0141acd0, 10, 07dc6110, 10, 4c3af590, 10, 4c3af298, 10, 48d21343,
+     07c59080, 0...]`.
+  4. **Vertex-fetch "V# [00000000 ...]: format 0" (5 lines, 7 programs)**: the V# is all
+     zeros when read: guest memory the skipped work would have written (a consequence of the
+     diagnostic), e.g. vertex `79189540` (user words `[.., 4c3ae1a0, 10, 48c18000, 03651080, 0,
+     00043080, ...]`). Not a descriptor class; re-check once the dispatch refusals shrink.
+  Next for WP2 then: (i) a hop whose offset is a draw word (item 2, 8 programs, 43 lines);
+  (ii) `draw_known` through a `BuiltBuffer` (item 3); (iii) the phi/Select with a lane-derived
+  condition, which is **WP1's waterfall and WP3's lane work, not a descriptor-evaluator
+  problem**: items 1's 84 cases need the whole-wave view, since each wave's lanes pick
+  different entries; the draw can only bind them as an array indexed per lane.
 - **WP3, lane reductions and votes.** Whole-wave simulation of `or_saveexec` sections with
   symbolic lane values lowered to one reduction; `alike`-style fixed point for wave 64 on 32
   lanes where barriers and halves may exchange. Subsumes today's DPP/readlane pattern rules.
