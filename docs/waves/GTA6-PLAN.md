@@ -30,9 +30,10 @@ Part of the W-GTA6 row (docs/waves/GTA6.md is the log; this is the plan). No new
 | Draws | about 75 | context register set to a value 21, colour format 5 type 7 with DCC 19, a depth surface read with nothing drawn there 14, DCC keys not a clear 7, a vertex-fetch V# 8, depth+stencil 4, HTILE 2 |
 | Dispatches binding an image they can't | 8 | |
 
-Many lines are one cause under many hashes. **The log cuts the error text** at about
-"Sgpr(16) does not hold 8 consecutive draw-call words (word 0x14c5); and word 0 of th": fixing
-that is the first job, because the biggest group's real cause is hidden by it.
+Many lines are one cause under many hashes. (The first version of this plan said the log cut
+its error text; that was the lead's own `cut -c1-420` when reading it, not the log. The real
+gaps were that draw lines carried no user words and no line carried the PM4 word; fixed in
+`5b742e44`. The WP2 classification below was made from the whole text.)
 
 ## 2. Why it has been one stop at a time
 
@@ -157,17 +158,21 @@ Each: the first step is a **measurement or a read** that confirms the cause, the
 the gates on the merged tree, then a regenerated diagnostic list. The metric is the list: lines
 remaining per group.
 
-- **WP0 (first, small).** Stop truncating refusal text in the log (`diagnostic.rs`, the draw and
-  dispatch refusal lines); print program hash, address, user words, PM4 word and the **whole**
-  reason. Get the shader branch green on the merged tree (section 7). Re-run the diagnostic and
-  split group 1 by true cause.
-- **WP1, waterfall idiom (largest, about 120 lines).** Recognise the loop structurally
+- **WP0 (first, small). Done for the log (`5b742e44`):** every refusal line carries the program
+  hash, address, user words, PM4 word and buffer and the whole reason. Still open: get the
+  shader branch green on the merged tree (section 7).
+- **WP1, waterfall idiom (largest: with the classification below, the 84 texture-description
+  cases, the `s_ff1`/`s_sub` lane-mask lines and the lane-read lines are all this idiom, about
+  200 lines).** Recognise the loop structurally
   (`readfirstlane` of the index, compare, `saveexec`, body, `xor exec`, branch back) and lower
   the body once with a **non-uniform** descriptor index (`NonUniformEXT`; descriptor indexing is
   already on where tables are). Proof: interpreter equivalence of the idiom over lane worlds
   (one lane, all lanes, several distinct indices) and a device test. Verify first: the loop's
   exit and EXEC-restore forms in the failing programs.
-- **WP2, descriptor evaluator.** Establish for each of the 133 + 31 + 14 lines which of three
+- **WP2, descriptor evaluator (smaller than first thought: after the classification below only
+  the 43 "shader resource at user SGPR" lines, 8 programs, a V# loaded at an offset that is
+  itself a user word, and the 13 constant-buffer V# vertex-fetch lines remain; the rest of the
+  descriptor lines are WP1).** Establish for each of the 133 + 31 + 14 lines which of three
   cases it is: (a) a spilled user-data table (read at `4 * (N - 16)`), (b) a pointer chain to a
   descriptor (needs guest reads in the evaluator), (c) a descriptor built in registers. Then
   extend `DrawValues`/`BuiltResource` into a tape with guest reads and write-generation stamps.
