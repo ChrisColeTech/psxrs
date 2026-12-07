@@ -3,6 +3,10 @@
 Wave agent doc (docs/04 sections 3-5). Branch `wave-gta6`, worktree `D:\Projects\psxrs-gta6`,
 base `658cf6eb` (`gameplay-60fps`). GPU: PCI bus 04 (`PSXRS_GPU_BUS=04`).
 
+**The plan from 2026-12-08 is docs/waves/GTA6-PLAN.md** (research of AnyPS5 upstream and the Xbox
+project larp, the 657-line diagnostic refusal list, the work packages WP0 to WP9 and the order).
+This document stays the log; read the plan first.
+
 Source, read-only: `E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001` (folder; the
 `.pkg` beside it is the same title). The package: `target\packages\gta6-slots` in the main
 checkout, built by the dist `psxrs-build` like `neptunia-slots` and `tetris-slots`.

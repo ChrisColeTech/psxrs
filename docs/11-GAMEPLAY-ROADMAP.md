@@ -203,3 +203,13 @@ X9-HOST-SCENARIOS, X8, X7); the row's status line names the item ID from this do
    control pipe reaches the game (**checked** `front/src/constants/test_run.rs` `INPUT`). The
    harness refuses to start a title any other way.
 4. **Scope:** these two titles first; **GTA VI (PS5) next**, after both pass §1.
+
+## 7. Update, 2026-12-08
+
+- **GTA VI is the active title.** Both first titles reached the standard (ledger X9-NEP: Neptunia
+  and Tetris at 60), and the owner then pointed the work at GTA VI (2026-12-05).
+- **Its standard is 30 fps,** the title's own cap (60 is a later enhancement); the rest of §1 is
+  unchanged: past the intro, minutes of real movement, a correct picture, no crash.
+- **Where it is and how it gets there:** docs/waves/GTA6-PLAN.md (work packages WP0 to WP9, the
+  diagnostic refusal list as the work queue, two agents at most). The §5.2 rules on agents and
+  the machine still hold; the gates run on the merged tree.

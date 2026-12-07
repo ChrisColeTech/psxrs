@@ -1,0 +1,214 @@
+# W-GTA6 plan, 2026-12-08: what the research found and how we patch the rest
+
+Written at the owner's direction ("pause and do deep research ... see if there is any code there we
+can port ... write up a plan to patch the missing features ... realign the docs and the roadmap").
+Part of the W-GTA6 row (docs/waves/GTA6.md is the log; this is the plan). No new ledger row.
+
+## 1. Where GTA VI stands (main `f0bcf3cf`, 2026-12-08)
+
+- **Standard:** past the intro, minutes of real movement at a steady **30 fps** (the title's own
+  cap; 60 is a later enhancement), a correct picture, no crash. Not reached: no run has got
+  to player control. Runs end between 411 s and 700 s of the route on a refusal.
+- **Frame rate where it runs:** the loading screen holds 29.9 fps (p11, 300 to 380 s). The 3.5 s
+  freeze is gone (a lifted `pcmpistri` cost 3.2 us, now 11.6 ns, a relink). Three loading-phase
+  pauses stay open (13.6 s at load start, two under 1 s); none came near the title's own progress
+  watchdog (`f_14847c190`, traps after about 30 s without progress; if it ever fires we patch that
+  one trap per title, the owner's call).
+- **Shader coverage** (`gfx10_scan_dumps`, GTA VI's 18,340 programs): graphics passing `spirv-val`
+  5,196 (was 2,574 at the start of the shader batches), compute with a dispatch check 1,020 (was
+  673). 0 rejected modules. These counts are on the shader branch tip, not all merged.
+- **Texture table, kept:** the 131,072-entry bindless table first-uses in 60 ms (was 18 s).
+- **The list.** The diagnostic mode (`PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1`, picture invalid)
+  skips refused draws and dispatches and logs each once. Run `p25diag` reached 652 s and logged
+  **657 refusal lines** (a program with several user-word variants counts once per variant):
+  `D:\Projects\psxrs-gta6-picture\build\p25diag-refusals.txt`, counts in `p25diag-totals.txt`.
+
+| Group in the 657 | Lines | Examples |
+|---|---|---|
+| Dispatch programs that don't compile | 480 | `image_sample_lz` resource descriptor 118, `s_ff1_i32_b32` 93, `v_readlane_b32` 40, `s_cbranch_vccz` 22, `s_sub_u32` (a lane mask read as an integer) 19, `image_sample_l` 12, `image_gather4_l` 12, a shader resource at a user SGPR 31, a constant-buffer V# 6 |
+| Dispatch check refusals | about 70 | same-place stores, overlapping bindings, coordinate or record ranges, unmapped scalar loads |
+| Draws | about 75 | context register set to a value 21, colour format 5 type 7 with DCC 19, a depth surface read with nothing drawn there 14, DCC keys not a clear 7, a vertex-fetch V# 8, depth+stencil 4, HTILE 2 |
+| Dispatches binding an image they can't | 8 | |
+
+Many lines are one cause under many hashes. **The log cuts the error text** at about
+"Sgpr(16) does not hold 8 consecutive draw-call words (word 0x14c5); and word 0 of th": fixing
+that is the first job, because the biggest group's real cause is hidden by it.
+
+## 2. Why it has been one stop at a time
+
+1. **The dispatch check is a static proof system.** A dispatch copies each binding's guest memory
+   into its own buffer, runs, waits and writes back only the changed dwords
+   (`gfx10/dispatch/device.rs`); a typed approval (`CheckedDispatch`) exists only if every access is
+   proved in range and no store can meet another thread's load or store
+   (`shader/src/model/dispatch_*.rs`, 2,189 lines). Every new access shape needs a new proof, so
+   the family is open-ended: each stop is a new shape.
+2. **Lane reasoning is a stack of local rules** (scalar_seen, wave-follow, kept words, truth
+   tables, single exit, thread-private LDS, vote combines). Each was proved on one shape; the next
+   program has the next shape.
+3. **The loop was one run per stop** (about 7 minutes). The diagnostic mode now lists everything
+   in one run.
+4. **Gates on the agent's branch did not guarantee gates on the merged tree.** Twice a clean
+   branch failed after merging; today the D16 batch fails two of its own refusal tests (section 7).
+
+## 3. What the research found
+
+Licences first: **AnyPS5 is GPL-2.0-only; larp (the Xbox project) is GPL-3.0-or-later; psxrs is
+MIT.** Nothing from either can be pasted or ported as code. docs/02 §2.8 already says references
+are read for facts and designs and we write our own. Everything below is a design or a fact to
+re-derive and prove in our own code. I read AnyPS5's architecture notes, debt files, commit
+history and file layout, and larp's module comments; I did not read their function bodies
+line by line, so each item says "verify in its first step".
+
+### 3.1 AnyPS5 upstream (`ef79ae8df3`, Dec 8; we pulled 3,431 commits, 91 of them in `core/shader`)
+
+- **No static proof system.** Buffer and image descriptor fields are read **at run time** in the
+  shader (the "registration form"), descriptor heaps keep every element with null placeholders,
+  and out-of-range is the hardware rule (OOB reads 0, stores dropped), emitted per access or by
+  robustness. Guest memory reaches the GPU **in place** through `VK_EXT_external_memory_host`
+  windows (copies only where the driver reads imports slowly: NVIDIA Windows draw inputs).
+  Ordering comes from **write-range tracking** (`DrawWriteRanges`, `DispatchWriteRanges`): work
+  that reads a pending write drains first. Aliased bindings are the same memory; unordered
+  same-place stores are as unordered as on the console.
+- **Resource tables (SRT walker, `Optimization/SrtWalker`):** the IR subgraph that computes a
+  descriptor becomes a small **tape** (adds, shifts, selects, 64-bit ops, `Read`,
+  `ReadConstBuffer`) evaluated at draw or dispatch time against guest memory, with write-generation
+  stamps so a tape result is reused until its memory changes. This is the general form of our
+  `DrawValues` and `BuiltResource`, and covers a descriptor read through a pointer chain.
+- **Gather with a level** (`image_gather4_l`): the level is a pipeline specialization of the
+  sampler (`GatherLodBase`, `GatherLodBias`), not an image view.
+- **Implicit-LOD in compute:** `SPV_KHR_compute_shader_derivatives` (derivative group by four
+  consecutive lanes, commit `1ef97e517c`).
+- **Narrow waves:** a wave-32 host running wave-64 code broadcasts `v_readfirstlane` through
+  workgroup memory with a budget (`7a54c85c64`, `c958c5ad48`, `134e1c8243`), and proves half-wave
+  scan masks per loop edge (`5dda6fab53`, `c866aca03f`).
+- **Bindless heap** for compute and graphics image tables (`dce0ae4bf0`, `342ecfd6d7`,
+  `4698c9b557`): our kept table already covers this.
+- **Image forms:** image atomics on 8- and 16-bit texels (`9fbb3cd47e`), 3D stores through 2D T#s
+  (`bea4ceb060`), 8_SINT storage through an R8_UINT view (`264ffde450`), `image_store_pck`.
+- **Pipeline journal:** pipelines replayed at start (we have a pipeline cache).
+- **LDS larger than the device limit:** served from a storage buffer.
+- **Their own debts** (docs/dev/debt): HTILE over unproven tiles, multisampled depth sampling,
+  wide DCC register clears still refuse there too. So the depth/HTILE group is hard for everyone.
+
+### 3.2 larp (an Xbox Series title on Windows; `crates/larp-shader`, 51,000 lines)
+
+It translates the console's own **GFX10 code** (in the shader container) to DXIL, with the same
+wave-64-on-a-wave-32-host problem we have. Designs worth re-deriving:
+
+- **Structurisation without EXEC** (`structure.rs`): lane masks become per-lane booleans; a
+  wave-wide branch on a mask (`execz`, `vccz`, SCC of a mask op) becomes a branch on the lane's
+  own bit, because compiled code only skips work lanes outside the mask would not change; a
+  path-sensitive pass proves at each vector instruction that EXEC holds, else a per-lane guard.
+  The single general mechanism behind most of our lane rules.
+- **Whole-wave sections** (`emit/wave.rs`): code between `s_or_saveexec -1` and the restore runs in
+  every lane; it is **simulated on the console's lanes with symbolic values** and the result is
+  lowered to one reduction or prefix over the active lanes. "No instruction sequence is matched."
+  Our reductions are pattern rules.
+- **Wave-64 on 32 lanes** (`emit/alike.rs`): which values are the same in every lane of the
+  console wave and which blocks the whole wave runs together, as a **greatest fixed point**;
+  used to decide where barriers and halves may exchange. Only for programs named in a table.
+- **Scalarised light loops** (`emit/own_bits.rs`): a wave OR that steers a loop over each lane's
+  own bits is proved not to need the exchange.
+- **Spilled user data** (`spill.rs`): a compute program with more user data than registers keeps
+  the rest in a table whose address is in user dwords 0 and 1; entry N (16 and up) is at byte
+  `4 * (N - 16)`. Probably what our "descriptor needs more than the 0 words available" is.
+- **Typed 16-bit accesses** (`emit/halves.rs`), loops that count to a literal (`counted.rs`),
+  first-lane reads of values made of scalars (`emit/made.rs`).
+- **Per-program rules by hash** (`emit/by_hash.rs`): replaced code and lowering rules for single
+  programs, each with a written justification; "the title is never updated, a rule is for good".
+  This is the precedent for our own long-tail table (WP9). Our GTA VI dump is one fixed version.
+
+## 4. Decisions (my recommendation; the first two change architecture, so each starts as a spike)
+
+- **D1, dispatch memory model.** Today: copy in per binding, static proof, diff write-back. Move
+  to **clustered bindings** (bindings whose memory overlaps share one staged buffer, so aliasing is
+  real), accept **unordered same-place stores** (the console is unordered too), and emit the
+  V#'s range rule **per access at run time** (inside = access, else 0 or dropped). Keep the
+  static proof only as a fast path. This removes about 70 check refusals and the proof family.
+  Risk: write-back diff and ordering against other work; spike first, behind the existing check.
+- **D2, lane model.** Keep the rules we have, but add (a) the **whole-wave symbolic simulation**
+  for reductions (replacing pattern rules) and (b) the **waterfall-idiom recognition** (WP1).
+  A rewrite to per-lane booleans is not recommended now: 5,000 programs already pass on the
+  present model, and a rewrite would cost every proof we have. Revisit if WP1 to WP3 stall.
+- **D3, patch policy.** A per-program table by hash with a written justification and a test
+  (replaced code, lowering rule), as larp does, for programs only one needs. Anything many
+  programs need is a rule of the translation. The watchdog trap is the first entry if it fires.
+- **D4, process.** Two agents at most, one per GPU, each on whole work packages; the diagnostic
+  list is the work queue and is regenerated after each package; a package merges only after the
+  full workspace gates on the **merged** tree.
+
+## 5. Gap map: group, evidence, reference, work package
+
+| Group (lines) | Reference | Package |
+|---|---|---|
+| `s_ff1_i32_b32` 93, `s_sub_u32`/`s_sub_i32` of a mask 28, "a waterfall loop whose lanes that remain aren't EXEC" | compilers emit a **waterfall loop** to index a descriptor with a lane-varying value; AnyPS5 and SPIR-V serve this with **non-uniform indexing**; larp `wave.rs` simulation | WP1 |
+| `image_sample_lz`/`_l`/`image` resource descriptor 133, user-SGPR resources 31, constant-buffer V# 6, vertex-fetch V# 8 | AnyPS5 SRT tape; larp `spill.rs` (spilled user data) | WP2 |
+| `v_readlane` 40, `v_readfirstlane` 9, `v_writelane` 7, vcc votes 26, `s_cbranch_*` | larp `wave.rs`, `alike.rs`, `own_bits.rs`, `made.rs`; AnyPS5 narrow-wave exchange | WP3 |
+| about 70 dispatch check refusals | AnyPS5 imports, write ranges, run-time range | WP4 (D1) |
+| `image_gather4_l` 12, `image_sample_l` 12, implicit LOD in compute | AnyPS5 gather specialization; compute derivatives | WP5 |
+| draws: colour format 5/7 with DCC 19, depth surface 14, DCC keys 7, context registers 21, HTILE | AnyPS5 `DepthSurface.cpp`, `State.cpp` (and its own debt) | WP6 |
+| `buffer_store_format_x` 10, SOP1/VOP forms, D16 (done on the shader branch) | reference-matched table (ledger G53) | WP7 |
+| stalls (13.6 s, 571 ms, 777 ms), gameplay frame times | profile first | WP8 |
+| the long tail after WP1 to WP7 | larp `by_hash.rs` | WP9 |
+
+## 6. Work packages
+
+Each: the first step is a **measurement or a read** that confirms the cause, then a proof, then
+the gates on the merged tree, then a regenerated diagnostic list. The metric is the list: lines
+remaining per group.
+
+- **WP0 (first, small).** Stop truncating refusal text in the log (`diagnostic.rs`, the draw and
+  dispatch refusal lines); print program hash, address, user words, PM4 word and the **whole**
+  reason. Get the shader branch green on the merged tree (section 7). Re-run the diagnostic and
+  split group 1 by true cause.
+- **WP1, waterfall idiom (largest, about 120 lines).** Recognise the loop structurally
+  (`readfirstlane` of the index, compare, `saveexec`, body, `xor exec`, branch back) and lower
+  the body once with a **non-uniform** descriptor index (`NonUniformEXT`; descriptor indexing is
+  already on where tables are). Proof: interpreter equivalence of the idiom over lane worlds
+  (one lane, all lanes, several distinct indices) and a device test. Verify first: the loop's
+  exit and EXEC-restore forms in the failing programs.
+- **WP2, descriptor evaluator.** Establish for each of the 133 + 31 + 14 lines which of three
+  cases it is: (a) a spilled user-data table (read at `4 * (N - 16)`), (b) a pointer chain to a
+  descriptor (needs guest reads in the evaluator), (c) a descriptor built in registers. Then
+  extend `DrawValues`/`BuiltResource` into a tape with guest reads and write-generation stamps.
+- **WP3, lane reductions and votes.** Whole-wave simulation of `or_saveexec` sections with
+  symbolic lane values lowered to one reduction; `alike`-style fixed point for wave 64 on 32
+  lanes where barriers and halves may exchange. Subsumes today's DPP/readlane pattern rules.
+- **WP4, dispatch model (D1 spike).** Design note, then a spike: clustered staging, unordered
+  same-place stores, run-time range per access. Success: the 70 check refusals clear with the
+  device tests we have still green, and no dispatch writes memory outside its bindings.
+- **WP5, image forms.** Gather with a level by sampler min/max LOD; `SPV_KHR_compute_shader_
+  derivatives` for implicit LOD in compute; `image_sample_l`. Device tests per form.
+- **WP6, draw side (picture agent's).** HTILE/depth order, colour format 5/7 with DCC, context
+  register set to a value, vertex-fetch V#. Read AnyPS5's debt first: some of these refuse there.
+- **WP7, forms and formats.** `buffer_store_format_x` through a V# not in user data, SOP1 0x3b,
+  the open census items, the reference-matched rows into G53.
+- **WP8, stalls and gameplay.** Profile the three loading pauses; then, once in control, the
+  movement route and fps over minutes.
+- **WP9, long tail by hash** with justification and test, and the watchdog trap if needed.
+
+Order: WP0, then WP1 and WP2 in parallel (shader agent, picture agent); WP3 after WP1; WP4 as a
+design note meanwhile; WP5 to WP7 as the list shows; WP8 when a run first reaches control.
+
+## 7. Open problems found while writing this
+
+- The D16 batch (`c8673b3f`, gameplay-60fps would be `ac0ab995`) **fails two of its own tests**
+  on the merged tree and on the shader branch tip: `gfx10_image_order`
+  `a_load_of_the_image_just_stored_to_is_refused` and `memory_order`
+  `it_is_refused_on_gfx10_too`. They expect "a load after a store" to be refused; that commit
+  orders such a load after the store with a non-group barrier instead. Either the tests are
+  stale (then rewrite them to prove the new behaviour) or the loosening is wrong. It rests on our
+  own assumption (a thread that loads what it stored reads its own store; a scalar load after a
+  vector store is not ordered). Not merged until resolved.
+- GitHub started no CI run for the push of `7e5e400a`; `main` stays at `f0bcf3cf` until one runs.
+- The keep-awake script was broken for weeks (fixed); the harness deadline did not fire across a
+  sleep (open).
+- Rule slips by agents (`sed`, a Python delete, heredocs, `git checkout`) are recorded in
+  docs/waves/GTA6.md; briefs now name them.
+
+## 8. Docs realigned with this plan
+
+- docs/waves/GTA6.md: pointer at the top to this plan.
+- docs/11-GAMEPLAY-ROADMAP.md: §7 records GTA VI as the active title, its 30 fps standard and
+  that Neptunia and Tetris reached 60 (ledger X9-NEP).
+- docs/05-LEDGER.md: the W-GTA6 row names this plan; G53 holds the reference-matched rules.
