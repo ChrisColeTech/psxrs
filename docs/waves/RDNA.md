@@ -3958,7 +3958,12 @@ leaf (at most 4 for both descriptors; more, words that split differently, or a l
 can't work out keep the usual refusal). Each leaf's words are put in the registers, the block's
 predicate is narrowed by the leaf's path (`active & c`), and the destination VGPRs are written
 under it (`write`), so each lane ends with its own path's sample. Exact because a sample has no
-effect, and every lane computes every leaf's sample (so implicit LOD stays defined). It does
+effect, and every lane computes every leaf's sample (so implicit LOD stays defined), **and
+only where the select's condition is the wave's** (`wave_uniform`: a vote or a uniform branch
+bit): a scalar register holds one word for the wave, so a lane's own condition would give a
+lane that skipped a block the wave ran the wrong word (a first version split on any condition
+and `gfx10_loaded_descriptors` caught it; that test now asserts the wave-vote select compiles
+as two leaves). It does
 **not** use `descriptor()`, which follows a select's written arm (right in the block that wrote
 it, wrong after paths have joined: a pre-existing gap, now bypassed for samples only; for a
 buffer or other users it remains). Proof: `shader gfx10_phi_sample` (interpreter over many

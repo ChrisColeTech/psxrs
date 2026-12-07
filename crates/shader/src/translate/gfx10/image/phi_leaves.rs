@@ -1,20 +1,19 @@
 //! A sample whose T# or S# a lane's path chose. GTA VI's programs load a descriptor into the
 //! same registers on several paths (`s_buffer_load_dwordx4 s[40:43], s[56:59], 0x400` on one,
 //! `0x410` on another) and sample after they join: the registers then hold a `Select` of each
-//! path's words under a condition the draw can't know (a lane's compare, a wave vote). Each
-//! path's words are ones the draw works out, so the sample is translated **once per leaf** of
-//! those selects, with the registers holding that leaf's words and the block's predicate
-//! narrowed by the leaf's conditions: the destination registers are written under that
-//! predicate (`write`), so after the last leaf each lane has the result of its own path.
+//! path's words under a wave vote the draw can't know. Each path's words are ones the draw
+//! works out, so the sample is translated **once per leaf** of those selects, with the
+//! registers holding that leaf's words and the block's predicate narrowed by the leaf's
+//! conditions: the destination registers are written under that predicate (`write`), so after
+//! the last leaf each lane has the sample of the words the wave holds.
 //!
-//! This is exact because a sample has no effect: every lane computes every leaf's sample, the
-//! lane that took the path keeps its own. At most 4 leaves (both descriptors together); more,
-//! or words that don't split the same way, keep the usual refusal.
+//! Exact because a sample has no effect and the conditions are the wave's (`wave_uniform`): a
+//! lane's own condition is not enough (a lane that skipped a block the wave ran sees its
+//! words), so such a select keeps the usual refusal, as do more than 4 leaves.
 
 use crate::constants::{IMAGE_DESCRIPTOR_DWORDS, SAMPLER_DESCRIPTOR_DWORDS};
-use crate::model::{Error, Instruction, Operand, ShapedImage, ValueId, ValueKind};
+use crate::model::{Error, Instruction, Operand, ValueId, ValueKind};
 use crate::translate::Translator;
-use crate::translate::registers::Slot;
 
 /// The most leaves a sample is translated for.
 const MOST_LEAVES: usize = 4;
@@ -23,13 +22,15 @@ const DEPTH: usize = 4;
 
 /// The conditions on the way to a leaf: a select's condition, and whether its true arm is taken.
 type Path = Vec<(ValueId, bool)>;
+/// Each leaf's path and the words of the registers there.
+type PathWords = Vec<(Path, Vec<ValueId>)>;
 
 /// One way through the selects of a descriptor: the path and the words that are there.
 pub(super) struct Leaf {
-    path: Path,
+    pub(super) path: Path,
     /// The T#'s words and the S#'s, each when this leaf sets them.
-    image: Option<Vec<ValueId>>,
-    sampler: Option<Vec<ValueId>>,
+    pub(super) image: Option<Vec<ValueId>>,
+    pub(super) sampler: Option<Vec<ValueId>>,
 }
 
 impl Translator<'_> {
@@ -60,7 +61,7 @@ impl Translator<'_> {
                 condition,
                 if_true,
                 if_false,
-            } if !self.draw_known(*condition) => {
+            } if !self.draw_known(*condition) && self.wave_uniform(*condition) == Ok(true) => {
                 let depth = depth.checked_sub(1)?;
                 for (arm, taken) in [(*if_true, true), (*if_false, false)] {
                     path.push((*condition, taken));
@@ -80,7 +81,7 @@ impl Translator<'_> {
         &mut self,
         instruction: &Instruction,
         operand: Operand,
-    ) -> Result<Option<Vec<(Path, Vec<ValueId>)>>, ()> {
+    ) -> Result<Option<PathWords>, ()> {
         // Not `descriptor`: it follows a select's written arm, which is right inside the block
         // that wrote it and wrong where paths have joined.
         let Ok(Some(words)) = self.built_values::<N>(instruction, operand) else {
@@ -153,59 +154,5 @@ impl Translator<'_> {
             }
         };
         Ok((leaves.len() <= MOST_LEAVES).then_some(leaves))
-    }
-
-    /// Sets the registers from `operand` to `words`, and gives what they held.
-    fn lend(&mut self, operand: Operand, words: &[ValueId]) -> Vec<(Operand, Slot)> {
-        let mut held = Vec::new();
-        let Operand::Sgpr(base) = operand else {
-            return held;
-        };
-        for (index, word) in (0u8..).zip(words) {
-            let register = Operand::Sgpr(base.saturating_add(index));
-            if let Some(slot) = self.registers.slot(register) {
-                held.push((register, std::mem::replace(slot, Slot::Value(*word))));
-            }
-        }
-        held
-    }
-
-    /// The sample translated once for each leaf (the module's doc).
-    pub(super) fn phi_sample(
-        &mut self,
-        instruction: &Instruction,
-        control: ShapedImage,
-        leaves: Vec<Leaf>,
-    ) -> Result<(), Error> {
-        let block = self.active;
-        for leaf in leaves {
-            let mut held = Vec::new();
-            for (operand, words) in [
-                (instruction.sources[0], &leaf.image),
-                (instruction.sources[1], &leaf.sampler),
-            ] {
-                if let Some(words) = words {
-                    held.extend(self.lend(operand, words));
-                }
-            }
-            let mut here = block;
-            for (condition, taken) in &leaf.path {
-                let condition = match taken {
-                    true => *condition,
-                    false => self.not(*condition)?,
-                };
-                here = self.and(here, condition)?;
-            }
-            self.active = here;
-            let done = self.shaped_image(instruction, control);
-            self.active = block;
-            for (register, slot) in held {
-                if let Some(now) = self.registers.slot(register) {
-                    *now = slot;
-                }
-            }
-            done?;
-        }
-        Ok(())
     }
 }

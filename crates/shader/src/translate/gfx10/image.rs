@@ -4,6 +4,7 @@
 
 mod array_plane;
 mod phi_leaves;
+mod phi_sample;
 mod sampler_word;
 mod table_image;
 
