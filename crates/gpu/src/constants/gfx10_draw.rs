@@ -166,7 +166,12 @@ pub const Z_ORDER: u32 = 0x30;
 pub const Z_ORDER_EARLY: u32 = 0x10;
 pub const KILL_ENABLE: u32 = 0x40;
 /// The `DB_SHADER_CONTROL` bits a draw's pixel program may run with.
-pub const PIXEL_CONTROL: u32 = Z_ORDER | KILL_ENABLE;
+pub const PIXEL_CONTROL: u32 = Z_ORDER | KILL_ENABLE | ALPHA_TO_MASK_DISABLE;
+/// `ALPHA_TO_MASK_DISABLE` (bit 11): alpha to coverage is off for the draw. It makes nothing
+/// run, and with alpha to coverage on (`0x2dc`, which no draw may set) it would only be moot.
+/// GTA VI's `0x810` (p26diag). reference-matched: AnyPS5 `State.cpp:264` leaves it out of the
+/// bits that make the program run.
+pub const ALPHA_TO_MASK_DISABLE: u32 = 1 << 11;
 
 /// A program's footer, in memory after its code (docs/waves/RDNA.md, "How the programs are
 /// stored"), and the debug block between them.

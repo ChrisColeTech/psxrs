@@ -105,3 +105,14 @@ fn a_discard_in_a_draw_that_writes_stencil_needs_the_tests_after_the_program() {
         assert!(made.request.stencil.is_some(), "{control:#x}");
     }
 }
+
+/// GTA VI's `0x810` (early depth order and `ALPHA_TO_MASK_DISABLE`, p26diag) runs nothing more
+/// than `0x10`; bit 11 with a bit that makes the program run is still refused.
+#[test]
+fn alpha_to_mask_disable_makes_nothing_run() {
+    let with = |control: u32| build(&and(colored(), context(0x203, &[control])));
+    let made = with(0x810).expect("drawn").expect("pixels");
+    assert!(made.request.pixel.is_some() && !made.request.colors.is_empty());
+    let error = with(0x890).err().expect("coverage to mask is refused");
+    assert!(error.contains("0x203"), "{error}");
+}
