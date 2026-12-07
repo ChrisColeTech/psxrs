@@ -43,6 +43,16 @@ pub fn one_lane(kind: &ValueKind) -> Option<shader::ValueId> {
 
 /// Each thread's stores, by byte offset, for a group of `threads` along x and `user` data.
 pub fn stores(program: &Program, threads: usize, user: &[u32]) -> Vec<BTreeMap<u32, u32>> {
+    stores_in_waves(program, threads, user, 2 * SUBGROUP)
+}
+
+/// As `stores`, in waves of `wave` threads (which a lane read counts in).
+pub fn stores_in_waves(
+    program: &Program,
+    threads: usize,
+    user: &[u32],
+    wave: usize,
+) -> Vec<BTreeMap<u32, u32>> {
     assert!(program.loops.is_empty(), "no loops");
     let mut values = vec![vec![Value::None; program.values.len()]; threads];
     for (index, value) in program.values.iter().enumerate() {
@@ -80,6 +90,10 @@ pub fn stores(program: &Program, threads: usize, user: &[u32]) -> Vec<BTreeMap<u
                 } else {
                     *if_false
                 }),
+                ValueKind::Subgroup(SubgroupOp::Lane(lane), given) => {
+                    let first = thread / wave * wave;
+                    operand(first + usize::from(*lane), given.0 as usize)
+                }
                 ValueKind::Subgroup(op, given) => {
                     let width = match op {
                         SubgroupOp::Any => SUBGROUP,

@@ -3112,6 +3112,29 @@ were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing i
 translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
 `348123fa99a19c2e` (unchanged, no shader change).
 
+## Live stop: `60711e70`, `v_readlane_b32` of a computed value (2026-12-07, run p16)
+
+"v_readlane_b32: lane 0 of a value that may differ between lanes (word 0x7c)", at byte 0x1f0
+of `shaders.rpf@eaf7ee9`, a compute downsample (groups of 8 x 8, waves of 64, straight-line, no
+branch: EXEC is every lane throughout). **Which sub-case: none of the three.** It reads no
+spilled mask (the first `v_writelane_b32` rule), no word written on a path the read can skip
+and no mask whose write dominates: v0 is the **sum of rows of 16 lanes** the program made with
+`v_permlanex16_b32` and adds (a different value in each lane), and it reads lanes 0, 4, 32 and
+36 of those sums and of three more registers (32 reads in all) into scalars. The old rule took
+the read only where the register was the same in every lane.
+
+| Rule | How it is checked |
+|---|---|
+| **A lane of the wave, read together** (`translate/gfx10/lane_slots.rs` `read_lane`; `SubgroupOp::Lane(n)`; `backend/spirv/lanes.rs` and `wave_vote.rs` `wave_lane`): in a compute program of waves of 32 or 64 in a group of whole waves, `v_readlane_b32 s, v, n` (a constant lane, taken modulo the wave) is the register as lane `n` of the invocation's wave has it, whether that lane is on or not (the register's own view, `fetch`, so a lane that is off keeps what it had). Wave of 32: `OpGroupNonUniformBroadcast` of invocation `n` in the subgroup. Wave of 64: each half broadcasts its invocation `n % 32` into its subgroup's word of a `Workgroup` array, the group meets at a barrier, the half that has lane `n` (`SubgroupId & ~1 \| n / 32`) is read, and the group meets again, as `AnyInWave` does; so the same conditions: every invocation computes it together (a loop around it must turn as often in every thread: `lanes_together`), the dispatch can't end inside a group, the group is whole waves. The scalar is the wave's. A mask, a pixel or vertex program, a lane chosen by a value, a group of part of a wave, and what the old rule took (the same in every lane) keep their rules and refusals | `shader gfx10_readlane`: the 64-lane interpreter's answer is the rule (waves of 64); the module's IR, evaluated for the 64 threads of a group as the device runs it (`group_ir.rs` `stores_in_waves`, a lane read counted in the wave), stores what the console does in waves of 32 (lanes 0, 5, 31, 17) and of 64 (lanes 0, 5, 32, 37), `spirv-val`; a group of 32 and a dispatch that may end inside a group are refused by name. **Device, bus 02** (`gpu gfx10_readlane`; validation layer on; no owner game): both wave sizes, 5 runs each, **2,560 dwords, 0 wrong**. `60711e70` itself now compiles for a dispatch |
+
+**Assumptions, stated.** (1) A wave of 64 is the group's 64 consecutive threads, split into two
+subgroups of 32 as the device does (`dpp.rs`: `SubgroupId` `2k` and `2k + 1` are the wave's
+halves; true of the NVIDIA device used here, which has 32-wide subgroups). (2) EXEC doesn't
+matter to the read, as in the ISA, so lanes that are off are read; the IR value of a register in
+a lane is what the hardware holds there (a write under a predicate leaves a select with the old
+value). (3) Not used: the mask-bit proof; the value read isn't a mask, so no part of a lane
+mask is taken as known.
+
 ## Live stop: `9705d097`, a 2D-array store over a plain 2D T# (2026-12-07, run p14b)
 
 "image_store: the T# at user SGPR s0 has type 9, not 13": the instruction is
@@ -3199,3 +3222,74 @@ level in `dispatch_images.rs` (two small edits in a file of the picture agent's)
 level of a drawn colour target (refused), the sampled path (a T# of levels 0 to 11 sampled at a
 constant or computed level worked before). Assumption: the level operand is relative to the
 T#'s base level (the ISA clamps the sum to the last level; only in range is accepted here).
+
+## Handover for successor 15 (2026-12-07, at `10bde320`)
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`
+(`9378cccc`) before the last commit. Rules as in the assignment: bus 02 for device runs with
+`VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin` and
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`; title tests need
+`PSXRS_GFX10_TITLE=E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001`; gates one at a time,
+fmt per package, clippy and `cargo test --workspace --no-fail-fast` into a file (the 200-line
+style limit is what fails most often: split a file before the last run).
+
+**Counts.** GTA VI graphics 4,883, compute 926 and the PS4 fingerprint `348123fa99a19c2e` are the
+batch-8 figures: **not re-measured since**. This session only added acceptance (no refusals), so
+they can only have gone up. The last live-stop programs now compile: `86973c2e`, `8bf45af5`,
+`f54c712a`, `9705d097`, `60711e70`.
+
+**This session's commits** (all gate-clean, each section above has its table and proof):
+`3c864e98` the pixel-draw device proof of batch 8 (672 pixels, 0 wrong); `e328c1a3` stores and
+loads at a mip level (`image_levels`, view of that level); `8b5da42f` loads of the image a
+dispatch stores to, by a mask image (`masked_loads.rs`); `4e010f92` `buffer_store_format_*` and
+`buffer_load_format_*` with no address register, a store one thread runs (`dispatch_single.rs`),
+the D16 and MTBUF-store opcodes decoded; `ca95197e` a 2D-array texel load or store over a type 9
+T# (`array_over_plane`); `10bde320` `v_readlane_b32` of a computed value (`SubgroupOp::Lane`).
+
+**Refused groups still open, and which stops named them** (the order the lead gave):
+1. 537 pixel or vertex programs with a VCC vote that also read other lanes (`shaders.rpf@354d20d`);
+   no GTA VI stop has named them.
+2. 198 whose lanes that are off have a VCC bit not known (`shaders.rpf@3f4526`); no stop yet.
+3. 59 compute or mesh waves of 64 whose vote sits in a loop that may turn unevenly
+   (`shaders.rpf@1b476e`, `2991642`, `29ae48d`); no stop yet.
+4. The 856 item-3 blockers (the mask-bit proof for spilled lane masks) and item 2 (the 266 lane
+   masks): untouched. The `v_readlane` stop p16 was **not** this group (see its section).
+5. D16 formats: `buffer_load/store_format_d16_*` (MUBUF 0x26, 0x27, 0x80 to 0x87) and the MTBUF
+   store and D16 opcodes decode now and are refused by name; 70 programs stopped at one as their
+   first undecodable word (0x83 in 35, 0x26 in 18, 0x80 in 11, 0x87 in 1). Needs a rule for what a
+   D16 load leaves in the untouched half and the store conversions (nothing measured).
+6. Image dimension against T# type: only 2D-array over a type 9 T# (loads and stores) is taken.
+   rps5e's measured rules for the rest are in the p14b section (2D over a 2D array: first layer;
+   3D over a 2D array: z the layer; 3D over 1D or 2D: 0 unless z is 0; 2D-array store over 1D:
+   slice 0; over 3D: below the depth; a cube is a 2D array). Each needs a device proof of its view.
+7. Multisampled images: the picture agent classed MSAA 2D T#s as their own kind; no sampled-MSAA
+   shape exists in the translator. Do it if a GTA VI draw uses one.
+8. `offen` formatted loads, `tbuffer_store`, a formatted load in a D16 form.
+
+**Assumptions made this session, open:**
+- (mip level) the level operand is relative to the T#'s base level; only in range accepted; a drawn
+  render target's level is refused by name. `renderer/gfx10/dispatch_images.rs` (the picture
+  agent's file) got two small edits: `DispatchTexture::level` and the view's first level.
+- (masked loads) the mask word is one value everywhere; the compare's operand has the program's
+  shape (`word & channel 0` of a mask read at the load's coordinates, or that selected on a lane
+  bit); the mask image doesn't share memory with the stored one (the overlap rule refuses it).
+- (single-thread store) a guard that folds false wherever `X != c` holds, `X` sum of thread
+  numbers no two threads share, `c` one number for the dispatch, means one thread stores.
+- (array over plane) rps5e's RDNA2 measurement that a 2D T# takes an array access everywhere,
+  the layer ignored; not measured here.
+- (lane read) a wave of 64 is the group's 64 consecutive threads in two subgroups of 32
+  (`SubgroupId` `2k` and `2k + 1`); the read ignores EXEC; the IR value of a register in a lane is
+  what the hardware holds there. Every `v_readlane` of a wave of 64 costs two barriers; a program
+  with 32 of them (`60711e70`) has 64. If that is slow, one array holding the whole group's value
+  per register and one pair of barriers would do.
+- (pixel proof, batch 1) the 16 pixels of the one triangle are one wave; a pixel program's
+  subgroup is its wave (the lead's batch-7 call).
+
+**What's next.** Take live stops from the lead first. Then, demand-driven: groups 1 to 3 above as
+GTA VI stops name them; then re-measure the counts (`gfx10_image_survey_dumps`-style scan of
+`compile` and `compile_dispatch` over all programs) and put them at the top of the next batch
+section; then the item-3 mask-bit proof; the D16 formats once a rule exists. `60711e70` itself
+hasn't been run on the device (it compiles; its dispatch needs the title's T#s): ask the picture
+agent's run, or build a table like `gfx10_dispatch_hole_fill`'s. The scratch tests used to find a
+program by hash (`title::programs` and `named.program.hash`) are quick to recreate; none is
+committed.

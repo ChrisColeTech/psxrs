@@ -21,6 +21,8 @@
 //!   with no select dropped); otherwise it is refused (a wave's OR over its rows, read back
 //!   from lanes 15 and 31, is one rule of its own: `lanes/reduce.rs`).
 
+mod lane_wave;
+
 use crate::constants::FIELD_REGISTER;
 use std::collections::HashMap;
 
@@ -182,11 +184,10 @@ impl Translator<'_> {
         self.check_word(instruction, instruction.sources[0])?;
         let value = self.fetch(instruction, instruction.sources[0])?;
         let is_word = self.program.value(value)?.ty == ValueType::U32;
-        if !is_word || !self.same_in_every_lane(value, None)? {
-            let reason = format!("lane {lane} of a value that may differ between lanes");
-            return Err(self.error(instruction, FIELD_REGISTER, reason));
+        if is_word && self.same_in_every_lane(value, None)? {
+            self.note_quiet(value, instruction.offset);
+            return self.write(instruction, instruction.destination, value);
         }
-        self.note_quiet(value, instruction.offset);
-        self.write(instruction, instruction.destination, value)
+        self.wave_lane_read(instruction, (value, lane), is_word)
     }
 }

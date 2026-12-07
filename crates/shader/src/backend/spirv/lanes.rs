@@ -55,10 +55,16 @@ impl Emitter<'_> {
     ) -> Result<(), Error> {
         self.capability_once(Capability::GroupNonUniform);
         let vote = matches!(op, SubgroupOp::Any | SubgroupOp::AnyInWave);
-        self.capability_once(match vote {
-            true => Capability::GroupNonUniformVote,
-            false => Capability::GroupNonUniformArithmetic,
+        self.capability_once(match (vote, op) {
+            (_, SubgroupOp::Lane(_)) => Capability::GroupNonUniformBallot,
+            (true, _) => Capability::GroupNonUniformVote,
+            (false, _) => Capability::GroupNonUniformArithmetic,
         });
+        if let SubgroupOp::Lane(lane) = op {
+            let id = self.wave_lane(value, u32::from(lane))?;
+            self.ids[index] = Some(id);
+            return Ok(());
+        }
         let graphics = matches!(self.binary.stage, ShaderStage::Pixel | ShaderStage::Vertex);
         if vote && graphics {
             self.graphics_vote()?;
@@ -78,6 +84,7 @@ impl Emitter<'_> {
             SubgroupOp::UnsignedMaximum => {
                 builder.group_non_uniform_u_max(word, None, scope, reduce, value, None)
             }
+            SubgroupOp::Lane(_) => return Err(Error::Spirv("a lane read is emitted first".into())),
         };
         let mut id = id.map_err(backend_error)?;
         if op == SubgroupOp::AnyInWave {

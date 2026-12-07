@@ -23,6 +23,7 @@ pub mod or_program;
 pub mod packed_cases;
 pub mod pixel;
 pub mod read_address;
+pub mod readlane_program;
 pub mod scalar_cases;
 pub mod scan;
 pub mod sdwa_cases;
