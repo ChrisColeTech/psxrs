@@ -38,6 +38,8 @@ pub(super) struct Chained {
     mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT<'static>,
     /// A target in a kept table drawn into and sampled at once (`table_targets.rs`).
     feedback: vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT<'static>,
+    /// Maximal reconvergence, for a wave's OR over its lanes (`subgroups.rs`).
+    reconvergence: vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR<'static>,
 }
 
 impl Chained {
@@ -53,6 +55,8 @@ impl Chained {
             mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true),
             feedback: vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT::default()
                 .attachment_feedback_loop_layout(true),
+            reconvergence: vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR::default()
+                .shader_maximal_reconvergence(true),
         }
     }
 
@@ -94,6 +98,9 @@ impl Chained {
         }
         if supported.feedback_loop {
             info = info.push_next(&mut self.feedback);
+        }
+        if supported.reductions {
+            info = info.push_next(&mut self.reconvergence);
         }
         info
     }

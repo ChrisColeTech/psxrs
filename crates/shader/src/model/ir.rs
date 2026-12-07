@@ -13,8 +13,7 @@ pub enum ValueKind {
     UserData(u8),
     /// A word behind a pointer the draw call put in user data (`s_load_dword*`).
     TableWord(WordPath),
-    /// Dword `dword` from byte offset `bytes` on behind the pointer at `pointer`. Only the
-    /// draw reads it, to work out a V# (`FetchPlan`).
+    /// Dword `dword` from byte `bytes` on behind the pointer at `pointer`; the draw reads it.
     PointerWord {
         pointer: WordPath,
         bytes: ValueId,
@@ -71,8 +70,7 @@ pub enum ValueKind {
         value: ValueId,
         lane: u8,
     },
-    /// Lane 1 minus lane 0 of `value` (or lane 2 minus lane 0 when `vertical`), as floats:
-    /// one difference for the whole quad.
+    /// Lane 1 (lane 2 when `vertical`) minus lane 0 of `value`, as floats, for the whole quad.
     QuadDifference {
         value: ValueId,
         vertical: bool,
@@ -90,6 +88,8 @@ pub enum ValueKind {
     },
     /// The first invocation of this subgroup whose lane bit holds, else 0 (`gfx10/lanes.rs`).
     FirstOn(ValueId),
+    /// A word OR'd over this subgroup's invocations that compute it (`gfx10/lanes/reduce.rs`).
+    SubgroupOr(ValueId),
     /// A loop variable at the start of an iteration (`Program::loops`): a word or a lane bit.
     Carried,
     /// `v_interp_p1_f32`: the half-evaluated channel only its `p2` partner may consume.

@@ -56,6 +56,21 @@ impl Translator<'_> {
         instruction: &Instruction,
         quad: bool,
     ) -> Result<(), Error> {
+        self.lanes_laid_out(instruction, quad)?;
+        let reason = "a read of another lane in a loop that may turn more often in some threads";
+        self.frames
+            .iter_mut()
+            .for_each(|frame| frame.together = Some(reason));
+        Ok(())
+    }
+
+    /// Refuses a read of another lane where the device's subgroup isn't the wave, lane for
+    /// invocation (the module's doc).
+    pub(super) fn lanes_laid_out(
+        &self,
+        instruction: &Instruction,
+        quad: bool,
+    ) -> Result<(), Error> {
         let threads: u32 = self.binary.registers.workgroup_size.iter().product();
         let ends_early = self.binary.registers.dispatch;
         let reason = match self.binary.stage {
@@ -71,14 +86,10 @@ impl Translator<'_> {
             }
             ShaderStage::Pixel | ShaderStage::Compute | ShaderStage::Mesh => None,
         };
-        if let Some(reason) = reason {
-            return Err(self.error(instruction, FIELD_DPP, reason));
+        match reason {
+            Some(reason) => Err(self.error(instruction, FIELD_DPP, reason)),
+            None => Ok(()),
         }
-        let reason = "a read of another lane in a loop that may turn more often in some threads";
-        self.frames
-            .iter_mut()
-            .for_each(|frame| frame.together = Some(reason));
-        Ok(())
     }
 
     /// `value` as subgroup invocation `lane` has it.

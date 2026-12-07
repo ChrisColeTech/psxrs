@@ -37,6 +37,7 @@
 //! value is computed again from its thread number (`lanes/first.rs`).
 
 mod first;
+mod reduce;
 mod wrote;
 
 use std::collections::HashSet;
@@ -156,7 +157,13 @@ impl Translator<'_> {
         }
         // The first lane that is on gives its own register; in a pixel program, whichever lane
         // the device put first (the module's doc).
-        self.lanes_together(instruction, pixel)?;
+        // A compute module with one declares maximal reconvergence (`backend/spirv/lanes.rs`):
+        // in a loop some invocations have left, those still in its turn read together, and
+        // the first that is on is among them. A pixel module's loops must turn together.
+        match pixel {
+            true => self.lanes_together(instruction, pixel)?,
+            false => self.lanes_laid_out(instruction, pixel)?,
+        }
         let own = self.read(instruction, instruction.sources[0])?;
         let on = self.lane()?;
         let first = self.word(ValueKind::FirstOn(on))?;

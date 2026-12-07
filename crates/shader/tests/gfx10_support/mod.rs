@@ -18,6 +18,7 @@ pub mod loaded_values;
 pub mod more_cases;
 mod operands;
 pub mod operations;
+pub mod or_program;
 pub mod packed_cases;
 pub mod pixel;
 pub mod read_address;

@@ -125,6 +125,7 @@ impl Emitter<'_> {
                 ValueKind::WaveQuads { .. } => return Err(Error::Spirv(WAVE_QUADS_USED.into())),
                 ValueKind::Shuffle { value, lane } => self.shuffle(index, *value, *lane)?,
                 ValueKind::FirstOn(on) => self.first_on(index, *on)?,
+                ValueKind::SubgroupOr(value) => self.subgroup_or(index, *value)?,
                 ValueKind::TableImage {
                     index: entry,
                     shape,

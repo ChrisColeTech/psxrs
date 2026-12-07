@@ -24,21 +24,42 @@ const CAPABILITY_WORD: u32 = 2 << 16 | 17;
 const GROUP_NON_UNIFORM: u32 = 61;
 /// The module's header words, before its first instruction.
 const HEADER: usize = 5;
+/// `OpExecutionMode` (its low half), and `MaximallyReconvergesKHR`, its second operand in a
+/// module with a wave's OR over its lanes (`shader` `backend/spirv/lanes.rs`).
+const EXECUTION_MODE: u32 = 16;
+const OPCODE: u32 = 0xffff;
+const MAXIMALLY_RECONVERGES: u32 = 6023;
 
-/// Whether the module reads other invocations of its subgroup: an instruction at a time,
-/// each as long as its first word's high half says.
-fn reads_other_lanes(spirv: &[u32]) -> bool {
+/// Whether an instruction of the module, taken one at a time (each as long as its first
+/// word's high half says), is `found`.
+fn declares(spirv: &[u32], found: impl Fn(&[u32]) -> bool) -> bool {
     let mut at = HEADER;
     while let Some(&first) = spirv.get(at) {
-        if first == CAPABILITY_WORD && spirv.get(at + 1) == Some(&GROUP_NON_UNIFORM) {
+        let words = (first >> 16) as usize;
+        if words == 0 {
+            return false;
+        }
+        if found(spirv.get(at..at + words).unwrap_or_default()) {
             return true;
         }
-        match (first >> 16) as usize {
-            0 => return false,
-            words => at += words,
-        }
+        at += words;
     }
     false
+}
+
+/// Whether the module reads other invocations of its subgroup.
+fn reads_other_lanes(spirv: &[u32]) -> bool {
+    declares(spirv, |words| words == [CAPABILITY_WORD, GROUP_NON_UNIFORM])
+}
+
+/// Whether the module declares maximal reconvergence.
+fn reconverges(spirv: &[u32]) -> bool {
+    declares(spirv, |words| {
+        words
+            .first()
+            .is_some_and(|first| first & OPCODE == EXECUTION_MODE)
+            && words.get(2) == Some(&MAXIMALLY_RECONVERGES)
+    })
 }
 
 impl Objects {
@@ -54,6 +75,13 @@ impl Objects {
             return Err(Error::Driver(
                 "the module reads other lanes of a wave of 32, and the device's subgroups \
                  aren't 32 invocations with ballots and shuffles"
+                    .into(),
+            ));
+        }
+        if reconverges(spirv) && !context.supported.reductions {
+            return Err(Error::Driver(
+                "the module ORs a wave's lanes, and the device has no subgroup arithmetic or \
+                 maximal reconvergence"
                     .into(),
             ));
         }
