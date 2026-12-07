@@ -127,6 +127,7 @@ impl Verdicts {
 /// The run's verdicts, shared by every queue thread.
 pub(in crate::services::gfx10) fn judged(
     (kind, name): (&str, &str),
+    detail: impl FnOnce() -> String,
     result: Result<(), Error>,
 ) -> Result<(), Error> {
     static VERDICTS: OnceLock<Mutex<Verdicts>> = OnceLock::new();
@@ -136,10 +137,36 @@ pub(in crate::services::gfx10) fn judged(
         return result;
     };
     let (result, lines) = verdicts.judge((kind, name), result);
+    let refusals = lines.iter().any(|line| refusal_line(line));
+    let tail = if refusals { detail() } else { String::new() };
     for line in lines {
-        eprintln!("{line}");
+        match refusal_line(&line) {
+            true => eprintln!("{line} [{tail}; {}]", position()),
+            false => eprintln!("{line}"),
+        }
     }
     result
+}
+
+/// Whether `line` is a program's refusal line, which the whole of its context follows.
+fn refusal_line(line: &str) -> bool {
+    let program = line.starts_with("gfx10 draw program") || line.starts_with("gfx10 dispatch");
+    program && line.contains("refused")
+}
+
+thread_local! {
+    static AT: std::cell::Cell<(u64, usize)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// The queue thread is at word `offset` of the buffer at `address`.
+pub(in crate::services::gfx10) fn at(address: u64, offset: usize) {
+    AT.set((address, offset));
+}
+
+/// Where the queue thread's current packet is.
+fn position() -> String {
+    let (address, offset) = AT.get();
+    format!("PM4 word {offset} of the buffer at {address:#x}")
 }
 
 /// Runs one dispatch, and says what its program did.
@@ -152,6 +179,7 @@ pub(in crate::services::gfx10) fn run(
     let name = named(state);
     judged(
         ("dispatch", &name),
+        || format!("dispatch {size:?}, initiator {initiator:#x}"),
         run_checked(outside, state, size, initiator),
     )
 }

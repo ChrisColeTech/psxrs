@@ -61,7 +61,9 @@ impl Frame {
         Ok(())
     }
 
+    /// Where the packet at `offset` is; the diagnostic's lines name it (`diagnostic::at`).
     pub(super) fn place(&self) -> Place {
+        super::dispatch::diagnostic::at(self.address, self.offset);
         Place {
             address: self.address,
             jumped: self.jumped,

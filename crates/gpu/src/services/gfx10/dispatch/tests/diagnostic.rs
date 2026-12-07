@@ -98,6 +98,29 @@ fn a_read_of_a_targets_memory_is_skipped_as_a_refusal() {
     );
 }
 
+/// The log never cuts a refusal: the whole reason is in the line, and the position follows.
+#[test]
+fn a_refusal_line_keeps_its_whole_reason_and_names_its_packet() {
+    let reason = format!(
+        "Sgpr(16) does not hold 8 consecutive words {}",
+        "w".repeat(3000)
+    );
+    let mut verdicts = Verdicts::new(true);
+    let long = Err(Error::Unsupported(reason.clone()));
+    let line = verdicts.judge(NAME, long).1.remove(0);
+    assert!(line.contains(&reason) && super::refusal_line(&line));
+    super::at(0x0010_4b2c_0040, 1593);
+    assert_eq!(
+        super::position(),
+        "PM4 word 1593 of the buffer at 0x104b2c0040"
+    );
+    // A program that ran, and the totals rows, take no tail.
+    assert!(!super::refusal_line(
+        "gfx10 dispatch program at 0x1 (hash 2): ran"
+    ));
+    assert!(!super::refusal_line("  3 x gfx10 draw program refused"));
+}
+
 #[test]
 fn a_refused_program_says_how_often_it_is_met_at_powers_of_two() {
     let mut verdicts = Verdicts::new(true);

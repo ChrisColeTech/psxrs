@@ -74,6 +74,16 @@ pub(crate) fn programs_named(state: &State) -> String {
     format!("programs: vertex {vertex}, pixel {pixel}")
 }
 
+/// The 16 user words of each stage of a draw, for the diagnostic's refusal lines.
+pub(crate) fn user_words(state: &State) -> String {
+    let words = |place: &programs::Place| {
+        let words = (0..16).map(|index| format!("{:08x}", state.shader(place.user_data + index)));
+        words.collect::<Vec<_>>().join(", ")
+    };
+    let (vertex, pixel) = (words(&programs::VERTEX), words(&programs::PIXEL));
+    format!("user words vertex [{vertex}], pixel [{pixel}]")
+}
+
 impl DeviceRenderer {
     /// Draws, or records the draw into the open batch (`htile::Cleared::draw`). Answers whether
     /// it tested depth on a surface with HTILE.

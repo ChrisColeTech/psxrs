@@ -27,7 +27,7 @@ pub(super) struct Place {
     address: usize,
     checksum: usize,
     resources: usize,
-    user_data: usize,
+    pub(super) user_data: usize,
 }
 
 pub(super) const VERTEX: Place = Place {

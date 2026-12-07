@@ -39,7 +39,8 @@ pub(super) fn draw(
 ) -> Result<(), Error> {
     let name = crate::services::renderer::gfx10::programs_named(state);
     let ran = draw_run(outside, state, source, count);
-    super::dispatch::diagnostic::judged(("draw", &name), ran)
+    let words = || crate::services::renderer::gfx10::user_words(state);
+    super::dispatch::diagnostic::judged(("draw", &name), words, ran)
 }
 
 /// Runs a draw to its end. Every lock it takes is free again when it returns. It counts a
