@@ -110,6 +110,16 @@ fn entry(
         // is refused here, by name, and is owed (`resource_tables.rs`); a draw's own texture
         // is refused by the memory's check as it is read.
         None if integers => {
+            // A stencil plane sampled: the device images a depth target with a view of its
+            // depth plane only (`sets.rs` `target_key`), so no view reads the other.
+            let plane = rendered.targets().iter().find(|it| it.layout.stencil == at);
+            if let Some(depth) = plane.filter(|_| at != 0) {
+                return Err(Error::Unsupported(format!(
+                    "the stencil plane at {at:#x} of the depth target at {:#x} sampled through a \
+                     T#: no stencil-aspect view of a target is made",
+                    depth.address
+                )));
+            }
             let range = image.in_memory().ok().and_then(|it| {
                 let bytes = it.surface().ok()?.layout().ok()?.bytes;
                 Some((it.address, bytes))

@@ -52,6 +52,9 @@ impl Surface {
                 return u64::from(slice) * level.slice_bytes + row * bytes;
             }
             (Arrangement::Macro { split }, true) => split,
+            (Arrangement::Swizzled { mode: GFX10_LINEAR }, _) => {
+                return self.rows_offset(level, at);
+            }
             // `layout` has refused a mode without a rule, so there is one.
             (Arrangement::Swizzled { mode }, _) => {
                 let thick = self.mode.order == Order::Thick;
@@ -98,6 +101,7 @@ impl Surface {
     /// A level's shown elements, slice after slice as tight rows, out of the surface's bytes.
     pub fn read_level(&self, bytes: &[u8], level: &Level, swizzle: u32) -> Result<Vec<u8>, Error> {
         match self.mode.arrangement {
+            Arrangement::Swizzled { mode: GFX10_LINEAR } => return self.read_rows(bytes, level),
             Arrangement::Swizzled { mode } => {
                 return self.read_swizzled(bytes, level, (mode, swizzle));
             }

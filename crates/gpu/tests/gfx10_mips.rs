@@ -165,8 +165,12 @@ fn a_t_sharp_names_its_levels_and_layers() {
             "first layer is past",
         ),
         (t_sharp(9, [64, 64, 1], (2, 2, 2), 0), "first level is past"),
-        (t_sharp(14, [64, 64, 1], (0, 0, 1), 0), "of type 14"),
+        (t_sharp(14, [64, 64, 1], (0, 2, 1), 0), "multisampled"),
+        (t_sharp(11, [64, 32, 6], (0, 0, 1), 0), "not square"),
     ];
+    // A multisampled image whose levels are all 0 is a plain 2D image.
+    let plain = Image::from_words(t_sharp(14, [64, 64, 1], (0, 0, 1), 0)).expect("plain");
+    assert_eq!(plain.texture.kind, 9);
     for (words, reason) in refused {
         let error = Image::from_words(words).expect_err(reason);
         assert!(error.contains(reason), "{error}");

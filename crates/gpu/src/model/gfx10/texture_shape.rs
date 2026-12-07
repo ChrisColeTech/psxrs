@@ -7,7 +7,10 @@
 //!   never reads: it ends at the surface's last (AnyPS5 `:286-288`);
 //! - word 4 bits 0-12: a volume's depth less one, or an array's last layer; bits 16-28 the
 //!   first layer shown; word 5 bits 0-3, an array pitch, must be 0;
-//! - a 1D image or 1D array is one texel high; a 1D or 2D image has no depth or first layer.
+//! - a 1D image or 1D array is one texel high; a 1D or 2D image has no depth or first layer;
+//! - a cube is an array of its faces, at least six from its first; a multisampled 2D image
+//!   (14) names its samples' log2 in its last level, which its last mip repeats, and is of
+//!   its own kind (`resource_textures.rs`), as a plain 2D image when its levels are all 0.
 
 use crate::constants::tiling::*;
 
@@ -44,6 +47,34 @@ pub(super) fn shape(words: [u32; 8], height: u32) -> Result<Shape, String> {
     if words[5] & ARRAY_PITCH != 0 {
         return refuse("with an array pitch");
     }
+    let held = (words[5] >> MAX_MIP_SHIFT & 0xf) + 1;
+    let (first, last) = (words[3] >> 12 & 0xf, words[3] >> 16 & 0xf);
+    // A multisampled image holds its sample count's log2 in its last level and its last
+    // mip; one whose levels are all 0 is a plain 2D image (AnyPS5 `:284-290`).
+    let kind = match kind {
+        IMAGE_2D_MSAA if (first, last, held) == (0, 0, 1) => IMAGE_2D,
+        other => other,
+    };
+    if matches!(kind, IMAGE_2D_MSAA | IMAGE_2D_MSAA_ARRAY) {
+        let samples = (first == 0 && last + 1 == held && (1..=4).contains(&last)).then_some(last);
+        if kind == IMAGE_2D_MSAA_ARRAY || samples.is_none() || field != 0 || base != 0 {
+            return refuse("multisampled in a form that is not read");
+        }
+        // Its own kind: no binding reads it, and its memory is not a texture's (`own_shape`).
+        return Ok(Shape {
+            kind,
+            depth: 1,
+            layers: (0, 0),
+            levels: (0, 0),
+            held: 1,
+        });
+    }
+    // A cube is an array of its faces, six at least from its first (AnyPS5 `:330-334`).
+    let (kind, field) = match kind {
+        IMAGE_CUBE if base > field => return refuse("cube whose first face is past its last"),
+        IMAGE_CUBE => (IMAGE_2D_ARRAY, field.max(base + CUBE_FACES - 1)),
+        other => (other, field),
+    };
     let (depth, layers) = match kind {
         IMAGE_1D | IMAGE_2D if field != 0 || base != 0 => {
             return refuse("of one layer with a depth or a first layer");
@@ -60,8 +91,6 @@ pub(super) fn shape(words: [u32; 8], height: u32) -> Result<Shape, String> {
     if matches!(kind, IMAGE_1D | IMAGE_1D_ARRAY) && height != 1 {
         return refuse("in one dimension that is more than one texel high");
     }
-    let held = (words[5] >> MAX_MIP_SHIFT & 0xf) + 1;
-    let (first, last) = (words[3] >> 12 & 0xf, words[3] >> 16 & 0xf);
     if first > last || first >= held {
         return refuse("whose first level is past its last or the surface's");
     }

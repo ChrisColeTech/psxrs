@@ -28,10 +28,59 @@ fn a_row_is_padded_to_256_bytes() {
     ] {
         let image = Image::from_words(words).expect("a texture");
         let texture = image.in_memory().expect("linear");
-        assert_eq!((texture.address, texture.pitch), (AT, pitch));
+        assert_eq!(texture.address, AT);
         let layout = texture.surface().and_then(|surface| surface.layout());
-        assert_eq!(layout.expect("a layout").bytes, bytes);
+        let layout = layout.expect("a layout");
+        assert_eq!((layout.levels[0].pitch, layout.bytes), (pitch, bytes));
     }
+}
+
+/// A linear surface's levels run from the smallest, each row padded to 256 bytes; a block
+/// format's rows are rows of blocks; a volume's slices and a cube's faces are slabs that each
+/// hold the whole chain (AnyPS5 `FillLinearMipLayout`).
+#[test]
+fn linear_chains_volumes_and_blocks_are_laid_out() {
+    // 64 x 64 of 4 bytes, three levels: 64 elements a row (256 bytes), 32 -> 64, 16 -> 64.
+    let mut chain = texture(AT, SIZE, IDENTITY, 0);
+    chain[3] |= 2 << 16;
+    chain[5] |= 2 << 4;
+    let image = Image::from_words(chain).expect("a chain");
+    let layout = image
+        .in_memory()
+        .expect("linear")
+        .surface()
+        .expect("surface");
+    let layout = layout.layout().expect("a layout");
+    let offsets = layout.levels.iter().map(|it| it.offset).collect::<Vec<_>>();
+    let (smallest, middle) = (64 * 16 * 4, 64 * 32 * 4);
+    assert_eq!(offsets, [smallest + middle, smallest, 0]);
+    assert_eq!(layout.bytes, smallest + middle + 64 * 64 * 4);
+    // A volume of five slices is five slabs of the chain.
+    let mut volume = chain;
+    volume[3] = volume[3] & 0x0fff_ffff | 10 << 28;
+    volume[4] = 4;
+    let image = Image::from_words(volume).expect("a volume");
+    let surface = image
+        .in_memory()
+        .expect("linear")
+        .surface()
+        .expect("surface");
+    let layout = surface.layout().expect("a layout");
+    assert_eq!(layout.bytes, 5 * (smallest + middle + 64 * 64 * 4));
+    assert_eq!(layout.levels[0].slices, 5);
+    assert_eq!(layout.levels[1].slices, 2);
+    // A cube is six faces, as an array is.
+    let mut cube = texture(AT, SIZE, IDENTITY, 0);
+    cube[3] = cube[3] & 0x0fff_ffff | 11 << 28;
+    let image = Image::from_words(cube).expect("a cube");
+    assert_eq!(image.texture.last_layer, 5);
+    let surface = image
+        .in_memory()
+        .expect("linear")
+        .surface()
+        .expect("surface");
+    assert_eq!(surface.layers, 6);
+    assert_eq!(surface.layout().expect("a layout").bytes, 6 * 64 * 64 * 4);
 }
 
 /// Word 4 could hold another pitch, so it must be 0.

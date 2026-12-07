@@ -13,8 +13,8 @@
 //! - **S#:** every field the PS4's sampler has is in the same place, so `Sampler` reads it. The
 //!   bits that only gfx10 uses must be 0.
 
-use super::surfaces::{Format, LINEAR, ROW_ALIGNMENT, Target};
-use crate::constants::tiling::{GFX10_SWIZZLES, IMAGE_3D, LINEAR_GENERAL};
+use super::surfaces::{Format, LINEAR, Target};
+use crate::constants::tiling::{GFX10_LINEAR, GFX10_SWIZZLES, IMAGE_CUBE};
 use crate::model::descriptors::{Sampler, Texture};
 use crate::model::texture_format::element;
 
@@ -77,6 +77,11 @@ impl Image {
         let width = (second >> 30 | (size & 0xfff) << 2) + 1;
         let height = (size >> 14 & 0x3fff) + 1;
         let shape = shape(words, height)?;
+        if third >> 28 == IMAGE_CUBE && width != height {
+            return Err(format!(
+                "a cube that is not square, with the words {words:08x?}"
+            ));
+        }
         let select = |index: u32| third >> (index * 3) & 7;
         let texture = Texture {
             address: (u64::from(low) | u64::from(second & 0xff) << 32) << 8,
@@ -133,14 +138,6 @@ impl Image {
                 ..self.texture
             });
         }
-        // A linear chain runs from the smallest level, unlike the PS4's: one level only.
-        let compressed = element(self.texture.data_format).is_some_and(|(_, side)| side > 1);
-        if self.texture.kind == IMAGE_3D || compressed || self.texture.levels != 1 {
-            return Err(format!(
-                "a linear volume, compressed texture or chain of levels at {:#x}",
-                self.texture.address
-            ));
-        }
         // What a select of a channel that the format doesn't have reads wasn't looked into.
         let channels = self.texture.channels;
         if self.texel == 1 && channels.iter().any(|select| *select > 4) {
@@ -149,10 +146,10 @@ impl Image {
                 self.texture.address
             ));
         }
-        let row = u64::from(self.texture.width * self.texel).next_multiple_of(ROW_ALIGNMENT);
+        // Rows padded to 256 bytes, the levels smallest first, a slab for each slice or layer
+        // holding the whole chain (`tiling/rows.rs`): swizzle mode 0 of the gfx10 modes.
         Ok(Texture {
-            pitch: u32::try_from(row).unwrap_or(u32::MAX) / self.texel,
-            tile_mode: LINEAR_GENERAL,
+            tile_mode: GFX10_SWIZZLES + GFX10_LINEAR,
             ..self.texture
         })
     }

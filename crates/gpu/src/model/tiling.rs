@@ -7,6 +7,7 @@ mod equations;
 mod layout;
 mod macro_tile;
 mod mips;
+mod rows;
 mod swizzle;
 mod write;
 

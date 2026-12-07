@@ -16,6 +16,13 @@ pub const LINEAR_GENERAL: u32 = 31;
 /// A PS5 texture's tile mode is this plus its gfx10 swizzle mode: no PS4 T# has a mode past
 /// 31 (five bits).
 pub const GFX10_SWIZZLES: u32 = 32;
+/// The gfx10 swizzle mode 0: linear rows, every level and slice (`model/tiling/rows.rs`).
+pub const GFX10_LINEAR: u32 = 0;
+/// The gfx10 depth and render swizzle modes (64 KiB, with an XOR), whose volumes are laid out
+/// as arrays of thin slices, not thick blocks (AnyPS5 `TextureTiling.cpp:724`).
+pub const GFX10_THIN_VOLUMES: [u32; 2] = [24, 27];
+/// A linear row is padded to this many bytes.
+pub const ROW_BYTES: u32 = 256;
 
 /// A micro tile is 8 x 8 elements (and four slices deep when it is thick).
 pub const MICRO_TILE: u32 = 8;
@@ -62,4 +69,7 @@ pub const IMAGE_3D: u32 = 10;
 pub const IMAGE_CUBE: u32 = 11;
 pub const IMAGE_1D_ARRAY: u32 = 12;
 pub const IMAGE_2D_ARRAY: u32 = 13;
+/// A multisampled 2D image, and a multisampled 2D array (no shader in this renderer reads one).
+pub const IMAGE_2D_MSAA: u32 = 14;
+pub const IMAGE_2D_MSAA_ARRAY: u32 = 15;
 pub const CUBE_FACES: u32 = 6;

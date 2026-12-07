@@ -11,6 +11,7 @@
 
 use super::equations::{Bit, equation};
 use super::{Level, Order, Surface, SurfaceLayout};
+use crate::constants::tiling::GFX10_LINEAR;
 use crate::model::Error;
 
 /// The modes whose surface address carries a pipe and bank XOR, and its bits there.
@@ -85,6 +86,9 @@ impl Surface {
         if self.padded || self.pitch != self.width {
             let text = format!("{self:?}: a pitch, or padding, in swizzle mode {mode}");
             return Err(Error::Unsupported(text));
+        }
+        if mode == GFX10_LINEAR {
+            return Ok(self.rows_layout());
         }
         Ok(self.chain(&self.swizzle(mode)?, self.mode.order == Order::Thick))
     }

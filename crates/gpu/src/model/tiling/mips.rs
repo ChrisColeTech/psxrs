@@ -8,7 +8,7 @@
 //! library (`ADDRLIB_VECTORS`; `tests/gfx10_mips.rs` repeats some of them).
 
 use super::{Arrangement, Level, Order, Surface, SurfaceLayout, Swizzle};
-use crate::constants::tiling::{TAIL_4K, TAIL_64K_FIRST, THICK_TAIL_UNIT};
+use crate::constants::tiling::{GFX10_LINEAR, TAIL_4K, TAIL_64K_FIRST, THICK_TAIL_UNIT};
 use crate::model::Error;
 
 const BLOCK_4K: u64 = 4096;
@@ -82,6 +82,9 @@ impl Surface {
         let Arrangement::Swizzled { mode } = self.mode.arrangement else {
             return Ok(self.levels);
         };
+        if mode == GFX10_LINEAR {
+            return Ok(self.levels);
+        }
         let thick = self.mode.order == Order::Thick;
         let swizzle = Swizzle::new(mode, self.element_bytes, thick)?;
         let sides = [self.width, self.height].map(|it| it.div_ceil(self.block));

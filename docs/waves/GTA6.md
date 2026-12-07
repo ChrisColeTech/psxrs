@@ -2361,6 +2361,44 @@ table, on the shader track's scalar-word refusal in pixel program `0f67c104`
 (`0x106a7c4c00`, the program that binds the T# table; `s_add_i32 Sgpr(25)` at byte 0xbdc);
 reported to the lead. **The real host's first-use numbers are owed until it runs.**
 
+### The owed table entry kinds, as one batch (successor 11, from `3139f942`)
+
+Handover item 3. Each kind that was "null until built" is now built, or by design null, or a
+named refusal with its reason (tests `gfx10_owed_kinds` (5), `gfx10_texture_words`):
+- **Cubes** (type 11; `from_words` refused them all as "of type 11"): an array of its faces, six
+  at least from its first (AnyPS5 `GuestTextureResource.cpp:330-334`), so o8's "type 11 with
+  depth 0xb" is twelve faces, two cubes. Not square is refused by name. A cube in a 2D table is
+  now of another kind (null by design); in a layers table it is built.
+- **Linear surfaces, whatever their levels, volumes or formats** (o7's "linear volume,
+  compressed texture or chain of levels", 10; the o8 tally's 6): one layout, gfx10 swizzle mode
+  0 (`tiling/rows.rs`): rows padded to 256 bytes, levels from the smallest at offset 0, a slab
+  for each volume slice or layer holding the whole chain, block formats' rows are rows of blocks
+  (AnyPS5 `TextureTiling.cpp:170-203,383-445`, rps5e `linear_mips`). Every linear texture takes
+  this layout now (the single level of before is the same bytes). Round trip test over a
+  four-level volume.
+- **Volumes in swizzle modes 24 and 27** (the 13 "swizzle-27 volumes of 8-byte elements"):
+  stacks of thin slices, each slab holding the chain, as AnyPS5 lays them out
+  (`TextureTiling.cpp:724-733`); the thick equations rps5e has are only S, S_X and D_X
+  (`tiling_equations.rs:130`), so these never could be sized as thick. A volume in a mode
+  with no thick rule (13, say) stays refused by name ("a volume of N-byte elements in swizzle
+  mode M").
+- **MSAA 2D** (type 14, 15): levels all 0 is a plain 2D image (AnyPS5 `:284`); otherwise the
+  last level and last mip hold log2 of the samples (1-4), and the image is of its own kind
+  (kind 14), read as no binding's shape: **null by design, as any kind a program doesn't
+  declare**. The sampled-MSAA path is not built: the shader translator has no multisampled
+  image (`shader/formats/gfx10/lower/image.rs`: "multisampled images have no rule"), so no
+  program that reads one is translated (the shader agent's side). A multisampled array, or a
+  sample count outside 2-16, is refused by name.
+- **A stencil plane sampled through a T#** (o8's `0xfbc3da0000`): named by what it is ("the
+  stencil plane at A of the depth target at B ... no stencil-aspect view of a target is made").
+  Still null: the device images a depth target with a view of its depth plane only
+  (`sets.rs` `target_key`), and the target is attached in the feedback-loop layout; a
+  stencil-aspect view there is device work with no run to check it against yet.
+- **Entries in other targets' or stored images' memory**: unchanged (named, null): the memory
+  doesn't hold what was drawn.
+- **T# forms `from_words` refuses** (65 in o8: "a texture with the words ..."): their words are
+  in the log once each; none is classed yet. Next run's names say which bits.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

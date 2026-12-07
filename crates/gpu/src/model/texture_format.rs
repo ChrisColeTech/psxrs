@@ -40,8 +40,13 @@ impl Texture {
         };
         let mut mode = TileMode::from_index(self.tile_mode)
             .map_err(|error| Error::Unsupported(format!("a texture at {at:#x}: {error}")))?;
-        // A PS5 volume's blocks are thick (`tiling::Swizzle`).
-        if matches!(mode.arrangement, Arrangement::Swizzled { .. }) && self.kind == IMAGE_3D {
+        // A PS5 volume's blocks are thick (`tiling::Swizzle`), except in the modes whose
+        // volumes are arrays of thin slices: linear, depth and render.
+        if let Arrangement::Swizzled { mode: swizzle } = mode.arrangement
+            && self.kind == IMAGE_3D
+            && swizzle != GFX10_LINEAR
+            && !GFX10_THIN_VOLUMES.contains(&swizzle)
+        {
             mode.order = Order::Thick;
         }
         Ok(Surface {
