@@ -28,8 +28,22 @@ fn selects(mapping: vk::ComponentMapping) -> [C; 4] {
 fn a_target_is_made_viewable_in_its_data_formats_number_types() {
     assert_eq!(
         view_family(F::R8G8B8A8_UNORM),
-        [F::R8G8B8A8_UNORM, F::R8G8B8A8_SNORM, F::R8G8B8A8_SRGB]
+        [
+            F::R8G8B8A8_UNORM,
+            F::R8G8B8A8_SNORM,
+            F::R8G8B8A8_SRGB,
+            F::R8G8B8A8_UINT,
+            F::R8G8B8A8_SINT
+        ]
     );
+    let (format, _) = target_view(&texture(10, 4), F::R8G8B8A8_SRGB).expect("a view");
+    assert_eq!(
+        format,
+        F::R8G8B8A8_UINT,
+        "an integer read of an SRGB target"
+    );
+    let (format, _) = target_view(&texture(10, 5), F::B8G8R8A8_UNORM).expect("a view");
+    assert_eq!(format, F::B8G8R8A8_SINT);
     assert!(view_family(F::B8G8R8A8_SRGB).contains(&F::B8G8R8A8_UNORM));
     assert!(view_family(F::R32_SFLOAT).is_empty());
     assert!(view_family(F::D32_SFLOAT).is_empty());
@@ -62,7 +76,7 @@ fn a_bgra_target_is_viewed_in_its_order() {
 fn other_textures_keep_the_targets_format() {
     let (format, _) = target_view(&texture(4, 7), F::R8G8B8A8_UNORM).expect("a view");
     assert_eq!(format, F::R8G8B8A8_UNORM);
-    let (format, _) = target_view(&texture(10, 4), F::R8G8B8A8_UNORM).expect("a view");
+    let (format, _) = target_view(&texture(10, 7), F::R8G8B8A8_UNORM).expect("a view");
     assert_eq!(format, F::R8G8B8A8_UNORM);
     let (format, _) = target_view(&texture(10, 9), F::R32_SFLOAT).expect("a view");
     assert_eq!(format, F::R32_SFLOAT);

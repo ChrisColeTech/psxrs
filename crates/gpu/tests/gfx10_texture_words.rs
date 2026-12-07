@@ -223,8 +223,11 @@ fn an_srgb_texture_over_a_unorm_target_is_the_target() {
     assert_eq!(image.keys, layout.htile);
     assert!(image.is(&Target { address, layout }), "SRGB over UNORM");
     let mut other = image;
+    // An integer read of the 8_8_8_8 target is its bytes raw; a float read is not.
     other.texture.number_format = 4;
-    assert!(!other.is(&Target { address, layout }), "an integer read");
+    assert!(other.is(&Target { address, layout }), "an integer read");
+    other.texture.number_format = 7;
+    assert!(!other.is(&Target { address, layout }), "a float read");
     other.texture.number_format = 9;
     other.texture.data_format = 4;
     assert!(

@@ -31,6 +31,10 @@ const METADATA_COMPRESSED: u32 = 1 << 21;
 
 /// The T# number types (UNORM, SNORM, SRGB) a colour target is viewed in whatever its own.
 const VIEWED: [u32; 3] = [0, 1, 9];
+/// The T# number types UINT and SINT, which read an 8_8_8_8 target's bytes raw (the device
+/// views its image in the integer format of its family, `target_views.rs`).
+const INTEGERS: [u32; 2] = [4, 5];
+const EIGHT_BITS: u32 = 10;
 
 /// The least level, and the bits around the width and the height.
 const FIRST_BITS: [u32; 2] = [0xfff << 8, 3 << 12 | 0xf << 28];
@@ -169,7 +173,9 @@ impl Image {
         let read_as = texture.number_format;
         let same_texels = match layout.format {
             Format::Color { data, number, .. } => {
-                data == texture.data_format && (number == read_as || VIEWED.contains(&read_as))
+                let integer = data == EIGHT_BITS && INTEGERS.contains(&read_as);
+                data == texture.data_format
+                    && (number == read_as || VIEWED.contains(&read_as) || integer)
             }
             Format::Depth(_) => false,
         };

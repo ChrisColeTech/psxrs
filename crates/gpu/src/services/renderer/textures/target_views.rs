@@ -11,6 +11,7 @@
 
 use ash::vk;
 
+use super::integer_formats::integer_format;
 use super::{RGBA, channels, format};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
@@ -19,8 +20,20 @@ use crate::model::descriptors::Texture;
 const FAMILIES: [&[vk::Format]; 2] = {
     use vk::Format as F;
     [
-        &[F::R8G8B8A8_UNORM, F::R8G8B8A8_SNORM, F::R8G8B8A8_SRGB],
-        &[F::B8G8R8A8_UNORM, F::B8G8R8A8_SNORM, F::B8G8R8A8_SRGB],
+        &[
+            F::R8G8B8A8_UNORM,
+            F::R8G8B8A8_SNORM,
+            F::R8G8B8A8_SRGB,
+            F::R8G8B8A8_UINT,
+            F::R8G8B8A8_SINT,
+        ],
+        &[
+            F::B8G8R8A8_UNORM,
+            F::B8G8R8A8_SNORM,
+            F::B8G8R8A8_SRGB,
+            F::B8G8R8A8_UINT,
+            F::B8G8R8A8_SINT,
+        ],
     ]
 };
 
@@ -53,7 +66,9 @@ pub(crate) fn target_view(
     target: vk::Format,
 ) -> Result<(vk::Format, vk::ComponentMapping), Error> {
     let family = view_family(target);
-    let own = format(texture.data_format, texture.number_format);
+    // An integer T# (UINT, SINT) over an 8-bit four-channel target reads its bytes raw.
+    let (data, number) = (texture.data_format, texture.number_format);
+    let own = format(data, number).or_else(|| integer_format(data, number));
     let place = own.and_then(|own| FAMILIES[0].iter().position(|known| *known == own));
     let ordered = match (place, family.first()) {
         (Some(place), Some(first)) if FAMILIES[1].contains(first) => Some(FAMILIES[1][place]),
