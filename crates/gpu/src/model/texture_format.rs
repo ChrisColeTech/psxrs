@@ -49,6 +49,10 @@ impl Texture {
         {
             mode.order = Order::Thick;
         }
+        // A PS5 T#'s MAX_MIP may be past the levels its size holds (a 512-texel image saying
+        // 12): the surface has the levels down to one texel, and the sampler clamps to them.
+        let largest = self.width.max(self.height).max(depth);
+        let held = largest.checked_ilog2().map_or(1, |most| most + 1);
         Ok(Surface {
             mode,
             element_bytes,
@@ -58,7 +62,7 @@ impl Texture {
             pitch: self.pitch.max(self.width),
             depth,
             layers,
-            levels: self.levels,
+            levels: self.levels.min(held),
             padded: self.padded,
         })
     }
