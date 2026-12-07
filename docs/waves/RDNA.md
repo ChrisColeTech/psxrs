@@ -3817,3 +3817,43 @@ renderer change for that program, only for table samplers. Decide with the lead 
 **Open assumptions (new this session):** the three in the table rows above. The D16 rounding of
 normalized numbers of up to 11 bits relies on the argument in `formatted_half.rs` (the 32-bit
 quotient is never near a 16-bit tie); wider ones are refused.
+
+## WP1, waterfall idiom: first step (2026-12-08, `wave-buffers`)
+
+**WP0b:** the two tests that expected "a load after a store" on gfx10 now prove the barrier of
+the thread's own accesses (`gfx10_image_order`, `memory_order`); gfx7 still refuses. Both
+assumptions (a thread reads its own store; a scalar load after a vector store is not ordered)
+are in the table above. `0234c4eb`.
+
+**The loop already is recognised structurally** (`translate/waterfall.rs`, `waterfall_shapes.rs`:
+three shapes; the lane runs the body once with its own index, no lane emulation). What refused
+GTA VI's compute programs was not the idiom but two checks around it, found by reading the
+listing of 15129fb9 (byte 0x414c) and d7ed730 (word 0xa2c):
+
+1. **The else-arm form** (the 93 "lanes that remain aren't EXEC at its start" lines):
+   `s_and_saveexec_b32 sA, sC; s_cbranch_execz; <then>; s_andn2_b32 exec_lo, sA, exec_lo;
+   s_cbranch_execz L; s_mov_b32 sR, exec_lo; s_ff1 ...loop...; L: s_mov_b32 exec_lo, sA`. After
+   the join, `sR` is `Select(block active, EXEC, old word)`, not EXEC itself. The entry check now
+   accepts a select whose condition the block's predicate implies and whose chosen arm is EXEC
+   (`translate/waterfall_entry.rs`: sound because the loop is translated under `active`, so a
+   lane the block doesn't run never runs the body). Proof: `gfx10_waterfall_else`
+   (interpreter agreement over 64 worlds, the loop in an else arm; and a copy of EXEC taken
+   before the `if` is still refused).
+2. **A V# beside the masks** (the "reads SgprN as an integer, but it holds a lane mask" lines
+   under `s_ff1_i32_b32`): the shape check counted every scalar source of a buffer instruction
+   as a T# of 8 registers, so a V# in `s[8:11]` "touched" masks in `s12` and `s13`. A buffer
+   instruction's record is address, V#, offset (`formats/gfx10/lower/memory.rs`, every form), so
+   its second source is 4 registers. Test: `a_v_number_beside_the_masks_is_no_part_of_them`.
+
+Census (GTA VI, offline): 5,196 pass `spirv-val` (unchanged, none lost, no program's verdict
+changed except refusal to "needs a dispatch check"); "aren't EXEC at its start" 93 to 0;
+`s_ff1_i32_b32 ... holds a lane mask` first blockers 223 to 116; programs reaching the
+dispatch check 2,286 to 2,392. **Fingerprint note:** the GTA VI census's own fingerprint is not
+deterministic (the same build gives different values on every run, the modules' words differ in
+order of ids), so it cannot show "no module moved"; the per-program verdict list was compared
+instead. The PS4 fingerprint is the one to hold.
+
+**Not done:** the three forms the lead named (ab14db17 s40 phi, 4bab1656 s16 indexed, be28cf0f
+readlane index) were not read yet; the remaining `s_ff1_i32_b64` ("no translation", 116
+programs, wave 64) and `s_sub_u32/s_sub_i32 ExecLo` lines are unclassified; there is no device
+test of the idiom yet (bus 02).

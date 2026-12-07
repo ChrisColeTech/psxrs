@@ -16,6 +16,9 @@
 //! GTA VI's pixel programs pick a bindless T# per lane so. A third (`first_remaining_shape`)
 //! keeps it in a copy of EXEC and reads the first lane that remains with `v_readlane_b32`.
 
+#[path = "waterfall_entry.rs"]
+mod entry;
+
 use super::Translator;
 use super::registers::{Registers, Slot};
 use super::waterfall_shapes::{first_remaining_shape, named, saveexec_shape};
@@ -129,7 +132,8 @@ impl Translator<'_> {
         // The lane must be among those that remain when the loop starts.
         if let Some(entry) = loop_.entry {
             let exec = self.registers.slot(Operand::ExecLo).cloned();
-            if exec.is_none() || self.registers.slot(entry).cloned() != exec {
+            let same = exec.is_some() && self.registers.slot(entry).cloned() == exec;
+            if !same && !self.holds_exec_when_active(entry) {
                 let reason = "a waterfall loop whose lanes that remain aren't EXEC at its start";
                 return Err(self.error(&instructions[head], FIELD_REGISTER, reason));
             }
