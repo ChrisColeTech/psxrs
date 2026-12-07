@@ -12,6 +12,7 @@
 
 use os::GuestAccess;
 
+use super::dcc_single::{self as single, SINGLE};
 use super::reader::Reader;
 use super::refuse;
 use super::{colors, depth_start};
@@ -106,6 +107,7 @@ fn start(
         _ => 0,
     };
     let known = match data {
+        _ if code == SINGLE => Some(single::colour_of(target, memory)?),
         FORMAT_16_16 => colour_16_16(code, texel),
         FORMAT_32_32 => colour_32_32(code, [u32::from_le_bytes(texel), second]),
         _ => colour(code, texel, order),

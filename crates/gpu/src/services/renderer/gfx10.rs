@@ -12,6 +12,7 @@ mod color;
 mod colors;
 mod conservative;
 pub(crate) mod dcc_fill;
+mod dcc_single;
 mod dcc_start;
 mod depth;
 mod depth_log;
