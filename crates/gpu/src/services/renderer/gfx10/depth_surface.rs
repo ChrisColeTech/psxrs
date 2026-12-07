@@ -24,6 +24,10 @@ const RANGE_PRECISION: u32 = 1 << 31;
 /// the level drawn into (`MIPID`).
 const MAX_LEVEL: u32 = 0xf << 16;
 const VIEW_LEVEL: u32 = 0xf << 26;
+/// `DB_DEPTH_VIEW` bits 24 and 25: the draw doesn't write depth, or stencil (`Z_READ_ONLY`,
+/// `STENCIL_READ_ONLY`). reference-matched: AMD's register names; GTA VI sets bit 25 (0x2000000).
+pub(super) const Z_READ_ONLY: u32 = 1 << 24;
+pub(super) const STENCIL_READ_ONLY: u32 = 1 << 25;
 
 /// The device's format of a surface: 16-bit unorm or 32-bit float depth, the latter with or
 /// without 8-bit stencil. 16-bit depth with stencil has no format every device has (rps5e and
@@ -52,7 +56,8 @@ pub(super) fn surface(reader: Reader<'_>) -> Result<Target, Error> {
              {STENCIL_INFO:#x} are {depth:#x} and {stencil:#x}"
         ));
     }
-    let view = reader.only(DEPTH_VIEW, VIEW_LEVEL, "a depth surface's view")?;
+    let allowed = VIEW_LEVEL | Z_READ_ONLY | STENCIL_READ_ONLY;
+    let view = reader.only(DEPTH_VIEW, allowed, "a depth surface's view")?;
     // A surface of one level draws level 0 whatever the view names (AnyPS5 `State.cpp:495`).
     let levels = (depth >> 16 & 0xf) + 1;
     let level = if levels == 1 { 0 } else { view >> 26 & 0xf };

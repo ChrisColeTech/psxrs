@@ -28,7 +28,7 @@
 
 use ash::vk;
 
-use super::depth_surface::{HTILE, device_format, surface};
+use super::depth_surface::{HTILE, STENCIL_READ_ONLY, Z_READ_ONLY, device_format, surface};
 use super::htile::Use;
 use super::reader::Reader;
 use super::refuse;
@@ -89,6 +89,14 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         ));
     }
     let target = surface(reader)?;
+    let view = reader.get(DEPTH_VIEW)?;
+    let (z_only, stencil_only) = (view & Z_READ_ONLY != 0, view & STENCIL_READ_ONLY != 0);
+    if clears && (z_only || stencil_only) {
+        return refuse(format!(
+            "a clear of a depth surface with a read-only view: context register {DEPTH_VIEW:#x} \
+             is {view:#x}"
+        ));
+    }
     let stencil_info = reader.get(STENCIL_INFO)?;
     let htile = match (target.layout.htile, stencil_info & HTILE != 0, clears) {
         (0, ..) | (_, false, true) => None,
@@ -119,7 +127,7 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         target,
         test: DepthTest {
             test: control & DEPTH_TEST != 0,
-            write: control & (DEPTH_TEST | DEPTH_WRITE) == DEPTH_TEST | DEPTH_WRITE,
+            write: control & (DEPTH_TEST | DEPTH_WRITE) == DEPTH_TEST | DEPTH_WRITE && !z_only,
             compare: control >> 4 & 7,
             stencil: control & STENCIL_TEST != 0,
         },
@@ -129,6 +137,13 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
     };
     if !clears {
         depth.stencil = tested_stencil(reader, control)?;
+        if stencil_only {
+            let kept = |face: vk::StencilOpState| vk::StencilOpState {
+                write_mask: 0,
+                ..face
+            };
+            depth.stencil = depth.stencil.map(|(front, back)| (kept(front), kept(back)));
+        }
         if depth.stencil.is_some() && target.layout.stencil == 0 {
             return refuse(format!(
                 "a stencil test on the depth surface at {:#x}, which has no stencil plane",

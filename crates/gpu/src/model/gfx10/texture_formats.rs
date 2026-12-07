@@ -9,7 +9,7 @@
 /// stored images, whose module takes the texels as integers (`shader::TexelNumber`), and
 /// `32_UINT` (20) also as the `R32ui` image of an image atomic (`renderer/textures.rs`); a
 /// sampled one is refused, as the modules sample floats.
-pub(super) const FORMATS: [(u32, (u32, u32)); 56] = [
+pub(super) const FORMATS: [(u32, (u32, u32)); 57] = [
     (5, (1, 4)),
     (6, (1, 5)),
     (11, (2, 4)),
@@ -55,6 +55,8 @@ pub(super) const FORMATS: [(u32, (u32, u32)); 56] = [
     (128, (1, 9)),
     (129, (3, 9)),
     (130, (10, 9)),
+    // 5_9_9_9 (the shared-exponent float), reference-matched: rps5e `sharps.rs` (132).
+    (132, (34, 7)),
     (169, (35, 0)),
     (170, (35, 9)),
     (171, (36, 0)),

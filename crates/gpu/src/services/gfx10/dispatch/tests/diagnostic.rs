@@ -79,6 +79,26 @@ fn a_failure_that_follows_a_skip_is_a_consequence_and_counts_are_kept() {
 }
 
 #[test]
+fn a_read_of_a_targets_memory_is_skipped_as_a_refusal() {
+    let mut verdicts = Verdicts::new(true);
+    let read = || {
+        Err(Error::Guest(
+            "0x48000 bytes at 0x1000 are in the render target at 0x800, whose memory does not \
+             hold what was drawn"
+                .into(),
+        ))
+    };
+    let (result, lines) = verdicts.judge(NAME, read());
+    assert!(result.is_ok());
+    assert!(lines[0].contains("SKIPPED"), "{lines:?}");
+    let other = Err(Error::Guest("an address that is not mapped".into()));
+    assert!(
+        verdicts.judge(NAME, other).0.is_err(),
+        "another guest error"
+    );
+}
+
+#[test]
 fn a_refused_program_says_how_often_it_is_met_at_powers_of_two() {
     let mut verdicts = Verdicts::new(true);
     let lines: Vec<_> = (0..5)
