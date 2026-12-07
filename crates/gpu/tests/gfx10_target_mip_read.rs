@@ -18,6 +18,18 @@ const WORDS: [u32; 8] = [
     0,
 ];
 
+/// Run p19: a 512 x 512 texture of 16-byte texels whose MAX_MIP says 12 levels has the ten its
+/// size holds, not an error.
+#[test]
+fn a_max_mip_past_the_size_is_the_levels_it_holds() {
+    let mut texture = Image::from_words(WORDS).expect("a texture").texture;
+    (texture.width, texture.height, texture.pitch) = (512, 512, 512);
+    (texture.data_format, texture.levels) = (14, 12);
+    let layout = texture.surface().expect("a surface").layout();
+    let layout = layout.expect("a layout");
+    assert_eq!(layout.levels.len(), 10);
+}
+
 #[test]
 fn a_texture_of_the_upper_levels_is_the_target() {
     let image = Image::from_words(WORDS).expect("a texture");

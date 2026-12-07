@@ -2619,6 +2619,24 @@ dispatch program `0x1059cf4800` hash `60711e70`, "gfx10 shader at byte 0x1f0, fi
 v_readlane_b32: lane 0 of a value that may differ between lanes (word 0x7c)" (PM4 word 1495,
 buffer `0x104bee00d0`).
 
+**p17 (`0816a3b0` on gameplay-60fps `1b6123f9`, shader `10bde320`).** `60711e70` compiles now.
+The run passed 411 s and **the 554 s point** (the stencil plane read of `0xfbc1b70000` raised no
+stop) and went to **673 s**, 500-660 s at **29.96 fps** (median 33.3, p95 34.4, p99 35.2 ms,
+one stall of 151 ms). Stop (the shader agent's dispatch check, same program `60711e70`, the
+`0x1059cf4800` dispatch): "coordinate 0 of an image store through binding 3 needs more than the
+dispatch's words and the thread's numbers", T#s of binding 0..4 `[fbd03600, c3800000, 01ffc1ff,
+91b3 (+ 0x1100 per binding)3fac|91b77fac|91b66fac|91b55fac|91b44fac, 0, 007000b0, 006b0000 or
+007b0000, 00fbd18c]` (the same SRGB target `0xfbd0360000`, levels 3..7, DCC keys
+`0xfbd18c0000`), user words `[4b3ff8f8, 00000010]`.
+
+**p18 (`658a6025`: gameplay-60fps `834018b2`, shader `823e4c18`).** Stopped at about 409 s of
+frames, before reaching the five-view dispatch of `60711e70` (so the five views of
+`0xfbd0360000` are still unwatched), on the shader agent's: program `0x1073fa7e00` hash
+`43532242`, "doesn't compile: gfx10 shader at byte 0x2004, field VOP1 opcode: unsupported opcode
+0x42 (word 0x801)", user words `[4b59f788, 00000010]`. (p17 reached 673 s without meeting this
+program: the order of dispatches at the load differs between runs, or `823e4c18` changed which
+one comes first.)
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
