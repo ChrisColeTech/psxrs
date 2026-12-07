@@ -162,7 +162,6 @@ pub struct Program {
     pub block: Vec<Operation>,
     /// The loops, each a range of `values` and of `block`; they nest or are disjoint.
     pub loops: Vec<Loop>,
-    /// The formatted loads, in program order.
     pub formatted: Vec<FormattedLoad>,
     /// Where each gfx7 untyped load's V# is, in program order (`UntypedFormat`).
     pub untyped: Vec<WordPath>,
@@ -173,11 +172,13 @@ pub struct Program {
     /// Dwords loaded for some of their bytes, by the value that numbers them.
     pub byte_reads: Vec<ByteRead>,
     /// The dword numbers of `s_buffer_load`s (range: stride x records; no record rule), and
-    /// those a module checks itself (`bounded`): the dword read, and the number it places.
+    /// those a module checks itself (`bounded`): the dword read, the number it places.
     pub scalar: Vec<ValueId>,
     pub bounded: Vec<(ValueId, ValueId)>,
-    /// What the module was compiled for: user-data word `index`, masked, is `value`. A
-    /// formatted store's V# sets them; a dispatch whose words differ needs another module.
+    /// Accesses the module range-checks itself: a load's read dword, a store's byte.
+    pub guarded: Vec<ValueId>,
+    /// What the module was compiled for: user-data word `index`, masked, is `value` (a
+    /// formatted store's V#); a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,
     /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
     pub built_formats: Vec<BuiltFormat>,

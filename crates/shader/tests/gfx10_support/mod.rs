@@ -7,6 +7,7 @@ pub mod evaluator;
 pub mod fetch;
 pub mod first_lane_program;
 pub mod group_ir;
+pub mod guarded_program;
 pub mod guest_program;
 pub mod half_cases;
 pub mod interpreter;

@@ -30,6 +30,8 @@ pub(super) enum StorePlace {
     Atomic,
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
+    /// An access the module checks against its V#'s range itself (`dispatch_guarded.rs`).
+    Guarded,
 }
 
 /// A store's binding, its memory, and where each thread's store is in it. A texel load of a
@@ -115,6 +117,10 @@ impl DispatchModule {
                 Place::Byte(id) => (id, 1, DWORD),
                 Place::Bytes(id, count) => (id, 1, u64::from(count)),
             };
+            if access.guarded {
+                stores.push(self.guarded_store(access, (binding, range), descriptors)?);
+                continue;
+            }
             let address = match addresses.get(id) {
                 Some(address) => address,
                 // Out of range, the module reads 0 itself (`translate/gfx10/guest/bounded.rs`).

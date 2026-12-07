@@ -1,6 +1,19 @@
 //! Where in its binding a compute module's access is (`memory_access.rs`).
 
-use super::{Error, TexelAtomic, ValueId};
+use super::{Error, Operation, TexelAtomic, ValueId};
+
+/// Whether an operation may write memory. Every one but these counts, one added later
+/// included. The group's shared memory isn't the console's memory: no binding is it.
+pub(crate) fn writes_memory(operation: &Operation) -> bool {
+    !matches!(
+        operation,
+        Operation::Export { .. }
+            | Operation::Discard { .. }
+            | Operation::Shared { .. }
+            | Operation::Barrier { .. }
+            | Operation::End
+    )
+}
 
 /// Where in its binding an access is.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -34,6 +34,12 @@ impl DispatchModule {
                     }
                     continue;
                 }
+                // Stores the module range-checks may meet: unordered on the console too.
+                if matches!(store.place, StorePlace::Guarded)
+                    || matches!(other.place, StorePlace::Guarded)
+                {
+                    continue;
+                }
                 let meet = |what| format!("two threads may store to the same {what} of binding");
                 // One thread's texel stores at the same place run in program order.
                 let (first, second) = match (store.place, other.place) {
