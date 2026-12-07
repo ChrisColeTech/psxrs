@@ -2654,6 +2654,86 @@ run: dispatch check: binding 0: range check 3 with a stride of 1 has no rule (T#
 `[0c750490, 00000010, 4b0386e8, 00000010]`)", PM4 word 1532, buffer `0x104b0200d0`. The shader
 agent's (check rule). The `60711e70` five-view dispatch is still unseen.
 
+### Handover (successor 12 to successor 13; branch `wave-gta6-picture`)
+
+**State.** The 408 s, 411 s, 441 s and 473 s stops of runs p13-p23 are fixed and merged or
+merge-ready (see the p14b to p24 entries above): SRGB-target stores through the UNORM view
+(`2c3c7150`), a 32-bit UINT T# over an 8_8_8_8 target (`9378cccc`), a T# whose MAX_MIP passes its
+size (`2b25a4d1`), compile and check refusals that carry the user words (`0816a3b0`), the
+diagnostic mode (below), WAIT_REG_MEM of the PFP engine (`7b06d77e`), T# format 132 (5_9_9_9) and
+read-only depth views (`a40337b2`), and the depth view's read-only bits not counted as layers
+(`colors.rs`, the commit after this section's: a draw with no colour reads `DB_DEPTH_VIEW` as its
+layers; **its test is owed**: a no-colour stencil-test draw with view `0x2000000` should build,
+see `tests/without_colour.rs`). The loading screen holds 29.96 fps (p17, 500-660 s).
+
+**The diagnostic run (use it, don't walk stops one by one).** `--env
+PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1` (code: `gfx10/dispatch/diagnostic.rs`): every draw and
+dispatch program logs one verdict line; with the variable a refusal (`Unsupported`, `Shader`,
+`Request`, or a guest read of a target's memory) is logged `SKIPPED` and is a no-op, a failure
+that only follows is `CONSEQUENCE`, and a refused program logs again at its 2nd, 4th, 8th...
+meeting with a totals list every 5000 commands. **The picture and frame times of such a run are
+not valid.** Last full lists: p23diag2 (473 s) and p24diag (453 s) in `build/play/*p23diag2`,
+`*p24diag` (`player.out.txt`: `grep "SKIPPED\|CONSEQUENCE"`; not in git, so keep them until the
+shader agent has them). p24diag: 66 distinct refusals, ended at 453 s on **a wait that no
+skipped work answers**: "a wait on 0x100427cd40 was not met in 5 s; the value is 0x0" (a
+WAIT_REG_MEM's label that a skipped dispatch or draw would have written). **Next for the
+diagnostic:** treat that wait timeout as a CONSEQUENCE after a skip (log it, don't wait, go on),
+as `Error::Guest` reads of targets already are, then run it again for the rest of the route.
+
+**My two open items.**
+1. **The HTILE draw refusal** "a depth test on a surface with HTILE at 0x1060220000, which no
+   draw has cleared in full" (`renderer/gfx10/htile.rs` `check`; draw vertex `e14c9022`, pixel
+   `6f82c6d6`) and
+2. **`62f2c13c` on the reused depth surface** (dispatch `0x14a41ff00`, the HTILE-clearing program
+   of m4: each thread loads four HTILE words, puts user word s4 into the words of a cleared
+   tile, stores them back) reading/writing 0x48000 bytes at `0x1060220000`, the HTILE of the
+   depth surface `0x105ef60000`. `renderer/gfx10/htile_fill.rs` opens a surface's HTILE to such a
+   dispatch only while no draw of ours wrote its depth (`Rendered::depth_written`); this surface
+   was drawn into earlier, so its HTILE in memory is stale against the console's (our draws never
+   write it) and the dispatch is refused ("whose memory does not hold what was drawn"; the log
+   now says `guest memory read` or `write`; the draw refusal and this one are probably one
+   problem: the title clears this surface's HTILE with a dispatch or fill, never with a
+   rectangle draw of ours). **Design to try:** (a) make the log say whether `62f2c13c` reads
+   or writes there and in which order the draws, the HTILE clear and the dispatch come for this
+   surface (the diagnostic log has the order); (b) after a dispatch whose stores leave every
+   HTILE word one cleared word (`htile_fill.rs`, `htile_filled`), the memory holds the console's
+   state, so record it as the surface's full clear (`Cleared::add` with the HTILE read before and
+   after, the current point) and allow the draws' depth tests that follow (`Cleared::check`
+   needs a record at the same point with unchanged bytes); (c) for a surface whose depth we
+   wrote, allow the dispatch only when its result is one cleared word in every tile whatever the
+   old words held (a conservative check of the module: the stored word doesn't depend on the
+   loaded one), else refuse by name. AnyPS5/rps5e: `htile_slice_cleared`, `NoteHtileDepthClear`
+   (TETRIS.md 1092, 1305).
+
+**Waiting list for the shader agent** (from p23diag2/p24diag; sent to the lead): the d16 buffer
+formats (`buffer_*_format_d16_*`, the biggest group), dispatch-check rules ("range check 3 with
+a stride of 1", out of range, same-place stores, a V# built in registers, a 131072-entry table),
+lane/divergence forms (`v_readfirstlane`, `v_readlane` lane 3, loop variables, VCC votes),
+opcodes (SOP1 0x10, 0x3b, `image_gather4_l`, implicit-LOD sample outside a pixel shader), and
+descriptors that are not draw words. Mine, done: T# 132, read-only depth views.
+
+**How to run.** Worktree `D:\Projects\psxrs-gta6-picture`, merge `gameplay-60fps` first. After a
+gpu or build change: `cargo build --release -p cli`, then `target\release\psxrs-build.exe relink
+--outdir D:\Projects\psxrs\target\packages\gta6-slots --priority below --machine` with
+`PSXRS_LLVM_MINGW=D:\Projects\psxrs\dist\psxrs\toolchain\llvm-mingw` (0 objects compiled, about
+100 s). Run (never pipe it: `| Select -First` kills it with `OSError 22`): `py scripts/play.py
+gta6-play --source D:\Projects\psxrs\target\packages\gta6-slots --bus 04 --label pN --env
+PSXRS_LIFT_PROFILE=20 [--env PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1]`; the stop is the first
+`gpu-commands:` line of `build/play/<run>/player.out.txt`; `py scripts/play.py frames <run dir>
+300 380` gives fps. **Keep the PC awake**: scratchpad `awake2.ps1` (`Start-Process pwsh -File
+awake2.ps1 -Seconds 3500 -WindowStyle Hidden -PassThru`, kill it by PID after; the scratchpad is
+session-specific, the script is `SetThreadExecutionState(0x80000001)` then a sleep). Check
+`tasklist` for the owner's games and emulators (`rpcs3`, `*Recomp*`) before every launch; nothing
+compiles during a run. Gates (run before every commit, read every line): `cargo fmt -p gpu`,
+`cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --no-fail-fast`,
+`cargo test -p cli --test style` (200-line source files, 250-line tests: `dispatch/mod.rs` and
+`depth.rs` are at the limit). Device tests: `PSXRS_VULKAN=1 PSXRS_GPU_BUS=04
+VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p gpu --lib -- --test-threads=1`.
+Owner's rule on the progress watchdog (`f_14847c190`, trap at `0x148bd3a40`): don't investigate
+it; if it fires or a stall nears 30 s, patch that one function per title (keep the check, skip
+the trap, logged loudly, with a test). No `sed`, scripts, heredocs or `git checkout` to edit.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
