@@ -2648,6 +2648,12 @@ group barrier in a loop that may turn more often in some threads (word 0xa)", us
 `[107bef90, 00000010, 4b1d86e8, 00000010]`, PM4 word 1532, buffer `0x104b1c00d0`. The
 five-view dispatch of `60711e70` has not been reached again since p17 (the order differs).
 
+**p21 (`7d855d35`, shader `0f9cf7da` + `6cbb2544`).** `c7982181` compiles now; same point
+(about 526 s), the dispatch check refuses it: "program at `0x1071f41200` (hash c7982181) isn't
+run: dispatch check: binding 0: range check 3 with a stride of 1 has no rule (T#s [], user words
+`[0c750490, 00000010, 4b0386e8, 00000010]`)", PM4 word 1532, buffer `0x104b0200d0`. The shader
+agent's (check rule). The `60711e70` five-view dispatch is still unseen.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
