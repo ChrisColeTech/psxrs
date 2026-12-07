@@ -4,6 +4,7 @@ use ash::vk;
 
 use super::barriers::{barrier, transition};
 use super::image_allocation::Allocation;
+use super::image_blocks::ImageBlocks;
 use super::view_cache::{ImageView, Views};
 use super::view_key::ViewKey;
 use crate::model::Error;
@@ -65,6 +66,17 @@ impl Image {
         usage: vk::ImageUsageFlags,
         aspect: vk::ImageAspectFlags,
     ) -> Result<Self, Error> {
+        let shape = (format, extent, parts);
+        Self::with_parts_in(context, shape, (usage, aspect), None)
+    }
+
+    /// As `with_parts`, its memory cut from `blocks` when it fits one (`image_blocks.rs`).
+    pub fn with_parts_in(
+        context: &Arc<Context>,
+        (format, extent, parts): (vk::Format, vk::Extent2D, Parts),
+        (usage, aspect): (vk::ImageUsageFlags, vk::ImageAspectFlags),
+        blocks: Option<&ImageBlocks>,
+    ) -> Result<Self, Error> {
         let (image_type, view_type) = match (parts.depth, parts.line, parts.layers) {
             (Some(_), _, _) => (vk::ImageType::TYPE_3D, vk::ImageViewType::TYPE_3D),
             (None, true, 1) => (vk::ImageType::TYPE_1D, vk::ImageViewType::TYPE_1D),
@@ -99,7 +111,7 @@ impl Image {
         if !listed.is_empty() {
             info = info.push_next(&mut list);
         }
-        let allocation = Allocation::create(context, &info, view_type, aspect)?;
+        let allocation = Allocation::create(context, &info, (view_type, aspect), blocks)?;
         Ok(Self {
             image: allocation.image,
             bytes: allocation.bytes,

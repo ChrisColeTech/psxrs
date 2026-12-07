@@ -11,6 +11,7 @@ mod format_features;
 mod free_ranges;
 mod image;
 mod image_allocation;
+mod image_blocks;
 #[cfg(test)]
 mod memory_place;
 mod texels;
@@ -26,6 +27,7 @@ pub(super) use blocks::{Blocks, Piece};
 pub(super) use buffer::HostBuffer;
 pub(super) use commands::{Commands, Step};
 pub(super) use image::{Image, Parts};
+pub(super) use image_blocks::ImageBlocks;
 #[cfg(test)]
 pub(super) use memory_place::{is_device_local, memory_place};
 pub(super) use texels::{four_byte_texels, read_back_bytes};

@@ -13,17 +13,21 @@
 mod stored_parts;
 #[path = "stored_read.rs"]
 mod stored_read;
+#[path = "stored_surfaces.rs"]
+pub(super) mod stored_surfaces;
 
 use std::sync::Arc;
 
 use super::RenderDevice;
 use crate::model::Error;
+use crate::model::descriptors::Texture;
 use crate::services::flushes::Flush;
 use crate::services::platform::compute_images::{BoundImage, ImageArray};
 use crate::services::platform::resources::{Image, ImageView};
 use crate::services::platform::{Binding, Compute};
 use crate::services::renderer::request::{SamplerSpec, StoredKey, TextureView};
-use stored_parts::{new_image, upload, view};
+use stored_parts::{upload, view};
+use stored_surfaces::{Owned, shown_target};
 
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
@@ -39,6 +43,9 @@ pub(crate) struct DispatchImage {
     pub read: bool,
     /// The module combines texels atomically through it.
     pub atomic: bool,
+    /// A drawn colour target, as its T# shows it: bound as the target's image
+    /// (`stored_surfaces.rs`), never read from memory.
+    pub target: Option<Texture>,
     /// Every level's texels as tight rows, layer after layer: a sampled image's, and a stored
     /// one's that the device doesn't keep yet (`keeps`).
     pub texels: Option<Vec<Vec<u8>>>,
@@ -94,41 +101,40 @@ impl RenderDevice {
     ) -> Result<Vec<Vec<u8>>, Error> {
         self.refuse_unsupported(images)?;
         self.finish(Flush::Alone)?;
-        // Each surface once, with its bindings; and whether the device keeps it after: a
-        // stored one, or one an earlier dispatch stored to.
-        let mut surfaces: Vec<(StoredKey, Vec<&DispatchImage>)> = Vec::new();
-        for wanted in images {
-            match surfaces
-                .iter_mut()
-                .find(|it| it.0.address == wanted.key.address)
-            {
-                Some((key, _)) if *key != wanted.key => {
-                    let (at, other) = (key.address, wanted.key);
-                    let text = format!(
-                        "a dispatch that binds the image at {at:#x} as {key:?} \
-                                        and as {other:?}"
-                    );
-                    return Err(Error::Unsupported(text));
-                }
-                Some((_, bindings)) => bindings.push(wanted),
-                None => surfaces.push((wanted.key, vec![wanted])),
-            }
-        }
+        let surfaces = surfaces(images)?;
         let mut owned = Vec::with_capacity(surfaces.len());
         for (key, bindings) in &surfaces {
-            let stored = bindings.iter().any(|it| it.stored);
-            let kept = self.held.stored.remove(&key.address);
-            owned.push(match kept.filter(|it| it.key == *key) {
-                Some(kept) => (kept.image, true),
-                None => (new_image(self, key, stored)?, stored),
-            });
+            match self.take_surface(key, bindings) {
+                Ok(surface) => owned.push(surface),
+                Err(error) => {
+                    self.put_back(owned, false);
+                    return Err(error);
+                }
+            }
         }
+        let after = self.run_surfaces(compute, run, &surfaces, &mut owned);
+        self.put_back(owned, after.is_ok());
+        after
+    }
+
+    fn run_surfaces(
+        &mut self,
+        compute: &mut Compute,
+        run: DispatchRun<'_>,
+        surfaces: &[Surface<'_>],
+        owned: &mut [Owned],
+    ) -> Result<Vec<Vec<u8>>, Error> {
         let mut views: Vec<Arc<ImageView>> = Vec::new();
         let mut bound = Vec::with_capacity(surfaces.len());
-        for ((key, bindings), (image, _)) in surfaces.iter().zip(owned.iter_mut()) {
+        for ((key, bindings), surface) in surfaces.iter().zip(owned.iter_mut()) {
             let mut shown = Vec::with_capacity(bindings.len());
             for wanted in bindings {
-                let made = view(self, image, key, wanted)?;
+                let made = match (&*surface, wanted.target) {
+                    (Owned::Target(target, _), Some(texture)) => {
+                        shown_target(&self.context, target, (wanted, &texture))?
+                    }
+                    (surface, _) => view(self, surface.image(), key, wanted)?,
+                };
                 shown.push((wanted.binding, wanted.element, made.handle, wanted.stored));
                 views.push(made);
             }
@@ -138,7 +144,7 @@ impl RenderDevice {
                 upload: texels
                     .map(|it| upload(&self.context, key, it))
                     .transpose()?,
-                image,
+                image: surface.image_mut(),
                 views: shown,
             });
         }
@@ -149,16 +155,30 @@ impl RenderDevice {
         let samplers: Vec<_> = held.iter().map(|(at, it)| (*at, it.handle)).collect();
         let buffers = (run.bindings, run.memories);
         let images = (&mut bound[..], run.arrays, &samplers[..]);
-        let after = compute.run_images(run.spirv, buffers, images, run.groups);
-        drop(bound);
-        drop(views);
-        drop(held);
-        for ((key, _), (image, keep)) in surfaces.iter().zip(owned) {
-            if keep {
-                let stored = Stored { key: *key, image };
-                self.held.stored.insert(key.address, stored);
-            }
-        }
-        after
+        compute.run_images(run.spirv, buffers, images, run.groups)
     }
+}
+
+/// A surface the dispatch binds, with its bindings.
+type Surface<'a> = (StoredKey, Vec<&'a DispatchImage>);
+
+/// Each surface once, with its bindings. A drawn target's bindings may show it in several
+/// number types; any other surface is bound as one key.
+fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Error> {
+    let mut surfaces: Vec<Surface<'_>> = Vec::new();
+    for wanted in images {
+        let at = wanted.key.address;
+        match surfaces.iter_mut().find(|it| it.0.address == at) {
+            Some((key, _)) if *key != wanted.key && wanted.target.is_none() => {
+                let other = wanted.key;
+                let text = format!(
+                    "a dispatch that binds the image at {at:#x} as {key:?} and as {other:?}"
+                );
+                return Err(Error::Unsupported(text));
+            }
+            Some((_, bindings)) => bindings.push(wanted),
+            None => surfaces.push((wanted.key, vec![wanted])),
+        }
+    }
+    Ok(surfaces)
 }

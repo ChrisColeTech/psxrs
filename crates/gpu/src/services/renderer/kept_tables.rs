@@ -3,13 +3,20 @@
 //! and how many changes were sent. A draw's use reads only the ranges written since that look
 //! (`GuestAccess::written_since`), the whole table when memory can't say, and brings the
 //! entries whose words differ. Nothing changes here until the draw is queued (`commit`): a
-//! draw made again (`stored_back.rs`) or refused leaves each table as the device has it.
+//! draw made again (`stored_back.rs`) or refused leaves each table as the device has it, and
+//! its use is the next build's base (`kept_prepared.rs`). New textures come as the budget
+//! allows (`kept_budget.rs`); the rest are pending, and later uses bring them (`kept_pending.rs`).
 
+#[path = "kept_pending.rs"]
+mod pending;
 #[path = "kept_prepared.rs"]
 mod prepared;
+#[path = "kept_ranges.rs"]
+mod ranges;
 #[path = "kept_retarget.rs"]
 mod retarget;
 use prepared::Prepare;
+use ranges::{entries_in, read_ranges, words_of};
 use retarget::retargeted;
 
 use std::collections::{HashMap, HashSet};
@@ -17,9 +24,9 @@ use std::collections::{HashMap, HashSet};
 use os::GuestAccess;
 use os::watch::Stamp;
 
+use super::kept_budget::Budget;
 use super::request::{Bound, DrawRequest, TableChange, TableEntry, TableKey, TableKind, TableUse};
 use crate::model::Error;
-use crate::services::measured::{self, Kind};
 
 struct Kept {
     bytes: Vec<u8>,
@@ -28,6 +35,8 @@ struct Kept {
     /// The elements brought as render targets, and the drawn targets' count of changes then.
     targets: HashSet<u32>,
     seen: u64,
+    /// The elements brought as `Pending`: null on the device until a use brings them.
+    pending: HashSet<u32>,
 }
 
 /// The drawn targets' count of changes, and whether a T# shows one (`use_of`).
@@ -38,18 +47,15 @@ pub(crate) struct KeptTables {
     tables: HashMap<TableKey, Kept>,
     /// Uses made for draws not queued yet, for their next build (`kept_prepared.rs`).
     prepared: Prepare,
-}
-
-/// Reads `length` bytes at `start` into `into`.
-fn read(memory: &dyn GuestAccess, start: u64, into: &mut [u8]) -> Result<(), Error> {
-    measured::read(Kind::Descriptors, start, into.len() as u64, || {
-        memory
-            .read(start, into)
-            .map_err(|error| Error::Guest(format!("a bindless table at {start:#x}: {error}")))
-    })
+    budget: Budget,
 }
 
 impl KeptTables {
+    /// How many bytes of new textures uses may read now.
+    pub fn budget(&self) -> &Budget {
+        &self.budget
+    }
+
     /// The draw's use of `key`: each entry whose words differ from the device's, made by
     /// `made` from its index and words. A new table of T#s starts as zeros, as the device's
     /// array of null images; a new one of S#s brings every element, the one past its entries
@@ -69,11 +75,12 @@ impl KeptTables {
         let images = matches!(key.kind, TableKind::Images(_));
         let (since, step) = kept.map_or((None, 0), |it| (it.stamp, it.step));
         let begun = (since, step, targets.0);
-        if let Some(used) = self.prepared.take(key, begun, memory) {
-            return Ok(used);
-        }
+        // A use made for a build not queued is this one's base: only what was written since
+        // its look is read again.
+        let base = self.prepared.base(key, begun);
+        let look = base.as_ref().map(|it| it.0).or(since);
         let length = key.bytes();
-        let watched = memory.watch(key.address, length, since);
+        let watched = memory.watch(key.address, length, look);
         let mut used = TableUse {
             key,
             step,
@@ -81,53 +88,26 @@ impl KeptTables {
             targets: targets.0,
             changes: Vec::new(),
         };
-        if since.is_some() && watched.unchanged {
-            retargeted(kept, &mut used, targets.1, &mut made)?;
-            self.prepared.keep(begun, &used);
-            return Ok(used);
-        }
-        let ranges = since.and_then(|since| memory.written_since(key.address, length, since));
-        let ranges = ranges.unwrap_or_else(|| vec![(key.address, length)]);
-        let entry = key.entry_bytes();
-        for (start, bytes) in ranges {
-            // Whole entries only: a range is pages, and an entry never crosses a page.
-            let first = start.saturating_sub(key.address) / entry;
-            let end = (start + bytes).saturating_sub(key.address).div_ceil(entry);
-            let end = end.min(u64::from(key.entries));
-            if first >= end {
-                continue;
-            }
-            let mut now = vec![0; ((end - first) * entry) as usize];
-            read(memory, key.address + first * entry, &mut now)?;
-            for (index, chunk) in (first..).zip(now.chunks_exact(entry as usize)) {
-                let at = (index * entry) as usize;
-                let before = kept.map(|it| &it.bytes[at..at + entry as usize]);
-                let unchanged = match before {
-                    Some(before) => before == chunk,
-                    None => images && chunk.iter().all(|byte| *byte == 0),
-                };
+        let unchanged = look.is_some() && watched.unchanged;
+        let ranges = match unchanged {
+            true => Some(Vec::new()),
+            false => look.and_then(|look| memory.written_since(key.address, length, look)),
+        };
+        let ranges = match (base, ranges) {
+            (Some((look, changes)), Some(ranges)) => {
+                used.changes = prepared::rebased(changes, &ranges, key);
                 if unchanged {
-                    continue;
+                    used.stamp = Some(look);
                 }
-                let words: [u32; 8] = std::array::from_fn(|word| {
-                    let at = word * 4;
-                    chunk
-                        .get(at..at + 4)
-                        .map_or(0, |it| u32::from_le_bytes([it[0], it[1], it[2], it[3]]))
-                });
-                let element = index as u32;
-                let entry = made(element, words)?;
-                used.changes.push(TableChange {
-                    element,
-                    words,
-                    entry,
-                });
+                ranges
             }
-        }
+            (_, Some(ranges)) => ranges,
+            (_, None) => vec![(key.address, length)],
+        };
+        read_ranges((kept, memory), ranges, &mut used, &mut made)?;
         if kept.is_none() && !images {
-            let element = key.entries;
-            let entry = made(element, [0; 8])?;
-            let words = [0; 8];
+            let (element, words) = (key.entries, [0; 8]);
+            let entry = made(element, words)?;
             used.changes.push(TableChange {
                 element,
                 words,
@@ -135,6 +115,7 @@ impl KeptTables {
             });
         }
         retargeted(kept, &mut used, targets.1, &mut made)?;
+        pending::resumed(kept, &mut used, &self.budget, &mut made)?;
         self.prepared.keep(begun, &used);
         Ok(used)
     }
@@ -167,6 +148,7 @@ impl KeptTables {
             step: 0,
             targets: HashSet::new(),
             seen: 0,
+            pending: HashSet::new(),
         });
         // The element past the entries has no bytes in memory.
         let inside = used
@@ -179,9 +161,21 @@ impl KeptTables {
             for (byte, value) in kept.bytes[at..at + entry].iter_mut().zip(words) {
                 *byte = value;
             }
-            match change.entry {
-                TableEntry::Target(..) => kept.targets.insert(change.element),
-                _ => kept.targets.remove(&change.element),
+            let (target, pending) = match change.entry {
+                TableEntry::Target(..) => (true, false),
+                TableEntry::Pending => (false, true),
+                _ => (false, false),
+            };
+            let element = change.element;
+            _ = if target {
+                kept.targets.insert(element)
+            } else {
+                kept.targets.remove(&element)
+            };
+            _ = if pending {
+                kept.pending.insert(element)
+            } else {
+                kept.pending.remove(&element)
             };
         }
         kept.stamp = used.stamp;
@@ -190,6 +184,9 @@ impl KeptTables {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/kept_bases.rs"]
+mod bases;
 #[cfg(test)]
 #[path = "tests/kept_tables.rs"]
 mod tests;

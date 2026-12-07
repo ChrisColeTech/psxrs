@@ -6,6 +6,7 @@ mod target_read;
 use ash::vk;
 
 use super::RenderDevice;
+use super::stored::stored_surfaces::storage_usage;
 use super::zeros::{Fill, ZEROS, fill, fill_planes};
 use crate::model::Error;
 use crate::services::flushes::Flush;
@@ -99,11 +100,13 @@ impl RenderDevice {
                 vk::ImageAspectFlags::DEPTH | stencil,
             )
         } else {
+            // A dispatch may store to it (`stored_surfaces.rs`).
             (
                 vk::ImageUsageFlags::COLOR_ATTACHMENT
                     | vk::ImageUsageFlags::SAMPLED
                     | vk::ImageUsageFlags::TRANSFER_SRC
-                    | vk::ImageUsageFlags::TRANSFER_DST,
+                    | vk::ImageUsageFlags::TRANSFER_DST
+                    | storage_usage(&self.context, spec.format),
                 vk::ImageAspectFlags::COLOR,
             )
         };

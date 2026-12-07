@@ -12,6 +12,7 @@ mod execution;
 mod float_pairs;
 mod formats;
 pub(crate) mod gfx10;
+mod kept_budget;
 mod kept_tables;
 mod look_batch;
 mod module_key;

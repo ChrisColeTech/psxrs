@@ -65,6 +65,9 @@ pub(crate) enum TableEntry {
     /// element is a view of the target's image (`platform/render/table_targets.rs`).
     Target(u64, Texture),
     Sampler(SamplerSpec),
+    /// A T# whose texture isn't read yet: a use reads only so many bytes of new textures
+    /// (`kept_budget.rs`), the rest come in later uses. The null image until then.
+    Pending,
 }
 
 /// One element that changed: its index, the words it holds now (an S#'s four, then zeros)

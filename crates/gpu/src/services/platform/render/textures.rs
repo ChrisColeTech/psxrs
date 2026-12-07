@@ -19,7 +19,7 @@ use crate::constants::TEXTURE_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::measured::{self, Compared};
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::{Commands, Image};
+use crate::services::platform::resources::{Commands, Image, ImageBlocks};
 use crate::services::renderer::request::{TextureBytes, TextureKey, TextureSpec};
 use room::lock;
 
@@ -44,6 +44,8 @@ pub(super) struct Textures {
     uses: u64,
     /// The images made since `take_made`, and their memory.
     made: (usize, u64),
+    /// The blocks the images' memory is cut from (`resources/image_blocks.rs`).
+    blocks: ImageBlocks,
     commands: Commands,
     context: Arc<Context>,
 }
@@ -56,6 +58,7 @@ impl Textures {
             limit: TEXTURE_CACHE_BYTES,
             uses: 0,
             made: (0, 0),
+            blocks: ImageBlocks::default(),
             commands: Commands::create(context)?,
             context: Arc::clone(context),
         })

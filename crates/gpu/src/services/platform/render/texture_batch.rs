@@ -109,7 +109,9 @@ impl Textures {
             height: surface.height,
         };
         let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
-        let image = Image::with_parts(&self.context, key.format, extent, parts, usage, color)?;
+        let shape = (key.format, extent, parts);
+        let blocks = Some(&self.blocks);
+        let image = Image::with_parts_in(&self.context, shape, (usage, color), blocks)?;
         Ok(Staged {
             index,
             image,

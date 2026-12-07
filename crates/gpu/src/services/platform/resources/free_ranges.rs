@@ -40,6 +40,24 @@ impl FreeRanges {
         Some(start)
     }
 
+    /// As `take`, starting at a multiple of `alignment` (a power of two); the bytes skipped
+    /// before it stay free.
+    pub fn take_aligned(&mut self, length: u64, alignment: u64) -> Option<u64> {
+        let fits = |(start, free): (&u64, &u64)| {
+            let at = start.next_multiple_of(alignment);
+            (length > 0 && at + length <= start + free).then_some((*start, *free, at))
+        };
+        let (start, free, at) = self.free.iter().find_map(fits)?;
+        self.free.remove(&start);
+        if at > start {
+            self.free.insert(start, at - start);
+        }
+        if start + free > at + length {
+            self.free.insert(at + length, start + free - at - length);
+        }
+        Some(at)
+    }
+
     /// Gives back what `take` gave: `length` bytes at `start`.
     pub fn give(&mut self, start: u64, length: u64) {
         let (mut from, mut merged) = (start, length);

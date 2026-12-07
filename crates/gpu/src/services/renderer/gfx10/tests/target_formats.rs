@@ -130,6 +130,12 @@ fn the_info_word_s_own_rules() {
     assert_eq!(color.format, F::R16G16B16A16_SFLOAT);
     assert_eq!(made.targets[0].layout.format.texel_bytes(), 8);
     assert!(build(&with_info(0x0730)).is_ok());
+    // o13: 10_11_11 float with `ROUND_MODE`.
+    let packed = build(&with_info(0x0004_0718))
+        .expect("built")
+        .expect("pixels");
+    let color = packed.request.color_target().expect("a colour target");
+    assert_eq!(color.format, F::B10G11R11_UFLOAT_PACK32);
     refused(&with_info(0x1004_0730), &["format 12", "with DCC"]);
     refused(&with_info(0x0000_0028), &["format 10", "unclamped"]);
     refused(&with_info(0x0004_8028), &["0x31c"]);
