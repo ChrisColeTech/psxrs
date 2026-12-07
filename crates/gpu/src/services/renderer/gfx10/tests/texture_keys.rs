@@ -47,7 +47,13 @@ impl GuestAccess for Keys {
 /// An 8_8_8_8 T# of 1024 x 1024 in render blocks with DCC keys at `KEYS` (word 6 bit 21
 /// compressed, the keys' address in words 6 and 7 as GTA VI's).
 fn compressed() -> Image {
-    let words = [
+    let image = Image::from_words(compressed_words()).expect("a T#");
+    assert_eq!(image.keys, KEYS);
+    image
+}
+
+fn compressed_words() -> [u32; 8] {
+    [
         (AT >> 8) as u32,
         56 << 20 | 3 << 30,
         0xff | 1023 << 14,
@@ -56,10 +62,7 @@ fn compressed() -> Image {
         0x0070_0000,
         0x0020_0000 | ((KEYS >> 8) as u32 & 0xff) << 24,
         (KEYS >> 16) as u32,
-    ];
-    let image = Image::from_words(words).expect("a T#");
-    assert_eq!(image.keys, KEYS);
-    image
+    ]
 }
 
 fn memory(first: u8, rest: u8) -> Keys {
@@ -90,6 +93,24 @@ fn keys_that_all_clear_to_zero_are_decompressed_in_place() {
         "two codes are refused"
     );
     assert!(mixed.writes.lock().expect("writes").is_empty());
+}
+
+/// o18: a chain of levels, every key 0x00: every level's texels and keys, in place.
+#[test]
+fn a_chain_of_levels_that_all_clear_to_zero_is_decompressed_whole() {
+    let mut words = compressed_words();
+    // Levels 0 and 1 shown (word 3 bits 16-19), the surface holding two (word 5 bits 4-7).
+    words[3] |= 1 << 16;
+    words[5] |= 1 << 4;
+    let image = Image::from_words(words).expect("a T# of two levels");
+    assert!(image.texture.levels > 1, "{:?}", image.texture);
+    let cleared = memory(0x00, 0x00);
+    let plain = uncompressed(&image, &cleared).expect("decompressed");
+    assert_eq!(plain.keys, 0);
+    let writes = cleared.writes.lock().expect("writes").clone();
+    assert_eq!((writes[0].0, writes[0].2), (AT, Some(0)));
+    assert!(writes[0].1 > 64 * 0x1_0000, "more than level 0: {writes:?}");
+    assert_eq!((writes[1].0, writes[1].2), (KEYS, Some(0xff)));
 }
 
 /// All 0xff: the T# is read from memory without its keys; the keys read are 2 x 2 blocks of

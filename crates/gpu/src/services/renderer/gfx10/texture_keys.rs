@@ -2,7 +2,8 @@
 //! says its block is uncompressed (0xff), the texels are in memory as they are, and the
 //! texture is read from there like any other. When every key is the clear code 0x00 (transparent
 //! black) on a one-level, one-layer surface, it is decompressed in place: its texels become
-//! zeros and its keys 0xff, then it is read as memory. Any other key needs the blocks
+//! zeros and its keys 0xff, then it is read as memory (every level of a chain: GTA VI's
+//! `0xfbc97e0000`, o18). Any other key needs the blocks
 //! decompressed, which is refused by name with the codes found.
 //!
 //! reference-matched: rps5e `ps5gpu/src/dcc.rs:7-31` (a surface whose keys are all one clear
@@ -63,11 +64,14 @@ pub(in super::super::super) fn uncompressed(
     if codes.keys().all(|code| *code == UNCOMPRESSED_KEY) {
         return Ok(plain);
     }
-    let one_surface = texture.levels <= 1 && texture.depth <= 1;
-    if one_surface && codes.keys().all(|code| *code == CLEAR_ZERO_KEY) {
+    // One layer; every level of it (the keys and the plane both cover the whole chain, o18).
+    let one_layer = texture.depth <= 1;
+    if one_layer && codes.keys().all(|code| *code == CLEAR_ZERO_KEY) {
         // Every block is the clear to transparent black: decompressed in place, its texels
         // are zeros and its keys say uncompressed (rps5e's consume pass).
-        let bytes = usize::try_from(layout.color_bytes()).map_err(|_| refuse("size".into()))?;
+        let whole = Some(layout.color_bytes()).filter(|it| *it != u64::MAX);
+        let whole = whole.ok_or_else(|| refuse("a chain of levels it can't lay out".into()))?;
+        let bytes = usize::try_from(whole).map_err(|_| refuse("size".into()))?;
         memory.write(at, &vec![0; bytes])?;
         memory.write(keys, &vec![UNCOMPRESSED_KEY; size])?;
         return Ok(plain);

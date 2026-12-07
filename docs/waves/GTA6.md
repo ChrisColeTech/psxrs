@@ -2341,6 +2341,20 @@ dispatch's T# in memory takes its keys as a draw's does (`texture_keys::uncompre
 "uncompressed", or all the clear code on one level and layer, decompressed in place; any other
 code refused by name). Test `dispatch_targets::tests` (+1).
 
+**o17** (gameplay-60fps `35c79039` merged, owner at the PC, lead's go): stopped at 27.9 s on the
+shader track's new refusal, GTA VI's first dispatch `373d02fd` ("a scalar written where lanes
+were off", `v_mad_f32` at byte 0x560); reported to the lead, whose fix is in its gates.
+
+**o18 — DIAGNOSTIC ONLY: run on a host built from `ae0015e2`, before that refusal, which
+translates the refused programs wrongly. Its pictures can't count as correct and nothing from it
+goes into a claim about the picture.** It tested the stall and dispatch fixes: the table at
+about 592 s, first use renderer 51.2 ms (14 new textures, 19,721 left pending), the builds after
+it 6.8 and 6.9 ms, device 118 ms. Then the dispatch read `0xfbc97e0000` through its keys, all
+98,304 of them 0x00 (the clear to transparent black) but on **a chain of levels**, which the
+clear rule refused (one level only). Now every level is decompressed in place (the plane and the
+keys both cover the whole chain); a chain that can't be laid out is refused by name. Test
+`texture_keys::tests::a_chain_of_levels_that_all_clear_to_zero_is_decompressed_whole`.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
