@@ -90,9 +90,19 @@ pub fn stores_in_waves(
                 } else {
                     *if_false
                 }),
+                ValueKind::Unary { op, value } => {
+                    Value::Word(op.evaluate(word(at(*value))).expect("an exact operation"))
+                }
                 ValueKind::Subgroup(SubgroupOp::Lane(lane), given) => {
                     let first = thread / wave * wave;
                     operand(first + usize::from(*lane), given.0 as usize)
+                }
+                // The words of the subgroup's 32 threads, ORed.
+                ValueKind::Subgroup(SubgroupOp::Or, given) => {
+                    let first = thread / SUBGROUP * SUBGROUP;
+                    let words =
+                        (first..first + SUBGROUP).map(|other| operand(other, given.0 as usize));
+                    Value::Word(words.fold(0, |all, it| all | word(it)))
                 }
                 ValueKind::Subgroup(op, given) => {
                     let width = match op {

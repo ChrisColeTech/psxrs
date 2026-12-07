@@ -3881,6 +3881,24 @@ shaders.rpf@8be3835, words 0x4 to 0x6). **Design, not built:** one IR operation
 slot holding it, and the mask forms `1 << index` and `exec & -exec` lowering to `lane_id ==
 index`. Waves of 64 on a 32-lane device need the half-wave exchange (`platform/subgroups.rs`).
 
-**Not done:** the device test of the idiom (bus 02); no group above is implemented.
+**Built after the lead's go (item 1, the lowest set lane):** a lane mask read as a word is the
+wave's **ballot** (`translate/gfx10/lanes/ballot.rs`): each invocation ORs `1 << its subgroup
+number` into `SubgroupOp::Or`; a wave of 64 reads the high word from subgroup 1 through
+`SubgroupOp::Lane(32)` (the exchange `wave_lane` already has). It is a hook of `as_word` (a
+mask register read as an integer), of `fetch` for EXEC's high half and a mask pair's high
+register, and of `mask()` for the other direction (a 64-bit integer pair read as a mask, the
+`1 << index` of `s_lshl_b64`: `pair_lane_bit`). `s_ff1_i32_b64` is new (`scalar_bits.rs`, the
+low word's bit, else 32 plus the high word's, else -1) and `s_lshl_b64` takes a constant
+source (`pair`). Conditions (a refusal by name otherwise): gfx10 compute, whole waves of 32 or
+64, `lanes_together`; EXEC is the block's lanes in EXEC (`lane()`), any other mask must have
+its bits only where the block runs (`implies`, or the block is every lane). Assumption (ours):
+the device subgroups `2k` and `2k+1` are the wave's halves (the same one `wave_lane` makes).
+Proof: `shader gfx10_elect` (IR over every thread of a group against the ISA's answer, waves
+of 32 and 64, groups of one and two waves, masks of several lanes, one and none; `group_ir`
+now evaluates `Subgroup(Or)` and `Unary`) and `gpu gfx10_elect` on bus 02 with the validation
+layer (17,280 dwords, 0 wrong; a wave of 64 in one group of 64 threads: the test buffer holds
+85 threads).
+
+**Not done:** item 2 (phi samples).
 **Process slip:** I reverted my own temporary debug print in `built.rs` with `git checkout` of
 that one file (the rule says no checkout-to-undo); nothing else was touched that way.
