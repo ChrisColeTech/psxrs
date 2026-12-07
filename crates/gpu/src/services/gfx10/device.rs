@@ -30,9 +30,21 @@ impl HostSource for Host {
     }
 }
 
+/// Runs a draw (`draw_run`), and says what its programs did (`dispatch/diagnostic.rs`).
+pub(super) fn draw(
+    outside: Outside<'_>,
+    state: &State,
+    source: DrawSource,
+    count: u32,
+) -> Result<(), Error> {
+    let name = crate::services::renderer::gfx10::programs_named(state);
+    let ran = draw_run(outside, state, source, count);
+    super::dispatch::diagnostic::judged(("draw", &name), ran)
+}
+
 /// Runs a draw to its end. Every lock it takes is free again when it returns. It counts a
 /// depth test on a surface with HTILE.
-pub(super) fn draw(
+fn draw_run(
     outside: Outside<'_>,
     state: &State,
     source: DrawSource,

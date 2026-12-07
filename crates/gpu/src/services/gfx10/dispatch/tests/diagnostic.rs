@@ -1,9 +1,13 @@
-//! The program verdict lines and the diagnostic skip. With no device.
+//! The program verdict lines and the diagnostic skip of draws and dispatches. With no device.
 
 use super::Verdicts;
 use crate::model::Error;
 
-const NAME: &str = "at 0x1071f41200 (hash c7982181)";
+const NAME: (&str, &str) = ("dispatch", "at 0x1071f41200 (hash c7982181)");
+const DRAW: (&str, &str) = (
+    "draw",
+    "programs: vertex 0x10 (hash 1), pixel 0x20 (hash 2)",
+);
 
 fn refusal() -> Result<(), Error> {
     Err(Error::Unsupported(
@@ -14,38 +18,72 @@ fn refusal() -> Result<(), Error> {
 #[test]
 fn a_program_is_named_once_per_verdict() {
     let mut verdicts = Verdicts::new(false);
-    let (result, line) = verdicts.judge(NAME, Ok(()));
+    let (result, lines) = verdicts.judge(NAME, Ok(()));
     assert!(result.is_ok());
     assert_eq!(
-        line.as_deref(),
-        Some("gfx10 dispatch program at 0x1071f41200 (hash c7982181): ran")
+        lines,
+        ["gfx10 dispatch program at 0x1071f41200 (hash c7982181): ran"]
     );
-    assert_eq!(verdicts.judge(NAME, Ok(())).1, None, "once");
-    let (result, line) = verdicts.judge(NAME, refusal());
+    assert!(verdicts.judge(NAME, Ok(())).1.is_empty(), "once");
+    let (result, lines) = verdicts.judge(NAME, refusal());
     assert!(result.is_err(), "a refusal stops, as in a normal run");
-    assert!(
-        line.is_some_and(|it| it.contains(": refused: ")),
-        "a new verdict"
-    );
-    assert_eq!(verdicts.judge(NAME, refusal()).1, None, "once");
+    assert!(lines[0].contains(": refused: "), "a new verdict");
+    let again = verdicts.judge(NAME, refusal()).1;
+    assert!(again[0].contains("met 2 times"), "its count, not a repeat");
+    assert!(verdicts.judge(NAME, refusal()).1.is_empty(), "not the 3rd");
 }
 
 #[test]
-fn the_diagnostic_skips_refusals_and_only_refusals() {
+fn the_diagnostic_skips_refusals_of_draws_and_dispatches_only() {
     let mut verdicts = Verdicts::new(true);
-    let (result, line) = verdicts.judge(NAME, refusal());
-    assert!(
-        result.is_ok(),
-        "a refused dispatch is a no-op in the diagnostic"
-    );
-    let line = line.expect("a line");
-    assert!(line.contains("SKIPPED (diagnostic, not run)"), "{line}");
-    assert!(line.contains("has no rule"), "{line}");
+    for program in [NAME, DRAW] {
+        let (result, lines) = verdicts.judge(program, refusal());
+        assert!(result.is_ok(), "a refusal is a no-op in the diagnostic");
+        assert!(
+            lines[0].contains("SKIPPED (diagnostic, not run)"),
+            "{lines:?}"
+        );
+    }
+    let shader = Err(Error::Shader("a Pixel program: no rule".into()));
+    assert!(verdicts.judge(DRAW, shader).0.is_ok(), "a compile refusal");
     let device = Err(Error::Driver("device lost".into()));
-    let (result, line) = verdicts.judge("at 0x20 (hash 2)", device);
+    let (result, lines) = verdicts.judge(("draw", "other"), device);
     assert!(
         result.is_err(),
         "an error that is not a refusal still stops"
     );
-    assert!(line.is_some_and(|it| !it.contains("SKIPPED")));
+    assert!(!lines[0].contains("SKIPPED"));
+}
+
+#[test]
+fn a_failure_that_follows_a_skip_is_a_consequence_and_counts_are_kept() {
+    let mut verdicts = Verdicts::new(true);
+    let missing = || Err(Error::Driver("no render target at 0x1000".into()));
+    let early = verdicts.judge(DRAW, missing());
+    assert!(
+        early.0.is_err(),
+        "with nothing skipped, a missing target is a fault"
+    );
+    for _ in 0..4 {
+        assert!(verdicts.judge(NAME, refusal()).0.is_ok());
+    }
+    let (result, lines) = verdicts.judge(DRAW, missing());
+    assert!(result.is_ok());
+    assert!(lines[0].contains("CONSEQUENCE"), "{lines:?}");
+    let totals = verdicts.totals();
+    assert!(
+        totals[1].contains("4 x gfx10 dispatch program"),
+        "{totals:?}"
+    );
+    assert!(totals[2].contains("1 x gfx10 draw program"), "{totals:?}");
+}
+
+#[test]
+fn a_refused_program_says_how_often_it_is_met_at_powers_of_two() {
+    let mut verdicts = Verdicts::new(true);
+    let lines: Vec<_> = (0..5)
+        .flat_map(|_| verdicts.judge(NAME, refusal()).1)
+        .collect();
+    assert_eq!(lines.len(), 3, "the 1st, 2nd, 4th: {lines:?}");
+    assert!(lines[2].contains("met 4 times"), "{lines:?}");
 }

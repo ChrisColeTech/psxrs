@@ -1,15 +1,19 @@
-//! What each dispatch program reaches, one line the first time (and again if its verdict
-//! changes): `gfx10 dispatch program at <address> (hash <hash>): ran` or `: refused: <reason>`.
-//! The log then lists every program a run reaches, not only the first refusal.
+//! What each program a draw or dispatch reaches did, one line the first time (and again if its
+//! verdict changes): `gfx10 dispatch program at <address> (hash <hash>): ran` or `: refused:
+//! <reason>`. The log then lists every program a run reaches, not only the first refusal. A
+//! refused program says again how many times it was met at 2, 4, 8 ... and the totals of all
+//! of them are listed every `TOTALS_EVERY` judged commands.
 //!
-//! **Diagnostic skip, never for play.** With `PSXRS_DIAG_SKIP_REFUSED_DISPATCHES` set, a
-//! dispatch the device refuses by name (`Error::Unsupported`) is logged as `SKIPPED` and treated
-//! as a no-op, so one run reports every refusal ahead of it. What the skipped dispatch would
-//! have written is not written: **the picture, the frame times and anything else the run shows
-//! are not valid**, and no claim about them may rest on it. Errors that are not refusals (a
-//! device or guest-memory error) still stop.
+//! **Diagnostic skip, never for play.** With `PSXRS_DIAG_SKIP_REFUSED_DISPATCHES` set, a draw or
+//! dispatch the device refuses by name (`Unsupported`, `Shader` or `Request`) is logged as
+//! `SKIPPED` and treated as a no-op, so one run reports every refusal ahead of it. What it
+//! would have drawn or written is not: **the picture, the frame times and anything else the run
+//! shows are not valid**, and no claim about them may rest on it. Once one has been skipped, a
+//! later failure that is only its consequence (a target nothing drew, memory a target holds)
+//! is logged as `CONSEQUENCE` and skipped too. Any other error (a device or guest-memory error)
+//! still stops.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use super::program::named;
@@ -19,66 +23,129 @@ use crate::services::gfx10::{Outside, State};
 
 /// The environment variable that turns the skip on.
 pub(super) const SKIP: &str = "PSXRS_DIAG_SKIP_REFUSED_DISPATCHES";
+/// Judged commands between two lists of every skipped program's count.
+const TOTALS_EVERY: u64 = 5000;
+/// What a failure that only follows from an earlier skip says.
+const CONSEQUENCES: [&str; 2] = [
+    "no render target at",
+    "whose memory does not hold what was drawn",
+];
 
-/// The verdicts already printed, and whether a refusal is skipped.
-pub(super) struct Verdicts {
-    seen: HashSet<String>,
+/// The verdicts printed so far, how often each came, and whether a refusal is skipped.
+pub(in crate::services::gfx10) struct Verdicts {
+    counts: HashMap<String, (u64, bool)>,
     skip: bool,
+    skipped_any: bool,
+    judged: u64,
 }
 
 impl Verdicts {
     pub fn new(skip: bool) -> Self {
         Self {
-            seen: HashSet::new(),
+            counts: HashMap::new(),
             skip,
+            skipped_any: false,
+            judged: 0,
         }
     }
 
-    /// The result the dispatch of program `name` has, and the line to print for it when it is
-    /// new.
+    /// The result the command of program `name` (of `kind`, "draw" or "dispatch") has, and the
+    /// lines to print for it.
     pub fn judge(
         &mut self,
-        name: &str,
+        (kind, name): (&str, &str),
         result: Result<(), Error>,
-    ) -> (Result<(), Error>, Option<String>) {
-        let verdict = match &result {
-            Ok(()) => "ran".to_owned(),
-            Err(error) => format!("refused: {error}"),
+    ) -> (Result<(), Error>, Vec<String>) {
+        let (verdict, skipped) = match &result {
+            Ok(()) => ("ran".to_owned(), None),
+            Err(error) => {
+                let text = error.to_string();
+                let refusal = matches!(
+                    error,
+                    Error::Unsupported(_) | Error::Shader(_) | Error::Request(_)
+                );
+                let driver = matches!(error, Error::Driver(_));
+                // Only after a skip can a failure be its consequence.
+                let follows = self.skipped_any && CONSEQUENCES.iter().any(|it| text.contains(it));
+                let label = match (refusal || driver && follows, follows) {
+                    (true, true) => Some("CONSEQUENCE"),
+                    (true, false) => Some("SKIPPED"),
+                    (false, _) => None,
+                };
+                (format!("refused: {text}"), label.filter(|_| self.skip))
+            }
         };
-        let skipped = matches!(&result, Err(Error::Unsupported(_))) && self.skip;
-        let line = self
-            .seen
-            .insert(format!("{name} {verdict}"))
-            .then(|| match skipped {
-                true => format!(
-                    "gfx10 dispatch program {name}: SKIPPED (diagnostic, not run) {verdict}"
-                ),
-                false => format!("gfx10 dispatch program {name}: {verdict}"),
-            });
-        (if skipped { Ok(()) } else { result }, line)
+        let tag = skipped.map_or(String::new(), |label| format!(" [{label}]"));
+        let key = format!("{kind} program {name}: {verdict}{tag}");
+        let entry = self
+            .counts
+            .entry(key.clone())
+            .or_insert((0, skipped.is_some()));
+        entry.0 += 1;
+        let met = entry.0;
+        let mut lines = Vec::new();
+        match (met, skipped) {
+            (1, Some(label)) => lines.push(format!(
+                "gfx10 {kind} program {name}: {label} (diagnostic, not run) {verdict}"
+            )),
+            (1, None) => lines.push(format!("gfx10 {key}")),
+            (met, _) if met.is_power_of_two() && !verdict.starts_with("ran") => {
+                lines.push(format!(
+                    "gfx10 {kind} program {name}: met {met} times: {verdict}"
+                ));
+            }
+            _ => {}
+        }
+        self.judged += 1;
+        if self.judged.is_multiple_of(TOTALS_EVERY) {
+            lines.extend(self.totals());
+        }
+        self.skipped_any |= skipped == Some("SKIPPED");
+        (if skipped.is_some() { Ok(()) } else { result }, lines)
+    }
+
+    /// Every skipped program's count so far, most met first.
+    pub fn totals(&self) -> Vec<String> {
+        let mut skipped: Vec<_> = self.counts.iter().filter(|it| it.1.1).collect();
+        skipped.sort_by(|a, b| b.1.0.cmp(&a.1.0).then(a.0.cmp(b.0)));
+        let head = format!("gfx10 diagnostic totals after {} commands:", self.judged);
+        let rows = skipped
+            .iter()
+            .map(|(key, (met, _))| format!("  {met} x gfx10 {key}"));
+        std::iter::once(head).chain(rows).collect()
     }
 }
 
-/// Runs one dispatch, and says what its program did the first time it did it.
+/// The run's verdicts, shared by every queue thread.
+pub(in crate::services::gfx10) fn judged(
+    (kind, name): (&str, &str),
+    result: Result<(), Error>,
+) -> Result<(), Error> {
+    static VERDICTS: OnceLock<Mutex<Verdicts>> = OnceLock::new();
+    let verdicts =
+        VERDICTS.get_or_init(|| Mutex::new(Verdicts::new(std::env::var_os(SKIP).is_some())));
+    let Ok(mut verdicts) = verdicts.lock() else {
+        return result;
+    };
+    let (result, lines) = verdicts.judge((kind, name), result);
+    for line in lines {
+        eprintln!("{line}");
+    }
+    result
+}
+
+/// Runs one dispatch, and says what its program did.
 pub(in crate::services::gfx10) fn run(
     outside: Outside<'_>,
     state: &State,
     size: [u32; 3],
     initiator: u32,
 ) -> Result<(), Error> {
-    static VERDICTS: OnceLock<Mutex<Verdicts>> = OnceLock::new();
-    let verdicts =
-        VERDICTS.get_or_init(|| Mutex::new(Verdicts::new(std::env::var_os(SKIP).is_some())));
     let name = named(state);
-    let result = run_checked(outside, state, size, initiator);
-    let Ok(mut verdicts) = verdicts.lock() else {
-        return result;
-    };
-    let (result, line) = verdicts.judge(&name, result);
-    if let Some(line) = line {
-        eprintln!("{line}");
-    }
-    result
+    judged(
+        ("dispatch", &name),
+        run_checked(outside, state, size, initiator),
+    )
 }
 
 #[cfg(test)]

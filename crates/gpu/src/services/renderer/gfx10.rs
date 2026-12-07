@@ -64,6 +64,16 @@ pub(crate) struct Draw<'a> {
     pub alpha_targets: bool,
 }
 
+/// A draw's programs as a log names them: the address and hash of each.
+pub(crate) fn programs_named(state: &State) -> String {
+    let reader = reader::Reader(state);
+    let (vertex, pixel) = (
+        programs::VERTEX.named(reader),
+        programs::PIXEL.named(reader),
+    );
+    format!("programs: vertex {vertex}, pixel {pixel}")
+}
+
 impl DeviceRenderer {
     /// Draws, or records the draw into the open batch (`htile::Cleared::draw`). Answers whether
     /// it tested depth on a surface with HTILE.
@@ -78,14 +88,7 @@ impl DeviceRenderer {
             }
         };
         draw_log::log(made.as_ref().map(|made| &made.request));
-        draw_log::note(|| {
-            let reader = reader::Reader(draw.state);
-            let (vertex, pixel) = (
-                programs::VERTEX.named(reader),
-                programs::PIXEL.named(reader),
-            );
-            format!("programs: vertex {vertex}, pixel {pixel}")
-        });
+        draw_log::note(|| programs_named(draw.state));
         let Some(made) = made else {
             return Ok(false);
         };
