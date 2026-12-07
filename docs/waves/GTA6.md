@@ -2637,6 +2637,17 @@ frames, before reaching the five-view dispatch of `60711e70` (so the five views 
 program: the order of dispatches at the load differs between runs, or `823e4c18` changed which
 one comes first.)
 
+**p19, p20 (`cf6e570a` = gameplay-60fps `dd14041c`, shader `ddd8d84e`; then `2b25a4d1`).** p19
+cleared `43532242` (v_movreld_b32) and stopped at 441 s on a gpu refusal of mine: "Surface
+{ Swizzled mode 5, element_bytes 16, 512 x 512, levels 12 } has too many levels" (a T# whose
+MAX_MIP says 12 over an image that holds 10). Fix `2b25a4d1`: `Texture::surface()` takes the
+smaller of the T#'s levels and the levels its size holds (test in `gfx10_target_mip_read.rs`).
+p20 passed it and stopped at about 526 s on the shader agent's: program `0x1074341200` hash
+`c7982181`, "doesn't compile: gfx10 shader at byte 0x28, field shared memory: s_waitcnt: a
+group barrier in a loop that may turn more often in some threads (word 0xa)", user words
+`[107bef90, 00000010, 4b1d86e8, 00000010]`, PM4 word 1532, buffer `0x104b1c00d0`. The
+five-view dispatch of `60711e70` has not been reached again since p17 (the order differs).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
