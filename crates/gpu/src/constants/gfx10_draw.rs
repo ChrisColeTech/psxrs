@@ -103,7 +103,7 @@ pub const VERTEX_USER_DATA: usize = 0x08c;
 /// - blend controls 1 to 7, and colour blocks 1 to 7: only target 0 can be written;
 /// - the other registers of colour block 0 (compression and clear colours), and `0x2af`: no
 ///   colour compression can be on, and depth compression can't be read.
-pub const CONTEXT_KNOWN: [(usize, usize); 34] = [
+pub const CONTEXT_KNOWN: [(usize, usize); 35] = [
     (0x000, 0x000),
     (0x002, 0x002),
     (0x005, 0x005),
@@ -132,6 +132,7 @@ pub const CONTEXT_KNOWN: [(usize, usize); 34] = [
     (0x2ce, 0x2ce),
     (0x2d3, 0x2d3),
     (0x2d5, 0x2d5),
+    (0x2de, 0x2e3),
     (0x2fa, 0x2fd),
     (0x318, 0x38f),
     (0x390, 0x397),

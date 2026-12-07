@@ -38,8 +38,9 @@ const NO_CLIPPING: u32 = 1 << 16;
 /// device turns depth clipping off for both planes or neither, so one alone is refused.
 const NO_DEPTH_CLIPPING: u32 = 3 << 26;
 /// Cull front, cull back and front face, then the two polygon types, which are only used in
-/// polygon mode (bits 3 and 4).
-const RASTER_BITS: u32 = 0x7e7;
+/// polygon mode (bits 3 and 4), and the depth bias's enables for the faces (bits 11 and 12,
+/// `bias.rs`; bit 13, the bias of lines and points, is refused).
+const RASTER_BITS: u32 = 0x7e7 | 0x1800;
 /// Polygon mode on (1 in bits 3-4), which GTA VI sets with both types filled triangles (2);
 /// keeping primitives together (bit 24) only spreads them over the chip. reference-matched:
 /// AnyPS5 `Graphics/src/State.cpp:1916-1921`.
@@ -107,8 +108,9 @@ pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Err
         polygon_mode: FILLED,
         clip_disabled: clip & (NO_CLIPPING | NO_DEPTH_CLIPPING) != 0,
         depth_minus_one_to_one: clip & DEPTH_FROM_ZERO == 0,
-        // `viewport` sets it.
+        // `viewport` sets it; `bias::apply` sets the bias.
         depth_clamp: None,
+        depth_bias: None,
     })
 }
 

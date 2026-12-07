@@ -180,6 +180,9 @@ mod batch_timing;
 #[path = "tests/batches.rs"]
 mod batches;
 #[cfg(test)]
+#[path = "tests/depth_bias.rs"]
+mod depth_bias;
+#[cfg(test)]
 #[path = "tests/depth_ranges.rs"]
 mod depth_ranges;
 #[cfg(test)]

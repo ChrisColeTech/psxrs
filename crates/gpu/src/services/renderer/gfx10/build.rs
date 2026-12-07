@@ -61,6 +61,7 @@ pub(super) fn request(
     let clear = depth.as_ref().and_then(|depth| depth.clear);
     let unrestricted = draw.unrestricted_depth;
     let viewport = fixed::viewport(reader, &mut raster, depth.as_ref(), unrestricted)?;
+    super::bias::apply(reader, &mut raster, depth.as_ref())?;
     // An alpha-only target is blended by the alpha equation, against what it holds as the
     // destination's alpha: the console blends each of the program's channels before the
     // swap stores it, alpha by the alpha equation (reference-matched: AnyPS5

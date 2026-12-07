@@ -201,7 +201,6 @@ fn what_could_change_or_show_the_depth_is_refused() {
         (context(0x3, &[1 << 16]), "0x3"),
         (context(0xb4, &[(-1f32).to_bits()]), "the least depth"),
         (context(0xb5, &[2f32.to_bits()]), "the greatest depth"),
-        (context(0x2e0, &[1f32.to_bits()]), "0x2e0"),
     ] {
         let reason = reason(more, true);
         assert!(reason.contains(named), "{named}: {reason}");
@@ -211,7 +210,8 @@ fn what_could_change_or_show_the_depth_is_refused() {
         let reason = reason(context(0x204, &[1 << bit]), true);
         assert!(reason.contains("0x204"), "{bit}: {reason}");
     }
-    // Depth bias for front and back faces, and for lines and points.
+    // Depth bias for one face of two drawn (`bias.rs` takes it on both), and for lines and
+    // points.
     for bit in [11, 12, 13] {
         let reason = reason(context(0x205, &[1 << bit]), true);
         assert!(reason.contains("0x205"), "{bit}: {reason}");

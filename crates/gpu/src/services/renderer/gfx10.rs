@@ -5,6 +5,7 @@
 //! A target's memory never holds what was drawn (`model::gfx10::surfaces`). Everything a draw
 //! reads goes through a check for that, so memory inside a target is never read.
 
+mod bias;
 mod build;
 pub(crate) mod code;
 mod color;

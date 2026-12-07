@@ -69,6 +69,7 @@ pub(super) fn create(
         clip_disabled,
         depth_minus_one_to_one,
         depth_clamp,
+        depth_bias,
         // Always 2, filled: both renderers refuse the others.
         polygon_mode: _,
     } = *raster;
@@ -112,7 +113,12 @@ pub(super) fn create(
     if cull_back {
         cull |= vk::CullModeFlags::BACK;
     }
+    let [bias, bias_clamp, bias_slope] = depth_bias.unwrap_or([0; 3]).map(f32::from_bits);
     let raster = vk::PipelineRasterizationStateCreateInfo::default()
+        .depth_bias_enable(depth_bias.is_some())
+        .depth_bias_constant_factor(bias)
+        .depth_bias_clamp(bias_clamp)
+        .depth_bias_slope_factor(bias_slope)
         .polygon_mode(vk::PolygonMode::FILL)
         .cull_mode(cull)
         .front_face(match front_clockwise {
