@@ -2859,7 +2859,11 @@ alive for each; none of the runs got input I did not send):
 | p28diag | full route, `PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1` | frames stopped at 587 s, quit at 617 s; list in `GTA6-PLAN.md` 6.1 (755 lines, 283 programs not compiling, 55 draw lines) |
 | p28 | production | 672 s, 30 fps all along; stop: dispatch `94382e5b` (`0x14a41c200`, [4096,1,1], initiator `0x61`, PM4 word 110 of the buffer `0x104b5e00d0`): stores through binding 0 into the stencil plane of the depth target `0xfbc1b70000` |
 | p29 | production, stencil fill in | 489 s; stop: dispatch `45d3cf4c` (`0x1074348e00`, [16,16,1], initiator `0x41`, PM4 word 307 of `0x104b0000d0`), a copy (`image_load_mip` to `image_store`): "guest memory read: `0x80404000000`+`0x1fe0000`: `0x80404180000` has no view (not mapped)". The T# is the 3840 x 2160 target at `0x80404000000` |
-| p30 | production, both in | 440 s; stop: dispatch `c7982181` (`0x1074341200`, user words `[107df310, 10, 4c0d8d68, 10]`, PM4 word 1532 of `0x104c0c00d0`), "dispatch check: the address of a load through binding 1 needs more than the dispatch's words": the shader agent's; **not deterministic** (p27 and p30 stop on it, p28 and p29 pass it) |
+| p31 | production, + PRT query + no-HTILE depth | 701 s (30 fps all along); stop: dispatch `94382e5b` again, [256,1,1], PM4 word 1505 of `0x104c0800d0`: it filled the DCC keys at `0xfbd0341000` of the drawn target `0xfbcede0000` with 0x10 (not a fixed clear code) |
+| p32 | production, + single keys | 425 s; stop: dispatch `86973c2e` (`0x1055c1ce00`, [2048,2048,1], PM4 word 863 of `0x104b4400d0`): a T# in memory at `0xfbc97e0000` read through keys at `0xfbcad40000`, 0x00 x 65536 and 0xff x 32768 |
+| p33 | production, + mixed keys | 554 s (one dip to 20 fps at 394 s, back to 30); stop: `c7982181` again (user words `[107d8010, 10, 4c098d68, 10]`) |
+| p34 | production, merged with `0acb2df4` (the shader agent's D1 steps) | 449 s; `c7982181` ran; stop: dispatch `44c73da7` (`0x1074341a00`, user words `[107dea90, 10, 4b4d8d30, 10]`, [1,1,1], initiator `0x41`, PM4 word 1596 of `0x104b4c00d0`): `v_mbcnt_hi_u32_b32: Sgpr(10) read as an integer holds lanes outside this block` (word 0x67): the shader agent's |
+| p30 | production, both in | 440 s; stop: dispatch `c7982181` (`0x1074341200`, user words `[107df310, 10, 4c0d8d68, 10]`, PM4 word 1532 of `0x104c0c00d0`), "dispatch check: the address of a load through binding 1 needs more than the dispatch's words": the shader agent's; **not deterministic** (p27, p30 and p33 stop on it, p28, p29, p31 pass it; p34 passes it after the D1 steps) |
 
 **Fixes (each with tests; gates on the merged tree):**
 - **Stencil plane fill** (`renderer/gfx10/stencil_fill.rs`, `dispatch/keys.rs`,
@@ -2882,13 +2886,28 @@ alive for each; none of the runs got input I did not send):
   anything else is refused by name. The plane's padding bytes count: a fill that covers only the
   texel area and leaves the 64 KiB block's padding different would still be refused (p31 tells).
 
+- **Single DCC keys, 0x10** (`renderer/gfx10/dcc_single.rs`): AnyPS5's `ClearSingle`: each
+  256-byte block of the surface is its first texel. A dispatch that fills a drawn target's keys
+  with it (`94382e5b`, p31), or a new target whose keys all say it, reads as that colour when
+  every block's first texel is one (8_8_8_8, 16_16, 32_32 float); blocks that differ are
+  refused by name.
+- **A T# in memory read through keys that mix 0x00 and 0xff** (`texture_keys.rs`, `86973c2e`,
+  p32): the 256 bytes of each 0x00 key become zeros in memory, the keys 0xff. Any other code is
+  still refused with the codes found. Assumption: key i covers surface bytes `256 * i`.
+
 **Answer on the 25 + 6** (p28diag, `GTA6-PLAN.md` 6.1): they did not fall with the shader
-refusals. The 25 are now built (above); the 6 "DCC keys all `0xff`, uncompressed: its texels
+refusals. The 25 are now built (above). The 6 "DCC keys all `0xff`, uncompressed: its texels
 are in memory" (colour target `0xfba8ca0000`, keys `0xfba9ba0000`) need a new colour target to
 start from its memory texels, an upload the device has no path for (a target starts with one
-colour, `dcc_start.rs`); not built, waits for a production run to reach it.
+colour, `dcc_start.rs`); not built, waits for a production run to reach it (none has, p28-p34).
+The keys that the production runs did meet were 0x10 and the 0x00/0xff mix (built above).
 
-**Open assumptions (unverified on the game):** the PRT hole reading above; the no-HTILE
+**Open assumptions (unverified on the game):** whether `0x80404000000` is a PRT range (the
+hole read has never run on the game: p31 to p34 did not meet it again; with
+`os::partially_resident` false it refuses by name, as the console would fault there; on the
+console an unbacked page of a PRT range reads zero, an unmapped one faults); the single-key
+blocks and the mixed-key zeroing both take a key to cover 256 linear surface bytes; the PRT
+hole reading above; the no-HTILE
 depth planes (what the title's fill writes in the padding); the stencil fill's whole-plane
 requirement (the plane bound by the dispatch's V# covers the drawn level's plane only; a target
 with several levels would be refused as partial or hold only the level's range); the fill's
