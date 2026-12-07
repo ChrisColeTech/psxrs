@@ -75,8 +75,11 @@ line by line, so each item says "verify in its first step".
   `ReadConstBuffer`) evaluated at draw or dispatch time against guest memory, with write-generation
   stamps so a tape result is reused until its memory changes. This is the general form of our
   `DrawValues` and `BuiltResource`, and covers a descriptor read through a pointer chain.
-- **Gather with a level** (`image_gather4_l`): the level is a pipeline specialization of the
-  sampler (`GatherLodBase`, `GatherLodBias`), not an image view.
+- **Gather with a level** (`image_gather4_l`): corrected by the picture agent's read (WP5 spec in
+  docs/waves/RDNA.md): AnyPS5 emulates it **in the module**: the level is computed from the
+  S#/T# words, four `OpImageFetch` at that level, hardware gather as the fallback. The renderer
+  binds nothing new (the inputs are descriptor words our modules are already keyed by). The
+  sampler specialization (`GatherLodBase`) only serves a level uniform over the draw.
 - **Implicit-LOD in compute:** `SPV_KHR_compute_shader_derivatives` (derivative group by four
   consecutive lanes, commit `1ef97e517c`).
 - **Narrow waves:** a wave-32 host running wave-64 code broadcasts `v_readfirstlane` through
@@ -230,8 +233,10 @@ remaining per group.
 - **WP4, dispatch model (D1 spike).** Design note, then a spike: clustered staging, unordered
   same-place stores, run-time range per access. Success: the 70 check refusals clear with the
   device tests we have still green, and no dispatch writes memory outside its bindings.
-- **WP5, image forms.** Gather with a level by sampler min/max LOD; `SPV_KHR_compute_shader_
-  derivatives` for implicit LOD in compute; `image_sample_l`. Device tests per form.
+- **WP5, image forms.** Gather with a level emulated in the module (shader agent; spec in
+  RDNA.md); `SPV_KHR_compute_shader_derivatives` for implicit LOD in compute (the module's
+  capability, extension and execution mode: shader agent; the device feature and the by-name
+  refusal when absent: picture agent); `image_sample_l`. Device tests per form.
 - **WP6, draw side (picture agent's).** HTILE/depth order, colour format 5/7 with DCC, context
   register set to a value, vertex-fetch V#. Read AnyPS5's debt first: some of these refuse there.
 - **WP7, forms and formats.** `buffer_store_format_x` through a V# not in user data, SOP1 0x3b,
