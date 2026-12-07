@@ -2629,6 +2629,14 @@ dispatch's words and the thread's numbers", T#s of binding 0..4 `[fbd03600, c380
 007b0000, 00fbd18c]` (the same SRGB target `0xfbd0360000`, levels 3..7, DCC keys
 `0xfbd18c0000`), user words `[4b3ff8f8, 00000010]`.
 
+**p18 (`658a6025`: gameplay-60fps `834018b2`, shader `823e4c18`).** Stopped at about 409 s of
+frames, before reaching the five-view dispatch of `60711e70` (so the five views of
+`0xfbd0360000` are still unwatched), on the shader agent's: program `0x1073fa7e00` hash
+`43532242`, "doesn't compile: gfx10 shader at byte 0x2004, field VOP1 opcode: unsupported opcode
+0x42 (word 0x801)", user words `[4b59f788, 00000010]`. (p17 reached 673 s without meeting this
+program: the order of dispatches at the load differs between runs, or `823e4c18` changed which
+one comes first.)
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
