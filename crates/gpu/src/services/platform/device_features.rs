@@ -1,12 +1,11 @@
 //! What the device can do that a draw may need and that not every device has. A device without
 //! it is still used, and the draw that needs it is refused or drawn another way.
 
-use std::ffi::c_char;
-
 use ash::{Instance, vk};
 
 use super::depth_clamp;
-use super::device_extensions::{Chained, OPTIONAL, listed};
+use super::device_extensions::{Chained, listed};
+use super::extras::Extras;
 use super::mesh::MeshLimits;
 use super::subgroups;
 use super::table_limits::TableLimits;
@@ -74,26 +73,11 @@ pub(crate) struct Supported {
     pub kept_tables: Option<TableLimits>,
     /// `VK_EXT_attachment_feedback_loop_layout`, on: targets in kept tables (`table_targets.rs`).
     pub feedback_loop: bool,
+    /// Compute derivatives and conservative rasterization (`extras.rs`).
+    pub extras: Extras,
 }
 
 impl Supported {
-    /// The optional extensions to turn on.
-    pub(super) fn extensions(&self) -> impl Iterator<Item = *const c_char> {
-        let on = [
-            self.unrestricted_depth_range,
-            self.depth_clamp_control,
-            self.robust_buffers || self.image_tables,
-            self.alpha_targets,
-            self.barycentric,
-            self.guest_addresses,
-            self.mesh.is_some(),
-            self.feedback_loop,
-        ];
-        let pairs = OPTIONAL.into_iter().zip(on);
-        let optional = pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()));
-        optional.chain(subgroups::reduction_names(self.reductions))
-    }
-
     /// The optional features to chain to the device's creation, all on.
     pub(super) fn chained() -> Chained {
         Chained::all_on()
@@ -187,6 +171,7 @@ impl Supported {
             mesh: (has_mesh && on(mesh.mesh_shader)).then(|| MeshLimits::of(&mesh_limits)),
             kept_tables: TableLimits::of(&vulkan12, &indexing),
             feedback_loop: has_feedback && on(feedback.attachment_feedback_loop_layout),
+            extras: Extras::query(instance, physical),
         }
     }
 }
