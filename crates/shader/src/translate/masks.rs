@@ -50,6 +50,10 @@ impl Translator<'_> {
                 self.low_lane_bit(instruction, id)
             }
             _ => {
+                // A 64-bit integer pair in a wave of 64 (`gfx10/lanes/ballot.rs`).
+                if let Some(bit) = self.pair_lane_bit(instruction, operand, id)? {
+                    return Ok(bit);
+                }
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
             }

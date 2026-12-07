@@ -54,6 +54,18 @@ impl Translator<'_> {
                 let value = self.lowest_set(a)?;
                 self.result(instruction, value)
             }
+            ("sop1", sop1::S_FF1_I32_B64) => {
+                // The low word's lowest bit, else 32 and the high word's, else -1.
+                let [low, high] = self.pair(instruction, instruction.sources[0])?;
+                let (below, above) = (self.lowest_set(low)?, self.lowest_set(high)?);
+                let above = self.with(Op::Add, above, 32)?;
+                let none = self.constant(u32::MAX)?;
+                let empty = self.compare_values(Domain::Unsigned, COMPARE_EQUAL, high, zero)?;
+                let above = self.select(empty, none, above)?;
+                let low_empty = self.compare_values(Domain::Unsigned, COMPARE_EQUAL, low, zero)?;
+                let value = self.select(low_empty, above, below)?;
+                self.result(instruction, value)
+            }
             ("sop1", sop1::S_FLBIT_I32_B32) => {
                 let a = self.read(instruction, instruction.sources[0])?;
                 let reversed = self.unary(UnaryOp::BitReverse, a)?;

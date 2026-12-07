@@ -36,6 +36,7 @@
 //! EXEC is every lane of a compute or mesh program's wave, the first lane is its lane 0, whose
 //! value is computed again from its thread number (`lanes/first.rs`).
 
+mod ballot;
 mod first;
 mod lane_zero;
 mod reduce;

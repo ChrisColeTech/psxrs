@@ -70,6 +70,10 @@ impl Translator<'_> {
             }
             return Ok(word);
         }
+        // A compute program's mask is the wave's ballot (`gfx10/lanes/ballot.rs`).
+        if let Some(word) = self.mask_as_word(instruction, operand, id)? {
+            return Ok(word);
+        }
         let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
         Err(self.error(instruction, FIELD_REGISTER, reason))
     }

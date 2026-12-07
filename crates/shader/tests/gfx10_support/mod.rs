@@ -2,6 +2,7 @@
 
 pub mod barrier_program;
 pub mod compare;
+pub mod elect_program;
 pub mod evaluator;
 pub mod fetch;
 pub mod first_lane_program;
