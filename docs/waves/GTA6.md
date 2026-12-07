@@ -2399,6 +2399,41 @@ named refusal with its reason (tests `gfx10_owed_kinds` (5), `gfx10_texture_word
 - **T# forms `from_words` refuses** (65 in o8: "a texture with the words ..."): their words are
   in the log once each; none is classed yet. Next run's names say which bits.
 
+### The real host (successor 11; gameplay-60fps `2cce58e8` merged; bus 04, kept awake for real)
+
+**First use on the real host** (p1 `2cce58e8`+; p2-p5 after): p1 table `0x100427dfa0`, 22,250
+T#s, 19,858 different, 17,819 surfaces of 4,691.4 MiB, first use at 589 s: renderer **59.9 ms**
+(14 new textures, 60.8 MiB, read in 49.7 ms; 18,012 left pending), the builds after it 6.9 and
+5.8 ms, device **119.5 ms** (all written in 120.0). o12's was ~18 s. Frames 560-589 s: 29.97 fps,
+median 33.4, p99 35.7, longest 58.5 ms, none over 100 ms. p2-p5 (table `0x100427e420`, 18.8-19.8k
+T#s, 15.2-16.1k pending): renderer 50-64 ms, builds 5-6 ms, device 103-157 ms. The streaming of
+the pending textures was not seen: every run stopped within a second of the first use, on:
+- **p1** a dispatch reads the 8_8_8_8 SRGB target `0xfbd0360000` through a UINT T#
+  (`Image::is`): integer reads (UINT, SINT) of 8_8_8_8 targets are taken by modules of integer
+  texels (dispatches, table entries; a draw's sample floats), the device views the image in
+  `R8G8B8A8_UINT`/`SINT` (family of `target_views.rs`; `target_image.rs`).
+- **p2** a dispatch reads level 1 of that target (T# levels 0..11; the T#'s address is the
+  target's, so not a store-bound level; whether the shader reads only level 0 isn't known): the
+  levels nothing drew into are read where **memory says zeros** (`undrawn_levels.rs`: all DCC
+  keys 0x00, or all 0xff over zero texels; anything else is refused naming the keys or "texels
+  that are not zeros"; reading it into the image is owed). Applies to draws, dispatches and kept
+  tables.
+- **p3** a draw samples `0xfbc97e0000` (an image a dispatch stored) through its DCC keys:
+  a stored image's keys are ignored, as a target's are.
+- **p4** that stored image was stored as UINT and read as SRGB: a stored 8_8_8_8 image is made
+  with its view family and sampled in the T#'s number type (`StoredKey::is_read_as`).
+- **p5 (current stop, 413.8 s)**: dispatch `86973c2e` (program `0x1055c1ce00`), a mip-chain
+  downsample: "an image store through binding 0 at mip level 3: the device binds level 0 only"
+  (shader `dispatch_texels.rs` `check_level`). T#s `[fbc97e00, c3c00000, 01ffc1ff, 91bb0fac, 0,
+  007000b0, 006b0000, 00fbcad4]` (binding 0, the store) and `[fbd03600, ..., 00fbd18c]`
+  (binding 1), user words `[4ae9f8d8, 10, 0, 0, 0, 0, 3, 3]`. Frames 300-380 s of p5: 20 fps,
+  four frames over 100 ms "outside submit" (modules 136: first uses of programs), the longest
+  3.5 s: not the table.
+Opt-in device tests on bus 04 with the 1.4.363 layer (table images, textured, target levels,
+device textures, dispatch images/shapes/tables/integers/formatted, target memory) pass with no
+validation error; none samples a UINT view of a target, the runs do.
+**Breach:** one `sed` on two lines (an import path and a `mut`), noticed after.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
