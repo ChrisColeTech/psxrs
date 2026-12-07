@@ -3940,6 +3940,31 @@ now evaluates `Subgroup(Or)` and `Unary`) and `gpu gfx10_elect` on bus 02 with t
 layer (17,280 dwords, 0 wrong; a wave of 64 in one group of 64 threads: the test buffer holds
 85 threads).
 
-**Not done:** item 2 (phi samples).
+**Census for item 1 (GTA VI offline; before is `3e3ae229`'s):** 5,196 to 5,204 pass `spirv-val`
+(8 vertex programs now compile: `s_lshl_b64` of a constant source; none lost, none changed to
+a refusal); programs that reach the dispatch check 2,392 to 2,420; `s_ff1_i32_b64: no
+translation` 116 to 0; `reads ExecLo as an integer` 44 to 4. The programs it freed mostly stop
+at the next blocker: a pixel/vertex wave-64 program still reads a mask as an integer (graphics
+lanes have no rule, 306 lines), 26 stop at `a read of another lane in a dispatch that may end
+inside a group` (`lanes_laid_out`: the ballot only counts invocations that exist, which for
+EXEC is right, so that refusal could be relaxed for an EXEC read; not done), and 7 at
+`v_readfirstlane_b32`. PS4 fingerprint `348123fa99a19c2e` unchanged. Commits `2f7ce886`
+(no trailer: forgotten) and `c070c7df`; gates on the merged tree (clippy, workspace tests, style)
+pass.
+
+**Handover (item 2, the phi sample, not started in code; the ones above are the facts):**
+`draw_known` rejects the phi because the `Select` conditions are not draw-known; the leaves
+(`s_buffer_load_dwordx4 s[40:43], s[56:59], 0x400` and `0x410` for cf980cb) are `BufferWord`s of
+a V# of draw words behind `Select(in range, word, 0)`. Plan: in `shaped_resource` and
+`any_sampler` (`translate/gfx10/image.rs`, `image_read.rs`), when `built_values` gives words
+that are `Select`s of one condition across all words, flatten them to at most 4 leaves of
+draw-known words (`phi_leaves`), make a `BuiltImage`/`BuiltSampler` per leaf, build one
+`Sample` per leaf in `sample_image`, and `select` each enabled channel by the path conditions
+(the last leaf unconditional). Refuse past 4 leaves, a `Gather` or an implicit-LOD form outside
+a pixel program, and a leaf of all-zero words. Prove by IR evaluation over worlds (the pixel
+`agree` harness with a descriptor chosen by a lane condition) and a device test.
+**Process notes:** the debug print in `built.rs` that I removed with `git checkout` of that one
+file was the only checkout-to-undo; a hand-assembled-words helper (`elect_program.rs`) replaces
+`llvm-mc`, which is not installed on this machine.
 **Process slip:** I reverted my own temporary debug print in `built.rs` with `git checkout` of
 that one file (the rule says no checkout-to-undo); nothing else was touched that way.
