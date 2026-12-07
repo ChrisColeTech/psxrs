@@ -34,6 +34,8 @@ pub const SLICE_WORKGROUP_SIZE: [u32; 3] = [64, 1, 1];
 pub const SLICE_WAVE_SIZE: u32 = 64;
 /// gfx10's other wave size: a lane mask is one register.
 pub const WAVE32_LANES: u32 = 32;
+/// gfx10's usual wave size.
+pub const WAVE64_LANES: u32 = 64;
 pub const STORAGE_DESCRIPTOR_SET: u32 = 0;
 pub const SPIRV_MAJOR: u8 = 1;
 pub const SPIRV_MINOR: u8 = 3;

@@ -10,11 +10,11 @@
 //! group, and refuses the vote where the dispatch may end inside a group.
 
 use rspirv::dr::{Instruction, Operand};
-use rspirv::spirv::{BuiltIn, Decoration, Op, StorageClass, Word};
+use rspirv::spirv::{BuiltIn, Decoration, Op, Scope, StorageClass, Word};
 
 use super::{Emitter, backend_error};
 use crate::constants::WAVE32_LANES;
-use crate::model::Error;
+use crate::model::{Error, ValueId};
 
 impl Emitter<'_> {
     /// `SubgroupId`, declared once.
@@ -48,6 +48,58 @@ impl Emitter<'_> {
         let variable = Instruction::new(Op::Variable, Some(pointer), Some(id), operands);
         self.builder.module_mut().types_global_values.push(variable);
         id
+    }
+
+    /// `value` as lane `lane` of this invocation's wave has it (`v_readlane_b32`): in a wave of
+    /// 32 the subgroup's invocation `lane` (`OpGroupNonUniformBroadcast`); in a wave of 64 each
+    /// half broadcasts its invocation `lane % 32`, writes it to its subgroup's word of a
+    /// `Workgroup` array, and after a barrier the half that has `lane` is read, as
+    /// `wave_vote` does (the same conditions: whole waves, loops that turn together).
+    pub(super) fn wave_lane(&mut self, value: ValueId, lane: u32) -> Result<Word, Error> {
+        let word = self.types.word;
+        let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
+        let place = self.builder.constant_bit32(word, lane % WAVE32_LANES);
+        let own = self.id(value)?;
+        let mine = self
+            .builder
+            .group_non_uniform_broadcast(word, None, scope, own, place)
+            .map_err(backend_error)?;
+        if self.binary.registers.wave_size == WAVE32_LANES {
+            return Ok(mine);
+        }
+        let threads: u32 = self.binary.registers.workgroup_size.iter().product();
+        let length = self.builder.constant_bit32(word, threads / WAVE32_LANES);
+        let array = self.builder.type_array(word, length);
+        let pointer = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, array);
+        let slots = self.global_variable(pointer, StorageClass::Workgroup);
+        let element = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, word);
+        let id_variable = self.subgroup_id();
+        let id = self.builder.load(word, None, id_variable, None, []);
+        let id = id.map_err(backend_error)?;
+        let (all, half) = (
+            self.builder.constant_bit32(word, !1),
+            self.builder.constant_bit32(word, lane / WAVE32_LANES),
+        );
+        let first = self.builder.bitwise_and(word, None, id, all);
+        let first = first.map_err(backend_error)?;
+        let there = self.builder.bitwise_or(word, None, first, half);
+        let there = there.map_err(backend_error)?;
+        let slot = self.builder.access_chain(element, None, slots, [id]);
+        let slot = slot.map_err(backend_error)?;
+        self.builder
+            .store(slot, mine, None, [])
+            .map_err(backend_error)?;
+        self.group_barrier()?;
+        let from = self.builder.access_chain(element, None, slots, [there]);
+        let from = from.map_err(backend_error)?;
+        let found = self.builder.load(word, None, from, None, []);
+        let found = found.map_err(backend_error)?;
+        self.group_barrier()?;
+        Ok(found)
     }
 
     /// Whether any invocation of this invocation's wave of 64 has `half_vote`'s subgroup
