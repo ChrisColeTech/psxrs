@@ -2734,6 +2734,34 @@ Owner's rule on the progress watchdog (`f_14847c190`, trap at `0x148bd3a40`): do
 it; if it fires or a stall nears 30 s, patch that one function per title (keep the check, skip
 the trap, logged loudly, with a test). No `sed`, scripts, heredocs or `git checkout` to edit.
 
+### Handover (successor 13, paused by the lead; branch `wave-gta6-picture`)
+
+Done: the owed `colors.rs` test (`without_colour.rs`, a no-colour stencil draw with view
+`0x2000000` builds, a last layer of 1 is refused by name) and the diagnostic's wait skip
+(`dispatch/diagnostic/skipped_waits.rs`: after a skip a WAIT_REG_MEM gets 1 s, a time-out is
+logged `CONSEQUENCE`, that label is not waited for again; test in `dispatch/tests/`), commit
+`82f71a27` on the merged tree (gates read: fmt, clippy, workspace tests, style all clean).
+Run `p25diag` (bus 04, diagnostic on): **reached 652 s, no wait stop**; it ended on a
+`gpu-commands` stop "PM4 packet at word 1593 in the buffer at 0x104bda7a98 a jump led to opcode
+0x46" and then a lift-peer access violation (0xc0000005) at the end: almost certainly the
+consequence of skipped work (a command buffer the title builds with a skipped dispatch), so not
+a bug to chase before the refusals shrink. The full refusal list (657 first-meeting lines):
+`build/p25diag-refusals.txt`; counts of the last totals list:
+`build/p25diag-totals.txt` (both not in git; run dir `build/play/20261207-142949-p25diag`).
+Groups of the 657: dispatch does-not-compile 480 (118 `image_sample_lz` resource descriptor, 93
+`s_ff1_i32_b32`, 40 `v_readlane_b32`, 22 `s_cbranch_vccz`, 19 `s_sub_u32`, 12 `image_sample_l`,
+12 `image_gather4_l`, 11 `v_and_b32`, 10 `buffer_store_format_x`, 9 `v_readfirstlane_b32`, 9
+`s_sub_i32`, 7 `v_writelane_b32`, 7 COMPUTE_PGM_RSRC2, 31 shader resource at a user SGPR, 6 value
+300 constant buffer, 3 SPIR-V backend); dispatch check refusals about 70 (same-place stores,
+coordinate range, binding ranges/records, stores out of range, unmapped scalar loads); draws
+with a context register set to a value 21; colour target format 5 type 7 with DCC 19; a draw
+using what a depth surface held with nothing drawn 14, DCC keys not a clear 7; vertex-fetch V#
+format 0 / constant-buffer V# 8; depth+stencil surface read at 0x105ef60000/0x105fe60000, written
+at 0 4; HTILE draw refusal (mine) 2; no render target 2; images a dispatch can't bind 8.
+**Not done:** jobs 3 (HTILE: the order of clear, dispatch `62f2c13c` and draws on
+`0x105ef60000`/`0x1060220000` is in that log, `grep -n "1060220000\|62f2c13c"`; the design above
+stands) and 4. The keep-awake script is killed.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
