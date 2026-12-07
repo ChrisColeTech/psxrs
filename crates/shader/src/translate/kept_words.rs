@@ -44,6 +44,7 @@ pub(super) struct KeptWords {
     pub wave: wave_words::WaveWords,
 }
 
+mod vcc_branches;
 mod wave_follow;
 mod wave_words;
 

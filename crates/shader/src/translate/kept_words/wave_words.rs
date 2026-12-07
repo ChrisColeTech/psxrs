@@ -38,7 +38,8 @@ pub(in crate::translate) struct WaveWords {
     checked: HashSet<(ValueId, ValueId)>,
     /// The loop variables that stand for scalar registers (`carry.rs` `open`).
     pub scalars: HashSet<ValueId>,
-    /// The VCC bits `s_cbranch_vccz`/`vccnz` took their way by (`flow.rs` `taken`).
+    /// The VCC bits `s_cbranch_vccz`/`vccnz` took their way by, shown the same in every lane
+    /// on (`vcc_branches.rs`).
     pub vcc_branches: Vec<ValueId>,
 }
 

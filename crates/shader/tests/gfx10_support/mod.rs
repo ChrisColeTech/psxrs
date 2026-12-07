@@ -29,6 +29,7 @@ pub mod shared_program;
 pub mod store_reference;
 pub mod text;
 pub mod title;
+pub mod vccz_program;
 pub mod vertex;
 pub mod wave;
 pub mod wide_cases;

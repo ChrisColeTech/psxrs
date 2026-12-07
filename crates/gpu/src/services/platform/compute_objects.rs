@@ -80,8 +80,8 @@ impl Objects {
         }
         if reconverges(spirv) && !context.supported.reductions {
             return Err(Error::Driver(
-                "the module ORs a wave's lanes, and the device has no subgroup arithmetic or \
-                 maximal reconvergence"
+                "the module combines a wave's lanes, and the device has no subgroup arithmetic, \
+                 votes or maximal reconvergence"
                     .into(),
             ));
         }

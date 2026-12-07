@@ -3008,8 +3008,34 @@ refusal.
 **Counts (GTA VI, `990810dc` → batch 5):** graphics 5,430 → **5,453**, compute dispatchable
 926 → **958**: **55 gained, none lost by name** (6 graphics from not checking an SDWA
 instruction's selected sources twice: they were read, and checked, as its sources; 20 from
-the VCCZ bits). Against batch 3 (before the refusal) 154 are still refused, graphics and
-compute (not yet looked into: waves of 64 and other stages, or shapes the rule misses). What stays refused: graphics programs
+the VCCZ bits; withdrawn in batch 6). Against batch 3 (before the refusal) 154 are still
+refused, graphics and compute (not yet looked into: waves of 64 and other stages, or shapes
+the rule misses).
+
+## Successor 13, batch 6: the VCCZ assumption tested, and narrowed (2026-12-06), base `6052dde7`
+
+The lead's order: prove batch 5's VCCZ assumption before building on it.
+
+| Rule | How it is checked |
+|---|---|
+| **The assumption is false where the lanes disagree** (`shader` `vccz_program.rs`, shaped like 373d02fd's use at word 0x158: `v_cmp_gt_u32 vcc, N, v0`, `s_cbranch_vccz` past `s_mov_b32 s5, 9` and `v_mov_b32 v1, 7`, s5 read after) | The 64-lane interpreter (`gfx10_vccz`): VCC set in lanes 0-4, so every lane runs the block (v1 = 7, s5 = 9 in all 64); set in every lane, the same; set in none, the wave branches past. **Device, bus 02** (`gpu gfx10_vccz`; validation layer on; no owner game or emulator; bus 02 only the desktop's processes), the batch-5 translation: **59 of 64 lanes wrong** where the lanes disagree (lanes 5-63 kept v1 = 0 and s5 = 0), 0 wrong where every lane or none agrees |
+| **Narrowed** (`translate/kept_words/vcc_branches.rs`, `flow.rs` `taken`): a VCC branch's bit counts as the wave's for the scalar refusal only where, as a lane that is on has it (selects the lane implies dropped), it is `same_in_every_lane` (its memory noted). Otherwise the scalar read after the block is refused, as before batch 5 | `gfx10_vccz`: the split program refused at the read of s5 ("the wave's word may differ"); with VCC the same in every lane (`v_cmp` on v3 = 3) translated. On the device: both of those, 0 wrong; the split one refused |
+
+**Counts (GTA VI, batch 5 → batch 6):** graphics 5,453 → **5,436**, compute dispatchable 958
+→ **955**: **20 lost by name** (the ones batch 5's VCCZ bits brought back), among them GTA
+VI's first dispatch **373d02fd** (`shaders.rpf@9e93be9`), whose VCC (`v_cmp_le_f32 vcc,
+0x358637bd, v19`, v19 computed per thread) isn't shown the same in every lane.
+
+**Found, not fixed: the VCCZ rule itself.** The translator takes each lane's own VCC bit as
+the branch's way for that lane, for vector writes as well as scalar ones. Where the lanes
+disagree that is wrong (the device run above: v1, a vector register, was wrong in 59 lanes).
+Refusing every `s_cbranch_vccz`/`vccnz` whose VCC isn't shown the same in every lane would
+refuse **1,510** programs that pass now (graphics 5,453 → 4,076, compute 958 → 825; 5,660 at
+`s_cbranch_vccz`, 1,629 at `vccnz` as first blockers), most of which the compiler likely
+branched this way because it found the condition uniform. Not done: the lead's call. In a
+compute wave of 32 the exact rule is within reach (the branch taken where no invocation of
+the subgroup has the bit, `OpGroupNonUniformAny`, as batch 5's scalar guard), given a proof
+of what VCC holds for lanes that are off. What stays refused: graphics programs
 (waves of 64, vertex, geometry, pixel), whose wave isn't the device's subgroup; a pixel wave
 of 32 could follow the same rule if the lead takes the device subgroup's pixels as a wave the
 console could have packed (as for `v_readfirstlane_b32`, batch 3). PS4 fingerprint: see the
