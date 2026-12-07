@@ -1,10 +1,12 @@
 /// An operation over the invocations of a subgroup that compute it here: a word's OR, a lane
-/// bit that holds in any of them, a word's unsigned maximum.
+/// bit that holds in any of them, a word's unsigned maximum; and a lane bit that holds in any
+/// invocation of a compute wave of 64, the two subgroups of 32 it runs as (`wave_vote.rs`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SubgroupOp {
     Or,
     Any,
     UnsignedMaximum,
+    AnyInWave,
 }
 
 /// One-source operations on a 32-bit register word.

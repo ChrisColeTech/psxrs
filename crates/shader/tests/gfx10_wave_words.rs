@@ -43,8 +43,7 @@ fn branch(test: [u32; 2], wave: u32) -> ShaderBinary {
 const BY_EXEC: [u32; 2] = [0x7da2_0700, 0xbf88_0001];
 /// `s_cmp_lt_u32 s2, s3`, `s_cbranch_scc0`: the wave's way.
 const BY_SCC: [u32; 2] = [0xbf0a_0302, 0xbf84_0001];
-/// `v_cmp_gt_u32 vcc, 5, v0`, `s_cbranch_vccz`: the wave's way when VCC is the same in every
-/// lane, as the compiler emits it and as the translator's VCCZ rule takes it.
+/// `v_cmp_gt_u32 vcc, 5, v0`, `s_cbranch_vccz`: lanes 0-4 set, the others clear.
 const BY_VCC: [u32; 2] = [0x7d88_0085, 0xbf86_0001];
 
 fn subgroup_ops(module: &DispatchModule, op: SubgroupOp) -> usize {
@@ -79,8 +78,9 @@ fn a_scalar_written_where_lanes_were_off_follows_the_wave_or_is_refused() {
 fn a_scalar_written_on_the_wave_s_way_is_read_after_the_block() {
     compile_dispatch(&branch(BY_SCC, 64)).unwrap_or_else(|error| panic!("{error}"));
     // GTA VI's first dispatch (`shaders.rpf@9e93be9`, hash 373d02fd) in a wave of 64:
-    // `s_mov_b32 s0, 1.0` under `s_cbranch_vccz`, whose bit the translator already takes as
-    // the wave's.
+    // `s_mov_b32 s0, 1.0` under `s_cbranch_vccz` on a VCC that may differ between lanes. The
+    // branch is the wave's vote (`kept_words/vcc_branches.rs`, `gfx10_vccz`), so the scalar
+    // written under it is the wave's.
     compile_dispatch(&branch(BY_VCC, 64)).unwrap_or_else(|error| panic!("{error}"));
     // Read in the writing block itself: v1 = s5 before EXEC is put back.
     let mut binary = branch([BY_EXEC[0], 0xbf88_0002], 64);

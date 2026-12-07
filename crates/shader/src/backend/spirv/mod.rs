@@ -27,6 +27,7 @@ mod unary;
 mod updates;
 mod values;
 mod vertex_words;
+mod wave_vote;
 
 use std::collections::HashMap;
 

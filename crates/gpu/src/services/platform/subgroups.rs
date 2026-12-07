@@ -28,16 +28,16 @@ pub(super) fn of_32(subgroups: &vk::PhysicalDeviceSubgroupProperties) -> bool {
         && subgroups.supported_operations.contains(operations)
 }
 
-/// Whether the device has subgroups of 32 with arithmetic, both extensions, and maximal
+/// Whether the device has subgroups of 32 with arithmetic and votes, both extensions, and maximal
 /// reconvergence. A list of extensions that can't be read counts as one without them.
 pub(super) fn reductions(
     instance: &Instance,
     physical: vk::PhysicalDevice,
     subgroups: &vk::PhysicalDeviceSubgroupProperties,
 ) -> bool {
-    let arithmetic = subgroups
-        .supported_operations
-        .contains(vk::SubgroupFeatureFlags::ARITHMETIC);
+    // `OpGroupNonUniformAny` (vote) guards the scalars that follow the wave.
+    let needed = vk::SubgroupFeatureFlags::ARITHMETIC | vk::SubgroupFeatureFlags::VOTE;
+    let arithmetic = subgroups.supported_operations.contains(needed);
     if !of_32(subgroups) || !arithmetic {
         return false;
     }
