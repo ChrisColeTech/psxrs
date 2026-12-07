@@ -4093,6 +4093,52 @@ bindings that overlap stay refused (step 3). Tests that expected refusal now pro
 - Two threads storing to one place leave whichever the device ran last; the title doesn't
   depend on which (logged per program).
 
+**Multi-group dispatches with guarded accesses (they stay refused).** In the p28diag list, 12
+programs stop at "the address of a load/store through binding N needs more than the dispatch's
+words" (the refusal step 1 removes for one group): by their dispatch sizes about 7 are `[1, 1, 1]`
+(including c7982181, 1591b294, b918247e, b9d6fff4, c8187181) and 5 are multi-group (4c86ea67
+`[16, 16, 1]`, 4ea29c0c, 482442e7 `[48, 96, 1]`, one `[8, 4, 32]`). The log pairs hash and size
+loosely, and which of those have a same-binding load and store through guarded accesses is only
+known from a run, so read the next diagnostic list for the exact number.
+
+## Handover for successor 20 (2026-12-08, `wave-buffers`, after `9f8ec610`)
+
+Same rules as the successor 19 handover above (bus 02, Idle priority and `CARGO_BUILD_JOBS=4`,
+Edit/Write only, gates on the merged tree). Tools unchanged (`gfx10_inspect_dumps` and
+`gfx10_coverage_dumps` with `PSXRS_GFX10_TITLE` and `PSXRS_GFX10_ONLY=shaders.rpf@<offset>`;
+**set the title variable in the same command**, it is lost between shell calls).
+
+**What the v_readfirstlane item found (nothing shipped; first.rs is as it was).** The wave-64
+programs that start `s_sub_u32 vcc_lo, 0, exec_lo; s_subb_u32 vcc_hi, 0, exec_hi; s_mov_b64 exec,
+vcc` (lane 0 alone computes values, then `s_mov_b64 exec, -1`, then `v_readfirstlane_b32` of
+those values: 8cd8446 at byte 0x94, 8d04826 at 0xa4, 8ebc4a3 at 0x12c) stop in `at_first_lane`
+for two reasons, found with a temporary print (removed). (1) Their group is 16 x 16, and
+`at_first_lane` needs a one-row group (`height > 1`); lane 0 of wave `w` is then the linear
+thread `64 w` as x = linear & (W - 1), y = (linear >> log2 W) & (H - 1) (an assumption about the
+console's numbering: x first). (2) Past that, the value is a `Select` whose condition is the
+`-exec` mask, a `Subgroup(Or, ..)` ballot of the lane bit and `Input(SubgroupLane)`: `again`
+doesn't recompute those. `SubgroupLane` of wave lane 0 is 0, but the `Or` ballot is the own
+subgroup's, and a wave of 64's low word for an invocation of subgroup 1 is not the wave's lane 0
+view, so recomputing it per invocation needs the half-wave exchange (`Lane(32)`, as `ballot.rs`
+does for the high word) or the proof that the condition holds for lane 0 whatever the entry
+EXEC (it does: `-exec` always has the lowest set lane). The cleaner fix: recognise the idiom
+`exec = -exec` at entry with a known every-lane EXEC as "lane 0 only" (a known constant lane
+condition, `lane == 0`), so the readfirstlane's source is a plain select on `lane == 0` and
+`at_first_lane` reduces to the if_true arm. Prove with the `gfx10_elect` style group IR test.
+
+**What is left, in order:** (1) the rest of the readfirstlane class (26 programs: this idiom and
+the 2D group; `v_readlane` of a lane written in another block, 36); (2) `buffer_store_format_d16_xyzw`
+(7 programs, 135 lines) and the D16 leftovers (5); (3) `image_gather4_l` (4; spec in "WP5 spec for
+the shader crate"); (4) `v_add_f16` (1); (5) the owed device tests on bus 02 (the phi sample, the
+wave-32 "may end inside a group" relaxation; and a device test for `gfx10_loaded_format`, which has
+IR proof only); (6) D1 step 3 (clusters: bindings whose memory overlaps share one staged buffer),
+only if the next diagnostic list still shows "stores through bindings may overlap"; and a
+re-count of the dispatch-check refusals before and after steps 1 and 2 from a fresh live
+diagnostic list (I produced none: the check needs a run); (7) the long tail (306 graphics wave-64
+programs reading a mask as an integer, the census items, the `PA_SC_AA_MASK` screen-door hook,
+integer `R8_UINT` pixel exports). Not run this session: the GTA VI census and the PS4 fingerprint
+(`348123fa99a19c2e`) after f457eb57 to 9f8ec610; the gfx10-only changes should not move it.
+
 **Reference-matched (rps5e `interp/buffer.rs`, as `guest/buffer_vector.rs`'s rows):** the V#'s
 `OOB_SELECT` rules for a guarded access and for a runtime formatted load (`in_range_for`), the
 element's bytes joined from the dwords of its first and last byte, a channel select past the
