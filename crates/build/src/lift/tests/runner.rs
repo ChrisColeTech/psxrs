@@ -160,7 +160,7 @@ fn a_halted_thread_reports_where_it_stopped() {
     let body = &body[..body.find("#define LX_SLOT_SPIN_MICROS").expect("transport")];
     assert!(body.contains("lift thread %s thread=%llu address=%llx class=%u rip=%llx"));
     assert!(body.contains("lift thread %s returns (rsp offset:address)"));
-    assert_eq!(body.matches("WriteFile(").count(), 1);
+    assert_eq!(body.matches("WriteFile(").count(), 2, "report, profile");
     assert!(!body.contains("fprintf("));
     // The developer's periodic view of running threads uses the same report, and a thread's
     // state is not read after the thread has let go of it.
