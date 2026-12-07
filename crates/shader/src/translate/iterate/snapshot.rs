@@ -90,5 +90,7 @@ impl Translator<'_> {
         self.active = snapshot.active;
         self.doubts = snapshot.doubts;
         self.shared.restore(snapshot.shared);
+        let effects = snapshot.effects;
+        self.shared.marks.retain(|mark| mark.effects < effects);
     }
 }

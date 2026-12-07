@@ -3324,6 +3324,29 @@ blockers, summed over the listed reasons) 27 + 12 + 12 + 8 + 5 + 4 + 3 + 2 + 2 +
 differ between lanes: 2,486 first blockers in compute, 429 in pixel, 85 in vertex; `s_quadmask` 398; waterfall loops whose remaining lanes aren't EXEC at their
 start 135. PS4 fingerprint: not re-run (no gfx7 file changed).
 
+## Live stop: `c7982181` (`shaders.rpf@dbbd3d1`), a group barrier of ours in an uneven loop (2026-12-07, run p20)
+
+Successor 16, base `353ec448`. The stop ("s_waitcnt: a group barrier in a loop that may turn
+more often in some threads", word 0xa) was the lockstep rule's barrier, not the game's (its
+first loop, words 0xa to 0x19, has no `s_barrier`; the game's are at 0x21, 0xac, 0x13c and
+0x140). The loop's `ds_write_b32` and `ds_write2_b32` are at `12 * element`, where `element`
+is the thread's x plus a multiple of the group's size 1,024.
+
+| Rule | How it is checked |
+|---|---|
+| **A stretch of the program between its own barriers whose shared accesses are each thread's own** (`translate/thread_private.rs`, `shared.rs`): a dword is taken as `factor * s + offset`, `s` the thread's number plus whole groups (a thread number, a loop variable that starts as one and steps by a multiple of the group's size, selects of such, sums with constants, products and left shifts by constants, a right shift when the factor divides, an AND with `2^k - 1` when the group's size divides `2^k`). When every access of the stretch has one nonzero factor and the offsets lie closer together than it, no two threads' dwords meet, so the stretch's lockstep barriers order only the thread's own accesses (`Barrier { group: false }`) and the loop needs no uniform count. The stretch is assumed so while translated and proved once the program is (`check_threads`); one that fails, or any stretch an `s_barrier` inside a loop touches, is translated again with group barriers (`start.rs`). The group must be one compute group along x, a power of two | `shader gfx10_thread_private` (uses `gfx10_support/thread_program.rs`, GTA VI's loop shape over 1,024 threads and 2,500 elements): accepted with exactly the `s_barrier` as a group barrier; **IR evaluation thread by thread** (`thread_ir.rs`, loops included): 1,024 threads, every dword touched by one thread only, the written dwords exactly those of each thread's elements; factor 1 dword with two dwords written is **refused** by the same message as before; factor 2 accepted. **Device, bus 02, validation layer on:** `gpu gfx10_thread_private`, 20 runs, all 1,024 sums as computed, no validation message |
+
+**Assumptions (ours; no reference's measurements):** the products don't wrap 32 bits (a thread
+number past 2^32 / factor would put another thread's dword in range; an access past the group's
+LDS reads 0 and writes nothing, `backend/spirv/shared.rs`, so no clamp can make threads meet);
+a lane-private (`ds_*_addtid_b32`) program keeps its own rule and is never asked this.
+
+After it `c7982181` stops at word 0x34, `v_readfirstlane_b32 s14, v3` (the divide-by-constant
+idiom after a `v_cmpx`): the value is the same in every lane, but `implies` can't show that
+EXEC (a select on the lane's predicate, then on the one before it) implies the write's
+predicate, because a lane the block skipped could have its EXEC bit on in the select's other
+arm. That is group 5 below, not this rule.
+
 ## Handover for successor 16 (2026-12-07, at the commit after `3d21a508`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`

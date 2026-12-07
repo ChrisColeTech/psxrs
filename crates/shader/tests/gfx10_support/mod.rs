@@ -30,6 +30,8 @@ pub mod sdwa_cases;
 pub mod shared_program;
 pub mod store_reference;
 pub mod text;
+pub mod thread_ir;
+pub mod thread_program;
 pub mod title;
 pub mod vccz_program;
 pub mod vertex;

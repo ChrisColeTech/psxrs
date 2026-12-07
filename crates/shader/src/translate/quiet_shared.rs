@@ -18,7 +18,7 @@ use crate::translate::Translator;
 impl Translator<'_> {
     /// Whether a shared word read here may count as the same in every lane.
     pub(in crate::translate) fn quiet_shared(&self) -> bool {
-        self.frames.is_empty() && !self.shared.private
+        self.frames.is_empty() && !self.shared.thread_private()
     }
 
     /// Notes that `value`'s shared reads were taken to be the same in every lane.

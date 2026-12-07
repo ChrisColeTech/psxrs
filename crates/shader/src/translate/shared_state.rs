@@ -1,7 +1,7 @@
 //! What the group's shared memory has done since the last barrier, for the lockstep rule
 //! (`shared.rs`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::constants::DWORD_BYTES;
 use crate::model::SharedOp;
@@ -31,6 +31,24 @@ pub(super) struct Shared {
     /// program may then write no memory (`unwritten_memory.rs`).
     pub memory: bool,
     pub unwritten: bool,
+    /// The group's size when its accesses between two group barriers may each be a thread's
+    /// own (`thread_private.rs`), else 0.
+    pub threads: u32,
+    /// The stretches (by their opening barrier's offset) an earlier pass showed are not.
+    pub refused: BTreeSet<usize>,
+    /// Stretches this pass shows are not.
+    pub failed: BTreeSet<usize>,
+    /// Where each of the program's own group barriers is.
+    pub marks: Vec<Mark>,
+}
+
+/// One `s_barrier` of the program: how long the program's values and effects were before it,
+/// and its offset, which names the stretch it opens.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Mark {
+    pub values: usize,
+    pub effects: usize,
+    pub offset: usize,
 }
 
 /// Both: a read if either read, and a write that conflicts with both writes.
@@ -59,6 +77,32 @@ impl Shared {
             memory,
             ..Self::default()
         }
+    }
+
+    /// The offset of the barrier that opened the stretch the translation is in, 0 at the start.
+    pub fn stretch(&self) -> usize {
+        self.marks.last().map_or(0, |mark| mark.offset)
+    }
+
+    /// Each thread's accesses in this stretch are its own, by this pass's assumption.
+    pub fn thread_private(&self) -> bool {
+        let own = self.threads != 0 && !self.refused.contains(&self.stretch());
+        self.private || own
+    }
+
+    /// A group barrier of the program, at instruction `offset`, with the program as long as
+    /// given. One inside a loop joins the stretch it ends to the one it opens, which the
+    /// next turn of the loop reaches.
+    pub fn open(&mut self, offset: usize, values: usize, effects: usize, in_loop: bool) {
+        if in_loop {
+            self.failed.insert(self.stretch());
+            self.failed.insert(offset);
+        }
+        self.marks.push(Mark {
+            values,
+            effects,
+            offset,
+        });
     }
 
     /// What has happened since the last barrier, which a loop's passes put back.
