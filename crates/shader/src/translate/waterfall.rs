@@ -60,7 +60,22 @@ pub(super) fn shape(instructions: &[Instruction], head: usize, latch: usize) -> 
     let named = |index: usize, names: &[&str]| named(instructions, index, names);
     let back = named(latch, &["s_cbranch_scc1"])?;
     let restore = named(latch.checked_sub(1)?, &["s_mov_b32", "s_mov_b64"])?;
-    let remove = named(latch.checked_sub(2)?, &["s_andn2_b32", "s_andn2_b64"])?;
+    // The scheduler may put vector moves (`v_movrels`, `v_movreld`) between the removal and
+    // the restore; nothing there may write a scalar, EXEC or VCC.
+    let at = (head + 2..latch.checked_sub(1)?)
+        .rev()
+        .find(|at| named(*at, &["s_andn2_b32", "s_andn2_b64"]).is_some())?;
+    let apart = |instruction: &Instruction| {
+        let vector = matches!(instruction.destination, Operand::Vgpr(_));
+        vector
+            && instruction.mnemonic().starts_with("v_")
+            && !instruction.mnemonic().contains("cmp")
+    };
+    instructions[at + 1..latch - 1]
+        .iter()
+        .all(apart)
+        .then_some(())?;
+    let remove = named(at, &["s_andn2_b32", "s_andn2_b64"])?;
     let remaining = remove.destination;
     let removes = remove.sources[..2] == [remaining, Operand::ExecLo];
     let restores = restore.destination == Operand::ExecLo && restore.sources[0] == remaining;
