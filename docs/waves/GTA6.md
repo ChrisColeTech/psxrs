@@ -2493,6 +2493,28 @@ a vectorised copy: each 16/32-byte move is an out-of-line call) and thread 2 at 
 and `14219aa35` in the same block. The title uses `pcmpistri` at 6 sites (imm 0, 8, 24, 56,
 64, 120).
 
+**The fix, and what it left (p11, `53b147b3`).** `lx_pcmpstr` is the instruction in
+`psxrs_runtime.c` (the generic body renamed `lx_pcmpstr_generic` by a `#define` in the runtime
+text, the native one after it: the header and every lifted object's key are unchanged, **a relink
+compiles 0 objects**, 74-105 s; a first attempt that added `#if` lines to the header changed
+every key and recompiled 2,349 objects in 53 minutes, abandoned). 3,218 -> 11.6 ns per
+`pcmpistri` (277x); `tests/pcmpstr_oracle.rs` (opt-in `PSXRS_LIFT_PROBE`): 353,736 checks
+identical to the host's four instructions over every immediate, edge strings and explicit
+lengths. p11 300-380 s: **29.93 fps**, median 33.3, p95 34.4, p99 34.9 ms, longest frame 214 ms.
+**Open row, loading-phase stalls that remain (revisit when gameplay frame times say they
+matter; the watchdog is 30 s):** 13.6 s at 13-26.5 s of the process (the load start), 571 ms at
+385 s, 777 ms at 416 s, the same game points in every run.
+- 13.6 s: the render thread waits on one `sceKernelWaitSema` (11.9 s, `0x140e8c2fd`), main
+  1-2 s on an event flag; guest code runs about one thread's worth (208-410 of the 20 Hz samples
+  of a 10 s block). `f_142822520` has 90-101 samples (4.5-5 s, one thread, 20-30 s block): game
+  code (0x220-byte object array, bitset words, 253 `lx_vec_move`), not libc; the other 6-8 s is
+  spread over 50+ functions, none above 0.55 s. Lifted vector moves are fast (a 16-byte load +
+  store pair 0.99 ns, 16 GB/s).
+- 571 ms / 777 ms: no function above 22 samples; the game threads (1, 10-13, 3) all wait
+  together on a semaphore or event flag (712-750 ms) behind one running worker.
+- What would show more: sampling the host instruction pointer (`SuspendThread` +
+  `GetThreadContext`, mapped to lifted function and helper). Not built.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
