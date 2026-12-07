@@ -111,6 +111,7 @@ impl Supported {
     pub(super) fn features(&self) -> vk::PhysicalDeviceFeatures {
         vk::PhysicalDeviceFeatures::default()
             .depth_clamp(true)
+            .depth_bias_clamp(true)
             .robust_buffer_access(self.robust_buffers)
             .sampler_anisotropy(self.anisotropic)
             .texture_compression_bc(true)

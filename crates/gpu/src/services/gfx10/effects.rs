@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use os::{GuestAccess, RegistryError};
 
+use super::dispatch::diagnostic::skipped_waits;
 use super::{Outside, device};
 use crate::constants::gfx10::{REFERENCE_CLOCK_HZ, WAIT_LIMIT};
 use crate::model::Error;
@@ -74,18 +75,22 @@ pub(super) fn run(command: &Command<'_>, outside: Outside<'_>) -> Result<(), Err
             reference,
             mask,
             wide,
-        } => wait(memory, address, wide, WAIT_LIMIT, |value| {
-            let value = value & mask;
-            match function {
-                0 => true,
-                1 => value < reference,
-                2 => value <= reference,
-                3 => value == reference,
-                4 => value != reference,
-                5 => value >= reference,
-                _ => value > reference,
-            }
-        }),
+        } => {
+            let limit = skipped_waits::limit(address, WAIT_LIMIT);
+            let result = wait(memory, address, wide, limit, |value| {
+                let value = value & mask;
+                match function {
+                    0 => true,
+                    1 => value < reference,
+                    2 => value <= reference,
+                    3 => value == reference,
+                    4 => value != reference,
+                    5 => value >= reference,
+                    _ => value > reference,
+                }
+            });
+            skipped_waits::forgiven(address, result)
+        }
         // The state, the draws and the parser (`flow`) take these before this is reached.
         Command::Draw { .. }
         | Command::ContextState(_)

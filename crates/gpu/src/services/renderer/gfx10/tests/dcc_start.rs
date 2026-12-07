@@ -1,4 +1,24 @@
-use super::colour;
+use super::{colour, colour_16_16};
+
+/// A 16_16 float target's register clear texel is two halves; the fixed codes are as 8_8_8_8's.
+#[test]
+fn a_16_16_float_clear_reads_two_halves() {
+    // 1.0 (0x3c00), and -2.5 (0xc100).
+    let texel = [0x00, 0x3c, 0x00, 0xc1];
+    assert_eq!(colour_16_16(0x20, texel), Some([1.0, -2.5, 0.0, 1.0]));
+    assert_eq!(colour_16_16(0x00, texel), Some([0.0; 4]));
+    assert_eq!(colour_16_16(0x80, texel), Some([1.0, 1.0, 1.0, 0.0]));
+    assert_eq!(colour_16_16(0x01, texel), None);
+    // The smallest subnormal half, and an infinity.
+    assert_eq!(
+        colour_16_16(0x20, [1, 0, 0, 0x7c]).map(|it| it[1]),
+        Some(f32::INFINITY)
+    );
+    assert_eq!(
+        colour_16_16(0x20, [1, 0, 0, 0]).map(|it| it[0]),
+        Some(2f32.powi(-24))
+    );
+}
 
 /// Each clear code's colour (red, green, blue, alpha), as rps5e decodes them for 8_8_8_8.
 #[test]

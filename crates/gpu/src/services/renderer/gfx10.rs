@@ -5,6 +5,7 @@
 //! A target's memory never holds what was drawn (`model::gfx10::surfaces`). Everything a draw
 //! reads goes through a check for that, so memory inside a target is never read.
 
+mod bias;
 mod build;
 pub(crate) mod code;
 mod color;
@@ -72,6 +73,16 @@ pub(crate) fn programs_named(state: &State) -> String {
         programs::PIXEL.named(reader),
     );
     format!("programs: vertex {vertex}, pixel {pixel}")
+}
+
+/// The 16 user words of each stage of a draw, for the diagnostic's refusal lines.
+pub(crate) fn user_words(state: &State) -> String {
+    let words = |place: &programs::Place| {
+        let words = (0..16).map(|index| format!("{:08x}", state.shader(place.user_data + index)));
+        words.collect::<Vec<_>>().join(", ")
+    };
+    let (vertex, pixel) = (words(&programs::VERTEX), words(&programs::PIXEL));
+    format!("user words vertex [{vertex}], pixel [{pixel}]")
 }
 
 impl DeviceRenderer {

@@ -196,6 +196,7 @@ impl Device {
                 clip_disabled: false,
                 depth_minus_one_to_one: false,
                 depth_clamp: None,
+                depth_bias: None,
             },
             blend_constants: [0.0; 4],
             depth_test: DepthTest {

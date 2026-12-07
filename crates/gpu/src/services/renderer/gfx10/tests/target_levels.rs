@@ -102,3 +102,17 @@ fn a_depth_surface_draws_one_of_its_levels_never_one_in_the_tail() {
     refused(&depth_level(8, 4), &["drawing level 4", "mip tail"]);
     assert!(build(&depth_level(8, 3)).is_ok());
 }
+
+/// GTA VI's slot-4 target (p26diag): 16_16 float with DCC keys is drawn (four-byte texels, as
+/// the keys are sized for); another format with DCC stays refused.
+#[test]
+fn a_16_16_float_target_with_dcc_keys_is_drawn() {
+    let with = |info: u32| and(into_level(1, 0, SURFACE), context(0x31c, &[info]));
+    let made = build(&with(0x1004_0714)).expect("built").expect("pixels");
+    let color = made.request.color_target().expect("a colour target");
+    assert_eq!(color.format, ash::vk::Format::R16G16_SFLOAT);
+    let keys = made.targets[0].level_metadata(0).expect("keys");
+    assert_eq!(keys.0, KEYS, "the keys are the target's");
+    refused(&with(0x1004_0710), &["format 4", "with DCC"]);
+    refused(&with(0x1000_8014), &["format 5, number type 0", "with DCC"]);
+}
