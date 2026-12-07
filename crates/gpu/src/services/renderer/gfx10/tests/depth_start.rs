@@ -56,13 +56,36 @@ fn anything_else_is_refused_by_name() {
     assert!(inside.contains("keeps stencil in its HTILE"), "{inside}");
 }
 
-/// Without HTILE, nothing says what the surface held.
+/// Without HTILE the planes' own texels say what the surface held: one depth word over the
+/// whole depth plane and one stencil byte (`depth_plane.rs`); anything else is refused by name.
 #[test]
-fn a_surface_without_htile_is_refused() {
+fn a_surface_without_htile_starts_as_its_planes_when_each_holds_one_value() {
     let surface = depth(DEPTH, STENCIL, SIZE, 0);
     let control = context(0x200, &[0x0070_0771]);
     let packets = [colored(), vec![surface, control]].concat();
-    let error = build_with(&packets, STENCIL, &[0; PLANE]).err();
-    let error = error.expect("refused");
-    assert!(error.contains("it has no HTILE"), "{error}");
+    let planes = |stencil: u8, depth: &[u8]| {
+        let mut bytes = vec![stencil; PLANE];
+        bytes.resize((DEPTH - STENCIL) as usize, 0);
+        bytes.extend(depth.iter().cycle().take(PLANE));
+        build_with(&packets, STENCIL, &bytes).map(|made| made.expect("a draw"))
+    };
+    let half = 0.5f32.to_le_bytes();
+    let made = planes(5, &half).expect("one value each");
+    assert_eq!(made.request.depth_start, Some((0.5, 5)));
+    let refused = |error: Option<String>, part: &str| {
+        let error = error.expect("refused");
+        assert!(error.contains("it has no HTILE"), "{error}");
+        assert!(error.contains(part), "{part}: {error}");
+    };
+    let two = [0, 0, 0, 0, 0, 0, 0x80, 0x3f];
+    refused(planes(5, &two).err(), "depth plane at 0x40000 holds");
+    refused(planes(5, &2f32.to_le_bytes()).err(), "outside [0, 1]");
+    let mut mixed = vec![5; PLANE];
+    mixed[3] = 6;
+    let bytes = [mixed, vec![0; (DEPTH - STENCIL) as usize - PLANE]].concat();
+    let bytes = [bytes, half.repeat(PLANE / 4)].concat();
+    refused(
+        build_with(&packets, STENCIL, &bytes).err(),
+        "stencil plane at 0x10000",
+    );
 }

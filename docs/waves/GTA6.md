@@ -2849,6 +2849,51 @@ with texel bytes (AnyPS5 `DccMipKeySlice`), and the 32_32 case is checked only a
 formula. No run has used any of this yet: the next production run (p28) on the merged tree is
 the first.
 
+### Successor 14 (picture track, branch `wave-gta6-picture`, from `f89aa03b` + merge of `gameplay-60fps` `6fd754ee`)
+
+**Runs on the merged tree** (bus 04, owner at the PC, no other game running; keep-awake script
+alive for each; none of the runs got input I did not send):
+
+| Run | What | Result |
+|---|---|---|
+| p28diag | full route, `PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1` | frames stopped at 587 s, quit at 617 s; list in `GTA6-PLAN.md` 6.1 (755 lines, 283 programs not compiling, 55 draw lines) |
+| p28 | production | 672 s, 30 fps all along; stop: dispatch `94382e5b` (`0x14a41c200`, [4096,1,1], initiator `0x61`, PM4 word 110 of the buffer `0x104b5e00d0`): stores through binding 0 into the stencil plane of the depth target `0xfbc1b70000` |
+| p29 | production, stencil fill in | 489 s; stop: dispatch `45d3cf4c` (`0x1074348e00`, [16,16,1], initiator `0x41`, PM4 word 307 of `0x104b0000d0`), a copy (`image_load_mip` to `image_store`): "guest memory read: `0x80404000000`+`0x1fe0000`: `0x80404180000` has no view (not mapped)". The T# is the 3840 x 2160 target at `0x80404000000` |
+| p30 | production, both in | 440 s; stop: dispatch `c7982181` (`0x1074341200`, user words `[107df310, 10, 4c0d8d68, 10]`, PM4 word 1532 of `0x104c0c00d0`), "dispatch check: the address of a load through binding 1 needs more than the dispatch's words": the shader agent's; **not deterministic** (p27 and p30 stop on it, p28 and p29 pass it) |
+
+**Fixes (each with tests; gates on the merged tree):**
+- **Stencil plane fill** (`renderer/gfx10/stencil_fill.rs`, `dispatch/keys.rs`,
+  `platform/render/zeros.rs` `fill_stencil`): a dispatch that only stores into a depth target's
+  stencil plane is a fill (a stencil clear by compute). After it ran, the plane's memory is read;
+  one byte over the whole plane: the device's stencil becomes that byte in every level (depth
+  stays) and the plane counts as synced; a partial store or a mixed plane is refused by name. A
+  dispatch that loads and stores the plane stays refused.
+- **Holes of a partially resident range** (`renderer/gfx10/mapped_read.rs`, `os`
+  `ps5_hle/ampr/amm_resident.rs`): the texels of a dispatch's image are read page by page when a
+  whole read fails, and pages with no view read as zeros **only when the whole range is inside
+  a PRT range the title made with the AMM's `MapAsPrt`** (`os::partially_resident`, the AMM
+  pool's `is_prt`); otherwise the error that names the page stays. One log line counts the
+  zeroed bytes. The surface of p29 (`0x80404000000`, 3840 x 2160 RGBA, in the AMM window
+  `0x800_0000_0000`) was NOT confirmed to be a PRT range before the run: if it is not, the fix
+  now refuses it by name again and p31 shows it (a console would fault there).
+- **No-HTILE depth surfaces** (`renderer/gfx10/depth_plane.rs`; the "25" lines): a new depth
+  surface without HTILE starts as its planes when every depth texel (Z_32_FLOAT or Z_16) is one
+  value in [0, 1] and the stencil plane is one byte (AnyPS5 `uniformWord` / `uniformByte`);
+  anything else is refused by name. The plane's padding bytes count: a fill that covers only the
+  texel area and leaves the 64 KiB block's padding different would still be refused (p31 tells).
+
+**Answer on the 25 + 6** (p28diag, `GTA6-PLAN.md` 6.1): they did not fall with the shader
+refusals. The 25 are now built (above); the 6 "DCC keys all `0xff`, uncompressed: its texels
+are in memory" (colour target `0xfba8ca0000`, keys `0xfba9ba0000`) need a new colour target to
+start from its memory texels, an upload the device has no path for (a target starts with one
+colour, `dcc_start.rs`); not built, waits for a production run to reach it.
+
+**Open assumptions (unverified on the game):** the PRT hole reading above; the no-HTILE
+depth planes (what the title's fill writes in the padding); the stencil fill's whole-plane
+requirement (the plane bound by the dispatch's V# covers the drawn level's plane only; a target
+with several levels would be refused as partial or hold only the level's range); the fill's
+one byte is the plane's drawn-level range, all levels of the device image are cleared to it.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

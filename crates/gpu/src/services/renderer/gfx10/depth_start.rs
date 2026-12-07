@@ -38,7 +38,7 @@ pub(super) fn start(
         target.address
     );
     let Some((htile, bytes)) = target.htile() else {
-        return refuse(format!("{what}, and it has no HTILE"));
+        return super::depth_plane::start(&what, target, rendered, memory);
     };
     let stencil_info = reader.get(STENCIL_INFO)?;
     if stencil_info & HTILE == 0 {
@@ -86,10 +86,19 @@ pub(super) fn start(
              (context register {DEPTH_CLEAR:#x}) is {clear}"
         ));
     }
-    // A surface without a stencil plane has nothing more to start with.
+    Ok((depth, stencil_value(&what, (stencil, plane), memory)?))
+}
+
+/// The one value the stencil plane `(address, bytes)` holds; 0 without a plane. A surface
+/// without a stencil plane has nothing more to start with.
+pub(super) fn stencil_value(
+    what: &str,
+    (stencil, plane): (u64, u64),
+    memory: &dyn GuestAccess,
+) -> Result<u32, Error> {
     let texels = match stencil {
         0 => Vec::new(),
-        _ => read(memory, stencil, plane).map_err(|error| unread(&what, error))?,
+        _ => read(memory, stencil, plane).map_err(|error| unread(what, error))?,
     };
     let value = texels.first().copied().unwrap_or(0);
     if let Some(at) = texels.iter().position(|texel| *texel != value) {
@@ -99,15 +108,15 @@ pub(super) fn start(
             texels[at]
         ));
     }
-    Ok((depth, u32::from(value)))
+    Ok(u32::from(value))
 }
 
-fn read(memory: &dyn GuestAccess, address: u64, bytes: u64) -> Result<Vec<u8>, String> {
+pub(super) fn read(memory: &dyn GuestAccess, address: u64, bytes: u64) -> Result<Vec<u8>, String> {
     let mut held = vec![0; bytes as usize];
     let read = memory.read(address, &mut held);
     read.map(|()| held).map_err(|error| error.to_string())
 }
 
-fn unread(what: &str, reason: String) -> Error {
+pub(super) fn unread(what: &str, reason: String) -> Error {
     Error::Unsupported(format!("{what}, which can't be read: {reason}"))
 }

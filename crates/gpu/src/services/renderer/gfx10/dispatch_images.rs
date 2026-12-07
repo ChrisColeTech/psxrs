@@ -10,6 +10,7 @@ use shader::ImageShape;
 
 use super::DeviceRenderer;
 use super::dispatch_targets::Drawn;
+use super::mapped_read::read_committed;
 use crate::constants::tiling::IMAGE_3D;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
@@ -101,7 +102,7 @@ fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<
     let surface = texture.surface()?;
     let layout = surface.layout()?;
     let mut raw = vec![0; usize::try_from(bytes).unwrap_or(usize::MAX)];
-    guest.read(texture.address, &mut raw)?;
+    read_committed(guest, &os::partially_resident, texture.address, &mut raw)?;
     let levels = layout.levels.iter();
     levels
         .map(|level| surface.read_level(&raw, level, 0))

@@ -104,7 +104,7 @@ impl Pool {
         !pieces.is_empty()
     }
 
-    fn is_prt(&self, address: u64, size: u64) -> bool {
+    pub(super) fn is_prt(&self, address: u64, size: u64) -> bool {
         let below = self.prt.range(..=address).next_back();
         below.is_some_and(|(&start, &length)| start + length >= address + size)
     }
