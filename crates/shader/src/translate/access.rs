@@ -45,6 +45,7 @@ impl Translator<'_> {
                 }
                 Ok(id)
             }
+            Slot::Undefined if let Some(word) = self.high_word(instruction, operand)? => Ok(word),
             Slot::Undefined => {
                 let reason = format!("reads {operand:?}, which nothing has written");
                 Err(self.error(instruction, FIELD_REGISTER, reason))

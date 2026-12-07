@@ -1,4 +1,4 @@
-use super::{no_rule, own_record, record, refuse};
+use super::{format_rows, no_rule, own_record, record, refuse};
 use crate::constants::gfx10::FIELD_BUFFER_FLAGS;
 use crate::constants::gfx10_opcodes::{mubuf as own_mubuf, smem};
 use crate::constants::opcodes::{mubuf, smrd};
@@ -126,17 +126,14 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
         // from the V# a dispatch supplies (`translate/gfx10/formatted_store.rs`).
         (
             Encoding::Mubuf,
-            own_mubuf::BUFFER_STORE_FORMAT_X
-            | own_mubuf::BUFFER_STORE_FORMAT_XY
-            | own_mubuf::BUFFER_STORE_FORMAT_XYZ
-            | own_mubuf::BUFFER_STORE_FORMAT_XYZW,
+            number,
             gfx10::Control::Buffer(
                 control @ gfx10::BufferControl {
                     device_coherent: false,
                     ..
                 },
             ),
-        ) => {
+        ) if format_rows::STORES.contains(&number) => {
             let mut lowered = own_record(instruction)?;
             let [data, address, resource, scalar] = lowered.sources;
             lowered.destination = data;
@@ -158,14 +155,9 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             Ok(lowered)
         }
         // The translator reads the format from the V# the draw works out.
-        (
-            Encoding::Mubuf,
-            own_mubuf::BUFFER_LOAD_FORMAT_X
-            | own_mubuf::BUFFER_LOAD_FORMAT_XY
-            | own_mubuf::BUFFER_LOAD_FORMAT_XYZ
-            | own_mubuf::BUFFER_LOAD_FORMAT_XYZW,
-            gfx10::Control::Buffer(control),
-        ) => {
+        (Encoding::Mubuf, number, gfx10::Control::Buffer(control))
+            if format_rows::LOADS.contains(&number) =>
+        {
             // With neither `idxen` nor `offen` the element is record 0: the decoder lists no
             // address, and the index is the constant 0.
             let neither = !control.index_enable && !control.offset_enable;

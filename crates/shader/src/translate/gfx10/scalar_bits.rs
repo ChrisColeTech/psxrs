@@ -41,6 +41,14 @@ impl Translator<'_> {
                 self.result(instruction, value)?;
                 self.set_nonzero(instruction, value)
             }
+            ("sop1", sop1::S_BCNT1_I32_B64) => {
+                let [low, high] = self.pair(instruction, instruction.sources[0])?;
+                let low = self.unary(UnaryOp::BitCount, low)?;
+                let high = self.unary(UnaryOp::BitCount, high)?;
+                let value = self.binary(Op::Add, low, high)?;
+                self.result(instruction, value)?;
+                self.set_nonzero(instruction, value)
+            }
             ("sop1", sop1::S_FF1_I32_B32) => {
                 let a = self.read(instruction, instruction.sources[0])?;
                 let value = self.lowest_set(a)?;

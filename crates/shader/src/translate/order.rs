@@ -13,12 +13,14 @@
 //! texels. A read of an image the stretch stored to is still refused. **A buffer load in a
 //! dispatch** follows the same argument (W-BUFFERS): the check refuses a store binding that
 //! overlaps any load's binding, so the load reads the same dwords first; a load through the V#
-//! the stretch stored through is still refused.
+//! the stretch stored through is still refused. **On gfx10** the refusal becomes an order
+//! (`order_load`): see there; the tests are `gfx10_image_order` and `memory_order`.
 
 use super::Translator;
 use crate::constants::FIELD_ORDER;
 use crate::model::{
-    Error, Instruction, Operation, ShaderStage, Value, ValueId, ValueKind, writes_memory,
+    Class, Error, Generation, Instruction, Operation, ShaderStage, Value, ValueId, ValueKind,
+    writes_memory,
 };
 
 /// The image a texel read or a sample reads.
@@ -63,6 +65,13 @@ impl Translator<'_> {
         instruction: &Instruction,
         before: (usize, usize),
     ) -> Result<(), Error> {
+        // A scalar load of a gfx10 program doesn't read what a vector store of the same draw or
+        // dispatch wrote: the scalar cache isn't kept coherent with them, so no program can
+        // depend on it (an assumption, ours: the compilers use a scalar load only for memory
+        // the kernel doesn't write).
+        if instruction.class == Class::Smrd && self.binary.generation == Generation::Gfx10 {
+            return Ok(());
+        }
         let added = self.program.values.get(before.0..).unwrap_or_default();
         let earlier = self.program.block.get(self.stretch..before.1);
         let earlier = earlier.unwrap_or_default();
@@ -90,6 +99,33 @@ impl Translator<'_> {
             let reason = "a load after a store has no rule";
             return Err(self.error(instruction, FIELD_ORDER, reason));
         }
+        Ok(())
+    }
+
+    /// `check_order` for a gfx10 program, which orders a load that may read what an earlier
+    /// store of the stretch wrote instead of refusing it: the values the instruction made are
+    /// computed after the effects before it, so the thread reads what it stored (its own
+    /// accesses are in program order), and a new stretch starts. Another thread's store has
+    /// no order with it on the console either; a dispatch's check still refuses a load that
+    /// is not at the place of the store (`model/dispatch_overlaps.rs`).
+    pub(super) fn order_load(
+        &mut self,
+        instruction: &Instruction,
+        before: (usize, usize),
+    ) -> Result<(), Error> {
+        if self.binary.generation != Generation::Gfx10 {
+            return self.check_order(instruction, before);
+        }
+        if self.check_order(instruction, before).is_ok() {
+            return Ok(());
+        }
+        let after = u32::try_from(before.0)
+            .map_err(|_| Error::InvalidIr("value arena exceeds u32 indices".into()))?;
+        self.program.block.push(Operation::Barrier {
+            after,
+            group: false,
+        });
+        self.new_stretch();
         Ok(())
     }
 }

@@ -51,7 +51,7 @@ impl Translator<'_> {
     }
 
     /// `width` bits of a word from bit `first` on, extended by their sign when `signed`.
-    fn field(
+    pub(super) fn field(
         &mut self,
         word: ValueId,
         first: u32,

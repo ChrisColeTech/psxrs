@@ -101,10 +101,12 @@ impl Translator<'_> {
         Ok(words)
     }
 
-    pub(super) fn formatted_load(
+    /// `half` is `Some(high)` for a D16 load (`formatted_half.rs`): `high` for `_hi_x`.
+    pub(super) fn load_format(
         &mut self,
         instruction: &Instruction,
         channels: u8,
+        half: Option<bool>,
     ) -> Result<(), Error> {
         let (
             Control::Buffer(control),
@@ -158,24 +160,41 @@ impl Translator<'_> {
         let buffer = self.program.add_value(ValueType::Buffer, kind)?;
         let in_range = self.in_range(&address, shape.range())?;
         let words = self.element(&address, buffer, in_range)?;
-        let (zero, one) = if format.number.is_integer() {
+        let (zero, one) = if half.is_some() {
+            (
+                self.half_constant(false, format)?,
+                self.half_constant(true, format)?,
+            )
+        } else if format.number.is_integer() {
             (self.constant(0)?, self.constant(1)?)
         } else {
             (self.constant(0)?, self.constant(1.0_f32.to_bits())?)
         };
+        let mut values = Vec::new();
         for channel in 0..channels {
             // Out of range, only what comes from memory becomes 0.
             let value = match shape.channel(channel, format) {
                 ChannelSelect::Zero => zero,
                 ChannelSelect::One => one,
                 ChannelSelect::Component(component) => {
-                    let value = self.component(&words, format, component)?;
+                    let value = match half {
+                        Some(_) => self.half_channel(instruction, &words, format, component)?,
+                        None => self.component(&words, format, component)?,
+                    };
                     self.select(in_range, value, zero)?
                 }
             };
-            let register = Operand::Vgpr(data.wrapping_add(channel));
-            self.write(instruction, register, value)?;
+            values.push(value);
         }
-        Ok(())
+        match half {
+            None => {
+                for (channel, value) in (0..).zip(values) {
+                    let register = Operand::Vgpr(data.wrapping_add(channel));
+                    self.write(instruction, register, value)?;
+                }
+                Ok(())
+            }
+            Some(high) => self.write_halves(instruction, data, &values, high),
+        }
     }
 }

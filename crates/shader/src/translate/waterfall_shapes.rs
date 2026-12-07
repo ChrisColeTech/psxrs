@@ -8,6 +8,8 @@ use crate::model::{Class, Instruction, Operand};
 const SCALAR_LOAD_MOST: u32 = 16;
 /// The most registers another memory instruction's scalar source covers: a T#.
 const DESCRIPTOR_MOST: u32 = 8;
+/// A V#.
+const BUFFER_DESCRIPTOR_DWORDS: u32 = 4;
 /// An image instruction's sources after its T#: an S# (`formats/gfx10/lower/image.rs`).
 const SAMPLER_DWORDS: u32 = 4;
 
@@ -40,7 +42,8 @@ fn number(operand: Operand) -> Option<u32> {
 /// instruction with no 64-bit operand in its name; a pair for anything else ALU. Another
 /// memory instruction's lowered record doesn't say which source is a V# (4), a T# (8) or an
 /// S# (4), so each of its scalar sources counts as a T#, but a buffer instruction's third
-/// (its offset register, `formats/gfx10/lower/memory.rs`) and an image instruction's after
+/// (its offset register, `formats/gfx10/lower/memory.rs`; its second is a V#, 4 registers) and
+/// an image instruction's after
 /// the first (its S#): no descriptor overlapping a mask goes unseen.
 fn covered(instruction: &Instruction, source: Option<usize>, wide: bool) -> u32 {
     let name = instruction.mnemonic();
@@ -57,6 +60,9 @@ fn covered(instruction: &Instruction, source: Option<usize>, wide: bool) -> u32 
         (Some(0), _) if scalar_load => 2,
         (Some(_), _) if scalar_load => 1,
         (Some(2), _) if buffer => 1,
+        // A buffer instruction's record is the address, the V# and the offset
+        // (`formats/gfx10/lower/memory.rs`, every form): a V# is four registers.
+        (Some(1), _) if buffer => BUFFER_DESCRIPTOR_DWORDS,
         (Some(1..), _) if name.starts_with("image_") => SAMPLER_DWORDS,
         (Some(_), _) if !alu => DESCRIPTOR_MOST,
         _ if !wide && !name.contains("64") => 1,
