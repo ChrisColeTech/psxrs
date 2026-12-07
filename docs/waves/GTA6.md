@@ -2592,6 +2592,20 @@ refusal's text, then the code it names, before running again. The shader agent's
 to the lead in one line (hash, T# words, user words, error). Rule slips to not repeat: no `sed`,
 scripts, heredocs or `git checkout` to edit or undo; Edit/Write only, even for deletions.
 
+**Successor 12, run p14b (`2c3c7150`).** The 408 s stop is fixed as a class: a colour target
+whose own format can't be stored to (R8G8B8A8_SRGB, B8G8R8A8_SRGB) but whose view family can
+gets STORAGE usage and `EXTENDED_USAGE` (`resources/image.rs`); views of it in a format that
+can't store are limited to the usage that format has (`image_allocation.rs`, `view_usage`);
+`shown_target` asks the view's format (`stored_surfaces.rs`). Device test
+`render/tests/stored_srgb.rs` (bus 04, validation layer: a hand-assembled `OpImageWrite` at level
+1 of a drawn SRGB target lands, the SRGB view is refused by name). p14 (first try) ended at 10 s
+by the harness's own `OSError 22`: a `| Select -First 5` on the play command closed its pipe;
+run it unpiped. p14b passed the 408 s point and stopped at about 406 s of frames (the same game
+point) on the shader agent's: dispatch program `0x14a41ec00` hash `9705d097`, "gfx10 shader at
+byte 0x24, field image dimension: image_store: the T# at user SGPR s0 has type 9, not 13 (word
+0x9)" (a 2D `image_store` over a T# of type 13, a 2D array). The 554 s stop (stencil plane of
+`0xfbc1b70000`) is probably the p12 class; not reached yet.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
