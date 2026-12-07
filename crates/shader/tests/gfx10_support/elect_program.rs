@@ -31,7 +31,7 @@ const MOVES: [u32; 5] = [
 
 /// `v_cmp_lt_u32 vcc, limit, v2`: the lanes whose `t & 7` is above `limit` (0 to 7).
 fn compare(limit: u32) -> u32 {
-    0x7d82_0400 | 0x80 + limit
+    0x7d82_0400 | (0x80 + limit)
 }
 
 /// The words for a wave of `wave` lanes and the lanes `limit` leaves in the mask.
