@@ -46,6 +46,8 @@ pub struct Raster {
     /// The depth bias of both faces, as the bits of the constant factor, the clamp and the
     /// slope factor; `None` is no bias.
     pub depth_bias: Option<[u32; 3]>,
+    /// A triangle covers every pixel it touches (conservative rasterization, overestimating).
+    pub conservative: bool,
 }
 
 /// One target's blend equation, in the register's own factor and function numbers.
@@ -152,6 +154,7 @@ pub fn raster(registers: &Registers) -> Raster {
         depth_minus_one_to_one: clipper & 1 << 19 == 0,
         depth_clamp: None,
         depth_bias: None,
+        conservative: false,
     }
 }
 
