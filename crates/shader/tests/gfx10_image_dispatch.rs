@@ -70,25 +70,31 @@ fn checked(words: &[u32], user_data: &[u32]) -> Result<Vec<u32>, shader::Error> 
 }
 
 #[test]
-fn a_store_at_a_mip_level_passes_at_level_0_and_is_refused_at_another() {
+fn a_store_at_a_mip_level_passes_and_the_device_is_told_the_level() {
     let words = [&MOVES[..], &[LEVEL], &STORE_MIP_ARRAY].concat();
-    for (level, passes) in [(0, true), (1, false)] {
+    for level in [0, 1, 3] {
         let user_data = [&t_sharp(TYPE_2D_ARRAY)[..], &[level, 0, 0, 0]].concat();
-        match checked(&words, &user_data) {
-            Ok(spirv) => {
-                assert!(passes, "level {level}");
-                valid(&spirv);
-            }
-            Err(error) => {
-                assert!(!passes, "level {level}: {error}");
-                let text = error.to_string();
-                assert!(
-                    text.contains("mip level 1: the device binds level 0 only"),
-                    "{text}"
-                );
-            }
-        }
+        valid(&checked(&words, &user_data).expect("checked"));
+        let module = compile_dispatch(&binary(&words, user_data.to_vec())).expect("compiles");
+        let levels = module
+            .image_levels(&user_data, &mut |_| None)
+            .expect("levels");
+        assert_eq!(levels, [(0, level)]);
     }
+}
+
+#[test]
+fn a_level_that_isn_t_one_number_is_refused() {
+    // v_mov_b32 v7, v0: the thread's own number is the level.
+    let words = [&MOVES[..], &[0x7e0e_0300], &STORE_MIP_ARRAY].concat();
+    let user_data = [&t_sharp(TYPE_2D_ARRAY)[..], &[0, 0, 0, 0]].concat();
+    let error = checked(&words, &user_data)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        error.contains("isn't one number for the dispatch"),
+        "{error}"
+    );
 }
 
 #[test]

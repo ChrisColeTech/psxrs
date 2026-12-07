@@ -3,26 +3,13 @@
 
 use shader::{BoundMemory, DispatchModule, MemoryRange, Place, ReadDword, TexelNumber};
 
+use super::image_numbers::{held_number, numbered};
 use super::program::refused;
 use crate::model::Error;
 use crate::services::platform::ImageArray;
 use crate::services::renderer::gfx10::dispatch_images::DispatchTexture;
 use crate::services::renderer::gfx10::dispatch_targets::Drawn;
 use crate::services::renderer::textures::integer_formats::texel_number;
-
-/// Whether the module's texels of `binding` are its T#'s numbers: not when it combines them
-/// atomically (an atomic's image is `R32ui` whatever its T# says).
-fn numbered(module: &DispatchModule, binding: u32) -> bool {
-    let mut uses = module.accesses().iter().filter(|it| it.binding == binding);
-    !uses.any(|it| matches!(it.place, Place::Atomic(_)))
-}
-
-/// What the module takes `binding`'s texels as.
-fn held_number(module: &DispatchModule, binding: u32) -> TexelNumber {
-    let numbers = module.texel_numbers().iter();
-    let found = numbers.clone().find(|(at, _)| *at == binding);
-    found.map_or(TexelNumber::Float, |(_, number)| *number)
-}
 
 /// The numbers the T#s of the module's images hold (`numbered`), by binding, where they are
 /// integers: the module the dispatch needs is compiled for them (`program.rs`).
@@ -113,6 +100,7 @@ fn tables(
                 stored: false,
                 read: false,
                 atomic: false,
+                level: 0,
             });
         }
         if low < high {
@@ -144,6 +132,7 @@ pub(super) fn bind(
         (bindings, &mut found),
     )?;
     let words = module.image_words(user_data, read).map_err(shader)?;
+    let levels = module.image_levels(user_data, read).map_err(shader)?;
     for (binding, words) in words {
         let cant = |error: Error| {
             let uses = module.accesses().iter().filter(|it| it.binding == binding);
@@ -192,6 +181,10 @@ pub(super) fn bind(
             stored,
             read: stored && reads,
             atomic: uses.clone().any(|it| matches!(it.place, Place::Atomic(_))),
+            level: levels
+                .iter()
+                .find(|it| it.0 == binding)
+                .map_or(0, |it| it.1),
         });
     }
     Ok((found, arrays))

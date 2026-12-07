@@ -3111,3 +3111,18 @@ program takes the subgroup for its wave (batch 7, the lead's call). The test fil
 were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing in the
 translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
 `348123fa99a19c2e` (unchanged, no shader change).
+
+## Live stop: stores and loads at a mip level in dispatches (2026-12-07)
+
+GTA VI run p5, 413.8 s: dispatch 86973c2e (`eboot.bin@ab1dfa7`, a mip-chain downsample) refused
+"an image store through binding 0 at mip level 3: the device binds level 0 only".
+
+| Rule | How it is checked |
+|---|---|
+| **The level is exposed and the device binds it** (`shader` `dispatch_levels.rs`: `DispatchModule::image_levels`, `access_levels`; `dispatch_texels.rs` `constant_level`; gpu `gfx10/dispatch/images.rs`, `renderer/gfx10/dispatch_images.rs` `DispatchTexture::level`): every texel store or load through a stored image names one number for the dispatch (a word, a sum of words), the same through the binding, relative to the T#'s base level; the check refuses a level that isn't one number or that differs between accesses of a binding, and a size query of the image when its level isn't 0 (the view's size is that of the bound level). The module ignores the level (its coordinates and sizes are the bound view's: a load of a stored image at a level no longer refuses in the backend). The device's stored view is the T#'s base level plus that level, alone (`stored_parts.rs` `view`); a level past the T#'s last, or any level of a drawn render target, is refused by name. The device image holds every level and is kept by address, so overlap and read-back are the surface's, as for level 0 | `shader gfx10_image_dispatch`: a store at levels 0, 1 and 3 passes `spirv-val` and `image_levels` says so; a level that is the thread's number is refused. **Device, bus 02** (`gpu gfx10_dispatch_levels`, the whole PS5 path; validation layer on; no owner game or emulator): `86973c2e` over 8_8_8_8_UINT chains of four levels stores level 2 of the source into level 3 of the target: level 3 (512 bytes) **0 wrong**, levels 0 to 2 of the target **0 bytes changed** |
+
+The renderer's resource code wasn't changed beyond `DispatchTexture::level` and the view's first
+level in `dispatch_images.rs` (two small edits in a file of the picture agent's). Not covered: a
+level of a drawn colour target (refused), the sampled path (a T# of levels 0 to 11 sampled at a
+constant or computed level worked before). Assumption: the level operand is relative to the
+T#'s base level (the ISA clamps the sum to the last level; only in range is accepted here).

@@ -33,6 +33,9 @@ pub(crate) struct DispatchTexture {
     pub read: bool,
     /// The module combines its texels atomically (an `R32ui` view).
     pub atomic: bool,
+    /// The mip level, from the T#'s base level, the module stores to or loads from through
+    /// it (`shader::DispatchModule::image_levels`): a stored image's view is that level alone.
+    pub level: u32,
 }
 
 /// The texture a T# describes in memory, all the bytes its surface covers there, and the span
@@ -125,7 +128,25 @@ impl DeviceRenderer {
         for it in bound {
             let (texture, bytes, _, target) = drawn.placed(it.words)?;
             // The module takes the T#'s integers (`dispatch/images.rs`), unless atomically.
-            let (key, view) = stored_key(&texture, it.shape, (it.atomic, !it.atomic))?;
+            let (key, mut view) = stored_key(&texture, it.shape, (it.atomic, !it.atomic))?;
+            if it.level > 0 {
+                let level = texture.base_level + it.level;
+                if target || level > texture.last_level {
+                    let (base, last) = (texture.base_level, texture.last_level);
+                    return Err(Error::Unsupported(format!(
+                        "a dispatch's access at mip level {} of the image at {:#x}, {}: levels \
+                         {base} to {last} of the T#",
+                        it.level,
+                        texture.address,
+                        if target {
+                            "a render target"
+                        } else {
+                            "past the T#'s last level"
+                        },
+                    )));
+                }
+                view.levels.0 = level;
+            }
             images.push(DispatchImage {
                 binding: it.binding,
                 element: it.element,

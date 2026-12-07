@@ -2,6 +2,7 @@
 //!
 //! Each coordinate must be a constant, or a constant plus the thread's place on one axis of
 //! the dispatch: its number in the group plus its group's number times the group's size.
+//! All of one binding's accesses name the same mip level (`dispatch_levels.rs`).
 //! No two coordinates follow the same axis, and every axis on which threads differ is
 //! followed by one. Then two threads store to different texels. A texel outside the image is
 //! skipped by the module, so the coordinates need no range; one that could wrap past 32 bits
@@ -44,23 +45,19 @@ fn followed(address: ThreadAddress, threads: &Threads) -> Result<Option<usize>, 
     Ok(found)
 }
 
-/// A store's mip level must be 0: the device binds a storage image's base level only
-/// (`backend/spirv/image_stores.rs`).
-fn check_level(
+/// The mip level a texel store or load names (0 when it names none), relative to the T#'s
+/// base level: it must be one number for the dispatch, and the device then binds the image
+/// as a view of that level alone (`DispatchInputs::levels`; `backend/spirv/image_stores.rs`).
+pub(super) fn constant_level(
     binding: u32,
     level: Option<ValueId>,
     addresses: &ThreadAddresses,
-) -> Result<(), Error> {
-    let Some(level) = level else { return Ok(()) };
+) -> Result<u32, Error> {
+    let Some(level) = level else { return Ok(0) };
     match addresses.get(level) {
-        Some(address) if address.base == 0 && address.factors.iter().all(|f| *f == 0) => Ok(()),
-        Some(address) if address.factors.iter().all(|f| *f == 0) => refuse(format!(
-            "an image store through binding {binding} at mip level {}: the device binds level \
-             0 only",
-            address.base
-        )),
+        Some(address) if address.factors.iter().all(|f| *f == 0) => Ok(address.base),
         _ => refuse(format!(
-            "the mip level of an image store through binding {binding} isn't one number for \
+            "the mip level of an image access through binding {binding} isn't one number for \
              the dispatch"
         )),
     }
@@ -70,11 +67,10 @@ fn check_level(
 /// threads' places are the same.
 pub(super) fn texel_place(
     binding: u32,
-    (coordinates, level): ([Option<ValueId>; 3], Option<ValueId>),
+    coordinates: [Option<ValueId>; 3],
     addresses: &ThreadAddresses,
     threads: &Threads,
 ) -> Result<TexelPlace, Error> {
-    check_level(binding, level, addresses)?;
     let mut place = [None; 3];
     let mut followers = [0_u32; 3];
     for (index, coordinate) in coordinates.into_iter().enumerate() {
