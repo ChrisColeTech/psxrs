@@ -248,7 +248,79 @@ remaining per group.
 Order: WP0, then WP1 and WP2 in parallel (shader agent, picture agent); WP3 after WP1; WP4 as a
 design note meanwhile; WP5 to WP7 as the list shows; WP8 when a run first reaches control.
 
-## 7. Open problems found while writing this
+### 6.1 The list after WP1's first steps (run p28diag, picture agent, 2026-12-08)
+
+Tree: `wave-gta6-picture` at the merge of `gameplay-60fps` `6fd754ee` (the shader branch's
+waterfall in an else arm, the lowest-set-lane idiom `2f7ce886`, D16 formats, `c8673b3f`), host
+rebuilt, package relinked, full route with `PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1` (pictures and
+frame times invalid). **The run is shorter than p26diag: frames stopped at 587 s (frame 16806,
+GPU idle, the game's threads still answering imports) and the player quit at 617 s; p26diag ran
+732 s.** So the last ~115 s of the route are missing from this list. The stop came at the end of
+a burst of draw refusals (surfaces `0x10c8280000`...) and dispatch refusals (PM4 buffers
+`0x104b8c0880`, `0x104b8e0080`); no refusal line is the stop (diagnostic mode skips them). It
+is not yet known whether skipping a dispatch left a wait that nothing releases (likely, in this
+mode) or a regression of ours; the production run of job 3 tells.
+
+Counts (first-meeting lines; a program is counted once, by its first refusal):
+
+| | p25diag | p26diag | p28diag |
+|---|---|---|---|
+| refusal lines | 657 | 892 (879 classed) | 755 |
+| dispatch programs not compiling | 277 | 305 | 283 |
+| dispatch programs refused by the check | - | 47 | 50 |
+| draw lines | - | 84 | 55 |
+
+(The "480 dispatch programs" quoted at p25diag counted lines, not programs; by distinct hash it
+was 277.) 333 programs are in both p26 and p28, 26 only in p26 (route cut), 8 only in p28.
+
+Distinct dispatch programs by whole reason (p26 -> p28; a program that moved on to a later
+refusal counts under its new reason):
+
+| Reason group | p26 | p28 | Note |
+|---|---|---|---|
+| `image_sample_lz`/`_l`/`image_sample` T# or sampler register (phi of loads, indexed table) | 84 | 72 | 70 of them unchanged; 14 left the list (route cut or compiled); the phi-sample is the shader agent's next step |
+| lane mask read as an integer (`s_bcnt1`, `s_sub`, `v_bcnt`, `s_cmp`) | 42 | 16 | WP1 fell: 18 moved to `v_readfirstlane` may differ, 9 to the V# group below |
+| `v_readlane_b32`, lane written in another block | 34 | 36 | unchanged (34 of 34 stay) |
+| formatted load V# "not the same for a whole draw" | 1 | **26** | **new**: the programs that got past the waterfall now stop on the V# the loop chooses per lane (16 from `s_ff1`/xor-Sgpr, 9 from lane-mask) |
+| `v_readfirstlane_b32`, value may differ between lanes | 6 | 26 | 18 moved here from lane-mask; same family, the waterfall's index |
+| `s_ff1`, xor of a waterfall's leftover Sgpr | 22 | 2 | **fell** (16 now stop on the V# group, 1 on `buffer_store_format_x`) |
+| `s_bfm_b64` and other opcodes without a rule | 19 | 10 | 7 moved to lane-mask, 2 to readfirstlane |
+| `buffer_load_format_d16_hi_x`/`_d16_x` | 12 | 5 | 6 moved on to `buffer_store_format_d16_xyzw` |
+| `buffer_store_format_d16_xyzw`, no rule for a store of 4 channels | 1 | 7 | the D16 loads compile now; the stores are next |
+| `buffer_store_format_x`, no rule | 8 | 9 | |
+| `s_cbranch_vccz`/`vccnz` lane-varying | 6 | 6 | |
+| `v_writelane_b32` | 12 | 12 | |
+| reads a Vgpr nothing has written | 11 | 11 | |
+| loop variable (lane may not have run a write) | 7 | 9 | |
+| VCC vote or group barrier in a loop that turns unevenly | 6 | 6 | |
+| shader resource at user SGPR (V# offset a user word) | 5 | 1 | fell: now reaches `image_gather4_l` (3) |
+| constant buffer V# not draw words | 4 | 4 | |
+| `image_gather4_l` from a level Vulkan can't choose | 1 | 4 | 3 arrived from the user-SGPR group |
+| SPIR-V backend, `COMPUTE_PGM_RSRC2`, `s_load` descriptor, scalar load of unmapped memory | 9, 6, 4, 2 | 9, 6, 4, 3 | |
+| `v_add_f16` no rule | 0 | 1 | new (14 lines) |
+| dispatch checks (range, stores overlap, address needs more than words, image-store coordinate, V# built in registers, bindless table) | about 47 | about 50 | the shader agent's WP4 |
+
+In lines (a program is met at many dispatches): the V# group is 1 -> 77, `buffer_store_format_d16_xyzw`
+51 -> 135, `s_ff1`/waterfall leftovers 68 -> 4, lane-mask 70 -> 18, user SGPR 39 -> 2,
+`image_sample*` descriptor 133 -> 86, D16 loads 133 -> 35.
+
+**What fell:** the waterfall's lane-mask lines (`s_ff1`, `s_sub`, `v_bcnt`: 64 lines, 20 programs
+off the first position), the user-SGPR group, the context-register-set-to-a-value draw lines
+(22 -> 2) and the colour target with DCC lines (18 -> 0: my WP6 work, `a53e36a1`). **What
+grew:** only by programs moving to their next refusal (the V# group, readfirstlane, the D16
+store). **What is new:** the 9 "depth bias in units other than the depth format's" draws (the
+route reached a draw with a bias the old route did not) and `v_add_f16`.
+
+**The 25 depth-surface lines and the 6 DCC-key lines.** Depth surface held / nothing drawn: 25
+-> 27 lines in two forms: 12 "no HTILE" (25 before) and 15 "its HTILE words are not one value"
+(0 before, all one surface `0x105ef60000`, words `0xffffffff` against `0`: a surface the title
+drew or wrote partly, new in this route). The "no HTILE" surfaces are the same ones as before:
+`0x10c8280000` (8 -> 5 lines), `0x10ca280000` (5 -> 4), `0x10c5680000` (1 -> 1),
+`0xfbe3210000` (1 -> 1); three p26 surfaces (`0x10c8680000`, `0x10c8480000`, `0x10c7a80000`,
+10 lines) are absent, but they come after the point where this run stopped, so that is not
+evidence. DCC keys all `0x10`: 6 -> 4, the same targets. **They did not fall with the shader
+refusals, so they are not consequences of the skipped dispatches: they are the picture side's**
+(a draw-side class, built under job 2 below). Open problems found while writing this
 
 - The D16 batch (`c8673b3f`, gameplay-60fps would be `ac0ab995`) **fails two of its own tests**
   on the merged tree and on the shader branch tip: `gfx10_image_order`
