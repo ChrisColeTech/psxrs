@@ -65,8 +65,12 @@ pub(super) fn surface(reader: Reader<'_>) -> Result<Target, Error> {
     let bases = [base(0)?, base(1)?, base(2)?, base(3)?];
     let [address, mut stencil, ..] = bases;
     let placed = |base: u64| base != 0 && base.is_multiple_of(BLOCK_BYTES);
-    // Without a stencil plane, its bases name nothing.
-    let same = bases[2] == address && (!has_stencil || bases[3] == stencil);
+    // Without a stencil plane, its bases name nothing, and a plane the view makes read-only is
+    // never written, so its write base (0 in GTA VI's draws, p26diag) names nothing either
+    // (AnyPS5 `State.cpp:617,1290`: a plane is written elsewhere only if it is not read-only).
+    let z_same = view & Z_READ_ONLY != 0 || bases[2] == address;
+    let s_same = !has_stencil || view & STENCIL_READ_ONLY != 0 || bases[3] == stencil;
+    let same = z_same && s_same;
     if !same || !placed(address) || (has_stencil && !placed(stencil)) {
         return refuse(format!(
             "a depth and stencil surface read at {address:#x} and {stencil:#x}, and written at \

@@ -106,6 +106,45 @@ fn a_discard_in_a_draw_that_writes_stencil_needs_the_tests_after_the_program() {
     }
 }
 
+/// GTA VI's draws read a depth and stencil surface with write bases of 0 (p26diag): a plane the
+/// view makes read-only is never written, so its write base is not read; a plane that is
+/// written still needs its write base to be its read base.
+#[test]
+fn a_write_base_of_a_read_only_plane_names_nothing() {
+    let with = |view: u32| {
+        let zero = [context(0x14, &[0, 0]), context(0x1c, &[0, 0])].concat();
+        let packets = [colored(), vec![depth(DEPTH, STENCIL, SIZE, 0), zero]].concat();
+        let packets = [
+            packets,
+            vec![context(0x200, &[0x0070_0771]), context(0x2, &[view])],
+        ];
+        let mut rendered = Rendered::default();
+        let layout = Layout {
+            width: SIZE.0,
+            height: SIZE.1,
+            swizzle: DEPTH_BLOCKS,
+            format: Format::Depth(3),
+            htile: 0,
+            stencil: STENCIL,
+            levels: 1,
+            level: 0,
+        };
+        rendered.add(Target {
+            address: DEPTH,
+            layout,
+        });
+        build_over(&packets.concat(), &rendered, (true, true)).map(|_| ())
+    };
+    assert_eq!(with(0x300_0000), Ok(()));
+    for view in [0, 0x100_0000, 0x200_0000] {
+        let error = with(view).expect_err("a written plane has no write base");
+        assert!(
+            error.contains("and written at 0x0 and 0x0"),
+            "{view:#x}: {error}"
+        );
+    }
+}
+
 /// GTA VI's `0x810` (early depth order and `ALPHA_TO_MASK_DISABLE`, p26diag) runs nothing more
 /// than `0x10`; bit 11 with a bit that makes the program run is still refused.
 #[test]
