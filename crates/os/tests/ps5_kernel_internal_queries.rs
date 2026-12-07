@@ -53,7 +53,13 @@ fn a_segment_table_matches_executable_segments_only() {
 fn rusage_signals_and_stack_addresses() {
     let title = Title::new();
     let rusage = |who: i32| title.call(KERNEL, "hHlZQUnlxSM", &[who as u32 as u64, 0x1100]);
-    let burn = (0..2_000_000u64).fold(0u64, |sum, value| sum.wrapping_add(value * value));
+    // Windows updates a process's CPU time about every 15.6 ms, so a short burn can read as
+    // zero: spin for a fixed 40 ms of wall time, which always spans a tick.
+    let start = std::time::Instant::now();
+    let mut burn = 0u64;
+    while start.elapsed() < Duration::from_millis(40) {
+        burn = (0..10_000u64).fold(burn, |sum, value| sum.wrapping_add(value * value));
+    }
     assert_ne!(burn, 1);
     assert_eq!(rusage(0), 0);
     let user =
