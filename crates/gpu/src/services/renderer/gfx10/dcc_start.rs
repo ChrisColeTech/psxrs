@@ -20,6 +20,8 @@ use crate::model::gfx10::surfaces::{Format, Rendered, Target, UNCOMPRESSED_KEY a
 
 /// `CB_COLOR0_CLEAR_WORD0`; another slot's is in its block of colour registers.
 const CLEAR_WORD: usize = 0x323;
+/// The data format 16_16 (`color.rs`).
+const FORMAT_16_16: u32 = 5;
 
 /// What new targets that a draw reads start with: each colour target's colour, by its address,
 /// and the depth surface's depth and stencil (`depth_start.rs`).
@@ -75,7 +77,7 @@ fn start(
     slot: usize,
     memory: &dyn GuestAccess,
 ) -> Result<Option<[f32; 4]>, Error> {
-    let Format::Color { order, .. } = target.layout.format else {
+    let Format::Color { order, data, .. } = target.layout.format else {
         return Ok(None);
     };
     // The drawn level's keys: the others say what the other levels hold.
@@ -97,7 +99,11 @@ fn start(
     let texel = reader
         .get(colors::register(CLEAR_WORD, slot))?
         .to_le_bytes();
-    colour(code, texel, order).map(Some).ok_or_else(|| {
+    let known = match data {
+        FORMAT_16_16 => colour_16_16(code, texel),
+        _ => colour(code, texel, order),
+    };
+    known.map(Some).ok_or_else(|| {
         Error::Unsupported(format!(
             "a draw that uses what the target at {:#x} held: its DCC keys at {address:#x} all \
              hold {code:#x}{}",
@@ -129,6 +135,29 @@ pub(super) fn colour(code: u8, texel: [u8; 4], order: u32) -> Option<[f32; 4]> {
             Some([rgb, rgb, rgb, alpha])
         }
         _ => None,
+    }
+}
+
+/// The colour of clear `code` in a 16_16 float target: the register clear texel holds red in
+/// its low half and green in its high half; blue is 0 and alpha 1 (the target has neither). The
+/// fixed codes are 0 and 1, whatever the format.
+pub(super) fn colour_16_16(code: u8, texel: [u8; 4]) -> Option<[f32; 4]> {
+    if code != 0x20 {
+        return colour(code, texel, 0);
+    }
+    let half = |low, high| half_to_float(u16::from_le_bytes([low, high]));
+    Some([half(texel[0], texel[1]), half(texel[2], texel[3]), 0.0, 1.0])
+}
+
+/// An IEEE half as a float.
+fn half_to_float(bits: u16) -> f32 {
+    let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let (exponent, fraction) = (i32::from(bits >> 10 & 0x1f), f32::from(bits & 0x3ff));
+    match exponent {
+        0 => sign * fraction * 2f32.powi(-24),
+        0x1f if fraction == 0.0 => sign * f32::INFINITY,
+        0x1f => f32::NAN,
+        _ => sign * (1.0 + fraction / 1024.0) * 2f32.powi(exponent - 15),
     }
 }
 

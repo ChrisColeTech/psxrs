@@ -29,6 +29,7 @@ const INFO_BITS: u32 = 0x1000_9f7c;
 /// target covers.
 const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
+const FORMAT_16_16: u32 = 5;
 const FLOAT: u32 = 7;
 /// `CB_COLOR0_INFO` bit 15: blending clamps to the format's range.
 const CLAMP: u32 = 1 << 15;
@@ -64,9 +65,11 @@ pub(super) fn target(reader: Reader<'_>, slot: usize) -> Result<(TargetSpec, Tar
     let bits = INFO_BITS | if float { ROUND_MODE } else { 0 };
     let info = reader.only(info_register, bits, "a colour target's format")?;
     let (data, number, order) = (info >> 2 & 0x1f, info >> 8 & 7, info >> 11 & 3);
-    // DCC keys are sized and decoded for 8_8_8_8 texels (`dcc_start.rs`); a normalized target
-    // clamps its blending (AnyPS5 `State.cpp:2617`). The format itself is `formats::color`'s.
-    let dcc = info & DCC != 0 && data != FORMAT_8_8_8_8;
+    // DCC keys are sized for four-byte texels and decoded for 8_8_8_8 and 16_16 float ones
+    // (`dcc_start.rs`); a normalized target clamps its blending (AnyPS5 `State.cpp:2617`). The
+    // format itself is `formats::color`'s. GTA VI's `0x10040714` (p26diag, slot 4).
+    let keyed = data == FORMAT_8_8_8_8 || (data == FORMAT_16_16 && number == FLOAT);
+    let dcc = info & DCC != 0 && !keyed;
     let unclamped = info & CLAMP == 0 && matches!(number, 0 | 1 | 6);
     if dcc || unclamped {
         let what = if dcc { "with DCC" } else { "unclamped" };
