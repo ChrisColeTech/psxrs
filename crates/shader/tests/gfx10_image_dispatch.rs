@@ -34,6 +34,7 @@ const RESOURCES: [(usize, u32); 4] = [(8, 0x1390), (12, 0x1398), (16, 0x13a0), (
 /// T# types (word 3, bits 28 to 31).
 const TYPE_1D: u32 = 0x8 << 28;
 const TYPE_2D: u32 = 0x9 << 28;
+const TYPE_3D: u32 = 0xa << 28;
 const TYPE_2D_ARRAY: u32 = 0xd << 28;
 
 fn binary(words: &[u32], user_data: Vec<u32>) -> ShaderBinary {
@@ -80,6 +81,37 @@ fn a_store_at_a_mip_level_passes_and_the_device_is_told_the_level() {
             .image_levels(&user_data, &mut |_| None)
             .expect("levels");
         assert_eq!(levels, [(0, level)]);
+    }
+}
+
+/// Which T# types a texel store takes, by the instruction's dimension: its own type, and a
+/// plain 2D one for the array form (`translate/gfx10/image.rs` `array_over_plane`). Other
+/// pairs are refused by the types, as before.
+#[test]
+fn a_2d_array_store_takes_a_2d_t_sharp_and_the_other_pairs_are_refused() {
+    let array = [&MOVES[..], &[LEVEL], &STORE_MIP_ARRAY].concat();
+    let plane = [&MOVES[..], &STORE_HALVES].concat();
+    let line = [&MOVES[..], &STORE_LINE].concat();
+    let user = |kind| [&t_sharp(kind)[..], &[0, 0, 0, 0]].concat();
+    for (name, words, kind, passes) in [
+        ("2D array over 2D", &array, TYPE_2D, true),
+        ("2D array over 2D array", &array, TYPE_2D_ARRAY, true),
+        ("2D array over 3D", &array, TYPE_3D, false),
+        ("2D array over 1D", &array, TYPE_1D, false),
+        ("2D over 2D array", &plane, TYPE_2D_ARRAY, false),
+        ("2D over 3D", &plane, TYPE_3D, false),
+        ("1D over 2D", &line, TYPE_2D, false),
+    ] {
+        let user_data = user(kind);
+        let compiled = compile_dispatch(&binary(words, user_data.clone()));
+        match (compiled, passes) {
+            (Ok(_), true) => valid(&checked(words, &user_data).expect("checked")),
+            (Err(error), false) => {
+                let text = error.to_string();
+                assert!(text.contains("the T# at"), "{name}: {text}");
+            }
+            (other, _) => panic!("{name}: {:?}", other.err()),
+        }
     }
 }
 

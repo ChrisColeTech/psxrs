@@ -2,6 +2,7 @@
 //! (`formats/gfx10/lower/image.rs`). The forms are gfx7's, so their address order and sample
 //! rules are `translate/image_address.rs`'s.
 
+mod array_plane;
 mod sampler_word;
 mod table_image;
 
@@ -89,6 +90,7 @@ impl Translator<'_> {
         instruction: &Instruction,
         control: ShapedImage,
     ) -> Result<(), Error> {
+        let control = self.array_over_plane(instruction, control);
         let image = self.shaped_resource(instruction, &control)?;
         let Some(("mimg", number)) = operation(instruction) else {
             return Err(self.untranslated(instruction));

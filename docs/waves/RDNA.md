@@ -3112,6 +3112,28 @@ were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing i
 translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
 `348123fa99a19c2e` (unchanged, no shader change).
 
+## Live stop: `9705d097`, a 2D-array store over a plain 2D T# (2026-12-07, run p14b)
+
+"image_store: the T# at user SGPR s0 has type 9, not 13": the instruction is
+`image_store v[0:3], v[4:6], s[0:7] dim:SQ_RSRC_IMG_2D_ARRAY` (the lead's note had it the other
+way round: the dimension is the array, the T# is the plain 2D image, type 9). v6 is the group's z
+(`eboot.bin@a3f5dc8`, 12 user words: the T#, a colour; groups of 8 x 8).
+
+| Rule | How it is checked |
+|---|---|
+| **A texel load or store of the 2D-array shape over a type 9 T# is the 2D one** (`translate/gfx10/image.rs` `array_over_plane`): the layer register isn't read, the instruction becomes `Plane` with the rest of its addresses (the level of an `_mip` form stays). Reference: rps5e `ps5gpu/src/shader/image.rs` `texel_address_inside` (the access is limited only for a 1D T# (slice 0) and a 3D one (slice below the depth); a 2D T# takes it everywhere) and `ps5shader/.../materialize.rs` `descriptor_dimension` (a 2D T# is bound as 2D whatever the instruction). **Taken from rps5e's measurements on RDNA2, not measured here.** With the layer from the group's z, a dispatch with more than one group in z has several threads on one texel: the check refuses that by axis | `shader gfx10_image_dispatch`: a store of the array form over types 2D and 2D array compiles and checks; over 3D and 1D, and the 2D form over a 2D array or 3D, and the 1D form over 2D are refused by their types ("the T# at ... has type N, not M"). **Device, bus 02** (validation layer on, no owner game): `gpu gfx10_dispatch_array_plane` runs `9705d097` itself over a 16 x 16 `8_8_8_8_UNORM` type 9 T# through the whole PS5 path: 256 texels, 0 wrong |
+
+**The class (what each instruction dimension reads from each T# type), by that source**, for
+loads and stores: 1D over 1D, 2D over 2D, 3D over 3D, cube and 2D array over 2D array (cube over
+cube) read their own (translated); **2D array over 2D: the 2D image (this stop)**; 2D over 2D array:
+rps5e binds the T# as 2D, its first layer; 3D over 2D array: as a 2D array with z the layer; 3D over
+1D or 2D T#: reads 0 unless z is 0 (loads); 2D array store over a 1D T#: texel x at slice 0
+only; 2D array over a 3D T#: the slice addresses the depth, 0 past it; 1D array over 1D: 1D; a
+cube T# is a 2D array for any instruction; multisampled T#s are their own kinds (`msaa_load`).
+**Still refused by name** (the types' text), none of them in GTA VI's programs so far; each
+needs a device proof of its view (a 2D view of a layer, a 2D-array view of a volume) before it
+is taken.
+
 ## Live stop: `f54c712a`, `buffer_store_format_x` with no address register (2026-12-07, run p10)
 
 The word is a plain MUBUF `buffer_store_format_x v0, off, s[4:7], 0` (opcode 4, neither `idxen`
