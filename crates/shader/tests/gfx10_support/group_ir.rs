@@ -31,6 +31,16 @@ fn bit(value: Value) -> bool {
     }
 }
 
+/// Where one lane is its wave (`evaluator.rs`, as a pixel or vertex program takes its subgroup
+/// for its wave: `translate/kept_words/wave_follow.rs`), the value a subgroup operation or a
+/// shuffle gives: the lane's own.
+pub fn one_lane(kind: &ValueKind) -> Option<shader::ValueId> {
+    match kind {
+        ValueKind::Subgroup(_, value) | ValueKind::Shuffle { value, .. } => Some(*value),
+        _ => None,
+    }
+}
+
 /// Each thread's stores, by byte offset, for a group of `threads` along x and `user` data.
 pub fn stores(program: &Program, threads: usize, user: &[u32]) -> Vec<BTreeMap<u32, u32>> {
     assert!(program.loops.is_empty(), "no loops");

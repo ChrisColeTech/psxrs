@@ -3060,7 +3060,35 @@ programs with a VCC vote that also read other lanes** (`shaders.rpf@354d20d`), 1
 lanes that are off have a bit not known (`shaders.rpf@3f4526`), 59 compute/mesh votes in
 loops that may turn more often, 18 with no vote (other waves). Against the old (wrong) rule
 before batch 6: 1,510 would have been refused by a plain refusal; the vote brings back 862.
-PS4 fingerprint: see the commit. What stays refused: graphics programs
+PS4 fingerprint `348123fa99a19c2e` (unchanged).
+
+**Refused by name after batch 7, to be taken demand-driven** (the lead, 2026-12-06: the runs'
+stop reports give the hashes GTA VI draws with):
+- **537 pixel or vertex programs with a VCC vote that also read other lanes** (first: 
+  `shaders.rpf@354d20d`): the vote takes the subgroup for the wave, which a program reading
+  other lanes depends on. The exact path is each program's own subgroup layout.
+- **198 whose lanes that are off have a VCC bit not known** (`shaders.rpf@3f4526`, 179 at
+  `s_cbranch_vccz`, 19 at `vccnz`): VCC's formula in a lane that is off doesn't come out a
+  constant with the EXECs `vcc_branches.rs` knows to be clear there.
+- **59 compute or mesh waves of 64 whose vote sits in a loop that may turn more often** in
+  some threads of the group (`shaders.rpf@1b476e`, `2991642`, `29ae48d`): the combine's
+  barrier would be missed.
+
+## Successor 13, batch 8: pixel and vertex scalars follow the wave (2026-12-06), base `b263a81f`
+
+GTA VI's live stop at ~498 s: pixel program 0f67c104 (`shaders.rpf@3605d69`, a wave of 64,
+the draw that binds the big T# table) refused at `s_add_i32` reading s25 (word 0x2f7).
+
+| Rule | How it is checked |
+|---|---|
+| **An open loop's predicate holds where its body reads** (`kept_words/wave_words.rs` `wave_part`): the refusal asked `implies_through_loops(reader, P)` for the loop being translated, which a long chain of joins (3605d69's loop body) puts past its depth. Every reader is inside the loops still open, so their predicates are the wave's for it | 3605d69 then stopped at its loop's scalar variable (the next point) |
+| **Pixel and vertex scalars follow the wave** (`kept_words/wave_follow.rs` `follows_wave`, `write_guard`, `wave_after_loop`): a pixel or vertex program takes its subgroup for its wave (batch 7, the lead's call), so batch 5's rule applies: a scalar write under a predicate that differs between lanes is guarded by the subgroup's vote, and a loop's scalar variables come from the invocation that turned the most. A block the whole wave takes or skips (SCC and VCC branch bits, votes, `same_in_every_lane`) keeps the lane's guard. The turn counter's first value is made before the loop's values (`carry.rs`) | `shader gfx10_wave_pixels`: a loop writing s5 in a block some lanes skip and reading it after: the IR evaluated for one lane equals the interpreter in many worlds (`agree`), with a vote and the turns' `UMax`; with the lane's view the read is refused. **Not run on the device as a pixel draw** (no harness draws hand-written pixel programs); the same mechanism runs on the device in compute (`gpu gfx10_wave_or`, batch 5) |
+| **The lane's view, second** (`lib.rs` `compile`, `fetch_plan`; `ShaderRegisters::lane_scalars`): a pixel or vertex program the wave's view refuses (a vote in a program that reads other lanes, the quads or whole-quad mode a scalar then depends on) is translated again with the lane's guards, which the refusal of scalars the wave may hold otherwise checks; the first reason stands when that fails too | the coverage: no program lost to the wave's view |
+| **The evaluator** (`gfx10_support/evaluator.rs`): a subgroup operation, shuffle or first lane over the one lane evaluated is that lane's own | the existing tests over vertex and pixel programs |
+
+**Counts (GTA VI, `b263a81f` → batch 8):** graphics 4,820 → **4,883**, compute dispatchable
+926: **63 gained, none lost by name**. **0f67c104 (`shaders.rpf@3605d69`) compiles**;
+373d02fd still passes. PS4 fingerprint `348123fa99a19c2e` (unchanged). What stays refused: graphics programs
 (waves of 64, vertex, geometry, pixel), whose wave isn't the device's subgroup; a pixel wave
 of 32 could follow the same rule if the lead takes the device subgroup's pixels as a wave the
 console could have packed (as for `v_readfirstlane_b32`, batch 3). PS4 fingerprint: see the

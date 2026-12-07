@@ -62,6 +62,12 @@ impl Translator<'_> {
         if self.implies(reader, part) || self.implies_through_loops(reader, part) {
             return Ok(true);
         }
+        // The predicate of a loop being translated holds wherever its body reads: every reader
+        // here is inside the loops still open (`implies_through_loops` may not reach it through
+        // a long chain of joins).
+        if self.frames.iter().any(|frame| frame.entered.0 == part) {
+            return Ok(true);
+        }
         // The subgroup's answer, the same in every lane (`wave_follow.rs`).
         if let Some(ValueKind::Subgroup(SubgroupOp::Any | SubgroupOp::AnyInWave, _)) =
             self.kind_of(part)

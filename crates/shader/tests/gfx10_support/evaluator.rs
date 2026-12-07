@@ -5,9 +5,9 @@ use shader::{
     ExportTarget, Interpolation, Operation, Program, UnaryOp, ValueId, ValueKind, WordPath,
 };
 
-use super::interpreter;
 use super::read_address::read_address;
 use super::world::World;
+use super::{group_ir, interpreter};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Value {
@@ -161,7 +161,9 @@ impl Evaluator<'_> {
                 let address = base + 4 * u64::from(self.word(*dword));
                 self.world.memory(address)
             }
-            ValueKind::InterpolationSetup { .. }
+            kind if let Some(at) = group_ir::one_lane(kind) => return self.values[at.0 as usize],
+            ValueKind::FirstOn(_)
+            | ValueKind::InterpolationSetup { .. }
             | ValueKind::FetchedBuffer { .. }
             | ValueKind::Buffer { .. }
             | ValueKind::Image { .. }
@@ -173,8 +175,7 @@ impl Evaluator<'_> {
         })
     }
 
-    /// Evaluates the values in a range, and each loop that starts after its first one until
-    /// it ends.
+    /// Evaluates the values in a range, and each loop starting after its first one to its end.
     fn run(&mut self, start: u32, end: u32, inside: Option<usize>) {
         let program = self.program;
         let mut next = start;

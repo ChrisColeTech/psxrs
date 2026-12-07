@@ -37,6 +37,12 @@ impl Translator<'_> {
     /// Starts a loop body: `active` and every register in `carried` become loop variables,
     /// and the registers in `fresh` hold nothing.
     pub(super) fn open(&mut self, carried: &[Operand], fresh: &[Operand]) -> Result<Opened, Error> {
+        // The turn counter's first value, made before the loop's values begin.
+        let scalars = carried.iter().any(|key| !matches!(key, Operand::Vgpr(_)));
+        let first_turn = match scalars && self.follows_wave() {
+            true => Some(self.constant(0)?),
+            false => None,
+        };
         let (values, effects) = (self.program.values.len(), self.program.block.len());
         let active = self
             .program
@@ -63,9 +69,9 @@ impl Translator<'_> {
             }
             variables.push((Some(*key), variable, initial));
         }
-        let turns = match carried.iter().any(|key| !matches!(key, Operand::Vgpr(_))) {
-            true => self.open_turns()?,
-            false => None,
+        let turns = match first_turn {
+            Some(zero) => Some(self.open_turns(zero)?),
+            None => None,
         };
         Ok(Opened {
             values,
