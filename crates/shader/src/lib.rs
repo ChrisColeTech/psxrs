@@ -102,7 +102,10 @@ pub fn fetch_plan(binary: &ShaderBinary) -> Result<FetchPlan, Error> {
     // A shape never changes how a later V# is worked out, so any one does. There are fewer
     // loads than dwords.
     planned.registers.buffer_shapes = vec![BufferShape::PLANNING; binary.code.len() / DWORD_BYTES];
-    let program = decode(&planned)?;
+    let program = match decode(&planned) {
+        Err(error) if planned.second_try() => decode(&planned.lane_view()).map_err(|_| error)?,
+        program => program?,
+    };
     verify(&program)?;
     Ok(FetchPlan::new(program))
 }
@@ -115,6 +118,13 @@ pub fn verify(program: &Program) -> Result<(), Error> {
 /// Decodes, translates, runs the passes and emits a Vulkan SPIR-V module. A program of any
 /// stage that stores to memory is refused: only `compile_dispatch` takes one.
 pub fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
+    match compile_once(binary) {
+        Err(error) if binary.second_try() => compile_once(&binary.lane_view()).map_err(|_| error),
+        other => other,
+    }
+}
+
+fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
     if ir.block.iter().any(model::writes_memory) {

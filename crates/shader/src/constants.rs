@@ -42,6 +42,10 @@ pub const PHYSICAL_STORAGE_EXTENSION: &str = "SPV_KHR_physical_storage_buffer";
 
 pub const ERROR_WAVE_SIZE: &str =
     "a compute shader has waves of 64 lanes, or of 32 on gfx10 (a vertex program 64 only)";
+/// A vote over the subgroup in a pixel or vertex program that reads other lanes
+/// (`backend/spirv/lanes.rs`).
+pub const GRAPHICS_VOTE: &str = "a vote over the subgroup, in a pixel or vertex program that \
+                                 reads other lanes: the vote takes the subgroup for the wave";
 pub const ERROR_UNCHECKED_STORE: &str =
     "the program stores to memory, so it needs a check of each dispatch (compile_dispatch)";
 pub const ERROR_NOT_COMPUTE: &str = "only a compute program can be dispatched";

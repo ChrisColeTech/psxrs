@@ -7,6 +7,7 @@ use rspirv::dr::{Instruction, Operand};
 use rspirv::spirv::{Capability, GroupOperation, Op, Scope, Word};
 
 use super::{Emitter, backend_error};
+use crate::constants::GRAPHICS_VOTE;
 use crate::model::{Error, ShaderStage, SubgroupOp, ValueId, ValueKind};
 
 const RECONVERGENCE_EXTENSION: &str = "SPV_KHR_maximal_reconvergence";
@@ -91,17 +92,33 @@ impl Emitter<'_> {
     /// have filled (its other lanes empty). A program that reads other lanes depends on that
     /// choice, so it is refused by name.
     fn graphics_vote(&self) -> Result<(), Error> {
+        let values = &self.program.values;
+        let kind = |id: ValueId| values.get(id.0 as usize).map(|it| &it.kind);
+        // The scalars a loop leaves come from the invocation that turned the most
+        // (`translate/kept_words/wave_follow.rs`): the subgroup taken for the wave, not a read.
+        let most = |id: ValueId| {
+            matches!(
+                kind(id),
+                Some(ValueKind::Subgroup(SubgroupOp::UnsignedMaximum, _))
+            )
+        };
+        let last_turn = |id: ValueId| match kind(id) {
+            Some(ValueKind::FirstOn(on)) => match kind(*on) {
+                Some(ValueKind::Compare { left, right, .. }) => most(*left) || most(*right),
+                _ => false,
+            },
+            _ => false,
+        };
         let reads = |value: &crate::model::Value| match value.kind {
-            ValueKind::Shuffle { .. } | ValueKind::FirstOn(_) => true,
-            ValueKind::Subgroup(op, _) => !matches!(op, SubgroupOp::Any),
+            ValueKind::Shuffle { lane, .. } => !last_turn(lane),
+            ValueKind::FirstOn(on) => {
+                !matches!(kind(on), Some(ValueKind::Compare { left, right, .. }) if most(*left) || most(*right))
+            }
+            ValueKind::Subgroup(op, _) => op == SubgroupOp::Or,
             _ => false,
         };
         match self.program.values.iter().any(reads) {
-            true => Err(Error::Spirv(
-                "a branch on VCC voted over the subgroup, in a pixel or vertex program that \
-                 reads other lanes: the vote takes the subgroup for the wave"
-                    .into(),
-            )),
+            true => Err(Error::Spirv(GRAPHICS_VOTE.into())),
             false => Ok(()),
         }
     }

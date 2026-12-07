@@ -92,6 +92,9 @@ pub struct ShaderRegisters {
     pub store_formats: Vec<(usize, [u32; 2])>,
     /// A mesh program's workgroup and output limits; `Some` exactly for `ShaderStage::Mesh`.
     pub mesh: Option<MeshShape>,
+    /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try, when
+    /// the wave's view needs a vote in a program that reads other lanes).
+    pub lane_scalars: bool,
 }
 
 impl ShaderRegisters {
@@ -125,6 +128,7 @@ impl ShaderRegisters {
             texel_numbers: Vec::new(),
             store_formats: Vec::new(),
             mesh: None,
+            lane_scalars: false,
         }
     }
 
@@ -174,5 +178,20 @@ impl ShaderBinary {
             (Generation::Gfx10, ShaderStage::Vertex | ShaderStage::Mesh) => GEOMETRY_USER_SGPR,
             _ => 0,
         }
+    }
+
+    /// Whether a refusal is tried again with the lane's view of scalars (`lane_view`): a gfx10
+    /// pixel or vertex program the wave's view refuses (a vote in a program that reads other
+    /// lanes, the quads or whole-quad mode it makes a scalar depend on). The refusal of scalars
+    /// the wave may hold otherwise checks that view; the first reason stands when it fails.
+    pub(crate) fn second_try(&self) -> bool {
+        let graphics = matches!(self.stage, ShaderStage::Pixel | ShaderStage::Vertex);
+        graphics && self.generation == Generation::Gfx10 && !self.registers.lane_scalars
+    }
+
+    pub(crate) fn lane_view(&self) -> Self {
+        let mut lane = self.clone();
+        lane.registers.lane_scalars = true;
+        lane
     }
 }
