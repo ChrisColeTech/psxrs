@@ -33,6 +33,7 @@ mod stage;
 pub(crate) mod stored_back;
 mod table_use;
 mod target_back;
+mod undrawn_levels;
 
 use os::GuestAccess;
 use stored_back::Wanted;

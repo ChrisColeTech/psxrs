@@ -6,6 +6,10 @@
 
 use crate::model::descriptors::Texture;
 
+/// The data format 8_8_8_8, and the T# number types the device views it in.
+const EIGHT_BITS: u32 = 10;
+const FAMILY: [u32; 5] = [0, 1, 9, 4, 5];
+
 /// One stored image: its texture in memory (as `descriptors::Image::in_memory` gives it), and
 /// all the bytes its T# covers.
 #[derive(Clone, Copy, Debug)]
@@ -31,7 +35,13 @@ impl StoredImage {
             let size = [it.width, it.height, it.depth, it.levels, it.kind];
             (it.data_format, it.number_format, size, it.tile_mode)
         };
-        let (stored, read) = (shape(&self.texture), shape(texture));
+        let (stored, mut read) = (shape(&self.texture), shape(texture));
+        // An 8_8_8_8 image is read in any of its number types (the device's image is viewed
+        // in the format of the T#'s: `renderer::textures::target_views`).
+        let family = |data: u32, number: u32| data == EIGHT_BITS && FAMILY.contains(&number);
+        if family(stored.0, stored.1) && family(read.0, read.1) && stored.0 == read.0 {
+            read.1 = stored.1;
+        }
         (stored != read).then(|| {
             format!(
                 "the image at {:#x} that a dispatch stored as (format, number, [size, levels, \

@@ -116,6 +116,35 @@ fn a_linear_volume_reads_back_what_was_written() {
     }
 }
 
+/// p4: GTA VI stores to a 2048 x 2048 image as 8_8_8_8 UINT and a draw samples it as SRGB: the
+/// device's image is viewed in the T#'s number type; another data format or size is refused.
+#[test]
+fn a_stored_8_8_8_8_image_is_read_in_any_of_its_number_types() {
+    use gpu::model::gfx10::stored_images::StoredImage;
+    let number = |number: u32| {
+        let mut words = texture(AT, SIZE, IDENTITY, 27);
+        words[1] = words[1] & !(0x1ff << 20) | [56, 57, 60, 61, 130][number as usize] << 20;
+        Image::from_words(words)
+            .expect("a T#")
+            .in_memory()
+            .expect("swizzled")
+    };
+    // Formats 56 (UNORM), 57 (SNORM), 60 (UINT), 61 (SINT) and 130 (SRGB).
+    let stored = StoredImage {
+        texture: number(2),
+        bytes: 1 << 16,
+    };
+    for read in [0, 1, 3, 4] {
+        assert_eq!(stored.refuses(&number(read)), None, "read as {read}");
+    }
+    let mut wider = number(4);
+    wider.width += 1;
+    assert!(stored.refuses(&wider).is_some(), "another size");
+    let mut other = number(4);
+    other.data_format = 4;
+    assert!(stored.refuses(&other).is_some(), "another data format");
+}
+
 /// A linear block-compressed texture's rows are rows of blocks, padded to 256 bytes.
 #[test]
 fn a_linear_block_format_is_rows_of_blocks() {

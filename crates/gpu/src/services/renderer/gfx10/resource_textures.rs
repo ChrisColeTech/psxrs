@@ -101,7 +101,7 @@ fn entry(
         Some(_) if shape != ImageShape::Plane => Err(Error::Unsupported(format!(
             "the render target at {at:#x} read as {shape:?}"
         ))),
-        Some(target) if image.is(target) => drawn(&image, rendered),
+        Some(target) if image.is_read(target, integers) => drawn(&image, rendered),
         Some(target) => Err(Error::Unsupported(format!(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
             target.layout
@@ -137,23 +137,19 @@ fn entry(
 
 /// A target sampled through a T# that is it. The device's image holds only the levels drawn
 /// into (or filled); one that nothing drew into holds what memory holds, which the image
-/// doesn't, so a T# that shows one is refused by name.
-fn drawn(image: &Image, rendered: &Rendered) -> Result<Bound, Error> {
-    let (at, texture) = (image.texture.address, image.texture);
-    let drawn = rendered.drawn_levels(at);
-    match (texture.base_level..=texture.last_level).find(|level| !drawn.contains(level)) {
-        None => Ok(Bound::Target(at, texture)),
-        Some(level) => Err(Error::Unsupported(format!(
-            "level {level} of the render target at {at:#x}, which nothing drew into, sampled \
-             (levels {drawn:?} were drawn)"
-        ))),
-    }
+/// doesn't: the caller checks that memory says zeros (`undrawn_levels.rs`).
+fn drawn(image: &Image, _rendered: &Rendered) -> Result<Bound, Error> {
+    Ok(Bound::Target(image.texture.address, image.texture))
 }
 
 /// The device's image of a dispatch's store, read as the texels it was stored as. Its guest
 /// memory doesn't hold them (`Rendered`).
 fn stored_bound(image: &Image, shape: ImageShape, stored: &StoredImage) -> Result<Bound, Error> {
-    let texture = image.in_memory().map_err(Error::Unsupported)?;
+    // The device's image has the texels whatever the keys in memory say, as a target's does
+    // (p3: a draw read GTA VI's `0xfbc97e0000`, a dispatch's store, through its DCC keys).
+    let mut plain = *image;
+    plain.keys = 0;
+    let texture = plain.in_memory().map_err(Error::Unsupported)?;
     if let Some(reason) = stored.refuses(&texture) {
         return Err(Error::Unsupported(reason));
     }

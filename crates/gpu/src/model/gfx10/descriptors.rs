@@ -13,7 +13,7 @@
 //! - **S#:** every field the PS4's sampler has is in the same place, so `Sampler` reads it. The
 //!   bits that only gfx10 uses must be 0.
 
-use super::surfaces::{Format, LINEAR, Target};
+use super::surfaces::LINEAR;
 use crate::constants::tiling::{GFX10_LINEAR, GFX10_SWIZZLES, IMAGE_CUBE};
 use crate::model::descriptors::{Sampler, Texture};
 use crate::model::texture_format::element;
@@ -28,9 +28,6 @@ const UNREAD: u32 = 7 << 20;
 /// bytes. reference-matched: AnyPS5 `GuestTextureResource.cpp:217-225`.
 const METADATA: u32 = 0xff7f_8000;
 const METADATA_COMPRESSED: u32 = 1 << 21;
-
-/// The T# number types (UNORM, SNORM, SRGB) a colour target is viewed in whatever its own.
-const VIEWED: [u32; 3] = [0, 1, 9];
 
 /// The least level, and the bits around the width and the height.
 const FIRST_BITS: [u32; 2] = [0xfff << 8, 3 << 12 | 0xf << 28];
@@ -152,36 +149,6 @@ impl Image {
             tile_mode: GFX10_SWIZZLES + GFX10_LINEAR,
             ..self.texture
         })
-    }
-
-    /// Whether this is all of the target, with the same texels (and its keys, if read
-    /// compressed). The number type may differ: the texture unit decodes the target's bits as
-    /// the T# says (an SRGB T# over a UNORM target), and the renderer views the target so
-    /// (`renderer::textures::target_view`). A colour target's and a T#'s number types are
-    /// numbered differently (SRGB is 6 in one and 9 in the other): a T# of the target's data
-    /// format reads it in its own number type, or in UNORM, SNORM or SRGB, which the device
-    /// views every 8-bit target in. An integer read of a float target is not taken.
-    pub fn is(&self, target: &Target) -> bool {
-        if self.keys != 0 && self.keys != target.layout.htile {
-            return false;
-        }
-        let (texture, layout) = (&self.texture, &target.layout);
-        let read_as = texture.number_format;
-        let same_texels = match layout.format {
-            Format::Color { data, number, .. } => {
-                data == texture.data_format && (number == read_as || VIEWED.contains(&read_as))
-            }
-            Format::Depth(_) => false,
-        };
-        let size = (texture.width, texture.height);
-        // A target is one layer, and holds the levels its surface does; a T# that holds other
-        // levels or shows more layers reads memory past it.
-        let levels = texture.levels == layout.levels && texture.last_level < layout.levels;
-        same_texels
-            && levels
-            && texture.last_layer == 0
-            && (texture.address, size) == (target.address, (layout.width, layout.height))
-            && self.swizzle == layout.swizzle
     }
 }
 

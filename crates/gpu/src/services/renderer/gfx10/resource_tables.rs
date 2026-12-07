@@ -110,6 +110,9 @@ pub(super) fn table_bound(
             let unbuilt = |reason: String| owed((key.address, element), words, &reason);
             let reading = std::time::Instant::now();
             let found = super::texture::table_entry(words, shape, guest.rendered, at);
+            let found = found.and_then(|bound| {
+                super::super::undrawn_levels::shown(bound, guest.rendered, guest.memory)
+            });
             textures.0 += reading.elapsed();
             match found {
                 Ok(Bound::Texture(texture)) => {
