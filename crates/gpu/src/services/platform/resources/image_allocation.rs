@@ -16,8 +16,24 @@ pub(super) struct Allocation {
     pub bytes: u64,
     pub memory_type: u32,
     pub view: vk::ImageView,
+    /// The usage the image was made with.
+    usage: vk::ImageUsageFlags,
 }
 impl Allocation {
+    /// What a view in `format` is used for: the image's usage, less storage when `format` can't
+    /// be stored to (the image has it for a view in another format of its family,
+    /// `VK_IMAGE_CREATE_EXTENDED_USAGE_BIT`). Empty when it is the image's whole usage.
+    fn view_usage(&self, format: vk::Format) -> vk::ImageUsageFlags {
+        let storage = vk::ImageUsageFlags::STORAGE;
+        let features = self.context.format_features(format);
+        match self.usage.contains(storage)
+            && !features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
+        {
+            true => self.usage & !storage,
+            false => vk::ImageUsageFlags::empty(),
+        }
+    }
+
     /// `blocks`: where its memory is cut from, when it may share a block (`image_blocks.rs`).
     pub fn create(
         context: &Arc<Context>,
@@ -37,6 +53,7 @@ impl Allocation {
             bytes: 0,
             memory_type: 0,
             view: vk::ImageView::null(),
+            usage: info.usage,
         };
         // SAFETY: the image was just created on this device.
         let requirements = unsafe { device.get_image_memory_requirements(image) };
@@ -61,11 +78,17 @@ impl Allocation {
         // to them, with the image's size free after it (`image_blocks.rs`).
         unsafe { device.bind_image_memory(image, memory, offset) }
             .map_err(|error| vk_error("image memory binding", error))?;
-        let view = vk::ImageViewCreateInfo::default()
+        let mut limited = vk::ImageViewUsageCreateInfo::default().usage(created.usage);
+        let mut view = vk::ImageViewCreateInfo::default()
             .image(image)
             .view_type(view_type)
             .format(info.format)
             .subresource_range(range(aspect));
+        let own = created.view_usage(info.format);
+        if !own.is_empty() {
+            limited = limited.usage(own);
+            view = view.push_next(&mut limited);
+        }
         if needs_view(info.usage) {
             // SAFETY: sampled/storage/attachment usage permits views (04441); owned until Drop.
             created.view = unsafe { device.create_image_view(&view, None) }
@@ -79,9 +102,13 @@ impl ViewDevice for Allocation {
         if self.view == vk::ImageView::null() {
             return Err(Error::Request(words::TRANSFER_VIEW.into()));
         }
-        let mut usage = vk::ImageViewUsageCreateInfo::default().usage(key.usage);
+        let usage_flags = match key.usage.is_empty() {
+            true => self.view_usage(key.format),
+            false => key.usage,
+        };
+        let mut usage = vk::ImageViewUsageCreateInfo::default().usage(usage_flags);
         let mut info: vk::ImageViewCreateInfo<'_> = key.info(self.image);
-        if !key.usage.is_empty() {
+        if !usage_flags.is_empty() {
             info = info.push_next(&mut usage);
         }
         // SAFETY: this allocation owns the live image; caller's validated key names its view.

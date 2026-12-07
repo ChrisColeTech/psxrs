@@ -20,7 +20,7 @@ use crate::model::descriptors::Texture;
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Image, ImageView, ViewKey};
 use crate::services::renderer::request::StoredKey;
-use crate::services::renderer::textures::target_views::target_view;
+use crate::services::renderer::textures::target_views::{target_view, view_family};
 
 /// A surface the dispatch holds.
 pub(super) enum Owned {
@@ -48,13 +48,21 @@ impl Owned {
     }
 }
 
-/// The usage a colour target of `format` adds so a dispatch can store to it.
+/// Whether the device stores to images of `format`.
+fn stores_to(context: &Context, format: vk::Format) -> bool {
+    let features = context.format_features(format);
+    features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
+}
+
+/// The usage a colour target of `format` adds so a dispatch can store to it: where the format
+/// or another of its family does (an SRGB target is stored to through its UNORM view, the
+/// image made with extended usage, `Image::with_parts_in`).
 pub(in crate::services::platform::render) fn storage_usage(
     context: &Context,
     format: vk::Format,
 ) -> vk::ImageUsageFlags {
-    let features = context.format_features(format);
-    match features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE) {
+    let family = view_family(format);
+    match stores_to(context, format) || family.iter().any(|it| stores_to(context, *it)) {
         true => vk::ImageUsageFlags::STORAGE,
         false => vk::ImageUsageFlags::empty(),
     }
@@ -78,8 +86,10 @@ pub(super) fn shown_target(
         return target.image.sampled_view(key);
     }
     let (format, _) = target_view(texture, target.spec.format)?;
-    let stores = |format| !storage_usage(context, format).is_empty();
-    if !stores(target.spec.format) || !stores(format) {
+    // The view's format stores, and the target was made able to (its family stores).
+    let family = view_family(target.spec.format).contains(&format);
+    let made = !storage_usage(context, target.spec.format).is_empty();
+    if !stores_to(context, format) || !made || !(family || format == target.spec.format) {
         return Err(Error::Unsupported(format!(
             "a dispatch that stores to the render target at {at:#x} as {format:?}, of format \
              {:?}, which the device can't store to",
@@ -94,6 +104,10 @@ pub(super) fn shown_target(
     }
     target.image.sampled_view(key)
 }
+
+#[cfg(test)]
+#[path = "tests/stored_srgb.rs"]
+mod tests;
 
 impl RenderDevice {
     /// The surface `key`'s bindings show, held for the dispatch.

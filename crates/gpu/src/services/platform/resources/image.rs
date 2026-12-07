@@ -89,10 +89,16 @@ impl Image {
             listed.push(format);
         }
         let mut list = vk::ImageFormatListCreateInfo::default().view_formats(&listed);
-        let flags = match listed.is_empty() {
+        let mut flags = match listed.is_empty() {
             false => vk::ImageCreateFlags::MUTABLE_FORMAT,
             true => vk::ImageCreateFlags::empty(),
         };
+        // Storage the image's own format lacks is for a view in another format of its list.
+        let features = context.format_features(format);
+        let lacks = !features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE);
+        if !listed.is_empty() && lacks && usage.contains(vk::ImageUsageFlags::STORAGE) {
+            flags |= vk::ImageCreateFlags::EXTENDED_USAGE;
+        }
         let mut info = vk::ImageCreateInfo::default()
             .flags(flags)
             .image_type(image_type)
