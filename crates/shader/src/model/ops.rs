@@ -1,3 +1,12 @@
+/// An operation over the invocations of a subgroup that compute it here: a word's OR, a lane
+/// bit that holds in any of them, a word's unsigned maximum.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum SubgroupOp {
+    Or,
+    Any,
+    UnsignedMaximum,
+}
+
 /// One-source operations on a 32-bit register word.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum UnaryOp {

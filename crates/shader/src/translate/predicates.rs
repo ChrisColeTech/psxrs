@@ -186,7 +186,7 @@ impl Translator<'_> {
 
     /// A lane bit computed from other values: one IR value per distinct computation, so two
     /// predicates that are the same computation are the same value.
-    fn bit(&mut self, kind: ValueKind) -> Result<ValueId, Error> {
+    pub(super) fn bit(&mut self, kind: ValueKind) -> Result<ValueId, Error> {
         if let Some(id) = self.bits.get(&kind) {
             return Ok(*id);
         }

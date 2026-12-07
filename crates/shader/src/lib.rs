@@ -22,9 +22,9 @@ pub use model::{
     MemoryAccess, MemoryRange, MeshShape, Operand, Operation, OtherAccess, OtherWork, Place,
     Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SampleOp,
     SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, SharedOp, SlotStore,
-    TableImageResource, TableImages, TableSamplerResource, TernaryOp, TexelAtomic, TexelNumber,
-    UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType, VertexInput, WordPath,
-    Work, mnemonic,
+    SubgroupOp, TableImageResource, TableImages, TableSamplerResource, TernaryOp, TexelAtomic,
+    TexelNumber, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType,
+    VertexInput, WordPath, Work, mnemonic,
 };
 
 use constants::{

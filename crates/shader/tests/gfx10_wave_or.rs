@@ -9,7 +9,7 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::or_program::{self, BODY};
-use shader::{ShaderBinary, ValueKind, compile_dispatch};
+use shader::{ShaderBinary, SubgroupOp, ValueKind, compile_dispatch};
 
 /// A change to the program's words.
 type Change = fn(&mut Vec<u32>);
@@ -29,7 +29,7 @@ fn a_wave_or_is_one_subgroup_operation_a_row() {
     let values = &module.program().values;
     let ors = values
         .iter()
-        .filter(|it| matches!(it.kind, ValueKind::SubgroupOr(_)));
+        .filter(|it| matches!(it.kind, ValueKind::Subgroup(SubgroupOp::Or, _)));
     assert_eq!(ors.count(), 2, "one for each row");
     let spirv = module.words_to_validate();
     // `OpExecutionMode %main MaximallyReconvergesKHR`.

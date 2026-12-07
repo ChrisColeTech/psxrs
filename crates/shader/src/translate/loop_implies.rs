@@ -13,7 +13,7 @@
 use std::collections::HashSet;
 
 use super::Translator;
-use crate::model::{Error, LogicOp, ValueId, ValueKind};
+use crate::model::{Error, LogicOp, SubgroupOp, ValueId, ValueKind};
 
 /// How deep the search goes: past it, the answer is no.
 const DEPTH: u32 = 16;
@@ -33,6 +33,10 @@ impl Translator<'_> {
     ) -> bool {
         if bit == other || assumed.contains(&bit) {
             return true;
+        }
+        // A lane with `x` is a lane of a subgroup in which some lane has it.
+        if let Some(ValueKind::Subgroup(SubgroupOp::Any, x)) = self.kind_of(other) {
+            return self.carried_implies(bit, *x, assumed, depth);
         }
         let Some(depth) = depth.checked_sub(1) else {
             return false;
