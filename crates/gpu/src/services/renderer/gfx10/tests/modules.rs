@@ -32,6 +32,17 @@ fn compiled(binary: &ShaderBinary) -> Vec<u32> {
     shader::compile(binary).expect("a module").spirv
 }
 
+/// A draw's program that doesn't compile is refused with the user words it was given.
+#[test]
+fn a_compile_refusal_carries_the_user_words() {
+    let modules = Modules::default();
+    // An instruction word no program has.
+    let mut binary = pixel(&[0xffff_ffff]);
+    binary.registers.user_sgprs = vec![0xfbd0_3600, 0x68];
+    let error = modules.compile(&binary).expect_err("refused").to_string();
+    assert!(error.contains("user words [fbd03600, 00000068]"), "{error}");
+}
+
 /// The same input twice gives the kept module, which is the one a compile makes.
 #[test]
 fn the_same_input_is_compiled_once() {
@@ -117,7 +128,11 @@ fn a_refusal_keeps_nothing() {
     let mut bad = pixel(&[S_NOP]);
     bad.code.truncate(bad.code.len() - 4);
     let expected = shader::compile(&bad).expect_err("no s_endpgm");
-    let expected = format!("a {:?} program: {expected}", bad.stage);
+    let words = &bad.registers.user_sgprs;
+    let expected = format!(
+        "a {:?} program: {expected} (user words {words:08x?})",
+        bad.stage
+    );
     for _ in 0..2 {
         let error = modules.compile(&bad).expect_err("refused");
         assert_eq!(

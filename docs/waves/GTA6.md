@@ -2606,6 +2606,19 @@ byte 0x24, field image dimension: image_store: the T# at user SGPR s0 has type 9
 0x9)" (a 2D `image_store` over a T# of type 13, a 2D array). The 554 s stop (stencil plane of
 `0xfbc1b70000`) is probably the p12 class; not reached yet.
 
+**p15 and p16 (`9378cccc`, on `ca95197e`).** p15 cleared `9705d097` and stopped at 410 s: a
+dispatch bound the drawn SRGB target `0xfbd0360000` (2048 x 2048, 12 levels) as T# words
+`[fbd03600, c1400000, 01ffc1ff, 91b66204, 0, 007000b0, 0, 0]`: data format 4, number type 4
+(one 32-bit UINT channel), levels 6..=6 of 12, selects R,0,0,1 (the mip-chain reader reading the
+8_8_8_8 bytes as words). Fix: `Image::is_read(.., integers)` takes a 32-bit UINT/SINT T# over an
+8_8_8_8 target (same size class); the target's format list gains `R32_UINT`/`R32_SINT`
+(`target_views.rs`, `NUMBER_TYPES`: they belong to no family of their own). Tests:
+`tests/gfx10_target_mip_read.rs` (no device), `a_32_bit_integer_view_reads_an_srgb_targets_bytes`
+(bus 04, validation layer). p16 passed it and stopped at about 411 s on the shader agent's:
+dispatch program `0x1059cf4800` hash `60711e70`, "gfx10 shader at byte 0x1f0, field register:
+v_readlane_b32: lane 0 of a value that may differ between lanes (word 0x7c)" (PM4 word 1495,
+buffer `0x104bee00d0`).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

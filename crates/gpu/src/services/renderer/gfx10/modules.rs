@@ -87,7 +87,7 @@ impl Modules {
 
     /// The module for exactly this input: kept, or compiled now and kept.
     pub fn compile(&self, binary: &ShaderBinary) -> Result<Arc<Module>, Error> {
-        let failed = |error| Error::Shader(format!("a {:?} program: {error}", binary.stage));
+        let failed = |error| Error::Shader(not_compiled(binary, &error));
         let mut kept = (self.modules.lock()).map_err(|_| poisoned())?;
         let missed = match gfx10_times::timed(Part::Lookups, || kept.find(binary)) {
             Found::Hit(module) => return Ok(module),
@@ -136,6 +136,16 @@ impl Modules {
         let mut scratch = self.scratch.lock().map_err(|_| poisoned())?;
         module.reads.with(&mut scratch, user, memory, fill)
     }
+}
+
+/// A draw's program that doesn't compile, for the shader track: the reason and the draw's user
+/// words (its address and hash are named by the command that stops).
+fn not_compiled(binary: &ShaderBinary, error: &impl std::fmt::Display) -> String {
+    let words = &binary.registers.user_sgprs;
+    format!(
+        "a {:?} program: {error} (user words {words:08x?})",
+        binary.stage
+    )
 }
 
 fn poisoned() -> Error {
