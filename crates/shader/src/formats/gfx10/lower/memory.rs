@@ -141,6 +141,12 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             let [data, address, resource, scalar] = lowered.sources;
             lowered.destination = data;
             lowered.sources = [address, resource, scalar, Operand::None];
+            // With neither `idxen` nor `offen` the decoder lists no address (GTA VI's
+            // `f54c712a`: `buffer_store_format_x v0, off, s[4:7], 0`).
+            if !control.offset_enable && !control.index_enable {
+                let [resource, scalar, ..] = lowered.sources;
+                lowered.sources = [Operand::Vgpr(0), resource, scalar, Operand::None];
+            }
             lowered.control = Control::Buffer(BufferControl {
                 offset: control.offset,
                 offset_enable: control.offset_enable,
@@ -160,8 +166,11 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
             | own_mubuf::BUFFER_LOAD_FORMAT_XYZW,
             gfx10::Control::Buffer(control),
         ) => {
-            if !control.index_enable || control.offset_enable {
-                let reason = "only the form with an index and no offset register has a rule";
+            // With neither `idxen` nor `offen` the element is record 0: the decoder lists no
+            // address, and the index is the constant 0.
+            let neither = !control.index_enable && !control.offset_enable;
+            if !(control.index_enable || neither) || control.offset_enable {
+                let reason = "only the forms with an index or with no address register have a rule";
                 return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
             }
             if control.globally_coherent || control.device_coherent || control.system_coherent {
@@ -169,6 +178,10 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
                 return Err(refuse(instruction, FIELD_BUFFER_FLAGS, reason));
             }
             let mut lowered = own_record(instruction)?;
+            if neither {
+                let [resource, scalar, ..] = lowered.sources;
+                lowered.sources = [Operand::Constant(0), resource, scalar, Operand::None];
+            }
             lowered.control = Control::Buffer(BufferControl {
                 offset: control.offset,
                 index_enable: true,

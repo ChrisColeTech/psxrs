@@ -17,6 +17,8 @@ pub struct MemoryAccess {
     pub scalar: bool,
     /// A texel load's own value (`ValueKind::Texel`), for `masked_loads.rs`.
     pub value: Option<ValueId>,
+    /// A dword store's guard: where it runs (`dispatch_single.rs`).
+    pub guard: Option<ValueId>,
 }
 
 /// Whether an operation may write memory. Every one but these counts, one added later
@@ -122,6 +124,7 @@ pub(crate) fn accesses(
             record: place.value().and_then(record),
             scalar: place.value().is_some_and(|id| program.scalar.contains(&id)),
             value: matches!(place, Place::Texel(..)).then_some(ValueId(at as u32)),
+            guard: None,
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -147,6 +150,7 @@ pub(crate) fn accesses(
                 record: None,
                 scalar: false,
                 value: None,
+                guard: None,
             });
             continue;
         }
@@ -155,7 +159,7 @@ pub(crate) fn accesses(
             byte_offset,
             value,
             update,
-            ..
+            guard,
         } = operation
         else {
             return Err(Error::Dispatch(format!("{operation:?} has no rule")));
@@ -187,6 +191,7 @@ pub(crate) fn accesses(
             record,
             scalar: false,
             value: None,
+            guard: *guard,
         });
     }
     Ok(found)

@@ -3112,6 +3112,32 @@ were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing i
 translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
 `348123fa99a19c2e` (unchanged, no shader change).
 
+## Live stop: `f54c712a`, `buffer_store_format_x` with no address register (2026-12-07, run p10)
+
+The word is a plain MUBUF `buffer_store_format_x v0, off, s[4:7], 0` (opcode 4, neither `idxen`
+nor `offen`). The decoder lists no address register then, and the formatted store's lowering,
+unlike the dword stores', didn't put the unread one back, so its V# landed in the wrong source
+("no translation for this opcode"). Two fixes, the second behind the first:
+
+| Rule | How it is checked |
+|---|---|
+| **The unaddressed forms** (`formats/gfx10/lower/memory.rs`): a formatted store keeps its record's place for the address as the dword stores do (`off`, `offen`, `idxen` and both); a formatted load with neither register is element 0 (the index is the constant 0; `offen` loads keep their refusal, by name) | `shader gfx10_format_off`: stores x, xy, xyzw with `off` and an offset, `offen`, `idxen`, both compile in a dispatch; loads x and xyzw with `off` and x with `idxen` compile |
+| **A store only one thread runs** (`model/dispatch_single.rs`, `Store::single`, `MemoryAccess::guard`): `f54c712a` has thread 0 alone write (`v_cmp_ne_u32 vcc, 0, v2; s_not_b64`), the others' lanes off, so the check's "two threads may store to the same bytes of binding 1" was next. A store is run by one thread when its guard folds to false wherever a compare `X != c` is true (`masked_atoms.rs` `evaluate`), `X` is a sum of the thread's numbers no two threads share and `c` is one number for the dispatch; it can't meet itself | `gfx10_format_off`: guard `thread == 0` and `thread == 1` pass; `thread < 2` and no guard are refused ("two threads may store to the same"). **Device, bus 02** (validation layer on; no owner game; the picture agent's run is on bus 04): `gpu gfx10_dispatch_format_off` runs `f54c712a` itself through the whole PS5 path: thread 0's 0.0 is dword 0 of the 32_FLOAT V#'s buffer, the rest of that buffer untouched, and all 64 records of the other V# are (0x800, 0) |
+
+**The class.** Survey of all 18,340 GTA VI programs, by decoded form: `buffer_load_format_x/xy/xyz/xyzw`
+with `idxen` (67,000 instructions) and with `off` (484: now translated), `buffer_store_format_x/xy/xyzw`
+with `idxen` and with `off` (42), `tbuffer_load_format_*` with `offen` and an offset (the vertex fetch).
+No `tbuffer_store`, no `offen` buffer format, no `idxen offen`. The decoder had **none** of these
+opcodes: MUBUF 0x26 and 0x27 (`buffer_load/store_format_d16_hi_x`), 0x80 to 0x83
+(`buffer_load_format_d16_x/xy/xyz/xyzw`), 0x84 to 0x87 (`buffer_store_format_d16_*`); MTBUF 4 to 7
+(`tbuffer_store_format_*`), 8 to 11 (`tbuffer_load_format_d16_*`), 12 to 15
+(`tbuffer_store_format_d16_*`) (`data/gfx10_opcodes.tsv`, from LLVM's gfx10 tables). 70 programs
+stopped at a MUBUF one of these (0x83 in 35, 0x26 in 18, 0x80 in 11, 0x87 in 1) as the **first
+undecodable word**, so they never reached a translation. They are now decoded and refused by name
+(no rule), not translated: the value of the half a `d16` load leaves untouched and the format
+conversions of a `d16` store aren't established (no console measurement, nothing in the
+references), so a translation would be a guess. Taken demand-driven.
+
 ## Live stop: `8bf45af5`, loads of the image a dispatch stores to (2026-12-07, run p7)
 
 The refusal "coordinate 1 of an image store through binding 1 may wrap" named a **load**, not

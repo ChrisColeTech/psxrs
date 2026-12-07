@@ -79,6 +79,17 @@ impl DispatchModule {
     }
 }
 
+impl DispatchModule {
+    /// The values the accesses' places are made from.
+    pub(super) fn needed(&self) -> Vec<bool> {
+        let places = self.accesses.iter().flat_map(|access| {
+            let record = access.record.map(|(index, inside)| [index, inside]);
+            access.place.values().chain(record.into_iter().flatten())
+        });
+        mark(&self.shader.ir, places.collect())
+    }
+}
+
 /// The values a level is made from, marked.
 pub(super) fn mark(program: &super::Program, roots: Vec<ValueId>) -> Vec<bool> {
     let mut needed = vec![false; program.values.len()];

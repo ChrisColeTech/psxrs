@@ -209,6 +209,6 @@ fn tfe_and_the_stores_are_refused() {
     let (_, reason) = refused(&[0xe808_0000, 0x8082_0400]);
     assert!(reason.contains("tfe"), "{reason}");
     let (field, reason) = refused(&[0xe80c_0000, 0x8002_0400]);
-    assert_eq!(field, "MTBUF opcode");
-    assert!(reason.contains("unsupported opcode 0x4"), "{reason}");
+    assert_eq!(field, "opcode");
+    assert!(reason.contains("tbuffer_store_format_x"), "{reason}");
 }
