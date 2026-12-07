@@ -66,11 +66,11 @@ fn every_part_of_the_input_is_in_the_key() {
     let kept = modules.compile(&base).expect("a module");
     let mut code = pixel(&[S_NOP, S_NOP]);
     code.registers = base.registers.clone();
-    let mut word = base.clone();
-    word.registers.user_sgprs[3] = 0x9000_0000;
     let mut field = base.clone();
     field.registers.preserves_special_floats = Some(false);
-    for other in [code, word, field] {
+    let mut shorter = base.clone();
+    shorter.registers.user_sgprs.pop();
+    for other in [code, field, shorter] {
         assert_ne!(other, base);
         let module = modules.compile(&other).expect("a module");
         assert!(!Arc::ptr_eq(&kept, &module), "{other:?}");
@@ -80,6 +80,33 @@ fn every_part_of_the_input_is_in_the_key() {
     }
     let base_again = modules.compile(&base).expect("a module");
     assert!(Arc::ptr_eq(&kept, &base_again));
+}
+
+/// A user word the compile never took the value of (a pointer the module reads at run time)
+/// is no part of the key: draws that differ in it share the module. One it did read
+/// (`UserReads`) is part of it, and a draw with another there gets another module.
+#[test]
+fn only_the_user_words_a_compile_read_are_in_the_key() {
+    let modules = Modules::default();
+    let base = pixel(&[S_NOP]);
+    let kept = modules.compile(&base).expect("a module");
+    let mut pointer = base.clone();
+    pointer.registers.user_sgprs[3] = 0x9000_0000;
+    let shared = modules.compile(&pointer).expect("a module");
+    assert!(Arc::ptr_eq(&kept, &shared), "an unread word");
+    assert_eq!(shared.spirv, compiled(&pointer));
+    // A variant that read words 1 and 3 is the module only of draws that have them alike.
+    let variant = super::variants::Variant {
+        user: vec![5, 6, 7, 8],
+        read: 1 << 1 | 1 << 3,
+        value: kept,
+    };
+    assert!(variant.is_for(&[0, 6, 0, 8]), "the others are free");
+    assert!(!variant.is_for(&[5, 6, 7, 9]), "a read word differs");
+    assert!(!variant.is_for(&[5, 6, 7]), "another count of words");
+    let reads = shader::UserReads::default();
+    reads.note(3, 2);
+    assert_eq!(reads.mask(), 1 << 3 | 1 << 4);
 }
 
 /// A program that can't be compiled is refused in the same words each time, as a compile

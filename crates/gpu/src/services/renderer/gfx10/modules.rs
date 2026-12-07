@@ -1,7 +1,10 @@
 //! The PS5 programs' compiled modules, kept between draws by their **whole compile input**: the
-//! `ShaderBinary` that `shader::compile` is given, with every byte of code, every user word,
-//! every table word, every fetch shape and every register field. A module is compiled from its
-//! key alone, so nothing that could change the module can be missing from the key, and a kept
+//! `ShaderBinary` that `shader::compile` is given, with every byte of code, every table word,
+//! every fetch shape and every register field, and the user words the compile read
+//! (`shader::UserReads`: the words it took values of; any other user word is only a number the
+//! module reads at run time, as a pointer, so draws that differ in those share the module,
+//! which p5 showed 78 % of a loading screen's draws to do). A compile is a function of what it
+//! reads, so nothing that could change the module can be missing from the key, and a kept
 //! module is the one a compile would make again.
 //!
 //! The code bytes are still read from guest memory for every draw, and compared in full with
@@ -9,16 +12,16 @@
 //! everything in them is (`kept.rs`). A compile that fails keeps nothing, so a refused program
 //! is refused again in the same words.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use shader::{CompiledShader, ShaderBinary};
+use shader::{CompiledShader, FetchPlan, ShaderBinary};
 
+use super::variants::{self, ByInput, Found};
 use crate::constants::KEPT_GFX10_MODULES;
 use crate::formats::spirv;
 use crate::model::Error;
 use crate::services::gfx10_times::{self, Part};
-use crate::services::kept::{Kept, Shared};
+use crate::services::kept::Shared;
 use crate::services::renderer::read_plan::{Cursor, Plan, Scratch};
 
 #[derive(Debug)]
@@ -57,42 +60,15 @@ impl std::ops::Deref for Module {
     }
 }
 
-/// One compile's input, with a hash of its code.
-#[derive(Clone)]
-struct Input {
-    hash: u64,
-    binary: ShaderBinary,
-}
-
-impl Input {
-    fn new(binary: ShaderBinary) -> Self {
-        let mut hasher = DefaultHasher::new();
-        binary.code.hash(&mut hasher);
-        Self {
-            hash: hasher.finish(),
-            binary,
-        }
-    }
-}
-
-/// Equal inputs have equal code, so equal hashes.
-impl PartialEq for Input {
-    fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash && self.binary == other.binary
-    }
-}
-
-impl Eq for Input {}
-
-impl Hash for Input {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        state.write_u64(self.hash);
-    }
-}
-
 /// Behind a lock, so that a draw's report, which only reads, can use it too. The renderer's own
 /// lock is held around every use, so it is never waited for.
-pub(crate) struct Modules(Mutex<Kept<Input, Module>>, Mutex<Scratch>);
+pub(crate) struct Modules {
+    modules: Mutex<ByInput<Arc<Module>>>,
+    scratch: Mutex<Scratch>,
+    /// Each program's formatted loads (`shader::fetch_plan`: a function of the program), by the
+    /// same inputs.
+    plans: Mutex<ByInput<Arc<FetchPlan>>>,
+}
 
 impl Default for Modules {
     fn default() -> Self {
@@ -102,24 +78,52 @@ impl Default for Modules {
 
 impl Modules {
     pub fn new(limit: usize) -> Self {
-        Self(Mutex::new(Kept::new(limit)), Mutex::default())
+        Self {
+            modules: Mutex::new(ByInput::new(limit)),
+            scratch: Mutex::default(),
+            plans: Mutex::new(ByInput::new(limit)),
+        }
     }
 
     /// The module for exactly this input: kept, or compiled now and kept.
     pub fn compile(&self, binary: &ShaderBinary) -> Result<Arc<Module>, Error> {
         let failed = |error| Error::Shader(format!("a {:?} program: {error}", binary.stage));
-        let mut kept = self
-            .0
-            .lock()
-            .map_err(|_| Error::Shader("the kept gfx10 modules' lock is poisoned".to_owned()))?;
-        let input = Input::new(binary.clone());
-        if let Some(module) = gfx10_times::timed(Part::Lookups, || kept.get(&input)) {
-            return Ok(module);
-        }
+        let mut kept = (self.modules.lock()).map_err(|_| poisoned())?;
+        let missed = match gfx10_times::timed(Part::Lookups, || kept.find(binary)) {
+            Found::Hit(module) => return Ok(module),
+            Found::Miss(missed) => missed,
+        };
         crate::services::phases::module_translated();
-        let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(&input.binary));
-        let program = compiled.map_err(failed)?;
-        Ok(kept.add(input, Module::new(program)))
+        // What this compile reads is noted in its own binary, not the caller's.
+        let compiling = variants::fresh(binary);
+        let compiled = gfx10_times::timed(Part::Compiles, || shader::compile(&compiling));
+        let module = Arc::new(Module::new(compiled.map_err(failed)?));
+        let words = (
+            &binary.registers.user_sgprs[..],
+            compiling.registers.user_reads.mask(),
+        );
+        kept.keep(missed, words, Arc::clone(&module));
+        Ok(module)
+    }
+
+    /// The loads of a vertex program, decoded once for each program that differs in more than
+    /// the user words it never read (`shader::fetch_plan`).
+    pub fn fetch_plan(&self, binary: &ShaderBinary) -> Result<Arc<FetchPlan>, shader::Error> {
+        let Ok(mut kept) = self.plans.lock() else {
+            return shader::fetch_plan(binary).map(Arc::new);
+        };
+        let missed = match kept.find(binary) {
+            Found::Hit(plan) => return Ok(plan),
+            Found::Miss(missed) => missed,
+        };
+        let planning = variants::fresh(binary);
+        let plan = Arc::new(shader::fetch_plan(&planning)?);
+        let words = (
+            &binary.registers.user_sgprs[..],
+            planning.registers.user_reads.mask(),
+        );
+        kept.keep(missed, words, Arc::clone(&plan));
+        Ok(plan)
     }
 
     pub(super) fn described<T>(
@@ -129,12 +133,13 @@ impl Modules {
         memory: &dyn os::GuestAccess,
         fill: impl FnOnce(&mut Cursor<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let mut scratch = self
-            .1
-            .lock()
-            .map_err(|_| Error::Shader("the kept gfx10 modules' lock is poisoned".to_owned()))?;
+        let mut scratch = self.scratch.lock().map_err(|_| poisoned())?;
         module.reads.with(&mut scratch, user, memory, fill)
     }
+}
+
+fn poisoned() -> Error {
+    Error::Shader("the kept gfx10 modules' lock is poisoned".to_owned())
 }
 
 #[cfg(test)]

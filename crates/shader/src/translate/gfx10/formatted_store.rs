@@ -88,6 +88,9 @@ impl Translator<'_> {
         control_index: usize,
     ) -> Result<(u32, u32), Error> {
         let user = &self.binary.registers.user_sgprs;
+        for index in [high_index, control_index] {
+            self.binary.registers.user_reads.note(index, 1);
+        }
         let (Some(high), Some(control)) = (user.get(high_index), user.get(control_index)) else {
             return Err(self.error(instruction, FIELD_BUFFER, "no user word"));
         };

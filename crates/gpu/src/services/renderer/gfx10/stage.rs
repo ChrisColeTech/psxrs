@@ -78,7 +78,9 @@ pub(super) fn vertex(
     let mut binary = timed(Part::VertexProgram, || {
         programs::vertex(reader, layers, guest.memory)
     })?;
-    let loads = timed(Part::VertexFetch, || fetch::plan(&mut binary, guest.memory))?;
+    let loads = timed(Part::VertexFetch, || {
+        fetch::plan(&mut binary, (guest.memory, guest.modules))
+    })?;
     let program = timed(Part::VertexCompile, || {
         compile(&mut binary, preserves, guest.modules)
     })?;

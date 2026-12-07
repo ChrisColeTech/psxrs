@@ -63,10 +63,10 @@ impl Indices {
 /// Works out each load of the program for this draw, and gives the program their shapes.
 pub(super) fn plan(
     binary: &mut ShaderBinary,
-    memory: &dyn GuestAccess,
+    (memory, modules): (&dyn GuestAccess, &super::modules::Modules),
 ) -> Result<Vec<FetchedBuffer>, Error> {
     let failed = |error: shader::Error| Error::Shader(format!("the vertex fetch: {error}"));
-    let plan = gfx10_times::timed(Part::FetchDecode, || shader::fetch_plan(binary));
+    let plan = gfx10_times::timed(Part::FetchDecode, || modules.fetch_plan(binary));
     let plan = plan.map_err(failed)?;
     // The plan only knows that a word couldn't be read, not why.
     let mut reason = None;

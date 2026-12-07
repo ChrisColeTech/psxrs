@@ -23,7 +23,7 @@ pub use model::{
     Program, RangeCheck, ReadDword, RecordAccess, ResourcePlan, SampleLevel, SampleOp,
     SamplerResource, ShaderBinary, ShaderRegisters, ShaderStage, ShapedImage, SharedOp, SlotStore,
     SubgroupOp, TableImageResource, TableImages, TableSamplerResource, TernaryOp, TexelAtomic,
-    TexelNumber, UnaryOp, UntypedFormat, UserWord, Value, ValueId, ValueKind, ValueType,
+    TexelNumber, UnaryOp, UntypedFormat, UserReads, UserWord, Value, ValueId, ValueKind, ValueType,
     VertexInput, WordPath, Work, mnemonic,
 };
 

@@ -47,6 +47,7 @@ mod program_records;
 mod sdwa;
 mod thread_address;
 mod untyped_format;
+mod user_reads;
 mod value_type;
 mod vertex;
 
@@ -91,5 +92,6 @@ pub use program::{
 };
 pub use sdwa::{Sdwa, SdwaSource, field as sdwa_field};
 pub use untyped_format::UntypedFormat;
+pub use user_reads::UserReads;
 pub use value_type::{ValueId, ValueType};
 pub use vertex::{FetchAttribute, FetchShader, VertexInput};

@@ -1,3 +1,4 @@
+use super::user_reads::UserReads;
 use super::{
     BufferShape, DispatchEntry, FetchAttribute, MeshShape, TexelNumber, UntypedFormat, WordPath,
 };
@@ -95,6 +96,8 @@ pub struct ShaderRegisters {
     /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try, when
     /// the wave's view needs a vote in a program that reads other lanes).
     pub lane_scalars: bool,
+    /// Which user words a compile has looked at (`user_reads.rs`), by the binary and its clones.
+    pub user_reads: UserReads,
 }
 
 impl ShaderRegisters {
@@ -129,21 +132,8 @@ impl ShaderRegisters {
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,
+            user_reads: UserReads::default(),
         }
-    }
-
-    /// `count` words at `location`: user data itself, or a table the caller supplied.
-    pub fn words(&self, location: &WordPath, count: usize) -> Option<&[u32]> {
-        if location.hops.is_empty() {
-            let start = usize::from(location.register);
-            return self.user_sgprs.get(start..start + count);
-        }
-        self.tables.iter().find_map(|(first, words)| {
-            let same_table = first.register == location.register
-                && first.hops.split_last()?.1 == location.hops.split_last()?.1;
-            let skip = location.hops.last()?.checked_sub(*first.hops.last()?)? as usize;
-            words.get(skip..skip + count).filter(|_| same_table)
-        })
     }
 }
 
