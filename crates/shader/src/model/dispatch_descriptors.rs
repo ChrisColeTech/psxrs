@@ -7,9 +7,13 @@
 //!
 //! **A buffer with a stride is accessed with `idxen` only** (`RecordAccess`). Every access's
 //! index must be below the record count, and its dword must end inside its record. That is
-//! in range under gfx7's rule and gfx10's checks 0 and 1; checks 2 and 3 are refused with a
-//! stride. Swizzling, adding the lane number, and (at compile time) formats and `addr64`
-//! are refused.
+//! in range under gfx7's rule and gfx10's checks 0 and 1. **Checks 2 and 3 with a stride**
+//! (GTA VI's `c7982181`: check 3, stride 1) look at no record: check 3 keeps an access inside
+//! the V#'s record count in *bytes*, check 2 drops none while it is not zero. An access
+//! without `idxen` that ends inside the buffer (check 3: the count in bytes; check 2: stride x
+//! records, rps5e's footprint) is in range under both, and one with `idxen` is refused: its
+//! index adds `index * stride` to an address that neither check limits. Swizzling, adding the
+//! lane number, and (at compile time) formats and `addr64` are refused.
 
 use super::built_buffers::built_words;
 use super::dispatch_memory::DispatchMemory;
@@ -141,11 +145,6 @@ impl Descriptors {
         buffers.chain(images).chain(tables)
     }
 
-    pub fn size(&self, binding: u32) -> Option<u64> {
-        let (stride, records) = self.shape(binding)?;
-        Some(u64::from(stride.max(1)) * u64::from(records))
-    }
-
     /// A buffer's stride (0 for a raw one) and record count.
     pub fn shape(&self, binding: u32) -> Option<(u32, u32)> {
         let found = self.buffers.iter().find(|buffer| buffer.0 == binding);
@@ -174,13 +173,8 @@ fn check_buffer(
             "binding {binding}: range check 0 drops every access with a stride of 0"
         ));
     }
-    // With a stride, checks 0 and 1 limit the index to the record count; check 0 also keeps
-    // an access inside its record. Every access is checked against both (`places`).
-    if generation == Generation::Gfx10 && stride != 0 && range > 1 {
-        return refuse(format!(
-            "binding {binding}: range check {range} with a stride of {stride} has no rule"
-        ));
-    }
+    // With a stride, checks 0 and 1 limit the index to the record count (check 0 also keeps an
+    // access in its record); checks 2 and 3 limit none (`bytes_only`).
     let address = u64::from(high & ADDRESS_HIGH_MASK) << u32::BITS | u64::from(low);
     let bound = dispatch.bound(binding)?.address;
     if bound != address {
