@@ -2472,6 +2472,27 @@ sampler at 20 Hz, aggregated by function), not a host fix. Replacing lifted libc
 native helpers is a translator change (the function bodies are lifter output), a rebuild of
 their chunk, not a relink.
 
+**The rip profile (p10, `PSXRS_LIFT_PROFILE=20`, `runner_c/halt.rs`; 20 Hz, every thread).** The
+guest is nearly idle: of 426,848 thread samples 9,841 (2.3 %) were in guest code, about 70 a
+10 s block while the loading screen runs at 30. The 3.5 s stall (360.2-363.7 s) is
+**`14ff043c0`, the lifted `strchr`: 57 samples, all thread 2 (about 2.85 s of 3.5 at 20 Hz), in
+no other block of the run.** Its C (`chunk_02331.c`, `f_14ff043c0`) scans 16 bytes a step with
+`pcmpistri` (`lx_pcmpstr(c,1,0,0,0,INT_MIN,INT_MIN,0,0)`: equal-any, then imm 56), which the
+runtime lowers **lane by lane**: `lx_pcmpstr` (`translator/src/c_remaining.rs`) copies both
+registers out, finds the two lengths by loops, and for the equal-any kind compares every
+element of one against every element of the other (up to 16 x 16 `lx_lane_read`s), then builds
+the flags. **Measured, `-O2 -msse4.2`, the package's own `psxrs_runtime.c`: 3,218 ns per
+`pcmpistri`** (two full 16-byte strings, kind 0); the console's `pcmpistri` is a few
+nanoseconds, **about 1,000 times less**. So 3.5 s is about 1.1 million 16-byte steps (17 MB
+scanned, or fewer longer strings called many times): a few milliseconds on a console. The
+iteration count of the caller's loop (`f_147c436b0`..`f_147c43b90`) is not recoverable from
+rips (a function sets `rip` only at calls and returns, and the samples are all at
+`14ff043c0`: one long call, not many short ones). The other long stall (19-34 s, 11-12 s) has
+thread 3 at `142822520` (101 samples, 5 s; `f_142822520`, `chunk_00761.c`: 253 `lx_vec_move`s,
+a vectorised copy: each 16/32-byte move is an out-of-line call) and thread 2 at `14019ea20`
+and `14219aa35` in the same block. The title uses `pcmpistri` at 6 sites (imm 0, 8, 24, 56,
+64, 120).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
