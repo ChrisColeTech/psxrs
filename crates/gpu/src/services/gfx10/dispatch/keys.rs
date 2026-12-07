@@ -5,6 +5,8 @@
 //! the target becomes the keys' clear colour or the HTILE's cleared depth, or the run stops by
 //! name.
 
+use std::sync::atomic::Ordering;
+
 use os::GuestAccess;
 use shader::{BoundMemory, DispatchModule};
 
@@ -82,7 +84,10 @@ pub(super) fn apply(filled: &Filled, outside: Outside<'_>) -> Result<(), Error> 
         let host = source.host()?;
         let mut renderer = host.renderer()?;
         match target.layout.format {
-            Format::Depth(_) => renderer.htile_filled(target, *range, outside.guest)?,
+            Format::Depth(_) => {
+                let point = outside.points.load(Ordering::Relaxed);
+                renderer.htile_filled(target, *range, (outside.guest, point))?;
+            }
             Format::Color { .. } => renderer.keys_filled(target, *range, outside.guest)?,
         }
     }

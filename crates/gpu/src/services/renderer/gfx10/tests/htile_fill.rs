@@ -1,7 +1,29 @@
-//! Which ranges are a drawn depth surface's HTILE that a dispatch may rewrite (`htile_fill.rs`).
+#![allow(clippy::expect_used)]
 
-use super::{htile_of, wrote};
+//! Which ranges are a drawn depth surface's HTILE that a dispatch may rewrite (`htile_fill.rs`),
+//! and that one it rewrote as cleared counts as cleared in full for the tests that follow.
+
+use super::{Cleared, cleared_in_full, htile_of, wrote};
 use crate::model::gfx10::surfaces::{DEPTH_BLOCKS, Format, Layout, Rendered, Target};
+use os::{GuestAccess, RegistryError};
+use std::sync::Mutex;
+
+/// Guest memory, from 0 on, that a test may change as the CPU would.
+struct Memory(Mutex<Vec<u8>>);
+
+impl GuestAccess for Memory {
+    fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        let held = self.0.lock().expect("bytes");
+        let found = held.get(address as usize..address as usize + bytes.len());
+        let outside = || RegistryError::new("test", "memory", "not mapped");
+        bytes.copy_from_slice(found.ok_or_else(outside)?);
+        Ok(())
+    }
+
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
+        unreachable!("HTILE is never written")
+    }
+}
 
 const DEPTH: u64 = 0xfb_c2da_0000;
 const HTILE: u64 = 0xfb_c41a_0000;
@@ -53,4 +75,36 @@ fn only_the_htile_of_a_surface_whose_depth_was_not_written_is_opened() {
     wrote(&mut rendered, DEPTH);
     assert_eq!(rendered.depth_written, vec![DEPTH]);
     assert!(htile_of(&rendered, HTILE, 0x4_0000).is_none(), "written");
+}
+
+/// GTA VI's draws test depth on the surface its dispatch `62f2c13c` cleared through HTILE (run
+/// p26diag): the rewrite is a full clear of that surface, valid until the CPU could act or the
+/// HTILE changes.
+#[test]
+fn an_htile_rewritten_as_cleared_answers_the_depth_tests_that_follow() {
+    let target = Target {
+        address: 0x1_0000,
+        layout: Layout {
+            width: 128,
+            height: 64,
+            swizzle: DEPTH_BLOCKS,
+            format: Format::Depth(3),
+            htile: 0x3_0000,
+            stencil: 0x2_0000,
+            levels: 1,
+            level: 0,
+        },
+    };
+    let memory = Memory(Mutex::new(vec![0; 0x4_0000]));
+    let mut cleared = Cleared::default();
+    let refusal = |cleared: &Cleared, point| {
+        let error = cleared.check(&target, point, &memory).expect_err("refused");
+        error.to_string()
+    };
+    assert!(refusal(&cleared, 7).contains("no draw has cleared in full"));
+    cleared_in_full(&mut cleared, &target, 7, &memory);
+    assert!(cleared.check(&target, 7, &memory).is_ok());
+    assert!(refusal(&cleared, 8).contains("a submit, write, release, wait or flip"));
+    memory.0.lock().expect("bytes")[0x3_0010] = 0x10;
+    assert!(refusal(&cleared, 7).contains("something wrote after its last full clear"));
 }

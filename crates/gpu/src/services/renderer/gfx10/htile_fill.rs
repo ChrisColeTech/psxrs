@@ -17,6 +17,7 @@
 use os::GuestAccess;
 
 use super::depth_start::{CLEARED_TO_ONE, CLEARED_TO_ZERO};
+use super::htile::{self, Cleared};
 use super::refuse;
 use crate::model::Error;
 use crate::model::gfx10::surfaces::{Format, Layout, Rendered, Target};
@@ -43,6 +44,12 @@ pub(crate) fn htile_of(rendered: &Rendered, address: u64, bytes: u64) -> Option<
     rendered.targets().iter().find(inside).copied()
 }
 
+/// Records `target`'s level as cleared in full at `point`, with the HTILE it holds now.
+fn cleared_in_full(cleared: &mut Cleared, target: &Target, point: u64, guest: &dyn GuestAccess) {
+    let held = htile::read(target, guest);
+    cleared.add(target, point, held.clone(), held);
+}
+
 impl DeviceRenderer {
     /// The drawn depth surface whose HTILE a dispatch may rewrite (`htile_of`).
     pub fn htile_target(&self, address: u64, bytes: u64) -> Option<Target> {
@@ -51,11 +58,16 @@ impl DeviceRenderer {
 
     /// The surface's HTILE in `rewritten` (an address and bytes) was rewritten: the device
     /// depth of each level whose HTILE is there becomes the words' cleared depth.
+    ///
+    /// A level whose words all prove a clear is also recorded as cleared in full, at `point`
+    /// (the last point where the CPU could act), so a depth test on it that follows with no
+    /// such point between, and the same HTILE, is answered by the device's depth
+    /// (`htile.rs`): the dispatch cleared it as a rectangle draw of ours would have.
     pub fn htile_filled(
         &mut self,
         target: &Target,
         (at, bytes): (u64, u64),
-        guest: &dyn GuestAccess,
+        (guest, point): (&dyn GuestAccess, u64),
     ) -> Result<(), Error> {
         let levels = target.levels_in(at, bytes);
         for level in levels {
@@ -64,7 +76,9 @@ impl DeviceRenderer {
                 level,
                 ..target.layout
             };
-            self.rendered.add(Target { layout, ..*target });
+            let level_target = Target { layout, ..*target };
+            self.rendered.add(level_target);
+            cleared_in_full(&mut self.cleared, &level_target, point, guest);
         }
         Ok(())
     }
