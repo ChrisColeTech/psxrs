@@ -1,4 +1,14 @@
-use super::{colour, colour_16_16};
+use super::{colour, colour_16_16, colour_32_32};
+
+/// A 32_32 float target's register clear texel is two floats; the fixed codes are 0 and 1.
+#[test]
+fn a_32_32_float_clear_reads_two_words() {
+    let words = [(-2.5f32).to_bits(), 8.0f32.to_bits()];
+    assert_eq!(colour_32_32(0x20, words), Some([-2.5, 8.0, 0.0, 1.0]));
+    assert_eq!(colour_32_32(0x00, words), Some([0.0; 4]));
+    assert_eq!(colour_32_32(0xc0, words), Some([1.0; 4]));
+    assert_eq!(colour_32_32(0x10, words), None);
+}
 
 /// A 16_16 float target's register clear texel is two halves; the fixed codes are as 8_8_8_8's.
 #[test]

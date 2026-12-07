@@ -43,6 +43,30 @@ fn drawn(device: &mut RenderDevice, color: u64, bias: Option<[f32; 3]>) -> bool 
     }
 }
 
+/// A conservative draw (`Raster::conservative`, `VK_EXT_conservative_rasterization`) is made
+/// and drawn with the validation layer on; it covers what the same draw without it covers
+/// (a covering triangle's pixels all lie inside it).
+#[test]
+fn a_conservative_draw_is_made_and_covers_what_the_plain_one_does() {
+    let Some(first) = device() else { return };
+    assert!(first.context.supported.extras.conservative_raster);
+    drop(first);
+    let mut device = device().expect("a device");
+    for (color, conservative) in [(0x10_0000, false), (0x11_0000, true)] {
+        let mut request = draw((color, SIDE), RED, SIDE);
+        request.vertex.spirv = cover(0xf0);
+        request.raster.conservative = conservative;
+        device.draw(&request).expect("the draw");
+        let found = device.read_target(color, SIDE, SIDE).expect("read");
+        let found = found.expect("a drawn target");
+        let texels = found.as_chunks::<4>().0;
+        assert!(
+            texels.iter().all(|texel| *texel == [255, 0, 0, 255]),
+            "{conservative}"
+        );
+    }
+}
+
 #[test]
 fn a_bias_moves_the_depth_and_a_clamp_limits_it() {
     let Some(first) = device() else { return };

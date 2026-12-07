@@ -9,6 +9,7 @@ mod device_features;
 mod device_name;
 mod device_order;
 mod dispatch;
+mod extras;
 mod graphics;
 mod guest_import_calls;
 mod guest_imports;

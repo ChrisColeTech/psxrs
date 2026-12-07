@@ -83,6 +83,11 @@ pub(super) fn primitives(
     Ok((topology, rectangles))
 }
 
+/// Whether the draw's primitive type is a point list.
+pub(super) fn primitives_are_points(reader: Reader<'_>) -> bool {
+    reader.0.user_config(PRIMITIVE) == POINTS
+}
+
 pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Error> {
     let allowed = DEPTH_FROM_ZERO | NO_CLIPPING | NO_DEPTH_CLIPPING;
     let clip = reader.only(CLIP_CONTROL, allowed, "clipping")?;
@@ -111,6 +116,7 @@ pub(super) fn raster(reader: Reader<'_>, rectangles: bool) -> Result<Raster, Err
         // `viewport` sets it; `bias::apply` sets the bias.
         depth_clamp: None,
         depth_bias: None,
+        conservative: super::conservative::on(reader)?,
     })
 }
 
