@@ -128,7 +128,7 @@ fn a_store_at_a_counter_s_slot_runs_under_the_range_rule() {
 }
 
 #[test]
-fn slots_two_threads_may_share_are_refused() {
+fn slots_with_no_rule_are_refused_and_two_counters_meet() {
     let tail = [WAIT, PLUS_WORD, RECORD[0], RECORD[1]];
     // The word added differs between threads: v_add_nc_u32 v2, v0, v1.
     let per_thread = [&[ONE], &COUNT[..], &[WAIT, 0x4a04_0300], &RECORD[..2]].concat();
@@ -154,5 +154,8 @@ fn slots_two_threads_may_share_are_refused() {
         0x8001_0001,
     ];
     let two = [&[ONE], &COUNT[..], &tail, &second].concat();
-    refused(&two, (COUNTER, RECORDS), "slots of two counters");
+    // Their slots may meet: the console leaves the order open (D1 step 2), and the records
+    // aren't loaded, so the dispatch is approved (and reports it, `dispatch_check`).
+    let module = compiled(&two).expect("compiles");
+    checked(&module, (COUNTER, RECORDS)).unwrap_or_else(|error| panic!("{error}"));
 }

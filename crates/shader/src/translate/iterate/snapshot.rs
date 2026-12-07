@@ -21,6 +21,7 @@ struct Lengths {
     byte_reads: usize,
     scalar: usize,
     bounded: usize,
+    guarded: usize,
     requires: usize,
     built_formats: usize,
 }
@@ -52,6 +53,7 @@ impl Translator<'_> {
                 byte_reads: program.byte_reads.len(),
                 scalar: program.scalar.len(),
                 bounded: program.bounded.len(),
+                guarded: program.guarded.len(),
                 requires: program.requires.len(),
                 built_formats: program.built_formats.len(),
             },
@@ -76,6 +78,7 @@ impl Translator<'_> {
         program.byte_reads.truncate(lengths.byte_reads);
         program.scalar.truncate(lengths.scalar);
         program.bounded.truncate(lengths.bounded);
+        program.guarded.truncate(lengths.guarded);
         program.requires.truncate(lengths.requires);
         program.built_formats.truncate(lengths.built_formats);
         self.constants.retain(|_, id| kept(id));

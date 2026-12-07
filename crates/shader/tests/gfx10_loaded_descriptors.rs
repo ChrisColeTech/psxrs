@@ -8,8 +8,8 @@ mod support;
 
 use std::collections::HashMap;
 
-use gfx10_support::pixel::{agree, exporting};
-use shader::{Error, ImageShape, compile};
+use gfx10_support::pixel::agree;
+use shader::{Error, ImageShape};
 
 const WAIT: u32 = 0xbf8c_c07f;
 
@@ -178,8 +178,15 @@ fn an_s_sharp_built_in_a_block_is_what_that_block_sees() {
     support::spirv_val(&program.compiled.spirv);
 
     // After the block a lane that skipped it may see the user words while the wave holds the
-    // S# (`kept_words/wave_words.rs`): the S# isn't the draw's, refused.
-    let after = compile(&exporting(&[&BLOCK[..], &SAMPLE].concat()));
-    let error = after.expect_err("refused").to_string();
-    assert!(error.contains("does not hold 4 consecutive"), "{error}");
+    // S# (`kept_words/wave_words.rs`): the register is a select on the wave's vote, the S#
+    // isn't one draw word, so the sample is translated for each leaf (`image/phi_leaves.rs`),
+    // the user words and the built S#, and the lane keeps the wave's.
+    let after = agree(&[&BLOCK[..], &SAMPLE].concat());
+    let plan = &after.compiled.resources;
+    assert_eq!(
+        plan.samplers.len() + plan.built.len(),
+        2,
+        "one S# a leaf: {plan:?}"
+    );
+    support::spirv_val(&after.compiled.spirv);
 }

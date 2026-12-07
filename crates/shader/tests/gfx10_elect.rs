@@ -15,6 +15,30 @@ use shader::compile_dispatch;
 /// The limits: 2 leaves lanes 3 to 7 of each 8, 6 leaves lane 7, 7 leaves none.
 const LIMITS: [u32; 3] = [2, 6, 7];
 
+/// A dispatch that may end inside a group: a thread it doesn't have returns at the module's
+/// start and takes no part in a subgroup operation, so a wave of 32's ballot stands (the
+/// console's wave lacks that lane too); a wave of 64's exchange needs every thread's barrier,
+/// and is refused.
+#[test]
+fn a_dispatch_ending_inside_a_group_allows_a_wave_of_32s_ballot_only() {
+    for (wave, threads) in [(32, 64), (64, 64)] {
+        let mut program = binary(wave, threads, 2);
+        let entry = program.registers.dispatch.as_mut().expect("an entry");
+        entry.ends_inside_group = true;
+        let result = compile_dispatch(&program);
+        match wave {
+            32 => {
+                let module = result.unwrap_or_else(|error| panic!("{error}"));
+                assert!(support::spirv_val(module.words_to_validate()), "spirv-val");
+            }
+            _ => {
+                let error = result.expect_err("refused").to_string();
+                assert!(error.contains("may end inside a group"), "{error}");
+            }
+        }
+    }
+}
+
 #[test]
 fn the_lowest_lane_and_negated_exec_agree_with_the_isa() {
     for (wave, threads) in [(32, 32), (32, 64), (64, 64), (64, 128)] {

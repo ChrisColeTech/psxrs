@@ -3,6 +3,7 @@
 
 pub use super::memory_place::Place;
 use super::memory_place::texel;
+pub(crate) use super::memory_place::writes_memory;
 use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,19 +20,10 @@ pub struct MemoryAccess {
     pub value: Option<ValueId>,
     /// A dword store's guard: where it runs (`dispatch_single.rs`).
     pub guard: Option<ValueId>,
-}
-
-/// Whether an operation may write memory. Every one but these counts, one added later
-/// included. The group's shared memory isn't the console's memory: no binding is it.
-pub(crate) fn writes_memory(operation: &Operation) -> bool {
-    !matches!(
-        operation,
-        Operation::Export { .. }
-            | Operation::Discard { .. }
-            | Operation::Shared { .. }
-            | Operation::Barrier { .. }
-            | Operation::End
-    )
+    /// The module checks the access against its V#'s range itself (`Program::guarded`): its
+    /// address is more than the dispatch's words and the thread's numbers make, and the check
+    /// places it no more than that.
+    pub guarded: bool,
 }
 
 /// Every access of a module. `live` marks the values it emits. An access with no rule is
@@ -125,6 +117,9 @@ pub(crate) fn accesses(
             scalar: place.value().is_some_and(|id| program.scalar.contains(&id)),
             value: matches!(place, Place::Texel(..)).then_some(ValueId(at as u32)),
             guard: None,
+            guarded: place
+                .value()
+                .is_some_and(|id| program.guarded.contains(&id)),
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -151,6 +146,7 @@ pub(crate) fn accesses(
                 scalar: false,
                 value: None,
                 guard: None,
+                guarded: false,
             });
             continue;
         }
@@ -192,6 +188,7 @@ pub(crate) fn accesses(
             scalar: false,
             value: None,
             guard: *guard,
+            guarded: program.guarded.contains(&byte),
         });
     }
     Ok(found)

@@ -22,7 +22,11 @@ const BYTE_TO_BIT_SHIFT: u32 = 3;
 
 impl Translator<'_> {
     /// The dword holding byte `byte` past the base.
-    fn dword_of(&mut self, base: (ValueId, ValueId), byte: ValueId) -> Result<[ValueId; 2], Error> {
+    pub(super) fn dword_of(
+        &mut self,
+        base: (ValueId, ValueId),
+        byte: ValueId,
+    ) -> Result<[ValueId; 2], Error> {
         let [low, high] = self.plus(base, byte)?;
         Ok([self.with(Op::And, low, !BYTE_MASK)?, high])
     }

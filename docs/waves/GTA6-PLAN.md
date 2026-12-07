@@ -130,6 +130,30 @@ wave-64-on-a-wave-32-host problem we have. Designs worth re-deriving:
   V#'s range rule **per access at run time** (inside = access, else 0 or dropped). Keep the
   static proof only as a fast path. This removes about 70 check refusals and the proof family.
   Risk: write-back diff and ordering against other work; spike first, behind the existing check.
+  **D1 design note (2026-12-08, after the live stop c7982181 showed the limit is real).**
+  The refusal is deterministic: the program loads and stores through `s[0:3]` at addresses it
+  reads from shared memory (`ds_read_b32`); `ThreadAddresses` only expresses a sum of thread
+  numbers times dispatch words (`dispatch_races.rs:118-128`), so a data-dependent address is
+  refused whatever memory holds. The model has three independent changes, each shippable alone:
+  1. **Inline range semantics for an access the proof cannot place.** The binding is still the
+     whole V# range, copied in as now. The module emits the V#'s range rule at that access
+     (`dispatch_records.rs` already has the rules: check kind, stride, records, `idxen`): inside
+     the range the access happens, outside a load gives 0 and a store is dropped. Nothing outside
+     the binding can be touched, by construction instead of by proof. Accesses the proof can
+     place keep their static proof and need no inline check.
+  2. **Same-place stores are accepted.** Two threads storing to one place is as unordered on the
+     console; the diff write-back takes whichever the device left. Log it once per program
+     (the assumption: the title does not depend on which thread wins, or it stores equal values).
+  3. **Overlapping bindings share one staged buffer** (a cluster; each binding is an offset and
+     range into it), so aliasing is real and the diff is taken once per cluster.
+  What stays refused: an `idxen` access under range checks 2 and 3 (nothing says what the
+  console does), a load of a place another **group** stores in the same dispatch without an
+  atomic (undefined on the console too), and anything whose cluster would reach memory the check
+  did not approve. Order of work: (1) first, on c7982181; (2) with the tests that now expect
+  refusal rewritten to prove the new behaviour; (3) last. Proof for each: the interpreter's
+  definition of the V# rules over many worlds including out-of-range lanes, and a device test on
+  bus 02 with deliberately out-of-range data-dependent addresses (loads read 0, stores do not
+  land, memory next to the binding unchanged).
 - **D2, lane model.** Keep the rules we have, but add (a) the **whole-wave symbolic simulation**
   for reductions (replacing pattern rules) and (b) the **waterfall-idiom recognition** (WP1).
   A rewrite to per-lane booleans is not recommended now: 5,000 programs already pass on the
@@ -139,7 +163,10 @@ wave-64-on-a-wave-32-host problem we have. Designs worth re-deriving:
   programs need is a rule of the translation. The watchdog trap is the first entry if it fires.
 - **D4, process.** Two agents at most, one per GPU, each on whole work packages; the diagnostic
   list is the work queue and is regenerated after each package; a package merges only after the
-  full workspace gates on the **merged** tree.
+  full workspace gates on the **merged** tree. **Owner, 2026-12-08: `main` takes GTA VI in one
+  merge when it is playable**, not each change; `gameplay-60fps` carries the work meanwhile
+  (`main` stayed at `2153924d`), and a Tetris and Neptunia regression pass (relink and run)
+  precedes that merge, since the shared shader, lane and renderer rules went in without one.
 
 ## 5. Gap map: group, evidence, reference, work package
 

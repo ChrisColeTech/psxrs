@@ -171,7 +171,13 @@ impl Translator<'_> {
             let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
             let dword = self.binary(BinaryOp::ShiftRightLogical, byte_offset, shift)?;
             self.note_record(record, dword, index)?;
-            let value = self.word(ValueKind::BufferWord { buffer, dword })?;
+            let step = u32::from(index) * DWORD_BYTES as u32;
+            let inside =
+                self.inline_inside(instruction, control, (&descriptor, byte_offset), step)?;
+            let value = match inside {
+                None => self.word(ValueKind::BufferWord { buffer, dword })?,
+                Some(inside) => self.guarded_word(buffer, dword, inside)?,
+            };
             self.write(instruction, register, value)?;
         }
         Ok(())

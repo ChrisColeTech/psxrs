@@ -77,7 +77,7 @@ impl Translator<'_> {
     /// division in SPIR-V may be 2.5 units off. Here the product's error is found exactly
     /// and taken off again. A test compares every value of every width with the exact
     /// quotient.
-    fn quotient(&mut self, value: ValueId, divisor: u32) -> Result<ValueId, Error> {
+    pub(super) fn quotient(&mut self, value: ValueId, divisor: u32) -> Result<ValueId, Error> {
         let reciprocal = self.constant((1.0 / divisor as f32).to_bits())?;
         let negative = self.constant((-(divisor as f32)).to_bits())?;
         let near = self.binary(Op::FloatMultiply, value, reciprocal)?;
@@ -93,7 +93,7 @@ impl Translator<'_> {
 
     /// A 16-bit float, or an unsigned one of 11 or 10 bits, in integer operations: no driver
     /// can flush a denormal or change a NaN.
-    fn small_float(&mut self, bits: ValueId, width: u32) -> Result<ValueId, Error> {
+    pub(super) fn small_float(&mut self, bits: ValueId, width: u32) -> Result<ValueId, Error> {
         let signed = width == HALF_BITS;
         let magnitude_bits = width - u32::from(signed);
         let fraction_bits = magnitude_bits - SMALL_EXPONENT_BITS;

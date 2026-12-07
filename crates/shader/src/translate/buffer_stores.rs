@@ -33,6 +33,16 @@ impl Translator<'_> {
             self.check_effect(instruction)?;
             let lane = self.lane()?;
             let lane = self.slot_guard(&descriptor, (step, byte_offset), lane)?;
+            let step = u32::from(index) * DWORD_BYTES as u32;
+            let inside =
+                self.inline_inside(instruction, control, (&descriptor, byte_offset), step)?;
+            let lane = match inside {
+                Some(inside) => {
+                    self.program.guarded.push(byte_offset);
+                    self.and(lane, inside)?
+                }
+                None => lane,
+            };
             let guard = (self.known(lane) != Some(true)).then_some(lane);
             self.program.block.push(Operation::StoreDword {
                 resource: buffer,

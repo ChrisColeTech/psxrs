@@ -36,6 +36,7 @@ impl DispatchModule {
         dispatch: &DispatchMemory<'_>,
         others: &[OtherAccess],
         (tables, found, descriptors): (&[u64], &[Store], &Descriptors),
+        one_group: bool,
     ) -> Result<(), Error> {
         let tables = || {
             tables.iter().map(|address| MemoryRange {
@@ -63,6 +64,15 @@ impl DispatchModule {
             for load in self.accesses.iter().filter(|other| !other.stores) {
                 let texel = matches!(load.place, Place::Texel(..));
                 if load.binding == binding && texel && one_texel_place(found, binding) {
+                    continue;
+                }
+                // Threads of one group that range-check their own accesses, ordered by the
+                // program's barriers as on the console (the module's doc; an assumption).
+                let guarded = self
+                    .accesses
+                    .iter()
+                    .any(|it| it.binding == binding && it.guarded);
+                if load.binding == binding && guarded && one_group {
                     continue;
                 }
                 let dword = matches!(load.place, Place::Dword(_));

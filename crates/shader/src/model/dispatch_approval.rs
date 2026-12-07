@@ -45,6 +45,10 @@ pub struct DispatchInputs<'a> {
     /// `memory` names, read before the dispatch runs (`dispatch_fetched.rs`). Its three words
     /// are in `words` already.
     pub fetched: Vec<(u32, FetchedBuffer)>,
+    /// Two threads may store to one place: the console leaves their order open too, and the
+    /// device leaves whichever it runs last (an assumption: the title does not depend on
+    /// which). The caller logs it once per program.
+    pub unordered_stores: bool,
 }
 
 /// One checked dispatch, good for one run.

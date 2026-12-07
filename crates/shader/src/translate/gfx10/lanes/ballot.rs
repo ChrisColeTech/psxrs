@@ -44,7 +44,8 @@ impl Translator<'_> {
         instruction: &Instruction,
         on: ValueId,
     ) -> Result<[ValueId; 2], Error> {
-        self.lanes_together(instruction, false)?;
+        let alone = self.wave32();
+        self.lanes_together_ending(instruction, false, alone)?;
         let (zero, one) = (self.constant(0)?, self.constant(1)?);
         let place = self.subgroup_lane()?;
         let bit = self.binary(BinaryOp::ShiftLeft, one, place)?;

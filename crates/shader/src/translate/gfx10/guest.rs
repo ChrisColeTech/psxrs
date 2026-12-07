@@ -7,10 +7,14 @@
 //! at that plus `4 i`, from the dword it falls in (as the scalar-base rule takes an unaligned
 //! address). Only a dispatch can report what it read, so a draw's is refused by name.
 
+mod address_form;
 mod bounded;
 mod buffer;
+mod buffer_format;
 mod buffer_typed;
 mod buffer_vector;
+mod format_runtime;
+mod inline_range;
 
 use crate::constants::gfx10::FIELD_FLAT;
 use crate::model::{
