@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+pub mod barrier_program;
 pub mod compare;
 pub mod evaluator;
 pub mod fetch;

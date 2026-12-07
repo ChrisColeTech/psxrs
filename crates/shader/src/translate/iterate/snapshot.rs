@@ -92,5 +92,10 @@ impl Translator<'_> {
         self.shared.restore(snapshot.shared);
         let effects = snapshot.effects;
         self.shared.marks.retain(|mark| mark.effects < effects);
+        let values = snapshot.values;
+        let alive = |id: &ValueId| (id.0 as usize) < values;
+        self.shared
+            .exec_writes
+            .retain(|select, exec| alive(select) && alive(exec));
     }
 }

@@ -7,13 +7,40 @@
 //! followed lane's block does, it holds in every lane: so every lane that is on, which EXEC
 //! puts in the rest of the condition, made the write.
 
-use crate::model::{LogicOp, ValueId, ValueKind};
+use crate::model::{LogicOp, Operand, ValueId, ValueKind};
 use crate::translate::Translator;
+use crate::translate::registers::Slot;
 
 /// At most this many parts of one condition are looked at.
 const PARTS: usize = 64;
 
 impl Translator<'_> {
+    /// Notes that `stored`, a select a vector write just made (its value is past `before`),
+    /// was made while EXEC was what it is now.
+    pub(in crate::translate) fn note_exec_write(
+        &mut self,
+        operand: Operand,
+        stored: ValueId,
+        before: usize,
+    ) {
+        let Slot::Value(exec) = self.registers.exec else {
+            return;
+        };
+        let fresh = stored.0 as usize >= before;
+        let select = matches!(self.kind_of(stored), Some(ValueKind::Select { .. }));
+        if matches!(operand, Operand::Vgpr(_)) && fresh && select {
+            self.shared.exec_writes.insert(stored, exec);
+        }
+    }
+
+    /// The select `select` was written while EXEC was `exec`, which has a lane. Hardware runs
+    /// a write for every lane that EXEC has on, and EXEC held then what it holds now, so each
+    /// lane that is on made the write, whatever the followed lane's own predicate shows.
+    pub(in crate::translate) fn wrote_under(&self, select: ValueId, exec: ValueId) -> bool {
+        let has_lane = self.not_empty == Some(exec) || self.known(exec) == Some(true);
+        has_lane && self.shared.exec_writes.get(&select) == Some(&exec)
+    }
+
     /// Conditions 1 and 2.
     pub(in crate::translate) fn every_lane_on_wrote(
         &self,

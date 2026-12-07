@@ -3341,11 +3341,31 @@ number past 2^32 / factor would put another thread's dword in range; an access p
 LDS reads 0 and writes nothing, `backend/spirv/shared.rs`, so no clamp can make threads meet);
 a lane-private (`ds_*_addtid_b32`) program keeps its own rule and is never asked this.
 
-After it `c7982181` stops at word 0x34, `v_readfirstlane_b32 s14, v3` (the divide-by-constant
-idiom after a `v_cmpx`): the value is the same in every lane, but `implies` can't show that
-EXEC (a select on the lane's predicate, then on the one before it) implies the write's
-predicate, because a lane the block skipped could have its EXEC bit on in the select's other
-arm. That is group 5 below, not this rule.
+### The same stop, next three blockers (coordinator's order: live stop before the census)
+
+After the barrier rule `c7982181` stopped at word 0x34, `v_readfirstlane_b32 s14, v3` (the
+divide-by-constant idiom `v_cvt_f32_u32 s23; v_rcp_iflag_f32; v_mul_f32 0x4f7ffffe;
+v_cvt_u32_f32`). **Which case:** the value is the same in every lane: the printed expression is
+a chain of selects (a vector write under `v_cmpx`'s predicate: the new value where the lane
+wrote, the register's old value elsewhere) around `cvt_u32(mul(rcp(cvt_f32(s23))))`, and
+`s23` is a `TableWord`, read before the dispatch. What depended on the lane was only the
+selects' conditions, which read a shared word (`ds_read_b32 v2` at word 0x25), so the rule
+that drops a select's old arm (conditions 1 to 3 of `gfx10/lanes.rs`) failed: `implies` is
+structural, and the EXEC of the followed lane is itself a select on the lane's predicate (its
+other arm the EXEC before the `v_cmpx`), which no ANDs of the write's predicate follow from.
+It is the loop-free case, not an uneven exit.
+
+| Rule | How it is checked |
+|---|---|
+| **A write under the EXEC it is read under** (`gfx10/lanes/wrote.rs`, `wrote_under`; `Shared::exec_writes` records, for each select a vector write made, the EXEC value then): EXEC is the same value now as when the write was made and has a lane (as condition 1), so the hardware ran the write for every lane that is on, whatever the followed lane's predicate shows. Such a select's old arm is dropped without its condition having to be the same in every lane (it isn't noted as a shared read taken to be quiet either) | `shader gfx10_thread_private`: the program (`barrier_program.rs`) is accepted, and **with `s_mov_b64 exec, -1` between the write and the read it is refused** ("may differ between lanes": the lanes turned on again never ran the write). IR evaluation, 1,024 threads (`thread_ir.rs` now evaluates stores and shared reads): every thread stores `4 * (7 t + 1) + 1073741696` below 700, else 0. Device, bus 02, validation on, 20 runs |
+| **A loop's one exit** (`iterate/single_exit.rs`): a loop whose only exit is one branch to one target, with an unconditional back branch, leaves every lane that entered through it; the predicate there is the one the lane arrived with, not the union of the last turn's edge cases (which says the same but in a form no join rule reduces). **gfx10 compute only**: on every stage it cost 81 GTA VI vertex programs their scalar loop variables ("a loop variable: the lane may not have run a write the wave ran", `kept_words`), whose check compares predicates by form. Why the new form fails it is open | the same program: its first loop is uneven, and without this the EXEC after it (and so the second loop's predicate) kept the first loop's cases |
+| **A join that is one of its parts** (`truth_table.rs` `or_by_table`): the OR of two bits is also taken to be a conjunct of either when their truth tables say so (`(a AND x) OR (a AND NOT x AND y) OR ...` is `a`; up to 12 other bits, the old limit) | same program; without it the second loop's back branch is not the same in the group |
+
+Needed, each one: switching any of the three off makes `c7982181` stop again (the first at
+word 0x34, the other two at the loop with the `s_barrier` at word 0xb0). **After them
+`c7982181` compiles** (`shaders.rpf@dbbd3d1`, user words `[107bef90 00000010 4b1d86e8
+00000010]`: "needs a dispatch check", `spirv-val` clean). **Assumption (ours):** a loop that
+ends has every lane that entered leave it once; a lane stuck in a loop isn't modelled.
 
 ## Handover for successor 16 (2026-12-07, at the commit after `3d21a508`)
 

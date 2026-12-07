@@ -2,7 +2,7 @@
 //! shared memory it touches, whichever way: what `translate/thread_private.rs` proves about
 //! every thread at once, found here thread by thread.
 
-use shader::{Input, Operation, Program, ValueId, ValueKind};
+use shader::{Input, Operation, Program, UnaryOp, ValueId, ValueKind};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Value {
@@ -17,6 +17,10 @@ struct Thread<'a> {
     user: &'a [u32],
     values: Vec<Value>,
     touched: Vec<u32>,
+    /// What shared memory holds at a dword, when the evaluation reads it.
+    memory: &'a dyn Fn(u32) -> u32,
+    /// The dword stores, by byte offset.
+    stored: Vec<(u32, u32)>,
 }
 
 impl Thread<'_> {
@@ -69,7 +73,15 @@ impl Thread<'_> {
             }
             ValueKind::SharedWord { dword } => {
                 self.touched.push(self.word(*dword));
-                Value::Word(0)
+                Value::Word((self.memory)(self.word(*dword)))
+            }
+            ValueKind::Unary { op, value } => {
+                let word = self.word(*value);
+                Value::Word(match (op.evaluate(word), op) {
+                    (Some(done), _) => done,
+                    (None, UnaryOp::Reciprocal) => (1.0 / f32::from_bits(word)).to_bits(),
+                    (None, other) => panic!("{other:?} is not evaluated"),
+                })
             }
             ValueKind::Buffer { .. } => Value::None,
             other => panic!("{other:?} is not evaluated"),
@@ -79,10 +91,23 @@ impl Thread<'_> {
     /// The shared accesses in the effects `range`, under their guards.
     fn effects(&mut self, range: std::ops::Range<usize>) {
         for operation in &self.program.block[range] {
-            if let Operation::Shared { dword, guard, .. } = operation
-                && guard.is_none_or(|guard| self.bit(guard))
-            {
-                self.touched.push(self.word(*dword));
+            match operation {
+                Operation::Shared { dword, guard, .. }
+                    if guard.is_none_or(|guard| self.bit(guard)) =>
+                {
+                    self.touched.push(self.word(*dword));
+                }
+                Operation::StoreDword {
+                    byte_offset,
+                    value,
+                    guard,
+                    update: None,
+                    ..
+                } if guard.is_none_or(|guard| self.bit(guard)) => {
+                    let store = (self.word(*byte_offset), self.word(*value));
+                    self.stored.push(store);
+                }
+                _ => {}
             }
         }
     }
@@ -132,12 +157,34 @@ impl Thread<'_> {
 /// The dwords of shared memory thread `thread` of the group touches, in the order it does
 /// (the loops' accesses once a turn, then those outside every loop).
 pub fn touched(program: &Program, thread: u32, user: &[u32]) -> Vec<u32> {
+    evaluate(program, thread, user, &|_| 0).touched
+}
+
+/// The dword stores (byte offset, word) of thread `thread` where shared memory holds
+/// `memory(dword)`, which the program's earlier stretches are taken to have left there.
+pub fn stores(
+    program: &Program,
+    thread: u32,
+    user: &[u32],
+    memory: &dyn Fn(u32) -> u32,
+) -> Vec<(u32, u32)> {
+    evaluate(program, thread, user, memory).stored
+}
+
+fn evaluate<'a>(
+    program: &'a Program,
+    thread: u32,
+    user: &'a [u32],
+    memory: &'a dyn Fn(u32) -> u32,
+) -> Thread<'a> {
     let mut evaluation = Thread {
         program,
         thread,
         user,
         values: vec![Value::None; program.values.len()],
         touched: Vec::new(),
+        memory,
+        stored: Vec::new(),
     };
     evaluation.run(0, program.values.len() as u32, None);
     let outside = |index: &usize| {
@@ -149,5 +196,5 @@ pub fn touched(program: &Program, thread: u32, user: &[u32]) -> Vec<u32> {
     for index in (0..program.block.len()).filter(outside) {
         evaluation.effects(index..index + 1);
     }
-    evaluation.touched
+    evaluation
 }

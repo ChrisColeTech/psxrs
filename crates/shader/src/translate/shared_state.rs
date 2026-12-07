@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use crate::constants::DWORD_BYTES;
-use crate::model::SharedOp;
+use crate::model::{SharedOp, ValueId};
 
 /// What the shared memory has done since the last barrier, and what the program's accesses
 /// are known to be.
@@ -40,6 +40,9 @@ pub(super) struct Shared {
     pub failed: BTreeSet<usize>,
     /// Where each of the program's own group barriers is.
     pub marks: Vec<Mark>,
+    /// For a select a vector write made under the lane's predicate, the EXEC value it was
+    /// made under (`gfx10/lanes/wrote.rs`).
+    pub exec_writes: HashMap<ValueId, ValueId>,
 }
 
 /// One `s_barrier` of the program: how long the program's values and effects were before it,

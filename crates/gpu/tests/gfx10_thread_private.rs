@@ -1,7 +1,8 @@
-//! Shared memory each thread uses alone, on the device: `shader`'s uneven loop program
-//! (`gfx10_support/thread_program.rs`), one group of 1024 threads whose loop trips differ,
-//! every thread's stored sum against the arithmetic. A group barrier in the loop would never be
-//! reached by every thread. Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`).
+//! Shared memory each thread uses alone, and the programs around it, on the device: `shader`'s
+//! uneven loop program (`gfx10_support/thread_program.rs`) and the one after it in the shape of
+//! GTA VI's `dbbd3d1` (`barrier_program.rs`), one group of 1024 threads whose loop trips differ,
+//! every thread's stored word against the arithmetic. A group barrier in the uneven loop would
+//! never be reached by every thread. Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`).
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
 mod constants;
@@ -12,7 +13,7 @@ mod gfx10_support;
 #[path = "compute/services/mod.rs"]
 mod services;
 
-use gfx10_support::thread_program::{self, GROUP};
+use gfx10_support::{barrier_program, thread_program};
 use gpu::model;
 use services::platform::{Binding, Compute, Context, Kind};
 use shader::{DispatchSize, compile_dispatch};
@@ -20,8 +21,8 @@ use shader::{DispatchSize, compile_dispatch};
 const POISON: u8 = 0xcc;
 const RUNS: usize = 20;
 
-#[test]
-fn private_shared_memory_in_an_uneven_loop_gives_the_sums() {
+/// Runs the program `RUNS` times and compares each thread's stored word with `expected`.
+fn check(words: &[u32], user: [u32; 8], expected: impl Fn(u32) -> u32) {
     if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
         println!("skipped: set PSXRS_VULKAN=1");
         return;
@@ -30,12 +31,12 @@ fn private_shared_memory_in_an_uneven_loop_gives_the_sums() {
     let name = context.device_name().expect("a device name");
     println!("PCI bus {:02x}, {name}", context.place.bus);
     let mut device = Compute::create(std::sync::Arc::new(context)).expect("a compute device");
-    let module = compile_dispatch(&thread_program::binary(&thread_program::WORDS));
+    let module = compile_dispatch(&thread_program::binary(words));
     let module = module.unwrap_or_else(|error| panic!("{error}"));
-    let expected: Vec<u32> = (0..GROUP).map(thread_program::expected).collect();
+    let expected: Vec<u32> = (0..thread_program::GROUP).map(expected).collect();
     for run in 0..RUNS {
         let size = DispatchSize::Groups([1; 3]);
-        let after = dispatch::run(&module, size, &thread_program::user(), |inputs| {
+        let after = dispatch::run(&module, size, &user, |inputs| {
             let [buffer] = inputs.memory.as_slice() else {
                 panic!("{:?}", inputs.memory);
             };
@@ -78,7 +79,7 @@ fn private_shared_memory_in_an_uneven_loop_gives_the_sums() {
             .count();
         if run == 0 || !wrong.is_empty() {
             println!(
-                "run {run}: {} sums, {} wrong, {past} past",
+                "run {run}: {} words, {} wrong, {past} past",
                 expected.len(),
                 wrong.len()
             );
@@ -89,5 +90,17 @@ fn private_shared_memory_in_an_uneven_loop_gives_the_sums() {
         }
         assert_eq!(past, 0);
     }
-    println!("{RUNS} runs, every thread's sum as computed");
+    println!("{RUNS} runs, every thread's word as computed");
+}
+
+#[test]
+fn private_shared_memory_in_an_uneven_loop_gives_the_sums() {
+    let words = &thread_program::WORDS;
+    check(words, thread_program::user(), thread_program::expected);
+}
+
+#[test]
+fn a_first_lane_read_and_a_barrier_loop_after_an_uneven_loop_give_the_sums() {
+    let words = &barrier_program::WORDS;
+    check(words, barrier_program::user(), barrier_program::expected);
 }

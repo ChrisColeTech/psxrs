@@ -9,6 +9,7 @@
 //! by translating the body, comparing the register file with the one at the header, and
 //! translating again with the changed registers carried, until none is left over.
 
+mod single_exit;
 mod snapshot;
 
 use std::ops::Range;
@@ -83,7 +84,7 @@ impl Translator<'_> {
         if !self.reachable() {
             return Ok(());
         }
-        // The registers the body changes: those carried round, and those with nothing to
+        let (arrived, edges_before) = (self.active, self.pending.clone()); // The registers the body changes: those carried round, and those with nothing to
         // carry (undefined before the loop, consumed by interpolation, or changing type).
         let (mut carried, mut fresh): (Vec<Operand>, Vec<Operand>) = (Vec::new(), Vec::new());
         for _ in 0..LOOP_PASS_LIMIT {
@@ -107,6 +108,7 @@ impl Translator<'_> {
                 if self.new_doubts(&snapshot.doubts) {
                     return Err(self.error(header, FIELD_BRANCH, QUAD_DOUBT_LOOP));
                 }
+                self.join_single_exit(arrived, &edges_before);
                 return Ok(());
             }
             self.restore(snapshot);

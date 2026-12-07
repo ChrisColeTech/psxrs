@@ -9,6 +9,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
+use gfx10_support::barrier_program as barrier;
 use gfx10_support::thread_ir;
 use gfx10_support::thread_program::{self as program, COUNT, GROUP};
 use shader::{DispatchModule, Operation, compile_dispatch};
@@ -86,4 +87,49 @@ fn overlapping_dwords_are_refused() {
     assert!(error.contains("may turn more often"), "{error}");
     let module = module(&program::scaled(8)).expect("two dwords at 2 * element");
     assert_eq!(barriers(&module).0, 1, "the s_barrier");
+}
+
+/// GTA VI's next stretch of `dbbd3d1`: the read of the first lane's divide-by-constant, behind
+/// two `v_cmpx` skips written under the EXEC it still has, and a scalar-counted loop with a
+/// group barrier after the uneven one. Run on the device in `gpu gfx10_thread_private`.
+#[test]
+fn a_first_lane_read_under_the_exec_of_its_write_and_a_barrier_loop_after_an_uneven_one() {
+    let module = module(&barrier::WORDS).expect("accepted");
+    // The program's own three `s_barrier`s are its only group barriers: the reads of its
+    // loop follow no write there.
+    assert_eq!(barriers(&module).0, 3);
+    if let Some(Err(message)) = support::validate(module.words_to_validate()) {
+        panic!("{message}");
+    }
+}
+
+/// The same module's IR, thread by thread (every thread's own EXEC, the first lane's value
+/// taken as the value every lane wrote): each thread stores what the program computes, where
+/// the first loop left each element's dwords `7 * element + 1` and `-1`.
+#[test]
+fn the_first_lane_read_gives_every_thread_the_quotient() {
+    let module = module(&barrier::WORDS).expect("accepted");
+    let memory = |dword: u32| match (dword / 3 < COUNT, dword % 3) {
+        (true, 0) => 7 * (dword / 3) + 1,
+        (true, 1) => u32::MAX,
+        _ => 0,
+    };
+    for thread in 0..GROUP {
+        let user = barrier::user();
+        let stores = thread_ir::stores(module.program(), thread, &user, &memory);
+        // A thread past the limit stores 0 (its sum was never added to).
+        assert_eq!(
+            stores,
+            [(4 * thread, barrier::expected(thread))],
+            "thread {thread}"
+        );
+    }
+}
+
+/// With EXEC made all-on again between the write and the read, a lane that is on never ran the
+/// write: the rule doesn't apply, and the read is refused.
+#[test]
+fn a_first_lane_read_after_exec_widened_is_refused() {
+    let error = module(&barrier::widened()).expect_err("refused");
+    assert!(error.contains("may differ between lanes"), "{error}");
 }

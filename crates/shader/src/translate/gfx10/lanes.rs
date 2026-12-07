@@ -89,8 +89,9 @@ impl Translator<'_> {
                 // Condition 3 is the second half.
                 ValueKind::Select {
                     condition, if_true, ..
-                } if exec.is_some_and(|exec| self.every_lane_on_wrote(exec, *condition))
-                    && self.implies(self.active, *condition) =>
+                } if exec.is_some_and(|exec| {
+                    self.every_lane_on_wrote(exec, *condition) || self.wrote_under(id, exec)
+                }) && self.implies(self.active, *condition) =>
                 {
                     open.push(*if_true);
                 }
@@ -125,10 +126,13 @@ impl Translator<'_> {
             condition, if_true, ..
         } = self.program.value(value)?.kind
         {
-            if !self.every_lane_on_wrote(exec, condition) {
+            // A write made under this very EXEC needs nothing of its condition, which may
+            // differ from lane to lane.
+            if self.every_lane_on_wrote(exec, condition) {
+                conditions.push(condition);
+            } else if !self.wrote_under(value, exec) {
                 break;
             }
-            conditions.push(condition);
             value = if_true;
         }
         let is_word = self.program.value(value)?.ty == ValueType::U32;

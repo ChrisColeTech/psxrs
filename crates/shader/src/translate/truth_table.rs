@@ -18,6 +18,8 @@ use crate::translate::Translator;
 const ATOMS: usize = 12;
 /// At most this many logic operations in one bit.
 const NODES: usize = 256;
+/// At most this many parts of the two sides are tried as the result.
+const PARTS: usize = 32;
 const WORDS: usize = (1 << ATOMS) / 64;
 
 type Table = [u64; WORDS];
@@ -67,7 +69,23 @@ impl Translator<'_> {
         if either == one {
             return Ok(Some(left));
         }
-        Ok((either == other).then_some(right))
+        if either == other {
+            return Ok(Some(right));
+        }
+        // The cases of a branch put together are what they were split from: one of the
+        // conjuncts both sides share.
+        let mut open = vec![left, right];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(part) = open.pop() {
+            if !seen.insert(part) || seen.len() > PARTS {
+                continue;
+            }
+            if part != left && part != right && self.table(part, &mut tables) == Some(either) {
+                return Ok(Some(part));
+            }
+            open.extend(self.conjunction(part).into_iter().flatten());
+        }
+        Ok(None)
     }
 
     /// The truth table of `id`, or `None` past the limits.
