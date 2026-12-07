@@ -8,8 +8,13 @@
 //! which no 32-bit shift gives); from 32 on, one word is the other shifted by `m`, and the
 //! other 0 (or the sign).
 
+#[path = "ldexp.rs"]
+mod ldexp;
+#[path = "wide_compare.rs"]
+mod wide_compare;
+
 use crate::constants::FIELD_OPERAND;
-use crate::constants::gfx10_opcodes::vop3;
+use crate::constants::gfx10_opcodes::{vop1, vop3};
 use crate::model::{BinaryOp as Op, Domain, Error, Instruction, Operand};
 use crate::translate::Translator;
 
@@ -19,6 +24,22 @@ const AMOUNT_BITS: u32 = 63;
 const GREATER: u8 = 0b100;
 
 impl Translator<'_> {
+    /// The operations of this family that `mod.rs` has no row for: the 64-bit compares.
+    pub(in crate::translate) fn more_operation(
+        &mut self,
+        instruction: &Instruction,
+        (class, number): (&str, u16),
+    ) -> Result<(), Error> {
+        match (class, number) {
+            ("vopc", number) if wide_compare::has_rule(number) => {
+                self.wide_compare(instruction, number)
+            }
+            ("vop3", vop3::V_LDEXP_F32) => self.ldexp(instruction),
+            ("vop1", vop1::V_CVT_RPI_I32_F32) => self.round_to_signed(instruction),
+            _ => Err(self.untranslated(instruction)),
+        }
+    }
+
     pub(super) fn wide_shift(
         &mut self,
         instruction: &Instruction,

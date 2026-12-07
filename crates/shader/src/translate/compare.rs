@@ -72,7 +72,7 @@ impl Translator<'_> {
         opcode: u16,
     ) -> Result<(), Error> {
         let Some((domain, mask, true)) = decode(opcode) else {
-            return Err(self.untranslated(instruction));
+            return self.more_operation(instruction, ("vopc", opcode));
         };
         let float = domain == Domain::Float;
         let left = self.source(instruction, 0, float)?;

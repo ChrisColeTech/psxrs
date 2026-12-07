@@ -194,7 +194,7 @@ impl Translator<'_> {
                 let channels = channels.ok_or_else(|| self.untranslated(instruction))?;
                 self.typed_buffer_load(instruction, channels)
             }
-            _ => Err(self.untranslated(instruction)),
+            _ => self.more_operation(instruction, operation),
         }
     }
 }

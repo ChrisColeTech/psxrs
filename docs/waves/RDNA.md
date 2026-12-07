@@ -3279,6 +3279,39 @@ sums, row permutes and lane reads reach the right lanes. (3) The lane of thread 
 8 x 8 group is x + 8 y (the repository's own thread numbering). Not rps5e or AnyPS5: no rule of
 this batch rests on their measurements.
 
+## Live stop: `43532242` (`shaders.rpf@d80ab5e`), `v_movreld_b32`, and the VOP census (2026-12-07, run p18)
+
+"VOP1 opcode: unsupported opcode 0x42" at word 0x801 is `v_movreld_b32 v12, v162` (VGPR
+`d + M0` gets the source), the write of `v_movrels_b32`, in waterfall loops that fill an array
+of registers by an index. Behind it the waterfall loop wasn't recognised (the scheduler puts
+`v_movreld`s between the `s_andn2` and the EXEC restore), and the index must be bounded.
+
+| Rule | How it is checked |
+|---|---|
+| **`v_movreld_b32`** (`translate/gfx10/relative_write.rs`): a known index names its register; otherwise every register from `d` to `d` + the index's largest value (constants, masks, shifts, sums, products, selects; `index_limit`) is a select (the source where M0 names it, what it held where not; a register nothing wrote holds 0 for that, one that holds no word is refused); an index with no known largest value is refused by name | `shader gfx10_movreld`: filled by an index in a waterfall loop and read back by `v_movrels_b32`, both loop shapes, against the interpreter in many worlds, `spirv-val`; the refusal. **`43532242` compiles** with its live user words `[4b59f788 00000010]` |
+| **A waterfall loop's removal anywhere in the body** (`translate/waterfall.rs`): the `s_andn2` need not be the instruction before the restore, when only vector moves follow it | `gfx10_waterfall` (7 tests) unchanged and passing; `gfx10_movreld` |
+
+**The census** (`gfx10_scan_dumps`, all 18,340 programs, every instruction, by LLVM's
+lengths; the VOP opcodes GTA VI uses that the decoder or translator lacked, programs in
+brackets) and what was done, each rule proved against the interpreter in many worlds (the
+interpreter's own semantics are the ISA text's):
+
+| Opcodes | Rule | Proof |
+|---|---|---|
+| `v_cmp{,x}_{lt,eq,le,gt,ne,ge}_{u64,i64}` e32 and VOP3 forms (~300) | two register pairs or inline integers (sign-extended): high words ordered (signed for `i64`), then low words unsigned; outcome numbered as the 32-bit compares (`translate/gfx10/wide_compare.rs`). The VOP3 compare's SDST is now read as a mask (it was read as a VGPR) | `gfx10_wide_compare`: five pair relations x 12 opcodes x short, VOP3, `v_cmpx` forms |
+| `v_add_nc_u16`, `sub_nc_u16`, `mul_lo_u16`, `lshrrev_b16`, `ashrrev_i16`, `lshlrev_b16`, `max/min_{u16,i16}`, `add_nc_i16`, `sub_nc_i16` (~170) and `v_cmp{,x}_*_{u16,i16}` (~85) | 16-bit numbers from the half `op_sel` names (SDWA: the select's low 16 bits), wrapping arithmetic, shifts by the low four bits, result in the half `op_sel` bit 3 names, the other half kept; clamp or output scale refused (`translate/gfx10/int16.rs`) | `gfx10_int16`: every op x six `op_sel` patterns, the compares in short, VOP3, SDWA forms. Mutation-checked: a wrong interpreter fails it |
+| `v_ldexp_f32` (143), `v_cvt_rpi_i32_f32` (4) | ldexp: the product with 2^e as one multiplication when e is in -126..127, else two (the in-range part second, so the first is exact wherever the result isn't 0 or infinity); rpi: the floor plus one where the fraction is at least a half (`translate/gfx10/ldexp.rs`) | `gfx10_scaled`: exponents -255..256, source floats and wider ones, neg/abs/output scale; found and fixed a double rounding in a first version |
+| `v_mad_u64_u32` (without a literal) | the gfx7 rule (`wide_multiply_add`) now reached: the table row and `SAME` row | decodes; not run (no interpreter for it) |
+
+**Still open from the census** (programs): `v_mad_u64_u32` with a literal as a 64-bit operand
+(15: the literal's extension to 64 bits isn't grounded), `v_pk_fmac_f16` (10), `v_sub_co_ci_u32`
+SDWA (8), `v_cvt_u16_f16` (4), `v_add_f16` in a form without a rule (2), `s_ashr_i64` (6, scalar).
+**Assumptions:** the ldexp exponent beyond 254 saturates (differs only for a denormal source
+scaled up past that); the `v_movreld` write of an unwritten register's other lanes holds 0 and
+an index past the register file writes nothing; `v_cvt_rpi_i32_f32` is the floor of the exact
+sum (the ISA text's `floor(S0 + 0.5)`; the hardware's rounding of that sum isn't measured). No
+rule here rests on rps5e or AnyPS5.
+
 ## Handover for successor 15 (2026-12-07, at `10bde320`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`

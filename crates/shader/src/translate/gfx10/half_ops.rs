@@ -4,6 +4,9 @@
 //! goes to the half `op_sel` names, the other half kept (`halves.rs`); in SDWA form it is the
 //! 16 bits extended with zeros, which SDWA then places (rps5e `write_vgpr_half`).
 
+#[path = "int16.rs"]
+mod int16;
+
 use super::half_parts::{Modifiers, bit, modifiers};
 use super::halves::HALF_BITS;
 use crate::constants::gfx10_opcodes::{OPERATIONS, vop1, vop2, vop3};
@@ -17,7 +20,7 @@ const DESTINATION_HALF: usize = 3;
 pub(super) fn has_rule(instruction: &Instruction) -> bool {
     OPERATIONS
         .get(usize::from(instruction.opcode))
-        .is_some_and(|row| row.has('f') || row.has('F'))
+        .is_some_and(|row| row.has('f') || row.has('F') || row.has('G'))
 }
 
 /// The one-source operations AMD does not define exactly, as their 32-bit forms run.
@@ -52,6 +55,9 @@ impl Translator<'_> {
         instruction: &Instruction,
         (class, number): (&str, u16),
     ) -> Result<(), Error> {
+        if int16::has_rule(instruction) {
+            return self.int16_operation(instruction, (class, number));
+        }
         let Some(mods) = modifiers(instruction.control) else {
             return Err(self.untranslated(instruction));
         };

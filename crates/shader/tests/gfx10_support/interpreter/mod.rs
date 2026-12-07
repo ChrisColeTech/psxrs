@@ -8,6 +8,7 @@ mod formatted;
 mod global;
 mod half;
 mod image;
+mod int16;
 mod interpolation;
 mod packed;
 mod relative;
