@@ -1,6 +1,8 @@
 //! The comparisons behind a dispatch's check: where its accesses are, and what they overlap.
 
+use super::Error;
 use super::dispatch_descriptors::Descriptors;
+use super::dispatch_levels::mark;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_own_dwords::{checks_itself, dword_place};
@@ -11,7 +13,6 @@ use super::dispatch_updates::check_update;
 use super::draw_values::DrawValues;
 use super::memory_access::Place;
 use super::thread_address::{ThreadAddress, ThreadAddresses};
-use super::{Error, ValueId};
 use crate::constants::DWORD_BYTES;
 
 const DWORD: u64 = DWORD_BYTES as u64;
@@ -42,23 +43,11 @@ pub(super) struct Store {
 impl DispatchModule {
     /// The values the accesses' places are made from.
     fn needed(&self) -> Vec<bool> {
-        let program = &self.shader.ir;
-        let mut needed = vec![false; program.values.len()];
         let places = self.accesses.iter().flat_map(|access| {
             let record = access.record.map(|(index, inside)| [index, inside]);
             access.place.values().chain(record.into_iter().flatten())
         });
-        let mut open: Vec<ValueId> = places.collect();
-        while let Some(id) = open.pop() {
-            let index = id.0 as usize;
-            if let (Some(flag @ false), Some(value)) =
-                (needed.get_mut(index), program.values.get(index))
-            {
-                *flag = true;
-                open.extend(value.kind.operands());
-            }
-        }
-        needed
+        mark(&self.shader.ir, places.collect())
     }
 
     /// Checks that every buffer access is in range and inside its binding, and returns the
@@ -72,6 +61,7 @@ impl DispatchModule {
     ) -> Result<Vec<Store>, Error> {
         let needed = self.needed();
         let addresses = ThreadAddresses::new(&self.shader.ir, &needed, values, threads.largest)?;
+        self.access_levels(&addresses)?;
         let mut stores = Vec::new();
         for access in &self.accesses {
             let (binding, range) = (access.binding, dispatch.bound(access.binding)?);
@@ -100,9 +90,8 @@ impl DispatchModule {
                     });
                     continue;
                 }
-                Place::Texel(coordinates, level) => {
-                    let at = (coordinates, level);
-                    let place = texel_place(binding, at, &addresses, threads)?;
+                Place::Texel(coordinates, _) => {
+                    let place = texel_place(binding, coordinates, &addresses, threads)?;
                     stores.push(Store {
                         binding,
                         range,

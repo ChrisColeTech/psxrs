@@ -65,20 +65,14 @@ impl Emitter<'_> {
 
     /// A texel of a storage image (`OpImageRead`, the view's format: Vulkan's
     /// `shaderStorageImageReadWithoutFormat`), 0 outside the image. A storage view has one
-    /// level, so a load that names one is refused.
+    /// level, the one the dispatch binds (`dispatch_levels.rs`): a load that names a level
+    /// reads the bound view, and the check has shown that every access names that level.
     pub(super) fn read_stored(
         &mut self,
         image: ValueId,
         coordinates: &[ValueId],
-        lod: Option<ValueId>,
+        _level: Option<ValueId>,
     ) -> Result<Word, Error> {
-        if lod.is_some() {
-            let text = format!(
-                "image {} is stored to and read at a mip level: no rule",
-                image.0
-            );
-            return Err(Error::Spirv(text));
-        }
         let (loaded, ..) = self.loaded_image(image)?;
         self.builder.capability(Capability::ImageQuery);
         self.builder
