@@ -66,7 +66,7 @@ pub(super) fn run(
             ..
         } => indirect(state, outside, indexed, offset, registers)?,
         Command::Dispatch { groups, initiator } => {
-            dispatch::run(outside, state, groups, initiator)?;
+            dispatch::diagnostic::run(outside, state, groups, initiator)?;
         }
         Command::DispatchIndirect {
             at,
@@ -79,7 +79,7 @@ pub(super) fn run(
                 at
             };
             let groups = dispatch::groups_at(outside, at)?;
-            dispatch::run(outside, state, groups, initiator)?;
+            dispatch::diagnostic::run(outside, state, groups, initiator)?;
         }
         _ => return Ok(false),
     }

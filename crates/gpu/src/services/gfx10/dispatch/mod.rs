@@ -22,6 +22,7 @@
 //! memory, so it is compiled and checked but not run.
 
 mod device;
+pub(super) mod diagnostic;
 mod guest;
 mod guest_rounds;
 mod image_numbers;
@@ -70,7 +71,7 @@ pub(super) fn groups_at(outside: Outside<'_>, at: u64) -> Result<[u32; 3], Error
 }
 
 /// Runs one dispatch of `size` (groups, or threads when the initiator says so).
-pub(super) fn run(
+fn run_checked(
     outside: Outside<'_>,
     state: &State,
     size: [u32; 3],
@@ -86,12 +87,11 @@ pub(super) fn run(
         compute,
         guest: imported,
     } = &mut *inner;
-    let read_dword = |address: u64| {
+    let mut read = |address: u64| {
         let mut bytes = [0; 4];
         outside.memory.read(address, &mut bytes).ok()?;
         Some(u32::from_le_bytes(bytes))
     };
-    let mut read = read_dword;
     // Its T#s may be drawn targets, bound as the device's images (`dispatch_targets.rs`).
     let drawn = match outside.source {
         Some(source) => source.host()?.renderer()?.drawn().reading(outside.memory),
