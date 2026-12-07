@@ -64,18 +64,28 @@ pub(super) fn constant_level(
 }
 
 /// The place of a store through `binding` at `coordinates`, once it is shown that no two
-/// threads' places are the same.
+/// threads' places are the same, except through a coordinate that is a sum shifted right
+/// (`ThreadAddresses::floor_of`): the second value is each coordinate's shift. Threads then
+/// store to one texel, a **joint** store (`StorePlace::Joint`): which thread's value stays is
+/// the order of the writes, which the console leaves open too, so any one is an outcome the
+/// console can have (an assumption: no measurement). A joint binding's texels are never loaded
+/// by the module (`dispatch_overlaps.rs`), so no thread reads what another wrote.
 pub(super) fn texel_place(
     binding: u32,
     coordinates: [Option<ValueId>; 3],
     addresses: &ThreadAddresses,
     threads: &Threads,
-) -> Result<TexelPlace, Error> {
+) -> Result<(TexelPlace, [u32; 3]), Error> {
     let mut place = [None; 3];
+    let mut shifts = [0_u32; 3];
     let mut followers = [0_u32; 3];
     for (index, coordinate) in coordinates.into_iter().enumerate() {
         let Some(id) = coordinate else { continue };
-        let Some(address) = addresses.get(id) else {
+        let Some(address) = addresses.get(id).or_else(|| {
+            let (sum, shift) = addresses.floor_of(id).filter(|(_, shift)| *shift > 0)?;
+            shifts[index] = shift;
+            Some(sum)
+        }) else {
             return refuse(format!(
                 "coordinate {index} of an image store through binding {binding} needs more than \
                  the dispatch's words and the thread's numbers"
@@ -107,5 +117,5 @@ pub(super) fn texel_place(
             ));
         }
     }
-    Ok(place)
+    Ok((place, shifts))
 }

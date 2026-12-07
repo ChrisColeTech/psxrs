@@ -159,8 +159,8 @@ impl DispatchModule {
         let stores = self.places(dispatch, &descriptors, &mut values, &threads)?;
         drop(values);
         let tables: Vec<u64> = tables.into_keys().collect();
-        self.check_overlaps(dispatch, &others, (&tables, &stores))?;
-        Self::check_stores(&stores, &threads)?;
+        self.check_overlaps(dispatch, &others, (&tables, &stores, &descriptors))?;
+        Self::check_stores(&stores, &threads, &descriptors)?;
         let mut memory = Vec::new();
         for binding in descriptors
             .memory_bindings()
