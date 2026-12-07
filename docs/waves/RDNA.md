@@ -3725,3 +3725,95 @@ bus 02 with the validation layer on.
 and 10-bit float moved up and the clamps: rps5e `convert.rs` `load_component_d16`, AnyPS5
 `EmitD16FormatComponent` (the same code). `ds_cmpst`: the ISA text. Assumptions of ours: scalar
 loads vs vector stores (above); EXEC with lane 0 on is a lane (a wave's lane 0 always runs).
+
+**Rows for the reference-matched table above (add them there):**
+
+| Rule | Source |
+|---|---|
+| D16 formatted load/store packing: pairs into a register, first channel low; a lone last channel into one half, **the other half kept**; store takes channel `n` from half `n % 2` of register `n / 2`, `_hi_x` the high half | rps5e `ps5shader translate/memory.rs`; AnyPS5 `BufferInstructions.cpp` (odd last channel only); LLVM `D16PreservesUnusedBits` (gfx9 instructions, no SRAMECC) for the kept half on gfx10 |
+| D16 conversions: UINT/SINT low 16 bits (clamped past 16), an 11/10-bit float its field `<< (15 - width)`, a 16-bit float its bits, normalized/scaled up to 11 bits rounded once | rps5e `convert.rs` `load_component_d16`; AnyPS5 `EmitD16FormatComponent` (the same code) |
+| `ds_cmpst_rtn_b32`: first data register the comparand, second the new value | ISA text |
+| **Assumption (ours):** a gfx10 scalar load after a vector store of the same stretch is not ordered after it (the scalar cache isn't coherent with the dispatch's stores; compilers use a scalar load only for memory the kernel doesn't write) | none; `translate/order.rs` |
+| **Assumption (ours):** an EXEC whose value at lane 0 of the wave is true (`s_mov_b64 exec, 1`) has a lane, so the first lane on is lane 0 | none; `gfx10/lanes/lane_zero.rs` |
+| **Assumption (ours):** a thread that loads what it stored reads its own store (program order); the dispatch check still decides which loads may meet a store | Vulkan memory model, same-invocation order; `order.rs` `order_load` |
+
+**Rule slip:** I edited `translate/gfx10/component.rs` (`fn field` to `pub(super)`) with `sed
+-i` once. The change is one visibility word and is in `c8673b3f`; nothing else was edited that
+way. Census logs were written by shell redirection into the scratchpad only.
+
+## Handover for successor 18 (2026-12-07, at `c8673b3f` plus this section)
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`
+(`3a6572a3`). Same rules as the handover for successor 17 (bus 02, `VK_LAYER_PATH`,
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `PSXRS_VULKAN=1`, `PSXRS_GPU_BUS=02`,
+`PSXRS_GFX10_TITLE=E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001`). **Tools learned
+this session:** `gfx10_inspect_dumps` with `PSXRS_GFX10_ONLY=<hash or name>` writes one
+program's listing under `target/shader-gfx10-listings/` in seconds;
+`gfx10_coverage_dumps` with `PSXRS_GFX10_ONLY=shaders.rpf@<offset>` and `PSXRS_GFX10_USER=<hex
+user words>` says what stops one program (the hash to name map is the listing's first line);
+a full census takes ~10 min and is compared per program against a base build in a scratch
+worktree (`git worktree add ..\psxrs-base HEAD`, its own `CARGO_TARGET_DIR`; remove after).
+Two builds of one test exe can't link while the other runs: use `--target-dir target/dbg` for
+the second. The PS4 census is `PSXRS_SHADER_CENSUS=P:\Games\PS4\DUMPS ... --test
+coverage_dumps` (~8 min; print the last lines to see the fingerprint).
+
+**Counts at `c8673b3f`:** GTA VI 5,196 of 18,340 pass `spirv-val` (was 4,969), 1,020 compute
+with a dispatch check, 0 rejected; PS4 `348123fa99a19c2e` (7,814).
+
+**Remaining groups, the lead's order:**
+1. **Dispatch-check refusals** (not started; `model/dispatch_*.rs`, `gfx10/dispatch/**`): range
+   check 3 with a stride of 1 "may keep an atomic the module's rule drops" (5c1e815a, c2062a12);
+   "range check 3 with a stride of 1 has no rule" (51fbe095, beb3acf5, a76ed45d, a3608775,
+   884fe6f4, 5c1e815a: check they are not c7982181 with other words); "range check 0 drops
+   every access with a stride of 0" (884fe6f4); "may be out of range" (d4ae6fa0, 80a4e9a7);
+   "two threads may store to the same place" (90e78093, 373de380, 3d569149); "stores through
+   bindings 2 and 5 / 4 and 6 may overlap" (ae8ca192, e5dd5bf9); "coordinate 0 of an image
+   store needs more than the dispatch's words" (6c3fd9ef); "a V# a dispatch builds in registers
+   has no check" (6f7054f5); "a scalar load reads unmapped memory" (088d5b47); c7982181's "the
+   address of a load through binding 1 needs more than the dispatch's words and the thread's
+   numbers". Note `model/dispatch_pairs.rs`: a thread's stores to one binding must all lie
+   within one stride window (`apart(counts, span)`), so a program storing at far offsets of one
+   binding is refused there; my load-after-store test had to use a 16-byte stride for it.
+2. **Lane groups:** `v_readfirstlane` (1f057125 now passes its first one; it then stops at
+   "a load after a store" in the dispatch check; f69b5f29, c3f266fa untouched), `v_readlane` in
+   a block the read may run without (187d4a91), "a loop variable: the lane may not have run a
+   write the wave ran" (5fcf4575, 4d58a999, 971b59ce, 3788d113, b022abe3, a5d8fd2f; the open
+   question of `single_exit.rs`), VCC votes in wave-64 loops (ce862cc5, 8924f2ab, 7b7f5059).
+   In the census the readfirstlane class is ~3,000 first blockers (2,512 vertex, 427 pixel, 90
+   compute); I did not break it down: add a temporary counter of what `same_in_every_lane`
+   stopped on (the leaf kind) in `lanes.rs`, run the census once, and remove it. A listing of
+   one vertex program (1003310) showed the mesh-style shape (lane 0 writes shared memory, a
+   barrier, every lane reads one dword, readfirstlane) already compiling now.
+3. **Opcodes and forms:** SOP1 0x3b `s_bitreplicate_b64_b32` (e3aa37fb, c306edb3), "a load
+   after a store" (482442e7), "implicit-LOD sample outside a pixel shader" (b6e41de7),
+   `image_gather4_l` (below), `v_sub_co_ci_u32` SDWA, `v_mad_u64_u32` with a literal,
+   `v_pk_fmac_f16`, `s_trap`, `s_lshr_b64`, `s_ashr_i64` (the open census items of the
+   handover for successor 17 are unchanged). D16 `tbuffer_*` forms and the refused D16 forms
+   (`_x`, 32-bit float, normalized/scaled over 11 bits) wait for a console-grounded rule: the
+   rps5e/AnyPS5 float to half is round toward zero (`half_toward_zero` is already in
+   `tests/gfx10_support/interpreter/float.rs`), so the 32-bit float form could be taken the
+   same way if the lead accepts a rule matched to those two.
+4. **Descriptors:** "value 300/325 is a constant buffer whose V# isn't draw words" (106c03a7,
+   a7fa1c77, d9d13eac, e5813d24), "s_load_dwordx4 Sgpr(4) not 2 consecutive draw-call words"
+   (d56bccd9), "descriptor needs more than N words" (7639bdd1 untouched; 87eb6180 now stops at
+   gather only).
+
+**`image_gather4_l` (636f9f10, 87eb6180; 9 compute first blockers in the census):** Vulkan's
+`OpImageGather` has no level operand, and the level here is a runtime float (a `v_mad_f32`
+result in the `_l` forms; the `_l_o` forms also take a per-lane offset). Two exact designs:
+(a) rps5e `ps5gpu shader/image.rs` `gather_mip`: one image view per level, the module picks
+the level from the S# (min/max LOD, preclamp, mip filter) and T# (base level, min LOD) words
+and gathers level 0 of that view (a switch over the views); (b) AnyPS5 `SpirvImageEmitter.cpp`
+`EmitTwoDimensionalGatherLod`: four `OpImageFetch` at the rounded level with the S#'s address
+modes (modes 4 and 6 unsupported there) from specialization constants. **The split:** the
+shader side (`SampleLevel::Lod` on a `Gather`, backend emission, `backend/spirv/image_gather.rs`)
+is mine; binding N views of one T# or passing S# fields to the module is the renderer's
+(`crates/gpu/src/services/renderer/**`, the picture agent; the platform keeps views keyed by
+level range in `platform/resources/view_key.rs`) and the dispatch's binding layout
+(`gfx10/dispatch/**`, mine). In 636f9f10 the S# is built from constants in registers
+(`BuiltSampler`), so its fields are known when the dispatch compiles; design (b) then needs no
+renderer change for that program, only for table samplers. Decide with the lead which design.
+
+**Open assumptions (new this session):** the three in the table rows above. The D16 rounding of
+normalized numbers of up to 11 bits relies on the argument in `formatted_half.rs` (the 32-bit
+quotient is never near a 16-bit tie); wider ones are refused.
