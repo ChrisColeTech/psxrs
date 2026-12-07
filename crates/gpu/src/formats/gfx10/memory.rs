@@ -144,7 +144,8 @@ pub(super) fn wait(body: &[u32], double: bool) -> Result<Command<'_>, String> {
         }
         _ => return refuse("WAIT_REG_MEM", body),
     };
-    let known = control & !(0x17 | POLICY) == 0
+    // Bit 8 picks the engine that waits (ME or PFP); either way the later packets wait.
+    let known = control & !(0x117 | POLICY) == 0
         && control & 0x10 != 0
         && control & 7 <= 6
         && low & if double { 7 } else { 3 } == 0

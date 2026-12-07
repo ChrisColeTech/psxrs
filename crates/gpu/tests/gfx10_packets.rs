@@ -193,6 +193,16 @@ fn waits_and_writes_are_read() {
         values: &[5, 6],
     };
     becomes(&packet(0x37, &[0x500, 0x8100_05a0, 8, 5, 6]), write);
+    // GTA VI, run p23diag2: the prefetch parser's wait (engine bit 8), `>=`, on a memory word.
+    let pfp = [0x115, 0x427_d1c0, 0x10, 0x341a, 0xffff_ffff, 0x19];
+    let expected = Command::Wait {
+        address: 0x10_0427_d1c0,
+        function: 5,
+        reference: 0x341a,
+        mask: 0xffff_ffff,
+        wide: false,
+    };
+    becomes(&packet(0x3c, &pfp), expected);
     refused(&packet(0x37, &[0x1_0500, 0x10, 0, 5]), "WRITE_DATA");
     refused(&packet(0x3c, &[3, 0x10, 0, 2, 1, 0]), "WAIT_REG_MEM");
     refused(&packet(0x3c, &[0x93, 0x10, 0, 2, 1, 0]), "WAIT_REG_MEM");

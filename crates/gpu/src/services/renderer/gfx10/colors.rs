@@ -12,6 +12,7 @@
 //! (mode 0 writes no colour).
 
 use super::color::{self, SLOT_STRIDE};
+use super::depth_surface::{STENCIL_READ_ONLY, Z_READ_ONLY};
 use super::reader::Reader;
 use super::refuse;
 use crate::constants::gfx10_draw::*;
@@ -113,7 +114,14 @@ pub(super) fn layers(reader: Reader<'_>, outputs: &[Output]) -> Result<u32, Erro
         views.push(DEPTH_VIEW);
     }
     for register in views {
-        let layers = color::layers(reader.get(register)?);
+        // The depth view's bits 24 and 25 are its read-only flags (`depth_surface.rs`).
+        let flags = Z_READ_ONLY | STENCIL_READ_ONLY;
+        let view = reader.get(register)?;
+        let layers = color::layers(if register == DEPTH_VIEW {
+            view & !flags
+        } else {
+            view
+        });
         if layers != 1 {
             let text = format!("a view of {layers} layers (context register {register:#x})");
             return refuse(text);

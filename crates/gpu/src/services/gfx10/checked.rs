@@ -26,20 +26,21 @@ impl<'a> Checked<'a> {
         Self { memory, check }
     }
 
-    fn allowed(&self, address: u64, bytes: usize) -> Result<(), RegistryError> {
+    /// `use_of` is what the caller does with the bytes: the refusal names it.
+    fn allowed(&self, use_of: &str, address: u64, bytes: usize) -> Result<(), RegistryError> {
         (self.check)(address, bytes as u64)
-            .map_err(|reason| RegistryError::new(HOST, "guest memory", reason))
+            .map_err(|reason| RegistryError::new(HOST, format!("guest memory {use_of}"), reason))
     }
 }
 
 impl GuestAccess for Checked<'_> {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
-        self.allowed(address, bytes.len())?;
+        self.allowed("read", address, bytes.len())?;
         self.memory.read(address, bytes)
     }
 
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
-        self.allowed(address, bytes.len())?;
+        self.allowed("write", address, bytes.len())?;
         self.memory.write(address, bytes)
     }
 
@@ -49,7 +50,7 @@ impl GuestAccess for Checked<'_> {
         let Ok(length_bytes) = usize::try_from(length) else {
             return Watched::unknown();
         };
-        match self.allowed(address, length_bytes) {
+        match self.allowed("watch", address, length_bytes) {
             Ok(()) => self.memory.watch(address, length, since),
             Err(_) => Watched::unknown(),
         }
@@ -58,14 +59,14 @@ impl GuestAccess for Checked<'_> {
     /// A range this memory refuses can't say: it is read whole, and refused as before.
     fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
         let bytes = usize::try_from(length).ok()?;
-        self.allowed(address, bytes).ok()?;
+        self.allowed("watch", address, bytes).ok()?;
         self.memory.written_since(address, length, since)
     }
 
     /// One report for the looks this memory allows (S7c-1); a refused one is unknown.
     fn watch_many(&self, looks: &[(u64, u64, Option<Stamp>)]) -> Vec<Watched> {
         let allowed = |&(address, length, _): &(u64, u64, Option<Stamp>)| {
-            usize::try_from(length).is_ok_and(|bytes| self.allowed(address, bytes).is_ok())
+            usize::try_from(length).is_ok_and(|bytes| self.allowed("watch", address, bytes).is_ok())
         };
         crate::services::watch_many::forward(looks, allowed, |kept| self.memory.watch_many(kept))
     }
