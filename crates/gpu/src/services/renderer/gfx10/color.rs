@@ -29,8 +29,6 @@ const INFO_BITS: u32 = 0x1000_9f7c;
 /// target covers.
 const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
-/// 10_11_11, the packed float format.
-const PACKED_FLOAT: u32 = 6;
 const FLOAT: u32 = 7;
 /// `CB_COLOR0_INFO` bit 15: blending clamps to the format's range.
 const CLAMP: u32 = 1 << 15;
@@ -57,9 +55,12 @@ pub(super) fn target(reader: Reader<'_>, slot: usize) -> Result<(TargetSpec, Tar
     let block = |register: usize| register + SLOT_STRIDE * slot;
     let (info_register, surface_register) = (block(COLOR_INFO), COLOR_SURFACE + slot);
     // `ROUND_MODE` changes only unorm rounding and packed floats (AnyPS5 `State.cpp:2616`):
-    // nothing for an unpacked float target.
+    // nothing for an unpacked float target. A packed float (10_11_11) target truncates with it;
+    // Vulkan lets the device's conversion to that format round either way, so the device's
+    // texel is the console's or one unit in its last place from it. reference-matched: AnyPS5
+    // takes it on every format (`State.cpp:2617`). GTA VI's `0x40718` (o13).
     let raw = reader.get(info_register)?;
-    let float = raw >> 8 & 7 == FLOAT && raw >> 2 & 0x1f != PACKED_FLOAT;
+    let float = raw >> 8 & 7 == FLOAT;
     let bits = INFO_BITS | if float { ROUND_MODE } else { 0 };
     let info = reader.only(info_register, bits, "a colour target's format")?;
     let (data, number, order) = (info >> 2 & 0x1f, info >> 8 & 7, info >> 11 & 3);

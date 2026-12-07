@@ -16,6 +16,7 @@ mod depth_log;
 mod depth_start;
 mod depth_surface;
 pub(crate) mod dispatch_images;
+pub(crate) mod dispatch_targets;
 mod fetch;
 mod fixed;
 pub(super) mod htile;

@@ -2270,6 +2270,77 @@ table, at 535.9 s: **a dispatch binds an image it can't: the DCC-compressed targ
 - Rules learnt: never compile or gate beside one's own run (o11 breach); keep-awake process
   per run, killed by PID; precheck owner idle and games before each launch.
 
+### Dispatches bind drawn targets; first uses stream (successor 10, gameplay-60fps `77dc862b` merged)
+
+**Drawn targets in dispatches** (handover 1; `renderer/gfx10/dispatch_targets.rs`,
+`platform/render/stored_surfaces.rs`). A dispatch's T# at a drawn colour target's address that
+is it (`Image::is`: size, format family, swizzle, its levels, its DCC keys or none) is bound as
+the device's target image, as a draw's `Bound::Target` is: never read from memory, never read
+back (`use_memory`), its DCC keys ignored (the image holds the texels). The class: sampled
+(levels the T# names, in the T#'s number type, `sets::target_key`), stored to (one level, no
+channel selects, a format of the target's family the device can store to; colour targets are
+made with `STORAGE` usage where their format allows it), plain bindings and bindless tables'
+entries, plane or one-layer views. A level read must have been drawn (or stored to); a store
+makes its level drawn (`Rendered::add`), and a target stored to is no longer fresh and its parts
+are copied again. Refused by name: a T# at a target's address that isn't it, a target read as
+another image type, an atomic on a target, a store in a format the device can't store. Every
+surface a dispatch holds goes back to the device even when the dispatch fails (a stored image
+used to be lost then). Tests: `dispatch_targets::tests` (3). Device (opt-in, bus 04, validation
+layer loaded): `gfx10_table_images`, `gfx10_textured`, `gfx10_target_levels`, `device_textures`,
+`gfx10_mips`, `gfx10_dispatch_shapes`, `gfx10_dispatch_tables`, `gfx10_target_memory` pass, no
+validation error.
+
+**o13** (`e8ff9923`+this, bus 04): stopped at 392 s, before the table, on a new target format:
+`CB_COLOR0_INFO 0x40718`, 10_11_11 float with `ROUND_MODE` (a 256 x 256 target at
+`0x1060380000`). Now taken: the device's conversion to that format may round either way, so the
+texel is the console's or one unit in its last place from it; reference-matched AnyPS5
+`State.cpp:2617`, which takes `ROUND_MODE` on every format. Test in `target_formats`.
+
+**The first-use stall** (handover 2). o12: 18 s at 0 fps (renderer 4.5 s reading 13,454 new
+textures, the draw built twice more at 2.2 s each, device 9.3 s detiling and uploading).
+- **Streamed** (`renderer/kept_budget.rs`, `kept_pending.rs`): a use reads new textures while a
+  byte budget lasts (a bucket of 32 MiB refilled at 160 MiB/s); the rest are
+  `TableEntry::Pending`, the null image, and each later use brings pending elements in element
+  order while the budget lasts. The textures come in over seconds while the game keeps flipping;
+  a burst costs about 100 ms at o12's rates. The renderer's line now says how many were left
+  pending.
+- **The kept use is a base** (`kept_prepared.rs`): a build not queued leaves its use as the next
+  build's base, which re-reads only what was written since its look (`written_since`) and keeps
+  the rest; `As` entries are made their first's entry so any change can be dropped. Memory that
+  can't say is read whole, as before.
+- **Images cut from blocks** (`resources/image_blocks.rs`): textures' images take pieces of
+  256 MiB device memory blocks (aligned first fit, `FreeRanges::take_aligned`), one allocation a
+  block instead of one an image; an image over a quarter block has its own.
+- Not done yet: detiling on the GPU (still the CPU, now spread over the stream's bursts), and
+  reading on another thread.
+- Tests: `kept_bases` (2: the next build reads only the written page and de-aliases; a pending
+  element comes in a later use), `kept_budget` (1), `free_ranges` (+1 aligned).
+
+**o14** (bus 04): the system went to sleep at 187 s (event log: "Sleep Reason: System Idle")
+and the run resumed four hours later. **The keep-awake script used since n3 never worked**:
+`SetThreadExecutionState(0x80000001)` threw in PowerShell 7 (the literal is a negative int32), so
+every "kept awake" above was not. Fixed in the session's script (`[uint32]2147483649`, checked
+alive with its answer). The harness's deadline didn't fire across the sleep either.
+
+**o15** (`d702efb3`, bus 04, owner idle 20 min, kept awake for real): past o12's DCC dispatch
+(the dispatch bound the target) to the table at 568.6 s, first sight 20,989 not zeros, 16,464
+surfaces of 4,191.8 MiB. **The first use: renderer 70.5 ms (14 new textures, 60.8 MiB, read in
+56 ms; 17,171 left pending), the two builds after it 13.8 and 7.9 ms (the base), device 188 ms
+(14 detiled and uploaded, 20,989 elements written).** o12's was 4,469 + 2,241 + 2,120 ms and
+9,318 ms: about 18 s, now about 0.27 s. Frames over [540, 568] s: 33.4 ms mean, the longest
+135 ms. The run stopped right after (568.6 s), so the streaming of the 17,171 pending ones
+wasn't seen: **a dispatch check refusal**, program `0x106d6ab800` (hash `8bf45af5`): "coordinate
+1 of an image store through binding 1 may wrap" (shader track; the refusal now names its T#s and
+user words for the lead's line, `dispatch/program.rs` `unchecked`).
+
+**o16** (bus 04, owner idle 32 min, kept awake): the table came at 423 s this time (first use:
+renderer 59.4 ms with 14,661 left pending, builds after it 6.8 and 6.1 ms, device 123 ms), then
+o12's stop again: the dispatch read `0xfbc97e0000` through its DCC keys **before anything drew
+into that target** in this run, so it was memory, which dispatches refused through keys. Now a
+dispatch's T# in memory takes its keys as a draw's does (`texture_keys::uncompressed`: all
+"uncompressed", or all the clear code on one level and layer, decompressed in place; any other
+code refused by name). Test `dispatch_targets::tests` (+1).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

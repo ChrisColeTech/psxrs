@@ -15,6 +15,7 @@ use super::super::State;
 use crate::constants::gfx10_dispatch::*;
 use crate::model::Error;
 use crate::services::renderer::gfx10::code;
+use crate::services::renderer::gfx10::dispatch_images::DispatchTexture;
 
 /// What makes two dispatches run the same module.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -169,6 +170,16 @@ impl Modules {
 const FORMAT_ROUNDS: usize = 2;
 
 /// The bound program, as a refusal names it: its address and hash.
+/// A refused check, naming what it was given for the shader track: the T#s and user words.
+pub(super) fn unchecked(
+    error: shader::Error,
+    (name, textures, user_data): (&str, &[DispatchTexture], &[u32]),
+) -> Error {
+    let words: Vec<_> = textures.iter().map(|it| (it.binding, it.words)).collect();
+    let given = format!("T#s {words:08x?}, user words {user_data:08x?}");
+    refused(&format!("{name} isn't run: {error} ({given})"))
+}
+
 pub(super) fn named(state: &State) -> String {
     let low = u64::from(state.shader(PROGRAM_LOW));
     let high = u64::from(state.shader(PROGRAM_HIGH) & PROGRAM_HIGH_MASK);

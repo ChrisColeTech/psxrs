@@ -6,7 +6,8 @@ use shader::{BoundMemory, DispatchModule, MemoryRange, Place, ReadDword, TexelNu
 use super::program::refused;
 use crate::model::Error;
 use crate::services::platform::ImageArray;
-use crate::services::renderer::gfx10::dispatch_images::{DispatchTexture, image_memory};
+use crate::services::renderer::gfx10::dispatch_images::DispatchTexture;
+use crate::services::renderer::gfx10::dispatch_targets::Drawn;
 use crate::services::renderer::textures::integer_formats::texel_number;
 
 /// Whether the module's texels of `binding` are its T#'s numbers: not when it combines them
@@ -26,7 +27,7 @@ fn held_number(module: &DispatchModule, binding: u32) -> TexelNumber {
 /// The numbers the T#s of the module's images hold (`numbered`), by binding, where they are
 /// integers: the module the dispatch needs is compiled for them (`program.rs`).
 pub(super) fn texel_numbers(
-    module: &DispatchModule,
+    (module, drawn): (&DispatchModule, &Drawn),
     user_data: &[u32],
     read: ReadDword<'_>,
 ) -> Result<Vec<(u32, TexelNumber)>, Error> {
@@ -37,7 +38,8 @@ pub(super) fn texel_numbers(
         if !numbered(module, binding) {
             continue;
         }
-        let (texture, ..) = image_memory(words)
+        let (texture, ..) = drawn
+            .placed(words)
             .map_err(|error| refused(&format!("binds an image it can't: {error}")))?;
         let number = texel_number(texture.number_format);
         if number != TexelNumber::Float {
@@ -54,7 +56,7 @@ pub(super) fn texel_numbers(
 /// the span of all its images'; a table of zeros alone has none. An entry of integer texels
 /// is refused by name: the module samples floats.
 fn tables(
-    (module, name): (&DispatchModule, &str),
+    (module, name, drawn): (&DispatchModule, &str, &Drawn),
     user_data: &[u32],
     read: ReadDword<'_>,
     (bindings, found): (&mut Vec<BoundMemory>, &mut Vec<DispatchTexture>),
@@ -78,15 +80,23 @@ fn tables(
             if words == [0; 8] {
                 continue;
             }
-            let (texture, _, (start, bytes)) = image_memory(words).map_err(|error| {
-                let what = format!("entry {element} of the bindless table at binding {binding}");
-                refused(&format!(
-                    "{name} binds an image it can't as {what}: {error}"
-                ))
-            })?;
+            let what = || format!("entry {element} of the bindless table at binding {binding}");
+            let (texture, _, (start, bytes), _) = drawn
+                .placed(words)
+                .and_then(|placed| {
+                    let (texture, .., target) = &placed;
+                    let checked = (*target).then(|| drawn.check(texture, shape, (false, true)));
+                    checked.transpose().map(|_| placed)
+                })
+                .map_err(|error| {
+                    let what = what();
+                    refused(&format!(
+                        "{name} binds an image it can't as {what}: {error}"
+                    ))
+                })?;
             let number = texture.number_format;
             if texel_number(number) != TexelNumber::Float {
-                let what = format!("entry {element} of the bindless table at binding {binding}");
+                let what = what();
                 return Err(refused(&format!(
                     "{name} samples {what}, of number format {number}, as floats"
                 )));
@@ -120,24 +130,30 @@ fn tables(
 /// Each image's memory, added to `bindings`, the images, and the bindless tables' arrays.
 /// `name` is the program's, as a refusal names it.
 pub(super) fn bind(
-    (module, name): (&DispatchModule, &str),
+    (module, name, drawn): (&DispatchModule, &str, &Drawn),
     user_data: &[u32],
     read: ReadDword<'_>,
     bindings: &mut Vec<BoundMemory>,
 ) -> Result<(Vec<DispatchTexture>, Vec<ImageArray>), Error> {
     let shader = |error: shader::Error| refused(&format!("{name} isn't run: {error}"));
     let mut found = Vec::new();
-    let arrays = tables((module, name), user_data, read, (bindings, &mut found))?;
+    let arrays = tables(
+        (module, name, drawn),
+        user_data,
+        read,
+        (bindings, &mut found),
+    )?;
     let words = module.image_words(user_data, read).map_err(shader)?;
     for (binding, words) in words {
-        let (texture, _, (start, bytes)) = image_memory(words).map_err(|error| {
+        let cant = |error: Error| {
             let uses = module.accesses().iter().filter(|it| it.binding == binding);
             let places: Vec<_> = uses.map(|it| (it.stores, it.place)).collect();
             refused(&format!(
                 "{name} binds an image it can't at binding {binding} (stores and places: \
                  {places:?}): {error}"
             ))
-        })?;
+        };
+        let (texture, _, (start, bytes), target) = drawn.placed(words).map_err(cant)?;
         let range = MemoryRange {
             address: texture.address + start,
             bytes,
@@ -157,10 +173,16 @@ pub(super) fn bind(
         };
         let uses = module.accesses().iter().filter(|it| it.binding == binding);
         let stored = uses.clone().any(|it| it.stores);
+        let reads = uses.clone().any(|it| !it.stores);
         let (held, number) = (held_number(module, binding), texture.number_format);
         if numbered(module, binding) && held != texel_number(number) {
             let text = format!("binds texels of number format {number} as {held:?}");
             return Err(refused(&text));
+        }
+        if target {
+            drawn
+                .check(&texture, shape, (stored, reads))
+                .map_err(cant)?;
         }
         found.push(DispatchTexture {
             binding,
@@ -168,7 +190,7 @@ pub(super) fn bind(
             words,
             shape,
             stored,
-            read: stored && uses.clone().any(|it| !it.stores),
+            read: stored && reads,
             atomic: uses.clone().any(|it| matches!(it.place, Place::Atomic(_))),
         });
     }

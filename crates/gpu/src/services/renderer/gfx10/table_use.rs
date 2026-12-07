@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::dispatch_images::image_memory;
-use crate::services::renderer::request::TableEntry;
+use crate::services::renderer::request::{TableEntry, TableUse};
 
 thread_local! {
     /// The program whose resources are being bound, for `owed`'s line (`stage.rs` names it).
@@ -16,6 +16,28 @@ thread_local! {
 /// Names the program whose tables are bound next.
 pub(super) fn binding(program: String) {
     PROGRAM.with_borrow_mut(|it| *it = program);
+}
+
+/// A use that changes this many entries or more is logged with its cost.
+const LOGGED_CHANGES: usize = 64;
+
+/// The textures a use read for new T#s: their time, count and bytes; and those left pending.
+pub(super) type Read = (std::time::Duration, usize, usize, usize);
+
+/// The renderer's half of a first use or a large change: its textures read (the device's half
+/// is `table_apply.rs`'s line).
+pub(super) fn logged(used: &TableUse, started: std::time::Instant, textures: Read) {
+    if used.changes.len() < LOGGED_CHANGES {
+        return;
+    }
+    let took = started.elapsed().as_secs_f64() * 1e3;
+    let (address, count) = (used.key.address, used.changes.len());
+    let (spent, new, bytes, pending) = textures;
+    let (spent, mib) = (spent.as_secs_f64() * 1e3, bytes as f64 / f64::from(1 << 20));
+    eprintln!(
+        "kept table at {address:#x}: {count} changes read in {took:.1} ms, of which {new} new \
+         textures ({mib:.1} MiB) read in {spent:.1} ms, {pending} left pending"
+    );
 }
 
 /// An entry of the program's kind that no rule builds yet: the null image until it is built

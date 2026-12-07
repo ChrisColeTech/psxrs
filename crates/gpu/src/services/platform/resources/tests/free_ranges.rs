@@ -13,6 +13,18 @@ fn ranges_are_taken_first_fit_and_never_twice() {
     assert!(!ranges.is_empty());
 }
 
+/// An aligned range starts at a multiple of the alignment, and the bytes skipped stay free.
+#[test]
+fn an_aligned_range_leaves_what_it_skips_free() {
+    let mut ranges = FreeRanges::new(256);
+    assert_eq!(ranges.take(10), Some(0));
+    assert_eq!(ranges.take_aligned(64, 64), Some(64));
+    assert_eq!(ranges.ranges(), [(10, 54), (128, 128)]);
+    assert_eq!(ranges.take_aligned(200, 64), None, "no aligned room");
+    assert_eq!(ranges.take_aligned(32, 16), Some(16));
+    assert_eq!(ranges.ranges(), [(10, 6), (48, 16), (128, 128)]);
+}
+
 /// A range given back joins the free ranges it touches, before and after, and is taken again;
 /// one given back between two taken ones stays apart.
 #[test]

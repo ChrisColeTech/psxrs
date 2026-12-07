@@ -13,7 +13,7 @@ use super::KeptTables;
 use crate::model::descriptors::Texture;
 use crate::services::renderer::request::{TableEntry, TableKey, TableKind, TableUse};
 
-const AT: u64 = 0x1000;
+pub(super) const AT: u64 = 0x1000;
 
 fn stamp(epoch: u64) -> Stamp {
     Stamp { epoch, layout: 0 }
@@ -21,16 +21,16 @@ fn stamp(epoch: u64) -> Stamp {
 
 /// Memory with a write watch: each look answers the next epoch, unchanged or not, and
 /// `written` is what `written_since` answers.
-struct Guest {
+pub(super) struct Guest {
     bytes: Mutex<Vec<u8>>,
     epoch: Mutex<u64>,
-    unchanged: Mutex<bool>,
-    written: Mutex<Option<Vec<(u64, u64)>>>,
+    pub unchanged: Mutex<bool>,
+    pub written: Mutex<Option<Vec<(u64, u64)>>>,
     reads: Mutex<Vec<(u64, usize)>>,
 }
 
 impl Guest {
-    fn new(length: usize) -> Self {
+    pub fn new(length: usize) -> Self {
         Self {
             bytes: Mutex::new(vec![0; AT as usize + length]),
             epoch: Mutex::new(0),
@@ -40,7 +40,7 @@ impl Guest {
         }
     }
 
-    fn put(&self, address: u64, words: &[u32]) {
+    pub fn put(&self, address: u64, words: &[u32]) {
         let mut bytes = self.bytes.lock().expect("bytes");
         for (index, word) in words.iter().enumerate() {
             let at = address as usize + index * 4;
@@ -48,7 +48,7 @@ impl Guest {
         }
     }
 
-    fn reads(&self) -> Vec<(u64, usize)> {
+    pub fn reads(&self) -> Vec<(u64, usize)> {
         std::mem::take(&mut *self.reads.lock().expect("reads"))
     }
 }
@@ -82,7 +82,7 @@ impl GuestAccess for Guest {
     }
 }
 
-fn images(entries: u32) -> TableKey {
+pub(super) fn images(entries: u32) -> TableKey {
     TableKey {
         address: AT,
         entries,
@@ -98,7 +98,7 @@ fn use_of(tables: &KeptTables, key: TableKey, guest: &Guest) -> TableUse {
     tables.use_of(key, (guest, (0, &never)), made).expect("use")
 }
 
-fn elements(used: &TableUse) -> Vec<u32> {
+pub(super) fn elements(used: &TableUse) -> Vec<u32> {
     used.changes.iter().map(|it| it.element).collect()
 }
 

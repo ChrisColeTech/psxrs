@@ -77,8 +77,8 @@ pub(super) fn table_bound(
     );
     let mut seen: HashMap<[u32; 8], u32> = HashMap::new();
     let started = std::time::Instant::now();
-    // The textures read for new T#s: their time and bytes.
-    let mut textures = (std::time::Duration::ZERO, 0_usize, 0_usize);
+    // The textures read for new T#s: their time, count and bytes; and those left pending.
+    let mut textures = (std::time::Duration::ZERO, 0_usize, 0_usize, 0_usize);
     let used = guest
         .tables
         .use_of(key, (guest.memory, targets), |element, words| {
@@ -93,9 +93,17 @@ pub(super) fn table_bound(
             if super::texture::other_kind(words, shape) {
                 return Ok(TableEntry::Null);
             }
-            let made = (!shows_target(&words)).then(|| guest.table_images.made(&words, shape));
+            let target = shows_target(&words);
+            let made = (!target).then(|| guest.table_images.made(&words, shape));
             if let Some(made) = made.flatten() {
                 return Ok(TableEntry::Made(made));
+            }
+            // A texture to read: later, past this moment's budget (`kept_budget.rs`). No later
+            // entry is this one's `As`, so each comes when it is read.
+            if !target && !guest.tables.budget().may_read() {
+                seen.remove(&words);
+                textures.3 += 1;
+                return Ok(TableEntry::Pending);
             }
             let at = (guest.memory, guest.textures);
             let owed = super::super::table_use::owed;
@@ -107,6 +115,7 @@ pub(super) fn table_bound(
                 Ok(Bound::Texture(texture)) => {
                     textures.1 += 1;
                     textures.2 += texture.bytes.len();
+                    guest.tables.budget().spent(texture.bytes.len() as u64);
                     Ok(TableEntry::New(std::sync::Arc::new(texture)))
                 }
                 Ok(Bound::Target(address, texture)) => Ok(TableEntry::Target(address, texture)),
@@ -118,23 +127,9 @@ pub(super) fn table_bound(
                 Err(error) => Err(error),
             }
         })?;
-    // The renderer's half of a first use or a large change: its textures read (the device's
-    // half is `table_apply.rs`'s line).
-    if used.changes.len() >= LOGGED_CHANGES {
-        let took = started.elapsed().as_secs_f64() * 1e3;
-        let (address, count) = (key.address, used.changes.len());
-        let (spent, new, bytes) = textures;
-        let (spent, mib) = (spent.as_secs_f64() * 1e3, bytes as f64 / f64::from(1 << 20));
-        eprintln!(
-            "kept table at {address:#x}: {count} changes read in {took:.1} ms, of which {new} \
-             new textures ({mib:.1} MiB) read in {spent:.1} ms"
-        );
-    }
+    super::super::table_use::logged(&used, started, textures);
     Ok(Bound::Table(used))
 }
-
-/// A use that changes this many entries or more is logged with its cost.
-const LOGGED_CHANGES: usize = 64;
 
 /// A kept table of S#s: each changed S# made as any S# is; a new table brings every element,
 /// the sampler of zeros past them, which an index past the table's whole S#s picks, included.

@@ -41,6 +41,7 @@ use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::{Compute, DispatchRun, GuestImports};
 use crate::services::renderer::gfx10::dispatch_images::dispatch_samplers;
+use crate::services::renderer::gfx10::dispatch_targets::Drawn;
 use program::{Modules, named, refused};
 
 /// The modules, and the device's compute objects once a dispatch has needed them.
@@ -90,9 +91,14 @@ pub(super) fn run(
         Some(u32::from_le_bytes(bytes))
     };
     let mut read = read_dword;
+    // Its T#s may be drawn targets, bound as the device's images (`dispatch_targets.rs`).
+    let drawn = match outside.source {
+        Some(source) => source.host()?.renderer()?.drawn().reading(outside.memory),
+        None => Drawn::default().reading(outside.memory),
+    };
     // The module for float texels names the images; one for their T#s' integers if any.
     let (module, user_data) = modules.get(state, (initiator, &[]), outside.memory)?;
-    let numbers = images::texel_numbers(module, &user_data, &mut read)?;
+    let numbers = images::texel_numbers((module, &drawn), &user_data, &mut read)?;
     let (module, user_data) = modules.get(state, (initiator, &numbers), outside.memory)?;
     let first_group = match initiator & FORCE_START_AT_000 {
         0 => [0, 1, 2].map(|axis| state.shader(START + axis)),
@@ -113,7 +119,8 @@ pub(super) fn run(
     let mut bindings = module
         .buffer_memory(&user_data, &mut read)
         .map_err(shader)?;
-    let (textures, arrays) = images::bind((module, &name), &user_data, &mut read, &mut bindings)?;
+    let bound = (module, name.as_str(), &drawn);
+    let (textures, arrays) = images::bind(bound, &user_data, &mut read, &mut bindings)?;
     let others = OtherWork {
         same_queue: nothing(),
         other_queues: nothing(),
@@ -127,7 +134,9 @@ pub(super) fn run(
         bindings: &bindings,
         others: &others,
     };
-    let checked = module.check(&dispatch, &mut read).map_err(shader)?;
+    let given = (name.as_str(), &textures[..], &user_data[..]);
+    let checked =
+        (module.check(&dispatch, &mut read)).map_err(|it| program::unchecked(it, given))?;
     let accesses = module.accesses().iter().filter(|access| access.stores);
     let stored: Vec<u32> = accesses.map(|access| access.binding).collect();
     if stored.is_empty() {

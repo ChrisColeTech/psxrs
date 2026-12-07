@@ -126,7 +126,7 @@ fn set(
     match (&mut table.elements, &change.entry, shape) {
         (Elements::Images(images), entry, Some(shape)) => {
             let image = match entry {
-                TableEntry::Null => None,
+                TableEntry::Null | TableEntry::Pending => None,
                 TableEntry::Made(made) => Some(Arc::clone(made)),
                 TableEntry::As(first) => images.get(*first as usize).cloned().flatten(),
                 TableEntry::New(texture) => {

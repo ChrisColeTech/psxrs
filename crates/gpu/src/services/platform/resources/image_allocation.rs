@@ -1,4 +1,5 @@
 //! Immutable image allocation retained by Image and all sampled views. No back-pointer to cache.
+use super::image_blocks::{ImageBlocks, MemoryPiece};
 use super::{barriers::range, view_cache::ViewDevice, view_key::ViewKey};
 use crate::constants::objects as words;
 use crate::model::Error;
@@ -9,17 +10,20 @@ use std::sync::Arc;
 pub(super) struct Allocation {
     pub context: Arc<Context>,
     pub image: vk::Image,
+    /// Its own memory, or null when it has a piece of a block.
     memory: vk::DeviceMemory,
+    piece: Option<MemoryPiece>,
     pub bytes: u64,
     pub memory_type: u32,
     pub view: vk::ImageView,
 }
 impl Allocation {
+    /// `blocks`: where its memory is cut from, when it may share a block (`image_blocks.rs`).
     pub fn create(
         context: &Arc<Context>,
         info: &vk::ImageCreateInfo<'_>,
-        view_type: vk::ImageViewType,
-        aspect: vk::ImageAspectFlags,
+        (view_type, aspect): (vk::ImageViewType, vk::ImageAspectFlags),
+        blocks: Option<&ImageBlocks>,
     ) -> Result<Arc<Self>, Error> {
         let device = &context.device;
         // SAFETY: info's owned data outlives the call; every partial result is owned below.
@@ -29,6 +33,7 @@ impl Allocation {
             context: context.clone(),
             image,
             memory: vk::DeviceMemory::null(),
+            piece: None,
             bytes: 0,
             memory_type: 0,
             view: vk::ImageView::null(),
@@ -38,14 +43,23 @@ impl Allocation {
         created.bytes = requirements.size;
         created.memory_type =
             context.memory_type(requirements, vk::MemoryPropertyFlags::DEVICE_LOCAL)?;
-        let allocation = vk::MemoryAllocateInfo::default()
-            .allocation_size(requirements.size)
-            .memory_type_index(created.memory_type);
-        // SAFETY: the selected memory type satisfies this image's requirements.
-        created.memory = unsafe { device.allocate_memory(&allocation, None) }
-            .map_err(|error| vk_error("image memory allocation", error))?;
-        // SAFETY: the memory satisfies requirements and offset zero is aligned.
-        unsafe { device.bind_image_memory(image, created.memory, 0) }
+        let piece = blocks.map(|it| it.take(context, requirements, created.memory_type));
+        created.piece = piece.transpose()?.flatten();
+        let (memory, offset) = match &created.piece {
+            Some(piece) => (piece.block.memory, piece.offset),
+            None => {
+                let allocation = vk::MemoryAllocateInfo::default()
+                    .allocation_size(requirements.size)
+                    .memory_type_index(created.memory_type);
+                // SAFETY: the selected memory type satisfies this image's requirements.
+                created.memory = unsafe { device.allocate_memory(&allocation, None) }
+                    .map_err(|error| vk_error("image memory allocation", error))?;
+                (created.memory, 0)
+            }
+        };
+        // SAFETY: the memory is of a type the requirements allow, and the offset is aligned
+        // to them, with the image's size free after it (`image_blocks.rs`).
+        unsafe { device.bind_image_memory(image, memory, offset) }
             .map_err(|error| vk_error("image memory binding", error))?;
         let view = vk::ImageViewCreateInfo::default()
             .image(image)

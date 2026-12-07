@@ -2,7 +2,7 @@
 //! write-watch path. Only the full-read fallback contributes texture-read counts and time.
 
 #[path = "texture_keys.rs"]
-mod texture_keys;
+pub(super) mod texture_keys;
 
 use os::GuestAccess;
 use shader::ImageShape;

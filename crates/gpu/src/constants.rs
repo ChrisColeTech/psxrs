@@ -50,6 +50,14 @@ pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
 /// The most staging bytes one submit of new textures copies (`texture_batch.rs`).
 pub const TEXTURE_UPLOAD_CHUNK_BYTES: usize = 256 << 20;
+/// Kept tables' new textures are read (and made on the device) at this many bytes a second at
+/// most, in bursts of at most `TABLE_TEXTURE_BURST_BYTES` (`renderer/kept_budget.rs`). o12 read
+/// and made 4.6 GB in 13.6 s at once (about 3 s a GB): this keeps the work under half the time
+/// and a burst under about 100 ms, so the game keeps flipping (lead, 2026-12-06).
+pub const TABLE_TEXTURE_BYTES_PER_SECOND: u64 = 160 << 20;
+pub const TABLE_TEXTURE_BURST_BYTES: u64 = 32 << 20;
+/// The device memory blocks textures' images are cut from (`resources/image_blocks.rs`).
+pub const IMAGE_BLOCK_BYTES: u64 = 256 << 20;
 /// The most bytes of vertex streams kept between draws for the write watch (READS.md (g)); a
 /// full cache drops its least used until it is down to three quarters of this.
 pub const STREAM_CACHE_BYTES: usize = 1 << 30;

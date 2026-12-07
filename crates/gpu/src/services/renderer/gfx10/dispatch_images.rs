@@ -3,11 +3,13 @@
 //! alone; a stored one is kept on the device by its address, its texels read from guest memory
 //! only the first time. **Its guest memory then never holds what was stored** (`Rendered`), so
 //! any use of it is refused by name, and the draws that sample it read the device's image.
+//! A drawn colour target is bound as the device's target image (`dispatch_targets.rs`).
 
 use os::GuestAccess;
 use shader::ImageShape;
 
 use super::DeviceRenderer;
+use super::dispatch_targets::Drawn;
 use crate::constants::tiling::IMAGE_3D;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
@@ -37,13 +39,22 @@ pub(crate) struct DispatchTexture {
 /// of the levels and layers it shows (from its address, and its bytes): what a dispatch can
 /// reach through it. A volume's is all of it.
 pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64, (u64, u64)), Error> {
-    let image = Image::from_words(words).map_err(Error::Unsupported)?;
+    image_span(Image::from_words(words).map_err(Error::Unsupported)?)
+}
+
+/// `image_memory` of a T# already read.
+pub(crate) fn image_span(image: Image) -> Result<(Texture, u64, (u64, u64)), Error> {
     let texture = image.in_memory().map_err(Error::Unsupported)?;
     if Swizzle::address_xor(image.swizzle, texture.address) != 0 {
         let at = texture.address;
         let text = format!("a dispatch's image at {at:#x} with a pipe and bank XOR");
         return Err(Error::Unsupported(text));
     }
+    texture_span(texture)
+}
+
+/// `image_memory` of a texture already in memory's terms.
+pub(crate) fn texture_span(texture: Texture) -> Result<(Texture, u64, (u64, u64)), Error> {
     let layout = texture.surface()?.layout()?;
     let levels = (0..).zip(&layout.levels);
     let shown = levels.filter(|(it, _)| (texture.base_level..=texture.last_level).contains(it));
@@ -95,6 +106,11 @@ fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<
 }
 
 impl DeviceRenderer {
+    /// The targets drawn into, for a dispatch's T#s to be looked up in.
+    pub(crate) fn drawn(&self) -> Drawn<'static> {
+        Drawn::of(&self.rendered)
+    }
+
     /// Runs a checked dispatch with its images (`DispatchRun`'s memories are its buffers').
     pub(crate) fn dispatch_gfx10(
         &mut self,
@@ -103,10 +119,11 @@ impl DeviceRenderer {
         bound: &[DispatchTexture],
         guest: &dyn GuestAccess,
     ) -> Result<Vec<Vec<u8>>, Error> {
+        let drawn = self.drawn().reading(guest);
         let mut images = Vec::with_capacity(bound.len());
         let mut found = Vec::with_capacity(bound.len());
         for it in bound {
-            let (texture, bytes, _) = image_memory(it.words)?;
+            let (texture, bytes, _, target) = drawn.placed(it.words)?;
             // The module takes the T#'s integers (`dispatch/images.rs`), unless atomically.
             let (key, view) = stored_key(&texture, it.shape, (it.atomic, !it.atomic))?;
             images.push(DispatchImage {
@@ -117,13 +134,15 @@ impl DeviceRenderer {
                 stored: it.stored,
                 read: it.read,
                 atomic: it.atomic,
+                target: target.then_some(texture),
                 texels: None,
             });
             found.push((texture, bytes));
         }
         let kept: Vec<bool> = {
             let device = self.recorder.device()?;
-            images.iter().map(|it| device.keeps(&it.key)).collect()
+            let kept = |it: &DispatchImage| it.target.is_some() || device.keeps(&it.key);
+            images.iter().map(kept).collect()
         };
         for ((image, (texture, bytes)), kept) in images.iter_mut().zip(&found).zip(kept) {
             if !kept {
@@ -137,8 +156,15 @@ impl DeviceRenderer {
         let after = device.dispatch(compute, run, &images)?;
         drop(device);
         for (image, (texture, bytes)) in images.iter().zip(&found) {
-            if image.stored {
-                self.rendered.stored.store(stored_image(texture, *bytes));
+            match (image.stored, image.target.is_some()) {
+                (false, _) => {}
+                // A store to a level nothing drew into makes it drawn (`dispatch_targets.rs`).
+                (true, true) => {
+                    if let Some(level) = drawn.stored_level(texture) {
+                        self.rendered.add(level);
+                    }
+                }
+                (true, false) => self.rendered.stored.store(stored_image(texture, *bytes)),
             }
         }
         Ok(after)
