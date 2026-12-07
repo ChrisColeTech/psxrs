@@ -35,6 +35,8 @@ pub(super) struct Chained {
     addresses: vk::PhysicalDeviceVulkan12Features<'static>,
     /// Mesh programs, for fast-launch draws (`mesh.rs`).
     mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT<'static>,
+    /// Maximal reconvergence, for a wave's OR over its lanes (`subgroups.rs`).
+    reconvergence: vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR<'static>,
 }
 
 impl Chained {
@@ -48,6 +50,8 @@ impl Chained {
                 .fragment_shader_barycentric(true),
             addresses: vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true),
             mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true),
+            reconvergence: vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR::default()
+                .shader_maximal_reconvergence(true),
         }
     }
 
@@ -82,6 +86,9 @@ impl Chained {
         }
         if supported.mesh.is_some() {
             info = info.push_next(&mut self.mesh);
+        }
+        if supported.reductions {
+            info = info.push_next(&mut self.reconvergence);
         }
         info
     }

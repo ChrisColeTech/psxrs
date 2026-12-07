@@ -61,6 +61,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::GuestWord { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::GuestBufferWord { .. } => (WORD, vec![WORD, WORD, BIT, BIT]),
         ValueKind::FirstOn { .. } => (WORD, vec![ValueType::Bool]),
+        ValueKind::SubgroupOr(_) => (WORD, vec![WORD]),
         ValueKind::Buffer { .. }
         | ValueKind::FetchedBuffer { .. }
         | ValueKind::BuiltBuffer { .. } => (ValueType::Buffer, vec![]),

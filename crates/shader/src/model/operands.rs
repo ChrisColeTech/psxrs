@@ -56,7 +56,10 @@ impl ValueKind {
                 inside,
                 unruled,
             } => vec![*low, *high, *inside, *unruled],
-            Self::FirstOn(on) | Self::TableImage { index: on, .. } | Self::TableSampler(_, on) => {
+            Self::FirstOn(on)
+            | Self::SubgroupOr(on)
+            | Self::TableImage { index: on, .. }
+            | Self::TableSampler(_, on) => {
                 vec![*on]
             }
             Self::ImageInfo { image, lod, .. } => vec![*image, *lod],

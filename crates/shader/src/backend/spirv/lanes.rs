@@ -3,11 +3,15 @@
 //! (`translate/dpp.rs`): values are emitted outside any branch, and a loop holding one turns
 //! as often in every thread of the group.
 
-use rspirv::dr::Operand;
-use rspirv::spirv::{Capability, Op, Scope};
+use rspirv::dr::{Instruction, Operand};
+use rspirv::spirv::{Capability, GroupOperation, Op, Scope, Word};
 
-use super::Emitter;
-use crate::model::{Error, ValueId};
+use super::{Emitter, backend_error};
+use crate::model::{Error, ShaderStage, ValueId, ValueKind};
+
+const RECONVERGENCE_EXTENSION: &str = "SPV_KHR_maximal_reconvergence";
+/// `ExecutionMode::MaximallyReconvergesKHR`, which this SPIR-V crate's version doesn't name.
+const MAXIMALLY_RECONVERGES: u32 = 6023;
 
 impl Emitter<'_> {
     /// Declares a capability once.
@@ -35,6 +39,48 @@ impl Emitter<'_> {
         let id = self.instruction(Op::GroupNonUniformShuffle, word, &operands)?;
         self.ids[index] = Some(id);
         Ok(())
+    }
+
+    /// Emits value `index`: `value` OR'd over the subgroup's invocations that run here
+    /// (`OpGroupNonUniformBitwiseOr`, `Reduce`). Only the invocations that compute it take part,
+    /// so the module declares maximal reconvergence (`reconverge`): inside a loop that some
+    /// invocations have left, those still in the same turn of it compute it together.
+    pub(super) fn subgroup_or(&mut self, index: usize, value: ValueId) -> Result<(), Error> {
+        self.capability_once(Capability::GroupNonUniform);
+        self.capability_once(Capability::GroupNonUniformArithmetic);
+        let word = self.types.word;
+        let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
+        let value = self.id(value)?;
+        let reduce = GroupOperation::Reduce;
+        let id = self
+            .builder
+            .group_non_uniform_bitwise_or(word, None, scope, reduce, value, None)
+            .map_err(backend_error)?;
+        self.ids[index] = Some(id);
+        Ok(())
+    }
+
+    /// `MaximallyReconvergesKHR` (SPV_KHR_maximal_reconvergence) on the entry point of a
+    /// module with a subgroup OR, or a compute module that reads the first lane on
+    /// (`translate/gfx10/lanes.rs`): the device turns it on with
+    /// `VK_KHR_shader_maximal_reconvergence` (`gpu` refuses the module without it).
+    pub(super) fn reconverge(&mut self, function: Word) {
+        let (program, compute) = (self.program, self.binary.stage == ShaderStage::Compute);
+        let needs = |value: &crate::model::Value| match value.kind {
+            ValueKind::SubgroupOr(_) => true,
+            ValueKind::FirstOn(_) => compute,
+            _ => false,
+        };
+        if !program.values.iter().any(needs) {
+            return;
+        }
+        self.builder.extension(RECONVERGENCE_EXTENSION);
+        let operands = vec![
+            Operand::IdRef(function),
+            Operand::LiteralBit32(MAXIMALLY_RECONVERGES),
+        ];
+        let mode = Instruction::new(Op::ExecutionMode, None, None, operands);
+        self.builder.module_mut().execution_modes.push(mode);
     }
 
     /// Emits value `index`: the first subgroup invocation whose `on` holds, by

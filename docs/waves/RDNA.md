@@ -2932,3 +2932,33 @@ reading lane's bit of the spilled mask is its EXEC bit at the write, and the tra
 value for a lane outside the write's block isn't shown to be that (a scalar write over EXEC
 keeps the old bit where the block predicate is false). The rule needs that proof first (the
 mask's value for lanes off at the write must be 0, as the hardware's is), then IR evaluation.
+
+## Successor 13, batch 3: a wave's OR over its lanes as a subgroup operation (2026-12-06)
+
+Base `c3866726`. The lead's item 1 after batch 2: the 246 (in fact 402) compute programs that
+stopped at `v_readlane_b32` lanes 15 and 31 after DPP `v_or_b32`.
+
+| Rule | How it is checked |
+|---|---|
+| **A wave of 32's OR over its lanes** (`translate/gfx10/lanes/reduce.rs`, hooked in `iterate.rs` `run`; `ValueKind::SubgroupOr`; `backend/spirv/lanes.rs`): GTA VI's `s_orn2_saveexec_b32 M, exec_lo`; `v_cndmask_b32 vX, 0, vY, M`; `v_or_b32_dpp vX, vX, vX row_shr:1, 2, 4, 8`; `s_mov_b32 exec_lo, M` (before or after the reads); `v_readlane_b32 sA, vX, 15`; `v_readlane_b32 sB, vX, 31` (`shaders.rpf@8c17385` at 0xc48). The lanes that were off run the rows too (EXEC is every lane), which the one-lane view can't: it has them off. So the run is one rule: `sA`/`sB` = `OpGroupNonUniformBitwiseOr` (`Reduce`) of `active && M && lane < 16 (>= 16) ? vY : 0`; `vX` holds nothing readable after. Wave 32, compute, groups of whole subgroups; any other shape goes through the usual rules, which refuse it | `shader gfx10_wave_or`: two `SubgroupOr`s, the mode declared, `spirv-val`; a changed shift, lane or identity refused. **Device, bus 02** (`gpu gfx10_wave_or`, `shader` `or_program.rs`; validation layer on; before the run no owner game or emulator, bus 02 only the desktop's processes): the shape in a loop that lanes leave by EXEC (each lane's bit, `thread & 7` turns, capped at 6), each turn's row ORs and first lane shifted into per-lane registers, groups of 32 and 64, 5 runs each: **5,760 dwords, 0 wrong**, nothing written past them, against a CPU reference of the ISA |
+| **Maximal reconvergence** (`backend/spirv/lanes.rs` `reconverge`; `gpu` `platform/subgroups.rs`, `Supported::reductions`, `device_extensions.rs`, `compute_objects.rs`): a module with a `SubgroupOr`, or a compute module with a `FirstOn` (`v_readfirstlane_b32`), declares `MaximallyReconvergesKHR` (`SPV_KHR_maximal_reconvergence`; mode 6023 written as a literal: rspirv 0.12's SPIR-V enums predate it). Inside a loop some invocations have left; with the mode, those in the same turn (every lane the console has on) compute the subgroup operation together. The device turns on `VK_KHR_shader_subgroup_uniform_control_flow` and `VK_KHR_shader_maximal_reconvergence` with its feature when it has them and subgroup arithmetic; a compute module that declares the mode is refused by name without them | `gpu` unit test (`reconverges` finds the mode only as an execution mode); the device run above; `gfx10_first_lane`, `gfx10_cross_lane`, `gfx10_loaded_buffers` rerun on bus 02, 0 wrong |
+| **`v_readfirstlane_b32` in compute loops** (`gfx10/lanes.rs`, `dpp.rs` `lanes_laid_out`): with the mode, a compute module's first-lane read no longer needs every loop around it to turn as often in every thread (`lanes_together`); the subgroup layout checks stay. Pixel modules keep `lanes_together` (graphics pipelines aren't gated on the feature) | the device run above (`v7`: the first lane on, each turn of a loop lanes leave) |
+
+**Counts (GTA VI, `c3866726` → batch 3):** graphics 5,585, compute dispatchable 974 → **980**:
+6 gained, **none lost by name**. All 402 programs at "lane 15 of a value that may differ"
+moved on: 363 to a T# picked by the reduction's `s_ff1` (`Sgpr(40) does not hold 4
+consecutive draw-call words; and word 0 of the descriptor built ...`, `shaders.rpf@8d45eb9`:
+a bindless index from a loop variable), 39 to item 3. 58 waves of 64 reading lane 32 or
+more (`shaders.rpf@8be2990`) stay refused: the device runs a wave of 64 as two subgroups of
+32. PS4 fingerprint: see the commit.
+
+**Found, not fixed (a wrong translation the base already makes): scalars a loop writes after
+a lane left it by EXEC.** In the device program above, `s6` (the loop's turn counter, copied to
+`v6` after the loop) is stored wrong in the 24 lanes of 32 that leave early: each stores its
+own count of turns, the console stores the wave's (6). The translator follows one lane, and a
+scalar write follows that lane's block (`access.rs` `write`: guard `active`); once the lane
+has left by `s_cbranch_execz`, its view stops counting, while the wave goes on. Any program
+that reads, after such a loop, a scalar the loop goes on writing gets the lane's value, not
+the wave's. The rule needs either a refusal (a scalar the loop writes, read after a loop
+whose lanes may leave by EXEC) or the wave's view of a scalar (written under the block's
+wave-wide predicate, not the lane's). Not done here; the proof stores v3, v5 and v7 only.

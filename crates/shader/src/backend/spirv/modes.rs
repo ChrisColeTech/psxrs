@@ -66,6 +66,7 @@ impl Emitter<'_> {
             ShaderStage::Mesh => self.mesh_modes(function),
             ShaderStage::Vertex => {}
         }
+        self.reconverge(function);
         let (binary, earlier) = (self.binary, self.binary.generation == Generation::Gfx10);
         let preserves = binary.registers.preserves_special_floats;
         if binary.stage != ShaderStage::Compute && preserves.unwrap_or(earlier) {

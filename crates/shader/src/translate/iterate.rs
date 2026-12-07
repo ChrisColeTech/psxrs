@@ -57,6 +57,10 @@ impl Translator<'_> {
                         index += 2;
                         continue;
                     }
+                    if let Some(next) = self.wave_or(instructions, index, range.end)? {
+                        index = next;
+                        continue;
+                    }
                     self.start_reads();
                     let before = self.position();
                     self.instruction(instruction, index + 1 == instructions.len())?;

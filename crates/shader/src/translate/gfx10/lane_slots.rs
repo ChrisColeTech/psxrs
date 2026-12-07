@@ -18,7 +18,8 @@
 //!   again, as `s_mov_b64` would (`write_mask`).
 //! - `v_readlane_b32` of a kept lane is what was put there. Of any other register it is the
 //!   register's value when that is the same in every lane, EXEC or not (`same_in_every_lane`
-//!   with no select dropped); otherwise it is refused.
+//!   with no select dropped); otherwise it is refused (a wave's OR over its rows, read back
+//!   from lanes 15 and 31, is one rule of its own: `lanes/reduce.rs`).
 
 use crate::constants::FIELD_REGISTER;
 use std::collections::HashMap;

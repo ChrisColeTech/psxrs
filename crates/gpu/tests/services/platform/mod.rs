@@ -33,6 +33,8 @@ mod queue;
 mod render;
 #[path = "../../../src/services/platform/resources/mod.rs"]
 mod resources;
+#[path = "../../../src/services/platform/subgroups.rs"]
+mod subgroups;
 
 #[allow(unused_imports)]
 pub(crate) use compute::{Binding, Compute};

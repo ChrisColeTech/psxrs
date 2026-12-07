@@ -22,6 +22,7 @@ mod queue;
 mod render;
 mod resources;
 mod state;
+mod subgroups;
 mod vulkan;
 
 pub(crate) use compute::{Binding, Compute, Kind};

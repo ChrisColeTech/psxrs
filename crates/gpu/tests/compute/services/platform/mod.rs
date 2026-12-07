@@ -40,6 +40,8 @@ mod pipeline_cache;
 mod present_support;
 #[path = "../../../../src/services/platform/queue.rs"]
 mod queue;
+#[path = "../../../../src/services/platform/subgroups.rs"]
+mod subgroups;
 // It also names images, which no test here uses.
 #[allow(unused_imports)]
 #[path = "../../../../src/services/platform/resources/mod.rs"]
