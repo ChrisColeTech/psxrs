@@ -13,7 +13,8 @@
 //! texels. A read of an image the stretch stored to is still refused. **A buffer load in a
 //! dispatch** follows the same argument (W-BUFFERS): the check refuses a store binding that
 //! overlaps any load's binding, so the load reads the same dwords first; a load through the V#
-//! the stretch stored through is still refused.
+//! the stretch stored through is still refused. **On gfx10** the refusal becomes an order
+//! (`order_load`): see there; the tests are `gfx10_image_order` and `memory_order`.
 
 use super::Translator;
 use crate::constants::FIELD_ORDER;

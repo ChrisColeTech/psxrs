@@ -5,8 +5,8 @@
 mod support;
 
 use shader::{
-    DispatchEntry, DispatchSize, Error, Generation, ShaderBinary, ShaderRegisters, ShaderStage,
-    compile_dispatch,
+    DispatchEntry, DispatchSize, Error, Generation, Operation, ShaderBinary, ShaderRegisters,
+    ShaderStage, compile_dispatch,
 };
 
 const S_ENDPGM: u32 = 0xbf81_0000;
@@ -93,13 +93,24 @@ fn a_load_of_another_image_may_follow_a_store() {
     assert!(support::spirv_val(&spirv), "spirv-val is installed");
 }
 
-/// A load of the image just stored to would run before the store: still refused.
+/// A load of the image just stored to would run before the store, so gfx10 orders it after the
+/// store with a barrier of the thread's own accesses (`translate/order.rs`, `order_load`:
+/// assumption, ours: a thread reads its own store, program order). Another thread's store to
+/// that place is the dispatch's check (`a_texel_stored_elsewhere_than_loaded_is_refused`).
 #[test]
-fn a_load_of_the_image_just_stored_to_is_refused() {
+fn a_load_of_the_image_just_stored_to_is_ordered_after_the_store() {
     let words = [&STORE_A_FIRST[..], &LOAD_A, &STORE_A].concat();
-    let error = compiled(&words).expect_err("a load after its own store");
-    assert!(
-        error.to_string().contains("a load after a store"),
-        "{error}"
-    );
+    let module = compiled(&words).expect("a load after its own store compiles");
+    let block = &module.program().block;
+    let store = block
+        .iter()
+        .position(|effect| matches!(effect, Operation::StoreTexel { .. }))
+        .expect("the first store");
+    let barrier = block
+        .iter()
+        .position(|effect| matches!(effect, Operation::Barrier { group: false, .. }))
+        .expect("a barrier of the thread's own accesses");
+    assert!(store < barrier, "{block:?}");
+    let spirv = checked(&words).expect("checked");
+    assert!(support::spirv_val(&spirv), "spirv-val is installed");
 }
