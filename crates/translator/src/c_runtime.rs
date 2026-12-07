@@ -83,7 +83,9 @@ fn header_of(standalone: &str) -> Result<String, String> {
 fn runtime_of(standalone: &str) -> Result<String, String> {
     let index = HeaderIndex::new(standalone)?;
     check(&index)?;
-    let mut out = String::from("#include \"psxrs_cpu.h\"\n");
+    // `lx_pcmpstr`'s generic body is defined under another name, and the instruction's own
+    // follows (`c_pcmpstr.rs`): text of the runtime alone, so no lifted object's key changes.
+    let mut out = String::from("#include \"psxrs_cpu.h\"\n#define lx_pcmpstr lx_pcmpstr_generic\n");
     for item in &index.items {
         let conditional = item.lines[0].directive.as_deref().is_some_and(|text| {
             let word = text.trim_start_matches('#').trim_start();
@@ -97,6 +99,8 @@ fn runtime_of(standalone: &str) -> Result<String, String> {
             out.push_str(&c_text(item, true));
         }
     }
+    out.push_str("#undef lx_pcmpstr\n");
+    out.push_str(&crate::c_pcmpstr::runtime());
     Ok(out)
 }
 

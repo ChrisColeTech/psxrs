@@ -11,6 +11,7 @@ mod c_items;
 mod c_lane_ext;
 mod c_memory;
 mod c_mxcsr;
+mod c_pcmpstr;
 mod c_permute;
 mod c_remaining;
 mod c_runtime;
