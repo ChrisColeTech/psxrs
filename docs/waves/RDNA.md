@@ -3952,7 +3952,86 @@ EXEC is right, so that refusal could be relaxed for an EXEC read; not done), and
 (no trailer: forgotten) and `c070c7df`; gates on the merged tree (clippy, workspace tests, style)
 pass.
 
-**Handover (item 2, the phi sample, not started in code; the ones above are the facts):**
+**Item 2, the phi sample, built** (`translate/gfx10/image/phi_leaves.rs`): a sample whose T# or
+S# registers hold a `Select` under a condition the draw can't know is translated once per
+leaf (at most 4 for both descriptors; more, words that split differently, or a leaf the draw
+can't work out keep the usual refusal). Each leaf's words are put in the registers, the block's
+predicate is narrowed by the leaf's path (`active & c`), and the destination VGPRs are written
+under it (`write`), so each lane ends with its own path's sample. Exact because a sample has no
+effect, and every lane computes every leaf's sample (so implicit LOD stays defined). It does
+**not** use `descriptor()`, which follows a select's written arm (right in the block that wrote
+it, wrong after paths have joined: a pre-existing gap, now bypassed for samples only; for a
+buffer or other users it remains). Proof: `shader gfx10_phi_sample` (interpreter over many
+worlds with real `s_cbranch_execz` paths; two images bound, spirv-val). **No device test yet**
+(a sample in a compute dispatch needs the image-dispatch harness). Census (GTA VI offline):
+passing 5,204 unchanged, none lost; `resource descriptor` refusals 893 to 775, programs at the
+dispatch check 2,420 to 2,435; cf980cb now passes the sample at 0x89c4 and stops at a
+`v_readlane_b32` at 0x8e80. b286385 (the indexed table: a kind `draw_known` rejects that my
+walk didn't isolate) and d238525 (a `GuestWord`, WP2) still refuse. The dispatch-end relaxation
+is built for waves of 32 only (`lanes_together_ending`; `gfx10_elect`): a thread past the
+dispatch's end returns at the module start, so it takes no part in a subgroup operation; a wave
+of 64's exchange needs every thread at its barriers and stays refused. PS4 fingerprint
+`348123fa99a19c2e`, unchanged.
+
+## Handover for successor 19 (2026-12-08)
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`. Same rules as before (bus 02, Idle
+priority and `CARGO_BUILD_JOBS=4`, Edit/Write only, no sed, no checkout-to-undo, gates on the
+merged tree, `llvm-mc` is **not installed**: assemble by hand from `data/gfx10_opcodes.tsv`
+and the encodings the existing tests show, as `elect_program.rs` does). Tools: see successor 18's
+handover above; the GTA VI census (`gfx10_coverage_dumps`, ~9 min) is compared per program
+(sorted `name: verdict` lines, not the fingerprint, which is not deterministic across runs);
+the PS4 fingerprint is `348123fa99a19c2e` and was unchanged by everything in this section.
+
+**The picture agent's p28diag on the merged tree (before the phi sample; GTA6-PLAN.md §6.1):**
+distinct dispatch programs not compiling 305 to 283, dispatch-check refusals 47 to 50, lines
+892 to 755. What fell: lane-mask integer reads 42 to 16, `s_ff1` waterfall leftovers 22 to 2,
+D16 loads 12 to 5, opcodes with no rule 19 to 10. What grew because programs got past the
+waterfall and stop on the next refusal: formatted-load V# "not the same for a whole draw" 1 to
+26 programs (77 lines; the V# the waterfall loop picks per lane is a non-uniform buffer
+descriptor in the waterfall body: the same non-uniform treatment as images, for buffers);
+`v_readfirstlane` "may differ between lanes" 6 to 26; `buffer_store_format_d16_xyzw` 1 to 7
+programs (135 lines); `image_gather4_l` 1 to 4; new: `v_add_f16` (1 program). Unchanged:
+`image_sample*` phi/indexed 84 to 72 (the phi sample, now built), `v_readlane` lane written in
+another block 36. **The order after the phi sample:** (a) the non-uniform buffer descriptor in
+the waterfall body (26 programs), (b) `v_readfirstlane` (26), (c) the D16 stores (7), (d)
+gather.
+
+**Remaining groups, WP order:**
+1. **WP1/WP2, descriptors.** 775 `resource descriptor` first blockers. b286385 (4bab1656):
+   find the rejected kind (the walk in `draw_knows` with a temporary print, deleted with Edit);
+   d238525 (be28cf0f): `GuestWord` leaves need guest reads in the evaluator (the SRT tape of
+   the plan, WP2 case b); the `s_buffer_load_dwordx4 s[40:43]` words of cf980cb's other
+   paths. The phi translation is the tool for any select of leaves the draw knows.
+2. **WP1, the dispatch-check refusals** (about 70, group 1 of successor 18's list: untouched).
+3. **WP3, lanes.** 306 lines "reads SgprN as an integer, but it holds a lane mask" in pixel and
+   vertex wave-64 programs: a graphics wave has no lane layout (`lanes_laid_out`: "a pixel
+   program's read of a lane outside its quad has no rule"), so the ballot is refused there;
+   the fix is the wave exchange for graphics, which needs the picture agent's knowledge of how
+   the device packs fragments (unknown). 26 lines at "a dispatch that may end inside a group"
+   for a wave of 64 (its exchange barriers). `v_readfirstlane` (7), `v_readlane` in a block it
+   may run without (cf980cb at 0x8e80), loop variables (`single_exit.rs`), VCC votes in wave-64
+   loops.
+4. **WP5, forms.** `image_gather4_l` and implicit LOD in compute: the spec is in "WP5 spec for
+   the shader crate" (picture agent), after WP2 and WP3.
+5. **Draw-side items the picture agent asked for (not started):** a pixel-program hook for
+   `PA_SC_AA_MASK_X0Y0_X1Y0` (0x30e, 0x30f: a screen-door discard by `(x&1, y&1)`; AnyPS5
+   does it as `quadSampleMask`) and integer (R8_UINT) pixel exports for `CB_COLOR_INFO`
+   format 1, type 4.
+6. **Device tests owed:** the phi sample (compute dispatch with two images), the dispatch-end
+   wave-32 ballot (`ends_inside_group` with thread limits).
+
+**Assumptions added this session (ours, none measured on the console):** subgroups `2k` and
+`2k+1` are a wave of 64's halves (as `wave_lane` already assumes); a thread returned at the
+module start takes no part in a subgroup operation (Vulkan, maximal reconvergence); a 32-bit
+literal as a 64-bit source is extended as `s_mov_b64` extends it (`pair`); EXEC bits only
+exist for lanes inside the block (`lane()`); a scalar load after a vector store is not ordered.
+**Rule slips, recorded:** `sed -i` on one visibility word (successor 18); `git checkout` of one
+file to drop my own temporary debug print (`built.rs`); a commit without the trailer
+(`2f7ce886`); an unrelated task was stopped by the harness mid-run, so the PS4 census was run
+again alone.
+
+**Item 2 notes kept from before the build:**
 `draw_known` rejects the phi because the `Select` conditions are not draw-known; the leaves
 (`s_buffer_load_dwordx4 s[40:43], s[56:59], 0x400` and `0x410` for cf980cb) are `BufferWord`s of
 a V# of draw words behind `Select(in range, word, 0)`. Plan: in `shaped_resource` and
