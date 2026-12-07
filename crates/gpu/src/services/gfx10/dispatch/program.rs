@@ -12,6 +12,7 @@ use shader::{
 };
 
 use super::super::State;
+use super::refusals::not_compiled;
 use crate::constants::gfx10_dispatch::*;
 use crate::model::Error;
 use crate::services::renderer::gfx10::code;
@@ -149,8 +150,11 @@ impl Modules {
             });
             let module = compiled.map_err(|reason| {
                 let hash = state.shader(CHECKSUM);
-                let text = format!("at {start:#x} (hash {hash:08x}) doesn't compile: {reason}");
-                refused(&text)
+                refused(&not_compiled(
+                    (start, hash),
+                    &user_data,
+                    &reason.to_string(),
+                ))
             })?;
             let found = module.store_formats(&user_data, &mut read);
             formats = found.map_err(|error| refused(&format!("isn't run: {error}")))?;
@@ -169,7 +173,6 @@ impl Modules {
 /// before the program runs, so a third is never needed.
 const FORMAT_ROUNDS: usize = 2;
 
-/// The bound program, as a refusal names it: its address and hash.
 /// A refused check, naming what it was given for the shader track: the T#s and user words.
 pub(super) fn unchecked(
     error: shader::Error,

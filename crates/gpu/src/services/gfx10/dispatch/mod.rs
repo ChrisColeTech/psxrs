@@ -7,8 +7,8 @@
 //! packet after it sees what it wrote, which is what the packets' acquire/release pairs ask
 //! for and more. A draw recorded before it read its memory when it was recorded, and no draw
 //! writes guest memory, so no draw has to be finished first. A dispatch with images runs on
-//! the renderer's device after the draws recorded before it, since one may sample an image
-//! it stores to; the device keeps what it stores (`renderer/gfx10/dispatch_images.rs`).
+//! the renderer's device after the draws recorded before it, since one may sample an image it
+//! stores to; the device keeps what it stores (`renderer/gfx10/dispatch_images.rs`).
 //! **What else runs at the same time** (`OtherWork`), which the check needs:
 //! - the same queue, other queues and the GPU's own copies: nothing, for the reason above;
 //! - the game's threads: what they do is ordered against the GPU by the game's own labels
@@ -28,11 +28,11 @@ mod image_numbers;
 mod images;
 mod keys;
 mod program;
+mod refusals;
 mod stencil;
 
-use std::sync::Mutex;
-
 use shader::{DispatchMemory, DispatchSize, OtherWork, Work};
+use std::sync::Mutex;
 
 use super::{Checked, Outside, State};
 use crate::constants::HOST;
