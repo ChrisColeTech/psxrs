@@ -2434,6 +2434,44 @@ device textures, dispatch images/shapes/tables/integers/formatted, target memory
 validation error; none samples a UINT view of a target, the runs do.
 **Breach:** one `sed` on two lines (an import path and a `mut`), noticed after.
 
+### First-use stalls and the steady 30 fps (successor 11; p5-p9)
+
+**Profile (p5, 300-380 s of the loading screen: 20.2 fps, median 45.5 ms).** Pipeline creation
+was nothing (21 pipelines, 1.3 s over 413 s; no frame over 1.7 ms of it); shader modules
+(`vkCreateShaderModule`) don't show; **SPIR-V translation was it**: per 10 s, 9,100-9,900 draws
+(two stages each) built in 8.5 s of 10, 14,240 compiles (4.45 s) for 18,200 lookups: 78 % missed,
+because a module was kept under *every* user word, and pointers to this frame's constants
+change every frame. The main thread built draws for 86 % of the wall time.
+**Fix 1** (`variants.rs`, `shader::UserReads`): a compile's only inputs among the user words are
+the ones it takes the values of (`ShaderRegisters::words`, a formatted store's `requires`); the
+others are numbers the module reads at run time. The module is kept by the input without user
+words and the words it read; a draw with those alike gets it. p6: compiles 14,000 -> ~0 per 10 s,
+300-380 s at **28.5 fps, median 33.3 ms** (building 48 % of wall). **Fix 2**: the vertex
+program's loads (`shader::fetch_plan`, a function of the program, 329 us a draw) kept the same
+way. p7: vertex fetch plan 7 us; building ~0.9 s of 10 s; 300-380 s: 28.6 fps over 80 s with the
+one stall in it, **29.9 fps** without, median 33.3, p95 34.3, p99 34.7 ms. A cross-run
+translation cache wasn't built: compiles are ~0, it would only help the first-ever run. The
+persistent `VkPipelineCache` already existed (`cache/pipelines.bin`).
+
+**The stalls** (19-24 s: 11.3-12.7 s; ~360 s: 3.5 s; 379-385 s: 0.6 s; ~399-403 s: 0.75 s; the
+same game points in p5-p9). No frame row shows a compile, pipeline, read or submit in them. p9's
+new line (`slow import <lib> <nid> took N ms from <caller>`, `progress.rs`, imports >= 300 ms):
+in the 3.6 s stall render thread 19 waits on a semaphore (3,599 ms, `0x140e8c2fd`), main
+thread 1 on an event flag (3,631 ms, `0x1482e3718`), thread 18 on one (3,642 ms), all ending
+together at 362.34 s; **every other guest thread is parked and only thread 2 runs** (p8,
+`PSXRS_LIFT_WHERE=1`: thread 2 `rip=14ff043c0` in four consecutive samples, return chain
+`147c438b8`, `147c43912`, `147c4393f`, `14ff6d944`: a loop in `f_147c436b0`...`f_147c43b90`).
+**`14ff043c0` is not a host import**: it is the title's own bundled `libSceLibcInternal`
+`strchr` (NID `ob5xAW4ln-0`, rps5e `merged_exports.tsv`) as *lifted code*
+(`chunk_02331.c`, `f_14ff043c0`; the import slot's target is a guest address), so no host
+crossing, no slot, no lock: thread 2 made 1,918 host imports in that 10 s (2,690 normally).
+The 3.5 s is guest CPU in lifted code: a loop over text that calls the lifted `strchr` (the
+lazy-flag C of a scalar libc routine). How many calls and what each costs is not measured yet
+(the lifted code keeps no counters); the next step is a rip profile of lifted functions (the
+sampler at 20 Hz, aggregated by function), not a host fix. Replacing lifted libc functions by
+native helpers is a translator change (the function bodies are lifter output), a rebuild of
+their chunk, not a relink.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
