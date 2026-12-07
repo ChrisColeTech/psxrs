@@ -149,8 +149,10 @@ impl Translator<'_> {
             Slot::Value(id) => Some(id),
             Slot::Entry(kind) => Some(self.word(kind)?),
         };
+        // A scalar that follows the wave keeps its old value only where no lane ran the block.
+        let kept = self.write_guard(operand, value, guard)?;
         let stored = match old {
-            Some(old) if !self.replaces(value, old)? => self.select(guard, value, old)?,
+            Some(old) if !self.replaces(value, old)? => self.select(kept, value, old)?,
             Some(_) => {
                 replaced = true;
                 value
@@ -158,7 +160,7 @@ impl Translator<'_> {
             None => value,
         };
         self.keep_word(operand, old, (value, stored, guard))?;
-        self.note_scalar_join(operand, (value, stored, guard));
+        self.note_scalar_join(operand, (value, stored, kept));
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
         }

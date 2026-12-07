@@ -70,6 +70,13 @@ impl Translator<'_> {
             let seen = self.scalar_seen(bit);
             self.registers.kept.scc_branches.extend([bit, seen]);
         }
+        // Taken as the wave's, as this rule's lane bit already takes it (`wave_words.rs`).
+        if register == Operand::VccLo {
+            // And as the block sees it, which the edges' AND folds to (`predicate_selects.rs`).
+            let seen = self.seen_where(bit, self.active)?;
+            let branches = &mut self.registers.kept.wave.vcc_branches;
+            branches.extend([Some(bit), seen].into_iter().flatten());
+        }
         if when_set { Ok(bit) } else { self.not(bit) }
     }
 

@@ -44,6 +44,7 @@ pub(super) struct KeptWords {
     pub wave: wave_words::WaveWords,
 }
 
+mod wave_follow;
 mod wave_words;
 
 impl Translator<'_> {

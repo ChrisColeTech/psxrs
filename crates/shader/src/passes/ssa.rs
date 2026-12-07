@@ -1,4 +1,4 @@
-use crate::model::{Error, Operation, Program, Value, ValueId, ValueKind, ValueType};
+use crate::model::{Error, Operation, Program, SubgroupOp, Value, ValueId, ValueKind, ValueType};
 
 fn require(program: &Program, id: ValueId, expected: ValueType) -> Result<(), Error> {
     let actual = program.value(id)?.ty;
@@ -61,7 +61,8 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::GuestWord { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::GuestBufferWord { .. } => (WORD, vec![WORD, WORD, BIT, BIT]),
         ValueKind::FirstOn { .. } => (WORD, vec![ValueType::Bool]),
-        ValueKind::SubgroupOr(_) => (WORD, vec![WORD]),
+        ValueKind::Subgroup(SubgroupOp::Any, _) => (BIT, vec![BIT]),
+        ValueKind::Subgroup(..) => (WORD, vec![WORD]),
         ValueKind::Buffer { .. }
         | ValueKind::FetchedBuffer { .. }
         | ValueKind::BuiltBuffer { .. } => (ValueType::Buffer, vec![]),

@@ -19,16 +19,16 @@
 //!
 //! On the device a lane is the subgroup invocation of its number, a wave of 32 one subgroup
 //! (`translate/dpp.rs`), in a compute group of whole subgroups. Inside a loop some invocations
-//! may have left; the module declares maximal reconvergence, so those in the same turn (every
-//! lane that was on) compute it together (`backend/spirv/lanes.rs`). Any other shape is
-//! translated an instruction at a time.
+//! may have left; with maximal reconvergence those in the same turn (every lane that was on)
+//! compute it together (`backend/spirv/lanes.rs`). Other shapes: an instruction at a time.
 
 use crate::constants::gfx10::DPP_ROW_SHR;
 use crate::constants::gfx10_opcodes::{sop1 as sop1_10, vop3};
 use crate::constants::opcodes::{sop1, sopp, vop};
 use crate::constants::{COMPARE_LESS, WAVE32_LANES};
 use crate::model::{
-    Class, Control, Domain, Error, Generation, Instruction, Operand, ShaderStage, ValueKind,
+    Class, Control, Domain, Error, Generation, Instruction, Operand, ShaderStage, SubgroupOp,
+    ValueKind,
 };
 use crate::translate::Translator;
 use crate::translate::gfx10::operation;
@@ -180,7 +180,7 @@ impl Translator<'_> {
         for half in [low, high] {
             let counts = self.and(on, half)?;
             let part = self.select(counts, own, zero)?;
-            ors.push(self.word(ValueKind::SubgroupOr(part))?);
+            ors.push(self.word(ValueKind::Subgroup(SubgroupOp::Or, part))?);
         }
         if let Some(slot) = self.registers.slot(run.scan) {
             *slot = Slot::Missing(SCAN.into());

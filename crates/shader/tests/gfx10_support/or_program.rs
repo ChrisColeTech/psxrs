@@ -3,8 +3,10 @@
 //! has bit `lane` (v1) and leaves after `thread & 7` turns (v2); each turn ORs the bits of
 //! the lanes still on, a row of 16 at a time, and the lanes on shift them into v3 (lanes
 //! 0-15) and v5 (lanes 16-31), and add the first lane on's thread number to v7
-//! (`v_readfirstlane_b32`). Each thread stores v3, v5 and v7. `llvm-mc -mcpu=gfx1013 -mattr=+wavefrontsize32` assembled the words. Used by
-//! `shader gfx10_wave_or` and, on the device, `gpu gfx10_wave_or`.
+//! (`v_readfirstlane_b32`); the loop counts its turns in s6, which goes on after a lane has
+//! left, and is put in v6 after it. Each thread stores v3, v5, v7 and v6. `llvm-mc
+//! -mcpu=gfx1013 -mattr=+wavefrontsize32` assembled the words. Used by `shader gfx10_wave_or`
+//! and `gfx10_wave_words`, and on the device by `gpu gfx10_wave_or`.
 
 use shader::{DispatchEntry, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 
@@ -12,18 +14,16 @@ use super::shared_program::{PLACE, S_ENDPGM, store};
 
 /// Four user words, group x, no shared memory.
 pub const RESOURCES: u32 = 0x88;
-/// The registers each thread stores, in order.
-/// `s6` after the loop is not read: the translator follows one lane, which keeps the count of
-/// its own turns, while the wave goes on counting after the lane has left (on the device, the
-/// 24 lanes of 32 that left early stored their own count, not 6). Such a read is refused
-/// (`translate/kept_words/wave_words.rs`, RDNA.md "Successor 13, batch 4").
-pub const STORED: [u8; 3] = [3, 5, 7];
+/// The registers each thread stores, in order. v6 is the wave's count of turns: before scalars
+/// followed the wave (`translate/kept_words/wave_follow.rs`), the 24 lanes of 32 that left
+/// early stored their own count on the device, not 6.
+pub const STORED: [u8; 4] = [3, 5, 7, 6];
 /// The turns the loop may take, and the lanes of a wave.
 const TURNS: u32 = 6;
 const LANES: u32 = 32;
 const ROW: u32 = 16;
 
-pub const BODY: [u32; 36] = [
+pub const BODY: [u32; 37] = [
     0xd51a_0001, // v_lshlrev_b32 v1, v0, 1
     0x0201_0300,
     0x3604_0087, // v_and_b32 v2, 7, v0
@@ -60,10 +60,23 @@ pub const BODY: [u32; 36] = [
     0xbf0a_8606, // s_cmp_lt_u32 s6, 6
     0xbf85_ffe5, // s_cbranch_scc1 LOOP
     0xbefe_0314, // OUT: s_mov_b32 exec_lo, s20
+    0x7e0c_0206, // v_mov_b32 v6, s6
 ];
 
-/// `v_mov_b32 v6, s6` after the loop: the turns as the wave counted them (refused: `STORED`).
-pub const WAVE_COUNT: u32 = 0x7e0c_0206;
+/// A block that threads 0 to 4 of the group run writes s5 = 7 over 3; after it every thread
+/// stores s5 (v1). The wave with one of those threads stores 7 in every lane, the others 3.
+pub const BRANCH: [u32; 8] = [
+    0x7e02_0280, // v_mov_b32 v1, 0
+    0xbe85_0383, // s_mov_b32 s5, 3
+    0xbe94_037e, // s_mov_b32 s20, exec_lo
+    0x7da8_0085, // v_cmpx_gt_u32 5, v0
+    0xbf88_0001, // s_cbranch_execz past the next
+    0xbe85_0387, // s_mov_b32 s5, 7
+    0xbefe_0314, // s_mov_b32 exec_lo, s20
+    0x7e02_0205, // v_mov_b32 v1, s5
+];
+/// The threads `BRANCH` runs, as `v_cmpx_gt_u32 5, v0` has them.
+const BRANCH_THREADS: u32 = 5;
 
 pub fn words() -> Vec<u32> {
     let stores = STORED
@@ -72,6 +85,21 @@ pub fn words() -> Vec<u32> {
         .flat_map(|(index, register)| store(index, *register));
     let words = BODY.iter().chain(&PLACE).copied().chain(stores);
     words.chain([S_ENDPGM]).collect()
+}
+
+/// `BRANCH` in a group of `threads`, in waves of 32, and what the console stores.
+pub fn branch(threads: u32) -> (ShaderBinary, Vec<Option<u32>>) {
+    let mut binary = binary(threads);
+    let words = BRANCH.iter().chain(&PLACE).copied().chain(store(0, 1));
+    let words: Vec<u32> = words.chain([S_ENDPGM]).collect();
+    binary.code = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    let mut stored = vec![None; 12 * threads as usize];
+    for thread in 0..threads {
+        let wave = thread / LANES * LANES;
+        let ran = (wave..wave + LANES).any(|other| other < threads && other < BRANCH_THREADS);
+        stored[12 * thread as usize] = Some(if ran { 7 } else { 3 });
+    }
+    (binary, stored)
 }
 
 /// The program in a group of `threads` along x, in waves of 32.
@@ -89,7 +117,7 @@ pub fn binary(threads: u32) -> ShaderBinary {
     }
 }
 
-/// What the console stores for `threads` threads, by dword: each thread's three registers
+/// What the console stores for `threads` threads, by dword: each thread's four registers
 /// at its 12 dwords (`PLACE`), by the ISA's rules for the wave.
 pub fn expected(threads: u32) -> Vec<Option<u32>> {
     let mut stored = vec![None; 12 * threads as usize];
@@ -125,7 +153,7 @@ pub fn expected(threads: u32) -> Vec<Option<u32>> {
         }
         for lane in lanes.iter().map(|it| *it as usize) {
             let thread = wave as usize * LANES as usize + lane;
-            let values = [low[lane], high[lane], firsts[lane]];
+            let values = [low[lane], high[lane], firsts[lane], turn];
             for (index, value) in values.into_iter().enumerate() {
                 stored[12 * thread + index] = Some(value);
             }

@@ -20,7 +20,9 @@
 use std::collections::HashSet;
 
 use crate::constants::FIELD_REGISTER;
-use crate::model::{Error, Generation, Instruction, LogicOp, Operand, ValueId, ValueKind};
+use crate::model::{
+    Error, Generation, Instruction, LogicOp, Operand, SubgroupOp, ValueId, ValueKind,
+};
 use crate::model::{Loop, ValueType};
 use crate::translate::Translator;
 
@@ -36,6 +38,8 @@ pub(in crate::translate) struct WaveWords {
     checked: HashSet<(ValueId, ValueId)>,
     /// The loop variables that stand for scalar registers (`carry.rs` `open`).
     pub scalars: HashSet<ValueId>,
+    /// The VCC bits `s_cbranch_vccz`/`vccnz` took their way by (`flow.rs` `taken`).
+    pub vcc_branches: Vec<ValueId>,
 }
 
 impl Translator<'_> {
@@ -65,13 +69,19 @@ impl Translator<'_> {
         if self.implies(reader, part) || self.implies_through_loops(reader, part) {
             return Ok(true);
         }
-        let taken = &self.registers.kept.scc_branches;
+        // The subgroup's answer, the same in every lane (`wave_follow.rs`).
+        if let Some(ValueKind::Subgroup(SubgroupOp::Any, _)) = self.kind_of(part) {
+            return Ok(true);
+        }
         let negated = match self.kind_of(part) {
             Some(ValueKind::LogicNot { value }) => Some(*value),
             _ => None,
         };
-        if taken.contains(&part) || negated.is_some_and(|it| taken.contains(&it)) {
-            return Ok(true);
+        let kept = &self.registers.kept;
+        for taken in [&kept.scc_branches, &kept.wave.vcc_branches] {
+            if taken.contains(&part) || negated.is_some_and(|it| taken.contains(&it)) {
+                return Ok(true);
+            }
         }
         self.same_in_every_lane(part, None)
     }
@@ -142,7 +152,11 @@ impl Translator<'_> {
         let word = self.program.value(value)?.ty == ValueType::U32;
         if !self.gfx10_program()
             || !word
-            || matches!(operand, Operand::Vgpr(_) | Operand::Constant(_))
+            // An SDWA instruction's selected sources were read, and checked, as its sources.
+            || matches!(
+                operand,
+                Operand::Vgpr(_) | Operand::Constant(_) | Operand::Selected(_)
+            )
         {
             return Ok(());
         }

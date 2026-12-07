@@ -2995,3 +2995,22 @@ from the invocation that turned the most (`OpGroupNonUniformUMax` of a turn coun
 `FirstOn` and a shuffle). `scalar_seen`, `implies` and the kept-word rules must see that a
 lane's predicate implies the wave's. Waves of 64 and vertex or geometry programs keep the
 refusal.
+
+## Successor 13, batch 5: scalars that follow the wave (2026-12-06), base `990810dc`
+
+| Rule | How it is checked |
+|---|---|
+| **A scalar write guarded by "the wave ran the block"** (`translate/kept_words/wave_follow.rs`; `access.rs` `write`; `ValueKind::Subgroup(SubgroupOp, _)`, which replaces batch 3's `SubgroupOr`; `backend/spirv/lanes.rs` `subgroup`): in a wave of 32 of a compute program whose group is whole subgroups, a write of a word or of SCC to a scalar register keeps the old value only where no invocation of the subgroup has the block's predicate (`OpGroupNonUniformAny`). Every invocation computes the written value from scalars that are themselves the wave's, so a lane that was off holds what the wave holds. Lane masks stay the lane's bit. `implies_through_loops` takes a lane's predicate to imply the subgroup's `Any` of it (`scalar_seen` sees the write in its own block), and the refusal (`wave_words.rs`) counts `Any` as the wave's | **Device, bus 02** (`gpu gfx10_wave_or`; validation layer on; before the run no owner game or emulator, bus 02 only the desktop's processes): `s_mov_b32 s5, 7` in a block that threads 0-4 run, s5 stored by every thread (the wave with them: 7 in every lane; the other: 3); and the batch-3 loop with its turn counter `s6` stored after it (v6; it was the lane's own count in 24 lanes of 32 before): groups of 32 and 64, 5 runs each, **11,520 dwords, 0 wrong**. `gfx10_first_lane`, `gfx10_cross_lane`, `gfx10_loaded_buffers`, `gfx10_dispatch_formatted`, `gfx10_table_store_formats` rerun on bus 02, 0 wrong. `shader gfx10_wave_words`: the guards and the turn counter's `UMax` in the modules; the same block in a wave of 64 refused |
+| **A loop's scalars after it** (`carry.rs` `open`/`close`, `wave_follow.rs` `wave_after_loop`): a loop with a scalar loop variable counts each invocation's turns (a loop variable from 0); after the loop each scalar variable is the one of the first invocation whose count is the subgroup's `UMax` (`FirstOn`, a shuffle; SCC through a word). Those in the loop at its last turn hold the wave's scalars by the guard above; maximal reconvergence (batch 3) keeps the invocations of one turn together | the device run above (v6) |
+
+| **A VCCZ branch's bit is the wave's for the refusal** (`flow.rs` `taken`, `WaveWords::vcc_branches`): GTA VI's first dispatch (`shaders.rpf@9e93be9`, hash 373d02fd, a wave of 64; the picture agent's live stop o17 at 27.9 s) writes `s_mov_b32 s0, 1.0` under `v_cmp_le_f32 vcc` and `s_cbranch_vccz`, and reads s0 after the block. The translator's VCCZ rule takes the lane's VCC bit as the branch's way for the lane, which is the hardware's only where VCC is the same in every lane (the compiler emits `s_cbranch_vccz` for conditions it found uniform; a divergent one gets EXEC masking and `s_cbranch_execz`). The refusal now counts that bit, and the form the block sees (`seen_where`), as the wave's, as it counts an SCC branch's. **This is an assumption the base already made for every vector write under a VCCZ branch, not a proof**: a program whose VCC differs between lanes there was, and is, translated wrongly | `shader gfx10_wave_words`: the block under `s_cbranch_vccz` in a wave of 64 accepted; 9e93be9 passes the coverage again ("needs a dispatch check") |
+
+**Counts (GTA VI, `990810dc` → batch 5):** graphics 5,430 → **5,453**, compute dispatchable
+926 → **958**: **55 gained, none lost by name** (6 graphics from not checking an SDWA
+instruction's selected sources twice: they were read, and checked, as its sources; 20 from
+the VCCZ bits). Against batch 3 (before the refusal) 154 are still refused, graphics and
+compute (not yet looked into: waves of 64 and other stages, or shapes the rule misses). What stays refused: graphics programs
+(waves of 64, vertex, geometry, pixel), whose wave isn't the device's subgroup; a pixel wave
+of 32 could follow the same rule if the lead takes the device subgroup's pixels as a wave the
+console could have packed (as for `v_readfirstlane_b32`, batch 3). PS4 fingerprint: see the
+commit.
