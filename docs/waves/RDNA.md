@@ -3093,3 +3093,21 @@ the draw that binds the big T# table) refused at `s_add_i32` reading s25 (word 0
 of 32 could follow the same rule if the lead takes the device subgroup's pixels as a wave the
 console could have packed (as for `v_readfirstlane_b32`, batch 3). PS4 fingerprint: see the
 commit.
+
+## Successor 14, batch 1: the pixel draw on the device (2026-12-06), base `2cce58e8`
+
+Batch 8's missing proof: the pixel and vertex wave-follow rule (scalar writes guarded by the
+subgroup's vote, loop scalars from the invocation with the most turns, VCC branches by a vote)
+run as a real pixel draw.
+
+| Rule | How it is checked |
+|---|---|
+| **A pixel wave's scalars are the wave's** (no translator change) | **Device, bus 02** (`gpu gfx10_wave_pixels`; RTX 5090; validation layer on via `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS`, no validation message from the test; no owner game or emulator running): the renderer's own device draws a hand-written pixel program over a 4 x 4 target, so the 16 pixels of the one triangle share one subgroup. Seven programs, each in `wave_size` 32 and 64, 3 runs: a loop whose lanes leave at different turns with the scalar read after it (the wave's 2; a lane's own would be 2, 1, 0, 0); `s_mov_b32` in a block some lanes run, all run, none run (7, 7, 3); `s_cbranch_vccz` over a VCC set in some lanes, all, none (16, 16, 3). **672 pixels, 0 wrong** |
+
+**Assumption, recorded:** the expected values take the 16 pixels as one wave. That is the
+console's wave for them too (a wave of 64 holds them), but the proof does not show the
+translation right for waves that mix pixels of other primitives or empty lanes: a pixel
+program takes the subgroup for its wave (batch 7, the lead's call). The test file's words
+were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing in the
+translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
+`348123fa99a19c2e` (unchanged, no shader change).
