@@ -58,9 +58,10 @@ fn classes_and_opcodes_outside_the_table() {
         ),
         // v_mul_hi_u32_u24_e32 v1, v2, v3
         (&[0x1802_0702], "VOP2 opcode", "0xc"),
-        // Not from llvm-mc: VOPC opcode 0x89 in VOP3 form, then v_mul_lo_u32 renumbered to one
-        // past the VOP1 opcodes. Both are named by their VOP3 numbers.
-        (&[0xd489_0003, 0x0202_0501], "VOP3 opcode", "0x89"),
+        // Not from llvm-mc: VOPC opcode 0x8f in VOP3 form (0x89 to 0x8e are the 16-bit signed
+        // compares now), then v_mul_lo_u32 renumbered to one past the VOP1 opcodes. Both are
+        // named by their VOP3 numbers.
+        (&[0xd48f_0003, 0x0202_0501], "VOP3 opcode", "0x8f"),
         (&[0xd600_0003, 0x0202_0501], "VOP3 opcode", "0x200"),
         // gfx7's v_mad_f32 v3, v1, 2.0, -1.0: VOP3 has another prefix on gfx10.
         (

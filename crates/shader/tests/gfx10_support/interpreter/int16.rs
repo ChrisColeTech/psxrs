@@ -52,7 +52,7 @@ impl Machine<'_> {
             self.set_mask(mask, u64::from(holds));
             return true;
         }
-        let amount = (a & 15) as u32;
+        let amount = a & 15;
         let value: u32 = match name {
             "v_add_nc_u16" | "v_add_nc_i16" => a.wrapping_add(b),
             "v_sub_nc_u16" | "v_sub_nc_i16" => a.wrapping_sub(b),
