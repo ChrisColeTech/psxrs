@@ -2535,6 +2535,63 @@ deletions and appends): `sed` on two lines, a Python script deleting a block fro
 `modules.rs`, a shell heredoc appending a test to `tests/targets.rs`, and `git checkout` of
 my own uncommitted edits. Last warning; none since.**
 
+### Handover (successor 11 to successor 12; branch `wave-gta6-picture`)
+
+**State.** p13 (`909fbbf3` + `gameplay-60fps` `fa324d6d`): the loading screen at **29.93 fps**
+(300-380 s: median 33.2, p95 34.3, p99 34.8, longest 217 ms), past the story load, to 408 s.
+Merge-ready commits, all gate-clean and on top of each other: the owed table kinds (`a57a6e53`),
+integer reads of 8_8_8_8 targets (`04e71d6a`, `3866d1c2`), undrawn levels where memory says zeros
+(`dc52f094`), stored 8_8_8_8 images in any number type (`7246d31c`), modules and fetch plans kept
+by the user words a compile read (`eb932717`), `slow import` lines, `PSXRS_LIFT_PROFILE`, the
+native `pcmpistri` in `psxrs_runtime.c` (`53b147b3`), the stencil-plane readback and the refusal
+of stores into it (`909fbbf3`). The coordinator merges these into `gameplay-60fps`.
+
+**Next stop (p13, 408 s), mine:** a dispatch (the mip-chain downsample, program hash
+`86973c2e`, which the shader agent made run at a mip level) "stores to the render target at
+`0xfbd0360000` as R8G8B8A8_UNORM, of format R8G8B8A8_SRGB, which the device can't store to".
+The target is 2048 x 2048, 12 levels, `R8G8B8A8_SRGB` (target number type 6). A storage image
+of an SRGB format isn't allowed; the way is a UNORM storage view of the SRGB image: the target
+is made mutable with the 8_8_8_8 family already (`target_views.rs`, `view_family`), but its
+`STORAGE` usage is only given "where its format allows it" (`storage_usage`,
+`platform/render/targets.rs`); Vulkan allows the usage of a view format the image's own format
+lacks with `VK_IMAGE_CREATE_EXTENDED_USAGE_BIT` (and a `VkImageViewUsageCreateInfo` on the
+view), when the device supports it. Check `gfx10/dispatch/images.rs` and
+`renderer/gfx10/dispatch_targets.rs` ("a store in a format the device can't store"), then the
+stored-view key in `platform/render/stored_surfaces.rs`.
+**After it:** p11's 554 s stop (0x10000 bytes at `0xfbc1bb0000` in the target at
+`0xfbc1b70000`: another read of a target's memory by a dispatch or a copy); then whatever comes.
+The goal is player control, then movement inputs in `gta6-play` and fps over minutes against
+30 (never bypass the game's cap).
+
+**How to run.** Worktree `D:\Projects\psxrs-gta6-picture`. After a gpu or build change:
+`cargo build --release -p cli`, then `target\release\psxrs-build.exe relink --outdir
+D:\Projects\psxrs\target\packages\gta6-slots --priority below --machine` with
+`PSXRS_LLVM_MINGW=D:\Projects\psxrs\dist\psxrs\toolchain\llvm-mingw`; it should say 0 objects
+compiled (74-105 s). Run: `py scripts/play.py gta6-play --source
+D:\Projects\psxrs\target\packages\gta6-slots --bus 04 --label pN [--env PSXRS_LIFT_PROFILE=20]`
+(about 7 minutes to the current stop; frames in `build/play/<run>/frames.csv`, the log in
+`player.out.txt`: `kept table at`, `gpu-commands:` is the stop, `slow import`, `lift profile:`).
+`py scripts/play.py frames <run> 300 380` gives fps and percentiles. Keep the PC awake with the
+scratchpad's `awake2.ps1` (checked working: `SetThreadExecutionState([uint32]2147483649)`);
+`powercfg /requests` needs admin. Gates: `cargo fmt -p <pkg>`, `cargo clippy --workspace
+--all-targets -- -D warnings`, `cargo test --workspace --no-fail-fast`, `cargo test -p cli
+--test style` (read every line; 200-line source and 250-line test limits bite: a one-line
+change broke two files). Device tests (bus 04, validation layer): `PSXRS_VULKAN=1
+PSXRS_GPU_BUS=04 VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `--test-threads=1`. The translator oracles
+are opt-in (`PSXRS_LIFT_PROBE=1`).
+
+**Things learnt.** A change to the translator's header text (any new `#if`, a changed
+non-`#define` directive) changes every lifted object's key: 2,349 objects, 53 minutes. Runtime
+helpers change only `psxrs_runtime.c` text (see `c_runtime.rs`'s `#define lx_pcmpstr`
+interposition) and relink in 74-105 s. A function in the lifted code sets `rip` only at calls
+and returns, so the profile (`PSXRS_LIFT_PROFILE`) says where a thread last called or
+returned, not where it is in a long function. The open stalls are in the open row above.
+Every run stops within a second of a new refusal, so each stop costs about 7 minutes: read the
+refusal's text, then the code it names, before running again. The shader agent's refusals go
+to the lead in one line (hash, T# words, user words, error). Rule slips to not repeat: no `sed`,
+scripts, heredocs or `git checkout` to edit or undo; Edit/Write only, even for deletions.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
