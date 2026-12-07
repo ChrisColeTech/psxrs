@@ -124,6 +124,14 @@ impl Translator<'_> {
         // cuts `formatted` back (`iterate/snapshot.rs`).
         let load = u32::try_from(self.program.formatted.len())
             .map_err(|_| Error::InvalidIr("formatted loads exceed u32".into()))?;
+        if self.descriptor_is_loaded(instruction, resource)? {
+            if half.is_some() {
+                let reason = "a D16 formatted load through a V# loaded at run time has no rule";
+                return Err(self.error(instruction, FIELD_RESOURCE, reason));
+            }
+            let refused = Error::InvalidIr("a V# the draw can't know".into());
+            return self.loaded_format(instruction, (control, data, channels), refused);
+        }
         let shape = self.binary.registers.buffer_shapes.get(load as usize);
         let Some(shape) = shape.copied() else {
             let reason = format!("the V# shape of formatted load {load} was not supplied");

@@ -57,7 +57,46 @@ const FORMATS: [(u32, &[u8], &[NumberFormat]); 15] = [
     (75, &[32, 32, 32, 32], WHOLE),
 ];
 
+/// One layout's run of format numbers, for a program that reads the format at run time.
+#[derive(Clone, Copy, Debug)]
+pub struct Layout {
+    /// The first format number.
+    pub first: u32,
+    /// How many numbers the layout has.
+    pub count: u32,
+    pub widths: &'static [u8],
+    /// The code of the number format of `first` (`NumberFormat::code`); the next numbers' codes
+    /// follow it, one each.
+    pub first_code: u32,
+}
+
+impl NumberFormat {
+    /// 0 unorm, 1 snorm, 2 uscaled, 3 sscaled, 4 uint, 5 sint, 6 float: odd means signed
+    /// integers or their norms, 4 and 5 integer, 6 float.
+    pub fn code(self) -> u32 {
+        match self {
+            Unorm => 0,
+            Snorm => 1,
+            Uscaled => 2,
+            Sscaled => 3,
+            Uint => 4,
+            Sint => 5,
+            Float => 6,
+        }
+    }
+}
+
 impl BufferFormat {
+    /// Every layout and the format numbers it counts through.
+    pub fn layouts() -> impl Iterator<Item = Layout> {
+        FORMATS.iter().map(|(first, widths, numbers)| Layout {
+            first: *first,
+            count: numbers.len() as u32,
+            widths,
+            first_code: numbers.first().map_or(0, |number| number.code()),
+        })
+    }
+
     /// The format a unified number names. `None` for 0, the reserved numbers and those that
     /// only images have.
     pub fn of(number: u32) -> Option<Self> {

@@ -80,6 +80,16 @@ impl Translator<'_> {
         bytes: u32,
     ) -> Result<ValueId, Error> {
         let count = self.constant(bytes)?;
+        self.fits_count(offset, size, count)
+    }
+
+    /// Whether `count` bytes (a value) at `offset` fit in `size`.
+    pub(super) fn fits_count(
+        &mut self,
+        offset: ValueId,
+        size: ValueId,
+        count: ValueId,
+    ) -> Result<ValueId, Error> {
         let room = self.compare_values(Domain::Unsigned, AT_MOST, count, size)?;
         let last = self.binary(Op::Subtract, size, count)?;
         let before = self.compare_values(Domain::Unsigned, AT_MOST, offset, last)?;

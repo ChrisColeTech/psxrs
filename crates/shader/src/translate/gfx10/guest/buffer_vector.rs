@@ -42,15 +42,26 @@ impl Translator<'_> {
         offset: ValueId,
         bytes: u32,
     ) -> Result<ValueId, Error> {
+        let count = self.constant(bytes)?;
+        self.in_range_for(access, offset, count)
+    }
+
+    /// `in_range_at` for a count of bytes that is a value.
+    pub(super) fn in_range_for(
+        &mut self,
+        access: &Access,
+        offset: ValueId,
+        bytes: ValueId,
+    ) -> Result<ValueId, Error> {
         let unsigned = Domain::Unsigned;
         let indexed = self.compare_values(unsigned, COMPARE_LESS, access.index, access.records)?;
-        let in_record = self.fits_bytes(offset, access.stride, bytes)?;
+        let in_record = self.fits_count(offset, access.stride, bytes)?;
         let structured = self.and(indexed, in_record)?;
         let not_empty = self.not_zero(access.records)?;
         let at_most = super::buffer::AT_MOST;
         let starts = self.compare_values(unsigned, at_most, access.soffset, access.records)?;
         let raw = self.binary(Op::Subtract, access.records, access.soffset)?;
-        let raw = self.fits_bytes(offset, raw, bytes)?;
+        let raw = self.fits_count(offset, raw, bytes)?;
         let raw = self.and(starts, raw)?;
         let mut inside = self.flag(false)?;
         for (number, check) in (0..).zip([structured, indexed, not_empty, raw]) {
@@ -97,13 +108,16 @@ impl Translator<'_> {
             let reason = "addr64 and tfe are not translated";
             return Err(self.error(instruction, FIELD_FLAGS, reason));
         }
-        let Operand::Vgpr(mut register) = instruction.sources[0] else {
-            return Err(self.untranslated(instruction));
+        // A formatted load with no address register is record 0 (`lower/memory.rs`).
+        let (mut register, listed) = match instruction.sources[0] {
+            Operand::Vgpr(register) => (register, true),
+            Operand::Constant(0) if !control.offset_enable => (0, false),
+            _ => return Err(self.untranslated(instruction)),
         };
         let [low, high, records, control_word] = words;
         let zero = self.constant(0)?;
         let mut index = zero;
-        if control.index_enable {
+        if control.index_enable && listed {
             index = self.read(instruction, Operand::Vgpr(register))?;
             register = register.wrapping_add(1);
         }

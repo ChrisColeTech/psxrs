@@ -9,8 +9,10 @@
 
 mod bounded;
 mod buffer;
+mod buffer_format;
 mod buffer_typed;
 mod buffer_vector;
+mod format_runtime;
 
 use crate::constants::gfx10::FIELD_FLAT;
 use crate::model::{

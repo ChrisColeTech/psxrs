@@ -16,6 +16,7 @@ pub mod lane_shapes;
 pub mod lane_values;
 pub mod lengths;
 pub mod llvm;
+pub mod loaded_format_program;
 pub mod loaded_program;
 pub mod loaded_values;
 pub mod more_cases;
