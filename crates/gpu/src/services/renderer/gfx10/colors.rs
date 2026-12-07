@@ -99,6 +99,9 @@ pub(super) fn outputs(reader: Reader<'_>) -> Result<Vec<Output>, Error> {
 /// off aren't read.
 fn blend(reader: Reader<'_>, slot: usize, mask: u32) -> Result<Blend, Error> {
     let mut blend = blend_equation(reader.get(BLEND_CONTROL + slot)?, mask);
+    // A target that bypasses blending is written as it is, whatever its blend control says.
+    let bypass = reader.get(register(COLOR_INFO, slot))? & color::BLEND_BYPASS != 0;
+    blend.enabled &= !bypass;
     if !blend.enabled {
         (blend.color, blend.alpha) = ((1, 0, 0), (1, 0, 0));
     }

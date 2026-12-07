@@ -31,6 +31,10 @@ const DCC: u32 = 1 << 28;
 const FORMAT_8_8_8_8: u32 = 10;
 const FORMAT_16_16: u32 = 5;
 const FLOAT: u32 = 7;
+const UINT: u32 = 4;
+const SINT: u32 = 5;
+/// `CB_COLOR0_INFO` bit 16: the target is not blended.
+pub(super) const BLEND_BYPASS: u32 = 1 << 16;
 /// `CB_COLOR0_INFO` bit 15: blending clamps to the format's range.
 const CLAMP: u32 = 1 << 15;
 /// `CB_COLOR0_INFO` bit 18, how unorm values round and packed floats truncate.
@@ -61,8 +65,12 @@ pub(super) fn target(reader: Reader<'_>, slot: usize) -> Result<(TargetSpec, Tar
     // texel is the console's or one unit in its last place from it. reference-matched: AnyPS5
     // takes it on every format (`State.cpp:2617`). GTA VI's `0x40718` (o13).
     let raw = reader.get(info_register)?;
-    let float = raw >> 8 & 7 == FLOAT;
-    let bits = INFO_BITS | if float { ROUND_MODE } else { 0 };
+    // `BLEND_BYPASS` (`colors.rs` turns the target's blending off) is GTA VI's on integer
+    // targets (`0x50404`, R8_UINT, p26diag), which the device draws only once the pixel program
+    // exports integers (the shader crate's); here it is taken on any target.
+    // Rounding is moot for an integer target too (AnyPS5 takes the bit on every format).
+    let moot = matches!(raw >> 8 & 7, FLOAT | UINT | SINT);
+    let bits = INFO_BITS | BLEND_BYPASS | if moot { ROUND_MODE } else { 0 };
     let info = reader.only(info_register, bits, "a colour target's format")?;
     let (data, number, order) = (info >> 2 & 0x1f, info >> 8 & 7, info >> 11 & 3);
     // DCC keys are sized for four-byte texels and decoded for 8_8_8_8 and 16_16 float ones

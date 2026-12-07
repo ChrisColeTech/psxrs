@@ -119,6 +119,20 @@ fn with_info(info: u32) -> Vec<Vec<u32>> {
     and(draw, context(0x31c, &[info]))
 }
 
+/// `CB_COLOR0_INFO`'s `BLEND_BYPASS` (bit 16, GTA VI's `0x50404` on an R8_UINT target, p26diag)
+/// writes the target as it is, whatever the blend control says. The device draws integer
+/// targets only once the pixel program exports integers (the shader crate's), so this shows on
+/// a float one; the integer format is refused by name.
+#[test]
+fn a_target_that_bypasses_blending_is_written_as_it_is() {
+    let with = |info: u32| and(with_info(info), context(0x1e0, &[1 << 30 | 0x0501_0505]));
+    let made = build(&with(0x0005_0730)).expect("built").expect("pixels");
+    assert!(!made.request.colors[0].blend.enabled, "bypassed");
+    // Without the bypass it blends, so it reads what the new target held.
+    refused(&with(0x0004_0730), &["uses what the target", "held"]);
+    refused(&with(0x0005_0404), &["data format 1, number type 4"]);
+}
+
 /// GTA VI's `0x40730` (16_16_16_16 float, `ROUND_MODE`) is drawn; the info word's own rules
 /// refuse DCC on other formats, unclamped normalized targets and `ROUND_MODE` on unorm.
 #[test]
