@@ -36,6 +36,7 @@ pub(super) fn dword_place(
         range,
         place: StorePlace::Bytes(in_bytes(address, unit)),
         stores,
+        single: false,
     })
 }
 

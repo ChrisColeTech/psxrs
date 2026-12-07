@@ -17,6 +17,7 @@ mod dispatch_overlaps;
 mod dispatch_own_dwords;
 mod dispatch_races;
 mod dispatch_records;
+mod dispatch_single;
 mod dispatch_slots;
 mod dispatch_store_formats;
 mod dispatch_tables;

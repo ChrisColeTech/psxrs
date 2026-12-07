@@ -2,7 +2,6 @@
 
 use super::Error;
 use super::dispatch_descriptors::Descriptors;
-use super::dispatch_levels::mark;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_own_dwords::{checks_itself, dword_place};
@@ -38,18 +37,12 @@ pub(super) struct Store {
     pub range: MemoryRange,
     pub place: StorePlace,
     pub stores: bool,
+    /// Only one thread of the dispatch runs this store (`dispatch_single.rs`): it can't meet
+    /// itself.
+    pub single: bool,
 }
 
 impl DispatchModule {
-    /// The values the accesses' places are made from.
-    fn needed(&self) -> Vec<bool> {
-        let places = self.accesses.iter().flat_map(|access| {
-            let record = access.record.map(|(index, inside)| [index, inside]);
-            access.place.values().chain(record.into_iter().flatten())
-        });
-        mark(&self.shader.ir, places.collect())
-    }
-
     /// Checks that every buffer access is in range and inside its binding, and returns the
     /// stores.
     pub(super) fn places(
@@ -87,6 +80,7 @@ impl DispatchModule {
                         range,
                         place,
                         stores: true,
+                        single: false,
                     });
                     continue;
                 }
@@ -101,6 +95,7 @@ impl DispatchModule {
                         range,
                         place: StorePlace::Texel(place),
                         stores: access.stores,
+                        single: false,
                     });
                     continue;
                 }
@@ -141,7 +136,11 @@ impl DispatchModule {
                 (unit, whole_dword),
                 access.stores,
             );
-            stores.extend(kept);
+            let single = access.stores
+                && access
+                    .guard
+                    .is_some_and(|guard| self.single_thread(guard, values, threads));
+            stores.extend(kept.map(|store| Store { single, ..store }));
         }
         Ok(stores)
     }
@@ -153,6 +152,9 @@ impl DispatchModule {
         let stores: Vec<&Store> = found.iter().filter(|it| it.stores).collect();
         for (index, store) in stores.iter().enumerate() {
             for other in &stores[index..] {
+                if std::ptr::eq(*store, *other) && store.single {
+                    continue;
+                }
                 if store.binding != other.binding {
                     if store.range.overlaps(other.range) {
                         return refuse(format!(
