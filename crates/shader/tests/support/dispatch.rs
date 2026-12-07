@@ -8,8 +8,6 @@ use shader::{
 
 /// Each buffer's bytes.
 pub const BUFFER_BYTES: u32 = 0x1000;
-/// Range check 3 of a gfx10 V#. gfx7 doesn't use these bits.
-const RAW: u32 = 3 << 28;
 
 /// No other work at all. These tests run nothing else.
 pub fn nothing_else() -> OtherWork {
@@ -35,6 +33,17 @@ pub fn run<T>(
     user_data: &[u32],
     record: impl FnOnce(&DispatchInputs<'_>) -> T,
 ) -> Result<T, Error> {
+    run_shaped(module, size, user_data, (0, 3, BUFFER_BYTES), record)
+}
+
+/// As `run`, with every buffer's V# given a stride, a range check and a record count.
+pub fn run_shaped<T>(
+    module: &DispatchModule,
+    size: DispatchSize,
+    user_data: &[u32],
+    (stride, check, records): (u32, u32, u32),
+    record: impl FnOnce(&DispatchInputs<'_>) -> T,
+) -> Result<T, Error> {
     let mut user_data = user_data.to_vec();
     let mut bindings = Vec::new();
     for (index, buffer) in module.resources().buffers.iter().enumerate() {
@@ -44,7 +53,7 @@ pub fn run<T>(
             bytes: BUFFER_BYTES.into(),
         };
         let first = usize::from(buffer.location.register);
-        let descriptor = [range.address as u32, 0, BUFFER_BYTES, RAW];
+        let descriptor = [range.address as u32, stride << 16, records, check << 28];
         user_data[first..first + 4].copy_from_slice(&descriptor);
         bindings.push(BoundMemory {
             binding: buffer.binding,

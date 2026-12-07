@@ -218,7 +218,6 @@ fn a_binding_must_be_its_v_sharp_and_hold_every_access() {
         ("out of range", Box::new(|f| f.table[2] = 3)),
         ("out of range", Box::new(|f| f.table[4] = 4)),
         ("out of range", Box::new(|f| f.table[4] = u32::MAX - 3)),
-        ("a stride of 4", Box::new(|f| f.user[1] = 4 << 16)),
         ("swizzled", Box::new(|f| f.user[1] = 1 << 31)),
         ("adds the lane", Box::new(|f| f.user[3] |= 1 << 23)),
         ("isn't a buffer's", Box::new(|f| f.user[3] |= 1 << 30)),

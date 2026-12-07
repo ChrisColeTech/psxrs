@@ -32,6 +32,16 @@ pub(super) fn check_record(
     let Some((stride, records)) = descriptors.shape(binding) else {
         return Ok(());
     };
+    if descriptors.bytes_only(binding) {
+        return match access.record {
+            None => Ok(()),
+            Some(_) => refuse(format!(
+                "binding {binding}: an index into a V# with range check {} and a stride, \
+                 which limits no index",
+                descriptors.range(binding).unwrap_or(0)
+            )),
+        };
+    }
     let (index, inside) = match (access.record, stride) {
         (None, 0) => return Ok(()),
         (Some(_), 0) => {
@@ -67,6 +77,33 @@ pub(super) fn check_record(
         ));
     }
     Ok(())
+}
+
+impl Descriptors {
+    /// The bytes a binding's V# holds: stride x records, or the records for check 3, which
+    /// counts bytes whatever the stride.
+    pub(super) fn size(&self, binding: u32) -> Option<u64> {
+        let (stride, records) = self.shape(binding)?;
+        let unit = if self.range(binding) == Some(3) && self.gfx10 {
+            1
+        } else {
+            stride.max(1)
+        };
+        Some(u64::from(unit) * u64::from(records))
+    }
+
+    /// The V#'s range check (gfx10 only).
+    pub(super) fn range(&self, binding: u32) -> Option<u32> {
+        let found = self.buffers.iter().find(|buffer| buffer.0 == binding);
+        found.map(|(_, descriptor)| descriptor[3] >> V_RANGE_SHIFT & V_TWO_BITS)
+    }
+
+    /// A V# with a stride whose range check (2 or 3) looks at no record: an access is in
+    /// range by its bytes alone, and an `idxen` index is not limited by it.
+    pub(super) fn bytes_only(&self, binding: u32) -> bool {
+        let stride = self.shape(binding).is_some_and(|(stride, _)| stride != 0);
+        self.gfx10 && stride && self.range(binding).is_some_and(|range| range > 1)
+    }
 }
 
 /// Whether the binding's V# has range check 1, which compares only the index.

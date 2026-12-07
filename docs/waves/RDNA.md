@@ -3367,6 +3367,32 @@ word 0x34, the other two at the loop with the `s_barrier` at word 0xb0). **After
 00000010]`: "needs a dispatch check", `spirv-val` clean). **Assumption (ours):** a loop that
 ends has every lane that entered leave it once; a lane stuck in a loop isn't modelled.
 
+## Live stop: `c7982181`'s dispatch check, "range check 3 with a stride of 1" (2026-12-07, run p21)
+
+Run p21 (`acef4451`) compiled `c7982181` and stopped in the dispatch check: binding 0's V# has
+range check 3 (OOB_SELECT, word 3 bits 28-29) and a stride of 1. The check took a stride with
+checks 0 and 1 only. The program's accesses are `buffer_load_dword ... offen` and
+`buffer_store_dword ... offen`: no `idxen`.
+
+| V# | Rule now | Rests on |
+|---|---|---|
+| stride 0 (raw) | check 0 refused (drops every access); checks 1 to 3: an access in range when it ends inside the count, which is in bytes | rps5e `shader/memory.rs:1439-1458`, as before |
+| stride, check 0 and 1 | unchanged: an `idxen` index below the record count, the dword inside its record (check 0); no index: the first record, or anywhere for check 1 | rps5e, as before |
+| **stride, check 3** | the count is in **bytes**, whatever the stride: an access without `idxen` is in range when it ends inside it; the size the check bounds the binding by is the count, not stride x count. An `idxen` access is refused (the check keeps no index below anything, and `index * stride` is added to the address) | rps5e `shader/memory.rs:1456-1475` (raw: `soffset <= records && off + bytes <= records - soffset`; the index is not in `off`) |
+| **stride, check 2** | records not 0 is the only check, so no access is dropped; the binding is taken to hold stride x count (rps5e `pipeline/sharps.rs` `footprint`) and an access must end inside it; `idxen` refused as for check 3 | rps5e `sharps.rs:61-92` (footprint), `memory.rs` (check 2 = records not 0). Stricter than the hardware on purpose: an access past it would read memory the binding doesn't hold |
+| swizzle, add-tid, type not 0 | refused, as before | |
+
+Neither AnyPS5 nor rps5e was measured here: both are what the references' emitters do, and
+neither states what the console does for an `idxen` access under check 2 or 3, so those stay
+refused. **Out-of-range accesses never reach the device through a dispatch**: the check refuses
+the dispatch that may make one (reads would give 0 and stores be dropped on the console), so
+the device test runs the class that is taken. Tests: `shader gfx10_range_checks` (every check
+0 to 3 against strides 0, 1, 4, 16: 4 x 4 answers; a buffer one dword short refused under
+every check and stride; `idxen` taken under checks 0 and 1, refused under 2 and 3), `gpu
+gfx10_range_checks` (bus 02, validation on: the 12 V#s taken each store 64 thread numbers at
+the right dwords and leave the rest of the buffer alone). `Descriptors::bytes_only`,
+`Descriptors::size` and `check_record` carry it.
+
 ## Handover for successor 16 (2026-12-07, at the commit after `3d21a508`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`

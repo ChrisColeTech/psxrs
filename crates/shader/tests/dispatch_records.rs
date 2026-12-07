@@ -207,13 +207,13 @@ fn a_scalar_load_through_a_stride_is_checked_against_the_whole_buffer() {
 }
 
 #[test]
-fn range_checks_2_and_3_with_a_stride_are_refused() {
+fn an_index_under_range_checks_2_and_3_with_a_stride_is_refused() {
     let loaded = descriptor(LOADED_AT, 4, 256, 0);
     for range in [2, 3] {
         let stored = descriptor(STORED_AT, 4, 256, range);
         refused(
             check(&copy(STORE), stored, loaded, 4),
-            "with a stride of 4 has no rule",
+            "which limits no index",
         );
     }
 }
