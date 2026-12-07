@@ -37,6 +37,15 @@ fn dispatched(words: &[u32]) -> Result<(), Error> {
     support::run(&module, size, &[0; USER_WORDS], |_| ())
 }
 
+/// Whether the stores of one group of 64 threads of a gfx7 program may meet, once approved.
+fn unordered(words: &[u32]) -> Result<bool, Error> {
+    let module = compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, words))?;
+    let size = DispatchSize::Groups([1; 3]);
+    support::run(&module, size, &[0; USER_WORDS], |inputs| {
+        inputs.unordered_stores
+    })
+}
+
 fn reason(result: Result<(), Error>) -> String {
     result.map_or_else(|error| error.to_string(), |()| "accepted".into())
 }
@@ -106,18 +115,18 @@ fn a_store_needs_an_address_made_from_the_threads_numbers() {
     let loaded = [&[OFFSET][..], &LOAD, &[0x7e02_0300], &STORE].concat();
     let error = reason(dispatched(&loaded));
     assert!(error.contains("needs more than"), "{error}");
-    // Every thread stores to the same dword: v_mov_b32 v1, s8.
+    // Every thread stores to the same dword (v_mov_b32 v1, s8): the console leaves their order
+    // open too, so the dispatch is approved and says its stores may meet.
     let same = [&[0x7e02_0208][..], &STORE].concat();
-    let error = reason(dispatched(&same));
-    assert!(error.contains("two threads may store"), "{error}");
+    assert_eq!(unordered(&same), Ok(true));
+    assert_eq!(unordered(&[&[OFFSET][..], &STORE].concat()), Ok(false));
     // The thread's number, with no factor: v_mov_b32 v1, v0.
     let close = [&[0x7e02_0300][..], &STORE].concat();
     let error = reason(dispatched(&close));
     assert!(error.contains("isn't at a whole dword"), "{error}");
     // buffer_store_dword v0, v1, s[0:3], 4 offen: the next thread's dword.
     let next = [&[OFFSET][..], &STORE, &[0xe070_1000, 0x8400_0001]].concat();
-    let error = reason(dispatched(&next));
-    assert!(error.contains("two threads may store"), "{error}");
+    assert_eq!(unordered(&next), Ok(true));
     // In a loop, the address changes with each turn: s_mov_b32 s16, 0; v_add_i32 v1, 4, v1
     // after the store; s_add_i32 s16, s16, 1; s_cmp_lt_i32 s16, 4; s_cbranch_scc1 back.
     let turns = [
@@ -174,19 +183,16 @@ fn each_axis_must_step_over_everything_the_smaller_ones_reach() {
     let module = compile_dispatch(&binary).expect("compiles");
     let check = |groups| {
         let size = DispatchSize::Groups(groups);
-        reason(support::run(&module, size, &[0; 4], |_| ()))
+        support::run(&module, size, &[0; 4], |inputs| inputs.unordered_stores)
     };
     for groups in [[1; 3], [4; 3], [4, 4, 1], [2, 1, 4]] {
-        assert_eq!(check(groups), "accepted", "{groups:?}");
+        assert_eq!(check(groups), Ok(false), "{groups:?}");
     }
-    // Five groups on x reach the next row, and five on y the next slice.
+    // Five groups on x reach the next row, and five on y the next slice: threads store to one
+    // place, in an order the console leaves open, which the approval reports.
     for groups in [[5, 2, 1], [1, 5, 2]] {
-        let error = check(groups);
-        assert!(
-            error.contains("two threads may store"),
-            "{groups:?} {error}"
-        );
+        assert_eq!(check(groups), Ok(true), "{groups:?}");
     }
-    let error = check([4, 4, 5]);
+    let error = check([4, 4, 5]).expect_err("out of range").to_string();
     assert!(error.contains("out of range"), "{error}");
 }

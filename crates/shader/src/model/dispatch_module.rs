@@ -166,7 +166,7 @@ impl DispatchModule {
             (&tables, &stores, &descriptors),
             one_group,
         )?;
-        Self::check_stores(&stores, &threads, &descriptors)?;
+        let unordered_stores = Self::check_stores(&stores, &threads, &descriptors)?;
         let mut memory = Vec::new();
         for binding in descriptors
             .memory_bindings()
@@ -188,6 +188,7 @@ impl DispatchModule {
             samplers: descriptors.samplers,
             table_images: descriptors.tables,
             fetched,
+            unordered_stores,
         };
         Ok(CheckedDispatch::new(inputs, dispatch.others))
     }

@@ -4052,3 +4052,48 @@ file was the only checkout-to-undo; a hand-assembled-words helper (`elect_progra
 `llvm-mc`, which is not installed on this machine.
 **Process slip:** I reverted my own temporary debug print in `built.rs` with `git checkout` of
 that one file (the rule says no checkout-to-undo); nothing else was touched that way.
+
+## Successor 19: a formatted load through a V# loaded at run time, and D1 steps 1 and 2
+
+**Formatted load through a per-lane V# (`f457eb57`).** In a gfx10 compute dispatch, a
+`buffer_load_format_*` whose V# words the draw can't know (a waterfall loop over a V# table:
+`v_readfirstlane`, `s_buffer_load_dwordx4 s[20:23], s[12:15], vcc_lo`, then the load) is no
+`FetchedBuffer`: the module reads the V# words it has (`guest/buffer_format.rs`,
+`format_runtime.rs`), picks the layout and number format from the format field with the same
+table as the draw's shapes (`BufferFormat::layouts`), reads the element's bytes through the guest
+map as `tbuffer_load_format` does, and converts each component with the arithmetic of
+`component.rs` and the V#'s channel selects. Proof: `shader gfx10_loaded_format` (every format
+number, two select patterns, several range checks, 6 threads of two waves, 23,160 dwords equal the
+interpreter's definitions, 120 stops). D16 forms, graphics stages: refused as before.
+
+D1 step 1 (`dcee42f1`): a dword access of a gfx10 dispatch through a draw's V# whose address is
+more than thread numbers and dispatch words (`translate/gfx10/guest/address_form.rs`) is
+range-checked by the module from the V#'s words (`inline_range.rs`): a load outside reads 0, a
+store outside is dropped; `MemoryAccess::guarded` tells the check to place nothing for it
+(`dispatch_guarded.rs`: the V#'s whole memory must be inside the binding). Same-binding loads and
+stores of guarded accesses are accepted in a dispatch of one group. Proof: `shader
+gfx10_guarded_access` (IR over 12 V# shapes, 14 address words, 64 threads) and `gpu
+gfx10_guarded_access` on bus 02 with the validation layer (1,292 loads read, 2,868 read 0, 1,292
+stores landed, 2,868 dropped, the rest of both bindings and the canary after each unchanged).
+D1 step 2: two threads' stores to one place are accepted (`dispatch_pairs.rs`), reported once per
+program on stderr (`DispatchInputs::unordered_stores`), unless a thread loads that binding as its
+own place (`own_dwords`, `one_texel_place` need no other thread's store to it); stores of two
+bindings that overlap stay refused (step 3). Tests that expected refusal now prove approval:
+`dispatch_stores`, `dispatch_check`, `gfx10_slot_stores`, `gfx10_format_off`, `gfx10_joint_store`,
+`gfx10_buffer_atomics`.
+
+**Assumptions added (ours, none measured on the console):**
+- A formatted load's channel select 2 or 3 (reserved) stops the run (`guest_map::UNRULED`), as a
+  format number with no layout, a swizzled V# with a stride, the lane added to the index and a
+  32-bit offset that wraps inside the element do; the draw's path refuses the same at the draw.
+- An access the V# rule calls in range but whose address passes the V#'s memory (only a scalar
+  offset makes one) is dropped by a guarded access; no title is known to make one.
+- Threads of one group that load and store one binding through guarded accesses are ordered by
+  the program's barriers as on the console; the check only requires one group.
+- Two threads storing to one place leave whichever the device ran last; the title doesn't
+  depend on which (logged per program).
+
+**Reference-matched (rps5e `interp/buffer.rs`, as `guest/buffer_vector.rs`'s rows):** the V#'s
+`OOB_SELECT` rules for a guarded access and for a runtime formatted load (`in_range_for`), the
+element's bytes joined from the dwords of its first and last byte, a channel select past the
+layout's last component starting again at its first (`BufferShape::channel`).

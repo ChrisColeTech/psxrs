@@ -203,7 +203,7 @@ fn what_an_update_found_is_each_thread_s_own() {
 }
 
 #[test]
-fn an_update_meets_no_load_or_store_of_its_memory() {
+fn an_update_meets_no_load_of_its_memory_and_a_store_may_meet_it() {
     // buffer_load_dword v0, v2, s[0:3], 0 offen, the word the update takes (after it, the
     // translator refuses the load, `memory_order`); then a store before an update.
     let load = [0xe030_1000, 0x8000_0002, UMIN_OFFEN[0], UMIN_OFFEN[1]];
@@ -211,7 +211,8 @@ fn an_update_meets_no_load_or_store_of_its_memory() {
     refused(&module, RAW, "loads");
     let store = [0xe070_1000, 0x8000_0102, UMIN_OFFEN[0], UMIN_OFFEN[1]];
     let module = compiled(&store).expect("compiles");
-    refused(&module, RAW, "the same place");
+    // A store and an update meet: unordered on the console too (D1 step 2), the update atomic.
+    passes(&module, RAW);
 }
 
 /// Updates of two kinds through one binding, even at one dword: each stays atomic, and any

@@ -8,7 +8,7 @@
 //! for and more. A draw recorded before it read its memory when it was recorded, and no draw
 //! writes guest memory, so no draw has to be finished first. A dispatch with images runs on
 //! the renderer's device after the draws recorded before it, since one may sample an image it
-//! stores to; the device keeps what it stores (`renderer/gfx10/dispatch_images.rs`).
+//! stores to; the device keeps what it stores.
 //! **What else runs at the same time** (`OtherWork`), which the check needs:
 //! - the same queue, other queues and the GPU's own copies: nothing, for the reason above;
 //! - the game's threads: what they do is ordered against the GPU by the game's own labels
@@ -17,9 +17,8 @@
 //!   are none; this is the one input that isn't shown by the queue.
 //!
 //! **The program must compile** (`compile_dispatch`), and the dispatch must pass its check
-//! (`DispatchModule::check`): every access in range, no store that another thread's load or
-//! store could meet. Otherwise it stops by name. A module that stores nothing changes no
-//! memory, so it is compiled and checked but not run.
+//! (`DispatchModule::check`): accesses in range or checked by the module, no store a load meets.
+//! Otherwise it stops by name. A module that stores nothing is not run.
 
 mod device;
 pub(super) mod diagnostic;
@@ -62,7 +61,7 @@ fn nothing() -> Work {
     Work::Known(Vec::new())
 }
 
-/// The groups (or threads) of an indirect dispatch, from guest memory.
+/// The groups (or threads) of an indirect dispatch.
 pub(super) fn groups_at(outside: Outside<'_>, at: u64) -> Result<[u32; 3], Error> {
     let mut bytes = [0; 12];
     outside.memory.read(at, &mut bytes)?;
@@ -160,6 +159,7 @@ fn run_checked(
     let memory = Checked::new(guest, &check);
     checked
         .run(|inputs| {
+            diagnostic::unordered::report(&name, inputs.unordered_stores);
             let samplers = dispatch_samplers(&inputs.samplers)?;
             let mut execute = |bindings: &[_], memories: &[_]| {
                 if textures.is_empty() && arrays.is_empty() && samplers.is_empty() {

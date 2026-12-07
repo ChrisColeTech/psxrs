@@ -109,6 +109,7 @@ fn check(facts: &Facts) -> Result<(), String> {
     let approved = approved.map_err(|error| error.to_string())?;
     approved.run(|inputs| {
         assert_eq!(inputs.groups, [1; 3]);
+        assert!(!inputs.unordered_stores);
         assert_eq!(inputs.user_data, facts.user);
         let descriptor = [0, 1, 2, 3].map(|index| facts.table[index]);
         assert!(inputs.buffers.contains(&(loaded, descriptor)));
@@ -231,7 +232,7 @@ fn a_binding_must_be_its_v_sharp_and_hold_every_access() {
 }
 
 #[test]
-fn the_dispatch_must_match_the_module_and_its_threads_stores_must_be_apart() {
+fn the_dispatch_must_match_the_module_and_its_stores_stay_in_their_binding() {
     let groups = |first, groups| {
         move |facts: &mut Facts| {
             facts.first_group = [first, 0, 0];
@@ -240,8 +241,6 @@ fn the_dispatch_must_match_the_module_and_its_threads_stores_must_be_apart() {
     };
     let threads = |facts: &mut Facts| facts.size = DispatchSize::Threads([64, 1, 1]);
     refused(vec![
-        ("two threads may store", Box::new(groups(0, [2, 1, 1]))),
-        ("two threads may store", Box::new(groups(0, [1, 1, 2]))),
         ("thread limits are None", Box::new(threads)),
         ("groups from", Box::new(groups(0, [1, 0, 1]))),
         ("groups from", Box::new(groups(u32::MAX, [2, 1, 1]))),

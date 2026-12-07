@@ -14,6 +14,7 @@
 //! still stops.
 
 pub(in crate::services::gfx10) mod skipped_waits;
+pub(super) mod unordered;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
