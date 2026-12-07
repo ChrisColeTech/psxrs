@@ -64,15 +64,19 @@ impl Translator<'_> {
             sopp::S_CBRANCH_EXECNZ => (Operand::ExecLo, true),
             _ => return Err(self.untranslated(instruction)),
         };
-        let bit = self.mask(instruction, register)?;
+        let mut bit = self.mask(instruction, register)?;
         if register == Operand::Scc {
             // As a lane in this block sees it (`scalar_seen`), which the edges' AND folds to.
             let seen = self.scalar_seen(bit);
             self.registers.kept.scc_branches.extend([bit, seen]);
         }
-        // The lane's bit is the wave's way only where VCC is the same in every lane on.
+        // The wave's way: the lane's bit where VCC is the same in every lane, else a vote.
         if register == Operand::VccLo {
-            self.note_vcc_branch(instruction, bit)?;
+            bit = self.vcc_branch(instruction, bit)?;
+        }
+        // A lane that leaves by this branch has this EXEC bit clear (`vcc_branches.rs`).
+        if register == Operand::ExecLo {
+            self.registers.kept.wave.execz_tested.push(bit);
         }
         if when_set { Ok(bit) } else { self.not(bit) }
     }

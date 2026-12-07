@@ -1,0 +1,95 @@
+//! A vote over a wave of 64 of a compute program, which the device runs as two subgroups of 32
+//! (`translate/kept_words/vcc_branches.rs`): each half votes (`OpGroupNonUniformAny`), writes
+//! its answer to its subgroup's word of a `Workgroup` array, the group meets at a barrier, each
+//! half reads the other's word, and the group meets again before any half can vote into the
+//! array a second time (in a loop's next turn). Subgroups `2k` and `2k + 1` are the wave's two
+//! halves: the group is whole waves and a subgroup is 32 consecutive threads (`dpp.rs`).
+//!
+//! Every invocation of the group must reach both barriers: the values are emitted outside any
+//! branch, the translator makes a loop around the vote turn as often in every thread of the
+//! group, and refuses the vote where the dispatch may end inside a group.
+
+use rspirv::dr::{Instruction, Operand};
+use rspirv::spirv::{BuiltIn, Decoration, Op, StorageClass, Word};
+
+use super::{Emitter, backend_error};
+use crate::constants::WAVE32_LANES;
+use crate::model::Error;
+
+impl Emitter<'_> {
+    /// `SubgroupId`, declared once.
+    fn subgroup_id(&mut self) -> Word {
+        let found = self.builder.module_ref().annotations.iter().find_map(|it| {
+            let decorated = it.class.opcode == Op::Decorate
+                && it.operands.get(2) == Some(&Operand::BuiltIn(BuiltIn::SubgroupId));
+            match (decorated, it.operands.first()) {
+                (true, Some(Operand::IdRef(id))) => Some(*id),
+                _ => None,
+            }
+        });
+        if let Some(found) = found {
+            return found;
+        }
+        let word = self.types.word;
+        let pointer = self.builder.type_pointer(None, StorageClass::Input, word);
+        let variable = self.global_variable(pointer, StorageClass::Input);
+        let built_in = [Operand::BuiltIn(BuiltIn::SubgroupId)];
+        self.builder
+            .decorate(variable, Decoration::BuiltIn, built_in);
+        self.interface.push(variable);
+        variable
+    }
+
+    /// A variable at the module's level: the function is being built, where `OpVariable`
+    /// would land in it.
+    fn global_variable(&mut self, pointer: Word, class: StorageClass) -> Word {
+        let id = self.builder.id();
+        let operands = vec![Operand::StorageClass(class)];
+        let variable = Instruction::new(Op::Variable, Some(pointer), Some(id), operands);
+        self.builder.module_mut().types_global_values.push(variable);
+        id
+    }
+
+    /// Whether any invocation of this invocation's wave of 64 has `half_vote`'s subgroup
+    /// answer: `half_vote` (a lane bit, this subgroup's `Any`) or the other half's.
+    pub(super) fn wave_vote(&mut self, half_vote: Word) -> Result<Word, Error> {
+        let (word, boolean) = (self.types.word, self.boolean());
+        let threads: u32 = self.binary.registers.workgroup_size.iter().product();
+        let length = self.builder.constant_bit32(word, threads / WAVE32_LANES);
+        let array = self.builder.type_array(word, length);
+        let pointer = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, array);
+        let slots = self.global_variable(pointer, StorageClass::Workgroup);
+        let element = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, word);
+        let (one, zero) = (
+            self.builder.constant_bit32(word, 1),
+            self.builder.constant_bit32(word, 0),
+        );
+        let id_variable = self.subgroup_id();
+        let mine = self.builder.load(word, None, id_variable, None, []);
+        let mine = mine.map_err(backend_error)?;
+        let other = self.builder.bitwise_xor(word, None, mine, one);
+        let other = other.map_err(backend_error)?;
+        let answer = self.builder.select(word, None, half_vote, one, zero);
+        let answer = answer.map_err(backend_error)?;
+        let place = self.builder.access_chain(element, None, slots, [mine]);
+        let place = place.map_err(backend_error)?;
+        self.builder
+            .store(place, answer, None, [])
+            .map_err(backend_error)?;
+        self.group_barrier()?;
+        let there = self.builder.access_chain(element, None, slots, [other]);
+        let there = there.map_err(backend_error)?;
+        let theirs = self.builder.load(word, None, there, None, []);
+        let theirs = theirs.map_err(backend_error)?;
+        self.group_barrier()?;
+        let set = self.builder.i_not_equal(boolean, None, theirs, zero);
+        let set = set.map_err(backend_error)?;
+        self.builder
+            .logical_or(boolean, None, half_vote, set)
+            .map_err(backend_error)
+    }
+}

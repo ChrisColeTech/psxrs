@@ -53,17 +53,24 @@ impl Emitter<'_> {
         value: ValueId,
     ) -> Result<(), Error> {
         self.capability_once(Capability::GroupNonUniform);
-        self.capability_once(match op {
-            SubgroupOp::Any => Capability::GroupNonUniformVote,
-            _ => Capability::GroupNonUniformArithmetic,
+        let vote = matches!(op, SubgroupOp::Any | SubgroupOp::AnyInWave);
+        self.capability_once(match vote {
+            true => Capability::GroupNonUniformVote,
+            false => Capability::GroupNonUniformArithmetic,
         });
+        let graphics = matches!(self.binary.stage, ShaderStage::Pixel | ShaderStage::Vertex);
+        if vote && graphics {
+            self.graphics_vote()?;
+        }
         let (word, boolean) = (self.types.word, self.boolean());
         let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
         let value = self.id(value)?;
         let reduce = GroupOperation::Reduce;
         let builder = &mut self.builder;
         let id = match op {
-            SubgroupOp::Any => builder.group_non_uniform_any(boolean, None, scope, value),
+            SubgroupOp::Any | SubgroupOp::AnyInWave => {
+                builder.group_non_uniform_any(boolean, None, scope, value)
+            }
             SubgroupOp::Or => {
                 builder.group_non_uniform_bitwise_or(word, None, scope, reduce, value, None)
             }
@@ -71,8 +78,32 @@ impl Emitter<'_> {
                 builder.group_non_uniform_u_max(word, None, scope, reduce, value, None)
             }
         };
-        self.ids[index] = Some(id.map_err(backend_error)?);
+        let mut id = id.map_err(backend_error)?;
+        if op == SubgroupOp::AnyInWave {
+            id = self.wave_vote(id)?;
+        }
+        self.ids[index] = Some(id);
         Ok(())
+    }
+
+    /// A vote in a pixel or vertex program takes the device's subgroup for the wave: which
+    /// lanes share a wave is the hardware's choice, and a subgroup is a wave the console could
+    /// have filled (its other lanes empty). A program that reads other lanes depends on that
+    /// choice, so it is refused by name.
+    fn graphics_vote(&self) -> Result<(), Error> {
+        let reads = |value: &crate::model::Value| match value.kind {
+            ValueKind::Shuffle { .. } | ValueKind::FirstOn(_) => true,
+            ValueKind::Subgroup(op, _) => !matches!(op, SubgroupOp::Any),
+            _ => false,
+        };
+        match self.program.values.iter().any(reads) {
+            true => Err(Error::Spirv(
+                "a branch on VCC voted over the subgroup, in a pixel or vertex program that \
+                 reads other lanes: the vote takes the subgroup for the wave"
+                    .into(),
+            )),
+            false => Ok(()),
+        }
     }
 
     /// `MaximallyReconvergesKHR` (SPV_KHR_maximal_reconvergence) on the entry point of a

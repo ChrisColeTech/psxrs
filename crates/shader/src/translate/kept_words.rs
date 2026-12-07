@@ -41,11 +41,12 @@ pub(super) struct KeptWords {
     words: Vec<KeptWord>,
     pub scc_branches: Vec<ValueId>,
     /// Scalar words the wave may hold another value of (`wave_words.rs`).
-    pub wave: wave_words::WaveWords,
+    pub wave: wave_state::WaveWords,
 }
 
 mod vcc_branches;
 mod wave_follow;
+mod wave_state;
 mod wave_words;
 
 impl Translator<'_> {

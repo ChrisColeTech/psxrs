@@ -79,9 +79,9 @@ fn a_scalar_written_on_the_wave_s_way_is_read_after_the_block() {
     compile_dispatch(&branch(BY_SCC, 64)).unwrap_or_else(|error| panic!("{error}"));
     // GTA VI's first dispatch (`shaders.rpf@9e93be9`, hash 373d02fd) in a wave of 64:
     // `s_mov_b32 s0, 1.0` under `s_cbranch_vccz` on a VCC that may differ between lanes. The
-    // console runs the block in every lane once one lane's bit is set (`gfx10_vccz`): refused.
-    let error = compile_dispatch(&branch(BY_VCC, 64)).expect_err("refused");
-    assert!(error.to_string().contains(REFUSAL), "{error}");
+    // branch is the wave's vote (`kept_words/vcc_branches.rs`, `gfx10_vccz`), so the scalar
+    // written under it is the wave's.
+    compile_dispatch(&branch(BY_VCC, 64)).unwrap_or_else(|error| panic!("{error}"));
     // Read in the writing block itself: v1 = s5 before EXEC is put back.
     let mut binary = branch([BY_EXEC[0], 0xbf88_0002], 64);
     let (first, second) = (8 * 4, 9 * 4);

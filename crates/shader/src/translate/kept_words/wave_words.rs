@@ -31,18 +31,6 @@ const VISITS: usize = 200_000;
 const REASON: &str = "the lane may not have run a write the wave ran, so the wave's word may \
                       differ from the lane's (a scalar written where lanes were off)";
 
-/// The kept selects, and the values already shown to be the wave's for a reader's predicate.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(in crate::translate) struct WaveWords {
-    joins: HashSet<ValueId>,
-    checked: HashSet<(ValueId, ValueId)>,
-    /// The loop variables that stand for scalar registers (`carry.rs` `open`).
-    pub scalars: HashSet<ValueId>,
-    /// The VCC bits `s_cbranch_vccz`/`vccnz` took their way by, shown the same in every lane
-    /// on (`vcc_branches.rs`).
-    pub vcc_branches: Vec<ValueId>,
-}
-
 impl Translator<'_> {
     fn gfx10_program(&self) -> bool {
         self.binary.generation == Generation::Gfx10
@@ -54,6 +42,10 @@ impl Translator<'_> {
         operand: Operand,
         (value, stored, guard): (ValueId, ValueId, ValueId),
     ) {
+        if operand == Operand::ExecLo {
+            let writes = &mut self.registers.kept.wave.exec_writes;
+            writes.extend([(value, guard), (stored, guard)]);
+        }
         let scalar = !matches!(operand, Operand::Vgpr(_) | Operand::Selected(_));
         let made = self.kind_of(stored).is_some_and(
             |kind| matches!(kind, ValueKind::Select { condition, .. } if *condition == guard),
@@ -71,7 +63,9 @@ impl Translator<'_> {
             return Ok(true);
         }
         // The subgroup's answer, the same in every lane (`wave_follow.rs`).
-        if let Some(ValueKind::Subgroup(SubgroupOp::Any, _)) = self.kind_of(part) {
+        if let Some(ValueKind::Subgroup(SubgroupOp::Any | SubgroupOp::AnyInWave, _)) =
+            self.kind_of(part)
+        {
             return Ok(true);
         }
         let negated = match self.kind_of(part) {
