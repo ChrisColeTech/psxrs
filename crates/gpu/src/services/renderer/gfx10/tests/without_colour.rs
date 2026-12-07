@@ -6,8 +6,11 @@
 //! words.
 
 use super::scene::words::*;
-use super::scene::{PLACED_AT, SIZE, and, build, build_placed, colored, refused};
+use super::scene::{
+    PLACED_AT, SIZE, and, build, build_placed, build_placed_over, colored, refused,
+};
 use crate::constants::gfx10_draw::{CONTEXT_KNOWN, PIXEL_RUNS};
+use crate::model::gfx10::surfaces::{DEPTH_BLOCKS, Format, Layout, Rendered, Target};
 
 const DEPTH: u64 = 0x1_8201_0000;
 const STENCIL: u64 = 0x1_8301_0000;
@@ -83,6 +86,49 @@ fn a_bit_that_makes_the_program_run_is_refused() {
     let known = |(first, last): &(usize, usize)| (*first..=*last).contains(&0x2dc);
     assert!(!CONTEXT_KNOWN.iter().any(known));
     refused(&masked(&context(0x2dc, &[1])), &["context register 0x2dc"]);
+}
+
+/// A draw with no colour reads `DB_DEPTH_VIEW` as its layers (`colors.rs`): GTA VI's
+/// `0x2000000` (`STENCIL_READ_ONLY`, bit 25) names no layer (bits 13+ would read as 4096); a
+/// last layer of 1 is refused by name.
+#[test]
+fn a_read_only_depth_view_is_one_layer_of_a_draw_without_colour() {
+    // A stencil test (always, replace) over a surface that was drawn, with this view.
+    let with = |view: u32| -> Result<(), String> {
+        let code = [&[MOVE, STORE[0], STORE[1]][..], &EXPORT, &[END]].concat();
+        let stencil = context(0x10b, &[0x0003_3030, 0x01ff_ff80, 0x01ff_ff80]);
+        let more = [context(0x203, &[0x10]), context(0x002, &[view]), stencil].concat();
+        let state = [
+            pixel(PLACED_AT, 5, 4, &[0]),
+            context(0x8e, &[0]),
+            depth(DEPTH, STENCIL, SIZE, 0),
+            context(0x200, &[0x0070_0771]),
+            more,
+        ];
+        let layout = Layout {
+            width: SIZE.0,
+            height: SIZE.1,
+            swizzle: DEPTH_BLOCKS,
+            format: Format::Depth(3),
+            htile: 0,
+            stencil: STENCIL,
+            levels: 1,
+            level: 0,
+        };
+        let mut rendered = Rendered::default();
+        rendered.add(Target {
+            address: DEPTH,
+            layout,
+        });
+        let packets = and(colored(), state.concat());
+        let made = build_placed_over(&packets, &program(&code, 5), &rendered)?;
+        assert!(made.expect("pixels").request.colors.is_empty());
+        Ok(())
+    };
+    assert_eq!(with(0x200_0000), Ok(()));
+    assert_eq!(with(0x300_0000), Ok(()));
+    let error = with(0x2000).expect_err("two layers");
+    assert!(error.contains("context register 0x2 is 0x2000"), "{error}");
 }
 
 /// A draw that writes colour still runs its program.

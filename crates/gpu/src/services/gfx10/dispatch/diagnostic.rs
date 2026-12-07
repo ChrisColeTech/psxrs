@@ -13,6 +13,8 @@
 //! is logged as `CONSEQUENCE` and skipped too. Any other error (a device or guest-memory error)
 //! still stops.
 
+pub(in crate::services::gfx10) mod skipped_waits;
+
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
@@ -104,6 +106,9 @@ impl Verdicts {
             lines.extend(self.totals());
         }
         self.skipped_any |= skipped == Some("SKIPPED");
+        if self.skipped_any {
+            skipped_waits::SKIPPED_ANY.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
         (if skipped.is_some() { Ok(()) } else { result }, lines)
     }
 
