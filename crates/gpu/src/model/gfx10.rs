@@ -6,6 +6,7 @@ pub mod descriptors;
 pub mod guest_map;
 pub mod stored_images;
 pub mod surfaces;
+mod target_image;
 mod texture_formats;
 mod texture_shape;
 
