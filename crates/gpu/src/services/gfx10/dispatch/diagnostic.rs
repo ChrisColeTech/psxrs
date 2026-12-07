@@ -106,9 +106,6 @@ impl Verdicts {
             lines.extend(self.totals());
         }
         self.skipped_any |= skipped == Some("SKIPPED");
-        if self.skipped_any {
-            skipped_waits::SKIPPED_ANY.store(true, std::sync::atomic::Ordering::Relaxed);
-        }
         (if skipped.is_some() { Ok(()) } else { result }, lines)
     }
 
@@ -137,6 +134,10 @@ pub(in crate::services::gfx10) fn judged(
         return result;
     };
     let (result, lines) = verdicts.judge((kind, name), result);
+    // The waits' flag is the run's, so only the run's verdicts set it (not a test's).
+    if verdicts.skipped_any {
+        skipped_waits::SKIPPED_ANY.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
     let refusals = lines.iter().any(|line| refusal_line(line));
     let tail = if refusals { detail() } else { String::new() };
     for line in lines {
