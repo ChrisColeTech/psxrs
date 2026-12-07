@@ -139,7 +139,10 @@ wave-64-on-a-wave-32-host problem we have. Designs worth re-deriving:
   programs need is a rule of the translation. The watchdog trap is the first entry if it fires.
 - **D4, process.** Two agents at most, one per GPU, each on whole work packages; the diagnostic
   list is the work queue and is regenerated after each package; a package merges only after the
-  full workspace gates on the **merged** tree.
+  full workspace gates on the **merged** tree. **Owner, 2026-12-08: `main` takes GTA VI in one
+  merge when it is playable**, not each change; `gameplay-60fps` carries the work meanwhile
+  (`main` stayed at `2153924d`), and a Tetris and Neptunia regression pass (relink and run)
+  precedes that merge, since the shared shader, lane and renderer rules went in without one.
 
 ## 5. Gap map: group, evidence, reference, work package
 
