@@ -3559,3 +3559,114 @@ hasn't been run on the device (it compiles; its dispatch needs the title's T#s):
 agent's run, or build a table like `gfx10_dispatch_hole_fill`'s. The scratch tests used to find a
 program by hash (`title::programs` and `named.program.hash`) are quick to recreate; none is
 committed.
+
+## Handover for successor 17 (2026-12-07, at the commit after `333a9905`)
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`
+(`0f9cf7da`, which has `6cbb2544`'s parent). Rules as in the handover for successor 16 above
+(bus 02, `VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin`,
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `PSXRS_VULKAN=1`, `PSXRS_GPU_BUS=02`; title
+tests need `PSXRS_GFX10_TITLE`; commit messages with `-m` lines, no heredocs). Two lessons from
+this successor: **count per program, not in total** (a change that gained 65 programs also lost
+81 vertex ones; the diff showed it: build the base commit in a scratch worktree with its own
+`CARGO_TARGET_DIR`, run `gfx10_coverage_dumps` on both, compare the "compiles" lines, remove the
+worktree); and **a rule that rewrites predicates changes how later checks that compare forms
+read them** (`kept_words`), so it is measured on every stage.
+
+**This successor's commits:** `0f9cf7da` thread-private shared memory between a program's own
+barriers (`c7982181`'s uneven loop: `translate/thread_private.rs`); `6cbb2544` first-lane reads
+under the EXEC of their write (`gfx10/lanes/wrote.rs`), a loop's one exit
+(`iterate/single_exit.rs`, gfx10 compute only) and joins that are one of their parts
+(`truth_table.rs`): **`c7982181` compiles**; `333a9905` the dispatch check takes range checks 2
+and 3 with a stride (`model/dispatch_descriptors.rs`, `dispatch_records.rs`). Each has its section
+above with its tests (IR evaluation thread by thread in `tests/gfx10_support/thread_ir.rs`, device
+runs on bus 02: `gpu gfx10_thread_private`, `gpu gfx10_range_checks`).
+
+**Counts at `6cbb2544`** (`gfx10_coverage_dumps`, ~6 min): GTA VI graphics passing `spirv-val`
+**4,969** of 18,340 (pixel 2,658, vertex 2,306, compute alone 5; 0 rejected; fingerprint
+`f1584191e347012b`); compute with a dispatch check **1,002** (so 1,007 compute; was 997); none
+lost against `0f9cf7da` (per-program diff). PS4 fingerprint `348123fa99a19c2e` (7,814), unchanged.
+`333a9905` touched the dispatch check only: counts not re-measured.
+
+**Next work: the picture agent's diagnostic run.** The lead is having the picture agent run GTA
+VI to produce a list of **every refused program, grouped by reason** (not one stop at a time).
+Take that list as the batch: biggest groups first, each reason with its own proof (IR evaluation
+or interpreter, and a device run for anything that changes what the device runs). The groups
+known before it are below; the list replaces this ordering.
+
+**Open census items** (programs; `target/shader-gfx10-scan.txt`, `gfx10_scan_dumps`, 12 s):
+- `v_sub_co_ci_u32` in SDWA form (8): the opcode row is missing from `data/gfx10_opcodes.tsv`
+  (`vop2 41`, flags `cls`, like `v_add_co_ci_u32` at 40); add the row, `SAME_MORE` row
+  (`formats/gfx10/lower/vector_rows.rs`, to `vop::V_SUBB_U32`), `FORMS` row in
+  `translate/vector_carry.rs` (`V_SUBB_U32`, subtract, not swapped, chained), the interpreter's
+  `v_sub_co_ci_u32` (`a - b - incoming`, `tests/gfx10_support/interpreter/vector_more.rs:141`
+  has `v_subrev_co_ci_u32`), cases in `more_cases.rs` and `sdwa_cases.rs`.
+- `v_mad_u64_u32` with a literal as the 64-bit operand (15): the decoder refuses it
+  (`formats/gfx10/operand.rs`, `Sources::operand`). Plan: accept it for this unsigned op only,
+  zero-extended (AnyPS5 `SubwordPacking.cpp:17`, `IsSigned64BitIntegerOpcode`), refuse a float
+  inline constant and a literal of `0xfffffff0` or more there (it would read as an inline
+  negative after lowering), and let `translate/vector_wide.rs` `source_pair` take a constant
+  past the inline range as the zero-extended literal on gfx10 only; prove it by constant folding
+  like `tests/g42_ops.rs`.
+- `v_pk_fmac_f16` (10, VOP2 0x3c): `dst.f16[i] = fma(src0.f16[i], src1.f16[i], dst.f16[i])` for
+  both halves; reuse `translate/gfx10/packed.rs` `packed_lane` and `fused_with_loss`.
+- `v_cvt_u16_f16` (4), `v_add_f16` in a form without a rule (2: look at which control form
+  `half_ops.rs` `modifiers` returns `None` for), `s_ashr_i64` (6, scalar), `s_trap` (180),
+  `s_bcnt1_i32_b64` (125), `s_lshr_b64` (85), the `v_cmpx` forms the scan names beyond VOP.
+- D16 formats (`buffer_*_format_d16_*`, ~70 programs, the largest census item): needs a rule for
+  what a D16 load leaves in the untouched half and the store conversions, with a console-grounded
+  source. Nothing measured; do not guess.
+
+**Refused groups still open** (as in the handover for successor 16, 1 to 8, with these changes):
+group 3 now has two cases taken (a barrier of ours in an uneven loop; a loop whose predicate is a
+union of branch cases); `v_readfirstlane_b32` of a value that may differ (group 5, 2,486 first
+blockers) is partly taken by the EXEC-of-the-write rule, the rest not re-counted; `s_quadmask`
+398; waterfall loops whose remaining lanes aren't EXEC at their start 135; mask-bit blockers 856.
+
+**Reference-matched rules, in one place** (a rule that copies what a reference's emitter or
+measurement does; none rests on a console measurement of ours). Record these in the ledger:
+
+| Rule | Reference file |
+|---|---|
+| `ds_*_addtid_b32` address (M0 low 16 bits + offset + 4 bytes a lane) | rps5e `translate/memory.rs:311`; AnyPS5 `SharedMemoryInstructions.cpp:302` |
+| A literal as a 64-bit scalar operand: zero-extended, sign-extended by the signed 64-bit ops | AnyPS5 `SubwordPacking.cpp:17` (`IsSigned64BitIntegerOpcode`) |
+| 16-bit interpolation (`v_interp_p1ll_f16`, `v_interp_p2_f16`) fields | rps5e `interp_f16` |
+| An SDWA 16-bit result: 16 bits zero-extended, then placed | rps5e `write_vgpr_half` |
+| V# stride, swizzle, add-tid, range-check fields at the same bits on gfx7 | shadPS4Plus `video_core/amdgpu/resource.h:15-32` |
+| Index added to the offset only with `idxen` | rps5e `ps5gpu/src/pipeline/write_extent.rs:64-65` |
+| Range check 0 (index below records and bytes inside the stride), 1 (index below records) | rps5e `ps5gpu/src/shader/memory.rs:1439-1458` |
+| A scalar buffer load: end within stride x records (the records without a stride) | rps5e `ps5gpu/src/shader/memory.rs:2250-2290` |
+| **Range check 3 (raw): `soffset <= records && offset + bytes <= records - soffset`, records in bytes whatever the stride, the index not in the offset** (new, `333a9905`) | rps5e `ps5gpu/src/shader/memory.rs` raw branch of `buffer_unit_ok` (~1450-1475) |
+| **Range check 2: no check while records is not 0; the binding holds stride x records** (new, `333a9905`) | rps5e `ps5gpu/src/pipeline/sharps.rs:61-92` (`footprint`, `extent`) |
+| A 2D T# takes a 2D-array access everywhere, the layer ignored (array over plane) | rps5e's RDNA2 measurement (the one measured rule here, theirs not ours) |
+| 2D over a 2D array: first layer; 3D over a 2D array: z the layer; 3D over 1D/2D: 0 unless z is 0; 2D-array store over 1D: slice 0, over 3D below the depth; a cube is a 2D array (not taken yet; need device proofs) | rps5e measured rules, handover for successor 15, p14b section |
+
+**Open assumptions** (ours, not measured anywhere):
+- Thread-private shared memory: the product of thread number and factor doesn't wrap 32 bits; an
+  access past the group's LDS reads 0 and writes nothing (`backend/spirv/shared.rs`), so no clamp
+  can make two threads meet. Group is one compute group along x, a power of two.
+- A loop that ends has every lane that entered it leave once (`single_exit.rs`); a lane stuck in
+  one isn't modelled. It is applied to gfx10 compute only because on vertex programs it cost 81
+  their scalar loop variables ("a loop variable: the lane may not have run a write the wave ran",
+  `kept_words`): **why a form of the same predicate fails that check is open** and worth finding,
+  since the same form would help pixel and vertex loops.
+- Reading the first lane under the EXEC of the write (`wrote_under`): EXEC holds the same value
+  as at the write, with a lane (`not_empty` or known true); lanes the IR's own predicate calls
+  off but EXEC has on are taken to have run the write, as hardware does.
+- Range check 2 with a stride: the binding is taken to hold stride x records and an access must
+  end inside it (stricter than the hardware); `idxen` under checks 2 and 3 is refused because
+  nothing says what the console does.
+- (earlier, still open) the order of racing writes to one texel; a mip level operand relative to
+  the T#'s base level; masked loads (one mask word, the mask image not sharing memory);
+  single-thread store; a wave of 64 is the group's 64 consecutive threads in two subgroups of 32;
+  a pixel program's subgroup is its wave; `v_movreld` of an unwritten register holds 0, an index
+  past the file writes nothing; `v_ldexp_f32` exponents beyond 254 saturate; `v_cvt_rpi_i32_f32`
+  is the floor of the exact sum.
+
+**Where things are:** `translate/thread_private.rs` (the affine analysis, `check_threads`),
+`translate/start.rs` (the passes that drop an assumption or refuse a stretch),
+`translate/gfx10/lanes/wrote.rs` and `Shared::exec_writes` (`shared_state.rs`),
+`translate/iterate/single_exit.rs`, `translate/truth_table.rs` (`or_by_table`, parts search),
+`model/dispatch_records.rs` (`size`, `range`, `bytes_only`, `check_record`). The test programs
+are assembled words in `tests/gfx10_support/{thread_program,barrier_program,range_program}.rs`
+(`llvm-mc -mcpu=gfx1013 -mattr=+wavefrontsize64 -show-encoding`; branch offsets by hand).
