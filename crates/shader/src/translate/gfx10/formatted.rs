@@ -1,9 +1,8 @@
 //! `buffer_load_format_*`: one element of a buffer, in the format its V# names. The draw works
 //! out the V#; the module is compiled for its shape, and reads the rest of it at run time.
 //!
-//! No alignment is assumed: the buffer, the stride and the offsets can each be any number of
-//! bytes. A load that is out of range reads dword 0 of its binding and drops the result, so
-//! it never depends on how a device treats an access outside a binding.
+//! No alignment is assumed. A load out of range reads dword 0 of its binding and drops the
+//! result, so it never depends on how a device treats an access outside a binding.
 
 use super::COMPARE_EQUAL;
 use crate::constants::gfx10::FIELD_BUFFER_SHAPE;
@@ -120,17 +119,11 @@ impl Translator<'_> {
         else {
             return Err(self.untranslated(instruction));
         };
-        // A loop body's passes number its loads again from where they started: the restore
-        // cuts `formatted` back (`iterate/snapshot.rs`).
+        // A loop body's passes number its loads again (`iterate/snapshot.rs`).
         let load = u32::try_from(self.program.formatted.len())
             .map_err(|_| Error::InvalidIr("formatted loads exceed u32".into()))?;
         if self.descriptor_is_loaded(instruction, resource)? {
-            if half.is_some() {
-                let reason = "a D16 formatted load through a V# loaded at run time has no rule";
-                return Err(self.error(instruction, FIELD_RESOURCE, reason));
-            }
-            let refused = Error::InvalidIr("a V# the draw can't know".into());
-            return self.loaded_format(instruction, (control, data, channels), refused);
+            return self.loaded_format(instruction, (control, data, channels), half);
         }
         let shape = self.binary.registers.buffer_shapes.get(load as usize);
         let Some(shape) = shape.copied() else {
@@ -143,8 +136,7 @@ impl Translator<'_> {
         }
         let format = shape.format()?;
         let scalar = self.read(instruction, scalar)?;
-        // The draw works the V# and the scalar offset out on the CPU (`FetchPlan`): in a loop,
-        // they may not change from turn to turn.
+        // The draw works the V# and offset out (`FetchPlan`): they can't change in a loop.
         if !self.frames.is_empty()
             && self.uses_loop_variables(descriptor.iter().copied().chain([scalar]))?
         {

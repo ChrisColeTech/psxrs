@@ -12,8 +12,8 @@
 //! stop the run (`guest_map::UNRULED`).
 
 use super::buffer::DWORD;
-use crate::constants::COMPARE_LESS;
 use crate::constants::gfx10::{V_SELECT_BITS, V_SELECT_MASK};
+use crate::constants::{COMPARE_LESS, FIELD_RESOURCE};
 use crate::model::{
     BinaryOp as Op, BufferControl, Domain, Error, Generation, Instruction, Operand, ShaderStage,
     ValueId,
@@ -60,8 +60,13 @@ impl Translator<'_> {
         &mut self,
         instruction: &Instruction,
         (control, data, channels): (BufferControl, u8, u8),
-        refused: Error,
+        half: Option<bool>,
     ) -> Result<(), Error> {
+        if half.is_some() {
+            let reason = "a D16 formatted load through a V# loaded at run time has no rule";
+            return Err(self.error(instruction, FIELD_RESOURCE, reason));
+        }
+        let refused = Error::InvalidIr("a V# the draw can't know".into());
         let access = self.loaded_access(instruction, control, refused)?;
         let [_, _, _, control_word] = access.words;
         let format = self.runtime_format(control_word)?;
