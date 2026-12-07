@@ -2766,6 +2766,89 @@ at 0 4; HTILE draw refusal (mine) 2; no render target 2; images a dispatch can't
 `0x105ef60000`/`0x1060220000` is in that log, `grep -n "1060220000\|62f2c13c"`; the design above
 stands) and 4. The keep-awake script is killed.
 
+### Handover (successor 13 to successor 14; branch `wave-gta6-picture`, 2026-12-08)
+
+**Done since the p25diag handover (every item has its own test; gates read on the merged tree;
+commit subjects are `W-GTA6 ...`):** owed `colors.rs` test and the diagnostic's wait skip
+(`82f71a27`); WP0a, every diagnostic refusal line ends `[<user words>; PM4 word N of the buffer
+at A]` (`5b742e44`); WP2 step 1 classification of the descriptor refusals (in `GTA6-PLAN.md`
+under WP2); WP6: 16_16 float target with DCC (`a53e36a1`), depth bias `0x2de-0x2e3`
+(`770af42a`, `renderer/gfx10/bias.rs`), `ALPHA_TO_MASK_DISABLE` `0x810`, `BLEND_BYPASS`, a
+read-only plane's write base (`e2a41531`), a depth surface whose HTILE a dispatch rewrote as
+cleared counts as cleared in full (`2153924d`, `htile_fill.rs` `cleared_in_full`);
+WP5 renderer half: the spec for the shader crate in `RDNA.md` (`de81fca8`), the device's
+compute derivatives and conservative rasterization (`21652262`, `platform/extras.rs`),
+conservative rasterization `0x313 = 0x6001` (`a76e8ce2`, `renderer/gfx10/conservative.rs`),
+32_32 DCC key sizing (`8f4b5762`, `model/gfx10/surfaces/levels.rs` `level_blocks`, texel bytes
+scale the block's rows).
+
+**Left, in order:**
+1. **Diagnostic rerun once the lead says WP1 (waterfall) has landed**, on the merged tree, full
+   route: compare the counts of "a draw that uses what the depth surface at A held, and nothing
+   was drawn there" (25 in p26diag) and "DCC keys all 0x10, not a clear code" (6). If they
+   fall, they were consequences of skipped work; if not, they are the picture agent's: a
+   no-HTILE depth surface or DCC target the title fills by compute or by the CPU that we then
+   read as "what it held" (`depth_start.rs`, `dcc_start.rs`; AnyPS5 takes a no-HTILE surface
+   that holds one float, and a target whose keys prove a clear).
+2. **The HTILE dispatch half**: `62f2c13c` (dispatch `0x14a41ff00`, listing from
+   `gfx10_inspect_dumps`: it replaces each HTILE word whose low nibble is 0 with user word s4
+   and keeps the others) on a surface our draws wrote is refused, because our draws never
+   update HTILE so its memory is stale. Emulating it needs per-tile "drawn" state on the
+   device image (cleared tiles take the new clear depth; drawn tiles keep theirs).
+3. Still refused, not mine or needing the shader crate: `0x30e`/`0x30f` quad sample masks
+   (a screen-door checkerboard `0xffff` / `0xffff0000`; AnyPS5 applies it in the pixel shader,
+   `quadSampleMask`; needs a discard by `(x & 1, y & 1)`), integer colour targets
+   (`0x50404` R8_UINT, `0x1005042c` 32_32 uint: the pixel program must export integers),
+   gather-with-level and implicit LOD in compute (the module's, per the RDNA.md spec; the
+   renderer side is done and needs no binding), the 13 constant-buffer V# and 5 all-zero V#
+   vertex-fetch refusals (the shader crate / consequences).
+4. **WP8**: profile the three loading pauses (13.6 s, 571 ms, 777 ms) and then, once a run
+   reaches player control, add movement inputs to `gta6-play` and measure fps over minutes of
+   movement against the 30 fps bar. The watchdog rule is unchanged (do not investigate
+   `f_14847c190`; if it fires or a stall nears 30 s, patch that one function per title, logged
+   loudly, with a test).
+
+**Where the runs and lists are** (not in git; delete when done): p25diag `build/play/
+20261207-142949-p25diag`, p26diag `build/play/20261207-145627-p26diag` (its lines:
+`build/p26diag-refusals.txt` 892 first-meeting lines, `build/p26diag-desc.txt` the descriptor
+subset, `build/p25diag-refusals.txt`, `build/p25diag-totals.txt`), p27 (production, no skipping,
+`build/play/*p27`) stopped at 444 s on dispatch `c7982181`'s check ("the address of a load through
+binding 1 needs more than the dispatch's words", user words `[107b9510, 10, 4bed8d68, 10]`), the
+shader agent's. Listings of the descriptor programs: `target/shader-gfx10-listings` (made with
+`PSXRS_GFX10_TITLE='E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001'
+PSXRS_GFX10_ONLY=<hashes> cargo test --release -p shader --test gfx10_inspect_dumps`); my
+classifier script is in the old scratchpad `desc_class.py` (reads those listings; prints only).
+
+**Commands.** Worktree `D:\Projects\psxrs-gta6-picture`, merge `gameplay-60fps` first. After a
+gpu change: `cargo build --release -p cli`, then `target\release\psxrs-build.exe relink --outdir
+D:\Projects\psxrs\target\packages\gta6-slots --priority below --machine` with
+`PSXRS_LLVM_MINGW=D:\Projects\psxrs\dist\psxrs\toolchain\llvm-mingw` (0 objects compiled). Run:
+`Start-Process py -ArgumentList 'scripts/play.py','gta6-play','--source',
+'D:\Projects\psxrs\target\packages\gta6-slots','--bus','04','--label','pN','--env',
+'PSXRS_LIFT_PROFILE=20'[,'--env','PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1']` redirecting output to
+`build\play-pN.log`; stop = first `gpu-commands:` line of `build/play/<run>/player.out.txt`; a run
+takes 450-730 s. **Keep awake:** the scratchpad `awake2.ps1` (`SetThreadExecutionState`, then
+sleeps): `Start-Process pwsh -ArgumentList '-NoProfile','-File',"`"<path>`"",'-Seconds','3500'
+-WindowStyle Hidden -PassThru` (quote the path: it has a space), kill it by PID after. Check
+`tasklist` for the owner's games first. Gates (read every line): `cargo fmt -p gpu --check`,
+`cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace
+--no-fail-fast`, `cargo test -p cli --test style` (200-line sources; **`pipeline.rs`,
+`fixed.rs`, `build.rs`, `gfx10.rs`, `device_features.rs` sit at or near the limit**). Device
+tests (bus 04, validation layer): `PSXRS_VULKAN=1 PSXRS_GPU_BUS=04
+VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p gpu --lib -- --test-threads=1`
+(412 tests, 0 validation messages at `8f4b5762`).
+
+**Open assumptions, unverified on the game:** the four draws with write bases 0 (`e2a41531`)
+are assumed to set the read-only bits of `DB_DEPTH_VIEW` (else still refused by name); the
+depth-bias constant factor is taken in the depth format's own units (`0x1e9` D32, `0xf0` D16)
+as AnyPS5 does, not measured against the console; the conservative overestimate is the
+device's 1/512 pixel (the title's `0x6001`); the 16_16 and 32_32 float clear texels are read as
+halves and floats from `CB_COLOR_CLEAR_WORD0/1` (no console measurement); DCC key rows scale
+with texel bytes (AnyPS5 `DccMipKeySlice`), and the 32_32 case is checked only against that
+formula. No run has used any of this yet: the next production run (p28) on the merged tree is
+the first.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan
