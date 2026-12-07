@@ -7,6 +7,9 @@
 //! register file, reads 0. GTA VI's programs index the registers they just filled (a
 //! waterfall loop's M0, `translate/waterfall.rs`).
 
+#[path = "relative_write.rs"]
+mod write;
+
 use super::COMPARE_EQUAL;
 use crate::constants::{FIELD_OPERAND, VGPR_COUNT};
 use crate::model::{Domain, Error, Instruction, Operand, ValueKind, ValueType};
@@ -46,7 +49,7 @@ impl Translator<'_> {
 
     /// Whether VGPR `register` holds a word a read can take: not a lane bit, and not the
     /// first half of an interpolation, which only its second half reads.
-    fn holds_word(&self, register: usize) -> Result<bool, Error> {
+    pub(super) fn holds_word(&self, register: usize) -> Result<bool, Error> {
         let half = |kind: &ValueKind| matches!(kind, ValueKind::InterpolationSetup { .. });
         Ok(match self.registers.vgpr.get(register) {
             Some(Slot::Value(id)) => {

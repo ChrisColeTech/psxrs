@@ -189,6 +189,7 @@ vop1	56	v_bfrev_b32	1	1	ls
 vop1	57	v_ffbh_u32	1	1	ls
 vop1	58	v_ffbl_b32	1	1	ls
 vop1	59	v_ffbh_i32	1	1	ls
+vop1	66	v_movreld_b32	1	1	-
 vop1	67	v_movrels_b32	1	1	-
 vop2	1	v_cndmask_b32	1	1 1 m	anls
 vop2	3	v_add_f32	1	1 1	anos
