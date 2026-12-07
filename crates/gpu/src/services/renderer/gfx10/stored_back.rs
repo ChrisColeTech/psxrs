@@ -52,6 +52,10 @@ impl DeviceRenderer {
             self.target_back(&target, guest)
                 .map_err(|error| error.to_string())?;
         }
+        while let Some(target) = self.rendered.stencil_in(address, bytes) {
+            self.stencil_back(&target, guest)
+                .map_err(|error| error.to_string())?;
+        }
         self.rendered.check_memory(address, bytes)
     }
 

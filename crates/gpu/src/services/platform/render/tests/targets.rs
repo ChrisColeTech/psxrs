@@ -124,3 +124,38 @@ fn only_targets_of_four_bytes_a_texel_are_read_back() {
         assert!(error.contains(&named), "{format:?}: {error}");
     }
 }
+
+/// A depth target's stencil plane is read back whole, a byte a texel, and the target stays: a
+/// draw after it still finds it. Run with the validation layer.
+#[test]
+fn a_stencil_plane_is_read_back_and_the_target_stays() {
+    use crate::services::renderer::request::{DepthSpec, TargetSpec};
+    let Some(mut device) = device() else { return };
+    let depth = TargetSpec {
+        address: 0x8000,
+        width: SIDE,
+        height: SIDE,
+        format: vk::Format::D32_SFLOAT_S8_UINT,
+        levels: 1,
+        level: 0,
+    };
+    let mut request = draw((AT, SIDE), [1.0, 0.0, 0.0, 1.0], SIDE);
+    request.depth = Some(DepthSpec {
+        target: depth,
+        clear: Some(0.5),
+        stencil_clear: Some(7),
+    });
+    device.draw(&request).expect("drawn");
+    let planes = device
+        .read_stencil(0x8000)
+        .expect("read")
+        .expect("a stencil");
+    assert_eq!(planes.len(), (SIDE * SIDE) as usize);
+    assert!(planes.iter().all(|byte| *byte == 7), "{:?}", &planes[..8]);
+    assert_eq!(
+        device.read_stencil(AT).expect("none"),
+        None,
+        "a colour target"
+    );
+    device.draw(&request).expect("the target stays");
+}

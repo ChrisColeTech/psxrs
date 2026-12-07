@@ -167,6 +167,54 @@ fn a_depth_surface_s_levels_have_their_htile_and_stencil() {
     assert!(error.to_string().contains("mip tail"), "{error}");
 }
 
+/// p12: a dispatch read the stencil plane of GTA VI's depth target through a buffer. Once its
+/// texels are in memory (`renderer/gfx10/stencil_back.rs`) that plane's memory holds what was
+/// drawn, until the next draw into the target; the depth plane and the HTILE never do.
+#[test]
+fn a_stencil_plane_in_memory_holds_what_was_drawn() {
+    let target = Target {
+        address: DEPTH,
+        layout: Layout {
+            width: 2048,
+            height: 2048,
+            swizzle: DEPTH_BLOCKS,
+            format: Format::Depth(3),
+            htile: HTILE,
+            stencil: STENCIL,
+            levels: 1,
+            level: 0,
+        },
+    };
+    let mut rendered = Rendered::default();
+    rendered.add(target);
+    let plane = (STENCIL, 0x40_0000);
+    assert!(rendered.check_memory(plane.0, plane.1).is_err(), "not yet");
+    assert_eq!(rendered.stencil_in(plane.0, plane.1), Some(target));
+    assert_eq!(
+        rendered.stencil_in(DEPTH, 0x1000),
+        None,
+        "the depth plane isn't it"
+    );
+    rendered.stencil_synced(DEPTH);
+    assert_eq!(rendered.stencil_in(plane.0, plane.1), None);
+    assert!(rendered.check_memory(plane.0, plane.1).is_ok(), "in memory");
+    assert!(
+        rendered.check_memory(DEPTH, 0x1000).is_err(),
+        "the depth plane"
+    );
+    assert!(rendered.check_memory(HTILE, 0x1000).is_err(), "the HTILE");
+    assert!(
+        rendered.check_memory(plane.0 - 0x1000, 0x2000).is_err(),
+        "past the plane"
+    );
+    rendered.add(target);
+    assert!(
+        rendered.check_memory(plane.0, plane.1).is_err(),
+        "drawn into again"
+    );
+    assert_eq!(rendered.stencil_in(plane.0, plane.1), Some(target));
+}
+
 /// A T# of the whole chain is the target; one holding one level over it is not.
 #[test]
 fn a_texture_of_a_target_s_levels_is_it() {

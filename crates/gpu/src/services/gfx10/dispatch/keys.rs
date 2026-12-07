@@ -24,6 +24,8 @@ pub(super) fn filled(
     let Some(source) = outside.source else {
         return Ok(Vec::new());
     };
+    // A store in a depth target's stencil plane would leave the device's copy stale.
+    super::stencil::refuse_stores(module, bindings, outside)?;
     let accesses = module.accesses();
     let stored_only = |binding: u32| {
         let mut uses = accesses.iter().filter(|access| access.binding == binding);

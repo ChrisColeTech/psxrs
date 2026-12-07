@@ -19,6 +19,7 @@ use super::stored_images::StoredImages;
 mod level_memory;
 mod levels;
 mod memory;
+mod stencil;
 pub use memory::{CLEAR_ZERO_KEY, UNCOMPRESSED_KEY};
 
 /// Swizzle modes: linear rows, and the 64 KiB blocks of depth and of colour.
@@ -104,6 +105,8 @@ pub struct Rendered {
     pub stored: StoredImages,
     /// The depth targets a draw wrote depth into: their HTILE in memory is not the console's.
     pub depth_written: Vec<u64>,
+    /// The depth targets whose stencil plane's memory holds what was drawn (`stencil.rs`).
+    pub stencil_synced: Vec<u64>,
     /// Counts the targets added and forgotten: a kept table looks again at its T#s when it
     /// changes (`renderer/kept_tables.rs`).
     pub changes: u64,
@@ -132,6 +135,7 @@ impl Rendered {
         }
         match self.targets.iter().find(overlaps) {
             None => Ok(()),
+            Some(target) if self.stencil_holds(target, (address, bytes)) => Ok(()),
             Some(target) => Err(format!(
                 "{bytes:#x} bytes at {address:#x} are in the render target at {:#x}, whose \
                  memory does not hold what was drawn",
@@ -168,6 +172,7 @@ impl Rendered {
 
     /// Records a draw into the target, which `check` has accepted.
     pub fn add(&mut self, target: Target) {
+        self.stencil_synced.retain(|at| *at != target.address);
         if !self.targets.contains(&target) {
             self.targets.push(target);
             self.changes += 1;

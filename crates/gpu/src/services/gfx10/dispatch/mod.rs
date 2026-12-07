@@ -28,6 +28,7 @@ mod image_numbers;
 mod images;
 mod keys;
 mod program;
+mod stencil;
 
 use std::sync::Mutex;
 
@@ -153,8 +154,7 @@ pub(super) fn run(
         }
     };
     let by_address = guest::prepare(module, outside, imported)?;
-    // A fast clear's keys are opened to it (`keys.rs`); all else is checked as before.
-    let filled = keys::filled(module, &bindings, outside)?;
+    let filled = keys::filled(module, &bindings, outside)?; // a fast clear's keys (`keys.rs`)
     let (host, guest) = (outside.source, outside.guest);
     let check = |address, bytes| keys::check(&filled, (host, guest), address, bytes);
     let memory = Checked::new(guest, &check);

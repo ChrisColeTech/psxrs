@@ -94,9 +94,11 @@ impl RenderDevice {
                 false => vk::ImageAspectFlags::empty(),
             };
             (
+                // Read back when a dispatch reads the stencil plane's memory (`target_read.rs`).
                 vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT
                     | vk::ImageUsageFlags::SAMPLED
-                    | vk::ImageUsageFlags::TRANSFER_DST,
+                    | vk::ImageUsageFlags::TRANSFER_DST
+                    | vk::ImageUsageFlags::TRANSFER_SRC,
                 vk::ImageAspectFlags::DEPTH | stencil,
             )
         } else {

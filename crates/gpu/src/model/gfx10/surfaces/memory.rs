@@ -116,6 +116,7 @@ impl Rendered {
     /// The target at `address` is drawn into no longer: its memory holds its texels.
     pub fn forget(&mut self, address: u64) {
         self.targets.retain(|target| target.address != address);
+        self.stencil_synced.retain(|at| *at != address);
         self.changes += 1;
     }
 

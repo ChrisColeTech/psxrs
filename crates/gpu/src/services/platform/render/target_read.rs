@@ -42,7 +42,7 @@ impl RenderDevice {
             height: height.min(target.spec.height),
         };
         read_bytes(target.spec.format, extent)?;
-        let texels = copy_out(self, address, &[extent], 4)?;
+        let texels = copy_out(self, address, &[extent], (vk::ImageAspectFlags::COLOR, 4))?;
         Ok(Some(texels))
     }
 
@@ -70,19 +70,46 @@ impl RenderDevice {
                 height: side(target.spec.height, level),
             })
             .collect();
-        let texels = copy_out(self, address, &extents, texel)?;
+        let texels = copy_out(
+            self,
+            address,
+            &extents,
+            (vk::ImageAspectFlags::COLOR, texel),
+        )?;
         self.targets.remove(&address);
         Ok(Some(texels))
     }
+
+    /// Every texel of the stencil plane of the depth target at `address`, every level, level 0
+    /// first, a byte a texel as tight rows; the target stays. `None` when the device keeps no
+    /// depth target with a stencil plane there.
+    pub fn read_stencil(&mut self, address: u64) -> Result<Option<Vec<u8>>, Error> {
+        self.finish(Flush::TargetShown)?;
+        let Some(target) = self.targets.get(&address) else {
+            return Ok(None);
+        };
+        if !target.image.aspect.contains(vk::ImageAspectFlags::STENCIL) {
+            return Ok(None);
+        }
+        let side = |size: u32, level: u32| (size >> level).max(1);
+        let extents: Vec<vk::Extent2D> = (0..target.spec.levels)
+            .map(|level| vk::Extent2D {
+                width: side(target.spec.width, level),
+                height: side(target.spec.height, level),
+            })
+            .collect();
+        let stencil = (vk::ImageAspectFlags::STENCIL, 1);
+        Ok(Some(copy_out(self, address, &extents, stencil)?))
+    }
 }
 
-/// The top-left `extents[level]` of each level of the colour target at `address`, one after
-/// the other, `texel` bytes a texel.
+/// The top-left `extents[level]` of each level of the target at `address`, one after the
+/// other, `texel` bytes a texel of the `aspect`.
 fn copy_out(
     device: &mut RenderDevice,
     address: u64,
     extents: &[vk::Extent2D],
-    texel: u64,
+    (aspect, texel): (vk::ImageAspectFlags, u64),
 ) -> Result<Vec<u8>, Error> {
     let missing = || Error::Driver(format!("the device keeps no target at {address:#x}"));
     let target: &mut Target = device.targets.get_mut(&address).ok_or_else(missing)?;
@@ -91,7 +118,7 @@ fn copy_out(
     let mut regions = Vec::with_capacity(extents.len());
     let (mut parts, mut bytes) = (Vec::with_capacity(extents.len()), 0);
     for (level, extent) in (0..).zip(extents) {
-        let subresource = layers(vk::ImageAspectFlags::COLOR).mip_level(level);
+        let subresource = layers(aspect).mip_level(level);
         regions.push(
             vk::BufferImageCopy::default()
                 .buffer_offset(bytes)

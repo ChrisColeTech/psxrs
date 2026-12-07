@@ -30,6 +30,7 @@ mod range;
 mod reader;
 mod resources;
 mod stage;
+mod stencil_back;
 pub(crate) mod stored_back;
 mod table_use;
 mod target_back;
