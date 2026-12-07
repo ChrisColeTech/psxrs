@@ -39,7 +39,11 @@ pub(crate) struct DispatchTexture {
 /// of the levels and layers it shows (from its address, and its bytes): what a dispatch can
 /// reach through it. A volume's is all of it.
 pub(crate) fn image_memory(words: [u32; 8]) -> Result<(Texture, u64, (u64, u64)), Error> {
-    let image = Image::from_words(words).map_err(Error::Unsupported)?;
+    image_span(Image::from_words(words).map_err(Error::Unsupported)?)
+}
+
+/// `image_memory` of a T# already read.
+pub(crate) fn image_span(image: Image) -> Result<(Texture, u64, (u64, u64)), Error> {
     let texture = image.in_memory().map_err(Error::Unsupported)?;
     if Swizzle::address_xor(image.swizzle, texture.address) != 0 {
         let at = texture.address;
@@ -103,7 +107,7 @@ fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<
 
 impl DeviceRenderer {
     /// The targets drawn into, for a dispatch's T#s to be looked up in.
-    pub(crate) fn drawn(&self) -> Drawn {
+    pub(crate) fn drawn(&self) -> Drawn<'static> {
         Drawn::of(&self.rendered)
     }
 
@@ -115,7 +119,7 @@ impl DeviceRenderer {
         bound: &[DispatchTexture],
         guest: &dyn GuestAccess,
     ) -> Result<Vec<Vec<u8>>, Error> {
-        let drawn = self.drawn();
+        let drawn = self.drawn().reading(guest);
         let mut images = Vec::with_capacity(bound.len());
         let mut found = Vec::with_capacity(bound.len());
         for it in bound {

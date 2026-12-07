@@ -93,8 +93,8 @@ pub(super) fn run(
     let mut read = read_dword;
     // Its T#s may be drawn targets, bound as the device's images (`dispatch_targets.rs`).
     let drawn = match outside.source {
-        Some(source) => source.host()?.renderer()?.drawn(),
-        None => Drawn::default(),
+        Some(source) => source.host()?.renderer()?.drawn().reading(outside.memory),
+        None => Drawn::default().reading(outside.memory),
     };
     // The module for float texels names the images; one for their T#s' integers if any.
     let (module, user_data) = modules.get(state, (initiator, &[]), outside.memory)?;
@@ -134,7 +134,9 @@ pub(super) fn run(
         bindings: &bindings,
         others: &others,
     };
-    let checked = module.check(&dispatch, &mut read).map_err(shader)?;
+    let given = (name.as_str(), &textures[..], &user_data[..]);
+    let checked =
+        (module.check(&dispatch, &mut read)).map_err(|it| program::unchecked(it, given))?;
     let accesses = module.accesses().iter().filter(|access| access.stores);
     let stored: Vec<u32> = accesses.map(|access| access.binding).collect();
     if stored.is_empty() {

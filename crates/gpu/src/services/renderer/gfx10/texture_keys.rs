@@ -20,7 +20,11 @@ use crate::model::gfx10::descriptors::Image;
 use crate::model::gfx10::surfaces::{CLEAR_ZERO_KEY, Format, Layout, UNCOMPRESSED_KEY};
 
 /// The T# to read from memory: `image` without its keys when they all say uncompressed.
-pub(super) fn uncompressed(image: &Image, memory: &dyn GuestAccess) -> Result<Image, Error> {
+/// A dispatch's T# in memory takes its keys so too (`dispatch_targets.rs`).
+pub(in super::super::super) fn uncompressed(
+    image: &Image,
+    memory: &dyn GuestAccess,
+) -> Result<Image, Error> {
     if image.keys == 0 {
         return Ok(*image);
     }

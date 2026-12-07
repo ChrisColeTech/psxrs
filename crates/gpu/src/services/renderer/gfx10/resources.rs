@@ -12,6 +12,7 @@ mod built;
 mod tables;
 #[path = "resource_textures.rs"]
 mod texture;
+pub(super) use texture::texture_keys::uncompressed;
 
 use ash::vk;
 use os::GuestAccess;

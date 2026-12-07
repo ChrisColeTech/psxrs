@@ -2322,6 +2322,25 @@ and the run resumed four hours later. **The keep-awake script used since n3 neve
 every "kept awake" above was not. Fixed in the session's script (`[uint32]2147483649`, checked
 alive with its answer). The harness's deadline didn't fire across the sleep either.
 
+**o15** (`d702efb3`, bus 04, owner idle 20 min, kept awake for real): past o12's DCC dispatch
+(the dispatch bound the target) to the table at 568.6 s, first sight 20,989 not zeros, 16,464
+surfaces of 4,191.8 MiB. **The first use: renderer 70.5 ms (14 new textures, 60.8 MiB, read in
+56 ms; 17,171 left pending), the two builds after it 13.8 and 7.9 ms (the base), device 188 ms
+(14 detiled and uploaded, 20,989 elements written).** o12's was 4,469 + 2,241 + 2,120 ms and
+9,318 ms: about 18 s, now about 0.27 s. Frames over [540, 568] s: 33.4 ms mean, the longest
+135 ms. The run stopped right after (568.6 s), so the streaming of the 17,171 pending ones
+wasn't seen: **a dispatch check refusal**, program `0x106d6ab800` (hash `8bf45af5`): "coordinate
+1 of an image store through binding 1 may wrap" (shader track; the refusal now names its T#s and
+user words for the lead's line, `dispatch/program.rs` `unchecked`).
+
+**o16** (bus 04, owner idle 32 min, kept awake): the table came at 423 s this time (first use:
+renderer 59.4 ms with 14,661 left pending, builds after it 6.8 and 6.1 ms, device 123 ms), then
+o12's stop again: the dispatch read `0xfbc97e0000` through its DCC keys **before anything drew
+into that target** in this run, so it was memory, which dispatches refused through keys. Now a
+dispatch's T# in memory takes its keys as a draw's does (`texture_keys::uncompressed`: all
+"uncompressed", or all the clear code on one level and layer, decompressed in place; any other
+code refused by name). Test `dispatch_targets::tests` (+1).
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

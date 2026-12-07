@@ -6,34 +6,53 @@
 //! A sampled T# shows only levels something drew into or stored to; a stored one reaches its
 //! first level, which then counts as drawn. A T# at a target's address that isn't it (another
 //! size, format or swizzle), or one of a depth target, is refused by name, as a draw's is.
+//! A T# read through DCC keys that is no drawn target is memory, taken as a draw takes it
+//! (`texture_keys.rs`: keys that all say uncompressed, or all the clear code on one level).
 
+use os::GuestAccess;
 use shader::ImageShape;
 
-use super::dispatch_images::{image_memory, texture_span};
+use super::dispatch_images::{image_span, texture_span};
+use super::resources::uncompressed;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::model::gfx10::descriptors::Image;
 use crate::model::gfx10::surfaces::{Rendered, Target};
 
-/// The targets drawn into when a dispatch starts: its T#s are looked up in these.
-#[derive(Debug, Default)]
-pub(crate) struct Drawn(Vec<Target>);
+/// The targets drawn into when a dispatch starts: its T#s are looked up in these; and the
+/// memory a T# read through DCC keys is read from (none: such a T# is refused).
+#[derive(Default)]
+pub(crate) struct Drawn<'a> {
+    targets: Vec<Target>,
+    memory: Option<&'a dyn GuestAccess>,
+}
 
 /// Where a dispatch's T# is: the texture as memory lays it out, all the bytes its surface
 /// covers, the span it shows, and whether it is a drawn target.
 pub(crate) type Placed = (Texture, u64, (u64, u64), bool);
 
-impl Drawn {
-    pub fn of(rendered: &Rendered) -> Self {
-        Self(rendered.targets().to_vec())
+impl Drawn<'_> {
+    pub fn of(rendered: &Rendered) -> Drawn<'static> {
+        Drawn {
+            targets: rendered.targets().to_vec(),
+            memory: None,
+        }
+    }
+
+    /// The same targets, with the memory DCC keys are read from.
+    pub fn reading(self, memory: &dyn GuestAccess) -> Drawn<'_> {
+        Drawn {
+            targets: self.targets,
+            memory: Some(memory),
+        }
     }
 
     fn at(&self, address: u64) -> Option<&Target> {
-        self.0.iter().find(|it| it.address == address)
+        self.targets.iter().find(|it| it.address == address)
     }
 
     fn drawn_levels(&self, address: u64) -> Vec<u32> {
-        let found = self.0.iter().filter(|it| it.address == address);
+        let found = self.targets.iter().filter(|it| it.address == address);
         found.map(|it| it.layout.level).collect()
     }
 
@@ -43,7 +62,11 @@ impl Drawn {
         let image = Image::from_words(words).map_err(Error::Unsupported)?;
         let at = image.texture.address;
         let Some(target) = self.at(at) else {
-            let (texture, bytes, span) = image_memory(words)?;
+            let image = match self.memory {
+                Some(memory) if image.keys != 0 => uncompressed(&image, memory)?,
+                _ => image,
+            };
+            let (texture, bytes, span) = image_span(image)?;
             return Ok((texture, bytes, span, false));
         };
         if !image.is(target) {

@@ -3,6 +3,8 @@
 //! A dispatch's T# that is a drawn colour target, DCC keys and all: bound as the target, its
 //! levels read only where drawn, a store making its level drawn. With no device.
 
+use os::watch::{Stamp, Watched};
+use os::{GuestAccess, RegistryError};
 use shader::ImageShape;
 
 use super::Drawn;
@@ -50,7 +52,7 @@ fn target(level: u32) -> Target {
     }
 }
 
-fn drawn(targets: &[Target]) -> Drawn {
+fn drawn(targets: &[Target]) -> Drawn<'static> {
     let mut rendered = Rendered::default();
     targets.iter().for_each(|it| rendered.add(*it));
     Drawn::of(&rendered)
@@ -73,6 +75,31 @@ fn a_dcc_target_is_bound_as_itself_and_memory_is_refused_without_one() {
         error.to_string().contains("read through DCC keys"),
         "{error}"
     );
+}
+
+/// Memory whose every byte is 0xff: DCC keys that all say uncompressed.
+struct Uncompressed;
+
+impl GuestAccess for Uncompressed {
+    fn read(&self, _: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        bytes.fill(0xff);
+        Ok(())
+    }
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
+        Ok(())
+    }
+    fn watch(&self, _: u64, _: u64, _: Option<Stamp>) -> Watched {
+        Watched::unknown()
+    }
+}
+
+/// o16: a dispatch read the T# before anything drew into its target: memory, its keys read as
+/// a draw reads them.
+#[test]
+fn a_dcc_t_sharp_that_is_no_target_is_memory_when_its_keys_say_uncompressed() {
+    let found = Drawn::default().reading(&Uncompressed);
+    let (texture, .., is_target) = found.placed(compressed()).expect("memory");
+    assert_eq!((texture.address, is_target), (AT, false));
 }
 
 #[test]
