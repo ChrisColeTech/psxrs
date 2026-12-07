@@ -39,11 +39,14 @@ struct KeptWord {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct KeptWords {
     words: Vec<KeptWord>,
+    /// The words the high registers of mask pairs held (`high_words.rs`).
+    highs: Vec<KeptWord>,
     pub scc_branches: Vec<ValueId>,
     /// Scalar words the wave may hold another value of (`wave_words.rs`).
     pub wave: wave_state::WaveWords,
 }
 
+mod high_words;
 mod vcc_branches;
 mod wave_follow;
 mod wave_state;
@@ -67,6 +70,10 @@ impl Translator<'_> {
             }
             return Ok(word);
         }
+        // A compute program's mask is the wave's ballot (`gfx10/lanes/ballot.rs`).
+        if let Some(word) = self.mask_as_word(instruction, operand, id)? {
+            return Ok(word);
+        }
         let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
         Err(self.error(instruction, FIELD_REGISTER, reason))
     }
@@ -80,6 +87,7 @@ impl Translator<'_> {
         old: Option<ValueId>,
         (value, stored, guard): (ValueId, ValueId, ValueId),
     ) -> Result<(), Error> {
+        self.drop_high(operand);
         let words = &mut self.registers.kept.words;
         let index = words.iter().position(|it| it.operand == operand);
         let earlier = index.map(|index| words.swap_remove(index));

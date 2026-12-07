@@ -101,17 +101,13 @@ impl Translator<'_> {
     /// `s_lshl_b64`: a register pair shifted left by six bits of the second source, and SCC
     /// when any bit of the result is set.
     pub(super) fn scalar_long_shift(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        let Operand::Sgpr(source) = instruction.sources[0] else {
-            let reason = "a 64-bit shift of something other than a register pair has no rule";
-            return Err(self.error(instruction, FIELD_OPERAND, reason));
-        };
         let destinations = match instruction.destination {
             Operand::Sgpr(low) => [low, low.saturating_add(1)].map(Operand::Sgpr),
             Operand::VccLo => [Operand::VccLo, Operand::VccHi],
             _ => return Err(self.untranslated(instruction)),
         };
-        let low = self.read(instruction, Operand::Sgpr(source))?;
-        let high = self.read(instruction, Operand::Sgpr(source.saturating_add(1)))?;
+        // A register pair, or a constant extended as `s_mov_b64` extends it (`pair`).
+        let [low, high] = self.pair(instruction, instruction.sources[0])?;
         let amount = self.read(instruction, instruction.sources[1])?;
         let amount = self.masked(amount, 0, LONG_SHIFT_MASK)?;
         // Shifts use five bits: below 32 the low word's top bits move into the high word

@@ -2,6 +2,7 @@
 
 pub mod barrier_program;
 pub mod compare;
+pub mod elect_program;
 pub mod evaluator;
 pub mod fetch;
 pub mod first_lane_program;
@@ -24,6 +25,7 @@ pub mod or_program;
 pub mod packed_cases;
 pub mod pixel;
 pub mod range_program;
+pub mod raw_program;
 pub mod read_address;
 pub mod readlane_program;
 pub mod scalar_cases;
@@ -31,6 +33,7 @@ pub mod scan;
 pub mod sdwa_cases;
 pub mod shared_program;
 pub mod store_reference;
+pub mod swap_program;
 pub mod text;
 pub mod thread_ir;
 pub mod thread_program;

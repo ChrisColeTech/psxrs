@@ -65,7 +65,7 @@ impl Translator<'_> {
                     self.start_reads();
                     let before = self.position();
                     self.instruction(instruction, index + 1 == instructions.len())?;
-                    self.check_order(instruction, before)?;
+                    self.order_load(instruction, before)?;
                     index += 1;
                 }
             }

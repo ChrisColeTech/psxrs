@@ -48,7 +48,7 @@ const fn inexact(name: &'static str, words: &'static [u32]) -> Case {
 }
 
 #[rustfmt::skip]
-pub const MORE: [Case; 144] = [
+pub const MORE: [Case; 145] = [
     s("s_add_u32", &[0x8004_0100, TAKE]),
     s("s_add_u32 and SCC", &[0x8004_0100, CHOOSE, TAKE]),
     s("s_sub_u32 and SCC", &[0x8084_0100, CHOOSE, TAKE]),
@@ -81,6 +81,7 @@ pub const MORE: [Case; 144] = [
     s("s_not_b32 and SCC", &[0xbe84_0700, CHOOSE, TAKE]),
     s("s_brev_b32", &[0xbe84_0b00, TAKE]),
     s("s_bcnt1_i32_b32 and SCC", &[0xbe84_0f00, CHOOSE, TAKE]),
+    s("s_bcnt1_i32_b64 and SCC", &[0xbe84_1000, CHOOSE, TAKE]),
     s("s_ff1_i32_b32", &[0xbe84_1300, TAKE]),
     s("s_flbit_i32_b32", &[0xbe84_1500, TAKE]),
     s("s_sext_i32_i8", &[0xbe84_1900, TAKE]),

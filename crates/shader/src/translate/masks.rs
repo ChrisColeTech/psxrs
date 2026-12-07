@@ -50,6 +50,10 @@ impl Translator<'_> {
                 self.low_lane_bit(instruction, id)
             }
             _ => {
+                // A 64-bit integer pair in a wave of 64 (`gfx10/lanes/ballot.rs`).
+                if let Some(bit) = self.pair_lane_bit(instruction, operand, id)? {
+                    return Ok(bit);
+                }
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
             }
@@ -86,13 +90,17 @@ impl Translator<'_> {
         operand: Operand,
         value: ValueId,
     ) -> Result<(), Error> {
+        let gfx10 = self.binary.generation == Generation::Gfx10;
         self.write(instruction, operand, value)?;
         if self.wave32() {
             return Ok(());
         }
         if let Operand::Sgpr(index) = operand {
-            self.forget(Operand::Sgpr(index.saturating_add(1)));
-        } else if operand == Operand::VccLo && self.binary.generation == Generation::Gfx10 {
+            let high = Operand::Sgpr(index.saturating_add(1));
+            // The word the high register held stays readable where the mask isn't written.
+            self.keep_high(high)?;
+            self.forget(high);
+        } else if operand == Operand::VccLo && gfx10 {
             // gfx10 programs use VCC's halves as two more words.
             self.forget(Operand::VccHi);
         }
