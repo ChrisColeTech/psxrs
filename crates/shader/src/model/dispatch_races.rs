@@ -22,6 +22,9 @@ pub(super) enum StorePlace {
     /// A dword's first byte.
     Bytes(ThreadAddress),
     Texel(TexelPlace),
+    /// A texel that threads share, by coordinates shifted right (`dispatch_texels.rs`):
+    /// written in an order the console leaves open.
+    Joint,
     /// An image atomic's texel or a buffer atomic's dword: any thread's, combined in any order
     /// with any other atomic (`dispatch_updates.rs`).
     Atomic,
@@ -89,11 +92,20 @@ impl DispatchModule {
                     continue;
                 }
                 Place::Texel(coordinates, _) => {
-                    let place = texel_place(binding, coordinates, &addresses, threads)?;
+                    let (place, shifts) = texel_place(binding, coordinates, &addresses, threads)?;
+                    let joint = shifts != [0; 3];
+                    if joint && !access.stores {
+                        return refuse(format!(
+                            "a load through binding {binding} at a texel that threads share"
+                        ));
+                    }
                     stores.push(Store {
                         binding,
                         range,
-                        place: StorePlace::Texel(place),
+                        place: match joint {
+                            true => StorePlace::Joint,
+                            false => StorePlace::Texel(place),
+                        },
                         stores: access.stores,
                         single: false,
                     });
@@ -143,52 +155,5 @@ impl DispatchModule {
             stores.extend(kept.map(|store| Store { single, ..store }));
         }
         Ok(stores)
-    }
-
-    /// No two threads store to the same byte. Each pair of stores is compared, and each store
-    /// with itself. One thread's own stores run in program order, but only through one
-    /// binding: the module doesn't say that two may be the same memory.
-    pub(super) fn check_stores(found: &[Store], threads: &Threads) -> Result<(), Error> {
-        let stores: Vec<&Store> = found.iter().filter(|it| it.stores).collect();
-        for (index, store) in stores.iter().enumerate() {
-            for other in &stores[index..] {
-                if std::ptr::eq(*store, *other) && store.single {
-                    continue;
-                }
-                if store.binding != other.binding {
-                    if store.range.overlaps(other.range) {
-                        return refuse(format!(
-                            "stores through bindings {} and {} may overlap",
-                            store.binding, other.binding
-                        ));
-                    }
-                    continue;
-                }
-                let meet = |what| format!("two threads may store to the same {what} of binding");
-                // One thread's texel stores at the same place run in program order.
-                let (first, second) = match (store.place, other.place) {
-                    (StorePlace::Bytes(first), StorePlace::Bytes(second)) => (first, second),
-                    (StorePlace::Texel(first), StorePlace::Texel(second)) if first == second => {
-                        continue;
-                    }
-                    (StorePlace::Atomic, StorePlace::Atomic) => continue,
-                    (StorePlace::Slot(first), StorePlace::Slot(second)) if first == second => {
-                        continue;
-                    }
-                    (StorePlace::Slot(_), StorePlace::Slot(_)) => {
-                        let text = "stores at slots of two counters may meet in binding";
-                        return refuse(format!("{text} {}", store.binding));
-                    }
-                    _ => return refuse(format!("{} {}", meet("place"), store.binding)),
-                };
-                let base = first.base.min(second.base);
-                let end = u64::from(first.base.max(second.base)) + DWORD;
-                let apart = first.apart(threads.counts, end - u64::from(base));
-                if first.factors != second.factors || !apart {
-                    return refuse(format!("{} {}", meet("bytes"), store.binding));
-                }
-            }
-        }
-        Ok(())
     }
 }
