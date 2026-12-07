@@ -166,6 +166,13 @@ impl Image {
     /// format reads it in its own number type, or in UNORM, SNORM or SRGB, which the device
     /// views every 8-bit target in. An integer read of a float target is not taken.
     pub fn is(&self, target: &Target) -> bool {
+        self.is_read(target, false)
+    }
+
+    /// As `is`; `integers` for a binding whose module takes integer texels (a dispatch's, a
+    /// kept table's), which may also read an 8_8_8_8 target's bytes raw as UINT or SINT. A
+    /// draw's modules sample floats, so an integer view of a target is no texture to it.
+    pub fn is_read(&self, target: &Target, integers: bool) -> bool {
         if self.keys != 0 && self.keys != target.layout.htile {
             return false;
         }
@@ -173,7 +180,7 @@ impl Image {
         let read_as = texture.number_format;
         let same_texels = match layout.format {
             Format::Color { data, number, .. } => {
-                let integer = data == EIGHT_BITS && INTEGERS.contains(&read_as);
+                let integer = integers && data == EIGHT_BITS && INTEGERS.contains(&read_as);
                 data == texture.data_format
                     && (number == read_as || VIEWED.contains(&read_as) || integer)
             }

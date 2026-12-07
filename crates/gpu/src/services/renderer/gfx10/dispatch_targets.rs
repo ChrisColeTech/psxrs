@@ -70,7 +70,7 @@ impl Drawn<'_> {
             let (texture, bytes, span) = image_span(image)?;
             return Ok((texture, bytes, span, false));
         };
-        if !image.is(target) {
+        if !image.is_read(target, true) {
             return Err(Error::Unsupported(format!(
                 "a dispatch binds the render target at {at:#x}, {:?}, as a texture with the \
                  words {words:08x?}",

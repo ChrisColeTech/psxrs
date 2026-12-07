@@ -225,7 +225,9 @@ fn an_srgb_texture_over_a_unorm_target_is_the_target() {
     let mut other = image;
     // An integer read of the 8_8_8_8 target is its bytes raw; a float read is not.
     other.texture.number_format = 4;
-    assert!(other.is(&Target { address, layout }), "an integer read");
+    let target = Target { address, layout };
+    assert!(other.is_read(&target, true), "an integer read");
+    assert!(!other.is(&target), "a draw's modules sample floats");
     other.texture.number_format = 7;
     assert!(!other.is(&Target { address, layout }), "a float read");
     other.texture.number_format = 9;

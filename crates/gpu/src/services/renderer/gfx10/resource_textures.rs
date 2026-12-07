@@ -101,7 +101,7 @@ fn entry(
         Some(_) if shape != ImageShape::Plane => Err(Error::Unsupported(format!(
             "the render target at {at:#x} read as {shape:?}"
         ))),
-        Some(target) if image.is(target) => drawn(&image, rendered),
+        Some(target) if image.is_read(target, integers) => drawn(&image, rendered),
         Some(target) => Err(Error::Unsupported(format!(
             "the render target at {at:#x}, {:?}, as a texture with the words {words:08x?}",
             target.layout
