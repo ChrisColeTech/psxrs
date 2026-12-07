@@ -3279,7 +3279,191 @@ sums, row permutes and lane reads reach the right lanes. (3) The lane of thread 
 8 x 8 group is x + 8 y (the repository's own thread numbering). Not rps5e or AnyPS5: no rule of
 this batch rests on their measurements.
 
-## Handover for successor 15 (2026-12-07, at `10bde320`)
+## Live stop: `43532242` (`shaders.rpf@d80ab5e`), `v_movreld_b32`, and the VOP census (2026-12-07, run p18)
+
+"VOP1 opcode: unsupported opcode 0x42" at word 0x801 is `v_movreld_b32 v12, v162` (VGPR
+`d + M0` gets the source), the write of `v_movrels_b32`, in waterfall loops that fill an array
+of registers by an index. Behind it the waterfall loop wasn't recognised (the scheduler puts
+`v_movreld`s between the `s_andn2` and the EXEC restore), and the index must be bounded.
+
+| Rule | How it is checked |
+|---|---|
+| **`v_movreld_b32`** (`translate/gfx10/relative_write.rs`): a known index names its register; otherwise every register from `d` to `d` + the index's largest value (constants, masks, shifts, sums, products, selects; `index_limit`) is a select (the source where M0 names it, what it held where not; a register nothing wrote holds 0 for that, one that holds no word is refused); an index with no known largest value is refused by name | `shader gfx10_movreld`: filled by an index in a waterfall loop and read back by `v_movrels_b32`, both loop shapes, against the interpreter in many worlds, `spirv-val`; the refusal. **`43532242` compiles** with its live user words `[4b59f788 00000010]` |
+| **A waterfall loop's removal anywhere in the body** (`translate/waterfall.rs`): the `s_andn2` need not be the instruction before the restore, when only vector moves follow it | `gfx10_waterfall` (7 tests) unchanged and passing; `gfx10_movreld` |
+
+**The census** (`gfx10_scan_dumps`, all 18,340 programs, every instruction, by LLVM's
+lengths; the VOP opcodes GTA VI uses that the decoder or translator lacked, programs in
+brackets) and what was done, each rule proved against the interpreter in many worlds (the
+interpreter's own semantics are the ISA text's):
+
+| Opcodes | Rule | Proof |
+|---|---|---|
+| `v_cmp{,x}_{lt,eq,le,gt,ne,ge}_{u64,i64}` e32 and VOP3 forms (~300) | two register pairs or inline integers (sign-extended): high words ordered (signed for `i64`), then low words unsigned; outcome numbered as the 32-bit compares (`translate/gfx10/wide_compare.rs`). The VOP3 compare's SDST is now read as a mask (it was read as a VGPR) | `gfx10_wide_compare`: five pair relations x 12 opcodes x short, VOP3, `v_cmpx` forms |
+| `v_add_nc_u16`, `sub_nc_u16`, `mul_lo_u16`, `lshrrev_b16`, `ashrrev_i16`, `lshlrev_b16`, `max/min_{u16,i16}`, `add_nc_i16`, `sub_nc_i16` (~170) and `v_cmp{,x}_*_{u16,i16}` (~85) | 16-bit numbers from the half `op_sel` names (SDWA: the select's low 16 bits), wrapping arithmetic, shifts by the low four bits, result in the half `op_sel` bit 3 names, the other half kept; clamp or output scale refused (`translate/gfx10/int16.rs`) | `gfx10_int16`: every op x six `op_sel` patterns, the compares in short, VOP3, SDWA forms. Mutation-checked: a wrong interpreter fails it |
+| `v_ldexp_f32` (143), `v_cvt_rpi_i32_f32` (4) | ldexp: the product with 2^e as one multiplication when e is in -126..127, else two (the in-range part second, so the first is exact wherever the result isn't 0 or infinity); rpi: the floor plus one where the fraction is at least a half (`translate/gfx10/ldexp.rs`) | `gfx10_scaled`: exponents -255..256, source floats and wider ones, neg/abs/output scale; found and fixed a double rounding in a first version |
+| `v_mad_u64_u32` (without a literal) | the gfx7 rule (`wide_multiply_add`) now reached: the table row and `SAME` row | decodes; not run (no interpreter for it) |
+
+**Still open from the census** (programs): `v_mad_u64_u32` with a literal as a 64-bit operand
+(15: the literal's extension to 64 bits isn't grounded), `v_pk_fmac_f16` (10), `v_sub_co_ci_u32`
+SDWA (8), `v_cvt_u16_f16` (4), `v_add_f16` in a form without a rule (2), `s_ashr_i64` (6, scalar).
+**Assumptions:** the ldexp exponent beyond 254 saturates (differs only for a denormal source
+scaled up past that); the `v_movreld` write of an unwritten register's other lanes holds 0 and
+an index past the register file writes nothing; `v_cvt_rpi_i32_f32` is the floor of the exact
+sum (the ISA text's `floor(S0 + 0.5)`; the hardware's rounding of that sum isn't measured). No
+rule here rests on rps5e or AnyPS5.
+
+## Counts at `3d21a508` (2026-12-07, `gfx10_coverage_dumps`, 378 s)
+
+GTA VI: graphics passing `spirv-val` **4,902 → 4,904** of 18,340 (0 rejected; fingerprint
+`015f759ba3fa967b`); compute **5 alone + 997 with a dispatch check = 1,002** (was 991 at the
+start of this successor, 926 at batch 8); pixel 2,657 of 7,638 compile, vertex 2,242 of 6,880.
+First blockers by group: vote that reads other lanes in a pixel or vertex program **517**
+(unchanged); a loop that may turn unevenly with a vote, a lane read or a group barrier (first
+blockers, summed over the listed reasons) 27 + 12 + 12 + 8 + 5 + 4 + 3 + 2 + 2 + 2 + 1 + 1 votes,
+57 lane reads, 22 + 8 + 5 + 4 + 2 + 1 + 1 + 1 barriers; `v_readfirstlane_b32` of a value that may
+differ between lanes: 2,486 first blockers in compute, 429 in pixel, 85 in vertex; `s_quadmask` 398; waterfall loops whose remaining lanes aren't EXEC at their
+start 135. PS4 fingerprint: not re-run (no gfx7 file changed).
+
+## Live stop: `c7982181` (`shaders.rpf@dbbd3d1`), a group barrier of ours in an uneven loop (2026-12-07, run p20)
+
+Successor 16, base `353ec448`. The stop ("s_waitcnt: a group barrier in a loop that may turn
+more often in some threads", word 0xa) was the lockstep rule's barrier, not the game's (its
+first loop, words 0xa to 0x19, has no `s_barrier`; the game's are at 0x21, 0xac, 0x13c and
+0x140). The loop's `ds_write_b32` and `ds_write2_b32` are at `12 * element`, where `element`
+is the thread's x plus a multiple of the group's size 1,024.
+
+| Rule | How it is checked |
+|---|---|
+| **A stretch of the program between its own barriers whose shared accesses are each thread's own** (`translate/thread_private.rs`, `shared.rs`): a dword is taken as `factor * s + offset`, `s` the thread's number plus whole groups (a thread number, a loop variable that starts as one and steps by a multiple of the group's size, selects of such, sums with constants, products and left shifts by constants, a right shift when the factor divides, an AND with `2^k - 1` when the group's size divides `2^k`). When every access of the stretch has one nonzero factor and the offsets lie closer together than it, no two threads' dwords meet, so the stretch's lockstep barriers order only the thread's own accesses (`Barrier { group: false }`) and the loop needs no uniform count. The stretch is assumed so while translated and proved once the program is (`check_threads`); one that fails, or any stretch an `s_barrier` inside a loop touches, is translated again with group barriers (`start.rs`). The group must be one compute group along x, a power of two | `shader gfx10_thread_private` (uses `gfx10_support/thread_program.rs`, GTA VI's loop shape over 1,024 threads and 2,500 elements): accepted with exactly the `s_barrier` as a group barrier; **IR evaluation thread by thread** (`thread_ir.rs`, loops included): 1,024 threads, every dword touched by one thread only, the written dwords exactly those of each thread's elements; factor 1 dword with two dwords written is **refused** by the same message as before; factor 2 accepted. **Device, bus 02, validation layer on:** `gpu gfx10_thread_private`, 20 runs, all 1,024 sums as computed, no validation message |
+
+**Assumptions (ours; no reference's measurements):** the products don't wrap 32 bits (a thread
+number past 2^32 / factor would put another thread's dword in range; an access past the group's
+LDS reads 0 and writes nothing, `backend/spirv/shared.rs`, so no clamp can make threads meet);
+a lane-private (`ds_*_addtid_b32`) program keeps its own rule and is never asked this.
+
+### The same stop, next three blockers (coordinator's order: live stop before the census)
+
+After the barrier rule `c7982181` stopped at word 0x34, `v_readfirstlane_b32 s14, v3` (the
+divide-by-constant idiom `v_cvt_f32_u32 s23; v_rcp_iflag_f32; v_mul_f32 0x4f7ffffe;
+v_cvt_u32_f32`). **Which case:** the value is the same in every lane: the printed expression is
+a chain of selects (a vector write under `v_cmpx`'s predicate: the new value where the lane
+wrote, the register's old value elsewhere) around `cvt_u32(mul(rcp(cvt_f32(s23))))`, and
+`s23` is a `TableWord`, read before the dispatch. What depended on the lane was only the
+selects' conditions, which read a shared word (`ds_read_b32 v2` at word 0x25), so the rule
+that drops a select's old arm (conditions 1 to 3 of `gfx10/lanes.rs`) failed: `implies` is
+structural, and the EXEC of the followed lane is itself a select on the lane's predicate (its
+other arm the EXEC before the `v_cmpx`), which no ANDs of the write's predicate follow from.
+It is the loop-free case, not an uneven exit.
+
+| Rule | How it is checked |
+|---|---|
+| **A write under the EXEC it is read under** (`gfx10/lanes/wrote.rs`, `wrote_under`; `Shared::exec_writes` records, for each select a vector write made, the EXEC value then): EXEC is the same value now as when the write was made and has a lane (as condition 1), so the hardware ran the write for every lane that is on, whatever the followed lane's predicate shows. Such a select's old arm is dropped without its condition having to be the same in every lane (it isn't noted as a shared read taken to be quiet either) | `shader gfx10_thread_private`: the program (`barrier_program.rs`) is accepted, and **with `s_mov_b64 exec, -1` between the write and the read it is refused** ("may differ between lanes": the lanes turned on again never ran the write). IR evaluation, 1,024 threads (`thread_ir.rs` now evaluates stores and shared reads): every thread stores `4 * (7 t + 1) + 1073741696` below 700, else 0. Device, bus 02, validation on, 20 runs |
+| **A loop's one exit** (`iterate/single_exit.rs`): a loop whose only exit is one branch to one target, with an unconditional back branch, leaves every lane that entered through it; the predicate there is the one the lane arrived with, not the union of the last turn's edge cases (which says the same but in a form no join rule reduces). **gfx10 compute only**: on every stage it cost 81 GTA VI vertex programs their scalar loop variables ("a loop variable: the lane may not have run a write the wave ran", `kept_words`), whose check compares predicates by form. Why the new form fails it is open | the same program: its first loop is uneven, and without this the EXEC after it (and so the second loop's predicate) kept the first loop's cases |
+| **A join that is one of its parts** (`truth_table.rs` `or_by_table`): the OR of two bits is also taken to be a conjunct of either when their truth tables say so (`(a AND x) OR (a AND NOT x AND y) OR ...` is `a`; up to 12 other bits, the old limit) | same program; without it the second loop's back branch is not the same in the group |
+
+Needed, each one: switching any of the three off makes `c7982181` stop again (the first at
+word 0x34, the other two at the loop with the `s_barrier` at word 0xb0). **After them
+`c7982181` compiles** (`shaders.rpf@dbbd3d1`, user words `[107bef90 00000010 4b1d86e8
+00000010]`: "needs a dispatch check", `spirv-val` clean). **Assumption (ours):** a loop that
+ends has every lane that entered leave it once; a lane stuck in a loop isn't modelled.
+
+## Handover for successor 16 (2026-12-07, at the commit after `3d21a508`)
+
+Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`
+(`2b25a4d1`). Rules as in the assignment. Device runs on bus 02 with
+`VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin`,
+`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`, `PSXRS_VULKAN=1`, `PSXRS_GPU_BUS=02`;
+title tests need `PSXRS_GFX10_TITLE=E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001`;
+`PSXRS_SPIRV_VAL=...\vksdk-x\Bin\spirv-val.exe` for the coverage run. A program by hash:
+`PSXRS_GFX10_ONLY=<hash>` with `gfx10_inspect_dumps` (a listing under
+`target/shader-gfx10-listings/`; **it doesn't print DPP controls**: a two-dword `v_add_f32_e32` is
+a DPP add) or `gfx10_coverage_dumps` with `PSXRS_GFX10_ONLY=shaders.rpf@<offset>` and
+`PSXRS_GFX10_USER=<hex user words>` (the live stop's words) to see its first blocker. The
+census of every opcode without a rule is `gfx10_scan_dumps` (12 s). The hand-written
+interpreter tests (`agree`) take words from `llvm-mc -mcpu=gfx1013 -mattr=+wavefrontsize64
+-show-encoding` (C:\msys64\clang64\bin). **Style limits bite**: 200 lines a source file, 250 a
+test; new translator rules go in child modules by `#[path]` (`translate/gfx10/mod.rs` is at
+its limit), the interpreter's extra operations hang off `Machine::relative` (`vector.rs` is at
+its limit).
+
+**This successor's commits:** `823e4c18` joint stores (`x >> k` coordinates) and
+single-level views of one surface not overlapping, `60711e70` proved on the device with p17's
+five views; `ddd8d84e` `v_movreld_b32` and the waterfall loop shape with vector moves in it
+(`43532242`); `3d21a508` the VOP census class (64-bit and 16-bit integer compares and ops,
+`v_ldexp_f32`, `v_cvt_rpi_i32_f32`, `v_mad_u64_u32`); the merge fix after it (an unnecessary
+cast in the interpreter's `int16.rs`, and `gfx10_refusals` now uses the unassigned VOPC opcode
+0x8f for its VOP3-form case, since 0x89 to 0x8e are the 16-bit signed compares).
+
+**Live stop in progress when this was written: `c7982181`** (`shaders.rpf@dbbd3d1`, compute,
+groups of 1024 x 1, run p20, user words `[107bef90 00000010 4b1d86e8 00000010]`): "s_waitcnt: a
+group barrier in a loop that may turn more often in some threads" (word 0xa). The loop (words
+0x0a to 0x19) is `v_cmpx_gt_u32 s22, v1` with v1 = the thread's x and `v1 += 0x400` (the group
+size); s22 is a dword read from memory behind the user pointer (`+0x24`), the same in every
+thread. A thread's trips are `ceil((s22 - t) / 1024)`: **not the same in the group** (for
+s22 < 1024, threads t >= s22 take 0 turns, the others 1), and the program is still valid on
+hardware, because **the barrier isn't the game's**: its one `s_barrier` is at word 0x21, after
+the loop. The loop's barrier is the lockstep rule's (`translate/shared.rs`: the state of shared
+memory at a loop head is unknown, so the first `ds_write_b32` / `ds_write2_b32` in the body,
+at `v2 = 12 * thread`, gets a group barrier). A uniform-trips rule can't take it. **The fix:**
+prove the loop's LDS accesses are thread-private (each thread's dwords are its own: the address
+is a sum of the thread's number times a factor, the offsets keep two threads' dwords apart;
+`model/thread_address.rs` `apart` is the proof's shape, but the translator decides the barrier,
+so the proof needs a translation-time form, as `shared.private` has for `ds_*_addtid_b32` in
+a group of one wave) and then emit `Barrier { group: false }`, which orders only the thread's
+own accesses. Needs the group's size (`dispatch.group_size`) and the instructions' offsets.
+Device proof after it: a loop of that shape over a group of 1024 whose count isn't a multiple
+of the group, results read back.
+
+**Counts:** above (`3d21a508`).
+
+**Refused groups still open, and which stops named them:**
+1. 517 pixel or vertex programs with a VCC vote that also read other lanes
+   (`shaders.rpf@354d20d`): no GTA VI stop has named them.
+2. 198 whose off lanes have a VCC bit not known (`shaders.rpf@3f4526`): no stop yet.
+3. Votes, lane reads and barriers in loops that turn unevenly (the counts above;
+   `shaders.rpf@1b476e`, `2991642`, `29ae48d`): **p20's `c7982181` is this group's first stop**
+   (a barrier from the lockstep rule, see above), and it is the likeliest to be named again.
+4. The 856 mask-bit blockers (lane masks spilled) and the 266 lane-mask programs.
+5. `v_readfirstlane_b32` of a value that may differ between lanes (2,486 first blockers): a
+   waterfall that isn't recognised, or a value no loop makes uniform; look at the shapes in
+   `translate/waterfall_shapes.rs` against a sample.
+6. D16 formats (`buffer_*_format_d16_*`, 70 programs stopped at one): needs a rule for what a D16
+   load leaves in the untouched half and the store conversions (nothing measured).
+7. Image dimension against T# type: only 2D-array over a type 9 T# is taken; the rest need a
+   device proof of each view.
+8. Multisampled images, `offen` formatted loads, `tbuffer_store`.
+
+**Still open from the VOP census** (programs): `v_mad_u64_u32` with a literal as a 64-bit
+operand (15: how a literal extends to 64 bits isn't grounded), `v_pk_fmac_f16` (10),
+`v_sub_co_ci_u32` in SDWA form (8), `v_cvt_u16_f16` (4), `v_add_f16` in a form without a rule
+(2), `s_ashr_i64` (6, scalar), `s_trap` (180), `s_bcnt1_i32_b64` (125), `v_cmpx` forms the
+scan names beyond VOP.
+
+**Assumptions made this successor, open:**
+- (joint store) the order of racing writes to one texel is open on the console too (no
+  measurement); the check takes one store's own threads sharing a texel and nothing else on the
+  binding. Single-level views of different levels of one surface don't meet (T# words 0, 1, 2,
+  3 but its levels, 4, 5 equal).
+- (`60711e70` test) the thread (x, y) of a group of 8 x 8 is lane x + 8 y; the expected values
+  are box means, not a model of the lanes. The listing's missing DPP controls hid why a first
+  lane model was wrong.
+- (`v_movreld`) an unwritten register holds 0 for the choice, a register that holds no word is
+  refused, an index with no known largest value is refused, an index past the register file
+  writes nothing.
+- (`v_ldexp_f32`) an exponent beyond 254 saturates; differs only for a denormal source scaled
+  up past that. (`v_cvt_rpi_i32_f32`) the floor of the exact sum; the hardware's rounding of
+  `S0 + 0.5` isn't measured.
+- (earlier, still open) mip level operand relative to the T#'s base level; masked loads (the
+  mask word is one value, the mask image doesn't share memory); single-thread store; array over
+  plane (rps5e's measurement); a wave of 64 is the group's 64 consecutive threads in two
+  subgroups of 32; a pixel program's subgroup is its wave.
+- No rule here rests on rps5e's or AnyPS5's measurements except array-over-plane (rps5e).
+
+**What's next:** a live stop from the lead first. Then `c7982181` as above; then the
+re-measure after each batch; then groups 1 to 3 as stops name them, the census's open items,
+and D16 once a rule exists.
+
+## Handover for successor 15 (superseded by the one above; 2026-12-07, at `10bde320`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`
 (`9378cccc`) before the last commit. Rules as in the assignment: bus 02 for device runs with

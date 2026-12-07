@@ -165,6 +165,7 @@ vop1	7	v_cvt_u32_f32	1	1	anls
 vop1	8	v_cvt_i32_f32	1	1	anls
 vop1	10	v_cvt_f16_f32	1	1	anlosF
 vop1	11	v_cvt_f32_f16	1	1	anlosf
+vop1	12	v_cvt_rpi_i32_f32	1	1	anls
 vop1	13	v_cvt_flr_i32_f32	1	1	-
 vop1	14	v_cvt_off_f32_i4	1	1	los
 vop1	17	v_cvt_f32_ubyte0	1	1	los
@@ -330,6 +331,54 @@ vopc	211	v_cmpx_le_u32	m	1 1	sx
 vopc	212	v_cmpx_gt_u32	m	1 1	sx
 vopc	213	v_cmpx_ne_u32	m	1 1	sx
 vopc	214	v_cmpx_ge_u32	m	1 1	sx
+vopc	137	v_cmp_lt_i16	m	1 1	Gls
+vopc	138	v_cmp_eq_i16	m	1 1	Gls
+vopc	139	v_cmp_le_i16	m	1 1	Gls
+vopc	140	v_cmp_gt_i16	m	1 1	Gls
+vopc	141	v_cmp_ne_i16	m	1 1	Gls
+vopc	142	v_cmp_ge_i16	m	1 1	Gls
+vopc	153	v_cmpx_lt_i16	m	1 1	Glsx
+vopc	154	v_cmpx_eq_i16	m	1 1	Glsx
+vopc	155	v_cmpx_le_i16	m	1 1	Glsx
+vopc	156	v_cmpx_gt_i16	m	1 1	Glsx
+vopc	157	v_cmpx_ne_i16	m	1 1	Glsx
+vopc	158	v_cmpx_ge_i16	m	1 1	Glsx
+vopc	169	v_cmp_lt_u16	m	1 1	Gls
+vopc	170	v_cmp_eq_u16	m	1 1	Gls
+vopc	171	v_cmp_le_u16	m	1 1	Gls
+vopc	172	v_cmp_gt_u16	m	1 1	Gls
+vopc	173	v_cmp_ne_u16	m	1 1	Gls
+vopc	174	v_cmp_ge_u16	m	1 1	Gls
+vopc	185	v_cmpx_lt_u16	m	1 1	Glsx
+vopc	186	v_cmpx_eq_u16	m	1 1	Glsx
+vopc	187	v_cmpx_le_u16	m	1 1	Glsx
+vopc	188	v_cmpx_gt_u16	m	1 1	Glsx
+vopc	189	v_cmpx_ne_u16	m	1 1	Glsx
+vopc	190	v_cmpx_ge_u16	m	1 1	Glsx
+vopc	161	v_cmp_lt_i64	m	2 2	l
+vopc	162	v_cmp_eq_i64	m	2 2	l
+vopc	163	v_cmp_le_i64	m	2 2	l
+vopc	164	v_cmp_gt_i64	m	2 2	l
+vopc	165	v_cmp_ne_i64	m	2 2	l
+vopc	166	v_cmp_ge_i64	m	2 2	l
+vopc	177	v_cmpx_lt_i64	m	2 2	lx
+vopc	178	v_cmpx_eq_i64	m	2 2	lx
+vopc	179	v_cmpx_le_i64	m	2 2	lx
+vopc	180	v_cmpx_gt_i64	m	2 2	lx
+vopc	181	v_cmpx_ne_i64	m	2 2	lx
+vopc	182	v_cmpx_ge_i64	m	2 2	lx
+vopc	225	v_cmp_lt_u64	m	2 2	l
+vopc	226	v_cmp_eq_u64	m	2 2	l
+vopc	227	v_cmp_le_u64	m	2 2	l
+vopc	228	v_cmp_gt_u64	m	2 2	l
+vopc	229	v_cmp_ne_u64	m	2 2	l
+vopc	230	v_cmp_ge_u64	m	2 2	l
+vopc	241	v_cmpx_lt_u64	m	2 2	lx
+vopc	242	v_cmpx_eq_u64	m	2 2	lx
+vopc	243	v_cmpx_le_u64	m	2 2	lx
+vopc	244	v_cmpx_gt_u64	m	2 2	lx
+vopc	245	v_cmpx_ne_u64	m	2 2	lx
+vopc	246	v_cmpx_ge_u64	m	2 2	lx
 vop3	320	v_mad_legacy_f32	1	1 1 1	ano
 vop3	321	v_mad_f32	1	1 1 1	ano
 vop3	322	v_mad_i32_i24	1	1 1 1	-
@@ -359,6 +408,20 @@ vop3	361	v_mul_lo_u32	1	1 1	-
 vop3	362	v_mul_hi_u32	1	1 1	-
 vop3	364	v_mul_hi_i32	1	1 1	-
 vop3	376	v_xor3_b32	1	1 1 1	-
+vop3	374	v_mad_u64_u32	2	1 1 2	c
+vop3	866	v_ldexp_f32	1	1 1	ano
+vop3	771	v_add_nc_u16	1	1 1	G
+vop3	772	v_sub_nc_u16	1	1 1	G
+vop3	773	v_mul_lo_u16	1	1 1	G
+vop3	775	v_lshrrev_b16	1	1 1	G
+vop3	776	v_ashrrev_i16	1	1 1	G
+vop3	777	v_max_u16	1	1 1	G
+vop3	778	v_max_i16	1	1 1	G
+vop3	779	v_min_u16	1	1 1	G
+vop3	780	v_min_i16	1	1 1	G
+vop3	781	v_add_nc_i16	1	1 1	G
+vop3	782	v_sub_nc_i16	1	1 1	G
+vop3	788	v_lshlrev_b16	1	1 1	G
 vop3	783	v_add_co_u32	1	1 1	c
 vop3	864	v_readlane_b32	1	1 1	r
 vop3	865	v_writelane_b32	1	1 1	-

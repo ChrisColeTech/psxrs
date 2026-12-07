@@ -135,12 +135,9 @@ impl Translator<'_> {
             Operand::Vgpr(_) => self.lane()?,
             _ => self.active,
         };
-        let old = match self.slot(operand) {
-            Some(slot) => slot.clone(),
-            None => {
-                let reason = format!("destination {operand:?} is not translated");
-                return Err(self.error(instruction, FIELD_OPERAND, reason));
-            }
+        let Some(old) = self.slot(operand).map(|slot| slot.clone()) else {
+            let reason = format!("destination {operand:?} is not translated");
+            return Err(self.error(instruction, FIELD_OPERAND, reason));
         };
         let mut replaced = matches!(old, Slot::Undefined | Slot::Missing(_));
         let old = match old {
@@ -151,6 +148,7 @@ impl Translator<'_> {
         };
         // A scalar that follows the wave keeps its old value only where no lane ran the block.
         let kept = self.write_guard(operand, value, guard)?;
+        let before = self.program.values.len();
         let stored = match old {
             Some(old) if !self.replaces(value, old)? => self.select(kept, value, old)?,
             Some(_) => {
@@ -159,6 +157,7 @@ impl Translator<'_> {
             }
             None => value,
         };
+        self.note_exec_write(operand, stored, before);
         self.keep_word(operand, old, (value, stored, guard))?;
         self.note_scalar_join(operand, (value, stored, kept));
         if let Some(slot) = self.slot(operand) {

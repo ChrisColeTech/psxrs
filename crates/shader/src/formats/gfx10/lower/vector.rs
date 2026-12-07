@@ -163,6 +163,7 @@ pub(super) fn lower(instruction: &gfx10::Instruction) -> Result<Instruction, Err
     let own = OWN.contains(&key)
         || OWN_MORE.contains(&key)
         || instruction.operation.writes_only_exec()
+        || super::vector_rows::wide_compare(key)
         || key == ("vopc", ownc::V_CMP_CLASS_F32);
     let mut lowered = match same.or_else(|| same_compare(instruction.operation)) {
         Some(opcode) => record(instruction, Class::Vop, opcode)?,

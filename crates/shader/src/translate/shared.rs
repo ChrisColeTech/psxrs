@@ -17,10 +17,20 @@
 //! thread's own accesses (`Barrier { group: false }`). A base that isn't known, or two bases
 //! that let two lanes meet, makes the translation start again without this (`translate`).
 //!
+//! **Memory a thread uses alone** (`thread_private.rs`). Between two of the program's own
+//! barriers, when every access is at a dword that is the thread's number times one factor plus
+//! an offset, with the offsets closer than the factor, no two threads' dwords meet whatever the
+//! group's size, and the same barriers order only the thread's own accesses. The stretch is
+//! assumed to be so while it is translated and checked once the program is; one that is not is
+//! translated again with group barriers (`start.rs`).
+//!
 //! **Where a barrier may be.** Branches become predicates, so every thread meets every
 //! barrier, as every wave of a group does on the console. A loop turns once per thread, so a
 //! loop with a group barrier must turn as often in every thread of the group: its condition
 //! must be the same in the whole group (`same_in_group`), or the loop is refused.
+
+#[path = "thread_private.rs"]
+pub(super) mod thread_private;
 
 use super::Translator;
 pub(super) use super::shared_state::{Access, Shared};
@@ -44,7 +54,7 @@ impl Translator<'_> {
             return Err(self.refuse_shared(instruction, reason));
         }
         if self.shared.needs_barrier(access) {
-            let group = !self.shared.private;
+            let group = !self.shared.thread_private();
             self.barrier(instruction, group)?;
         }
         self.shared.note(access);
@@ -53,6 +63,10 @@ impl Translator<'_> {
 
     /// `s_barrier`.
     pub(super) fn group_barrier(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let (values, effects) = (self.program.values.len(), self.program.block.len());
+        let in_loop = !self.frames.is_empty();
+        self.shared
+            .open(instruction.offset, values, effects, in_loop);
         self.barrier(instruction, true)
     }
 

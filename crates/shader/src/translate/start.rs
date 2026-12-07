@@ -3,10 +3,11 @@
 //! that took a memory read as the same in every lane and writes memory
 //! (`unwritten_memory.rs`).
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use super::loops::{self, LoopPlan};
 use super::registers::{Registers, Slot};
+use super::shared::thread_private::group_threads;
 use super::{Translator, control_graph, doubts, shared, shared_loops};
 use crate::constants::FIELD_BRANCH;
 use crate::model::{Error, Instruction, Program, ShaderBinary, ValueId};
@@ -19,23 +20,33 @@ pub(crate) fn translate(
     instructions: &[Instruction],
 ) -> Result<Program, Error> {
     let mut assumed = [shared_loops::lane_private(binary, instructions), true];
+    // The stretches between the program's own barriers that turned out not to be each
+    // thread's own (`thread_private.rs`), which only a program with no lane-private memory
+    // is asked about.
+    let mut refused = BTreeSet::new();
     loop {
-        let (program, broken) = translate_once(binary, instructions, assumed)?;
-        // Each pass drops an assumption that was made, so there are at most three.
-        if broken == [false; 2] {
+        let threads = if assumed[0] { 0 } else { group_threads(binary) };
+        let pass = (assumed, threads, &refused);
+        let (program, broken, failed) = translate_once(binary, instructions, pass)?;
+        // Each pass drops an assumption that was made or refuses a stretch, so it ends.
+        if broken == [false; 2] && failed.is_subset(&refused) {
             return Ok(program);
         }
         assumed = [assumed[0] && !broken[0], assumed[1] && !broken[1]];
+        refused.extend(failed);
     }
 }
 
 /// `[private, memory]` are the assumptions made (`shared::Shared`), and come back as the ones
-/// the program broke.
+/// the program broke, with the stretches that are not each thread's own.
 fn translate_once(
     binary: &ShaderBinary,
     instructions: &[Instruction],
-    [private, memory]: [bool; 2],
-) -> Result<(Program, [bool; 2]), Error> {
+    ([private, memory], threads, refused): ([bool; 2], u32, &BTreeSet<usize>),
+) -> Result<(Program, [bool; 2], BTreeSet<usize>), Error> {
+    let mut shared = shared::Shared::new(private, memory);
+    shared.threads = threads;
+    shared.refused.clone_from(refused);
     let mut translator = Translator {
         program: Program::default(),
         binary,
@@ -52,7 +63,7 @@ fn translate_once(
         frames: Vec::new(),
         stretch: 0,
         doubts: doubts::Doubts::default(),
-        shared: shared::Shared::new(private, memory),
+        shared,
     };
     // Every lane the hardware starts a program on is on.
     let on = translator.flag(true)?;
@@ -67,6 +78,7 @@ fn translate_once(
     })?;
     translator.run(instructions, 0..instructions.len(), false)?;
     translator.check_quiet()?;
+    translator.check_threads();
     let broken = [translator.shared.broken, translator.memory_written()];
-    Ok((translator.program, broken))
+    Ok((translator.program, broken, translator.shared.failed))
 }

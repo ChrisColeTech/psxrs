@@ -7,6 +7,12 @@ use crate::constants::opcodes::vop;
 use crate::model::gfx10::{self, Control as Own};
 use crate::model::{Control, Error, HalfInterpolation, Instruction, LaneFlags};
 
+/// The 64-bit integer compares (0xa0-0xa7 and 0xe0-0xe7; `v_cmpx_*` at 0xb0-0xb7 and
+/// 0xf0-0xf7), which `translate/gfx10/wide_compare.rs` translates.
+pub(super) fn wide_compare((class, number): (&str, u16)) -> bool {
+    class == "vopc" && matches!(number >> 4, 0xa | 0xb | 0xe | 0xf) && number & 8 == 0
+}
+
 /// `v_interp_p1ll_f16` and `v_interp_p2_f16` (`translate/gfx10/half_interpolation.rs`).
 pub(super) fn half_interpolation(
     instruction: &gfx10::Instruction,
@@ -69,7 +75,8 @@ pub(super) fn permlane(instruction: &gfx10::Instruction) -> Option<Result<Instru
 /// whose carry it names as gfx7's long forms do. The 16-bit float conversions are not here:
 /// gfx10 keeps the other half of a 16-bit result, where gfx7 clears it (`lower/half.rs`).
 #[rustfmt::skip]
-pub(super) const SAME_MORE: [(&str, u16, u16); 29] = [
+pub(super) const SAME_MORE: [(&str, u16, u16); 30] = [
+    ("vop3", own3::V_MAD_U64_U32, vop::V_MAD_U64_U32),
     ("vop3", own3::V_ADD_CO_U32, vop::V_ADD_I32),
     ("vop3", own3::V_SUB_CO_U32, vop::V_SUB_I32),
     ("vop3", own3::V_SUBREV_CO_U32, vop::V_SUBREV_I32),
@@ -104,7 +111,8 @@ pub(super) const SAME_MORE: [(&str, u16, u16); 29] = [
 /// Operations with a rule in `translate/gfx10/vector_ops.rs`, besides every `v_cmpx_*` and
 /// the class compares.
 #[rustfmt::skip]
-pub(super) const OWN_MORE: [(&str, u16); 23] = [
+pub(super) const OWN_MORE: [(&str, u16); 25] = [
+    ("vop3", own3::V_LDEXP_F32), ("vop1", own1::V_CVT_RPI_I32_F32),
     ("vop1", own1::V_MOVRELS_B32), ("vop1", own1::V_MOVRELD_B32),
     ("vop3", own3::V_CVT_PK_U8_F32),
     ("vop3", own3::V_READLANE_B32), ("vop3", own3::V_WRITELANE_B32),

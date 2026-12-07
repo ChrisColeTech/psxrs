@@ -71,9 +71,9 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
         return Ok(instruction);
     }
     let width = site.wave.dwords(operation.output);
-    instruction.destination = Some(match operation.has('r') {
-        // `v_readlane_b32` writes a scalar register.
-        true => scalar_destination(site, bits(word, 0, 8), operation.output)?,
+    instruction.destination = Some(match operation.has('r') || operation.output == MASK_WIDTH {
+        // `v_readlane_b32` and a compare write a scalar register (a mask).
+        true => scalar_destination(site, bits(word, 0, 8), width)?,
         false => vgpr(site, word, 0, width)?,
     });
     let (output, clamp) = (byte(extra, 27, 2), flag(word, 15));
@@ -84,7 +84,10 @@ pub(super) fn decode(reader: &mut Reader<'_>, site: Site, word: u32) -> Result<I
         let mask = site.wave.dwords(MASK_WIDTH);
         instruction.carry = Some(scalar_destination(site, bits(word, 8, 7), mask)?);
         absolute = 0;
-    } else if operation.has('f') || operation.has('F') || operation.has('L') {
+    } else if ['f', 'F', 'G', 'L']
+        .into_iter()
+        .any(|flag| operation.has(flag))
+    {
         halves = byte(word, 11, 4);
     } else {
         site.clear(word, OPERAND_HALVES, "VOP3 operand halves")?;

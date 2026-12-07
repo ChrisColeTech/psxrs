@@ -9,7 +9,7 @@ use crate::model::{Control, Error, Half, Instruction};
 
 /// Whether a row has this rule.
 pub(super) fn has_rule(operation: &gfx10::Operation) -> bool {
-    operation.has('f') || operation.has('F')
+    operation.has('f') || operation.has('F') || operation.has('G')
 }
 
 /// One bit per source with the modifier set.
