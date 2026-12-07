@@ -12,8 +12,9 @@
 //! words as they are, and a read gives the texel's words.
 //!
 //! **Levels.** A storage view has one mip level. A store that names one (`image_store_mip`)
-//! is emitted to the bound view: the dispatch's check refuses any level but 0 by name
-//! (`dispatch_texels.rs`) until the device binds a view of the named level.
+//! is emitted to the bound view: the dispatch's check shows that every access through the
+//! binding names the same level, one number for the dispatch (`dispatch_levels.rs`), and the
+//! device binds a view of that level (`DispatchModule::image_levels`).
 
 use rspirv::spirv::{Capability, SelectionControl, Word};
 

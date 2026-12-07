@@ -9,7 +9,6 @@
 //! writes guest memory, so no draw has to be finished first. A dispatch with images runs on
 //! the renderer's device after the draws recorded before it, since one may sample an image
 //! it stores to; the device keeps what it stores (`renderer/gfx10/dispatch_images.rs`).
-//!
 //! **What else runs at the same time** (`OtherWork`), which the check needs:
 //! - the same queue, other queues and the GPU's own copies: nothing, for the reason above;
 //! - the game's threads: what they do is ordered against the GPU by the game's own labels
@@ -25,6 +24,7 @@
 mod device;
 mod guest;
 mod guest_rounds;
+mod image_numbers;
 mod images;
 mod keys;
 mod program;

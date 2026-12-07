@@ -3093,3 +3093,36 @@ the draw that binds the big T# table) refused at `s_add_i32` reading s25 (word 0
 of 32 could follow the same rule if the lead takes the device subgroup's pixels as a wave the
 console could have packed (as for `v_readfirstlane_b32`, batch 3). PS4 fingerprint: see the
 commit.
+
+## Successor 14, batch 1: the pixel draw on the device (2026-12-06), base `2cce58e8`
+
+Batch 8's missing proof: the pixel and vertex wave-follow rule (scalar writes guarded by the
+subgroup's vote, loop scalars from the invocation with the most turns, VCC branches by a vote)
+run as a real pixel draw.
+
+| Rule | How it is checked |
+|---|---|
+| **A pixel wave's scalars are the wave's** (no translator change) | **Device, bus 02** (`gpu gfx10_wave_pixels`; RTX 5090; validation layer on via `VK_LAYER_PATH` and `VK_INSTANCE_LAYERS`, no validation message from the test; no owner game or emulator running): the renderer's own device draws a hand-written pixel program over a 4 x 4 target, so the 16 pixels of the one triangle share one subgroup. Seven programs, each in `wave_size` 32 and 64, 3 runs: a loop whose lanes leave at different turns with the scalar read after it (the wave's 2; a lane's own would be 2, 1, 0, 0); `s_mov_b32` in a block some lanes run, all run, none run (7, 7, 3); `s_cbranch_vccz` over a VCC set in some lanes, all, none (16, 16, 3). **672 pixels, 0 wrong** |
+
+**Assumption, recorded:** the expected values take the 16 pixels as one wave. That is the
+console's wave for them too (a wave of 64 holds them), but the proof does not show the
+translation right for waves that mix pixels of other primitives or empty lanes: a pixel
+program takes the subgroup for its wave (batch 7, the lead's call). The test file's words
+were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing in the
+translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
+`348123fa99a19c2e` (unchanged, no shader change).
+
+## Live stop: stores and loads at a mip level in dispatches (2026-12-07)
+
+GTA VI run p5, 413.8 s: dispatch 86973c2e (`eboot.bin@ab1dfa7`, a mip-chain downsample) refused
+"an image store through binding 0 at mip level 3: the device binds level 0 only".
+
+| Rule | How it is checked |
+|---|---|
+| **The level is exposed and the device binds it** (`shader` `dispatch_levels.rs`: `DispatchModule::image_levels`, `access_levels`; `dispatch_texels.rs` `constant_level`; gpu `gfx10/dispatch/images.rs`, `renderer/gfx10/dispatch_images.rs` `DispatchTexture::level`): every texel store or load through a stored image names one number for the dispatch (a word, a sum of words), the same through the binding, relative to the T#'s base level; the check refuses a level that isn't one number or that differs between accesses of a binding, and a size query of the image when its level isn't 0 (the view's size is that of the bound level). The module ignores the level (its coordinates and sizes are the bound view's: a load of a stored image at a level no longer refuses in the backend). The device's stored view is the T#'s base level plus that level, alone (`stored_parts.rs` `view`); a level past the T#'s last, or any level of a drawn render target, is refused by name. The device image holds every level and is kept by address, so overlap and read-back are the surface's, as for level 0 | `shader gfx10_image_dispatch`: a store at levels 0, 1 and 3 passes `spirv-val` and `image_levels` says so; a level that is the thread's number is refused. **Device, bus 02** (`gpu gfx10_dispatch_levels`, the whole PS5 path; validation layer on; no owner game or emulator): `86973c2e` over 8_8_8_8_UINT chains of four levels stores level 2 of the source into level 3 of the target: level 3 (512 bytes) **0 wrong**, levels 0 to 2 of the target **0 bytes changed** |
+
+The renderer's resource code wasn't changed beyond `DispatchTexture::level` and the view's first
+level in `dispatch_images.rs` (two small edits in a file of the picture agent's). Not covered: a
+level of a drawn colour target (refused), the sampled path (a T# of levels 0 to 11 sampled at a
+constant or computed level worked before). Assumption: the level operand is relative to the
+T#'s base level (the ISA clamps the sum to the last level; only in range is accepted here).
