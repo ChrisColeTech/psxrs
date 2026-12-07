@@ -3223,6 +3223,62 @@ level of a drawn colour target (refused), the sampled path (a T# of levels 0 to 
 constant or computed level worked before). Assumption: the level operand is relative to the
 T#'s base level (the ISA clamps the sum to the last level; only in range is accepted here).
 
+## Successor 15, batch 1: counts re-measured, and `60711e70` on the device (2026-12-07)
+
+**Counts (GTA VI, `gfx10_coverage_dumps`, base `e1116e66` merged with `gameplay-60fps`
+`0816a3b0`; the batch-8 figures were 4,883 and 926):** graphics passing `spirv-val` **4,902**
+of 18,340 (0 rejected; fingerprint of the modules that pass `7e5b499c89a7553f`); compute
+**5 alone + 986 with a dispatch check = 991**; pixel 2,656 of 7,638 compile, vertex 2,241 of
+6,880. First blockers, by the refused groups the handover names: **517** pixel or vertex
+programs with a VCC vote that also read other lanes (was 537); group 2 (inactive-lane VCC
+bits) isn't a first blocker of any program, so no count; the vote-in-an-uneven-loop reasons
+(`a VCC branch's vote across a wave of 64, in a loop that may turn more often in some
+threads`, `a group barrier in a loop ...`, `a read of another lane in a loop ...`) are
+**27 + 12 + 12 + 4 + 3 + 2 + 2 + 1 (votes), 22 + 8 + 5 + 4 + 2 + 1 + 1 + 1 (barriers), 54
+(lane reads)**. Also open: 398 `s_quadmask`, 134 waterfall loops whose remaining lanes aren't
+EXEC at their start, 2,455 `v_readfirstlane_b32` of a value that may differ between lanes, 156
++ 111 + 28 lane masks read as integers (and the reverse). The coverage run is 357 s.
+PS4 fingerprint: not re-run (no gfx7 file changed).
+
+**The device proof of `60711e70` found a refusal the compile didn't show.** The program
+(`shaders.rpf@eaf7ee9`, groups of 8 x 8, a wave of 64) compiled, but the dispatch's check
+refused it on the whole PS5 path ("coordinate 0 of an image store through binding 3 needs more
+than the dispatch's words and the thread's numbers"): its level 1, 2 and 3 stores are at
+`(x >> 1, y >> 1)`, `(x >> 2, y >> 2)`, `(x >> 3, y >> 3)`, which the check read only for an
+exact division (`ThreadAddress::divided`), and where 4, 16 and 64 threads store to one texel.
+
+| Rule | How it is checked |
+|---|---|
+| **A joint store** (`thread_address/floor.rs` `ThreadAddresses::floor_of`, `dispatch_texels.rs` `texel_place`, `dispatch_races.rs` `StorePlace::Joint`, `dispatch_pairs.rs` `check_stores`, which moved out of `dispatch_races.rs` for the 200-line limit): a texel store whose coordinate is a thread's place (a sum of the thread's numbers and the group's, which doesn't wrap) shifted right by a constant that isn't exact is taken; its threads store to one texel, in an order the device and the console both leave open. It is taken only if that one store is the binding's only access: a second store to the binding, or any load through it, is refused ("a load through binding N at a texel that threads share") | `shader gfx10_joint_store` (hand-assembled with `llvm-mc`): `x >> 1` and `y >> 2` pass the check and `spirv-val`, `x >> 1` alone passes; a second store to the binding refused ("the same place"); a load through it refused. **Device, bus 02** (`gpu gfx10_dispatch_downsample`, the whole PS5 path; validation layer on; no owner game or emulator; the picture agent's run on bus 04): `60711e70` over a 64 x 64 `32_32_32_32_FLOAT` source into four target images (32, 16, 8, 4 square; a 4 x 4 group grid): every texel of every level is the box mean of the threads' samples it covers, **0 wrong of 1,024 + 256 + 64 + 16**, level 3 being the one made by the 32 `v_readlane_b32`s of sums of rows of 16 lanes |
+
+**Live stop, run p17 (673 s, hash `60711e70`, `0x1059cf4800`): the same program, and the same
+first refusal** (coordinate 0 of the store through binding 3 is `y >> 1`'s sibling `x >> 1`; it
+depends on nothing read from lanes: it is a shifted sum of group and thread numbers, the joint
+store above). Behind it the next refusal was the one the live T#s name: five T#s that are views
+of one surface (word 3 differing in the shown level alone: 3 for the source, 7, 6, 5, 4 for
+the targets), whose memory ranges overlap by the dword (the small levels share the tail's
+tiles), so "stores through bindings N and M may overlap".
+
+| Rule | How it is checked |
+|---|---|
+| **Single-level views of different levels of one surface don't meet** (`dispatch_views.rs` `Descriptors::levels_apart`, used by `dispatch_pairs.rs` and `dispatch_overlaps.rs`): two image bindings whose T# words 0, 1, 2, 4, 5 are equal and word 3 equal but for the levels, each showing one level and not the same one; DCC words 6 and 7 aren't compared (the live source's differ from the targets') | `gpu gfx10_dispatch_downsample` second test, **device, bus 02** (validation layer on, no messages): one 512 x 512 `32_32_32_32_FLOAT` surface of 8 levels, the T#s `shown(3)` (source), `shown(7)`, `shown(6)`, `shown(5)`, `shown(4)` as p17's words: 32 x 32 threads; levels 4, 5, 6, 7 hold the box means (**0 wrong of 1,024 + 256 + 64 + 16**), level 3 as it was, levels 0 to 2 **0 bytes changed** |
+
+Not covered here (the picture agent's side): the live target is an sRGB colour target with DCC
+keys, a drawn target (`dispatch_targets.rs`): the five views bind as that image's levels
+(`stored_level`), not run by this test, whose surface isn't a drawn target.
+
+**Assumptions, recorded.** (1) The order of the racing writes of a joint store is open on the
+console too, so the value that stays is one of the writers' (the reference programs' own
+shape: here all of them hold the same mean, which the test checks, so the order doesn't show);
+nothing measured. (2) The expected values are the box means the program is built to make, not
+a model of its lanes: an earlier model of mine, written from the listing, was wrong because
+the listing's adds before the permutes are two dwords long but print as plain `v_add_f32_e32`
+(probably DPP controls the listing doesn't print: not checked, a listing gap to look at); the
+device's result matching the box mean on varied data is the proof that the quad
+sums, row permutes and lane reads reach the right lanes. (3) The lane of thread (x, y) of an
+8 x 8 group is x + 8 y (the repository's own thread numbering). Not rps5e or AnyPS5: no rule of
+this batch rests on their measurements.
+
 ## Handover for successor 15 (2026-12-07, at `10bde320`)
 
 Branch `wave-buffers`, worktree `D:\Projects\psxrs-buffers`, merged with `gameplay-60fps`

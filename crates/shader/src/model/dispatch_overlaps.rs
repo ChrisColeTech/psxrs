@@ -5,6 +5,7 @@
 //! alone stores, and its load and store run in its own program order (a load after a store in
 //! one stretch is refused when translating, `translate/order.rs`).
 
+use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, refuse};
 use super::dispatch_own_dwords::own_dwords;
@@ -34,7 +35,7 @@ impl DispatchModule {
         &self,
         dispatch: &DispatchMemory<'_>,
         others: &[OtherAccess],
-        (tables, found): (&[u64], &[Store]),
+        (tables, found, descriptors): (&[u64], &[Store], &Descriptors),
     ) -> Result<(), Error> {
         let tables = || {
             tables.iter().map(|address| MemoryRange {
@@ -68,7 +69,8 @@ impl DispatchModule {
                 if load.binding == binding && dword && own_dwords(found, binding) {
                     continue;
                 }
-                if dispatch.bound(load.binding)?.overlaps(range) {
+                let apart = descriptors.levels_apart(load.binding, binding);
+                if dispatch.bound(load.binding)?.overlaps(range) && !apart {
                     return refuse(format!(
                         "binding {binding} stores to memory that binding {} loads ({range})",
                         load.binding

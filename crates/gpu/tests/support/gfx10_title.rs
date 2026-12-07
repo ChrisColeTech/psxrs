@@ -28,7 +28,7 @@ const DESCRIPTION: u64 = 0x1500;
 const PACKETS: u64 = 0x8000;
 /// Where the shared tests' memory starts.
 const MEMORY_START: u64 = 0x1000;
-const MEMORY: usize = 0x10_0000;
+const MEMORY: usize = 0x80_0000;
 
 /// A guest CPU write in the middle of a submit: after this many reads that start at the
 /// address, the bytes are written there, before the next such read.

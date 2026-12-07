@@ -2,6 +2,8 @@
 //! shows how far it can go, and whether two threads can have the same one. Any other address
 //! is unknown here, and an access that needs it is refused.
 
+mod floor;
+
 use super::draw_values::DrawValues;
 use super::{BinaryOp, Error, Input, Program, ValueId, ValueKind};
 
@@ -116,6 +118,10 @@ fn axis(input: Input) -> Option<usize> {
 /// Every value of a program that is such a sum in one dispatch.
 pub(super) struct ThreadAddresses {
     known: Vec<Option<ThreadAddress>>,
+    /// A sum shifted right by a constant that isn't exact for every thread: the sum and the
+    /// shift. Threads can share its value (`dispatch_texels.rs` takes it for a texel store's
+    /// coordinate); no other use reads it.
+    floors: Vec<Option<(ThreadAddress, u32)>>,
     largest: [u32; AXES],
 }
 
@@ -129,7 +135,12 @@ impl ThreadAddresses {
         largest: [u32; AXES],
     ) -> Result<Self, Error> {
         let known = vec![None; program.values.len()];
-        let mut known = Self { known, largest };
+        let floors = vec![None; program.values.len()];
+        let mut known = Self {
+            known,
+            floors,
+            largest,
+        };
         for (index, value) in program.values.iter().enumerate() {
             if !needed.get(index).copied().unwrap_or(false) {
                 continue;
@@ -143,6 +154,9 @@ impl ThreadAddresses {
                 }),
                 None => known.sum(&value.kind),
             };
+            if known.known[index].is_none() {
+                known.floors[index] = known.floor(&value.kind);
+            }
         }
         Ok(known)
     }
