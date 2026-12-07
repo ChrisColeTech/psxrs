@@ -3670,3 +3670,58 @@ measurement does; none rests on a console measurement of ours). Record these in 
 `model/dispatch_records.rs` (`size`, `range`, `bytes_only`, `check_record`). The test programs
 are assembled words in `tests/gfx10_support/{thread_program,barrier_program,range_program}.rs`
 (`llvm-mc -mcpu=gfx1013 -mattr=+wavefrontsize64 -show-encoding`; branch offsets by hand).
+
+## Successor 17: the picture agent's refusal list, first groups
+
+Branch `wave-buffers`, merged with `gameplay-60fps` (`3a6572a3`). Each change below has an IR
+evaluation or interpreter test; the ones that change what the device runs have a device run on
+bus 02 with the validation layer on.
+
+- **D16 formatted loads and stores** (`translate/gfx10/formatted_half.rs`, `format_rows.rs`;
+  the largest group of the list). A load converts each channel to 16 bits and packs pairs into
+  a register, the first channel low; a lone last channel (`_xyz`'s third, `_hi_x`) goes into one
+  half of its register and **the other half keeps what it held**; a store takes channel `n`
+  from the low half of register `n / 2` (odd channels the high half, `_hi_x` the high half).
+  Conversions: UINT and SINT the low 16 bits (clamped when wider than 16), an 11- or 10-bit
+  float its field moved up (`field << (15 - width)`), a 16-bit float its bits, a normalized or
+  scaled number of up to 11 bits the 32-bit value rounded once and then to 16 bits (the same as
+  rounding the exact quotient: it is never near a tie). **Refused by name:** `_x` (rps5e and
+  LLVM keep the upper half, AnyPS5 clears it: they disagree), a 32-bit float (both references
+  round it toward zero; not taken), a normalized or scaled component of more than 11 bits.
+  Proof: `gfx10_fetch_half` (every format with a rule against the interpreter, all four
+  programs), `gfx10_store_half` (IR evaluation of every format and store form), and on the
+  device `gpu gfx10_formats_half` (47 formats, 0 wrong). `BufferShape::PLANNING` is now four
+  16-bit floats, which every form has a rule for.
+- **`s_bcnt1_i32_b64`** (`scalar_bits.rs`): the two words' bit counts added, SCC the result not
+  zero; a source that holds a lane mask is refused as any word read of one is. Case in
+  `more_cases.rs`.
+- **`ds_cmpst_rtn_b32`** (`SharedOp::CompareSwap`, `Operation::Shared::compare`): the first
+  data register is the comparand, the second the value (ISA text); `OpAtomicCompareExchange`.
+  `gfx10_shared_swap` (interpreter) and `gpu gfx10_shared_swap` (20 runs).
+- **`v_readfirstlane_b32` where EXEC is lane 0 only** (`s_mov_b64 exec, 1`;
+  `gfx10/lanes/lane_zero.rs`): EXEC is evaluated for lane 0 of the wave, and a lane 0 that is on
+  is a lane, which lets the select rules (conditions 1 and 2 of `lanes.rs`) drop the old
+  value. 1f057125's first readfirstlane compiles.
+- **A mask pair's high register** (`kept_words/high_words.rs`): the word the high register
+  held before a 64-bit mask write stays readable in a block the write's block can't run with
+  (what 87eb6180 does with a V# in s[8:11]). Writing the Bool to the high register was tried
+  and lost three programs; the word is kept beside the register instead.
+- **A load after a store, gfx10** (`translate/order.rs`, `order_load`): the load's values are
+  ordered after the effects before it with a non-group `Barrier`, and a new stretch starts
+  (the thread reads what it stored: its own accesses are in program order). The dispatch's
+  check still refuses a load that isn't at a store's place. `gfx10_load_after_store` and `gpu
+  gfx10_load_after_store` (20 runs). **A scalar load after a store is not ordered at all**
+  (assumption, ours: the scalar cache isn't coherent with the dispatch's own vector stores, and
+  compilers emit a scalar load only for memory the kernel doesn't write).
+- **Open from this batch:** `image_gather4_l` (636f9f10, 87eb6180: both now stop only there).
+  rps5e gathers from one image view per level and picks the level from the S#/T# fields
+  (`gather_mip`); AnyPS5 fetches the four texels itself at the rounded level with the sampler's
+  address modes read from specialization constants. Both need the sampler's or the levels'
+  state in the module: not a translation-only change.
+
+**Reference-matched or assumed, for the table above:** D16 packing and kept half: rps5e
+`ps5shader translate/memory.rs` and AnyPS5 `BufferInstructions.cpp`; LLVM
+`D16PreservesUnusedBits` (gfx9 instructions and no SRAMECC) for the kept half on gfx10. The 11-
+and 10-bit float moved up and the clamps: rps5e `convert.rs` `load_component_d16`, AnyPS5
+`EmitD16FormatComponent` (the same code). `ds_cmpst`: the ISA text. Assumptions of ours: scalar
+loads vs vector stores (above); EXEC with lane 0 on is a lane (a wave's lane 0 always runs).

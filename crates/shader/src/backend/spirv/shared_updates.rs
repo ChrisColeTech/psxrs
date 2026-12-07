@@ -11,7 +11,7 @@ impl Emitter<'_> {
         &mut self,
         op: SharedOp,
         pointer: Word,
-        value: Word,
+        (value, compare): (Word, Option<Word>),
     ) -> Result<Option<Word>, Error> {
         let word = self.types.word;
         let scope = self.builder.constant_bit32(word, Scope::Workgroup as u32);
@@ -44,6 +44,15 @@ impl Emitter<'_> {
             SharedOp::Or => builder.atomic_or(word, None, pointer, scope, order, value),
             SharedOp::Xor => builder.atomic_xor(word, None, pointer, scope, order, value),
             SharedOp::Exchange => builder.atomic_exchange(word, None, pointer, scope, order, value),
+            SharedOp::CompareSwap => {
+                let compare = compare.ok_or_else(|| {
+                    Error::Spirv("a compare-and-swap of shared memory has no comparand".into())
+                })?;
+                let (equal, unequal) = (order, order);
+                builder.atomic_compare_exchange(
+                    word, None, pointer, scope, equal, unequal, value, compare,
+                )
+            }
         };
         found.map(Some).map_err(backend_error)
     }

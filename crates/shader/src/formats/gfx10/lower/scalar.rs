@@ -106,7 +106,7 @@ const OWN: [(Encoding, &[u16]); 5] = [
         own1::S_NOR_SAVEEXEC_B32, own1::S_XNOR_SAVEEXEC_B32, own1::S_ANDN1_SAVEEXEC_B32,
         own1::S_ORN1_SAVEEXEC_B32, own1::S_ANDN1_WREXEC_B32, own1::S_ANDN2_WREXEC_B32,
         own1::S_WQM_B32, own1::S_QUADMASK_B32, own1::S_QUADMASK_B64, own1::S_GETPC_B64,
-        own1::S_FF1_I32_B64, own1::S_SWAPPC_B64,
+        own1::S_FF1_I32_B64, own1::S_SWAPPC_B64, own1::S_BCNT1_I32_B64,
     ]),
     (Encoding::Sopc, &[
         ownc::S_BITCMP0_B32, ownc::S_BITCMP1_B32, ownc::S_CMP_EQ_U64, ownc::S_CMP_LG_U64,

@@ -115,6 +115,17 @@ impl Translator<'_> {
         value: ValueId,
         returns: bool,
     ) -> Result<Option<ValueId>, Error> {
+        self.shared_update_with(instruction, op, (dword, value, None), returns)
+    }
+
+    /// As `shared_update`, with the comparand of a `CompareSwap`.
+    pub(super) fn shared_update_with(
+        &mut self,
+        instruction: &Instruction,
+        op: SharedOp,
+        (dword, value, compare): (ValueId, ValueId, Option<ValueId>),
+        returns: bool,
+    ) -> Result<Option<ValueId>, Error> {
         self.check_effect(instruction)?;
         let lane = self.lane()?;
         let guard = (self.known(lane) != Some(true)).then_some(lane);
@@ -126,6 +137,7 @@ impl Translator<'_> {
             op,
             dword,
             value,
+            compare,
             guard,
             result,
         });

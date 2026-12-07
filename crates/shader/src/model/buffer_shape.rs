@@ -50,9 +50,10 @@ fn refuse([low, high, records, control]: [u32; 4], reason: &str) -> Error {
 }
 
 impl BufferShape {
-    /// A shape to plan with, before any V# is known: 32-bit floats.
+    /// A shape to plan with, before any V# is known: four 16-bit floats, which every form of
+    /// formatted load has a rule for (a D16 load has none for 32-bit floats).
     pub(crate) const PLANNING: Self = Self {
-        format: 77,
+        format: 71,
         selects: 0xfac,
         range: RangeCheck::Structured,
     };

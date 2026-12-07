@@ -21,7 +21,12 @@ impl Machine<'_> {
             panic!("{instruction:?}");
         };
         match class {
-            "" => self.formatted_load(instruction, letters.len()),
+            "" if letters.starts_with("d16_") => {
+                let channels = letters.trim_start_matches("d16_").trim_start_matches("hi_");
+                let high = letters.starts_with("d16_hi_");
+                self.formatted_load(instruction, channels.len(), Some(high));
+            }
+            "" => self.formatted_load(instruction, letters.len(), None),
             _ => self.typed_load(instruction, letters.len(), control.format),
         }
     }

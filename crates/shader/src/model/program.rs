@@ -56,10 +56,12 @@ pub enum Operation {
     },
     /// One dword of the group's shared memory (LDS); past its end nothing happens. An update
     /// returns the word it found in `result`, a `ValueKind::UpdateResult`, when one is read.
+    /// A `CompareSwap` stores `value` only where the word it found is `compare`.
     Shared {
         op: SharedOp,
         dword: ValueId,
         value: ValueId,
+        compare: Option<ValueId>,
         guard: Option<ValueId>,
         result: Option<ValueId>,
     },
@@ -122,9 +124,10 @@ impl Operation {
             Self::Shared {
                 dword,
                 value,
+                compare,
                 guard,
                 ..
-            } => [Some(*dword), Some(*value), *guard]
+            } => [Some(*dword), Some(*value), *compare, *guard]
                 .into_iter()
                 .flatten()
                 .collect(),
