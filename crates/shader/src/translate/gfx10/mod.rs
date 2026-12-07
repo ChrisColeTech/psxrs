@@ -123,7 +123,7 @@ impl Translator<'_> {
                 self.scalar_integer(instruction, operation)
             }
             ("vop1", vop1::V_READFIRSTLANE_B32) => self.first_lane(instruction),
-            ("vop1", vop1::V_MOVRELS_B32) => self.relative_read(instruction),
+            ("vop1", vop1::V_MOVRELS_B32 | vop1::V_MOVRELD_B32) => self.relative_move(instruction),
             ("vop3", vop3::V_CVT_PK_U8_F32) => self.byte_pack(instruction),
             ("vop3", vop3::V_READLANE_B32) => self.read_lane(instruction),
             ("vop3", vop3::V_WRITELANE_B32) => self.write_lane(instruction),

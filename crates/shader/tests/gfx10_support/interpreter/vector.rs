@@ -15,9 +15,7 @@ fn modified(operand: &Operand, mut word: u32) -> u32 {
     word
 }
 
-/// Whether an operation reads its sources as floats and so flushes their denormals. A move or
-/// a select passes bits on, and the conversions to integers lose a denormal anyway, apart
-/// from the one that takes the floor.
+/// Whether an operation reads floats, so flushes denormals (not moves or integer conversions).
 fn reads_floats(name: &str) -> bool {
     name == "v_cvt_flr_i32_f32"
         || (name.starts_with("v_cmp") && name.ends_with("_f32") && !name.contains("class"))
@@ -34,8 +32,7 @@ fn field(part: SdwaSelect) -> Option<(u32, u32)> {
     }
 }
 
-/// SDWA: the source's selected part, moved to the low bits and extended with its sign
-/// (`sext`) or with zeros. The modifiers then act on that word.
+/// SDWA: the selected part moved low, sign-extended (`sext`) or not; modifiers then act.
 pub(super) fn selected(instruction: &Instruction, index: usize, word: u32) -> u32 {
     let Control::Sdwa(control) = instruction.control else {
         return word;
@@ -179,6 +176,9 @@ impl Machine<'_> {
             }
         }
         let name = self.relative(instruction, name, &mut words);
+        if name.is_empty() {
+            return;
+        }
         let flush = self.flush && reads_floats(name);
         if flush {
             words = words.map(flushed);
