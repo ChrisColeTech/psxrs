@@ -1,6 +1,8 @@
-//! A wave of 32's OR over its lanes on the device: `shader`'s `or_program.rs` (GTA VI's shape,
-//! in a loop that lanes leave by EXEC), groups of 32 and 64 threads, every stored dword
-//! against the ISA's answer. The module ORs a row with `OpGroupNonUniformBitwiseOr` and
+//! A wave of 32's OR over its lanes, and scalars that follow the wave, on the device:
+//! `shader`'s `or_program.rs` (GTA VI's shape, in a loop that lanes leave by EXEC, with the
+//! loop's turn counter read after it; and a scalar written in a block some lanes run), groups
+//! of 32 and 64 threads, every stored dword against the ISA's answer. The module ORs a row
+//! with `OpGroupNonUniformBitwiseOr`, guards scalar writes with `OpGroupNonUniformAny`, and
 //! declares maximal reconvergence. Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`).
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
@@ -33,10 +35,15 @@ fn a_wave_or_gives_what_the_console_gives() {
     println!("PCI bus {:02x}, {name}", context.place.bus);
     let mut device = Compute::create(std::sync::Arc::new(context)).expect("a compute device");
     let (mut dwords, mut wrong_total) = (0, 0);
-    for threads in GROUPS {
-        let module = compile_dispatch(&or_program::binary(threads));
-        let module = module.unwrap_or_else(|error| panic!("{error}"));
-        let expected = or_program::expected(threads);
+    let cases = GROUPS.into_iter().flat_map(|threads| {
+        let looped = (or_program::binary(threads), or_program::expected(threads));
+        [
+            ("the loop", threads, looped),
+            ("a block", threads, or_program::branch(threads)),
+        ]
+    });
+    for (case, threads, (binary, expected)) in cases {
+        let module = compile_dispatch(&binary).unwrap_or_else(|error| panic!("{error}"));
         for run in 0..RUNS {
             let after = dispatch::run(&module, DispatchSize::Groups([1; 3]), &[0; 4], |inputs| {
                 let [buffer] = inputs.memory.as_slice() else {
@@ -73,7 +80,7 @@ fn a_wave_or_gives_what_the_console_gives() {
                 .filter(|word| **word != 0xcccc_cccc)
                 .count();
             println!(
-                "{threads} threads, run {run}: {} dwords, {} wrong, {past} written past them",
+                "{case}, {threads} threads, run {run}: {} dwords, {} wrong, {past} written past",
                 expected.len(),
                 wrong.len()
             );

@@ -79,7 +79,7 @@ pub use ir::ValueKind;
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 pub use mesh::MeshShape;
-pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, TernaryOp, UnaryOp};
+pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, SubgroupOp, TernaryOp, UnaryOp};
 pub use packed::{Half, HalfInterpolation, Packed};
 pub use plan::{
     BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,

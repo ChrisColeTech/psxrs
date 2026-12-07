@@ -17,6 +17,8 @@ pub(super) struct Opened {
     variables: Vec<(Option<Operand>, ValueId, ValueId)>,
     /// The registers emptied for the body, with what they held.
     emptied: Vec<(Operand, Slot)>,
+    /// The turn counter, where scalars follow the wave (`kept_words/wave_follow.rs`).
+    turns: Option<(ValueId, ValueId)>,
 }
 
 fn index(count: usize) -> Result<u32, Error> {
@@ -61,12 +63,17 @@ impl Translator<'_> {
             }
             variables.push((Some(*key), variable, initial));
         }
+        let turns = match carried.iter().any(|key| !matches!(key, Operand::Vgpr(_))) {
+            true => self.open_turns()?,
+            false => None,
+        };
         Ok(Opened {
             values,
             effects,
             registers: self.registers.clone(),
             variables,
             emptied,
+            turns,
         })
     }
 
@@ -125,6 +132,18 @@ impl Translator<'_> {
         if !changed.is_empty() {
             return Ok(changed);
         }
+        let turns = match opened.turns {
+            Some((variable, initial)) => {
+                let next = self.next_turn(variable)?;
+                carries.push(Carry {
+                    variable,
+                    initial,
+                    next,
+                });
+                Some(next)
+            }
+            None => None,
+        };
         // A register the body was to start without and never wrote keeps what it held.
         for (key, held) in opened.emptied {
             if let Some(slot) = self.registers.slot(key)
@@ -139,6 +158,14 @@ impl Translator<'_> {
             again,
             carried: carries,
         });
+        if let Some(turns) = turns {
+            let scalars: Vec<Operand> = carried
+                .iter()
+                .copied()
+                .filter(|key| !matches!(key, Operand::Vgpr(_)))
+                .collect();
+            self.wave_after_loop(turns, &scalars)?;
+        }
         Ok(changed)
     }
 }

@@ -1,6 +1,6 @@
 use super::{
     BinaryOp, Domain, FetchedWord, ImageShape, Input, Interpolation, LogicOp, SampleLevel,
-    SampleOp, TernaryOp, UnaryOp, ValueId, WordPath,
+    SampleOp, SubgroupOp, TernaryOp, UnaryOp, ValueId, WordPath,
 };
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -88,8 +88,8 @@ pub enum ValueKind {
     },
     /// The first invocation of this subgroup whose lane bit holds, else 0 (`gfx10/lanes.rs`).
     FirstOn(ValueId),
-    /// A word OR'd over this subgroup's invocations that compute it (`gfx10/lanes/reduce.rs`).
-    SubgroupOr(ValueId),
+    /// An operation over this subgroup's invocations that compute it (`gfx10/lanes/reduce.rs`).
+    Subgroup(SubgroupOp, ValueId),
     /// A loop variable at the start of an iteration (`Program::loops`): a word or a lane bit.
     Carried,
     /// `v_interp_p1_f32`: the half-evaluated channel only its `p2` partner may consume.
