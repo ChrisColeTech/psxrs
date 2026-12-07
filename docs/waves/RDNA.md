@@ -3112,6 +3112,31 @@ were assembled by hand from the ISA encodings (no `llvm-mc` involved). Nothing i
 translator changed: GTA VI counts stay graphics 4,883, compute 926; PS4 fingerprint
 `348123fa99a19c2e` (unchanged, no shader change).
 
+## Live stop: `8bf45af5`, loads of the image a dispatch stores to (2026-12-07, run p7)
+
+The refusal "coordinate 1 of an image store through binding 1 may wrap" named a **load**, not
+the store. `8bf45af5` (`shaders.rpf@8e8a7c6`, 4 user words, waves of 64, groups of 8 x 8) is a
+hole filler: the store's coordinate 1 is `group_y << 3 + thread_y` (no thread limits, so the
+dispatch's groups are what bounds it: it can't wrap for any real size), but it also loads 56
+neighbour texels of the **same** image (`s[12:19]`, binding 1) at (x or x±1 or x±7, y or y±1
+or y±7), whose coordinate `y - 1` is `0xffffffff` at the top row, and the check wants a load
+of a stored image at the store's own place (`dispatch_texels.rs`). The program reads the mask
+image (binding 0, loads only) at the same coordinates, `word & mask` where `word = 1 << bit`
+(a constant block), and uses a neighbour only where that is non-zero, while storing only where
+the thread's own texel's is zero (`s_not_b64 exec, vcc`): no store ever writes a texel a used
+load read.
+
+| Rule | How it is checked |
+|---|---|
+| **A load of a stored image that no store can meet** (`shader` `model/masked_loads.rs`, `masked_atoms.rs`; `MemoryAccess::value`; `DispatchModule::masked`; `dispatch_races.rs` skips them): per load `V` of the stored image `B` at `C`, with a mask image `M` the module never stores to and a word `W`: (1) with the lane bit "`W & M(C)` isn't zero" taken as false, nothing an effect uses depends on `V` (selects whose condition is then false take the other arm; a bit that folds to a constant is no dependence; a select or bit whose condition can't be true once every compare that must hold for it is true is refined the same way); (2) with the same bit for the store's coordinates true, every store to `B` has a false guard. A texel read by a use would then have its mask bit set, and a store writing it its bit clear. The load is not placed: one outside the image gives 0 on both sides. An image atomic on `B`, an unguarded store, a loop, or a use not gated by the bit leaves the load unproven and the check refuses as before | `shader gfx10_masked_loads` (hand-assembled): neighbour kept where its bit is set + store where its own is clear passes; the store unguarded refused ("binding 1 stores to memory that binding 1 loads"); the neighbour used whatever its bit is refused. **The program itself**: all 56 loads proven, the check passes at [240,135,1] (and 2^28 groups high). **Device, bus 02** (validation layer on, no owner game; the picture agent's run is on bus 04): `gpu gfx10_dispatch_masked` (hand-written, 64 texels: a hole takes its valid right neighbour, else 0, the last column's outside neighbour loads as 0; a valid texel stays) **0 wrong**; `gpu gfx10_dispatch_hole_fill` runs `8bf45af5` itself over a 16 x 16 `8_8_8_8_UNORM` image through the whole path: 204 valid texels kept, 52 holes filled with the colour, 0 wrong, two runs identical |
+
+Assumptions: the mask word `W` and the mask's coordinates are those of the bit test (the
+compare's operand is `W & channel 0` of a texel read of the mask at the load's coordinates, or
+that selected on a lane bit over the plain channel, as the program has it); the mask image
+doesn't share memory with the stored one (the check's overlap rule refuses a store overlapping
+what another binding loads). The coordinator's guess (an out-of-range store dropped) was not the
+cause: the store is in range.
+
 ## Live stop: stores and loads at a mip level in dispatches (2026-12-07)
 
 GTA VI run p5, 413.8 s: dispatch 86973c2e (`eboot.bin@ab1dfa7`, a mip-chain downsample) refused

@@ -15,6 +15,8 @@ pub struct MemoryAccess {
     pub record: Option<(ValueId, ValueId)>,
     /// An `s_buffer_load`'s dword (`Program::scalar`): no record rule.
     pub scalar: bool,
+    /// A texel load's own value (`ValueKind::Texel`), for `masked_loads.rs`.
+    pub value: Option<ValueId>,
 }
 
 /// Whether an operation may write memory. Every one but these counts, one added later
@@ -76,8 +78,9 @@ pub(crate) fn accesses(
         program.block.iter().any(stores)
     };
     let mut found = Vec::new();
-    let emitted = program.values.iter().zip(live).filter(|(_, live)| **live);
-    for (value, _) in emitted {
+    let emitted = (program.values.iter().enumerate()).zip(live);
+    let emitted = emitted.filter(|(_, live)| **live);
+    for ((at, value), _) in emitted {
         let (binding, place) = match &value.kind {
             // A formatted load reads anywhere in its copy (`dispatch_fetched.rs`).
             ValueKind::BufferWord { buffer: from, .. } if fetched(*from).is_some() => {
@@ -118,6 +121,7 @@ pub(crate) fn accesses(
             place,
             record: place.value().and_then(record),
             scalar: place.value().is_some_and(|id| program.scalar.contains(&id)),
+            value: matches!(place, Place::Texel(..)).then_some(ValueId(at as u32)),
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -142,6 +146,7 @@ pub(crate) fn accesses(
                 place,
                 record: None,
                 scalar: false,
+                value: None,
             });
             continue;
         }
@@ -181,6 +186,7 @@ pub(crate) fn accesses(
             place,
             record,
             scalar: false,
+            value: None,
         });
     }
     Ok(found)

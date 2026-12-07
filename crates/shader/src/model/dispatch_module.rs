@@ -30,6 +30,8 @@ use super::{
 pub struct DispatchModule {
     pub(super) shader: CompiledShader,
     pub(super) accesses: Vec<MemoryAccess>,
+    /// The texel loads of stored images that no store can meet (`masked_loads.rs`): not placed.
+    pub(super) masked: Vec<ValueId>,
     pub(super) group_size: [u32; 3],
     pub(super) generation: Generation,
     /// What the module's stored images hold (`ShaderRegisters::texel_numbers`).
@@ -51,9 +53,11 @@ impl DispatchModule {
         group_size: [u32; 3],
         generation: Generation,
     ) -> Self {
+        let masked = super::masked_loads::proven(&shader.ir, &accesses);
         Self {
             shader,
             accesses,
+            masked,
             group_size,
             generation,
             texel_numbers: Vec::new(),

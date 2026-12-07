@@ -90,6 +90,10 @@ impl DispatchModule {
                     });
                     continue;
                 }
+                // A load no store meets is read where it is, outside the image too.
+                Place::Texel(..) if access.value.is_some_and(|it| self.masked.contains(&it)) => {
+                    continue;
+                }
                 Place::Texel(coordinates, _) => {
                     let place = texel_place(binding, coordinates, &addresses, threads)?;
                     stores.push(Store {
