@@ -63,7 +63,9 @@ pub fn divide(i: &Instruction) -> Result<Lowered, TranslateError> {
         let dividend = if w == 8 {
             "(__int128)(int64_t)lx_sx(r0,16)".to_owned()
         } else {
-            format!("((__int128)(int64_t)lx_sx(r2,{w})<<{w})|(r0&lx_mask({w}))")
+            // RDX:RAX as a signed 2w-bit value: built unsigned (a signed value left-shifted is
+            // undefined in C), then reinterpreted, so the arm64 sanitizer run is clean (docs/13 §2.4).
+            format!("(__int128)(((__uint128_t)(r2&lx_mask({w}))<<{w})|(r0&lx_mask({w})))")
         };
         // A divisor of -1 is checked before dividing: -2^127 / -1 does not fit `__int128` either.
         format!(
