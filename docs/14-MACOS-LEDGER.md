@@ -1,7 +1,7 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Status: `macos` branch, base `2153924d`, tip `29378d0a` (audited against docs/13 rev 4,
-2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
+Status: `macos` branch, base `2153924d`, tip `e683acc6` (last audited `29378d0a` against docs/13
+rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
 in `docs/05-LEDGER.md`. One row per wave/track; every `reference-matched` value a wave introduces
 is recorded here. Decisions are cited from docs/13 §0.3.
 
@@ -34,7 +34,7 @@ the §5.3 "Needs".
 | M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 open); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
-| M5b | 2 | needs-M2+M3+M5a (all met — ready to start) | | | §3.3 single-process runner; `lift_*` tests' macOS arms; `play` to a named HLE/GPU stop |
+| M5b | 2 | in progress (branch `m5b`, base `29378d0a`, at `69a7459c`) | | 4 commits: the single-process runner (`dlopen` + `lx_runner_run` + import callback), the platform-dispatched runner header, the `lift_protocol` transport gating + runner C decl order, and the Windows-only dead-code gating + clippy cleanup; clippy `-D warnings`/fmt clean. **Blocked on the arm64 `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` runner bodies (M1a's deferred `#else` side): `dlopen` fails `symbol not found in flat namespace '_lx_cpuid'`.** See `docs/15` §2. | §3.3 single-process runner; `lift_*` tests' macOS arms; `play` to a named HLE/GPU stop |
 | M5c | 2 | needs-M1a (`mac_reference`) + M5a + Q-M16 | | `census` verb exists (`cli/census.rs`); `form_census.rs` present | x87 80-bit path vs SoftFloat `extF80`; census of x87/`cmpxchg16b`/AJM/Videodec |
 | M6 | 2 | needs-M5b (M5c only if the census lists x87/`cmpxchg16b` on First Light's path) | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
@@ -94,8 +94,8 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-| Wave | Branch | Worktree | Owns |
-|---|---|---|---|
-| M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory |
+| Wave | Branch | Worktree | Owns | State |
+|---|---|---|---|---|
+| M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory | base `29378d0a`, at `69a7459c` (runner + gating + clippy clean); blocked on the `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` runner bodies (`dlopen` fails `_lx_cpuid`); the four `lift_*` macOS arms owed |
 
-N/ process: each waves merges into `macos` only after the lead (§7) re-runs its gate independently.
+Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
