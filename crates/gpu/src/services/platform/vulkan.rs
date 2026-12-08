@@ -2,37 +2,40 @@ use std::sync::Arc;
 
 use super::context::Context;
 use super::state::State;
-use super::wave_run::{WaveDispatch, WaveRunner};
+use super::wave_run::WaveRunner;
 use crate::model::{Error, ExecutionReport};
+use crate::services::renderer::compute_wave_images::{WaveRun, run_wave};
 
 /// Compiles a gfx7 compute program in the wave model and runs `groups` of it on the selected
-/// device over the guest memory `sections` holds (the device tests' entry). `resources` is
-/// `COMPUTE_PGM_RSRC2`.
+/// device over guest memory kept as sections (the device tests' entry), binding the images it
+/// reads as a GNM dispatch does. `resources` is `COMPUTE_PGM_RSRC2`.
 pub fn execute_wave(
     binary: &shader::ShaderBinary,
     resources: u32,
     groups: [u32; 3],
-    sections: &dyn os::sections::GuestSections,
+    guest: &dyn os::GuestAccess,
 ) -> Result<(), Error> {
     let module = shader::compile_wave(binary, resources)
         .map_err(|error| Error::Shader(error.to_string()))?;
+    let sections = guest
+        .sections()
+        .ok_or_else(|| Error::Request("the wave model needs guest memory as sections".into()))?;
     let context = Arc::new(Context::create_selected()?);
     let mut runner = WaveRunner::create(Arc::clone(&context))?;
+    let mut device = super::RenderDevice::create(&context)?;
     let mut compute = super::Compute::create(context)?;
     let gds = match module.uses_gds {
         true => Some(compute.gds_buffer()?),
         false => None,
     };
-    let run = WaveDispatch {
+    let run = WaveRun {
+        module: &module,
         key: 0,
-        spirv: &module.spirv,
-        invocations: module.invocations(),
-        shared_bytes: module.shared_bytes,
         user: &binary.registers.user_sgprs,
         groups,
         gds,
     };
-    runner.run(&run, sections)
+    run_wave(&mut runner, &run, (guest, sections), Some(&mut device))
 }
 
 pub fn execute_compute(spirv: &[u32]) -> Result<ExecutionReport, Error> {

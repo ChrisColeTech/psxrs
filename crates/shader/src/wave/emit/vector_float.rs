@@ -127,6 +127,7 @@ impl Emitter<'_> {
                     }
                 }
             }
+            "cubeid" | "cubesc" | "cubetc" | "cubema" => self.cube(kind)?,
             _ => match self.float_unary(kind)? {
                 Some(value) => value,
                 None => return self.conversion(name),

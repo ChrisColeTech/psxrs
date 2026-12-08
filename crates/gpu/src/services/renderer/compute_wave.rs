@@ -11,8 +11,10 @@ use os::GuestAccess;
 use shader::{ShaderBinary, compile_wave};
 
 use super::compute_state::{DispatchState, Key, refused};
+use super::compute_wave_images::{WaveRun, run_wave};
+use super::recorder::Recorder;
 use crate::model::Error;
-use crate::services::platform::{Compute, WaveDispatch, WaveRunner};
+use crate::services::platform::{Compute, WaveRunner};
 
 impl DispatchState {
     /// Runs the dispatch in the wave model: `None` once it has run, the refusal when the wave
@@ -22,7 +24,7 @@ impl DispatchState {
         key: &Key,
         binary: &ShaderBinary,
         groups: [u32; 3],
-        memory: &dyn GuestAccess,
+        (memory, recorder): (&dyn GuestAccess, &Recorder),
         hash: u64,
     ) -> Result<Option<String>, Error> {
         let DispatchState {
@@ -61,16 +63,20 @@ impl DispatchState {
         };
         let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
-        let run = WaveDispatch {
+        let run = WaveRun {
+            module,
             key: hasher.finish(),
-            spirv: &module.spirv,
-            invocations: module.invocations(),
-            shared_bytes: module.shared_bytes,
             user: &binary.registers.user_sgprs,
             groups,
             gds,
         };
-        let ran = runner.run(&run, sections);
+        let ran = match module.images.is_empty() {
+            true => run_wave(runner, &run, (memory, sections), None),
+            false => {
+                let mut device = recorder.device()?;
+                run_wave(runner, &run, (memory, sections), Some(&mut device))
+            }
+        };
         ran.map_err(|error| refused(hash, format!("the wave model's run: {error}")))?;
         Ok(None)
     }

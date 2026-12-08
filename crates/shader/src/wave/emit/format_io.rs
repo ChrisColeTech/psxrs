@@ -1,12 +1,12 @@
-//! Typed loads and stores (`formats.rs` names the formats): a component's bits are converted
-//! by its number format on the way in and on the way out. A store writes the components it
-//! has and leaves the element's others as they were.
+//! Typed loads and stores (`formats.rs`): a component's bits are converted by its number
+//! format both ways. A store writes its components and leaves the element's others as were.
 
 use rspirv::spirv::{GLOp, Op, Word};
 
 use super::Emitter;
 use super::buffer::Place;
 use super::formats::Format;
+use super::packed::Field;
 use crate::constants::wave::{
     NUMBER_SINT as SINT, NUMBER_SNORM as SNORM, NUMBER_SNORM_NZ as SNORM_NZ,
     NUMBER_SSCALED as SSCALED, NUMBER_UINT as UINT, NUMBER_UNORM as UNORM,
@@ -15,12 +15,12 @@ use crate::constants::wave::{
 use crate::model::Error;
 
 impl Emitter<'_> {
-    /// All ones in a component's bits, and the largest positive signed value.
-    fn limits(&mut self, format: &Format) -> Result<(Word, Word), Error> {
+    /// All ones in a component's `bits`, and the largest positive signed value.
+    fn limits(&mut self, bits: Word) -> Result<(Word, Word), Error> {
         let (one, thirty_two, all) = (self.u(1), self.u(32), self.u(u32::MAX));
-        let shifted = self.uop(Op::ShiftLeftLogical, one, format.bits)?;
+        let shifted = self.uop(Op::ShiftLeftLogical, one, bits)?;
         let ones = self.uop(Op::ISub, shifted, one)?;
-        let whole = self.test(Op::IEqual, format.bits, thirty_two)?;
+        let whole = self.test(Op::IEqual, bits, thirty_two)?;
         let ones = self.select(whole, all, ones)?;
         let half = self.uop(Op::ShiftRightLogical, ones, one)?;
         Ok((ones, half))
@@ -49,20 +49,25 @@ impl Emitter<'_> {
     ) -> Result<(), Error> {
         let words = self.element(place, format)?;
         let (f32_ty, u32_ty) = (self.ty.f32, self.ty.u32);
-        let (ones, half) = self.limits(format)?;
-        let (ones_f, half_f) = (
-            self.op(Op::ConvertUToF, f32_ty, &[ones])?,
-            self.op(Op::ConvertUToF, f32_ty, &[half])?,
-        );
         let (zero, one_f, one_i) = (self.u(0), self.u(1.0f32.to_bits()), self.u(1));
         let integer = [(UINT, one_i), (SINT, one_i)];
         let one = self.chosen(format.number, &integer, one_f)?;
         let mut values = [0; 4];
         for (index, slot) in (0..).zip(values.iter_mut()) {
-            let (at, bit) = self.component_at(format, index)?;
+            let Field {
+                word: at,
+                bit,
+                width,
+                small_float,
+            } = self.component(format, index)?;
+            let (ones, half) = self.limits(width)?;
+            let (ones_f, half_f) = (
+                self.op(Op::ConvertUToF, f32_ty, &[ones])?,
+                self.op(Op::ConvertUToF, f32_ty, &[half])?,
+            );
             let word = self.pick(&words, at)?;
-            let field = self.op(Op::BitFieldUExtract, u32_ty, &[word, bit, format.bits])?;
-            let signed = self.op(Op::BitFieldSExtract, u32_ty, &[word, bit, format.bits])?;
+            let field = self.op(Op::BitFieldUExtract, u32_ty, &[word, bit, width])?;
+            let signed = self.op(Op::BitFieldSExtract, u32_ty, &[word, bit, width])?;
             let unsigned_f = self.op(Op::ConvertUToF, f32_ty, &[field])?;
             let signed_f = self.op(Op::ConvertSToF, f32_ty, &[signed])?;
             let unorm = self.op(Op::FDiv, f32_ty, &[unsigned_f, ones_f])?;
@@ -74,8 +79,10 @@ impl Emitter<'_> {
             let low = self.b.composite_extract(f32_ty, None, halves, [0]);
             let low = self.word_of(low.map_err(super::core::spirv_error)?)?;
             let sixteen = self.u(16);
-            let is_half = self.test(Op::IEqual, format.bits, sixteen)?;
+            let is_half = self.test(Op::IEqual, width, sixteen)?;
             let float = self.select(is_half, low, field)?;
+            let small = self.small_float(field, width)?;
+            let float = self.select(small_float, small, float)?;
             let cases = [
                 (UNORM, self.word_of(unorm)?),
                 (SNORM, self.word_of(snorm)?),
@@ -115,7 +122,7 @@ impl Emitter<'_> {
         components: u32,
     ) -> Result<(), Error> {
         let (f32_ty, u32_ty) = (self.ty.f32, self.ty.u32);
-        let (ones, half) = self.limits(format)?;
+        let (ones, half) = self.limits(format.bits)?;
         let (ones_f, half_f) = (
             self.op(Op::ConvertUToF, f32_ty, &[ones])?,
             self.op(Op::ConvertUToF, f32_ty, &[half])?,

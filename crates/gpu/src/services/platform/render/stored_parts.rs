@@ -18,6 +18,30 @@ use crate::services::renderer::textures::target_views::view_family;
 /// Where each level's texels start in a staging buffer.
 const LEVEL_ALIGNMENT: usize = 16;
 
+/// A surface the dispatch binds, with its bindings.
+pub(super) type Surface<'a> = (StoredKey, Vec<&'a DispatchImage>);
+
+/// Each surface once, with its bindings. A drawn target's bindings may show it in several
+/// number types; any other surface is bound as one key.
+pub(super) fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Error> {
+    let mut surfaces: Vec<Surface<'_>> = Vec::new();
+    for wanted in images {
+        let at = wanted.key.address;
+        match surfaces.iter_mut().find(|it| it.0.address == at) {
+            Some((key, _)) if *key != wanted.key && wanted.target.is_none() => {
+                let other = wanted.key;
+                let text = format!(
+                    "a dispatch that binds the image at {at:#x} as {key:?} and as {other:?}"
+                );
+                return Err(Error::Unsupported(text));
+            }
+            Some((_, bindings)) => bindings.push(wanted),
+            None => surfaces.push((wanted.key, vec![wanted])),
+        }
+    }
+    Ok(surfaces)
+}
+
 pub(super) fn new_image(
     device: &RenderDevice,
     key: &StoredKey,

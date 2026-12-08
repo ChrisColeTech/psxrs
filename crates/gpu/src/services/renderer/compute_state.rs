@@ -53,7 +53,7 @@ impl DispatchState {
         binary: &ShaderBinary,
         resources: u32,
         groups: [u32; 3],
-        memory: &dyn GuestAccess,
+        (memory, recorder): (&dyn GuestAccess, &super::recorder::Recorder),
         hash: u64,
     ) -> Result<(), Error> {
         let key = (
@@ -61,7 +61,7 @@ impl DispatchState {
             binary.registers.workgroup_size,
             resources,
         );
-        let waved = match self.wave(&key, binary, groups, memory, hash)? {
+        let waved = match self.wave(&key, binary, groups, (memory, recorder), hash)? {
             None => return Ok(()),
             Some(refusal) => refusal,
         };

@@ -10,6 +10,7 @@ mod compute;
 mod compute_dump;
 mod compute_state;
 mod compute_wave;
+pub(crate) mod compute_wave_images;
 mod draw_log;
 mod draw_looks;
 mod draw_words;

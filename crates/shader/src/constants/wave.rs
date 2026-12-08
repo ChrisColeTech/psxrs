@@ -14,8 +14,16 @@ pub const MAP_BINDING: u32 = 1;
 pub const STATUS_BINDING: u32 = 2;
 pub const GDS_BINDING: u32 = 3;
 
-/// `PARAMS_BINDING`: the user data's 16 words.
+/// `PARAMS_BINDING`: the user data's 16 words, then per image slot the T# (eight words) and
+/// the S# (four) the dispatch bound, which the module checks its registers against.
 pub const PARAM_USER_WORDS: u32 = 16;
+pub const PARAM_IMAGE_SLOTS: u32 = 32;
+pub const PARAM_SLOT_WORDS: u32 = 12;
+pub const PARAM_SAMPLER_WORD: u32 = 8;
+pub const PARAM_WORDS: u32 = PARAM_USER_WORDS + PARAM_IMAGE_SLOTS * PARAM_SLOT_WORDS;
+/// Image slot `n`'s sampled image is at binding `IMAGE_FIRST_BINDING + 2n`, its sampler at the
+/// next.
+pub const IMAGE_FIRST_BINDING: u32 = 4;
 
 /// The page table: a directory word per GiB of the 40-bit guest space (0: no page in it,
 /// else its first slot plus one), then two words per 16 KiB page of each GiB that has one:
@@ -39,6 +47,8 @@ pub const FLAG_SWIZZLED: u32 = 2;
 pub const FLAG_FORMAT: u32 = 4;
 /// The device ran a subgroup that isn't 32 invocations.
 pub const FLAG_SUBGROUP: u32 = 8;
+/// An image instruction's T# or S# registers didn't hold the words the dispatch bound.
+pub const FLAG_DESCRIPTOR: u32 = 16;
 
 /// The Global Data Share's bytes (shadPS4 `buffer_cache.cpp:26`, `GDS_BUFFER_SIZE`).
 pub const GDS_BYTES: u32 = 64 << 10;

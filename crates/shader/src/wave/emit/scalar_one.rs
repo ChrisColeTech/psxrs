@@ -28,6 +28,7 @@ impl Emitter<'_> {
             Class::Vop => self.vector(),
             Class::Ds => self.lds(),
             Class::Mubuf | Class::Mtbuf => self.buffer(),
+            Class::Mimg => self.image(),
             _ => Err(self.refusal("has no rule in the wave model")),
         }
     }

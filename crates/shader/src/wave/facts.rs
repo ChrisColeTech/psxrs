@@ -27,6 +27,8 @@ pub(super) struct Facts {
     pub full: Vec<bool>,
     /// The raw first dword of each instruction (bits the decoder doesn't keep).
     pub words: Vec<u32>,
+    /// The instructions that may follow each one.
+    pub next: Vec<Vec<usize>>,
 }
 
 fn refused(instruction: &Instruction, reason: &str) -> Error {
@@ -88,6 +90,7 @@ impl Facts {
             masks,
             full,
             words,
+            next,
         })
     }
 

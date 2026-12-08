@@ -28,7 +28,7 @@ pub use model::{
     TexelNumber, UnaryOp, UntypedFormat, UserReads, UserWord, Value, ValueId, ValueKind, ValueType,
     VertexInput, WordPath, Work, mnemonic,
 };
-pub use wave::{WaveEntry, WaveModule, compile_wave};
+pub use wave::{WaveEntry, WaveImage, WaveModule, compile_wave};
 
 use constants::{
     DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE_SIZE,

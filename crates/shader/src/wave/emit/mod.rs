@@ -4,17 +4,21 @@
 mod buffer;
 mod compare;
 mod core;
+mod cube;
 mod enter;
 mod flow;
 mod format_io;
 mod formats;
 mod guest;
 mod guest_calls;
+mod image;
+mod image_bind;
 mod lanes;
 mod lds;
 mod lds_wave;
 mod operands;
 mod order;
+mod packed;
 mod scalar;
 mod scalar_k;
 mod scalar_one;
@@ -34,6 +38,7 @@ use rspirv::spirv::Word;
 
 use super::entry::WaveEntry;
 use super::facts::Facts;
+use super::images::ImagePlan;
 use super::plan::Plan;
 use crate::model::{Error, Instruction};
 
@@ -87,12 +92,15 @@ pub(super) struct Emitter<'a> {
     /// as worked out at depth 0 since `EXEC` last changed (it dominates what follows).
     depth: u32,
     active_now: Option<Word>,
+    /// The program's images (`wave/images.rs`), and each slot's variables (`image.rs`).
+    pub images: &'a ImagePlan,
+    pub image_vars: Vec<image_bind::SlotVars>,
 }
 
 /// Emits the module: its words, whether it uses the GDS, and its workgroup bytes.
 pub(super) fn emit(
     instructions: &[Instruction],
-    facts: &Facts,
+    (facts, images): (&Facts, &ImagePlan),
     plan: &Plan,
     entry: &WaveEntry,
 ) -> Result<(Vec<u32>, bool, u32), Error> {
@@ -115,8 +123,11 @@ pub(super) fn emit(
         calls: guest_calls::GuestCalls::default(),
         depth: 0,
         active_now: None,
+        images,
+        image_vars: Vec::new(),
     };
     let shared = emitter.declare(uses_gds)?;
+    emitter.declare_images();
     emitter.guest_functions()?;
     emitter.main(plan, vgprs)?;
     Ok((emitter.b.module().assemble(), uses_gds, shared))

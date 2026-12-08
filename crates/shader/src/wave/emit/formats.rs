@@ -3,7 +3,9 @@
 //! component reads: unorm, snorm, uscaled, sscaled, uint, sint, snorm (`SnormNz`), float
 //! (Sea Islands ISA, table 8.6; shadPS4 `video_core/amdgpu/pixel_format.h`). A missing
 //! component reads 0, `w` reads 1; the V#'s `dst_sel` picks the components a load returns.
-//! The packed data formats (10_11_11 and its kin) are reported by name, as `FLAG_FORMAT`.
+//! A load reads the packed data formats 10_11_11, 11_11_10, 2_10_10_10 and 10_10_10_2
+//! (`packed.rs`); a store to one, and any access to the other packed format (15), is
+//! reported by name, as `FLAG_FORMAT`.
 
 use rspirv::spirv::{Op, Word};
 
@@ -13,11 +15,16 @@ use crate::constants::wave::FORMAT_SIZES as SIZES;
 use crate::constants::wave::{FLAG_FORMAT, FORMAT_COUNTS as COUNTS, FORMAT_PACKED as PACKED};
 use crate::model::Error;
 
-/// A typed access's format: its component count, component bits, number format.
+/// The packed data formats a load reads: 6-9.
+const READ_PACKED: u32 = 0x3c0;
+
+/// A typed access's format: its component count, component bits (8 for a packed layout, whose
+/// widths `packed.rs` gives), number format and data format.
 pub(super) struct Format {
     pub count: Word,
     pub bits: Word,
     pub number: Word,
+    pub data: Word,
 }
 
 impl Emitter<'_> {
@@ -51,12 +58,23 @@ impl Emitter<'_> {
                 (data, number)
             }
         };
-        let count = self.nibble(COUNTS, data)?;
+        let mut count = self.nibble(COUNTS, data)?;
         let bytes = self.nibble(SIZES, data)?;
         let eight = self.u(8);
-        let bits = self.uop(Op::IMul, bytes, eight)?;
+        let mut bits = self.uop(Op::IMul, bytes, eight)?;
+        // A load reads the packed layouts (`packed.rs`) from the element's one dword.
+        let load = name.contains("_load_");
+        if load {
+            let (ten, two) = self.packed(data)?;
+            let (three, four) = (self.u(3), self.u(4));
+            count = self.select(two, four, count)?;
+            count = self.select(ten, three, count)?;
+            let either = self.test(Op::LogicalOr, ten, two)?;
+            bits = self.select(either, eight, bits)?;
+        }
+        let unread = if load { PACKED & !READ_PACKED } else { PACKED };
         // A data format of 0 is "invalid": nothing to read or write, no report.
-        let (one, packed) = (self.u(1), self.u(PACKED));
+        let (one, packed) = (self.u(1), self.u(unread));
         let bit = self.uop(Op::ShiftLeftLogical, one, data)?;
         let unsupported = self.uop(Op::BitwiseAnd, bit, packed)?;
         let unsupported = self.nonzero(unsupported)?;
@@ -68,6 +86,7 @@ impl Emitter<'_> {
             count,
             bits,
             number,
+            data,
         })
     }
 

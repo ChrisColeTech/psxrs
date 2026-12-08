@@ -54,8 +54,8 @@ impl DeviceRenderer {
             resources,
             &binary.registers.user_sgprs,
         );
-        self.compute
-            .dispatch(&binary, resources, dispatch.groups, memory, program.hash)
+        let (groups, hash) = (dispatch.groups, program.hash);
+        (self.compute).dispatch(&binary, resources, groups, (memory, &self.recorder), hash)
     }
 }
 

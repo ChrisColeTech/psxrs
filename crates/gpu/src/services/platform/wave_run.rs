@@ -1,8 +1,9 @@
 //! Runs a wave-model module (`shader::compile_wave`): its pipeline kept per module, its user
-//! words and an empty status bound with the page table of the guest's memory
-//! (`wave_memory.rs`) and the GDS, one dispatch waited for. The module reads and writes guest
+//! words, the T#s and S#s it binds, and an empty status bound with the page table of the
+//! guest's memory (`wave_memory.rs`), the GDS, and its images and samplers (held by the render
+//! device, `render/stored.rs`); one dispatch waited for. The module reads and writes guest
 //! memory itself, so nothing is copied back; a flag the module set in the status words is
-//! refused by name with the address it names.
+//! refused by name (`wave_status.rs`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,14 +11,15 @@ use std::sync::Arc;
 use ash::vk;
 use os::sections::GuestSections;
 use shader::wave_layout::{
-    FLAG_FORMAT, FLAG_SWIZZLED, FLAG_UNMAPPED, GDS_BINDING, MAP_BINDING, PARAM_USER_WORDS,
-    PARAMS_BINDING, STATUS_ADDRESS, STATUS_BINDING, STATUS_FLAGS, STATUS_WORDS,
+    GDS_BINDING, MAP_BINDING, PARAM_WORDS, PARAMS_BINDING, STATUS_BINDING, STATUS_WORDS,
 };
 
+use super::compute_images::{BoundImage, image_kinds};
 use super::compute_objects::Objects;
 use super::context::Context;
 use super::resources::{Commands, HostBuffer};
 use super::wave_memory::WaveMemory;
+use super::wave_status::status_flags;
 use crate::model::Error;
 
 /// One dispatch of a wave-model module.
@@ -27,11 +29,15 @@ pub(crate) struct WaveDispatch<'a> {
     pub spirv: &'a [u32],
     pub invocations: u32,
     pub shared_bytes: u32,
-    pub user: &'a [u32],
+    /// The words the params binding holds: the user data, then each image slot's T# and S#.
+    pub params: &'a [u32],
     pub groups: [u32; 3],
     /// The GDS's buffer, for a module that uses it.
     pub gds: Option<vk::Buffer>,
 }
+
+/// A dispatch's images and its samplers by binding.
+pub(crate) type WaveImages<'a, 'b> = (&'a mut [BoundImage<'b>], &'a [(u32, vk::Sampler)]);
 
 pub(crate) struct WaveRunner {
     context: Arc<Context>,
@@ -54,7 +60,7 @@ impl WaveRunner {
             return Err(Error::Unsupported(text.into()));
         }
         let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
-        let params = HostBuffer::create(&context, u64::from(PARAM_USER_WORDS) * 4, usage)?;
+        let params = HostBuffer::create(&context, u64::from(PARAM_WORDS) * 4, usage)?;
         let status = HostBuffer::create(&context, u64::from(STATUS_WORDS) * 4, usage)?;
         Ok(Self {
             commands: Commands::create(&context)?,
@@ -85,11 +91,13 @@ impl WaveRunner {
         Ok(())
     }
 
-    /// Runs one dispatch over the guest's memory as `sections` holds it, and waits for it.
+    /// Runs one dispatch over the guest's memory as `sections` holds it, with its images, and
+    /// waits for it.
     pub fn run(
         &mut self,
         run: &WaveDispatch<'_>,
         sections: &dyn GuestSections,
+        (images, samplers): WaveImages<'_, '_>,
     ) -> Result<(), Error> {
         self.fits(run)?;
         let (table, table_bytes) = self.memory.sync(sections)?;
@@ -98,6 +106,9 @@ impl WaveRunner {
         if run.gds.is_some() {
             kinds.push((GDS_BINDING, STORAGE, 1));
         }
+        kinds.extend(image_kinds(images, &[]));
+        let sampler = vk::DescriptorType::SAMPLER;
+        kinds.extend(samplers.iter().map(|it| (it.0, sampler, 1)));
         if !self.pipelines.contains_key(&run.key) {
             let objects = Objects::create(&self.context, run.spirv, &kinds)?;
             self.pipelines.insert(run.key, objects);
@@ -106,7 +117,7 @@ impl WaveRunner {
         let objects = objects.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
         let words = self.params.bytes_mut();
         words.fill(0);
-        for (at, word) in run.user.iter().take(PARAM_USER_WORDS as usize).enumerate() {
+        for (at, word) in run.params.iter().take(PARAM_WORDS as usize).enumerate() {
             words[at * 4..at * 4 + 4].copy_from_slice(&word.to_le_bytes());
         }
         self.status.bytes_mut().fill(0);
@@ -118,6 +129,7 @@ impl WaveRunner {
         if let Some(gds) = run.gds {
             buffers.push((GDS_BINDING, gds, vk::WHOLE_SIZE));
         }
+        let device = &self.context.device;
         for (binding, buffer, bytes) in buffers {
             let info = [vk::DescriptorBufferInfo::default()
                 .buffer(buffer)
@@ -130,9 +142,21 @@ impl WaveRunner {
                 .buffer_info(&info)];
             // SAFETY: the set and the buffer are live, and no submitted work uses the set: every
             // dispatch is waited for.
-            unsafe { self.context.device.update_descriptor_sets(&write, &[]) };
+            unsafe { device.update_descriptor_sets(&write, &[]) };
         }
-        let device = &self.context.device;
+        for image in images.iter() {
+            image.write(device, objects.set);
+        }
+        for &(binding, handle) in samplers {
+            let info = [vk::DescriptorImageInfo::default().sampler(handle)];
+            let write = [vk::WriteDescriptorSet::default()
+                .dst_set(objects.set)
+                .dst_binding(binding)
+                .descriptor_type(sampler)
+                .image_info(&info)];
+            // SAFETY: the set and the sampler are live, and no submitted work uses the set.
+            unsafe { device.update_descriptor_sets(&write, &[]) };
+        }
         let (pipeline, layout, set) = (objects.pipeline, objects.layout, objects.set);
         let [x, y, z] = run.groups;
         let written = [vk::MemoryBarrier::default()
@@ -142,10 +166,16 @@ impl WaveRunner {
             // SAFETY: the command buffer is recording, and everything it names stays alive
             // until `run` has waited for the device.
             unsafe {
+                for image in images.iter_mut() {
+                    image.before(device, command);
+                }
                 let point = vk::PipelineBindPoint::COMPUTE;
                 device.cmd_bind_pipeline(command, point, pipeline);
                 device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[]);
                 device.cmd_dispatch(command, x, y, z);
+                for image in images.iter_mut() {
+                    image.after(command);
+                }
                 let (from, to) = (
                     vk::PipelineStageFlags::COMPUTE_SHADER,
                     vk::PipelineStageFlags::HOST,
@@ -155,42 +185,6 @@ impl WaveRunner {
             }
             Ok(())
         })?;
-        self.status_flags()
-    }
-
-    fn status_flags(&self) -> Result<(), Error> {
-        let bytes = self.status.bytes();
-        let word = |at: u32| {
-            let at = at as usize * 4;
-            let found = bytes.get(at..at + 4).and_then(|it| it.try_into().ok());
-            found.map(u32::from_le_bytes).unwrap_or_default()
-        };
-        let flags = word(STATUS_FLAGS);
-        if flags == 0 {
-            return Ok(());
-        }
-        let address = u64::from(word(STATUS_ADDRESS)) | u64::from(word(STATUS_ADDRESS + 1)) << 32;
-        let named = [
-            (
-                FLAG_UNMAPPED,
-                "read or wrote guest memory no committed run holds",
-            ),
-            (
-                FLAG_SWIZZLED,
-                "used a swizzled buffer V#, which the wave model doesn't address",
-            ),
-            (
-                FLAG_FORMAT,
-                "used a packed buffer format the wave model doesn't convert",
-            ),
-        ];
-        let reasons: Vec<&str> = (named.iter())
-            .filter(|(flag, _)| flags & flag != 0)
-            .map(|(_, reason)| *reason)
-            .collect();
-        Err(Error::Unsupported(format!(
-            "the wave model's dispatch {} (last at guest address {address:#x})",
-            reasons.join(", and ")
-        )))
+        status_flags(self.status.bytes())
     }
 }
