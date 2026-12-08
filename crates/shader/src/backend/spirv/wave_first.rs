@@ -1,9 +1,11 @@
-//! `v_readfirstlane_b32` on a gfx7 wave of 64: the value of the first on invocation of the
-//! wave, which the device runs as two subgroups of 32. Each subgroup finds its first on
-//! invocation and takes its value, writes it and whether it found one to its words of two
-//! `Workgroup` arrays, the group meets at a barrier, each half reads both, the low half's
-//! answer wins, and the group meets again before a second use (`backend/spirv/wave_vote.rs`
-//! has the machinery and the conditions).
+//! Reads of a gfx7 wave of 64 that gather one value from the whole wave, which the device runs
+//! as two subgroups of 32. `first_lane_wave` is `v_readfirstlane_b32`: each subgroup finds its
+//! first on invocation and takes its value, writes it and whether it found one to its words of
+//! two `Workgroup` arrays, the group meets at a barrier, each half reads both, the low half's
+//! answer wins, and the group meets again before a second use. `wave_mask` is a vector
+//! condition a scalar op reads as its 32-bit integer mask: each subgroup ballots its lane bits
+//! and the named half's ballot is read after a barrier (`backend/spirv/wave_vote.rs` has the
+//! machinery and the conditions).
 
 use rspirv::spirv::{Capability, Op, Scope, StorageClass, Word};
 
@@ -85,5 +87,57 @@ impl Emitter<'_> {
         let result = result.map_err(backend_error)?;
         self.group_barrier()?;
         Ok(result)
+    }
+
+    /// The `half` of a wave-64 mask read as one integer: `half` 0 the low 32 lanes, 1 the high.
+    /// `on` is each invocation's lane bit, which the subgroup's ballot collects into the word;
+    /// it is written to the subgroup's slot and the named half's slot is read after a barrier.
+    pub(super) fn wave_mask(&mut self, on: ValueId, half: u8) -> Result<Word, Error> {
+        let word = self.types.word;
+        let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
+        self.capability_once(Capability::GroupNonUniform);
+        self.capability_once(Capability::GroupNonUniformBallot);
+        let ballot_type = self.builder.type_vector(word, 4);
+        let ballot = self.instruction(
+            Op::GroupNonUniformBallot,
+            ballot_type,
+            &[scope, self.id(on)?],
+        )?;
+        let mine = self
+            .builder
+            .composite_extract(word, None, ballot, [0])
+            .map_err(backend_error)?;
+        let threads: u32 = self.binary.registers.workgroup_size.iter().product();
+        let length = self.builder.constant_bit32(word, threads / WAVE32_LANES);
+        let array = self.builder.type_array(word, length);
+        let pointer = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, array);
+        let slots = self.global_variable(pointer, StorageClass::Workgroup);
+        let element = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, word);
+        let id_variable = self.subgroup_id();
+        let id = self.builder.load(word, None, id_variable, None, []);
+        let id = id.map_err(backend_error)?;
+        let place = self.builder.access_chain(element, None, slots, [id]);
+        let place = place.map_err(backend_error)?;
+        self.builder
+            .store(place, mine, None, [])
+            .map_err(backend_error)?;
+        self.group_barrier()?;
+        // The wave is subgroups `2k` and `2k + 1`; `half` picks the low or the high one.
+        let all = self.builder.constant_bit32(word, !1);
+        let half = self.builder.constant_bit32(word, u32::from(half));
+        let base = self.builder.bitwise_and(word, None, id, all);
+        let base = base.map_err(backend_error)?;
+        let at = self.builder.bitwise_or(word, None, base, half);
+        let at = at.map_err(backend_error)?;
+        let from = self.builder.access_chain(element, None, slots, [at]);
+        let from = from.map_err(backend_error)?;
+        let found = self.builder.load(word, None, from, None, []);
+        let found = found.map_err(backend_error)?;
+        self.group_barrier()?;
+        Ok(found)
     }
 }

@@ -7,7 +7,8 @@
 mod support;
 
 use shader::{
-    DispatchSize, Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile_dispatch,
+    BoundMemory, DispatchMemory, DispatchSize, Generation, MemoryRange, OtherWork, ShaderBinary,
+    ShaderRegisters, ShaderStage, Work, compile_dispatch,
 };
 
 const USER_WORDS: usize = 12;
@@ -67,4 +68,57 @@ fn a_data_dependent_load_through_a_stored_binding_is_refused() {
     let size = DispatchSize::Groups([1; 3]);
     let error = reason(support::run(&module, size, &[0; USER_WORDS], |_| ()));
     assert!(error.contains("needs more than"), "{error}");
+}
+
+/// v_lshlrev_b32 v2, 3, v0: the thread's place as a dword twice the store's step.
+const WIDE: u32 = 0x3404_0083;
+/// buffer_load_dword v3, v2, s[4:7], 0 offen: binding 1, thread-derived at thread * 8.
+const LOAD_WIDE: [u32; 2] = [0xe030_1000, 0x8001_0302];
+
+/// A load whose address the thread's numbers place but whose last thread steps past the
+/// binding: the console reads 0 there, and the device's robust access bounds it, so the check
+/// keeps it and marks the dispatch as needing `robustBufferAccess2` (`Store::robust`).
+#[test]
+fn a_placed_load_that_may_step_past_its_binding_is_kept_robust() {
+    let words = [&[OFFSET, WIDE][..], &LOAD_WIDE, &STORE].concat();
+    let module = compile_dispatch(&binary(&words)).expect("compiles");
+    // The store through s[0:3] keeps 256 bytes, the load through s[4:7] 128, so the load at
+    // thread * 8 steps past (to byte 508) and the store at thread * 4 stays in (byte 256).
+    let mut user = [0_u32; USER_WORDS];
+    let mut bindings = Vec::new();
+    for (index, buffer) in module.resources().buffers.iter().enumerate() {
+        assert!(buffer.location.hops.is_empty(), "{}", buffer.location);
+        let register = usize::from(buffer.location.register);
+        let records = if register == 0 { 64 } else { 32 };
+        let address = 0x10_0000 * (index as u64 + 1);
+        let descriptor = [address as u32, 4 << 16, records, 3 << 28];
+        user[register..register + 4].copy_from_slice(&descriptor);
+        bindings.push(BoundMemory {
+            binding: buffer.binding,
+            range: MemoryRange {
+                address,
+                bytes: 0x10_0000,
+            },
+        });
+    }
+    let none = || Work::Known(Vec::new());
+    let dispatch = DispatchMemory {
+        first_group: [0; 3],
+        size: DispatchSize::Groups([1; 3]),
+        user_data: &user,
+        bindings: &bindings,
+        others: &OtherWork {
+            same_queue: none(),
+            other_queues: none(),
+            gpu_copies: none(),
+            cpu: none(),
+        },
+    };
+    assert!(
+        module
+            .check(&dispatch, &mut |_| None)
+            .expect("checked")
+            .needs_robust(),
+        "a load that steps past its binding needs the device's robust access"
+    );
 }

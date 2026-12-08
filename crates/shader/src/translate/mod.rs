@@ -53,6 +53,7 @@ mod start;
 mod truth_table;
 mod typed;
 mod unwritten_memory;
+mod vcc_word;
 mod vector;
 mod vector_carry;
 mod vector_composite;

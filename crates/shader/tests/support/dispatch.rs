@@ -64,7 +64,17 @@ pub fn needs_robust(
     size: DispatchSize,
     user_data: &[u32],
 ) -> Result<bool, Error> {
-    let (user_data, bindings) = descriptors(module, user_data, (0, 3, BUFFER_BYTES));
+    needs_robust_shaped(module, size, user_data, (0, 3, BUFFER_BYTES))
+}
+
+/// As `needs_robust`, with each buffer's V# given a stride, a range check and a record count.
+pub fn needs_robust_shaped(
+    module: &DispatchModule,
+    size: DispatchSize,
+    user_data: &[u32],
+    shaped: (u32, u32, u32),
+) -> Result<bool, Error> {
+    let (user_data, bindings) = descriptors(module, user_data, shaped);
     let others = nothing_else();
     let dispatch = DispatchMemory {
         first_group: [0; 3],

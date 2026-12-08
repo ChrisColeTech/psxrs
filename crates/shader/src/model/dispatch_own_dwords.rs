@@ -44,6 +44,7 @@ pub(super) fn dword_place(
         stores,
         single: false,
         reordered,
+        robust: false,
     })
 }
 
@@ -79,11 +80,14 @@ pub(super) fn raw_load(accesses: &[MemoryAccess], access: &MemoryAccess) -> bool
             .any(|store| store.stores && store.binding == access.binding)
 }
 
-/// Whether a check kept a raw, runtime-indexed load (`StorePlace::Raw`).
-pub(super) fn raw_used(stores: &[Store]) -> bool {
+/// Whether a check kept an access the device's robust buffer access bounds: a raw,
+/// runtime-indexed load (`StorePlace::Raw`), or a whole-dword load whose address may step past
+/// its binding (`Store::robust`). Either reads 0 past the binding, so the caller may run the
+/// dispatch only where `Supported::robust_buffers` holds.
+pub(super) fn robust_used(stores: &[Store]) -> bool {
     stores
         .iter()
-        .any(|store| matches!(store.place, StorePlace::Raw))
+        .any(|store| matches!(store.place, StorePlace::Raw) || store.robust)
 }
 
 /// Whether every dword load kept for `binding` is one the check can keep: its dword is at a

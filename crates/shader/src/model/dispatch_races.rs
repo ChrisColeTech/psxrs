@@ -31,11 +31,10 @@ pub(super) enum StorePlace {
     Atomic(Option<ThreadAddress>),
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
-    /// A load whose address the dispatch's words and the thread's numbers don't place,
-    /// through a binding the module never stores to. The device's robust buffer access bounds
-    /// it by the binding — the V#'s whole memory — and reads 0 past it, as the console does,
-    /// so the load needs no place (`raw_load`). A store through that binding would make it a
-    /// race, so there is none; it also can't be proven apart from another binding's store.
+    /// A load whose address the dispatch's words and the thread's numbers don't place, through
+    /// a binding the module never stores to: the device's robust buffer access bounds it by the
+    /// binding and reads 0 past it, as the console does (`raw_load`). A store through it would
+    /// race it, so there is none, and it can't be proven apart from another binding's store.
     Raw,
 }
 
@@ -52,11 +51,12 @@ pub(super) struct Store {
     pub single: bool,
     /// The load follows a store through the same binding in its stretch (`Program::reordered`).
     pub reordered: bool,
+    /// A whole-dword load that may read past its binding: the device reads 0 (`robust_buffers`).
+    pub robust: bool,
 }
 
 impl DispatchModule {
-    /// Checks that every buffer access is in range and inside its binding, and returns the
-    /// stores.
+    /// Checks every buffer access is in range and inside its binding, and returns the stores.
     pub(super) fn places(
         &self,
         dispatch: &DispatchMemory<'_>,
@@ -100,6 +100,7 @@ impl DispatchModule {
                         stores: true,
                         single: false,
                         reordered: false,
+                        robust: false,
                     });
                     continue;
                 }
@@ -125,6 +126,7 @@ impl DispatchModule {
                         stores: access.stores,
                         single: false,
                         reordered: false,
+                        robust: false,
                     });
                     continue;
                 }
@@ -146,6 +148,7 @@ impl DispatchModule {
                         stores: false,
                         single: false,
                         reordered: access.reordered,
+                        robust: false,
                     });
                     continue;
                 }
@@ -162,7 +165,11 @@ impl DispatchModule {
             let end = end.map(|end| end.next_multiple_of(if byte_read { DWORD } else { 1 }));
             check_record(access, end, descriptors, &addresses, threads)?;
             let size = descriptors.size(binding).unwrap_or(0).min(range.bytes);
-            if end.is_none_or(|end| end > size) {
+            let whole_dword = matches!(access.place, Place::Dword(_));
+            let out_of_range = end.is_none_or(|end| end > size);
+            // Only a gfx7 whole-dword load may read past its binding (0 there, the device's
+            // robust access bounds it); gfx10 loads bound themselves (`checks_itself`).
+            if out_of_range && (access.stores || !whole_dword || descriptors.gfx10) {
                 return refuse(format!(
                     "a {what} may be out of range, past 0x{size:x} bytes of binding {binding}"
                 ));
@@ -171,7 +178,6 @@ impl DispatchModule {
                 let text = format!("a {what} through binding {binding} isn't at a whole dword");
                 return refuse(text);
             }
-            let whole_dword = matches!(access.place, Place::Dword(_));
             let kept = dword_place(
                 (binding, range),
                 address,
@@ -182,8 +188,12 @@ impl DispatchModule {
             let single = access.stores
                 && access
                     .guard
-                    .is_some_and(|guard| self.single_thread(guard, values, threads));
-            stores.extend(kept.map(|store| Store { single, ..store }));
+                    .is_some_and(|g| self.single_thread(g, values, threads));
+            stores.extend(kept.map(|store| Store {
+                single,
+                robust: out_of_range,
+                ..store
+            }));
         }
         Ok(stores)
     }

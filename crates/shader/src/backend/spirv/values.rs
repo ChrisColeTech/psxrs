@@ -128,6 +128,9 @@ impl Emitter<'_> {
                 ValueKind::FirstLaneWave(value, on) => {
                     self.ids[index] = Some(self.first_lane_wave(*value, *on)?);
                 }
+                ValueKind::WaveMask(on, half) => {
+                    self.ids[index] = Some(self.wave_mask(*on, *half)?);
+                }
                 ValueKind::Subgroup(op, value) => self.subgroup(index, *op, *value)?,
                 ValueKind::TableImage {
                     index: entry,

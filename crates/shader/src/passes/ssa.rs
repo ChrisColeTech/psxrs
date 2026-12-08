@@ -62,6 +62,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::GuestBufferWord { .. } => (WORD, vec![WORD, WORD, BIT, BIT]),
         ValueKind::FirstOn { .. } => (WORD, vec![ValueType::Bool]),
         ValueKind::FirstLaneWave(..) => (WORD, vec![WORD, BIT]),
+        ValueKind::WaveMask(..) => (WORD, vec![BIT]),
         ValueKind::Subgroup(SubgroupOp::Any | SubgroupOp::AnyInWave, _) => (BIT, vec![BIT]),
         ValueKind::Subgroup(..) => (WORD, vec![WORD]),
         ValueKind::Buffer { .. }

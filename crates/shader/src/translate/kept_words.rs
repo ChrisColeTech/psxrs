@@ -67,6 +67,11 @@ impl Translator<'_> {
             }
             return Ok(word);
         }
+        // A gfx7 wave-64 compute program's scalar op reads VCC as the 32-bit integer mask the
+        // register holds on the console, collected from each lane's bit (`vcc_word.rs`).
+        if let Some(word) = self.vcc_word(instruction, operand, id)? {
+            return Ok(word);
+        }
         let reason = format!("reads {operand:?} as an integer, but it holds a lane mask");
         Err(self.error(instruction, FIELD_REGISTER, reason))
     }

@@ -70,10 +70,10 @@ impl<'a> CheckedDispatch<'a> {
         self.others
     }
 
-    /// Whether the check kept a raw, runtime-indexed load (`StorePlace::Raw`). Such a load is
-    /// bounded by the device's robust buffer access, which reads 0 past a binding as the
-    /// console does; the caller may run it only where `Supported::robust_buffers` holds, and
-    /// refuses by name otherwise.
+    /// Whether the check kept a load the device's robust buffer access bounds: a raw,
+    /// runtime-indexed load (`StorePlace::Raw`) or a whole-dword load whose address may step
+    /// past its binding. Either reads 0 past a binding as the console does; the caller may run
+    /// it only where `Supported::robust_buffers` holds, and refuses by name otherwise.
     pub fn needs_robust(&self) -> bool {
         self.raw
     }
