@@ -32,7 +32,14 @@ mod translate;
 mod unlifted;
 #[cfg(test)]
 pub fn runner_header() -> &'static str {
-    runner_c::HEADER
+    #[cfg(windows)]
+    {
+        runner_c::HEADER
+    }
+    #[cfg(not(windows))]
+    {
+        runner_macos_c::HEADER
+    }
 }
 pub use hash::file as hash_file;
 pub use model::{LiftError, Manifest, Options};
