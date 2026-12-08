@@ -82,13 +82,67 @@ pub fn icon_size(icon_png: &[u8]) -> Result<(u32, u32), String> {
     services::icon::decode(icon_png).map(|image| (image.width, image.height))
 }
 
-/// Returns the folder beside which config and log files are stored for a source.
+/// Returns the folder beside which config and log files are stored for a source. A folder
+/// source gets a sibling `<folder>.host` (never the source itself: `show` must not write into a
+/// dump folder, docs/13 §4.4); a single-file source uses its parent.
 pub fn data_dir(source: &Path) -> Result<std::path::PathBuf, String> {
     if source.is_dir() {
-        return Ok(source.to_path_buf());
+        let name = source
+            .file_name()
+            .ok_or_else(|| constants::window::NO_DATA_DIR.to_string())?;
+        let mut host = source.to_path_buf();
+        host.set_file_name(format!("{}{}", name.to_string_lossy(), constants::window::HOST_SUFFIX));
+        return Ok(host);
     }
     source
         .parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| constants::window::NO_DATA_DIR.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::data_dir;
+    use std::path::{Path, PathBuf};
+
+    struct Scratch(PathBuf);
+    impl Scratch {
+        fn new(name: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("psxrs-{name}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            std::fs::create_dir_all(&root).expect("scratch root");
+            Self(root)
+        }
+    }
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_folder_source_is_never_its_own_data_folder() {
+        let scratch = Scratch::new("dir");
+        let source = scratch.0.join("CUSA00575");
+        std::fs::create_dir_all(&source).expect("source folder");
+        let host = data_dir(&source).expect("a data folder");
+        assert_eq!(host, scratch.0.join("CUSA00575.host"));
+        assert!(
+            !host.starts_with(&source),
+            "host data must not sit inside the source"
+        );
+    }
+
+    #[test]
+    fn a_file_source_keeps_its_parent() {
+        let scratch = Scratch::new("file");
+        let file = scratch.0.join("eboot.bin");
+        std::fs::write(&file, []).expect("source file");
+        assert_eq!(data_dir(&file).expect("parent"), scratch.0);
+    }
+
+    #[test]
+    fn a_root_folder_has_no_name() {
+        assert!(data_dir(Path::new("/")).is_err());
+    }
 }
