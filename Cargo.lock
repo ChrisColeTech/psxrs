@@ -75,9 +75,11 @@ dependencies = [
 name = "cli"
 version = "0.1.0"
 dependencies = [
+ "ash",
  "front",
  "gpu",
  "input",
+ "libc",
  "loader",
  "os",
  "package",

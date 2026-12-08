@@ -15,7 +15,16 @@ const MODULE_DIR: &str = "sce_module";
 pub fn open(path: &Path) -> Result<ExecutableSource, Error> {
     let game = probe(path)?;
     let mut files = match game.source.kind {
-        SourceKind::Folder => read_folder(path, game.layout)?,
+        SourceKind::Folder => {
+            // A folder patch's file hides its application's at the same path, as in a package
+            // (docs/13 §6.3): the patch layer is read first, and its paths are held.
+            let mut files = Vec::new();
+            let mut held = BTreeSet::new();
+            for layer in overlay::layers(path)? {
+                files.extend(read_folder(&layer, game.layout, &mut held)?);
+            }
+            files
+        }
         SourceKind::Pkg4 | SourceKind::Pkg5 => {
             // A patch's file hides its application's at the same path, whatever either one is.
             let mut files = Vec::new();
@@ -54,14 +63,25 @@ fn read_package(path: &Path, held: &mut BTreeSet<String>) -> Result<Vec<Executab
     Ok(files)
 }
 
-fn read_folder(path: &Path, layout: Layout) -> Result<Vec<ExecutableFile>, Error> {
+fn read_folder(
+    path: &Path,
+    layout: Layout,
+    held: &mut BTreeSet<String>,
+) -> Result<Vec<ExecutableFile>, Error> {
     // A dump tool's `source` has the executables it could read, and `app0` the other files.
     let roots = match layout {
         Layout::Plain => vec![path.to_path_buf()],
         Layout::Dumped => vec![path.join("source"), path.join("app0")],
     };
     let root = &roots[0];
-    let mut paths = vec![(EBOOT.to_string(), root.join(EBOOT))];
+    let mut paths = Vec::new();
+    // The main executable and the startup modules are not late; a path an upper layer holds is
+    // hidden, so this layer contributes nothing there.
+    let mut started = BTreeSet::new();
+    if held.insert(EBOOT.to_string()) {
+        started.insert(EBOOT.to_string());
+        paths.push((EBOOT.to_string(), root.join(EBOOT)));
+    }
     let modules = root.join(MODULE_DIR);
     if modules.is_dir() {
         let entries = std::fs::read_dir(&modules).map_err(|_| io_error(&modules, MODULE_DIR))?;
@@ -70,14 +90,16 @@ fn read_folder(path: &Path, layout: Layout) -> Result<Vec<ExecutableFile>, Error
             let file = entry.path();
             if file.is_file() && module_extension(&file) {
                 let name = entry.file_name().to_string_lossy().replace('\\', "/");
-                paths.push((format!("{MODULE_DIR}/{name}"), file));
+                let name = format!("{MODULE_DIR}/{name}");
+                if held.insert(name.clone()) {
+                    started.insert(name.clone());
+                    paths.push((name, file));
+                }
             }
         }
     }
-    let mut held: BTreeSet<String> = paths.iter().map(|(name, _)| name.clone()).collect();
-    let started = held.clone();
     for root in &roots {
-        // As in a package, a file in an earlier root hides a later root's at the same path.
+        // As in a package, a file in an earlier layer hides a later layer's at the same path.
         let files = module_search::files_below(root, &|name| held.contains(name))?;
         for (name, file) in files {
             if !is_module(&name) && module_search::in_folder(&name, &file)? {

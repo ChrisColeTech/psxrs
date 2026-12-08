@@ -4,7 +4,7 @@ use super::model::{LiftError, Manifest};
 
 pub fn stage_runner(stage: &Path) -> Result<PathBuf, LiftError> {
     let source = std::env::current_exe()?;
-    let runner = stage.join("psxrs-lift-run.exe");
+    let runner = stage.join(crate::constants::host::HEADLESS);
     std::fs::copy(source, &runner)?;
     Ok(runner)
 }

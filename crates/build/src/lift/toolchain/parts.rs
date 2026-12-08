@@ -36,6 +36,13 @@ pub struct Limits {
 /// The parts for `units`, in order; empty when everything fits one image. A unit larger than a
 /// part's limits gets a part of its own (the link then says whether it is too large).
 pub fn plan(units: &[Unit], limits: Limits) -> Vec<Part> {
+    // A Mach-O dylib has neither the 2 GiB nor the 65,535-export limit, so one dylib is the
+    // first cut (docs/13 §4.6); the several-dylib fallback for `adrp`'s ±4 GiB reach is not
+    // built yet, so the parts path stays Windows-only.
+    if cfg!(not(windows)) {
+        let _ = (units, limits);
+        return Vec::new();
+    }
     let total: u64 = units.iter().map(|unit| unit.bytes).sum();
     if total <= limits.single {
         return Vec::new();

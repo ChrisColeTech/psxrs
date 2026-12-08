@@ -136,14 +136,14 @@ static inline void lx_fp_status(Cpu *c,int raised) {
 static inline float lx_fp32(Cpu *c,int op,float a,float b) {
   a=lx_daz32(c,a); b=lx_daz32(c,b); float r;
   if (op==LX_VADD) r=a+b; else if(op==LX_VSUB) r=a-b; else if(op==LX_VMUL) r=a*b;
-  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrtf(a);
+  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrtf(b);
   else if(op==LX_VMIN) r=(isnan(a)||isnan(b)||a==b)?b:(a<b?a:b);
   else r=(isnan(a)||isnan(b)||a==b)?b:(a>b?a:b); return lx_ftz32(c,lx_nan32(r));
 }
 static inline double lx_fp64(Cpu *c,int op,double a,double b) {
   a=lx_daz64(c,a); b=lx_daz64(c,b); double r;
   if (op==LX_VADD) r=a+b; else if(op==LX_VSUB) r=a-b; else if(op==LX_VMUL) r=a*b;
-  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrt(a);
+  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrt(b);
   else if(op==LX_VMIN) r=(isnan(a)||isnan(b)||a==b)?b:(a<b?a:b);
   else r=(isnan(a)||isnan(b)||a==b)?b:(a>b?a:b); return lx_ftz64(c,lx_nan64(r));
 }

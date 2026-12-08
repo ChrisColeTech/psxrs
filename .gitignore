@@ -1,6 +1,7 @@
 /target
 /build
 /dist
+/games
 *.log
 __pycache__/
 *.pyc

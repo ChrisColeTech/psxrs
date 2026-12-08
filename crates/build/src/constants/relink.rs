@@ -17,8 +17,10 @@ pub const UNRECORDED: u32 = 1;
 
 pub const HEADER: &str = "psxrs_cpu.h";
 pub const RUNNER_SOURCE: &str = "runner.c";
-pub const IMAGE: &str = "lift-image.exe";
-pub const HEADLESS: &str = "psxrs-lift-run.exe";
+/// The headless runner's file name: `psxrs-lift-run[.exe]`.
+pub use crate::constants::host::HEADLESS;
+/// The lift image's file name: `lift-image.exe` on Windows, elsewhere `lift-image.dylib`.
+pub use crate::constants::host::IMAGE;
 
 pub const CANNOT: &str = "Cannot relink";
 pub const FULL: &str = "Build the game in full once (Build, or psxrs-build build <source>)";
@@ -46,3 +48,7 @@ pub const PARTS_LINKED: &str =
     "lift-part DLLs: linked again (the runtime or their objects changed)";
 pub const HOST_REPLACED: &str = "host program:";
 pub const NEEDS_OUTDIR: &str = "relink needs --outdir <dir>";
+/// A host without its running-game check yet: on macOS a rename over a mapped dylib succeeds, so
+/// relink cannot notice a running game and refuses by name (docs/13 §4.6, M5b adds the check).
+pub const HOST_NO_RUNNING_GAME_CHECK: &str = "relink is not built for this host yet: it cannot tell whether the game is running, so it \
+     refuses rather than replace a running game's image";
