@@ -26,6 +26,8 @@ int psxrs_window_create(PsxrsApp *app, const char *title, double width, double h
         }
         window.contentView = view;
         window.collectionBehavior = NSWindowCollectionBehaviorFullScreenPrimary;
+        /* The object owns the window: closing must not release it (the object does). */
+        window.releasedWhenClosed = NO;
         window.title = PsxrsFrontString(title, strlen(title));
 
         PsxrsWindowObject *object = [[PsxrsWindowObject alloc] init];
@@ -37,7 +39,9 @@ int psxrs_window_create(PsxrsApp *app, const char *title, double width, double h
         object.delegate = [[PsxrsWindowDelegate alloc] init];
         window.delegate = object.delegate;
 
-        *out = (__bridge PsxrsWindow *)object;
+        /* __bridge_retained: the opaque pointer takes the object's one strong reference, so the
+         * object outlives this function; psxrs_window_release balances it. */
+        *out = (__bridge_retained PsxrsWindow *)object;
         return PSXRS_OK;
     }
 }
@@ -152,12 +156,16 @@ void psxrs_window_close(PsxrsWindow *window) {
         return;
     }
     @autoreleasepool {
+        /* Force the close: the delegate's windowShouldClose: returns YES now, where it deferred
+         * the user's close button. */
+        object.delegate.closing = YES;
         [object.window close];
     }
 }
 
 void psxrs_window_release(PsxrsWindow *window) {
-    PsxrsWindowObject *object = WINDOW_CAST(window);
+    /* __bridge_transfer: the opaque pointer's ownership returns to ARC; it is released here. */
+    PsxrsWindowObject *object = (__bridge_transfer PsxrsWindowObject *)window;
     if (object == nil) {
         return;
     }
@@ -165,6 +173,4 @@ void psxrs_window_release(PsxrsWindow *window) {
         object.window.delegate = nil;
         object.window.contentView = nil;
     }
-    /* The object itself is released by ARC when the last (the caller's) reference goes. */
-    (void)object;
 }

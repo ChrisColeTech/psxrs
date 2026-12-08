@@ -81,8 +81,12 @@
 @implementation PsxrsWindowDelegate
 
 - (BOOL)windowShouldClose:(NSWindow *)sender {
+    /* The Rust side closes it once the host is ready: defer the user's close button, but let a
+     * forced close through. */
+    if (self.closing) {
+        return YES;
+    }
     self.closeRequested = YES;
-    /* The Rust side closes it once the host is ready; do not close here. */
     return NO;
 }
 

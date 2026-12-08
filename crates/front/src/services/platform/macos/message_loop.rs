@@ -33,7 +33,7 @@ pub struct State<'a> {
 
 pub fn run(window: &Window, state: &mut State<'_>) -> Result<(), String> {
     loop {
-        if poll_close(window, state) {
+        if poll_close(state) {
             return state.error.take().map_or(Ok(()), Err);
         }
         if state.close_started.is_none() {
@@ -62,9 +62,9 @@ pub fn request_close(state: &mut State<'_>) {
     }
 }
 
-/// True once the window is closed. While closing, normal timer work stops; only `close_ready`
-/// is polled, so the presenter drains WSI off the window thread, exactly as Win32's `WM_CLOSE`.
-fn poll_close(window: &Window, state: &mut State<'_>) -> bool {
+/// True once the host's presentation has detached and the loop should end (the caller then
+/// closes the window). While closing, normal timer work stops; only `close_ready` is polled.
+fn poll_close(state: &mut State<'_>) -> bool {
     let Some(started) = state.close_started else {
         return false;
     };
@@ -74,7 +74,6 @@ fn poll_close(window: &Window, state: &mut State<'_>) -> bool {
                 .session
                 .logger
                 .line("presentation detached; closing window");
-            window.close();
             true
         }
         Ok(false) => started.elapsed() < Duration::from_secs(window_words::CLOSE_SECONDS),

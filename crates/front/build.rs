@@ -58,6 +58,9 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let out = std::env::var("OUT_DIR")?;
     let archive = format!("{out}/libpsxrs_front_adapter.a");
+    // A previous build's members and object files may linger in OUT_DIR; start the archive
+    // fresh so no stale symbol (an older adapter) is ever linked.
+    std::fs::remove_file(&archive).ok();
     let mut objects = Vec::new();
     for source in ["appkit.m", "appkit_panel.m", "appkit_window.m"] {
         let object = format!("{out}/{}.o", source.trim_end_matches(".m"));

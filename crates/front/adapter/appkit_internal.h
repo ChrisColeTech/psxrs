@@ -26,6 +26,9 @@
  * presentation has detached (the Win32 WM_CLOSE flow). */
 @interface PsxrsWindowDelegate : NSObject <NSWindowDelegate>
 @property(nonatomic, assign) BOOL closeRequested;
+/* True once the Rust side is closing the window: `windowShouldClose:` then returns YES, so the
+ * deferred close (which returned NO for the user's close button) goes through. */
+@property(nonatomic, assign) BOOL closing;
 @property(nonatomic, assign) BOOL resized;
 @property(nonatomic, assign) double width;
 @property(nonatomic, assign) double height;
