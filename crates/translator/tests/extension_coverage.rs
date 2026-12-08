@@ -56,7 +56,7 @@ fn x87_partial_remainders_use_the_documented_rounding_modes() {
     for text in [
         "if(nearest)__asm__ volatile(\"fprem1\\n",
         "else __asm__ volatile(\"fprem\\n",
-        "nearest?remainderl(a,b):fmodl(a,b)",
+        "lx_f80_rem(lx_x87_get(c,0),lx_x87_get(c,1),lx_x87_rc(c),nearest,&st,&q3)",
     ] {
         assert!(header.contains(text), "{text}");
     }

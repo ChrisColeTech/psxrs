@@ -9,13 +9,13 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
     let name = format!("{:?}", i.mnemonic()).to_ascii_lowercase();
     let code = match name.as_str() {
         "fld" | "fild" => load(i, name == "fild")?,
-        "fld1" => "lx_x87_push(c,1.0L);".into(),
-        "fldz" => "lx_x87_push(c,0.0L);".into(),
-        "fldpi" => constant(&name, "3.141592653589793238462643383279502884L"),
-        "fldl2e" => constant(&name, "1.442695040888963407359924681001892137L"),
-        "fldl2t" => constant(&name, "3.321928094887362347870319429489390176L"),
-        "fldlg2" => constant(&name, "0.301029995663981195213738894724493027L"),
-        "fldln2" => constant(&name, "0.693147180559945309417232121458176568L"),
+        "fld1" => "lx_x87_push(c,LX_X87_ONE);".into(),
+        "fldz" => "lx_x87_push(c,LX_X87_ZERO);".into(),
+        "fldpi" => constant(&name, "0xc90fdaa22168c235ull", "0x4000"),
+        "fldl2e" => constant(&name, "0xb8aa3b295c17f0bcull", "0x3fff"),
+        "fldl2t" => constant(&name, "0xd49a784bcd1b8afeull", "0x4000"),
+        "fldlg2" => constant(&name, "0x9a209a84fbcff799ull", "0x3ffd"),
+        "fldln2" => constant(&name, "0xb17217f7d1cf79acull", "0x3ffe"),
         "fst" | "fstp" | "fist" | "fistp" | "fisttp" => store(i, &name)?,
         "fadd" | "faddp" | "fiadd" => arithmetic(i, "LX_XADD", &name)?,
         "fmul" | "fmulp" | "fimul" => arithmetic(i, "LX_XMUL", &name)?,
@@ -32,24 +32,28 @@ pub fn lower(i: &Instruction) -> Result<Option<Lowered>, TranslateError> {
         "fxch" => {
             let s = other_operand(i);
             format!(
-                "{{long double q=lx_x87_get(c,0);lx_x87_set(c,0,lx_x87_get(c,{s}));lx_x87_set(c,{s},q);}}"
+                "{{lx_x87_real q=lx_x87_get(c,0);lx_x87_set(c,0,lx_x87_get(c,{s}));lx_x87_set(c,{s},q);}}"
             )
         }
-        "fchs" => "lx_x87_set(c,0,-lx_x87_get(c,0));".into(),
-        "fabs" => "lx_x87_set(c,0,fabsl(lx_x87_get(c,0)));".into(),
+        "fchs" => "lx_x87_set(c,0,lx_x87_neg(lx_x87_get(c,0)));".into(),
+        "fabs" => "lx_x87_set(c,0,lx_x87_abs(lx_x87_get(c,0)));".into(),
         "fsqrt" => "lx_x87_sqrt(c);".into(),
-        "frndint" => "{long double q=lx_x87_get(c,0);switch((c->x87.control>>10)&3){case 1:q=floorl(q);break;case 2:q=ceill(q);break;case 3:q=truncl(q);break;default:q=nearbyintl(q);}lx_x87_set(c,0,q);}".into(),
+        "frndint" => "lx_x87_set(c,0,lx_x87_roundint(c,lx_x87_get(c,0)));".into(),
         "fscale" => "lx_x87_scale(c);".into(),
         "fsin" | "fsincos" => format!("lx_x87_sine(c,{});", (name == "fsincos") as u8),
         "fprem" | "fprem1" => format!("lx_x87_remainder(c,{});", (name == "fprem1") as u8),
         "fnsave" | "fsave" => format!("lx_x87_state(c,{},0);", effective_address(i)?),
         "frstor" => format!("lx_x87_state(c,{},1);", effective_address(i)?),
         "fxtract" => "lx_x87_extract(c);".into(),
-        "fcmovb"|"fcmove"|"fcmovbe"|"fcmovu"|"fcmovnb"|"fcmovne"|"fcmovnbe"|"fcmovnu" => fcmov(i,&name)?,
-        "fldenv" => format!("lx_x87_env(c,{},1);",effective_address(i)?),
-        "fnstenv"|"fstenv" => format!("lx_x87_env(c,{},0);c->x87.control|=0x3f;",effective_address(i)?),
-        "fxsave"|"fxsave64" => format!("lx_fxstate(c,{},0);",effective_address(i)?),
-        "fxrstor"|"fxrstor64" => format!("lx_fxstate(c,{},1);",effective_address(i)?),
+        "fcmovb" | "fcmove" | "fcmovbe" | "fcmovu" | "fcmovnb" | "fcmovne" | "fcmovnbe"
+        | "fcmovnu" => fcmov(i, &name)?,
+        "fldenv" => format!("lx_x87_env(c,{},1);", effective_address(i)?),
+        "fnstenv" | "fstenv" => format!(
+            "lx_x87_env(c,{},0);c->x87.control|=0x3f;",
+            effective_address(i)?
+        ),
+        "fxsave" | "fxsave64" => format!("lx_fxstate(c,{},0);", effective_address(i)?),
+        "fxrstor" | "fxrstor64" => format!("lx_fxstate(c,{},1);", effective_address(i)?),
         "fldcw" => format!(
             "c->x87.control=lx_x87_control(lx_load(c,{},2));",
             effective_address(i)?
@@ -143,9 +147,9 @@ fn status(i: &Instruction) -> Result<String, TranslateError> {
     }
 }
 
-/// A constant the processor rounds to the current mode.
-fn constant(name: &str, value: &str) -> String {
-    format!("lx_x87_push(c,LX_X87_CONSTANT(\"{name}\",{value}));")
+/// A constant the processor rounds to the current mode; on arm64 its precomputed 80-bit bits.
+fn constant(name: &str, sig: &str, se: &str) -> String {
+    format!("lx_x87_push(c,LX_X87_CONSTANT(\"{name}\",{sig},{se}));")
 }
 fn fcmov(i: &Instruction, name: &str) -> Result<String, TranslateError> {
     let s = other_operand(i);

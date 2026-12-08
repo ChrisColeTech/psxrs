@@ -1,4 +1,14 @@
 pub const X87_HEADER: &str = r#"
+#if defined(LX_NATIVE_X86)
+#define lx_x87_real long double
+#define LX_X87_ONE 1.0L
+#define LX_X87_ZERO 0.0L
+static inline int lx_x87_rc(const Cpu*c){return(c->x87.control>>10)&3;}
+static inline long double lx_x87_neg(long double x){return -x;}
+static inline long double lx_x87_abs(long double x){return fabsl(x);}
+static inline long double lx_x87_roundint(Cpu*c,long double x){switch((c->x87.control>>10)&3){
+  case 1:return floorl(x);case 2:return ceill(x);case 3:return truncl(x);default:return nearbyintl(x);}}
+
 enum { LX_XADD,LX_XMUL,LX_XSUB,LX_XSUBR,LX_XDIV,LX_XDIVR };
 /* The 80-bit value stages through this 16-byte word, never a host `long double` (on arm64 it is
    8 bytes, and the copies are 10). On a host whose long double is not 80-bit the arithmetic below
@@ -106,4 +116,5 @@ static inline void lx_fxstate(Cpu*c,uint64_t a,int load){uint8_t q[512]={0};if(!
     lx_mxcsr_fold(c);memcpy(q+24,&c->mxcsr,4);uint32_t mask=0xffff;memcpy(q+28,&mask,4);lx_x87_stack(c,q+32,16,0);
     for(int i=0;i<16;i++)memcpy(q+160+i*16,c->ymm[i].bytes,16);
     lx_guest_write(LX_MEMORY_BASE(c)+a,q,416);/* the rest is not written */}}
+#endif
 "#;
