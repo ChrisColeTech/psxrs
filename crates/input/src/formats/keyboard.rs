@@ -24,6 +24,40 @@ pub fn button(virtual_key: u32) -> Option<Button> {
     }
 }
 
+/// An AppKit virtual key code mapped to the same canonical key `button` and the WASD/IJKL axes
+/// already use (docs/13 §4.3): the physical keys the keyboard grammar names (X/Z/C/V/Q/E, space,
+/// backspace, return, the arrows and the two stick clusters) land on the Win32 virtual-key identity
+/// the unchanged parser expects. None: a key that drives no pad input (modifiers, function and
+/// menu keys). The Apple codes are HIToolbox's `kVK_*` constants, recorded `reference-matched`.
+pub fn macos(virtual_key: u16) -> Option<u32> {
+    Some(match virtual_key {
+        0x00 => b'A' as u32,
+        0x01 => b'S' as u32,
+        0x02 => b'D' as u32,
+        0x06 => 0x5A, // Z -> Circle
+        0x07 => 0x58, // X -> Cross
+        0x08 => 0x43, // C -> Square
+        0x09 => 0x56, // V -> Triangle
+        0x0C => 0x51, // Q -> L1
+        0x0D => b'W' as u32,
+        0x0E => 0x45, // E -> R1
+        0x12 => 0x31, // 1 -> L2
+        0x14 => 0x33, // 3 -> R2
+        0x22 => b'I' as u32,
+        0x24 => 0x0D, // Return -> Options
+        0x25 => b'L' as u32,
+        0x26 => b'J' as u32,
+        0x28 => b'K' as u32,
+        0x31 => 0x20, // Space -> Cross
+        0x33 => 0x08, // Delete -> Create
+        0x7B => 0x25, // Left
+        0x7C => 0x27, // Right
+        0x7D => 0x28, // Down
+        0x7E => 0x26, // Up
+        _ => return None,
+    })
+}
+
 /// Track physical keys rather than mapped buttons: X and Space may overlap.
 #[derive(Default)]
 pub struct Keyboard {

@@ -122,6 +122,18 @@ impl Link {
         self.state(device, held, now);
     }
 
+    /// A GameController pad's buttons (PlayStation order), sticks and triggers as one reading,
+    /// through the button table and the change reporter (the macOS GameController path).
+    pub fn gamepad_state(&self, device: &str, held: &mut Held, buttons: u32, axes: Axes) {
+        let map = *self.map.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Held {
+            buttons: layout::apply(&map, buttons),
+            axes,
+            motion: None,
+        };
+        self.state(device, held, now);
+    }
+
     fn state(&self, device: &str, held: &mut Held, now: Held) {
         self.buttons(device, held.buttons, now.buttons);
         self.axes(device, held.axes, now.axes);
