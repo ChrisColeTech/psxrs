@@ -6,6 +6,9 @@ use crate::constants::{COMPARE_LESS, HALF_BITS};
 use crate::model::{BinaryOp as Op, Domain, Error, ValueId};
 use crate::translate::Translator;
 
+#[path = "packed_norm.rs"]
+mod norm;
+
 const MAGNITUDE: u32 = 0x7fff_ffff;
 const HALF_SIGN: u32 = 0x8000;
 const FRACTION: u32 = 0x007f_ffff;
