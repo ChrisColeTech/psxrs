@@ -100,7 +100,14 @@ fn stage(
         ShaderStage::Pixel => super::color_order::target_order(registers),
         _ => shader::COLOR_IN_ORDER,
     };
-    let key = || Key::new(code, modes, &user_data, fetch.as_deref()).with_color_order(order);
+    let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
+    let key = || {
+        let key = Key::new(code, modes, &user_data, fetch.as_deref()).with_color_order(order);
+        match kind {
+            ShaderStage::Pixel => key.with_primitive_class(class),
+            _ => key,
+        }
+    };
     let first = modules.module(&key(), program.found.hash)?;
     let (images, untyped) = (
         !first.resources.images.is_empty(),

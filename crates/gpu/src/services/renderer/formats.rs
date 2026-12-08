@@ -9,7 +9,6 @@ use ash::vk;
 
 use super::float_pairs;
 use crate::model::Error;
-use crate::model::descriptors::BufferView;
 use crate::model::draw_state::ColorTarget;
 
 const FORMAT_8_8_8_8: u32 = 10;
@@ -92,44 +91,9 @@ pub(super) fn depth(format: u32) -> Result<vk::Format, Error> {
     }
 }
 
-/// The bytes one element of a buffer data format takes, and its channels; 16 bytes of four, the
-/// most, for a format psxrs doesn't draw (its draw is refused by name in `vertex`).
-pub(super) fn element(data_format: u32) -> (u64, u32) {
-    match data_format {
-        1 => (1, 1),
-        2 => (2, 1),
-        3 => (2, 2),
-        4 => (4, 1),
-        5 => (4, 2),
-        10 => (4, 4),
-        11 => (8, 2),
-        12 => (8, 4),
-        13 => (12, 3),
-        _ => (16, 4),
-    }
-}
-
-/// A vertex attribute's format, when it is no integer (`attributes`): the modules read floats.
-pub(super) fn vertex(view: &BufferView) -> Result<vk::Format, Error> {
-    use vk::Format as F;
-    match (view.data_format, view.number_format) {
-        (4, 7) => Ok(F::R32_SFLOAT),
-        (11, 7) => Ok(F::R32G32_SFLOAT),
-        (13, 7) => Ok(F::R32G32B32_SFLOAT),
-        (14, 7) => Ok(F::R32G32B32A32_SFLOAT),
-        (10, 0) => Ok(F::R8G8B8A8_UNORM),
-        (10, 1) => Ok(F::R8G8B8A8_SNORM),
-        (10, 2) => Ok(F::R8G8B8A8_USCALED),
-        (5, 0) => Ok(F::R16G16_UNORM),
-        (5, 1) => Ok(F::R16G16_SNORM),
-        (12, 0) => Ok(F::R16G16B16A16_UNORM),
-        (12, 1) => Ok(F::R16G16B16A16_SNORM),
-        (data, number) => refuse(format!(
-            "a vertex attribute of data format {data}, number format {number} at {:#x}",
-            view.address
-        )),
-    }
-}
+#[path = "vertex_formats.rs"]
+mod vertex_formats;
+pub(super) use vertex_formats::{element, vertex};
 
 pub(super) fn topology(primitive: u32) -> Result<vk::PrimitiveTopology, Error> {
     use vk::PrimitiveTopology as T;
@@ -143,6 +107,18 @@ pub(super) fn topology(primitive: u32) -> Result<vk::PrimitiveTopology, Error> {
         17 => refuse("a rectangle list".to_owned()),
         19 => refuse("a quad list".to_owned()),
         other => refuse(format!("primitive type {other}")),
+    }
+}
+
+/// The class of the primitives a primitive type rasterizes, as the pixel ancillary input
+/// reports it: 0 points, 1 lines, 2 triangles, 3 rectangles (`shader/translate/ancillary.rs`).
+/// A type `topology` refuses is taken as triangles; its draw is refused there.
+pub(super) fn primitive_class(primitive: u32) -> u32 {
+    match primitive {
+        1 => 0,
+        2 | 3 => 1,
+        17 => 3,
+        _ => 2,
     }
 }
 

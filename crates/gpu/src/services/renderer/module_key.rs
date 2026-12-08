@@ -30,6 +30,9 @@ pub(super) struct Key {
     untyped_planning: bool,
     /// Colour target 0's channel order, for a pixel program (`color_order.rs`).
     color_order: [u8; 4],
+    /// The draw's primitive class, for a pixel program's ancillary input
+    /// (`formats::primitive_class`).
+    primitive_class: Option<u32>,
 }
 
 impl Key {
@@ -65,12 +68,20 @@ impl Key {
             untyped: Vec::new(),
             untyped_planning: true,
             color_order: shader::COLOR_IN_ORDER,
+            primitive_class: None,
         }
     }
 
     /// A pixel program's colour target 0 in another channel order (`color_order.rs`).
     pub fn with_color_order(mut self, order: [u8; 4]) -> Self {
         self.color_order = order;
+        self
+    }
+
+    /// A pixel program's draw rasterizes primitives of `class`. A gfx7 draw's target has one
+    /// layer and one sample, so the rest of the ancillary input is 0.
+    pub fn with_primitive_class(mut self, class: u32) -> Self {
+        self.primitive_class = Some(class);
         self
     }
 
@@ -100,6 +111,10 @@ impl Key {
         registers.untyped_formats = self.untyped.clone();
         registers.untyped_planning = self.untyped_planning;
         registers.color_orders[0] = self.color_order;
+        if let Some(class) = self.primitive_class {
+            registers.primitive_class = Some(class);
+            (registers.target_layers, registers.per_sample) = (Some(1), Some(false));
+        }
         let attribute = |(bytes, table_dword, offset): &([u8; 4], u32, u16)| {
             let [register, components, table_register, index_register] = *bytes;
             FetchAttribute {
