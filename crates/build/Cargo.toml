@@ -18,6 +18,7 @@ input = { path = "../input" }
 package = { path = "../package" }
 loader = { path = "../loader" }
 relinker = { path = "../relinker" }
+runtime = { path = "../runtime" }
 os = { path = "../os" }
 gpu = { path = "../gpu" }
 translator = { path = "../translator" }

@@ -42,6 +42,7 @@ pub fn function_table(
     out.push_str("default:LX_TAIL return lx_dynamic_dispatch(c);}}\n");
     out + &translator::emit_unwind(&translator::resume_owners(functions, points))
 }
+#[cfg(windows)]
 pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
     let hosts = host_imports(manifest);
     let mut out = String::from(super::runner_c::HEADER);
@@ -99,14 +100,20 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     );
     Ok(out)
 }
-fn write_modules(out: &mut String, manifest: &NativeManifest) {
+
+#[cfg(not(windows))]
+pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
+    super::runner_macos::source(manifest, entry)
+}
+
+pub(super) fn write_modules(out: &mut String, manifest: &NativeManifest) {
     out.push_str("static const char*modules[]={");
     for module in &manifest.modules {
         let _ = write!(out, "\"{}\",", module.output.replace('\\', "/"));
     }
     out.push_str("0};\n");
 }
-fn write_tls(out: &mut String, manifest: &NativeManifest) {
+pub(super) fn write_tls(out: &mut String, manifest: &NativeManifest) {
     out.push_str("static const Tls tls[]={");
     for tls in manifest
         .modules
@@ -131,7 +138,7 @@ fn write_tls(out: &mut String, manifest: &NativeManifest) {
     }
     out.push_str("0};\n");
 }
-fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &str)]) {
+pub(super) fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &str)]) {
     out.push_str("static const Import imports[]={");
     // A late module's data is left as the build made its slot, until the module is loaded.
     let data = |import: &&relinker::ImportPlan| {
@@ -160,7 +167,8 @@ fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &s
     }
     out.push_str("{0}};\n");
 }
-fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
+#[cfg(windows)]
+pub(super) fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
     out.push_str("static const Host hosts[]={");
     for (library, nid) in hosts {
         let _ = write!(out, "{{\"{library}\",\"{nid}\"}},");
@@ -172,7 +180,7 @@ fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
 #[path = "tests/runner.rs"]
 mod tests;
 
-fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
+pub(super) fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
     let mut values: Vec<_> = manifest
         .imports
         .iter()

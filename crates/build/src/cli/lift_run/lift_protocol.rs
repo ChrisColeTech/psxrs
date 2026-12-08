@@ -1,8 +1,8 @@
 mod called;
 mod channel;
-mod closed;
+pub(crate) mod closed;
 mod context;
-mod faults;
+pub(crate) mod faults;
 mod guest_access;
 mod guest_call;
 mod image;
@@ -13,7 +13,7 @@ pub(crate) mod sampler;
 mod serve;
 #[cfg(windows)]
 mod slot_workers;
-mod trace;
+pub(crate) mod trace;
 pub(crate) mod transit;
 mod workers;
 

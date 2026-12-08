@@ -1,6 +1,9 @@
+#[cfg(windows)]
 pub mod fault;
+#[cfg(windows)]
 pub mod halt;
 
+#[cfg(windows)]
 pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <windows.h>
 #include <process.h>
