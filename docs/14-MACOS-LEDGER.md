@@ -31,7 +31,7 @@ the §5.3 "Needs".
 |---|---|---|---|---|---|
 | M0 | 1 | done (merged `2c38ef63`) | — | workspace check/clippy/fmt/test green on arm64; macOS CI job added (`.github/workflows/ci.yml:44-57`) | counters: `mach_absolute_time`/`mach_timebase_info`; `getrusage`+`CLOCK_THREAD_CPUTIME_ID` |
 | M3 | 1 | done (merged `cd726530`) | — | `docs/waves/M3.md`; window + socket + per-driver device tests verified; `data_dir` fix (`c8cab140`) | portability enumeration, integrated-device fallback, `VK_KHR_portability_subset` |
-| M1a | 2 | **partial** (merged `2c38ef63`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7); `lx_cas16` atomic + unaligned stop; x87 16-byte staging. **Missing: `--test mac_reference`** (docs/13 §2.4, gate `:1018-1022`) |
+| M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 open); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
 | M5b | 2 | needs-M2+M3+M5a (all met — ready to start) | | | §3.3 single-process runner; `lift_*` tests' macOS arms; `play` to a named HLE/GPU stop |
@@ -72,14 +72,11 @@ step needs a Windows machine, run or recording.
 
 ### Issues found in this audit (code vs the rev-4 plan)
 
-1. **M1a `mac_reference` test does not exist.** Rev-4 gate `docs/13:1018-1022` closes with
-   `PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference`, but
-   `crates/translator/tests/` holds no `mac_reference.rs` (only `arm64_compile.rs`, `generated_c.rs`
-   and the other harnesses). §2.4 defines what it must hold (plan rdtsc/cpuid/segment values, the
-   `cmpxchg16b` table + a zero-lost-updates contention count, and the integer/flag/SIMD families
-   under `-fsanitize=undefined`). M1a's merge (`2c38ef63`) landed the §2.2 C-text fixes but not this
-   reference test, so M5a's "M1a needs" is only half met and M5c cannot start. Severity: high for
-   the critical path (M5c → possibly M6).
+1. **M1a `mac_reference` test does not exist.** ~~Rev-4 gate `docs/13:1018-1022` closes with
+   `PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference`~~ **RESOLVED** — merged
+   `26fc2f33` adds `crates/translator/tests/mac_reference.rs` (plan values, `cmpxchg16b` table +
+   contention, families under `-fsanitize=undefined`), and the sanitizer caught + fixed an `idiv`
+   left-shift-of-negative UB in `integer.rs`.
 2. **B-0's reference is the superseded Windows-recordings gate.** `crates/relinker/src/arm64/recordings.rs`
    reads a `native_recordings.tsv` and refuses by name without a Windows recorder
    (`recordings.rs:17-19`; `arm64_probe.rs:78-89`), citing "the executed native x86 result". Rev 4
@@ -99,7 +96,6 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns |
 |---|---|---|---|
-| M1a (mac_reference) | `m1a` | `psxrs-m1a` | `crates/translator/tests/mac_reference.rs` |
 | M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory |
 | ML (launcher + `.app`) | `ml` | `psxrs-ml` | `launcher/` + `.app` + `launcher-macos` CI |
 
