@@ -13,6 +13,10 @@ package = { path = "../package" }
 serde = { version = "1", features = ["derive"] }
 sha1 = "0.10"
 
+[build-dependencies]
+# Compiles the Obj-C media adapter on macOS; a no-op elsewhere (build.rs returns early).
+cc = "1"
+
 [target.'cfg(windows)'.dependencies]
 # Media Foundation is COM: the movie decoder (services/platform/media*.rs) needs the interfaces
 windows = { version = "0.62", features = [

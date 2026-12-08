@@ -6,8 +6,10 @@ mod audio_codec;
 mod audio_codec_buffers;
 #[cfg(all(windows, test))]
 mod audio_codec_tests;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod audio_gone;
+#[cfg(target_os = "macos")]
+mod audio_macos;
 mod counters;
 #[cfg(windows)]
 mod disk;
@@ -21,6 +23,8 @@ mod local_time;
 mod local_time;
 #[cfg(windows)]
 mod media;
+#[cfg(target_os = "macos")]
+mod media_macos;
 #[cfg(windows)]
 mod media_reader;
 #[cfg(windows)]
@@ -95,8 +99,14 @@ pub(crate) fn media_host() -> Arc<dyn crate::av_player::MediaHost> {
     media::host()
 }
 
+/// This machine's movie decoders (AVFoundation/VideoToolbox).
+#[cfg(target_os = "macos")]
+pub(crate) fn media_host() -> Arc<dyn crate::av_player::MediaHost> {
+    media_macos::host()
+}
+
 /// No movie decoder exists for this host yet: opening a movie says so.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn media_host() -> Arc<dyn crate::av_player::MediaHost> {
     struct NoHost;
     impl crate::av_player::MediaHost for NoHost {
@@ -122,6 +132,12 @@ pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
     audio_gone::host(audio::host())
 }
 
+/// The machine's default audio device; silent where it is not there (`audio_gone`).
+#[cfg(target_os = "macos")]
+pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
+    audio_gone::host(audio_macos::host())
+}
+
 /// Whether the machine has an audio output device (`waveOutGetNumDevs`); a session without an
 /// audio endpoint, such as a disconnected remote one, has none.
 #[cfg(windows)]
@@ -130,14 +146,20 @@ pub(crate) fn audio_output_present() -> bool {
     unsafe { windows_sys::Win32::Media::Audio::waveOutGetNumDevs() > 0 }
 }
 
+/// Whether the machine has an audio output device (CoreAudio's default output device).
+#[cfg(target_os = "macos")]
+pub(crate) fn audio_output_present() -> bool {
+    audio_macos::audio_output_present()
+}
+
 /// Elsewhere the host's own `open` says whether a port can play.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn audio_output_present() -> bool {
     true
 }
 
 /// No audio sink exists for this host yet: opening a port says so.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
     struct NoHost;
     impl AudioHost for NoHost {
