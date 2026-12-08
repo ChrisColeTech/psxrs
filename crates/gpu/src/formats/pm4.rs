@@ -1,8 +1,9 @@
 //! PM4, the GPU's command stream: a run of 32-bit words holding packets. A packet's first word
 //! is its header; bits 30-31 give the type. Type 0 writes consecutive registers (bits 0-15 the
-//! first register, bits 16-29 the value count minus one). Type 2 is a one-word filler. Type 3 is
-//! an operation (bits 8-15 the opcode, bits 16-29 the body's word count minus one, bit 0
-//! predicated, bit 1 compute rather than graphics). Type 1 is not used.
+//! first register, bits 16-29 the value count minus one); a zero header names no register and no
+//! value, so it takes one word (GNM's compute streams carry it between states). Type 2 is a
+//! one-word filler. Type 3 is an operation (bits 8-15 the opcode, bits 16-29 the body's word count
+//! minus one, bit 0 predicated, bit 1 compute rather than graphics). Type 1 is not used.
 //! The four register-set operations carry a register offset and values; each kind of register
 //! has its own base: config 0x2000, shader 0x2C00, context 0xA000, user config 0xC000.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/pm4_cmds.h:27-62` (header fields),
@@ -76,6 +77,13 @@ impl<'a> Iterator for Packets<'a> {
             })
         };
         let packet = match header >> 30 {
+            // A zero header is a one-word packet: its register and value count are both zero, so
+            // it names nothing to write and the walk stays on the next word. GNM's compute
+            // streams carry it between states.
+            0 if header == 0 => {
+                self.at += 1;
+                return Some(Ok((offset, Packet::Filler)));
+            }
             0 => body(self.words).map(|values| Packet::Registers {
                 register: header & 0xffff,
                 values,

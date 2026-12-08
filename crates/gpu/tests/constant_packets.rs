@@ -70,6 +70,16 @@ fn the_ram_outlives_its_submit() {
     assert_eq!(memory.word(OUT), 0x55);
 }
 
+/// A zero header is a one-word packet (GNM's compute streams carry it between states): it writes
+/// nothing and the walk goes on to the next packet, unshifted.
+#[test]
+fn a_zero_header_writes_nothing_and_the_walk_goes_on() {
+    let (memory, mut executor) = (Memory::new(), Executor::new().expect("executor"));
+    let constants = [vec![0, 0], write(0, &[0x77]), dump(0, 1, OUT)];
+    run(&mut executor, &constants, &memory);
+    assert_eq!(memory.word(OUT), 0x77);
+}
+
 /// Every refusal names the buffer, the packet's word and the reason.
 #[test]
 fn bad_fields_and_undocumented_packets_stop_by_name() {
