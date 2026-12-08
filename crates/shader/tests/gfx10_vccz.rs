@@ -158,7 +158,8 @@ fn a_vote_in_a_loop_the_threads_leave_unevenly_turns_until_none_wants_another() 
         );
     }
     // With a way out besides the empty EXEC (a counted back branch) a thread that is done
-    // would leave by the edge of the last turn, which is not its own: refused by name.
+    // would leave by the edge of the last turn, which is not its own: each exit latches
+    // (`translate/iterate/latch.rs`; the stores after such a loop are `gfx10_loop_exits`).
     let two_exits = [
         0xbe86_0380u32,
         0x7da2_0006,
@@ -173,8 +174,13 @@ fn a_vote_in_a_loop_the_threads_leave_unevenly_turns_until_none_wants_another() 
     ];
     let mut binary = vccz_program::binary(0, 64);
     binary.code = two_exits.iter().flat_map(|w| w.to_le_bytes()).collect();
-    let error = compile_dispatch(&binary).expect_err("refused").to_string();
-    assert!(error.contains("more than one way out"), "{error}");
+    let module = compile_dispatch(&binary).unwrap_or_else(|e| panic!("{e}"));
+    assert!(support::spirv_val(module.words_to_validate()), "spirv-val");
+    let latches = module.program().loops.iter().map(|it| it.carried.len());
+    assert!(
+        latches.max().is_some_and(|most| most >= 3),
+        "the exits latch"
+    );
     let compare = vccz_program::CASES[0].1;
     // A group of 32 threads: half a wave of 64.
     let mut binary = vccz_program::binary(compare, 64);

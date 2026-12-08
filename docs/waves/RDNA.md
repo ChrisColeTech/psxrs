@@ -4462,3 +4462,35 @@ order; a device test of a module with a range-checked access needs the `words_bi
 (`inputs.resources.words_binding`, `inputs.words`); `llvm-mc` is at
 `C:\msys64\clang64\bin\llvm-mc.exe`; a `Select-String` for failures needs `-CaseSensitive` (the
 "0 failed" lines match otherwise).
+
+## Successor 22's log (2026-12-07, from `5e9e770b`)
+
+**1. Exit latches: a group-turned loop with more than one way out (44c73da7's second loop,
+word 0x13e, `shaders.rpf@dbbdd1b`).** A thread that is done goes on turning while another
+thread of the group still wants a turn, with its predicate off, so the predicate an exit edge
+makes in the LAST turn is not its own. Each way out (every forward branch edge past the loop,
+and the fall-through past the last backward branch) is now a loop variable, made at `open`
+right after `active` (`carry.rs`, `iterate/latch.rs`): first value false, next value `latch OR
+edge of this turn`, and the code after the loop reads that next value in place of the edge (the
+target's `pending` entry, or `self.active` for the fall-through). A thread leaves once, so the
+latched value is its own exit predicate whenever it left. The one-exit rule
+(`single_exit.rs`, `arrived`) still comes first. Translation: a pass that ends with more than
+one way out and a group `again` is undone and run again with that many latches (`Ending`).
+**Assumption (ours):** the edge predicates of the turns a done thread sits out are false (its
+`active` is off), the same assumption as the extra turns changing nothing.
+**Proof (the combination, as the successor 21 bar):** `shader gfx10_loop_exits`
+(`loop_exits_program.rs`): two waves of 64, the top of the turn leaves by `s_cbranch_execz`,
+the end by the fall-through of `v_cmpx` + `s_cbranch_execnz`; thread `t` of wave `w` goes
+`min(t & 7, 8 - 5 w)` turns, so wave 1's lanes with a trip count of 3 or more leave by the
+fall-through after 3 turns, the others by the top at their own turn, wave 0 (7 turns) only by
+the top and wave 1's done threads sit out four turns; the body is `loop_bcnt`'s (readlane,
+`s_bcnt1`, a neighbour's shared dword with the translator's barrier, a store, a buffer atomic);
+every thread stores after the loop. `group_effects.rs` evaluates the IR with loops, effects and
+shared memory; every thread's stores and the atomic's sum equal the ISA model's. **Fails with
+the change off** (`ending` accepting the loop without latches, as `1f1b3a1e` did): thread 0's
+store after the loop is missing (`left: {}, right: {0: 0}`). `gpu gfx10_loop_exits` on bus 02
+with the validation layer: 0 wrong of 1024 dwords, 3 runs. `gfx10_vccz`'s two-exit program (it
+expected the refusal) now compiles, validates and shows the latches.
+**Census** (GTA VI, release, by name against a baseline of `5e9e770b`): compiles or needs a
+dispatch check 6,551 to 6,570 (19 gained: `dbbdd1b` = 44c73da7, `8c0ecaa`, `a96a489`, `dc1b204`
+and 15 more, all previously "a loop with more than one way out"), **0 lost**.

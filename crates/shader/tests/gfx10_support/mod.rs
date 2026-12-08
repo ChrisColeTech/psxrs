@@ -24,6 +24,7 @@ pub mod loaded_format_program;
 pub mod loaded_program;
 pub mod loaded_values;
 pub mod loop_bcnt_program;
+pub mod loop_exits_program;
 pub mod mbcnt_program;
 pub mod more_cases;
 mod operands;
