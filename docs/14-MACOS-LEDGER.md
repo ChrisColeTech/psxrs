@@ -155,6 +155,6 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns | State |
 |---|---|---|---|---|
-| M7 | `m7` | `psxrs-m7` | both titles to gameplay; its blocker wherever it lives (`os`/`gpu`/`shader`/`translator`/`build`) | base `d95acdb4`, started 2026-12-08. **GPU grant:** `PSXRS_VULKAN=1 … play games/FirstLight/FirstLight_data`, and `build …/CUSA00223 --outdir games/SecondSon -o SecondSon` then `play games/SecondSon/SecondSon_data`; wave M7, one run at a time, own PID |
+| M7 | `m7` | `psxrs-m7` | both titles to gameplay; its blocker wherever it lives (`os`/`gpu`/`shader`/`translator`/`build`) | base `d95acdb4`, at `e210978a`. Both titles boot past the first gfx7 compute program (First Light frame 398, Second Son 668) and stop in the loading→gameplay compute: data-dependent buffer addresses + a GDS append. Side finding #10 (`test_run` flake) fixed. A fresh agent builds the gfx7 compute model. **GPU grant:** `PSXRS_VULKAN=1 … play games/FirstLight/FirstLight_data`, and `build …/CUSA00223 --outdir games/SecondSon -o SecondSon` then `play games/SecondSon/SecondSon_data`; wave M7, one run at a time, own PID |
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
