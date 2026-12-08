@@ -138,7 +138,7 @@ impl Emitter<'_> {
         let (program, compute) = (self.program, self.binary.stage == ShaderStage::Compute);
         let needs = |value: &crate::model::Value| match value.kind {
             ValueKind::Subgroup(..) => true,
-            ValueKind::FirstOn(_) => compute,
+            ValueKind::FirstOn(_) | ValueKind::FirstLaneWave(..) => compute,
             _ => false,
         };
         if !program.values.iter().any(needs) {

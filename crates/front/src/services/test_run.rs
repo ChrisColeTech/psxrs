@@ -65,10 +65,7 @@ impl TestRun {
             .read(true)
             .open(&marker)
             .map_err(|error| refuse(&error.to_string()))?;
-        file.try_lock().map_err(|error| match error {
-            TryLockError::WouldBlock => refuse(words::IN_USE),
-            TryLockError::Error(error) => refuse(&error.to_string()),
-        })?;
+        lock(&file, folder)?;
         let run = Self {
             folder: folder.to_path_buf(),
             silent,
@@ -146,6 +143,25 @@ impl TestRun {
             self.used.load(Ordering::Acquire),
             if self.silent { "silent" } else { "on" },
         )
+    }
+}
+
+/// Locks the marker, or says the folder is in use. `flock` locks are inherited by a forked
+/// child of another run until it execs, so a refusal can be transient; after `LOCK_TRIES`
+/// waits of `LOCK_WAIT_MS` it names the folder.
+fn lock(file: &File, folder: &Path) -> Result<(), String> {
+    let refuse = |reason: &str| format!("{}: {}: {reason}", words::REFUSED, folder.display());
+    let mut tries = 0;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(TryLockError::WouldBlock) if tries < words::LOCK_TRIES => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(words::LOCK_WAIT_MS));
+            }
+            Err(TryLockError::WouldBlock) => return Err(refuse(words::IN_USE)),
+            Err(TryLockError::Error(error)) => return Err(refuse(&error.to_string())),
+        }
     }
 }
 

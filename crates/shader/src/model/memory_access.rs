@@ -1,25 +1,12 @@
 //! The memory a compute module loads and stores while it runs. Its words and descriptors
 //! aren't here: they are copied before it starts (`DispatchEntry`).
 
+mod access;
+
 pub use super::memory_place::Place;
 use super::memory_place::texel;
 use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MemoryAccess {
-    /// The buffer's or the image's binding in `ResourcePlan`.
-    pub binding: u32,
-    pub stores: bool,
-    pub place: Place,
-    /// With `idxen`: the record's index and the dword's first byte inside it.
-    pub record: Option<(ValueId, ValueId)>,
-    /// An `s_buffer_load`'s dword (`Program::scalar`): no record rule.
-    pub scalar: bool,
-    /// A texel load's own value (`ValueKind::Texel`), for `masked_loads.rs`.
-    pub value: Option<ValueId>,
-    /// A dword store's guard: where it runs (`dispatch_single.rs`).
-    pub guard: Option<ValueId>,
-}
+pub use access::MemoryAccess;
 
 /// Whether an operation may write memory. Every one but these counts, one added later
 /// included. The group's shared memory isn't the console's memory: no binding is it.
@@ -125,6 +112,7 @@ pub(crate) fn accesses(
             scalar: place.value().is_some_and(|id| program.scalar.contains(&id)),
             value: matches!(place, Place::Texel(..)).then_some(ValueId(at as u32)),
             guard: None,
+            reordered: program.reordered.contains(&ValueId(at as u32)),
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -151,6 +139,7 @@ pub(crate) fn accesses(
                 scalar: false,
                 value: None,
                 guard: None,
+                reordered: false,
             });
             continue;
         }
@@ -192,6 +181,7 @@ pub(crate) fn accesses(
             scalar: false,
             value: None,
             guard: *guard,
+            reordered: false,
         });
     }
     Ok(found)

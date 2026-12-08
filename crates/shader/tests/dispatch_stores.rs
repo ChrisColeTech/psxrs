@@ -186,3 +186,31 @@ fn each_axis_must_step_over_everything_the_smaller_ones_reach() {
     let error = check([4, 4, 5]);
     assert!(error.contains("out of range"), "{error}");
 }
+
+/// A load after a store through the same V# is kept where the dword it reads is provably
+/// apart from the store's place (`model/dispatch_own_dwords.rs`, `translate/order.rs`); at
+/// the store's own dword it is refused.
+#[test]
+fn a_load_at_a_dword_a_store_does_not_reach_is_kept() {
+    // OFFSET: v1 = 4*tid. A store through s[0:3] at index * stride (8, `run_shaped`), a load
+    // through the same V# (`off` dwords on), then a store of what it read through s[4:7], so
+    // the load is live.
+    let store = [0xe070_2000, 0x8000_0001];
+    let use_it = [0xe070_2000, 0x8001_0201];
+    let run = |load: [u32; 2]| -> Result<(), String> {
+        let words = [&[OFFSET][..], &store, &load, &use_it].concat();
+        let module = compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &words))
+            .map_err(|error| error.to_string())?;
+        let size = DispatchSize::Groups([1; 3]);
+        support::run_shaped(&module, size, &[0; USER_WORDS], (8, 3, 0x100), |_| ())
+            .map_err(|error| error.to_string())
+    };
+    // Dword 1, apart from the store's dword 0.
+    let found = run([0xe030_2004, 0x8000_0201]);
+    assert_eq!(found, Ok(()), "{found:?}");
+    let error = run([0xe030_2000, 0x8000_0201]).expect_err("the store's own dword");
+    assert!(
+        error.contains("stores to memory that binding 0 loads"),
+        "{error}"
+    );
+}

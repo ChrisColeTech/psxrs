@@ -11,9 +11,9 @@
 //! refuses any store whose memory overlaps anything the dispatch loads
 //! (`model/dispatch_races.rs`, `check_overlaps`), so running the read first reads the same
 //! texels. A read of an image the stretch stored to is still refused. **A buffer load in a
-//! dispatch** follows the same argument (W-BUFFERS): the check refuses a store binding that
-//! overlaps any load's binding, so the load reads the same dwords first; a load through the V#
-//! the stretch stored through is still refused.
+//! dispatch** through the V# the stretch stored through is left to the dispatch's check: it
+//! is kept only where the dword it reads is provably apart from every store's place
+//! (`model/dispatch_own_dwords.rs`, `Program::reordered`).
 
 use super::Translator;
 use crate::constants::FIELD_ORDER;
@@ -57,9 +57,12 @@ impl Translator<'_> {
 
     /// Refuses an instruction that loaded from memory after a store in the same stretch. It
     /// may read what the store wrote, and nothing here shows that it doesn't: two bindings
-    /// may be the same memory. `before` is the `position` the instruction started at.
+    /// may be the same memory. A compute buffer load through the V# a store used is recorded
+    /// in `Program::reordered` instead: the dispatch's check refuses it unless the dword it
+    /// reads is provably apart from every store's place. `before` is the `position` at the
+    /// start.
     pub(super) fn check_order(
-        &self,
+        &mut self,
         instruction: &Instruction,
         before: (usize, usize),
     ) -> Result<(), Error> {
@@ -78,18 +81,28 @@ impl Translator<'_> {
             let stores = |effect: &Operation| matches!(effect, Operation::StoreDword { resource, .. } if *resource == buffer);
             earlier.iter().any(stores)
         };
-        let ordered = |value: &Value| match (image_read(value), &value.kind) {
-            (Some(image), _) => dispatch && !stored(image),
-            (None, ValueKind::BufferWord { buffer, .. }) => dispatch && !written(*buffer),
-            // The run refuses a dispatch whose guest reads meet a binding it stores to
-            // (docs/waves/RDNA.md batch 12), so such a read never sees a store.
-            (None, ValueKind::GuestWord(_) | ValueKind::GuestBufferWord { .. }) => dispatch,
-            (None, _) => !reads_memory(value),
-        };
-        if !added.iter().all(ordered) {
-            let reason = "a load after a store has no rule";
-            return Err(self.error(instruction, FIELD_ORDER, reason));
+        let mut reordered = Vec::new();
+        for (offset, value) in added.iter().enumerate() {
+            let ordered = match (image_read(value), &value.kind) {
+                (Some(image), _) => dispatch && !stored(image),
+                (None, ValueKind::BufferWord { buffer, .. }) if dispatch => {
+                    if written(*buffer) {
+                        reordered.push(ValueId(before.0 as u32 + offset as u32));
+                    }
+                    true
+                }
+                (None, ValueKind::BufferWord { .. }) => false,
+                // The run refuses a dispatch whose guest reads meet a binding it stores to
+                // (docs/waves/RDNA.md batch 12), so such a read never sees a store.
+                (None, ValueKind::GuestWord(_) | ValueKind::GuestBufferWord { .. }) => dispatch,
+                (None, _) => !reads_memory(value),
+            };
+            if !ordered {
+                let reason = "a load after a store has no rule";
+                return Err(self.error(instruction, FIELD_ORDER, reason));
+            }
         }
+        self.program.reordered.extend(reordered);
         Ok(())
     }
 }

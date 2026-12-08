@@ -178,6 +178,10 @@ pub struct Program {
     pub requires: Vec<UserWord>,
     /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
     pub built_formats: Vec<BuiltFormat>,
+    /// The buffer loads that follow a store through the same V# in their stretch
+    /// (`translate/order.rs`): a dispatch may keep one only where the dword it reads is
+    /// provably apart from every store's place (`model/dispatch_overlaps.rs`).
+    pub reordered: Vec<ValueId>,
 }
 
 impl Program {

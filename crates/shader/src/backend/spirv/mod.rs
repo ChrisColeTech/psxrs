@@ -27,6 +27,7 @@ mod unary;
 mod updates;
 mod values;
 mod vertex_words;
+mod wave_first;
 mod wave_vote;
 
 use std::collections::HashMap;
@@ -83,8 +84,7 @@ pub(super) struct Emitter<'a> {
     pub subgroup_lane: Option<Word>,
     /// A fragment's `Layer`, when the ancillary input reads it.
     pub layer: Option<Word>,
-    /// The per-vertex arrays by attribute, and the barycentric weights by mode
-    /// (`vertex_words.rs`).
+    /// The per-vertex arrays by attribute, and the barycentric weights by mode (`vertex_words`).
     pub vertex_words: HashMap<u8, Word>,
     pub barycentrics: HashMap<Interpolation, Word>,
     /// Vertex input variables by location.

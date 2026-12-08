@@ -8,8 +8,9 @@
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, refuse};
-use super::dispatch_own_dwords::own_dwords;
+use super::dispatch_own_dwords::dwords_allowed;
 use super::dispatch_races::{Store, StorePlace};
+use super::thread_address::AXES;
 use super::{Error, memory_access::Place};
 use crate::constants::DWORD_BYTES;
 
@@ -30,12 +31,13 @@ fn one_texel_place(found: &[Store], binding: u32) -> bool {
 
 impl DispatchModule {
     /// `tables` are the dwords the dispatch's words and descriptors were read from; `found`
-    /// the stores and the texel loads of stored images (`places`).
+    /// the stores and the texel loads of stored images (`places`); `counts` the threads.
     pub(super) fn check_overlaps(
         &self,
         dispatch: &DispatchMemory<'_>,
         others: &[OtherAccess],
         (tables, found, descriptors): (&[u64], &[Store], &Descriptors),
+        counts: [u32; AXES],
     ) -> Result<(), Error> {
         let tables = || {
             tables.iter().map(|address| MemoryRange {
@@ -66,7 +68,7 @@ impl DispatchModule {
                     continue;
                 }
                 let dword = matches!(load.place, Place::Dword(_));
-                if load.binding == binding && dword && own_dwords(found, binding) {
+                if load.binding == binding && dword && dwords_allowed(found, binding, counts) {
                     continue;
                 }
                 let apart = descriptors.levels_apart(load.binding, binding);

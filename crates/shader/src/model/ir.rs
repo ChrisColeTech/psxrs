@@ -64,8 +64,7 @@ pub enum ValueKind {
         if_true: ValueId,
         if_false: ValueId,
     },
-    /// What `value` holds in lane `lane` of this pixel's 2x2 quad (0 top left, 1 right of
-    /// it, 2 below it): a `ds_swizzle_b32` broadcast. Only a `QuadDifference` is emitted.
+    /// What `value` holds in lane `lane` of this pixel's 2x2 quad (0 top left, 1 right, 2 below).
     QuadLane {
         value: ValueId,
         lane: u8,
@@ -75,19 +74,22 @@ pub enum ValueKind {
         value: ValueId,
         vertical: bool,
     },
-    /// `s_quadmask` of a lane mask (bit `q`: a lane of the wave's quad `q` has its bit). Which
-    /// quad a lane is in is the hardware's packing: never emitted; a program using it is refused.
+    /// `s_quadmask` of a lane mask (bit `q`: a lane of the wave's quad `q` has its bit), which no
+    /// invocation knows: never emitted; a program using it is refused.
     WaveQuads {
         mask: ValueId,
     },
-    /// `value` in invocation `lane` of this invocation's subgroup (`Input::SubgroupLane`), as
-    /// that lane has it (`translate/dpp.rs`); the whole subgroup computes it together.
+    /// `value` in subgroup invocation `lane` (`Input::SubgroupLane`), which the whole subgroup has.
     Shuffle {
         value: ValueId,
         lane: ValueId,
     },
     /// The first invocation of this subgroup whose lane bit holds, else 0 (`gfx10/lanes.rs`).
     FirstOn(ValueId),
+    /// `value` in the first on invocation of this invocation's wave (`v_readfirstlane_b32` on a
+    /// gfx7 wave of 64), broadcast to every invocation; the two operands are `value` and its on
+    /// lane bit (`backend/spirv/wave_first.rs`).
+    FirstLaneWave(ValueId, ValueId),
     /// An operation over this subgroup's invocations that compute it (`gfx10/lanes/reduce.rs`).
     Subgroup(SubgroupOp, ValueId),
     /// A loop variable at the start of an iteration (`Program::loops`): a word or a lane bit.
@@ -104,9 +106,8 @@ pub enum ValueKind {
         channel: u8,
         mode: Interpolation,
     },
-    /// A filtered read (`op`: a texel, a gather or the level of detail), at as many float
-    /// coordinates as the shape has; `compare` tests the texel against it (channel 0 gives
-    /// the outcome); `offset` moves it by whole texels; `clamp` is its least level (`_cl`).
+    /// A filtered read (`op`: a texel, a gather or the level of detail) at the shape's float
+    /// coordinates; `compare`/`offset`/`clamp` test, move and least-bound the texel.
     Sample {
         op: SampleOp,
         image: ValueId,
@@ -123,8 +124,7 @@ pub enum ValueKind {
         coordinates: Vec<ValueId>,
         lod: Option<ValueId>,
     },
-    /// One integer `image_get_resinfo` gives: the width, height or depth (components 0-2)
-    /// of mip `lod`, or the number of mip levels (component 3).
+    /// One integer `image_get_resinfo` gives: width, height, depth (0-2), or the mip count (3).
     ImageInfo {
         image: ValueId,
         lod: ValueId,

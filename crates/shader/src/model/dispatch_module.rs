@@ -152,14 +152,24 @@ impl DispatchModule {
         let threads = self.threads(dispatch, groups)?;
         let mut tables = BTreeMap::new();
         let mut once = |address| *tables.entry(address).or_insert_with(|| read(address));
-        let mut values = DrawValues::new(&self.shader.ir, dispatch.user_data, &mut once);
+        let mut values = DrawValues::new(
+            &self.shader.ir,
+            dispatch.user_data,
+            &mut once,
+            self.generation,
+        );
         let fetched = self.fetched_for(dispatch, &mut values)?;
         let words = self.words(dispatch, &mut values, &fetched)?;
         let descriptors = Descriptors::read(self, dispatch, &mut values)?;
         let stores = self.places(dispatch, &descriptors, &mut values, &threads)?;
         drop(values);
         let tables: Vec<u64> = tables.into_keys().collect();
-        self.check_overlaps(dispatch, &others, (&tables, &stores, &descriptors))?;
+        self.check_overlaps(
+            dispatch,
+            &others,
+            (&tables, &stores, &descriptors),
+            threads.counts,
+        )?;
         Self::check_stores(&stores, &threads, &descriptors)?;
         let mut memory = Vec::new();
         for binding in descriptors

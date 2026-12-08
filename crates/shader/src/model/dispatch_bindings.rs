@@ -24,7 +24,7 @@ impl DispatchModule {
         read: ReadDword<'_>,
     ) -> Result<Vec<BoundMemory>, Error> {
         let plan = &self.shader.resources;
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         let mut found = Vec::new();
         for buffer in &plan.buffers {
             let mut words = [0; 3];
@@ -62,7 +62,7 @@ impl DispatchModule {
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<(u32, [u32; 8])>, Error> {
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         let mut found = Vec::new();
         for image in &self.shader.resources.images {
             let count = match image.short_descriptor {
@@ -93,7 +93,7 @@ impl DispatchModule {
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<TableImages, Error> {
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         table_images(self, &mut values)
     }
 }

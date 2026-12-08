@@ -44,7 +44,7 @@ impl DispatchModule {
                     // One store's own threads share the texel (`dispatch_texels.rs`); two
                     // stores to one would interleave in an order no program order gives.
                     (StorePlace::Joint, StorePlace::Joint) if itself => continue,
-                    (StorePlace::Atomic, StorePlace::Atomic) => continue,
+                    (StorePlace::Atomic(_), StorePlace::Atomic(_)) => continue,
                     (StorePlace::Slot(first), StorePlace::Slot(second)) if first == second => {
                         continue;
                     }

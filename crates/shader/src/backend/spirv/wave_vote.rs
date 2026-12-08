@@ -18,7 +18,7 @@ use crate::model::{Error, ValueId};
 
 impl Emitter<'_> {
     /// `SubgroupId`, declared once.
-    fn subgroup_id(&mut self) -> Word {
+    pub(super) fn subgroup_id(&mut self) -> Word {
         let found = self.builder.module_ref().annotations.iter().find_map(|it| {
             let decorated = it.class.opcode == Op::Decorate
                 && it.operands.get(2) == Some(&Operand::BuiltIn(BuiltIn::SubgroupId));
@@ -42,7 +42,7 @@ impl Emitter<'_> {
 
     /// A variable at the module's level: the function is being built, where `OpVariable`
     /// would land in it.
-    fn global_variable(&mut self, pointer: Word, class: StorageClass) -> Word {
+    pub(super) fn global_variable(&mut self, pointer: Word, class: StorageClass) -> Word {
         let id = self.builder.id();
         let operands = vec![Operand::StorageClass(class)];
         let variable = Instruction::new(Op::Variable, Some(pointer), Some(id), operands);

@@ -17,7 +17,7 @@ use crate::constants::DWORD_BYTES;
 const DWORD: u64 = DWORD_BYTES as u64;
 
 /// Where each thread's store is in its binding.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) enum StorePlace {
     /// A dword's first byte.
     Bytes(ThreadAddress),
@@ -26,8 +26,9 @@ pub(super) enum StorePlace {
     /// written in an order the console leaves open.
     Joint,
     /// An image atomic's texel or a buffer atomic's dword: any thread's, combined in any order
-    /// with any other atomic (`dispatch_updates.rs`).
-    Atomic,
+    /// with any other atomic (`dispatch_updates.rs`). A buffer atomic's address, when the
+    /// thread numbers place it, is kept for the disjointness check (`dispatch_own_dwords.rs`).
+    Atomic(Option<ThreadAddress>),
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
 }
@@ -43,6 +44,8 @@ pub(super) struct Store {
     /// Only one thread of the dispatch runs this store (`dispatch_single.rs`): it can't meet
     /// itself.
     pub single: bool,
+    /// The load follows a store through the same binding in its stretch (`Program::reordered`).
+    pub reordered: bool,
 }
 
 impl DispatchModule {
@@ -73,9 +76,15 @@ impl DispatchModule {
                         Place::Slot { .. } => {
                             StorePlace::Slot(self.check_slot(access, range, descriptors, at)?)
                         }
+                        // A buffer atomic's dword, placed when the thread numbers place it:
+                        // the disjointness check reads what a store can reach.
+                        Place::Update { byte, .. } => {
+                            check_update(access, range, descriptors, at)?;
+                            StorePlace::Atomic(addresses.get(byte))
+                        }
                         _ => {
                             check_update(access, range, descriptors, at)?;
-                            StorePlace::Atomic
+                            StorePlace::Atomic(None)
                         }
                     };
                     stores.push(Store {
@@ -84,6 +93,7 @@ impl DispatchModule {
                         place,
                         stores: true,
                         single: false,
+                        reordered: false,
                     });
                     continue;
                 }
@@ -108,6 +118,7 @@ impl DispatchModule {
                         },
                         stores: access.stores,
                         single: false,
+                        reordered: false,
                     });
                     continue;
                 }
@@ -147,6 +158,7 @@ impl DispatchModule {
                 address,
                 (unit, whole_dword),
                 access.stores,
+                access.reordered,
             );
             let single = access.stores
                 && access

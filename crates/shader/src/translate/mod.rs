@@ -41,6 +41,7 @@ mod quad;
 mod quiet_shared;
 mod registers;
 mod scalar;
+mod scalar_carry;
 mod scalar_masks;
 mod scalar_tables;
 mod sdwa;

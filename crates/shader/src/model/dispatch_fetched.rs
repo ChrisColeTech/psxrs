@@ -24,7 +24,7 @@ impl DispatchModule {
     /// Whether the module was compiled for this dispatch's formatted loads: their V#s have the
     /// shapes it was compiled for, and the dispatch's words alone give them.
     pub fn loads_fit(&self, user_data: &[u32], read: ReadDword<'_>) -> bool {
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         self.fetched_loads(&mut values).is_ok()
     }
 
