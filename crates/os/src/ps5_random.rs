@@ -36,16 +36,6 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     )
 }
 
-#[cfg(windows)]
 fn fill(bytes: &mut [u8]) -> Result<(), RegistryError> {
     crate::services::platform::fill_random(bytes)
-}
-
-#[cfg(not(windows))]
-fn fill(_bytes: &mut [u8]) -> Result<(), RegistryError> {
-    Err(RegistryError::new(
-        "sceRandomGetRandomNumber",
-        "host random",
-        "only the Windows random source exists",
-    ))
 }

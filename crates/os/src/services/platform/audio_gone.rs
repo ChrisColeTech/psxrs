@@ -6,21 +6,32 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(windows)]
 use windows_sys::Win32::Media::{MMSYSERR_BADDEVICEID, MMSYSERR_NODRIVER};
 
 use crate::RegistryError;
 use crate::audio_out::{AudioHost, AudioSink};
 
 /// What `waveOut*` answers when there is no device (any more).
+#[cfg(windows)]
 const GONE: [u32; 2] = [MMSYSERR_BADDEVICEID, MMSYSERR_NODRIVER];
 static SAID: AtomicBool = AtomicBool::new(false);
 
 /// Whether a device error means that the device is not there.
+#[cfg(windows)]
 pub(crate) fn gone(error: &RegistryError) -> bool {
     error.kind == "host audio"
         && GONE
             .iter()
             .any(|code| error.detail == format!("MMRESULT {code}"))
+}
+
+/// Whether a device error means that the device is not there (macOS: the AudioQueue's
+/// `kAudioQueueErr_InvalidDevice`).
+#[cfg(target_os = "macos")]
+pub(crate) fn gone(error: &RegistryError) -> bool {
+    error.kind == "host audio"
+        && error.detail == format!("OSStatus {}", super::audio_macos::INVALID_DEVICE)
 }
 
 fn say(error: &RegistryError) {

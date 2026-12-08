@@ -6,6 +6,42 @@ use super::{gone, host};
 use crate::RegistryError;
 use crate::audio_out::{AudioHost, AudioSink};
 
+/// The error a missing device raises at open (Windows: `MMSYSERR_BADDEVICEID`).
+#[cfg(windows)]
+fn missing(call: &'static str) -> RegistryError {
+    RegistryError::new("host audio", call, format!("MMRESULT {}", 2))
+}
+
+/// The error a vanished device raises mid-run (Windows: `MMSYSERR_NODRIVER`).
+#[cfg(windows)]
+fn vanished(call: &'static str) -> RegistryError {
+    RegistryError::new("host audio", call, format!("MMRESULT {}", 6))
+}
+
+/// Any other device error (Windows: `MMSYSERR_INVALPARAM`).
+#[cfg(windows)]
+fn other(call: &'static str) -> RegistryError {
+    RegistryError::new("host audio", call, format!("MMRESULT {}", 11))
+}
+
+/// The error a missing device raises (macOS: `kAudioQueueErr_InvalidDevice`).
+#[cfg(target_os = "macos")]
+fn missing(call: &'static str) -> RegistryError {
+    RegistryError::new("host audio", call, format!("OSStatus {}", -66_680))
+}
+
+/// The error a vanished device raises mid-run (macOS: the same code).
+#[cfg(target_os = "macos")]
+fn vanished(call: &'static str) -> RegistryError {
+    RegistryError::new("host audio", call, format!("OSStatus {}", -66_680))
+}
+
+/// Any other device error (macOS: `kAudioQueueErr_InvalidParameter`).
+#[cfg(target_os = "macos")]
+fn other(call: &'static str) -> RegistryError {
+    RegistryError::new("host audio", call, format!("OSStatus {}", -66_682))
+}
+
 /// A device that opens or not, and whose writes answer from a script (then succeed).
 struct Device {
     opens: bool,
@@ -16,11 +52,7 @@ impl AudioHost for Device {
     fn open(&self, _rate: u32, _channels: u16) -> Result<Box<dyn AudioSink>, RegistryError> {
         match self.opens {
             true => Ok(Box::new(Writes(Arc::clone(&self.writes)))),
-            false => Err(RegistryError::new(
-                "host audio",
-                "waveOutOpen",
-                "MMRESULT 2",
-            )),
+            false => Err(missing("open")),
         }
     }
 }
@@ -50,8 +82,7 @@ fn a_missing_or_vanished_device_plays_on_silently() {
     let none = device(false, Vec::new());
     let mut sink = none.open(48_000, 2).expect("silent sink");
     sink.write(&samples).expect("silent write");
-    let vanished = RegistryError::new("host audio", "waveOutPrepareHeader", "MMRESULT 6");
-    let vanishing = device(true, vec![Ok(()), Err(vanished)]);
+    let vanishing = device(true, vec![Ok(()), Err(vanished("write"))]);
     let mut sink = vanishing.open(48_000, 2).expect("device");
     for _ in 0..3 {
         sink.write(&samples).expect("played, then silent");
@@ -61,13 +92,10 @@ fn a_missing_or_vanished_device_plays_on_silently() {
 /// Any other device error still stops the run, by name.
 #[test]
 fn other_device_errors_still_stop_the_run() {
-    let broken = RegistryError::new("host audio", "waveOutWrite", "MMRESULT 11");
+    let broken = other("write");
     assert!(!gone(&broken));
-    let failing = device(true, vec![Err(broken)]);
+    let failing = device(true, vec![Err(broken.clone())]);
     let mut sink = failing.open(48_000, 2).expect("device");
     let error = sink.write(&[0i16; 512]).expect_err("stops");
-    assert_eq!(
-        (error.import.as_str(), error.detail.as_str()),
-        ("waveOutWrite", "MMRESULT 11")
-    );
+    assert_eq!(error, broken);
 }
