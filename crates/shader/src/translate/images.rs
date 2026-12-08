@@ -2,7 +2,7 @@
 
 use super::Translator;
 use super::image_address::Cursor;
-use super::image_forms::{load_has_level, sample_form};
+use super::image_forms::{gather_form, load_has_level, sample_form};
 use crate::constants::opcodes::mimg;
 use crate::constants::{
     FIELD_FLAGS, FIELD_RESOURCE, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
@@ -107,7 +107,11 @@ impl Translator<'_> {
         if opcode == mimg::IMAGE_GET_RESINFO {
             return self.image_info(instruction, control, address);
         }
-        let (form, level) = (sample_form(opcode), load_has_level(opcode));
+        let gather = sample_form(opcode)
+            .is_none()
+            .then(|| gather_form(opcode))
+            .flatten();
+        let (form, level) = (sample_form(opcode).or(gather), load_has_level(opcode));
         if form.is_none() && level.is_none() {
             return Err(self.untranslated(instruction));
         }
@@ -128,8 +132,12 @@ impl Translator<'_> {
         let layered = control.declare_array || self.holds_face(face);
         let (image, shape) = self.image_resource(instruction, control, layered)?;
         let mut cursor = Cursor::at(address);
+        let op = match gather {
+            Some(form) => self.gather_op(instruction, form, shape, control.data_mask)?,
+            None => SampleOp::Filter,
+        };
         let kind = if let Some(form) = form {
-            if form.compare && control.data_mask != COMPARE_CHANNELS {
+            if form.compare && op == SampleOp::Filter && control.data_mask != COMPARE_CHANNELS {
                 let reason = "a depth compare gives channel 0 only, and dmask asks for others";
                 return Err(self.error(instruction, FIELD_FLAGS, reason));
             }
@@ -141,7 +149,7 @@ impl Translator<'_> {
             let sampler = self.resource(ValueType::Sampler, ValueKind::Sampler { descriptor })?;
             let address = self.sample_address(instruction, &mut cursor, form, shape)?;
             ValueKind::Sample {
-                op: SampleOp::Filter,
+                op,
                 image,
                 sampler,
                 coordinates: address.coordinates,
@@ -163,6 +171,10 @@ impl Translator<'_> {
             }
         };
         let vector = self.program.add_value(ValueType::Vector4, kind)?;
-        self.write_channels(instruction, control.data_mask, vector)
+        let mask = match op {
+            SampleOp::Gather(_) => 0b1111,
+            _ => control.data_mask,
+        };
+        self.write_channels(instruction, mask, vector)
     }
 }
