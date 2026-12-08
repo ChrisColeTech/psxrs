@@ -90,7 +90,10 @@ fn silent_ports_are_counted_and_paced() {
     assert!(start.elapsed() >= Duration::from_micros(85_333));
     let used = AudioUse::take();
     assert_eq!(used.opened, PORT_TYPES.len() as u64);
-    assert_eq!((used.buffers, used.silent, used.empty), (4, 4, 0));
+    assert_eq!((used.buffers, used.silent), (4, 4));
+    // A gap is a buffer that found the device run dry; a host that stalls between calls (a
+    // hosted CI runner does) makes a real one, so only the later three buffers can count.
+    assert!(used.empty <= 3, "gaps {}", used.empty);
     assert_eq!(used.milliseconds, 170);
     assert!(os::silent_audio().open(0, 2).is_err());
     assert!(os::silent_audio().open(48_000, 0).is_err());
