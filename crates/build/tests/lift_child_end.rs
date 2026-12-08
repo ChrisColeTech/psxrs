@@ -1,6 +1,7 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "macos"))]
 //! The real `psxrs-build lift-run` and its guest end together, whichever of them is ended. The
-//! guest (`guests/outliving.rs`) goes on when its input ends, as a lifted game does.
+//! guest (`guests/outliving.rs`; on macOS `guests/macos/outliving.c`, inside `lift-run`'s own
+//! process) goes on when its input ends, as a lifted game does.
 #![allow(clippy::expect_used)]
 
 #[allow(dead_code)]
@@ -44,8 +45,33 @@ fn start(root: &Path) -> Child {
 }
 
 /// Whether the guest has ended: Windows doesn't let a running program's file be removed.
+#[cfg(windows)]
 fn guest_ended(root: &Path) -> bool {
-    within(|| std::fs::remove_file(root.join("lift-image.exe")).ok()).is_some()
+    within(|| std::fs::remove_file(root.join(lift_package::IMAGE)).ok()).is_some()
+}
+
+/// Whether the guest has ended: its count in `guest-alive` (every 20 ms) stands still.
+#[cfg(target_os = "macos")]
+fn guest_ended(root: &Path) -> bool {
+    let count = || std::fs::read_to_string(root.join("guest-alive")).unwrap_or_default();
+    let before = count();
+    std::thread::sleep(Duration::from_millis(300));
+    !before.is_empty() && count() == before
+}
+
+/// Whether the guest runs now: Windows keeps its file; on macOS it is `lift-run` itself, the
+/// process id it wrote, and it is counting.
+fn guest_running(root: &Path, run: &Child) -> bool {
+    #[cfg(windows)]
+    {
+        let _ = run;
+        std::fs::remove_file(root.join(lift_package::IMAGE)).is_err()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let id = std::fs::read_to_string(root.join("guest-started")).expect("guest-started");
+        id == run.id().to_string() && within(|| (!guest_ended(root)).then_some(())).is_some()
+    }
 }
 
 /// The package's folder, named for the test so that the two can run at the same time.
@@ -61,7 +87,7 @@ fn package(test: &str) -> PathBuf {
 fn lift_run_and_its_guest_end_together() {
     let root = package("host");
     let mut run = start(&root);
-    assert!(std::fs::remove_file(root.join("lift-image.exe")).is_err());
+    assert!(guest_running(&root, &run));
     run.kill().expect("end lift-run");
     run.wait().expect("lift-run's end");
     assert!(guest_ended(&root), "the guest outlived lift-run");
@@ -71,7 +97,7 @@ fn lift_run_and_its_guest_end_together() {
     // a process by its ID: that could be another process's by then.
     let root = package("guest");
     let mut run = start(&root);
-    assert!(std::fs::remove_file(root.join("lift-image.exe")).is_err());
+    assert!(guest_running(&root, &run));
     let asked = std::fs::write(root.join("guest-end"), "");
     let status = within(|| run.try_wait().expect("status"));
     if status.is_none() {

@@ -69,6 +69,17 @@ pub const GUEST_LINKED: &str = "#define LX_GUEST_AT ((void*)(uintptr_t)lx_guest_
 pub const GUEST_PROBE: &str =
     "#define LX_GUEST_AT ((void*)0)\n#define LX_GUEST_BOUND LX_GUEST_SIZE\n";
 
+/// The Windows runner's table of host imports its transport serves (`runner::source`).
+#[cfg(windows)]
+pub(super) fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
+    use std::fmt::Write;
+    out.push_str("static const Host hosts[]={");
+    for (library, nid) in hosts {
+        let _ = write!(out, "{{\"{library}\",\"{nid}\"}},");
+    }
+    out.push_str("{0}};\n");
+}
+
 /// The guest data-page size committed for the exported data objects.
 pub const LX_DATA_SIZE: u64 = 0x1000;
 /// The offset of the "eboot.bin" program-name string inside the data page.

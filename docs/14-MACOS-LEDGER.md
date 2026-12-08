@@ -20,6 +20,7 @@ is recorded here. Decisions are cited from docs/13 §0.3.
 | D-M2 | Bare Mach-O player through Phases 1–2; a minimal ad-hoc-signed `.app` in Phase 3, with ML. |
 | D-M6 | KosmicKrisp is the default Vulkan driver; MoltenVK is a supported fallback, not second-class. |
 | D-M15 | macOS waves merge into `macos`; `macos` merges into `gameplay-60fps` when work is complete, the Phase-3 exit is met and Windows CI is green. |
+| D-M16 | (owner, 2026-12-08; was Q-M16 part 1) Berkeley SoftFloat 3e may be vendored as a test-only x87 reference, credited in `LICENSES/`, never linked into a lifted image. |
 
 ## Waves
 
@@ -34,8 +35,8 @@ the §5.3 "Needs".
 | M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 open); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
-| M5b | 2 | in progress (branch `m5b`, base `29378d0a`, at `69a7459c`) | | 4 commits: the single-process runner (`dlopen` + `lx_runner_run` + import callback), the platform-dispatched runner header, the `lift_protocol` transport gating + runner C decl order, and the Windows-only dead-code gating + clippy cleanup; clippy `-D warnings`/fmt clean. **Blocked on the arm64 `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` runner bodies (M1a's deferred `#else` side): `dlopen` fails `symbol not found in flat namespace '_lx_cpuid'`.** See `docs/15` §2. | §3.3 single-process runner; `lift_*` tests' macOS arms; `play` to a named HLE/GPU stop |
-| M5c | 2 | needs-M1a (`mac_reference`) + M5a + Q-M16 | | `census` verb exists (`cli/census.rs`); `form_census.rs` present | x87 80-bit path vs SoftFloat `extF80`; census of x87/`cmpxchg16b`/AJM/Videodec |
+| M5b | 2 | complete on `m5b` (base `29378d0a`, `macos` merged at `7d384396`), for review; not merged | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
+| M5c | 2 | ready: M1a + M5a done, SoftFloat decided (D-M16) | | `census` verb exists (`cli/census.rs`); `form_census.rs` present | x87 80-bit path vs SoftFloat `extF80`; census of x87/`cmpxchg16b`/AJM/Videodec |
 | M6 | 2 | needs-M5b (M5c only if the census lists x87/`cmpxchg16b` on First Light's path) | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
@@ -57,10 +58,10 @@ step needs a Windows machine, run or recording.
 | Q-M2 | Packaging (bare Mach-O vs `.app`) | **resolved §0.3 = D-M2** |
 | Q-M3 | Vulkan extensions/guest-memory behaviour | **answered §0.2** (extensions advertised); behaviour stays open (M3/M5b measure) — non-blocking |
 | Q-M4 | Does the harness socket-transport change belong to this port? | open; non-blocking (`play_control.py` into M3 per §4.9) |
-| Q-M5 | macOS/Xcode floor (proposal macOS 14.4) | open; non-blocking |
+| Q-M5 | macOS/Xcode floor (proposal macOS 14.4) | open (owner: a support decision); non-blocking. Measured (M5b): nothing pins a floor — `psxrs-build` `minos 11.0`, `lift-image.dylib` `minos 27.2` (clang's SDK default), so a built game needs macOS 27.2 today; see docs/13 §9 |
 | Q-M6 | Which Vulkan driver defaults | **resolved §0.3 = D-M6** |
-| Q-M7 | Segment-selector values (Windows parity 0x33/0x2b vs inferred console 0x43/0x3b) | open; gates M1a's `mac_reference` |
-| Q-M8 | Where a folder source's `psxrs.ini`/`run.log` go, and the two stray files in `CUSA00223/` | **destination resolved by M3** (sibling `.host`, `c8cab140`, `M3.md`); the two stray files remain open |
+| Q-M7 | Segment-selector values (Windows parity 0x33/0x2b vs inferred console 0x43/0x3b) | **settled (M5b, docs/04 §6: the plan answers it)** — §2.2 item 2's rule (Windows parity, `reference-matched`, change only on console evidence) stands; First Light's 15 selector reads only store CS/SS/ES into saved contexts, and a segment load traps by name. Reopen on console evidence |
+| Q-M8 | Where a folder source's `psxrs.ini`/`run.log` go, and the two stray files in `CUSA00223/` | **destination resolved by M3** (sibling `.host`, `c8cab140`, `M3.md`); M5b's `play` runs wrote only `FirstLight_data.host` (dump listing equal before/after). Left for the owner: delete `CUSA00223/psxrs.ini` (48 B) and `run.log` (78 B), from 2026-11-29, before the fix — agents never write into a dump |
 | Q-M9 | Self-hosted runner on the owner's Mac, or manual GPU grants? | open; non-blocking |
 | Q-M10 | TSC rate (24 MHz counter vs console-like) | open; non-blocking |
 | Q-M11 | Sibling `DLC/` folders in scope? | open; non-blocking (out of scope by default) |
@@ -68,7 +69,7 @@ step needs a Windows machine, run or recording.
 | Q-M13 | Fullscreen chord (F11 only vs Ctrl+Cmd+F) | open; non-blocking |
 | Q-M14 | Is Lane B wanted at all once Lane A reaches M7? | open; **go/no-go gate for B-1/B-2** |
 | Q-M15 | Branch flow (`macos` → `gameplay-60fps` → `main`) | **resolved §0.3 = D-M15** |
-| Q-M16 | (1) May SoftFloat 3e be vendored as a test-only x87 reference? (2) Optional Rosetta 2 as a test-only x86 executor | open; **(1) blocks M5c's x87 gate**; (2) optional test oracle only |
+| Q-M16 | (1) May SoftFloat 3e be vendored as a test-only x87 reference? (2) Optional Rosetta 2 as a test-only x86 executor | **(1) decided: yes (D-M16, owner 2026-12-08)**; (2) open (owner), optional test oracle only |
 
 ### Issues found in this audit (code vs the rev-4 plan)
 
@@ -96,6 +97,6 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns | State |
 |---|---|---|---|---|
-| M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory | base `29378d0a`, at `69a7459c` (runner + gating + clippy clean); blocked on the `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` runner bodies (`dlopen` fails `_lx_cpuid`); the four `lift_*` macOS arms owed |
+| M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory | complete, awaiting the lead's review and merge into `macos`; the CPU helpers, the four `lift_*` macOS arms and the named `play` stop landed (`docs/waves/M5b.md` §5–§7) |
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

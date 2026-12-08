@@ -9,6 +9,8 @@ mod discovery;
 mod identity;
 mod link_paths;
 mod part_relink;
+#[cfg(not(windows))]
+mod runner_object;
 pub(super) use clang_command::command;
 pub use discovery::clang;
 pub use identity::identity;
@@ -149,11 +151,12 @@ pub fn failure(output: &Output) -> String {
 pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, LiftError> {
     let output = root.join(crate::constants::host::IMAGE);
     let response = root.join("objects.rsp");
-    let mut inputs: Vec<PathBuf> = objects.to_vec();
     // On macOS the runner is compiled separately and linked beside the lifted objects (docs/13
     // §3.3, M5b); on Windows it is passed to the link as `runner.c` source below.
+    #[cfg(windows)]
+    let inputs: Vec<PathBuf> = objects.to_vec();
     #[cfg(not(windows))]
-    inputs.push(runner_object(clang, root)?);
+    let inputs: Vec<PathBuf> = [objects, &[runner_object::compile(clang, root)?]].concat();
     let inputs = inputs
         .iter()
         .map(|object| {
@@ -184,23 +187,6 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
         return Err(LiftError(format!("lift link failed: {}", failure(&result))));
     }
     Ok(output)
-}
-
-/// Compiles the macOS runner (`runner.c`) beside the header, for the link (docs/13 §3.3).
-#[cfg(not(windows))]
-fn runner_object(clang: &Path, root: &Path) -> Result<PathBuf, LiftError> {
-    let mut command = command(clang)?;
-    command.current_dir(root).args(FLAGS);
-    let result = command
-        .args(["-I.", "-c", "runner.c", "-o", "runner.o"])
-        .output()?;
-    if !result.status.success() {
-        return Err(LiftError(format!(
-            "compile runner.c failed: {}",
-            failure(&result)
-        )));
-    }
-    Ok(root.join("runner.o"))
 }
 
 #[cfg(all(test, windows))]

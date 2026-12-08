@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+#[cfg(windows)]
 use super::model::LiftError;
 use relinker::{ImportResolution, NativeManifest};
 use translator::DecodedFunction;
@@ -61,7 +62,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);
     write_imports(&mut out, manifest, &hosts);
-    write_hosts(&mut out, &hosts);
+    super::runner_c::write_hosts(&mut out, &hosts);
     super::runner_data_c::write_host_data(&mut out)?;
     let boundary = manifest.runtime.boundary.as_ref();
     let address = boundary.map_or(0, |value| value.address);
@@ -102,9 +103,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
 }
 
 #[cfg(not(windows))]
-pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
-    super::runner_macos::source(manifest, entry)
-}
+pub use super::runner_macos::source;
 
 pub(super) fn write_modules(out: &mut String, manifest: &NativeManifest) {
     out.push_str("static const char*modules[]={");
@@ -164,14 +163,6 @@ pub(super) fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: 
             "{{0x{:x}ull,0x{target:x}ull,{}ll,\"{}\"}},",
             import.slot, import.addend, import.nid
         );
-    }
-    out.push_str("{0}};\n");
-}
-#[cfg(windows)]
-pub(super) fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
-    out.push_str("static const Host hosts[]={");
-    for (library, nid) in hosts {
-        let _ = write!(out, "{{\"{library}\",\"{nid}\"}},");
     }
     out.push_str("{0}};\n");
 }

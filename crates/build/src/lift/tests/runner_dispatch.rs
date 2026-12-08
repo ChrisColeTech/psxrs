@@ -50,14 +50,29 @@ fn manifest() -> relinker::NativeManifest {
     serde_json::from_value(json).unwrap()
 }
 
+/// The runner's spelling of the address store, the state store and the state's declaration: the
+/// Windows runner's `Interlocked*`, the macOS runner's `__atomic_*` (`runner_macos_c`).
+#[cfg(windows)]
+const STORES: (&str, &str, &str) = (
+    "InterlockedExchange64(&dispatch_address,",
+    runner::EVERY_DISPATCH.0,
+    "volatile LONG lx_dispatch_trace;",
+);
+#[cfg(not(windows))]
+const STORES: (&str, &str, &str) = (
+    "__atomic_store_n(&dispatch_address,",
+    "__atomic_store_n(&lx_dispatch_trace,v?2:1,",
+    "volatile long lx_dispatch_trace;",
+);
+
 #[test]
 fn a_dispatch_checks_a_stored_state_before_anything_else() {
     let source = source();
     let hook =
         "void lx_trace_dispatch(Cpu*c){if(lx_dispatch_trace==1||!dispatch_traced(c->rip))return;";
     assert!(source.contains(hook));
-    let address = source.find("InterlockedExchange64(&dispatch_address,");
-    let state = source.find(runner::EVERY_DISPATCH.0);
+    let address = source.find(STORES.0);
+    let state = source.find(STORES.1);
     assert!(
         address.unwrap() < state.unwrap(),
         "the address is stored first"
@@ -71,7 +86,7 @@ fn the_table_calls_the_trace_only_when_it_is_not_off() {
     assert!(table.contains(
         "void lx_dispatch(Cpu*c){if(__builtin_expect(lx_dispatch_trace!=1,0))lx_trace_dispatch(c);"
     ));
-    assert!(source().contains("volatile LONG lx_dispatch_trace;"));
+    assert!(source().contains(STORES.2));
 }
 
 #[test]

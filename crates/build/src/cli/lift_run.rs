@@ -1,4 +1,5 @@
 mod app0;
+mod backend_run;
 mod batch_times;
 pub(crate) mod diagnostics;
 pub mod families;
@@ -72,84 +73,11 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
     let memory = process_memory::sizes(root, &manifest)?;
     #[cfg(windows)]
     {
-        areport::windows(root, &manifest, memory, devices, continuing)
+        backend_run::windows(root, &manifest, memory, devices, continuing)
     }
     #[cfg(not(windows))]
     {
-        areport::macos(root, &manifest, memory, devices, continuing)
-    }
-}
-
-/// The two backends' runs and their shared output (the import JSON, the boundary and the metrics).
-mod areport {
-    use std::path::Path;
-
-    use os::ImportTrace;
-
-    use super::families;
-    use crate::lift::Manifest;
-
-    /// The Windows two-process run, with its determinism repeat; the boundary and metrics follow.
-    #[cfg(windows)]
-    pub(super) fn windows(
-        root: &Path,
-        manifest: &Manifest,
-        memory: super::MemorySizes,
-        devices: &families::Devices,
-        continuing: bool,
-    ) -> Result<(), String> {
-        let (first, calls) =
-            super::lift_protocol::execute(root, manifest, memory, devices, continuing)?;
-        if !continuing {
-            let (second, _) =
-                super::lift_protocol::execute(root, manifest, memory, devices, false)?;
-            if first.len() != second.len()
-                || first
-                    .iter()
-                    .zip(&second)
-                    .any(|(left, right)| !left.semantic_eq(right))
-            {
-                return Err("lift repeat semantic traces differ".to_owned());
-            }
-        }
-        report(&first, manifest, calls);
-        Ok(())
-    }
-
-    /// The macOS single-process run; the named stop is its own, and the boundary and metrics follow.
-    #[cfg(not(windows))]
-    pub(super) fn macos(
-        root: &Path,
-        manifest: &Manifest,
-        memory: super::MemorySizes,
-        devices: &families::Devices,
-        continuing: bool,
-    ) -> Result<(), String> {
-        let done = super::single_process::execute(root, manifest, memory, devices, continuing)?;
-        match done.stopped {
-            Some(stop) => return Err(format!("lift guest stopped at {stop}")),
-            None if done.halted != 0 => {
-                return Err(format!("lift guest halted (exit {})", done.halted));
-            }
-            None => {}
-        }
-        report(&done.trace, manifest, done.calls);
-        Ok(())
-    }
-
-    fn report(entries: &[ImportTrace], manifest: &Manifest, calls: u64) {
-        for entry in entries {
-            let json = serde_json::to_string(entry).unwrap_or_default();
-            println!("import-json:{json}");
-        }
-        let boundary = manifest.runtime.boundary.as_ref();
-        let address = boundary.map_or(0, |value| value.address);
-        let name = boundary.map_or("", |value| value.name.as_str());
-        let callsite = boundary.map_or(0, |value| value.callsite);
-        println!("boundary:{name}:{address:#x}:callsite={callsite:#x}");
-        println!(
-            "metrics backend=lift status=0 calls={calls} leaked-mappings=0 leaked-handlers=0 leaked-tls=0"
-        );
+        backend_run::macos(root, &manifest, memory, devices, continuing)
     }
 }
 

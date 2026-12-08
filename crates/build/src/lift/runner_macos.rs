@@ -20,6 +20,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     out.push_str(&super::runtime::runner_guest(manifest.runtime.guest));
     out.push_str(super::runner_macos_c::IMAGE);
     out.push_str(super::runner_macos_c::TRANSPORT);
+    out.push_str(super::runner_macos_c::CPU);
     out.push_str(super::runner_macos_c::FAULT);
     super::runner::write_modules(&mut out, manifest);
     super::runner::write_tls(&mut out, manifest);

@@ -1,6 +1,6 @@
 //! Windows calls the lift build needs: confining its compilers in a job object and reading how much
-//! memory is free, and sampling the lifted guest's threads. Every `unsafe` block in the build
-//! crate is here.
+//! memory is free, and sampling the lifted guest's threads; on macOS, the single-process run's
+//! loaded image (`lift_image`). Every `unsafe` block in the build crate is here.
 
 #[cfg(all(test, windows))]
 mod cpu_time;
@@ -9,6 +9,8 @@ mod guest_process;
 #[cfg(windows)]
 mod guest_view;
 mod job;
+#[cfg(not(windows))]
+mod lift_image;
 mod memory;
 #[cfg(windows)]
 mod process_modules;
@@ -34,6 +36,8 @@ pub use guest_process::ProcessMemory;
 #[cfg(windows)]
 pub use guest_view::GuestView;
 pub use job::confine_children;
+#[cfg(not(windows))]
+pub use lift_image::{ImportCall, LiftImage};
 pub use memory::available_bytes;
 #[cfg(windows)]
 pub use process_modules::modules_of;
