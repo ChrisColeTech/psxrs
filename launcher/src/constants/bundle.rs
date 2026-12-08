@@ -18,7 +18,7 @@ pub const KEY_RETINA: &str = "NSHighResolutionCapable";
 pub const IDENTIFIER_PREFIX: &str = "com.psxrs";
 pub const PACKAGE_TYPE: &str = "APPL";
 pub const INFO_VERSION: &str = "6.0";
-/// The plan's proposed macOS floor (docs/13 Q-M5, still open).
+/// The macOS floor (D-M5, docs/13 §0.3), as `MACOSX_DEPLOYMENT_TARGET` in `.cargo/config.toml`.
 pub const MIN_SYSTEM: &str = "14.4";
 
 /// Symlinks in `Contents/MacOS/` point up three levels, to the build folder that holds the player,

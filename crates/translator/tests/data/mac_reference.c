@@ -101,11 +101,8 @@ static int expected(const Case *k, uint64_t a, uint64_t b, uint64_t cx, uint64_t
   *rax = merge(a, (uint64_t)q, w); *rdx = merge(b, (uint64_t)r, w); return 0;
 }
 
-/* 1. The plan-defined values: the fixed selectors (Q-M7) and the Mach clock os::read_tsc shares. */
+/* 1. The Mach clock os::read_tsc shares: 24 MHz and monotonic. */
 static int check_plan(void) {
-  if (lx_segment_selector(1) != 0x33) { puts("plan=selector-cs-not-0x33"); return 1; }
-  if (lx_segment_selector(0) != 0x2b || lx_segment_selector(2) != 0x2b ||
-      lx_segment_selector(3) != 0x2b) { puts("plan=selector-ds-es-ss-not-0x2b"); return 1; }
   mach_timebase_info_data_t tb = {0};
   if (mach_timebase_info(&tb) != 0 || tb.numer == 0 || tb.denom == 0) {
     puts("plan=timebase-failed"); return 1;
@@ -118,7 +115,7 @@ static int check_plan(void) {
     if (now < prev) { puts("plan=tsc-not-monotonic"); return 1; }
     prev = now;
   }
-  puts("plan=selectors-0x33-0x2b-tsc-24mhz-monotonic");
+  puts("plan=tsc-24mhz-monotonic");
   return 0;
 }
 
@@ -254,14 +251,7 @@ static int run_simd(void) {
     lx_vec_fp(&c, LX_VMUL, 0, 1, 0, 2, 0, 16, 4, 1, 0);
     if (c.halted) { puts("simd=halted"); return 1; }
   }
-  /* §2.2 item 6: the portable lane keeps only the sign of a NaN, not the payload. */
-  uint32_t pos = lx_f32_bits(lx_nan32(lx_bits_f32(0x7fc12345u)));
-  uint32_t neg = lx_f32_bits(lx_nan32(lx_bits_f32(0xffc12345u)));
-  uint64_t posd = lx_f64_bits(lx_nan64(lx_bits_f64(0x7ff8123456789abcull)));
-  if (pos != 0x7fc00000u || neg != 0xffc00000u || posd != 0x7ff8000000000000ull) {
-    puts("nan=non-canonical"); return 1;
-  }
-  puts("simd=edge-random-no-halt"); puts("nan=canonical-quiet-sign-kept");
+  puts("simd=edge-random-no-halt");
   return 0;
 }
 

@@ -21,7 +21,10 @@ is recorded here. Decisions are cited from docs/13 §0.3.
 | D-M6 | KosmicKrisp is the default Vulkan driver; MoltenVK is a supported fallback, not second-class. |
 | D-M15 | macOS waves merge into `macos`; `macos` merges into `gameplay-60fps` when work is complete, the Phase-3 exit is met and Windows CI is green. |
 | D-M14 | (owner, 2026-12-08; was Q-M14) Lane B is in scope on the Mac, as the goal (docs/13 §0) states; B-1…B-4 need only B-0 passing. |
-| D-M16 | (owner, 2026-12-08; was Q-M16 part 1) Berkeley SoftFloat 3e may be vendored as a test-only x87 reference, credited in `LICENSES/`, never linked into a lifted image. |
+| D-M16 | (owner, 2026-12-08; was Q-M16 part 1) Berkeley SoftFloat 3e may be vendored as a test-only x87 reference, credited in `LICENSES/`, never linked into a lifted image. A permission, not an obligation: vendored only if M5c's census finds x87 forms on the titles' code. |
+| D-M16b | (owner, 2026-12-08; was Q-M16 part 2) psxrs never uses Rosetta 2: not as a runtime backend, not as a test executor. Removed as an option from docs/13. |
+| D-M5 | (owner, 2026-12-08; was Q-M5) macOS minimum 14.4 (`os_sync_wait_on_address`). `MACOSX_DEPLOYMENT_TARGET = "14.4"` in `.cargo/config.toml` and `launcher/.cargo/config.toml`; `-mmacosx-version-min=14.4` in the lift's macOS arm64 `FLAGS` (`constants/compile.rs` `MACOS_VERSION_MIN`). Verified `minos 14.4` on `psxrs-build` and First Light's `lift-image.dylib` (branch `floor`). |
+| D-MT | (owner, 2026-12-08) The goal is working games: a test stays only if it catches a bug a running game would not pinpoint, or protects something that works from silently breaking. Filler is cut or folded into the phase's visual exit. Audit: docs/13 §5.4. |
 
 ## Waves
 
@@ -37,8 +40,9 @@ the §5.3 "Needs".
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
 | M5b | 2 | done (merged `179a47c2`; lead re-ran fmt, clippy `-D warnings`, the four `lift_*` and style on the merge) | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
-| M5c | 2 | ready: M1a + M5a done, SoftFloat decided (D-M16) | | `census` verb exists (`cli/census.rs`); `form_census.rs` present | x87 80-bit path vs SoftFloat `extF80`; census of x87/`cmpxchg16b`/AJM/Videodec |
+| M5c | 2 | ready: M1a + M5a done | D-M16 (permission), D-MT | `census` verb exists (`cli/census.rs`); `form_census.rs` present | **census first**: x87 forms and `cmpxchg16b` sites on both titles' code (with counts), AJM/Videodec imports, CPUID leaves read. x87 80-bit path, its `mac_reference` cases and vendored SoftFloat `extF80` **only for the x87 forms found**; none found → x87 work recorded here as not needed |
 | M6 | 2 | ready: M5b done. First stop to clear: `Unimplemented libSceDiscMap:fJgP+wqifno` (M5b §7). M5c gates it only if the census lists x87/`cmpxchg16b` on First Light's path | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
+| floor | — | branch `floor` (not merged): D-M5 floor, D-M16b, M5c census-gated, D-MT audit | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
 | M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
@@ -59,7 +63,7 @@ step needs a Windows machine, run or recording.
 | Q-M2 | Packaging (bare Mach-O vs `.app`) | **resolved §0.3 = D-M2** |
 | Q-M3 | Vulkan extensions/guest-memory behaviour | **answered §0.2** (extensions advertised); behaviour stays open (M3/M5b measure) — non-blocking |
 | Q-M4 | Does the harness socket-transport change belong to this port? | open; non-blocking (`play_control.py` into M3 per §4.9) |
-| Q-M5 | macOS/Xcode floor (proposal macOS 14.4) | open (owner: a support decision); non-blocking. Measured (M5b): nothing pins a floor — `psxrs-build` `minos 11.0`, `lift-image.dylib` `minos 27.2` (clang's SDK default), so a built game needs macOS 27.2 today; see docs/13 §9 |
+| Q-M5 | macOS/Xcode floor (proposal macOS 14.4) | **decided: 14.4 (D-M5, owner 2026-12-08)**. Before: `psxrs-build` `minos 11.0`, `lift-image.dylib` `minos 27.2` (clang's SDK default); after (branch `floor`): both `minos 14.4` |
 | Q-M6 | Which Vulkan driver defaults | **resolved §0.3 = D-M6** |
 | Q-M7 | Segment-selector values (Windows parity 0x33/0x2b vs inferred console 0x43/0x3b) | **settled (M5b, docs/04 §6: the plan answers it)** — §2.2 item 2's rule (Windows parity, `reference-matched`, change only on console evidence) stands; First Light's 15 selector reads only store CS/SS/ES into saved contexts, and a segment load traps by name. Reopen on console evidence |
 | Q-M8 | Where a folder source's `psxrs.ini`/`run.log` go, and the two stray files in `CUSA00223/` | **destination resolved by M3** (sibling `.host`, `c8cab140`, `M3.md`); M5b's `play` runs wrote only `FirstLight_data.host` (dump listing equal before/after). Left for the owner: delete `CUSA00223/psxrs.ini` (48 B) and `run.log` (78 B), from 2026-11-29, before the fix — agents never write into a dump |
@@ -70,7 +74,7 @@ step needs a Windows machine, run or recording.
 | Q-M13 | Fullscreen chord (F11 only vs Ctrl+Cmd+F) | open; non-blocking |
 | Q-M14 | Is Lane B wanted at all once Lane A reaches M7? | **decided: in scope (D-M14, owner 2026-12-08)**; the goal (docs/13 §0) already covered both lanes, so it gates nothing |
 | Q-M15 | Branch flow (`macos` → `gameplay-60fps` → `main`) | **resolved §0.3 = D-M15** |
-| Q-M16 | (1) May SoftFloat 3e be vendored as a test-only x87 reference? (2) Optional Rosetta 2 as a test-only x86 executor | **(1) decided: yes (D-M16, owner 2026-12-08)**; (2) open (owner), optional test oracle only |
+| Q-M16 | (1) May SoftFloat 3e be vendored as a test-only x87 reference? (2) Optional Rosetta 2 as a test-only x86 executor | **(1) decided: permitted (D-M16), vendored only if the census finds x87 forms; (2) decided: Rosetta is not used (D-M16b)** (owner 2026-12-08) |
 
 ### Issues found in this audit (code vs the rev-4 plan)
 
@@ -93,6 +97,21 @@ step needs a Windows machine, run or recording.
 5. **Q-M8 is not blocking** as the old "Open questions" section implied: M3's `data_dir` fix
    (`c8cab140`, `M3.md` §Decisions) already moved folder-source data to a sibling `.host`. Only the
    two stray files in `CUSA00223/` still await the owner.
+
+### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
+
+| Test | Why it looks like filler |
+|---|---|
+| `os` `disk_macos::free_bytes_reports_a_positive_number` | restates `statfs` |
+| `os` `local_time_macos::host_zone_matches_localtime_r` | compares `localtime_r` with itself |
+| `os` `local_time_macos::offset_is_within_a_day_of_utc` | any real zone passes; catches only a stub zero, which `host_zone` already refuses |
+| `os` `random_macos::fill_writes_every_byte` | restates `arc4random_buf` |
+| `os` `tests/audio_macos.rs` `the_device_query_reports_a_boolean` | asserts nothing |
+| `os` `tests/audio_macos.rs` `the_pcm_format_matches_the_reference` | restates the ASBD constants; a wrong format is heard |
+| `translator` `tests/mac_reference.rs` `the_emitted_fixes_hold_the_plan_values` | duplicates the `generated_c` goldens and `arm64_compile` (an x86 intrinsic left in fails the arm64 compile) |
+| `translator` `tests/data/mac_reference.c` the selector part of `plan=selectors-0x33-0x2b-…` and the `nan=canonical-quiet-sign-kept` line | restate a fixed constant and pin a known deviation; the clock part of the `plan=` line stays |
+| `input` `tests/macos_sources.rs` `sources_start_and_poll_without_error` | with no pad attached it asserts nothing is reported |
+| `launcher` `services/app_bundle.rs` `bundle_id_lowers_and_dashes_the_name` | restates a string transform |
 
 ## In flight
 

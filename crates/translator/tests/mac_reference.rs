@@ -126,35 +126,6 @@ fn compiler() -> Option<Command> {
     })
 }
 
-/// The emitted fixes hold the plan-defined values: the fixed selectors (Q-M7) and the delegation
-/// of `rdtsc`/`rdtscp`/`cpuid` to the runner helpers (docs/13 §2.2 items 1-2).
-#[test]
-fn the_emitted_fixes_hold_the_plan_values() {
-    let header = runtime_header();
-    assert!(
-        header.contains("lx_segment_selector(int n){return n==1?0x33:0x2b;}"),
-        "{header}"
-    );
-    assert!(header.contains("uint64_t lx_tsc(void);"), "{header}");
-    assert!(header.contains("uint64_t lx_tsc_aux(void);"), "{header}");
-    assert!(header.contains("void lx_cpuid(uint32_t leaf,uint32_t subleaf,uint32_t out[4]);"));
-
-    let rdtsc = emitted(&[bare(CASE_BASE, &[0x0f, 0x31])]);
-    assert!(rdtsc.contains("lx_tsc()"), "{rdtsc}");
-    assert!(!rdtsc.contains("__rdtsc"), "{rdtsc}");
-    let rdtscp = emitted(&[bare(CASE_BASE, &[0x0f, 0x01, 0xf9])]);
-    assert!(
-        rdtscp.contains("lx_tsc()") && rdtscp.contains("lx_tsc_aux()"),
-        "{rdtscp}"
-    );
-    let cpuid = emitted(&[bare(CASE_BASE, &[0x0f, 0xa2])]);
-    assert!(cpuid.contains("lx_cpuid(("), "{cpuid}");
-    assert!(!cpuid.contains("__cpuid_count"), "{cpuid}");
-
-    let cas16 = emitted(&[bare(CAS16_BASE, CAS16)]);
-    assert!(cas16.contains("lx_cas16("), "{cas16}");
-}
-
 /// The Mac reference: compile the standalone header, the lifted chunks and the harness with Apple
 /// clang, then run every section (plan values, cmpxchg16b spec and contention, the families under
 /// UBSan) and require zero sanitizer reports.
@@ -217,12 +188,11 @@ fn the_mac_reference_holds() {
         "sanitizer reports: {stderr}"
     );
     for summary in [
-        "plan=selectors-0x33-0x2b-tsc-24mhz-monotonic",
+        "plan=tsc-24mhz-monotonic",
         "cmpxchg16b=spec-rows-6-wrong-0",
         "cmpxchg16b=lost-updates-0",
         "families=integer-cases-32-wrong-0",
         "simd=edge-random-no-halt",
-        "nan=canonical-quiet-sign-kept",
     ] {
         assert!(stdout.contains(summary), "missing \"{summary}\": {stdout}");
     }

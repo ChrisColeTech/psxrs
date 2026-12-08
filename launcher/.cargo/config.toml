@@ -2,3 +2,9 @@
 # folder, beside the root workspace's and apart from it: target/launcher/<profile>/psxrs.exe.
 [build]
 target-dir = "../target/launcher"
+
+# The oldest macOS the launcher runs on (D-M5, docs/13 §0.3), as the root workspace's
+# `.cargo/config.toml` sets it. Cargo's `[env]` has no per-target form; the variable is read only
+# when targeting macOS, so Windows builds are unchanged. A value already set in the environment wins.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "14.4"

@@ -9,14 +9,3 @@ pub(crate) fn fill(output: &mut [u8]) -> Result<(), RegistryError> {
     unsafe { libc::arc4random_buf(output.as_mut_ptr().cast(), output.len()) };
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    /// The exported `fill` writes every byte, so a whole buffer is not all zero.
-    #[test]
-    fn fill_writes_every_byte() {
-        let mut buffer = [0u8; 4096];
-        assert!(super::fill(&mut buffer).is_ok());
-        assert_ne!(buffer, [0u8; 4096]);
-    }
-}
