@@ -149,7 +149,7 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns | State |
 |---|---|---|---|---|
-| M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration | partial, base `4809e817`, at `24210947`; `bringup` First Light 128→56; sent back: attribute the registry miss (side finding #7) and fix the flaky `lift_child_end` (side finding #8) |
+| M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration; **its boot-path blocker wherever it lives, `translator`/`relinker` included** | partial, base `4809e817`, at `24210947`; `bringup` First Light 128→56; scope widened: fix the registry miss (side finding #7) through to the frame gate, and the flaky `lift_child_end` (side finding #8) |
 
 M5c merged (`2c0d913e`) and B-0 merged (`a65b8dd9`); their worktrees and branches are removed. M6
 is the only wave with a GPU/window (`play`) run.
