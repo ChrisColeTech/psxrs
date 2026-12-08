@@ -16,12 +16,18 @@ use windows_process as sys;
 mod windows_tree;
 #[cfg(windows)]
 use windows_tree as tree;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod linux_process;
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 use linux_process as sys;
+#[cfg(target_os = "macos")]
+mod macos_process;
+#[cfg(target_os = "macos")]
+use macos_process as sys;
 #[cfg(unix)]
-use linux_process as tree;
+mod unix_tree;
+#[cfg(unix)]
+use unix_tree as tree;
 
 /// A GUI program started from a terminal writes to that terminal (when its output is not already
 /// redirected): the command-line verbs' lines.
@@ -104,7 +110,7 @@ pub fn find_running_games(games: &[Game]) -> BTreeMap<String, u32> {
 }
 
 /// Re-checks that `pid` runs `executable`, then asks it to close (WM_CLOSE to its visible windows;
-/// SIGTERM on Linux). Never forces. False when nothing was asked.
+/// SIGTERM on macOS and Linux). Never forces. False when nothing was asked.
 pub fn request_close(pid: u32, executable: &str) -> bool {
     sys::request_close(pid, executable)
 }
@@ -121,13 +127,13 @@ pub fn launch_detached(
     cmd.spawn().map(|c| c.id()).map_err(|e| e.to_string())
 }
 
-/// Before spawn: no console, its own process group (Linux).
+/// Before spawn: no console, its own process group (macOS and Linux).
 pub fn prepare_tree(cmd: &mut Command) {
     tree::prepare_tree(cmd);
 }
 
 /// A started run that can be stopped with everything it started: a job object (Windows), a process
-/// group (Linux).
+/// group (macOS and Linux).
 pub struct ProcessTree(tree::Tree);
 impl ProcessTree {
     pub fn adopt(child: &std::process::Child) -> ProcessTree {
