@@ -363,6 +363,74 @@ refusals, so they are not consequences of the skipped dispatches: they are the p
 - Rule slips by agents (`sed`, a Python delete, heredocs, `git checkout`) are recorded in
   docs/waves/GTA6.md; briefs now name them.
 
+### 6.2 The list after the shader agent's D1 steps (run p35diag, picture agent, 2026-12-07)
+
+Tree: `wave-gta6-picture` merged with `gameplay-60fps` `506fee94` (the D1 steps, the `44c73da7`
+`s_bcnt1`/`mbcnt` rules), host rebuilt, package relinked, full route with
+`PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1` (pictures and frame times invalid), bus 04. **Frames ran to
+689 s (frame 19623; p28diag stopped at 587 s, frame 16806), then stopped as in p28diag (GPU idle,
+skipping left a wait nothing releases, the usual diagnostic-mode end); the harness quit at 712 s
+and the lift peer exited with `0xc0000005` after the 20-second presentation-close deadline.** The
+route is 100 s longer than p28diag, so the counts below are over more of the game, not less. Lines
+are the first-meeting `SKIPPED (diagnostic` lines of `player.out.txt` (same method as 6.1; the
+p28 count is 753 by this method against 755 quoted in 6.1).
+
+| | p26diag | p28diag | p35diag |
+|---|---|---|---|
+| refusal lines | 892 | 753 | **575** |
+| dispatch lines / draw lines | 795 / 84 | 698 / 55 | 506 / 69 |
+| dispatch programs not compiling (lines) | 305 (711) | 283 (612) | **155 (437)** |
+| dispatch programs refused by the check (lines) | 45 (74) | 47 (74) | 40 (55) |
+
+"Dispatch check" refusals by family (lines / programs):
+
+| Family | p26diag | p28diag | p35diag |
+|---|---|---|---|
+| address of a load/store "needs more than the dispatch's words" | 18 / 11 | 19 / 12 | **7 / 6** (all image-store coordinates) |
+| "stores may meet" (two threads, overlapping bindings, load/store of the same memory, tables) | 14 / 12 | 15 / 13 | **10 / 10** |
+| range / out-of-range | 32 / 20 | 29 / 19 | 27 / 21 |
+| a V# the dispatch builds in registers | 10 lines | 10 lines | 10 lines |
+| bindless table | 1 / 1 | 1 / 1 | 1 / 1 |
+
+So D1 steps 1-2 removed the "needs more than the words" family for loads and stores (p28: 5 load,
+8 store and 6 image-store lines; p35: 0 load, 0 store, 7 image-store) but the image-store
+coordinate form stays, and the stores-may-meet family only fell 15 -> 10 and the range family
+29 -> 27.
+
+Dispatch programs not compiling, by first refusal (p28diag -> p35diag):
+
+| Reason | p28 | p35 |
+|---|---|---|
+| `buffer_store_format_x`: format 5 has no rule for a store of 1 channel (V# `00000000, 00005204`, plus 4 more with `0000b204`/`0000d204`) | 7 | **40** |
+| `v_readfirstlane_b32`: value may differ between lanes | 26 | 26 |
+| `v_writelane_b32` in a block the wave may not run | 12 | 10 |
+| SPIR-V backend: a `PointerWord` live with no emission | 7 | 7 |
+| `buffer_store_format_d16_xyzw`: no rule for 4 channels | 7 | 7 |
+| `COMPUTE_PGM_RSRC2` (scratch, traps, LDS) | 6 | 6 |
+| constant buffer V# not draw words | 4 | 6 |
+| `SOPP` opcode unsupported | 5 | 5 |
+| `image_gather4_l` from a level Vulkan can't choose | 4 | 4 |
+| `buffer_load_format_d16_x` upper half (references disagree) | - | 3 |
+| `s_cbranch_vccz` on a lane-varying VCC | 6 | 5 |
+| `s_bcnt1_i32_b64` (lane mask as integer) | 5 | 3 |
+| `image_sample_lz`/`_l` T# or sampler register | 67 | **2** |
+| `v_readlane_b32` lane written in another block | 36 | **1** (`187d4a91`, lane 3) |
+| the V# of a formatted load not the same for a whole draw | 26 | **0** |
+| a Vgpr nothing has written (`v_and_b32`) | 11 | 2 |
+
+What fell: the three biggest p28 groups (the phi-sample 67 -> 2, `v_readlane` 36 -> 0, the V# of
+a formatted load 26 -> 0, so 128 programs). What grew: `buffer_store_format_x` 7 -> 40 (programs
+that got past the loads now stop on the store, the next rule for the shader agent: format 5 is
+one-channel 32-bit float, V# words `00000000, 00005204`).
+
+Draw lines (69; p28 had 55): the depth-surface and DCC-key lines (HTILE words not one value 15,
+no HTILE 8, DCC keys all `0xff` 4) are **0** in p35diag: this route does not meet them, which is
+not proof the surfaces are right (the production run tells). The draw refusals now are
+`v_readfirstlane_b32` in the vertex fetch 18, `v_mov_b32` reading a Vgpr nothing wrote 6,
+vertex-fetch V# format no rule 8, "a pixel program that runs without colour: context register
+set" 5 (new), a draw with a context register set to a value 2, a colour target format 1, a
+subgroup vote in a pixel program 1.
+
 ## 8. Docs realigned with this plan
 
 - docs/waves/GTA6.md: pointer at the top to this plan.
