@@ -4,6 +4,7 @@
 mod attributes;
 mod bindings;
 mod bound;
+mod color_order;
 mod color_specs;
 mod compute;
 mod compute_dump;
@@ -124,7 +125,7 @@ impl DeviceRenderer {
         if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
             return Ok(None);
         }
-        let mut blend = pipeline_state::blend(registers, 0);
+        let mut blend = color_order::blend(registers);
         if let Some(target) = color.filter(|it| it.format == float_pairs::FORMAT) {
             blend = float_pairs::blend::equation(registers, target.address)?;
         }

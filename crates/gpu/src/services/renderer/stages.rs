@@ -96,7 +96,11 @@ fn stage(
     // The first pass finds where the program's image descriptors and untyped loads' V#s are;
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.
-    let key = || Key::new(code, modes, &user_data, fetch.as_deref());
+    let order = match kind {
+        ShaderStage::Pixel => super::color_order::target_order(registers),
+        _ => shader::COLOR_IN_ORDER,
+    };
+    let key = || Key::new(code, modes, &user_data, fetch.as_deref()).with_color_order(order);
     let first = modules.module(&key(), program.found.hash)?;
     let (images, untyped) = (
         !first.resources.images.is_empty(),

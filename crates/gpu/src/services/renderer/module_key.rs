@@ -28,6 +28,8 @@ pub(super) struct Key {
     /// The untyped format loads' formats, from their V#s; none, and planning, at first.
     untyped: Vec<UntypedFormat>,
     untyped_planning: bool,
+    /// Colour target 0's channel order, for a pixel program (`color_order.rs`).
+    color_order: [u8; 4],
 }
 
 impl Key {
@@ -62,7 +64,14 @@ impl Key {
             assume_2d_images: true,
             untyped: Vec::new(),
             untyped_planning: true,
+            color_order: shader::COLOR_IN_ORDER,
         }
+    }
+
+    /// A pixel program's colour target 0 in another channel order (`color_order.rs`).
+    pub fn with_color_order(mut self, order: [u8; 4]) -> Self {
+        self.color_order = order;
+        self
     }
 
     /// The second compile, which is given each untyped load's format (`stages.rs`).
@@ -90,6 +99,7 @@ impl Key {
         registers.tables = self.tables.clone();
         registers.untyped_formats = self.untyped.clone();
         registers.untyped_planning = self.untyped_planning;
+        registers.color_orders[0] = self.color_order;
         let attribute = |(bytes, table_dword, offset): &([u8; 4], u32, u16)| {
             let [register, components, table_register, index_register] = *bytes;
             FetchAttribute {

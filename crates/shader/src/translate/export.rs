@@ -93,7 +93,7 @@ impl Translator<'_> {
             }
             _ => ColorFormat::Float16,
         };
-        let values = if control.compressed {
+        let mut values = if control.compressed {
             if !matches!(target, ExportTarget::RenderTarget(_)) {
                 let reason = "a compressed export to something other than a render target";
                 return Err(self.error(instruction, FIELD_FLAGS, reason));
@@ -108,6 +108,13 @@ impl Translator<'_> {
             }
             values
         };
+        // A gfx7 target the device draws in another channel order takes its channels moved.
+        if let (Generation::Gfx7, ExportTarget::RenderTarget(slot)) =
+            (self.binary.generation, target)
+        {
+            let order = self.binary.registers.color_orders[usize::from(slot)];
+            values = order.map(|channel| values[usize::from(channel & 3)]);
+        }
         let lane = self.lane()?;
         let mut guard = (self.known(lane) != Some(true)).then_some(lane);
         // The valid mask tells the hardware which pixels the export covers: a pixel whose

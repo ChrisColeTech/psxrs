@@ -63,6 +63,8 @@ pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
         (FORMAT_8_8_8_8, SRGB, 1) => Some(F::B8G8R8A8_SRGB),
         // Two 32-bit floats, red then green. `float_pairs` checks a PS4 draw.
         (11, FLOAT, 0) => Some(float_pairs::FORMAT),
+        // The alternate order (1) of these has no device format: a gfx7 draw moves the
+        // program's channels and asks for order 0 (`color_order.rs`).
         (12, UNORM, 0) => Some(F::R16G16B16A16_UNORM),
         (12, SNORM, 0) => Some(F::R16G16B16A16_SNORM),
         (12, FLOAT, 0) => Some(F::R16G16B16A16_SFLOAT),

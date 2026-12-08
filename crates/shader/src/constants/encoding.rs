@@ -66,6 +66,11 @@ pub const SOPP_BRANCHES: [u16; 7] = [2, 4, 5, 6, 7, 8, 9];
 pub const EXPORT_DEPTH: u8 = 8;
 
 pub const EXPORT_RENDER_TARGET_LAST: u8 = 7;
+/// A colour target's channels as the program exports them (`ShaderRegisters::color_orders`).
+pub const COLOR_IN_ORDER: [u8; 4] = [0, 1, 2, 3];
+/// The channels of a four-channel colour target in the alternate component swap: blue, green,
+/// red, alpha in memory, so the device's first channel takes the program's third.
+pub const COLOR_SWAPPED_ORDER: [u8; 4] = [2, 1, 0, 3];
 pub const EXPORT_POSITION_FIRST: u8 = 12;
 pub const EXPORT_POSITION_LAST: u8 = 15;
 pub const EXPORT_PARAMETER_FIRST: u8 = 32;

@@ -10,7 +10,7 @@ mod wave;
 pub use census::Census;
 pub use constants::guest_map;
 pub use constants::wave as wave_layout;
-pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
+pub use constants::{COLOR_IN_ORDER, COLOR_SWAPPED_ORDER, SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
