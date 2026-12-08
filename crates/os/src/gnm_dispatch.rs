@@ -64,7 +64,7 @@ fn direct(args: &dyn Args) -> Result<Value, RegistryError> {
     }
     let mut words = vec![header(DISPATCH_DIRECT, 4, flags & 1 | COMPUTE)];
     words.extend_from_slice(&[x, y, z, flags & ORDERED_APPEND | 1]);
-    words.extend(filler(3));
+    words.extend(filler(4));
     write(args, buffer, &words)?;
     Ok(Value::Integer(0))
 }
@@ -82,7 +82,7 @@ fn indirect(args: &dyn Args) -> Result<Value, RegistryError> {
     }
     let mut words = vec![header(DISPATCH_INDIRECT, 2, flags & 1 | COMPUTE)];
     words.extend_from_slice(&[offset, flags & ORDERED_APPEND | 1]);
-    words.extend(filler(3));
+    words.extend(filler(4));
     write(args, buffer, &words)?;
     Ok(Value::Integer(0))
 }

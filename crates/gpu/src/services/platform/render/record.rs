@@ -41,11 +41,7 @@ pub(super) fn check(
     super::mesh_draw::grid(request, &objects.context)?;
     let drawn_into = || request.drawn_into().map(|spec| spec.address);
     let sampled = &objects.sampled_targets;
-    if let Some(address) = sampled.iter().find(|it| drawn_into().any(|at| at == **it)) {
-        return Err(Error::Unsupported(format!(
-            "a draw that samples its own target at {address:#x}"
-        )));
-    }
+    super::depth_read::refuse_own(request, sampled)?;
     let parts = objects.parts.iter().map(|part| part.source);
     let mut used = sampled.iter().copied().chain(drawn_into()).chain(parts);
     match used.find(|address| !targets.contains_key(address)) {
@@ -67,9 +63,11 @@ pub(super) fn draw(
     // the same layout; a barrier only where the layout changes.
     let drawn: Vec<u64> = request.drawn_into().map(|spec| spec.address).collect();
     let tables = (objects.table_targets.iter()).filter(|it| !drawn.contains(it));
+    // A depth target the draw samples and doesn't write: attached and sampled read-only.
+    let read_depth = objects.sampled_depth(request);
     for address in objects.sampled_targets.iter().chain(tables) {
         let target = targets.get_mut(address).ok_or_else(|| missing(*address))?;
-        let sampled = target.sampled_layout();
+        let sampled = target.sampled_by(read_depth == Some(*address));
         target.image.transition(buffer, sampled);
     }
     super::parts::record(device, buffer, &objects.parts, targets)?;
@@ -98,7 +96,10 @@ pub(super) fn draw(
     // A draw that clears depth or stencil clears its scissor rectangle before it draws.
     let mut clears = Vec::new();
     if let Some(depth) = &request.depth {
-        let usual = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        let usual = match read_depth.and_then(|address| targets.get(&address)) {
+            Some(target) => target.depth_read_layout(),
+            None => Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        };
         let level = objects
             .attachments
             .get(request.colors.len())

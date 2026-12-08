@@ -5,32 +5,8 @@ use super::{
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Generation {
-    Gfx7,
-    Gfx10,
-}
-
-impl std::fmt::Display for Generation {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Gfx7 => formatter.write_str("gfx7"),
-            Self::Gfx10 => formatter.write_str("gfx10"),
-        }
-    }
-}
-
-impl Generation {
-    /// The bits of a descriptor's or a pointer's high word that are part of its base address:
-    /// a gfx7 V#'s base is 40 bits (`GFX7_ADDRESS_HIGH_MASK`), gfx10's 48
-    /// (`ADDRESS_HIGH_MASK`). The rest of the word is stride and other fields.
-    pub fn address_high_mask(self) -> u32 {
-        match self {
-            Self::Gfx7 => crate::constants::GFX7_ADDRESS_HIGH_MASK,
-            Self::Gfx10 => crate::constants::gfx10::ADDRESS_HIGH_MASK,
-        }
-    }
-}
+pub use super::generation::Generation;
+use crate::constants::COLOR_IN_ORDER;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShaderStage {
@@ -54,6 +30,10 @@ pub struct ShaderRegisters {
     /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
     /// does not use it.
     pub color_formats: u32,
+    /// For each gfx7 colour target, which program channel each of the device format's
+    /// channels takes: a target whose component swap the device has no format for is drawn in
+    /// the plain order with the channels moved (`[2, 1, 0, 3]` for B, G, R, A in memory).
+    pub color_orders: [[u8; 4]; 8],
     /// `SPI_SHADER_Z_FORMAT` and `DB_SHADER_CONTROL`, which a gfx10 depth export (`exp mrtz`)
     /// is read by. A program that exports depth is refused without them.
     pub depth_export: Option<(u32, u32)>,
@@ -128,6 +108,7 @@ impl ShaderRegisters {
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,
+            color_orders: [COLOR_IN_ORDER; 8],
             depth_export: None,
             preserves_special_floats: None,
             position_control: 0,

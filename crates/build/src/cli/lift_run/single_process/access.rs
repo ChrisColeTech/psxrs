@@ -4,7 +4,11 @@
 //! `os::GuestSections` so the device reads guest memory by address. There is no second process,
 //! so no mirror and no cross-process watch.
 
+#[path = "access/sections.rs"]
+mod sections;
+
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicU64;
 
 use os::watch::{Stamp, Watched};
 use os::{GuestAccess, GuestMapper, RegistryError};
@@ -23,6 +27,8 @@ pub(super) struct Access {
     pub(super) closed: std::ops::Range<u64>,
     /// Waits for the GPU work queued so far; run before memory is unmapped or protected.
     pub(super) settle: OnceLock<Settle>,
+    /// Moves on every map, unmap and protect (`GuestSections::generation`).
+    pub(super) generation: AtomicU64,
 }
 
 pub(super) type Settle = Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>;
@@ -94,28 +100,6 @@ impl GuestAccess for Access {
     }
 }
 
-impl os::sections::GuestSections for Access {
-    fn generation(&self) -> u64 {
-        0
-    }
-
-    fn live(&self) -> Vec<os::sections::GuestSection> {
-        vec![os::sections::GuestSection {
-            address: 0,
-            size: self.image.bound,
-            offset: 0,
-            serial: 0,
-        }]
-    }
-
-    fn open(&self, section: &os::sections::GuestSection) -> Result<u64, String> {
-        if section.address >= self.image.bound {
-            return Err(format!("no section at {:#x}", section.address));
-        }
-        Ok(self.image.base as u64)
-    }
-}
-
 impl GuestMapper for Access {
     fn map(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
         let mapped = self.placed(address, size)?;
@@ -139,6 +123,7 @@ impl Access {
     /// A mapping without an address lands at the runner's next free place.
     fn placed(&self, hint: u64, size: u64) -> Result<u64, RegistryError> {
         let placed = self.image.map(hint, size, GRANULE);
+        self.moved();
         placed.ok_or_else(|| failed("map", hint, size, "could not be placed"))
     }
 
@@ -165,6 +150,7 @@ impl Access {
 
     pub(super) fn unmapped(&self, (address, size): (u64, u64)) -> Result<(), RegistryError> {
         self.settle()?;
+        self.moved();
         if !self.image.unmap(address, size) {
             return Err(failed("unmap", address, size, "could not be unmapped"));
         }
@@ -177,6 +163,7 @@ impl Access {
         protection: u32,
     ) -> Result<(), RegistryError> {
         self.settle()?;
+        self.moved();
         let access =
             os::Protections::access(protection) & (os::Protections::READ | os::Protections::WRITE);
         if !self.image.protect(address, size, access) {

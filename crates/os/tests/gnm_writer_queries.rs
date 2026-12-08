@@ -133,3 +133,45 @@ fn draws_write_one_packet_and_a_filler() {
         [0xc003_3501, 12, 6, 12, 0, 0xc002_1000, 0]
     );
 }
+
+/// Where the packets written from word 0 end: each is a type-3 packet, so a reservation the
+/// writer leaves short shows as a stale word the command processor would read as a header.
+fn packets_end(words: &[u32]) -> usize {
+    let mut at = 0;
+    while at < words.len() {
+        assert_eq!(
+            words[at] >> 30,
+            3,
+            "word {at} ({:#x}) is a packet",
+            words[at]
+        );
+        at += 2 + ((words[at] >> 16) & 0x3fff) as usize;
+    }
+    at
+}
+
+/// The dispatch, indirect-draw, compute-shader and count-multi writers fill their whole
+/// reservation, ending in the SDK's NOP (`WriteNop<N>`: N data words and the header). A word
+/// short left a stale word the command processor read as a header (Second Son's draw stream).
+#[test]
+fn every_writer_fills_its_whole_reservation() {
+    let registry = registry();
+    let memory = fixture_memory(0x800);
+    let gnm = |nid: &str, args: Vec<u64>| query(&registry, "libSceGnmDriver", nid, args, &memory);
+    let after = |size: usize| packets_end(&words(&memory, size));
+    assert_eq!(gnm("0BzLGljcwBo", vec![BUFFER, 9, 4, 1, 1, 0]), 0);
+    assert_eq!(words(&memory, 7), [0xc003_1502, 4, 1, 1, 1, 0xc002_1000, 0]);
+    assert_eq!(after(9), 9, "sceGnmDispatchDirect");
+    assert_eq!(gnm("Z43vKp5k7r0", vec![BUFFER, 7, 0x40, 0]), 0);
+    assert_eq!(after(7), 7, "sceGnmDispatchIndirect");
+    assert_eq!(gnm("4v+otIIdjqg", vec![BUFFER, 9, 0, 0, 0, 0, 0]), 0);
+    assert_eq!(after(9), 9, "sceGnmDrawIndirect");
+    assert_eq!(gnm("f5QQLp9rzGk", vec![BUFFER, 11, 0, 1, 0, 0, 0, 0]), 0);
+    assert_eq!(after(11), 11, "sceGnmDrawIndirectMulti");
+    let count_multi = vec![BUFFER, 0x10, 0, 1, 0, 0, 0, 0, 0];
+    assert_eq!(gnm("cUCo8OvArrw", count_multi), 0);
+    assert_eq!(after(0x10), 0x10, "sceGnmDrawIndirectCountMulti");
+    put(&memory, BLOCK, &[0x77, 0, 2, 3, 4, 5, 6]);
+    assert_eq!(gnm("Kx-h-nWQJ8A", vec![BUFFER, 0x19, BLOCK, 0]), 0);
+    assert_eq!(after(0x19), 0x19, "sceGnmSetCsShaderWithModifier");
+}

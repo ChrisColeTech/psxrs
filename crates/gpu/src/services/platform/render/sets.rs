@@ -146,9 +146,10 @@ impl DrawObjects {
         images: &mut PartImages,
     ) -> Result<(vk::ImageView, vk::ImageLayout), Error> {
         let (key, format) = target_key(&self.context, target, texture)?;
+        let own_depth = self.read_depth == Some(target.spec.address);
         let shown = self.shown_part(target, texture, format, images)?;
         let layout = match std::ptr::eq(shown, &target.image) {
-            true => target.sampled_layout(),
+            true => target.sampled_by(own_depth),
             false => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         };
         let view = shown.sampled_view(key)?;

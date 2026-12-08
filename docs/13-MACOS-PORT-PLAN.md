@@ -25,7 +25,7 @@ guest-visible behaviour as the Windows build. That behaviour is checked on this 
 
 - **Lane A — the C lift (PRIMARY, first).** `translator` + `runtime` lift x86-64 to C; `build`
   compiles it with Apple clang for arm64; the result runs against `os` (system libraries) and `gpu`
-  (Vulkan on Metal: KosmicKrisp default, MoltenVK fallback; §0.3) behind one `Args` boundary
+  (Vulkan on Metal: MoltenVK default, KosmicKrisp fallback; §0.3, D-M6 as revised by M7) behind one `Args` boundary
   (`crates/os/src/args.rs:75`).
 - **Lane B — run-in-place (SECOND).** `relinker` + `runtime_native`: build-time lowering and PE
   output, executed on an x86-64 host. On arm64 it cannot run as written; §5.2 is the honest plan
@@ -154,9 +154,18 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
   `AGENTS.md`.
 - **Packaging (D-M2, was Q-M2).** A bare Mach-O player through Phases 1 and 2; a minimal ad-hoc-signed
   `.app` lands in Phase 3, alongside the launcher track (ML) — not before.
-- **Vulkan driver (D-M6, was Q-M6).** KosmicKrisp is the default; MoltenVK is a supported fallback, not a
-  second-class path. The device suite runs against both (§4.2), any driver gap is reported for
-  both, and code must not special-case MoltenVK in a way that degrades the KosmicKrisp path.
+- **Vulkan driver (D-M6, was Q-M6; revised by M7, lead, 2026-12-08).** **MoltenVK is the default;
+  KosmicKrisp is the supported fallback**, not a second-class path. One driver serves a whole run
+  (one Vulkan device; never a driver per pipeline). The device suite runs against both (§4.2), any
+  driver gap is reported for both, and code must not special-case either driver in a way that
+  degrades the other. *Why revised:* the M7 wave model's gfx7 compute modules are large (about
+  20k–112k SPIR-V words after the M7 size reduction). KosmicKrisp's Metal compiler service dies
+  building the largest: Second Son's `47a670fd` (111,573 words) fails pipeline creation with
+  `VK_ERROR_…` -1000012000 after **about 66–75 s** ("Failed to create MTLLibrary: Compilation
+  failed due to an interrupted connection: XPC_ERROR_CONNECTION_INTERRUPTED"), and `9c58aa06`
+  took 43 s; MoltenVK builds the same modules in **about 4–4.7 s**. With MoltenVK both titles run
+  to their named stops (First Light 419 flips, Second Son 670, past its §11.4 stop); evidence in
+  `docs/waves/M7.md` §12. Was: KosmicKrisp default, MoltenVK fallback.
 - **SoftFloat (D-M16, was Q-M16 part 1; owner, 2026-12-08).** Berkeley SoftFloat 3e
   (BSD-3-Clause) may be vendored as a **test-only** x87 reference: under the test's `data/`,
   credited in `LICENSES/`, never linked into a lifted image. This is a **permission, not an
@@ -675,7 +684,7 @@ Rust runtime cannot call into the C runner without UB). That is the falsifier, n
   decoder: AudioToolbox for AJM's codecs, VideoToolbox for Videodec's H.264. A codec with no host
   decoder refuses by name.
 
-### 4.2 `gpu` — Vulkan on Metal (KosmicKrisp default, MoltenVK fallback) + `VK_EXT_metal_surface`; guest memory
+### 4.2 `gpu` — Vulkan on Metal (MoltenVK default, KosmicKrisp fallback; D-M6 revised by M7) + `VK_EXT_metal_surface`; guest memory
 
 - **Instance and device creation (run time, before any surface).** MoltenVK is a portability
   driver, so the loader lists it only when the instance enables `VK_KHR_portability_enumeration`
@@ -684,10 +693,12 @@ Rust runtime cannot call into the C runner without UB). That is the falsifier, n
   `VK_KHR_portability_subset` must also have it enabled (Vulkan spec), and `context.rs:137-139`
   does not. `context.rs:133-139` **requires** `VK_EXT_depth_clip_enable`, which MoltenVK 1.4.2
   does not offer (§0.2), so device creation fails there even after enumeration. It becomes an
-  optional extension (KosmicKrisp, the default, has it; MoltenVK, the fallback, does not), with its
-  draws refusing by name on a driver that lacks it (§0.3).
-- **Which driver (resolved §0.3).** KosmicKrisp is the default; MoltenVK is a supported fallback,
-  not second-class. The SDK ships both: MoltenVK (portability subset; no `depth_clip_enable`, no
+  optional extension (KosmicKrisp has it; MoltenVK does not), with its draws refusing by name on
+  a driver that lacks it (§0.3). Since M7 made MoltenVK the default, that refusal is the default
+  path's known gap: a draw that needs depth-clip control stops by name there.
+- **Which driver (resolved §0.3; revised by M7).** MoltenVK is now the default and KosmicKrisp
+  the fallback (§0.3 has the evidence); the rest of this bullet is the original M3 survey.
+  Originally: KosmicKrisp the default; MoltenVK a supported fallback, not second-class. The SDK ships both: MoltenVK (portability subset; no `depth_clip_enable`, no
   `logicOp`) and KosmicKrisp (conformant, has `depth_clip_enable`, `attachment_feedback_loop_layout`,
   `logicOp`; lacks `fragment_shader_barycentric` and `VK_EXT_metal_objects`). Neither has
   `geometryShader` or `pipelineStatisticsQuery`, so `rectangles` (`device_features.rs:173`) is off on
@@ -1643,7 +1654,7 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   The owner chose 14.4; it landed as one flag in `toolchain.rs` plus `MACOSX_DEPLOYMENT_TARGET`
   for Cargo (§8), and a rebuilt `psxrs-build` and First Light `lift-image.dylib` both declare
   `minos 14.4`.
-- **Q-M6 — resolved §0.3.** KosmicKrisp default; MoltenVK a supported fallback, not second-class. M3 runs both.
+- **Q-M6 — resolved §0.3 (revised by M7).** MoltenVK default; KosmicKrisp a supported fallback, not second-class (was the reverse until M7's compute modules broke KosmicKrisp's Metal compiler). M3 runs both.
 - **Q-M7.** The segment selector values on arm64: Windows parity (0x33/0x2b, the proposal) or the
   FreeBSD-derived console values (0x43/0x3b, unmeasured)? Either is a fixed value written into
   the plan and asserted by `mac_reference`; neither needs a Windows run. **Settled 2026-12-08

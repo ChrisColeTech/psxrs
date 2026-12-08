@@ -40,7 +40,7 @@ fn color(registers: &Registers) -> Result<Option<TargetSpec>, Error> {
         address: target.address,
         width: target.pitch,
         height: target.height,
-        format: formats::color(&target)?,
+        format: super::color_order::format(&target)?,
         levels: 1,
         level: 0,
     }))

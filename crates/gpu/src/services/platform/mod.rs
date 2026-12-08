@@ -29,6 +29,8 @@ mod state;
 mod subgroups;
 mod table_limits;
 mod vulkan;
+mod wave_memory;
+mod wave_run;
 
 pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use compute_buffers::run as run_compute_buffers;
@@ -40,4 +42,5 @@ pub(crate) use present::Presenter;
 pub(crate) use render::{
     DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,
 };
-pub use vulkan::execute_compute;
+pub use vulkan::{execute_compute, execute_wave};
+pub(crate) use wave_run::{WaveDispatch, WaveRunner};

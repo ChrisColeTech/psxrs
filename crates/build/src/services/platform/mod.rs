@@ -9,6 +9,8 @@ mod cpu_time;
 mod guest_process;
 #[cfg(windows)]
 mod guest_view;
+#[cfg(not(windows))]
+mod host_regions;
 mod job;
 #[cfg(not(windows))]
 mod lift_image;
@@ -37,6 +39,8 @@ pub(crate) use cpu_time::{family_cpu, resources};
 pub use guest_process::ProcessMemory;
 #[cfg(windows)]
 pub use guest_view::GuestView;
+#[cfg(not(windows))]
+pub use host_regions::committed_runs;
 pub use job::confine_children;
 #[cfg(not(windows))]
 pub use lift_image::{ImportCall, LiftImage};

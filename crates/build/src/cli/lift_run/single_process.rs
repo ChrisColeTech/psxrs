@@ -64,6 +64,7 @@ pub(super) fn execute(
         protections: os::Protections::default(),
         closed: super::late_modules::closed(manifest),
         settle: std::sync::OnceLock::new(),
+        generation: std::sync::atomic::AtomicU64::new(0),
     });
     let graphics = Arc::clone(&devices.graphics);
     let _ = access.settle.set(Box::new(move || graphics.settled()));

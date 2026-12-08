@@ -33,6 +33,7 @@ mod evaluate;
 mod export_target;
 mod fetch_plan;
 mod fetched_buffer;
+mod generation;
 pub mod gfx10;
 mod image;
 pub(crate) mod image_form;

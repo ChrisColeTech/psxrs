@@ -117,3 +117,37 @@ fn a_target_read_after_a_draw_and_drawn_again() {
     ordered(&again, [copying, COLOR], "drawing into a copied target");
     device.finish(Flush::Wait).expect("finished");
 }
+
+/// Only a depth target the draw neither writes nor clears may also be sampled by it.
+#[test]
+fn only_an_unwritten_depth_target_is_read_only() {
+    let mut request = into(RED, true);
+    let written = |request: &DrawRequest| request.written_targets().collect::<Vec<_>>();
+    assert_eq!(written(&request), [AT, OTHER]);
+    request.depth_test.write = false;
+    assert_eq!(request.read_only_depth(), Some(OTHER));
+    assert_eq!(written(&request), [AT]);
+    if let Some(depth) = &mut request.depth {
+        depth.clear = Some(1.0);
+    }
+    assert_eq!(request.read_only_depth(), None);
+}
+
+/// A draw that samples its own depth target is refused while it writes depth; without the
+/// write the target waits for the earlier depth draw and is attached and sampled read-only.
+#[test]
+fn a_draw_samples_its_own_depth_only_read_only() {
+    let Some(mut device) = device() else { return };
+    barriers(&mut device, &into(RED, true), OTHER);
+    let mut own = reading(SIDE);
+    own.depth = into(RED, true).depth;
+    own.depth_test.write = true;
+    let error = device.record(&own).expect_err("refused").to_string();
+    assert!(error.contains("samples its own target"), "{error}");
+    own.depth_test.write = false;
+    let read = barriers(&mut device, &own, OTHER);
+    let read_only = vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+    ordered(&read, [DEPTH, read_only], "sampling its own depth");
+    ordered(&read, [read_only, read_only], "attaching it read-only");
+    device.finish(Flush::Wait).expect("finished");
+}

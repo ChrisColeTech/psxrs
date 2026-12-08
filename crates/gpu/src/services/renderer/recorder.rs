@@ -176,7 +176,7 @@ impl Recorder {
 /// (`platform/render/record.rs`, `check`), made here before it is queued: a refused draw stops
 /// its submit at the draw, and nothing after it runs.
 fn refused(request: &DrawRequest) -> Result<(), Error> {
-    let drawn_into: Vec<_> = request.drawn_into().collect();
+    let written: Vec<_> = request.written_targets().collect();
     let stages = [Some(&request.vertex), request.pixel.as_ref()];
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let sampled = bound.filter_map(|(_, bound)| match bound {
@@ -184,7 +184,7 @@ fn refused(request: &DrawRequest) -> Result<(), Error> {
         _ => None,
     });
     for address in sampled {
-        if drawn_into.iter().any(|it| it.address == address) {
+        if written.contains(&address) {
             return Err(Error::Unsupported(format!(
                 "a draw that samples its own target at {address:#x}"
             )));

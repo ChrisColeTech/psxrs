@@ -1,6 +1,7 @@
 //! libSceGnmDriver's count-multi draw writers: an indexed or generated draw whose count the GPU
-//! reads from a device address. Each validates its arguments and writes a two-word NOP, the
-//! packet and a filler into a 0x10-word reservation, answering 0, or -1 when an argument is
+//! reads from a device address. Each validates its arguments and writes a three-word NOP, the
+//! ten-word packet and a three-word filler into a 0x10-word reservation (the SDK's
+//! `WriteNop<2>` on each side), answering 0, or -1 when an argument is
 //! refused (nothing is written then).
 //! reference-matched: shadPS4Plus `gnmdriver/gnmdriver.cpp:537-570` (index indirect count multi),
 //! `:649-680` (draw indirect count multi), `pm4_opcodes.h` (opcodes 0x9c, 0x9d).
@@ -58,7 +59,9 @@ fn count_multi(args: &dyn Args, opcode: u32, indexed: bool) -> Result<Value, Reg
     } else {
         flags & DISPATCH_GRAPHICS_FLAGS | 2
     };
-    let mut words = Vec::from(filler(2));
+    // The leading NOP's last data word is written as zero, so the packet starts at word 3.
+    let mut words = Vec::from(filler(3));
+    words.push(0);
     words.push(header(opcode, 9, flags & 1));
     words.extend_from_slice(&[
         offset,
@@ -75,7 +78,7 @@ fn count_multi(args: &dyn Args, opcode: u32, indexed: bool) -> Result<Value, Reg
         },
         initiator,
     ]);
-    words.extend(filler(2));
+    words.extend(filler(3));
     write(args, buffer, &words)?;
     Ok(Value::Integer(0))
 }
