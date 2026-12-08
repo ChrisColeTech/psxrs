@@ -3,6 +3,7 @@
 pub mod dispatch;
 pub mod dumps;
 pub mod program_cache;
+pub mod wave_programs;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

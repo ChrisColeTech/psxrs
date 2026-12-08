@@ -17,16 +17,19 @@ use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buf
 
 /// What makes two gfx7 dispatches run the same module: the program, the group size and the
 /// entry state (`COMPUTE_PGM_RSRC2`). The user data is a run-time value, not a compile input.
-type Key = (Vec<u8>, [u32; 3], u32);
+pub(super) type Key = (Vec<u8>, [u32; 3], u32);
 
-/// The gfx7 compute modules and the device's compute objects once a dispatch needs them.
+/// The gfx7 compute modules and the device's compute objects once a dispatch needs them: the
+/// wave model's (`compute_wave.rs`), tried first, and the checked path's.
 pub(super) struct DispatchState {
-    context: Arc<Context>,
+    pub(super) context: Arc<Context>,
     modules: HashMap<Key, DispatchModule>,
-    compute: Option<Compute>,
+    pub(super) compute: Option<Compute>,
+    pub(super) waves: HashMap<Key, Result<shader::WaveModule, String>>,
+    pub(super) runner: Option<crate::services::platform::WaveRunner>,
 }
 
-fn refused(hash: u64, reason: String) -> Error {
+pub(super) fn refused(hash: u64, reason: String) -> Error {
     Error::Unsupported(format!(
         "a compute dispatch at program {hash:016x}: {reason}"
     ))
@@ -38,6 +41,8 @@ impl DispatchState {
             context,
             modules: HashMap::new(),
             compute: None,
+            waves: HashMap::new(),
+            runner: None,
         }
     }
 
@@ -56,14 +61,21 @@ impl DispatchState {
             binary.registers.workgroup_size,
             resources,
         );
+        let waved = match self.wave(&key, binary, groups, memory, hash)? {
+            None => return Ok(()),
+            Some(refusal) => refusal,
+        };
         let DispatchState {
             context,
             modules,
             compute,
+            ..
         } = self;
         if !modules.contains_key(&key) {
-            let module = compile_dispatch(binary)
-                .map_err(|error| refused(hash, format!("its program does not compile: {error}")))?;
+            let module = compile_dispatch(binary).map_err(|error| {
+                let text = format!("{waved}; its program does not compile: {error}");
+                refused(hash, text)
+            })?;
             modules.insert(key.clone(), module);
         }
         let Some(module) = modules.get(&key) else {
@@ -77,7 +89,7 @@ impl DispatchState {
         };
         let bindings = module
             .buffer_memory(&user_data, &mut read)
-            .map_err(|error| refused(hash, format!("isn't run: {error}")))?;
+            .map_err(|error| refused(hash, format!("{waved}; isn't run: {error}")))?;
         let others = OtherWork {
             same_queue: Work::Known(Vec::new()),
             other_queues: Work::Known(Vec::new()),
@@ -93,7 +105,7 @@ impl DispatchState {
         };
         let checked = module
             .check(&dispatch, &mut read)
-            .map_err(|error| refused(hash, format!("isn't run: {error}")))?;
+            .map_err(|error| refused(hash, format!("{waved}; isn't run: {error}")))?;
         if checked.needs_robust() && !context.supported.robust_buffers {
             let text = "loads at an address only the lane knows, on a device without \
                         robustBufferAccess2";

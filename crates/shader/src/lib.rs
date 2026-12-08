@@ -5,9 +5,11 @@ mod formats;
 mod model;
 mod passes;
 mod translate;
+mod wave;
 
 pub use census::Census;
 pub use constants::guest_map;
+pub use constants::wave as wave_layout;
 pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use model::gfx10;
 pub use model::{
@@ -26,6 +28,7 @@ pub use model::{
     TexelNumber, UnaryOp, UntypedFormat, UserReads, UserWord, Value, ValueId, ValueKind, ValueType,
     VertexInput, WordPath, Work, mnemonic,
 };
+pub use wave::{WaveEntry, WaveModule, compile_wave};
 
 use constants::{
     DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE_SIZE,

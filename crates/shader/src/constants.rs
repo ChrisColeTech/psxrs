@@ -2,6 +2,7 @@ pub mod agc;
 mod encoding;
 pub mod gfx10;
 pub mod guest_map;
+pub mod wave;
 
 pub use encoding::*;
 

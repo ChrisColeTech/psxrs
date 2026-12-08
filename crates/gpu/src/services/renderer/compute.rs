@@ -47,6 +47,13 @@ impl DeviceRenderer {
                 dispatch.groups, program.hash
             ))
         })?;
+        super::compute_dump::dump(
+            program.hash,
+            &binary.code,
+            binary.registers.workgroup_size,
+            resources,
+            &binary.registers.user_sgprs,
+        );
         self.compute
             .dispatch(&binary, resources, dispatch.groups, memory, program.hash)
     }
