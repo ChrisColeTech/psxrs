@@ -155,6 +155,10 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
 - **Vulkan driver (was Q-M6).** KosmicKrisp is the default; MoltenVK is a supported fallback, not a
   second-class path. The device suite runs against both (§4.2), any driver gap is reported for
   both, and code must not special-case MoltenVK in a way that degrades the KosmicKrisp path.
+- **SoftFloat (D-M16, was Q-M16 part 1; owner, 2026-12-08).** Berkeley SoftFloat 3e
+  (BSD-3-Clause) may be vendored as a **test-only** x87 reference: under the test's `data/`,
+  credited in `LICENSES/`, never linked into a lifted image. M5c's x87 gate (§5.1) is unblocked.
+  Q-M16 part 2 (Rosetta as a test-only executor) stays open.
 
 ---
 
@@ -435,7 +439,7 @@ gets a reference that runs here, chosen by what the check actually needs:
   path: the same inputs go through the lifted C and through SoftFloat, compared on the 80-bit
   value, the stack/tag state and the status flags. It is a **test** dependency only (vendored
   under the test's `data/`, credited in `LICENSES/`), never linked into a lifted image; adding it
-  is Q-M16. **Its limits, stated:** SoftFloat has no transcendentals (`fsin`/`fcos`/`fptan`/
+  is decided (D-M16, §0.3). **Its limits, stated:** SoftFloat has no transcendentals (`fsin`/`fcos`/`fptan`/
   `fpatan`/`fyl2x`/`f2xm1`), and real x87 results for those are implementation-specific, so
   there is no Mac reference for them. Each one the census (M5c) finds on a title's path is
   either implemented from SoftFloat primitives and marked `reference-matched` with that reason,
@@ -891,7 +895,7 @@ step anywhere in this plan needs a Windows machine, run or recording):**
   M1a). They are `translator` C-text changes with Mac-only gates: the x87 copies are shown
   in-bounds by running the existing x87 cases under `-fsanitize=address`, and `lx_cas16` by the
   two-thread contention count (zero lost updates). The later "x87 results equal the 80-bit
-  reference" claim needs SoftFloat in the tests (Q-M16) and belongs to M5c.
+  reference" claim needs SoftFloat in the tests (D-M16) and belongs to M5c.
 
 **Not immediate: Lane B's B-0** (§5.2). It needs Lane A's lifted code to build and run on the
 Mac first, because Lane A is its reference. So it starts after M1a, not on day one.
@@ -1088,7 +1092,7 @@ arm under the same name (§7).
 **Exact changes.** First, `census` both titles and record their x87 forms, `cmpxchg16b` sites and
 `libSceAjm`/`libSceVideodec` imports in the wave doc. Then the 80-bit software path (§2.2 item 3)
 for the forms the census lists, and `mac_reference` cases that check them against SoftFloat
-`extF80` (Q-M16). Each listed transcendental is implemented from SoftFloat primitives and marked
+`extF80` (D-M16). Each listed transcendental is implemented from SoftFloat primitives and marked
 `reference-matched`, or stops by name (§2.4).
 
 **Acceptance (exit gate: `mac_reference` mismatches = 0 over the census's forms, and every
@@ -1254,7 +1258,7 @@ gate. Tracks whose needs are met at the same time run in parallel, whatever thei
 | M2 | 2 | M0 | `os` services | `cargo test -p os`, one test per former refusal |
 | M5a | 2 | M0, M1a | links the C that M1a made arm64-clean | `doctor`; `build … --outdir games/FirstLight -o FirstLight` |
 | M5b | 2 | M2, M3, M5a | the runner serves `os` imports and feeds the device | `lift_*` tests' macOS arms; `play` to a named HLE/GPU stop |
-| M5c | 2 | M1a, M5a; Q-M16 for the SoftFloat reference | census needs the CLI; x87 needs the 80-bit reference | `census`; `--test mac_reference` |
+| M5c | 2 | M1a, M5a; the SoftFloat reference (D-M16, decided) | census needs the CLI; x87 needs the 80-bit reference | `census`; `--test mac_reference` |
 | M6 | 2 | M5b; M5c if the census lists x87/`cmpxchg16b` on First Light's path | first frame | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
 | M4 | 3 | M3 | the adapter and the socket | `cargo test -p input`; `press`/`touch` |
 | ML | 3 | M3 (socket for "running"), M5a (to build) | launcher + the minimal `.app` (PAK, §8) | `cd launcher; cargo test --locked` |
@@ -1456,7 +1460,7 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
    A multithreaded title can fail intermittently rather than by name. The contention test and the
    by-name stops are M1a items.
 5. **The x87 80-bit software path** (§2.2 item 3) is real numerical work; it must match the
-   SoftFloat `extF80` reference (Q-M16), and the transcendentals have no Mac reference at all
+   SoftFloat `extF80` reference (D-M16), and the transcendentals have no Mac reference at all
    (§2.4). Its place on the critical path is decided by the census (M5c), not assumed.
 6. **Portable-lane FP cost.** Every SSE operation through `lx_vec_fp` sets and restores the
    rounding mode and tests flags (`c_simd.rs:150-165`). It is correct but unmeasured; 60 fps
@@ -1493,13 +1497,30 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   takes `play_control.py` into M3 (§4.9); the rest of `play.py`'s Mac lane is the owner's call.
 - **Q-M5.** Pin the macOS/Xcode floor in M0's wave doc. The measured machine is macOS 27.2 /
   Xcode SDK 27.2; `os_sync_wait_on_address` needs 14.4 (§3.1), `getentropy` 10.12. The proposal is
-  macOS 14.4 as the floor, with CI on the newest hosted image.
+  macOS 14.4 as the floor, with CI on the newest hosted image. **Measured 2026-12-08 (M5b):** no
+  floor is pinned anywhere. `psxrs-build` declares `minos 11.0` (Rust's arm64 default), but
+  `lift-image.dylib` declares `minos 27.2` (Apple clang defaults to the SDK; `toolchain.rs` passes
+  no `-mmacosx-version-min`), so a built game loads only on macOS 27.2+ today. Nothing built yet
+  needs more than the toolchain's defaults (`os_sync_wait_on_address` is not used, `M5b.md` §2 item 1).
+  Still the owner's (a support decision); non-blocking. Whatever is chosen lands as one flag in
+  `toolchain.rs` plus `MACOSX_DEPLOYMENT_TARGET` for Cargo.
 - **Q-M6 — resolved §0.3.** KosmicKrisp default; MoltenVK a supported fallback, not second-class. M3 runs both.
 - **Q-M7.** The segment selector values on arm64: Windows parity (0x33/0x2b, the proposal) or the
   FreeBSD-derived console values (0x43/0x3b, unmeasured)? Either is a fixed value written into
-  the plan and asserted by `mac_reference`; neither needs a Windows run.
+  the plan and asserted by `mac_reference`; neither needs a Windows run. **Settled 2026-12-08
+  (M5b, by docs/04 §6 — the plan answers it):** §2.2 item 2 already fixes the rule: Windows parity,
+  `reference-matched`, changed only on console evidence. None exists, so 0x33/0x2b stand. The census
+  supports leaving it there: First Light's lifted C reads a selector at 15 sites (5 chunks), and
+  every one only *stores* it into a saved context (e.g. `+0xe8`/`+0x100`, CS/SS). A load into a
+  segment register already traps by name (`lower_misc.rs:58-64`), so the value never reaches the
+  CPU again. Reopen only if a title compares a saved selector or console evidence arrives.
 - **Q-M8.** Where does a folder source's `psxrs.ini`/`run.log` go once `data_dir` stops writing into
-  the dump (§4.4), and what happens to the two files already in `CUSA00223/`?
+  the dump (§4.4), and what happens to the two files already in `CUSA00223/`? **Destination
+  settled by M3** (`c8cab140`: a sibling `<source>.host`). The M5b `play` runs of First Light
+  wrote only to `games/FirstLight/FirstLight_data.host`, and the dump listing matched before and
+  after. What remains is the owner's housekeeping: `CUSA00223/psxrs.ini` (48 B, 2026-11-29 14:10)
+  and `CUSA00223/run.log` (78 B, 14:13) predate the fix. Agents never write into a dump, so only
+  the owner can delete them. Recommendation: delete both.
 - **Q-M9.** Is a self-hosted runner on the owner's Mac wanted for window/GPU checks, or do those
   stay manual under a GPU grant?
 - **Q-M10.** Expose the Mac's 24 MHz counter as the guest TSC rate, or scale it to a console-like
@@ -1514,11 +1535,9 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   when macOS work is complete, the Phase-3 exit is met, and Windows CI is green.
 - **Q-M16 (new 2026-12-08, from removing the Windows recorder).** Two decisions about §2.4's
   Mac-only references.
-  1. **SoftFloat:** may Berkeley SoftFloat 3e (BSD-3-Clause) be vendored as a **test-only** x87
-     reference (under the test's `data/`, credited in `LICENSES/`, never linked into a lifted
-     image)? The alternatives are another permissively licensed 80-bit library, or
-     hand-written expected values per case. Until this is decided, M5c's x87 gate cannot be met
-     and the interim by-name stop (§2.2 item 3) stands.
+  1. **SoftFloat — decided (D-M16, §0.3; owner, 2026-12-08): yes.** Berkeley SoftFloat 3e
+     (BSD-3-Clause) is vendored as a **test-only** x87 reference (under the test's `data/`,
+     credited in `LICENSES/`, never linked into a lifted image). M5c's x87 gate can now be met.
   2. **Rosetta (optional):** may Rosetta 2 be installed (`softwareupdate --install-rosetta`;
      not installed, and not installed by this plan) as a **test-only** x86 executor for the
      integer/flag/SIMD harnesses? It would widen §2.4 from "same C, no UB" to "same as executed

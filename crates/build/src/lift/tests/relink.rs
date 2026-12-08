@@ -8,6 +8,9 @@ mod abi;
 mod in_use;
 #[path = "relink_package.rs"]
 mod package;
+// The host↔runner pipe protocol is the Windows two-process run's; the macOS runner is called in
+// process (docs/13 §3.3) and has no protocol messages to version.
+#[cfg(windows)]
 #[path = "relink_protocol.rs"]
 mod protocol;
 #[path = "relink_verb.rs"]

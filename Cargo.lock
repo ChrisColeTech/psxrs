@@ -95,6 +95,7 @@ dependencies = [
  "package",
  "png",
  "relinker",
+ "runtime",
  "serde",
  "serde_json",
  "sha2",

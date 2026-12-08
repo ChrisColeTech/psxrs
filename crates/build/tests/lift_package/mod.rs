@@ -1,5 +1,6 @@
-//! A lifted package whose `lift-image.exe` is a small program of `tests/guests` that speaks the
-//! runner's protocol, and a run of the real `psxrs-build lift-run` on it.
+//! A lifted package whose image is a small guest of `tests/guests` (Windows: a program that
+//! speaks the runner's protocol; macOS: a dylib of `tests/guests/macos` with the runner's C ABI),
+//! and a run of the real `psxrs-build lift-run` on it.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
@@ -18,14 +19,7 @@ const NO_AUDIO_DEVICE: &str = "audio is silent: this machine has no audio output
 pub fn package(guest: &str, nids: &[&str]) -> PathBuf {
     let root = std::env::temp_dir().join(format!("psxrs-lift-{guest}-{}", std::process::id()));
     std::fs::create_dir_all(&root).expect("package folder");
-    let image = root.join("lift-image.exe");
-    let guests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/guests");
-    let compiled = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
-        .args(["--edition", "2024", "-o"])
-        .args([&image, &guests.join(format!("{guest}.rs"))])
-        .status()
-        .expect("rustc");
-    assert!(compiled.success());
+    let image = compile(guest, &root);
     // one segment at 0x1000: process parameters of size 0, so every memory size is the default
     let mut module = vec![0; 28];
     module[24] = 1;
@@ -67,6 +61,41 @@ pub fn package(guest: &str, nids: &[&str]) -> PathBuf {
     });
     std::fs::write(root.join("manifest.json"), manifest.to_string()).expect("manifest");
     root
+}
+
+/// The image's file name in a package (`constants::host::IMAGE`).
+#[cfg(windows)]
+pub const IMAGE: &str = "lift-image.exe";
+#[cfg(not(windows))]
+pub const IMAGE: &str = "lift-image.dylib";
+
+/// Windows: the guest is a program of `tests/guests` that speaks the runner's protocol.
+#[cfg(windows)]
+fn compile(guest: &str, root: &Path) -> PathBuf {
+    let image = root.join(IMAGE);
+    let guests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/guests");
+    let compiled = Command::new(std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into()))
+        .args(["--edition", "2024", "-o"])
+        .args([&image, &guests.join(format!("{guest}.rs"))])
+        .status()
+        .expect("rustc");
+    assert!(compiled.success());
+    image
+}
+
+/// macOS: the guest is a dylib of `tests/guests/macos` with the runner's C ABI, which
+/// `lift-run` loads into itself (docs/13 §3.3), built by Apple clang.
+#[cfg(not(windows))]
+fn compile(guest: &str, root: &Path) -> PathBuf {
+    let image = root.join(IMAGE);
+    let guests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/guests/macos");
+    let compiled = Command::new("xcrun")
+        .args(["clang", "-std=c11", "-Wall", "-Werror", "-dynamiclib", "-o"])
+        .args([&image, &guests.join(format!("{guest}.c"))])
+        .status()
+        .expect("xcrun clang");
+    assert!(compiled.success());
+    image
 }
 
 /// Runs the package past the boundary and removes it: its exit status and what it and its guest

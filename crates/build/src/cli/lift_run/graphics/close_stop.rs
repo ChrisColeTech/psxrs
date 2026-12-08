@@ -52,6 +52,7 @@ impl Graphics {
     }
 
     /// The run's report of a failed queued GPU job (`queue.rs`).
+    #[cfg(windows)]
     pub fn report_failures(&self, failures: super::queue::Failures) {
         self.queue.report_failures(failures);
     }

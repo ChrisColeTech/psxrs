@@ -3,14 +3,19 @@
 //! doing. Before, the error was kept until main's `DONE`, which never came while main waited
 //! for the thread that had failed (Neptunia x SK, thread 74, `sceKernelCheckReachability`).
 
+#[cfg(windows)]
 use std::sync::mpsc::Sender;
+#[cfg(windows)]
 use std::sync::{Arc, Mutex};
 
 use os::RegistryError;
 
+#[cfg(windows)]
 use super::channel::Event;
+#[cfg(windows)]
 use super::trace::{self, Site};
 
+#[cfg(windows)]
 pub(super) struct Faults {
     events: Sender<Event>,
     /// Whether the run is ending. Its waits are then released with `lifecycle-stop`, and a call
@@ -18,6 +23,7 @@ pub(super) struct Faults {
     ending: Mutex<bool>,
 }
 
+#[cfg(windows)]
 impl Faults {
     pub(super) fn new(events: Sender<Event>) -> Self {
         Self {
@@ -67,10 +73,10 @@ impl Faults {
 /// Whether an import's error is the run's stop. A wait released by the lifecycle stop that ends
 /// a run is a consequence of that stop, never the stop itself (session 5: inFAMOUS reported a
 /// released `scePthreadCondWait`).
-pub(super) fn is_fault(error: &RegistryError) -> bool {
+pub(crate) fn is_fault(error: &RegistryError) -> bool {
     error.kind != os::LIFECYCLE_STOP
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "../tests/faults.rs"]
 mod tests;

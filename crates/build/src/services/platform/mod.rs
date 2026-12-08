@@ -1,18 +1,24 @@
 //! Windows calls the lift build needs: confining its compilers in a job object and reading how much
-//! memory is free, and sampling the lifted guest's threads. Every `unsafe` block in the build
-//! crate is here.
+//! memory is free, and sampling the lifted guest's threads; on macOS, the single-process run's
+//! loaded image (`lift_image`). Every `unsafe` block in the build crate is here.
 
 #[cfg(all(test, windows))]
 mod cpu_time;
+#[cfg(windows)]
 mod guest_process;
 #[cfg(windows)]
 mod guest_view;
 mod job;
+#[cfg(not(windows))]
+mod lift_image;
 mod memory;
 #[cfg(windows)]
 mod process_modules;
+#[cfg(windows)]
 mod slots;
+#[cfg(windows)]
 mod thread_sample;
+#[cfg(windows)]
 mod ticker;
 #[cfg(windows)]
 mod tracking;
@@ -25,10 +31,13 @@ mod watched;
 
 #[cfg(all(test, windows))]
 pub(crate) use cpu_time::{family_cpu, resources};
+#[cfg(windows)]
 pub use guest_process::ProcessMemory;
 #[cfg(windows)]
 pub use guest_view::GuestView;
 pub use job::confine_children;
+#[cfg(not(windows))]
+pub use lift_image::{ImportCall, LiftImage};
 pub use memory::available_bytes;
 #[cfg(windows)]
 pub use process_modules::modules_of;
@@ -36,6 +45,7 @@ pub use process_modules::modules_of;
 pub use slots::{SlotRequest, Slots};
 #[cfg(all(test, windows))]
 pub(crate) use thread_sample::current_thread_id;
+#[cfg(windows)]
 pub use thread_sample::ticks;
 #[cfg(windows)]
 pub use thread_sample::{SampledThread, threads_of};

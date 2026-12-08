@@ -6,6 +6,7 @@
 
 /// The environment variable that names the block for the image; its events add `-door`,
 /// `-q<slot>` (a request is ready) and `-a<slot>` (its answer is ready).
+#[cfg(windows)]
 pub const ENV: &str = "PSXRS_LIFT_SLOTS";
 /// The block's first word, and the layout's version after it.
 #[cfg(windows)]

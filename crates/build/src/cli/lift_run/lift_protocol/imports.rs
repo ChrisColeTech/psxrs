@@ -15,14 +15,14 @@ pub(crate) const SYNC_MAKE_INDEX: usize = 0xffff_fff0;
 
 /// The run's host imports bound to its registry, by index. Built after the registry is
 /// complete; a new registry gets a new table.
-pub(super) struct Bound {
+pub(crate) struct Bound {
     imports: Vec<BoundImport>,
     key_next: BoundImport,
     makes: Vec<BoundImport>,
 }
 
 impl Bound {
-    pub(super) fn new(registry: &Registry, hosts: &[(&str, &str)]) -> Self {
+    pub(crate) fn new(registry: &Registry, hosts: &[(&str, &str)]) -> Self {
         let runtime = os::RUNTIME_LIBRARY;
         Self {
             imports: hosts
@@ -38,7 +38,7 @@ impl Bound {
     }
 
     /// The import a request's index names.
-    pub(super) fn get(&self, index: usize) -> Result<&BoundImport, String> {
+    pub(crate) fn get(&self, index: usize) -> Result<&BoundImport, String> {
         if index == KEY_NEXT_INDEX {
             return Ok(&self.key_next);
         }
@@ -54,7 +54,7 @@ impl Bound {
     }
 }
 
-pub(super) fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
+pub(crate) fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
     let mut values: Vec<_> = manifest
         .imports
         .iter()
@@ -68,6 +68,7 @@ pub(super) fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
 }
 
 /// Each import index's name, for the sampler's lines (the NID when it has no name).
+#[cfg(windows)]
 pub(super) fn names(hosts: &[(&str, &str)]) -> Vec<String> {
     hosts
         .iter()

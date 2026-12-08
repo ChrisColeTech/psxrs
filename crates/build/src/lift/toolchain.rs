@@ -9,6 +9,8 @@ mod discovery;
 mod identity;
 mod link_paths;
 mod part_relink;
+#[cfg(not(windows))]
+mod runner_object;
 pub(super) use clang_command::command;
 pub use discovery::clang;
 pub use identity::identity;
@@ -98,10 +100,10 @@ pub fn images(
     };
     let planned = parts::plan(&units, limits);
     if planned.is_empty() {
-        // On Windows the guest window values come from the runner (`runner.c`); on macOS there is
-        // no runner yet (M5b), so the runtime is compiled with `LX_PART`, which also carries
-        // `lx_guest_base`/`lx_guest_bound` for the image (docs/13 §4.6).
-        let runtime = super::runtime::compile(clang, root, cfg!(not(windows)))?;
+        // On Windows the guest window values come from the runner (`runner.c`); on macOS they come
+        // from the runner too (M5b): the runtime is compiled without `LX_PART`, which would give
+        // the image its own copy of `lx_guest_base`/`lx_guest_bound` (docs/13 §4.6).
+        let runtime = super::runtime::compile(clang, root, false)?;
         return link(clang, root, &[objects, &[runtime]].concat());
     }
     let runtime = super::runtime::compile(clang, root, true)?;
@@ -149,7 +151,13 @@ pub fn failure(output: &Output) -> String {
 pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, LiftError> {
     let output = root.join(crate::constants::host::IMAGE);
     let response = root.join("objects.rsp");
-    let inputs = objects
+    // On macOS the runner is compiled separately and linked beside the lifted objects (docs/13
+    // §3.3, M5b); on Windows it is passed to the link as `runner.c` source below.
+    #[cfg(windows)]
+    let inputs: Vec<PathBuf> = objects.to_vec();
+    #[cfg(not(windows))]
+    let inputs: Vec<PathBuf> = [objects, &[runner_object::compile(clang, root)?]].concat();
+    let inputs = inputs
         .iter()
         .map(|object| {
             object.strip_prefix(root).map_or_else(
@@ -164,8 +172,9 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
     let mut command = command(clang)?;
     command.current_dir(root).args(FLAGS);
     // On Windows the image is the runner executable (`runner.c` linked in) at its PE base;
-    // elsewhere it is a dylib of the lifted objects alone — the runner (M5b) is a later
-    // milestone (docs/13 §3.3), and the fixed Windows base lies in arm64's dyld shared region.
+    // elsewhere it is a dylib of the lifted objects and the runner, which defines
+    // `lx_host_import`/`lx_trace_instruction` and serves the Rust player through
+    // `lx_guest_prepare`/`lx_runner_run` (docs/13 §3.3).
     #[cfg(windows)]
     command
         .arg("runner.c")

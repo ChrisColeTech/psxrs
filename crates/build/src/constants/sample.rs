@@ -3,6 +3,7 @@
 //! symbol table and guest process memory, so only the switch and thread-limit are shared here.
 
 /// The switch: the guest thread ids to sample, comma-separated (`PSXRS_LIFT_SAMPLE=1,104`).
+#[cfg(windows)]
 pub const ENV: &str = "PSXRS_LIFT_SAMPLE";
 /// One sample of each chosen thread per tick.
 #[cfg(windows)]

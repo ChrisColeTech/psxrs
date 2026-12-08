@@ -1,4 +1,5 @@
 mod app0;
+mod backend_run;
 mod batch_times;
 pub(crate) mod diagnostics;
 pub mod families;
@@ -10,6 +11,8 @@ mod late_modules;
 pub(crate) mod lift_protocol;
 mod modules;
 mod process_memory;
+#[cfg(not(windows))]
+mod single_process;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -58,7 +61,7 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
     }
     let manifest = read_manifest(root)?;
     crate::lift::cpu_level::check(manifest.cpu.as_deref())?;
-    let image = root.join("lift-image.exe");
+    let image = root.join(crate::constants::host::IMAGE);
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
     if hash != manifest.output_sha256 {
         return Err(format!("{}: output SHA-256 mismatch", image.display()));
@@ -68,37 +71,14 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
         return Err(format!("{}: {}", root.display(), relink::OTHER_PROTOCOL));
     }
     let memory = process_memory::sizes(root, &manifest)?;
-    let (first, calls) = lift_protocol::execute(root, &manifest, memory, devices, continuing)?;
-    // The repeat proves the startup boundary's trace is deterministic; a run that continues
-    // past it into the game is one run, and keeps no trace (`PSXRS_X5_IMPORT_TRACE` prints one).
-    if !continuing {
-        let (second, _) = lift_protocol::execute(root, &manifest, memory, devices, false)?;
-        if first.len() != second.len()
-            || first
-                .iter()
-                .zip(&second)
-                .any(|(left, right)| !left.semantic_eq(right))
-        {
-            return Err("lift repeat semantic traces differ".to_owned());
-        }
+    #[cfg(windows)]
+    {
+        backend_run::windows(root, &manifest, memory, devices, continuing)
     }
-    for entry in &first {
-        let json = serde_json::to_string(entry).map_err(|error| error.to_string())?;
-        println!("import-json:{json}");
+    #[cfg(not(windows))]
+    {
+        backend_run::macos(root, &manifest, memory, devices, continuing)
     }
-    let boundary = manifest
-        .runtime
-        .boundary
-        .as_ref()
-        .ok_or_else(|| "lift manifest has no startup boundary".to_owned())?;
-    println!(
-        "boundary:{}:{:#x}:callsite={:#x}",
-        boundary.name, boundary.address, boundary.callsite
-    );
-    println!(
-        "metrics backend=lift status=0 calls={calls} leaked-mappings=0 leaked-handlers=0 leaked-tls=0"
-    );
-    Ok(())
 }
 
 pub fn read_manifest(root: &Path) -> Result<Manifest, String> {

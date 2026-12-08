@@ -11,7 +11,7 @@ use crate::constants::guest;
 const PAGE: u64 = 0x1000;
 
 /// Refuses a mapping at an address if any page of it is in `closed`. The host maps whole pages.
-pub(super) fn check(closed: &Range<u64>, address: u64, size: u64) -> Result<(), RegistryError> {
+pub(crate) fn check(closed: &Range<u64>, address: u64, size: u64) -> Result<(), RegistryError> {
     let start = address & !(PAGE - 1);
     let end = address
         .saturating_add(size)
@@ -29,7 +29,7 @@ pub(super) fn check(closed: &Range<u64>, address: u64, size: u64) -> Result<(), 
 }
 
 /// Refuses a call that starts a thread whose stack could reach `closed`.
-pub(super) fn check_call(closed: &Range<u64>, call: &os::GuestCall) -> Result<(), RegistryError> {
+pub(crate) fn check_call(closed: &Range<u64>, call: &os::GuestCall) -> Result<(), RegistryError> {
     match call {
         os::GuestCall::Spawn(thread) => check_stack(closed, thread.stack_size),
         _ => Ok(()),
