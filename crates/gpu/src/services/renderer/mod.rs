@@ -107,7 +107,7 @@ impl DeviceRenderer {
             return Ok(None);
         };
         let Targets {
-            color,
+            colors: color_targets,
             depth,
             extent,
             depth_test,
@@ -126,12 +126,15 @@ impl DeviceRenderer {
         if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
             return Ok(None);
         }
-        let mut blend = color_order::blend(registers);
-        if let Some(target) = color.filter(|it| it.format == float_pairs::FORMAT) {
-            blend = float_pairs::blend::equation(registers, target.address)?;
+        let mut colors = Vec::with_capacity(color_targets.len());
+        for (index, target) in color_targets {
+            // Each target's order moves its own write mask; target 0 may use the float-pair blend.
+            let mut blend = color_order::blend(registers, index);
+            if index == 0 && target.format == float_pairs::FORMAT {
+                blend = float_pairs::blend::equation(registers, target.address)?;
+            }
+            colors.push(ColorSpec::new(index, target, blend)?);
         }
-        // The PS4's one colour target is export 0's.
-        let colors = color.map(|target| ColorSpec::new(0, target, blend));
         let modules = &mut self.modules;
         let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
@@ -157,7 +160,6 @@ impl DeviceRenderer {
             // In the order the request's fields were refused before they were timed apart.
             let topology = formats::topology(registers.get(PRIMITIVE_TYPE))?;
             let vertex_offset = reach.lowered(offset)?;
-            let colors = colors.transpose()?.into_iter().collect();
             let vertex_bound = spent(Span::Bindings, || {
                 bindings::bound(&vertex, memory, device, &mut *pool)
             })?;

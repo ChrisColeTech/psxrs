@@ -1,5 +1,5 @@
-//! What a draw renders into: colour target 0, the depth target with its stencil plane, the
-//! area both cover, and the depth and stencil tests as far as the targets allow them.
+//! What a draw renders into: its colour targets, the depth target with its stencil plane, the
+//! area they all cover, and the depth and stencil tests as far as the targets allow them.
 
 use ash::vk;
 
@@ -11,7 +11,9 @@ use crate::model::pipeline_state::{self, DepthTest};
 use crate::model::{Error, Registers, draw_state, stencil_state};
 
 pub(super) struct Targets {
-    pub color: Option<TargetSpec>,
+    /// Each colour target with its export index (0 to 7): the pixel program's export of that
+    /// index writes it.
+    pub colors: Vec<(u32, TargetSpec)>,
     pub depth: Option<DepthSpec>,
     pub extent: vk::Extent2D,
     pub depth_test: DepthTest,
@@ -22,33 +24,37 @@ fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
 }
 
-/// Colour target 0, or `None` when colour output is off or no target is bound (a draw into
+/// Every bound colour target, by its index, or none when colour output is off (a draw into
 /// depth and stencil only).
-fn color(registers: &Registers) -> Result<Option<TargetSpec>, Error> {
+fn colors(registers: &Registers) -> Result<Vec<(u32, TargetSpec)>, Error> {
     match registers.get(COLOR_CONTROL) >> 4 & 7 {
-        0 => return Ok(None),
+        0 => return Ok(Vec::new()),
         1 => {}
         mode => return refuse(format!("colour control mode {mode}")),
     }
-    if (1..COLOR_TARGETS).any(|index| draw_state::color_target(registers, index).is_some()) {
-        return refuse("more than one colour target");
+    let mut colors = Vec::new();
+    for index in 0..COLOR_TARGETS {
+        let Some(target) = draw_state::color_target(registers, index) else {
+            continue;
+        };
+        colors.push((
+            index,
+            TargetSpec {
+                address: target.address,
+                width: target.pitch,
+                height: target.height,
+                format: super::color_order::format(&target)?,
+                levels: 1,
+                level: 0,
+            },
+        ));
     }
-    let Some(target) = draw_state::color_target(registers, 0) else {
-        return Ok(None);
-    };
-    Ok(Some(TargetSpec {
-        address: target.address,
-        width: target.pitch,
-        height: target.height,
-        format: super::color_order::format(&target)?,
-        levels: 1,
-        level: 0,
-    }))
+    Ok(colors)
 }
 
 /// The draw's targets; `None` when it has none (nothing would be written anywhere).
 pub(super) fn targets(registers: &Registers) -> Result<Option<Targets>, Error> {
-    let color = color(registers)?;
+    let colors = colors(registers)?;
     let mut depth_test = pipeline_state::depth_test(registers);
     let mut stencil = stencil_state::stencil(registers);
     let mut depth = None;
@@ -90,17 +96,21 @@ pub(super) fn targets(registers: &Registers) -> Result<Option<Targets>, Error> {
         // Without a depth target both tests pass and nothing is written.
         _ => (depth_test.test, depth_test.write, stencil) = (false, false, None),
     }
-    let sizes = [color, depth.map(|depth| depth.target)];
-    let mut sizes = sizes.iter().flatten().map(|spec| (spec.width, spec.height));
+    let sizes = colors.iter().map(|(_, spec)| (spec.width, spec.height));
+    let mut sizes = sizes.chain(depth.iter().map(|it| (it.target.width, it.target.height)));
     let Some(first) = sizes.next() else {
         return Ok(None);
     };
     let (width, height) = sizes.fold(first, |area, size| (area.0.min(size.0), area.1.min(size.1)));
     Ok(Some(Targets {
-        color,
+        colors,
         depth,
         extent: vk::Extent2D { width, height },
         depth_test,
         stencil: stencil.as_ref().map(stencil::state).transpose()?,
     }))
 }
+
+#[cfg(test)]
+#[path = "tests/mrt.rs"]
+mod tests;

@@ -96,13 +96,13 @@ fn stage(
     // The first pass finds where the program's image descriptors and untyped loads' V#s are;
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.
-    let order = match kind {
-        ShaderStage::Pixel => super::color_order::target_order(registers),
-        _ => shader::COLOR_IN_ORDER,
+    let orders = match kind {
+        ShaderStage::Pixel => super::color_order::orders(registers),
+        _ => [shader::COLOR_IN_ORDER; 8],
     };
     let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
     let key = || {
-        let key = Key::new(code, modes, &user_data, fetch.as_deref()).with_color_order(order);
+        let key = Key::new(code, modes, &user_data, fetch.as_deref()).with_color_orders(orders);
         match kind {
             ShaderStage::Pixel => key.with_primitive_class(class),
             _ => key,
