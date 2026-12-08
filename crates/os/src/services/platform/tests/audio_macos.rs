@@ -1,31 +1,9 @@
 #![allow(clippy::expect_used)]
 
-use super::ffi::pcm_format;
-use super::{audio_output_present, host};
+use super::host;
 
 const RATE: u32 = 48_000;
 const CHANNELS: u16 = 2;
-
-/// The queue is opened on the reference 16-bit interleaved PCM layout: `kAudioFormatLinearPCM`
-/// ('lpcm'), packed + signed-integer flags (little-endian), two bytes a channel.
-#[test]
-fn the_pcm_format_matches_the_reference() {
-    let format = pcm_format(RATE, CHANNELS);
-    assert_eq!(format.format_id, u32::from_be_bytes(*b"lpcm"));
-    assert_eq!(format.format_flags, 0x8 | 0x4);
-    assert_eq!(format.bits_per_channel, 16);
-    assert_eq!(format.channels_per_frame, 2);
-    assert_eq!(format.bytes_per_frame, 4);
-    assert_eq!(format.bytes_per_packet, 4);
-    assert_eq!(format.frames_per_packet, 1);
-    assert_eq!(format.sample_rate, 48_000.0);
-}
-
-/// The device query answers either way without erroring: this machine has one, another may not.
-#[test]
-fn the_device_query_reports_a_boolean() {
-    let _ = audio_output_present();
-}
 
 /// Opt-in (`PSXRS_AUDIO=1`; it needs a device and plays a tone): one second of a 440 Hz tone is
 /// written as 47 buffers of 1024 frames and taken at the rate the device plays, so the calls last

@@ -55,30 +55,3 @@ pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
         daylight_now,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    /// The instant offset stays within one day of UTC — a real answer, not a stub zero.
-    #[test]
-    fn offset_is_within_a_day_of_utc() {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("now is after 1970")
-            .as_secs() as i64;
-        let offset = super::offset_at(now).expect("local time resolves");
-        assert!(offset > -86_400 && offset < 86_400);
-    }
-
-    /// `host_zone`'s current offset matches `localtime_r`'s, and the standard bias is sane.
-    #[test]
-    fn host_zone_matches_localtime_r() {
-        let zone = super::host_zone().expect("host zone");
-        // The live offset east, straight from `localtime_r`, in minutes.
-        // SAFETY: no argument; returns the current Unix time.
-        let now = unsafe { libc::time(std::ptr::null_mut()) };
-        let (east, _) = super::at(now).expect("localtime_r");
-        assert_eq!(zone.offset_now(), east / 60);
-        // A real zone is within a day of UTC in either direction.
-        assert!(zone.bias.abs() < 24 * 60);
-    }
-}

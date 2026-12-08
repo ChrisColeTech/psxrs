@@ -25,15 +25,3 @@ pub(super) fn free_bytes(folder: &Path) -> Result<u64, RegistryError> {
     // Free bytes the user may write: available blocks times the fundamental block size.
     Ok(info.f_bavail.saturating_mul(u64::from(info.f_bsize)))
 }
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    /// `/tmp` exists on this volume and reports positive free space.
-    #[test]
-    fn free_bytes_reports_a_positive_number() {
-        let free = super::free_bytes(Path::new("/tmp")).expect("statfs on /tmp");
-        assert!(free > 0);
-    }
-}

@@ -1351,8 +1351,8 @@ ML, M1b and Lane B are off the path.
 catches a bug a running game would not pinpoint (subtle maths or rounding, thread races, the
 runner's memory and fault handling) or protects something that already works from silently
 breaking (including "the build still compiles on both platforms"). Everything else is cut or
-folded into its phase's visual exit. Existing test code is not deleted by this audit; tests
-already in the tree that look like filler are listed for the owner in the ledger (docs/14).
+folded into its phase's visual exit. Tests already in the tree that the audit flagged as filler
+were deleted on the owner's decision (2026-12-08); the list is in the ledger (docs/14).
 
 | Item (where) | Verdict | Reason |
 |---|---|---|

@@ -122,14 +122,4 @@ mod tests {
         assert!(std::path::Path::new(&g.host_dir()).is_dir());
         assert_eq!(ensure(&g).unwrap(), started);
     }
-
-    #[test]
-    fn bundle_id_lowers_and_dashes_the_name() {
-        assert_eq!(bundle_id("First Light"), "com.psxrs.first-light");
-        assert_eq!(bundle_id("TETRIS_FOREVER"), "com.psxrs.tetris-forever");
-        assert_eq!(
-            bundle_id("inFAMOUS-Second.Son"),
-            "com.psxrs.infamous-second-son"
-        );
-    }
 }

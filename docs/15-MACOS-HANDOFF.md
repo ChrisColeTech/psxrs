@@ -166,7 +166,6 @@ None blocks the next waves.
   verified `minos 14.4` on `psxrs-build` and `lift-image.dylib`); Q-M16 part 1 → D-M16, SoftFloat
   permitted test-only, vendored only if the census finds x87 forms; Q-M16 part 2 → D-M16b,
   Rosetta is not used; D-MT, test gates serve working games (docs/13 §5.4).
-- **Open, owner:** the existing tests docs/14 flags as filler (keep or delete).
 - **Owner cleanup:** delete the stray `CUSA00223/psxrs.ini` and `run.log` from the pre-M3 run.
 
 The cpuid leaves are not an owner question; M5c's census confirms them.

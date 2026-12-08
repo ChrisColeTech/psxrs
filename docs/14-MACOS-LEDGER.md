@@ -98,7 +98,7 @@ step needs a Windows machine, run or recording.
    (`c8cab140`, `M3.md` §Decisions) already moved folder-source data to a sibling `.host`. Only the
    two stray files in `CUSA00223/` still await the owner.
 
-### Existing tests the D-MT audit flags as filler (owner decides; none deleted)
+### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
 | Test | Why it looks like filler |
 |---|---|

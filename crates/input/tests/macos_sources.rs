@@ -1,12 +1,9 @@
 //! One test per macOS source: a scripted DualShock report through the sony parsers (the IOHID
 //! raw-report path reuses those parsers unchanged), a GameController state mapping, and the
-//! Apple-keyboard -> pad mapping. Plus a runtime checkpoint that the two sources start and poll
-//! without error on a Mac with no controller attached.
+//! Apple-keyboard -> pad mapping.
 
-use std::sync::mpsc;
-
+use input::Button;
 use input::formats::{gamecontroller, keyboard, sony, xinput};
-use input::{Button, Output};
 
 #[test]
 fn scripted_dualshock_report_decodes_through_the_sony_parsers() {
@@ -112,20 +109,4 @@ fn apple_keyboard_maps_to_the_pad_grammar() {
         input::constants::CENTRE,
         "released W rests"
     );
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn sources_start_and_poll_without_error() {
-    let (sender, events) = mpsc::channel();
-    let link = input::services::monitor::Link::new(sender);
-    let mut sources = input::services::monitor::pads();
-    let output = Output::default();
-    for _ in 0..2 {
-        for source in &mut sources {
-            source.poll(&link, &output);
-        }
-    }
-    // No controller is attached, so nothing is reported; the point is that neither source errors.
-    assert!(events.try_recv().is_err());
 }
