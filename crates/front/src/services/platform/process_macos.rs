@@ -34,11 +34,11 @@ fn usage() -> libc::rusage {
 fn footprint() -> u64 {
     // SAFETY: zeroed output buffer sized for the V2 flavor.
     let mut info: libc::rusage_info_v2 = unsafe { std::mem::zeroed() };
-    // SAFETY: pid 0 names this process; the buffer size matches `RUSAGE_INFO_V2`. On failure
+    // SAFETY: the pid names this process; the buffer size matches `RUSAGE_INFO_V2`. On failure
     // the zeroed struct reads as 0, matching the Windows arm's unchecked `GetProcessMemoryInfo`.
     let ok = unsafe {
         libc::proc_pid_rusage(
-            0,
+            std::process::id() as libc::c_int,
             libc::RUSAGE_INFO_V2,
             (&mut info as *mut libc::rusage_info_v2).cast(),
         )
