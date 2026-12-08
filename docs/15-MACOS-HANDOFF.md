@@ -29,7 +29,7 @@ Phase-3 exit is met and Windows CI is green. Waves already merged into `macos`:
 
 Recorded verifications: First Light builds `@result ok` (46786 functions) to `lift-image.dylib`
 (Mach-O arm64, adhoc linker-signed); `doctor` exit 0; workspace tests green on arm64. The ledger
-(`14`) is the per-wave record; its M5b and ML rows are stale and need updating on the next merge.
+(`14`) is the per-wave record.
 
 ## 2. The M5b blocker (resolved 2026-12-08, merged `179a47c2`)
 

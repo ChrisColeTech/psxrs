@@ -92,8 +92,9 @@ step needs a Windows machine, run or recording.
    Severity: high for Lane B's falsifier, off the M7 critical path.
 3. **The ledger's own M1a row still names the pre-rev-4 `--test replay` gate** (Windows
    recordings), which this revision replaces with `mac_reference`. Corrected above.
-4. **No `launcher-macos` CI job** (`docs/13:1369-1370` wants it "from ML on"); only the `macos` job
-   exists (`ci.yml:44-57`). Consistent with ML being partial; flagged so ML does not close without it.
+4. ~~**No `launcher-macos` CI job**~~ **RESOLVED** — the `launcher-macos` job now exists
+   (`.github/workflows/ci.yml:61`, the same three gates as the Windows launcher job). It landed with
+   the ML merge; ML is `done` (`2273c19f`).
 5. **Q-M8 is not blocking** as the old "Open questions" section implied: M3's `data_dir` fix
    (`c8cab140`, `M3.md` §Decisions) already moved folder-source data to a sibling `.host`. Only the
    two stray files in `CUSA00223/` still await the owner.
@@ -117,6 +118,10 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns | State |
 |---|---|---|---|---|
-| — | — | — | — | none. M5b merged `179a47c2`; its worktree and branch are removed. Next waves: docs/15 §5 |
+| M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration | in flight, base `4809e817`; first stop to clear: `Unimplemented libSceDiscMap:fJgP+wqifno` |
+| M5c | `m5c` | `psxrs-m5c` | `crates/translator` (x87) + the census + `docs/waves/M5c.md` | in flight, base `4809e817`; census first, x87 only if found |
+| B-0 | `b0` | `psxrs-b0` | `crates/relinker/src/arm64/*` + `tests/arm64_probe.rs` | in flight, base `4809e817`; re-reference vs Lane A's lifted C |
+
+M6 is the only wave with a GPU/window (`play`) run; M5c and B-0 are GPU-free, so only one window run exists at a time.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
