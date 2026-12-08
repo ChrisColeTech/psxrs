@@ -70,12 +70,13 @@ fn the_ram_outlives_its_submit() {
     assert_eq!(memory.word(OUT), 0x55);
 }
 
-/// A zero header is a one-word packet (GNM's compute streams carry it between states): it writes
-/// nothing and the walk goes on to the next packet, unshifted.
+/// A type-0 header is a one-word packet (GNM's streams carry it between states, `formats/pm4.rs`):
+/// it writes nothing and the walk goes on to the next packet, unshifted. A non-zero header is
+/// the same, whatever count field it has.
 #[test]
 fn a_zero_header_writes_nothing_and_the_walk_goes_on() {
     let (memory, mut executor) = (Memory::new(), Executor::new().expect("executor"));
-    let constants = [vec![0, 0], write(0, &[0x77]), dump(0, 1, OUT)];
+    let constants = [vec![0, 0, 0x2300_0000], write(0, &[0x77]), dump(0, 1, OUT)];
     run(&mut executor, &constants, &memory);
     assert_eq!(memory.word(OUT), 0x77);
 }
@@ -110,7 +111,6 @@ fn bad_fields_and_undocumented_packets_stop_by_name() {
         (operation(0x33, &[0x1800, 0, 1 << 20 | 1]), "chained"),
         (predicated, "WriteConstRam (0x81, predicated)"),
         (compute, "WriteConstRam (0x81, compute)"),
-        (vec![0x2c00, 1], "a type 0 packet (1 registers from 0x2c00)"),
         (vec![1 << 30], "is a type 1 packet"),
         (vec![0xc002_8100, 0], "the packet needs 3 words, 1 follow"),
         // Southern Islands only, and packets of the draw stream.

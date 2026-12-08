@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use super::dispatch_approval::{CheckedDispatch, DispatchInputs};
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, DispatchSize};
+use super::dispatch_own_dwords::raw_used;
 use super::draw_values::{DrawValues, ReadDword};
 use super::memory_access::MemoryAccess;
 use super::thread_address::AXES;
@@ -171,6 +172,7 @@ impl DispatchModule {
             threads.counts,
         )?;
         Self::check_stores(&stores, &threads, &descriptors)?;
+        let raw = raw_used(&stores);
         let mut memory = Vec::new();
         for binding in descriptors
             .memory_bindings()
@@ -193,6 +195,6 @@ impl DispatchModule {
             table_images: descriptors.tables,
             fetched,
         };
-        Ok(CheckedDispatch::new(inputs, dispatch.others))
+        Ok(CheckedDispatch::new(inputs, dispatch.others, raw))
     }
 }

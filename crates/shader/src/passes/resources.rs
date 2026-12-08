@@ -140,8 +140,8 @@ pub(crate) fn discover(
     let bindings = plan
         .buffers
         .iter_mut()
-        .map(|resource| &mut resource.binding)
-        .chain(plan.images.iter_mut().map(|resource| &mut resource.binding))
+        .map(|r| &mut r.binding)
+        .chain(plan.images.iter_mut().map(|r| &mut r.binding))
         .chain(plan.samplers.iter_mut().map(|r| &mut r.binding))
         .chain(plan.fetched.iter_mut().map(|r| &mut r.binding))
         .chain(plan.built.iter_mut().map(|r| &mut r.binding))

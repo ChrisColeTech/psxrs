@@ -81,11 +81,11 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
     let binary_of = |generation| binary(generation, ShaderStage::Compute, &atomic);
     assert!(compile_dispatch(&binary_of(Generation::Gfx7)).is_ok());
     assert!(compile_dispatch(&binary_of(Generation::Gfx10)).is_ok());
-    // Without LDS_SIZE, a data-share store has nothing to store to.
+    // Without LDS_SIZE, a data-share store has nothing to store to. `ds_append` has its own
+    // rule now, against the Global Data Share (`tests/gds_append.rs`).
     for (name, words) in [
         ("ds_write_b32", &[0xd834_0000, 0x0000_0001][..]),
         ("ds_write_b32 gds", &[0xd836_0000, 0x0000_0001]),
-        ("ds_append gds", &[0xd8fa_0000, 0]),
     ] {
         for generation in [Generation::Gfx7, Generation::Gfx10] {
             let words = [&[OFFSET][..], words].concat();

@@ -29,8 +29,6 @@ use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
 const NESTING_LIMIT: u32 = 4;
-/// The GDS, the compute units' shared data share: 64 KiB (shadPS4 `buffer_cache.cpp:26`).
-const GDS_BYTES: usize = 64 * 1024;
 
 pub struct Executor {
     registers: Registers,
@@ -56,7 +54,7 @@ impl Executor {
             index_wide: false,
             index_base: 0,
             instances: 1,
-            gds: vec![0u8; GDS_BYTES],
+            gds: vec![0u8; crate::constants::GDS_BYTES as usize],
             events: Vec::new(),
             constants: ConstantEngine::new(),
             stopped: Vec::new(),
@@ -127,10 +125,6 @@ impl Executor {
         let at = |reason: String| Error::command(offset, reason);
         match packet {
             Packet::Filler => Ok(()),
-            Packet::Registers { register, values } => self
-                .registers
-                .write(register, values)
-                .ok_or_else(|| at(format!("registers from {register:#x} leave the file"))),
             Packet::Operation { opcode, body, .. } if opcode == INDIRECT_BUFFER => {
                 if depth == NESTING_LIMIT {
                     return Err(at("indirect buffers nest too deep".to_owned()));

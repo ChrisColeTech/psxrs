@@ -41,9 +41,47 @@ pub fn run_shaped<T>(
     module: &DispatchModule,
     size: DispatchSize,
     user_data: &[u32],
-    (stride, check, records): (u32, u32, u32),
+    shaped: (u32, u32, u32),
     record: impl FnOnce(&DispatchInputs<'_>) -> T,
 ) -> Result<T, Error> {
+    let (user_data, bindings) = descriptors(module, user_data, shaped);
+    let others = nothing_else();
+    let dispatch = DispatchMemory {
+        first_group: [0; 3],
+        size,
+        user_data: &user_data,
+        bindings: &bindings,
+        others: &others,
+    };
+    let approved = module.check(&dispatch, &mut |_| None)?;
+    Ok(approved.run(record))
+}
+
+/// Whether the check accepts `module`'s dispatch and kept a raw, runtime-indexed load that
+/// needs the device's robust access (`DispatchModule::check`, `CheckedDispatch::needs_robust`).
+pub fn needs_robust(
+    module: &DispatchModule,
+    size: DispatchSize,
+    user_data: &[u32],
+) -> Result<bool, Error> {
+    let (user_data, bindings) = descriptors(module, user_data, (0, 3, BUFFER_BYTES));
+    let others = nothing_else();
+    let dispatch = DispatchMemory {
+        first_group: [0; 3],
+        size,
+        user_data: &user_data,
+        bindings: &bindings,
+        others: &others,
+    };
+    Ok(module.check(&dispatch, &mut |_| None)?.needs_robust())
+}
+
+/// The user data and bindings for `module`'s buffers and images.
+fn descriptors(
+    module: &DispatchModule,
+    user_data: &[u32],
+    (stride, check, records): (u32, u32, u32),
+) -> (Vec<u32>, Vec<BoundMemory>) {
     let mut user_data = user_data.to_vec();
     let mut bindings = Vec::new();
     for (index, buffer) in module.resources().buffers.iter().enumerate() {
@@ -71,16 +109,7 @@ pub fn run_shaped<T>(
             range,
         });
     }
-    let others = nothing_else();
-    let dispatch = DispatchMemory {
-        first_group: [0; 3],
-        size,
-        user_data: &user_data,
-        bindings: &bindings,
-        others: &others,
-    };
-    let approved = module.check(&dispatch, &mut |_| None)?;
-    Ok(approved.run(record))
+    (user_data, bindings)
 }
 
 /// The module's words, for a dispatch of one group.

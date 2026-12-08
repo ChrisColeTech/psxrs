@@ -8,11 +8,12 @@ use std::sync::Arc;
 
 use os::GuestAccess;
 use shader::{
-    DispatchMemory, DispatchModule, DispatchSize, OtherWork, ShaderBinary, Work, compile_dispatch,
+    DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, ShaderBinary, Work,
+    compile_dispatch,
 };
 
 use crate::model::Error;
-use crate::services::platform::{Compute, Context, run_compute_buffers};
+use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buffers};
 
 /// What makes two gfx7 dispatches run the same module: the program, the group size and the
 /// entry state (`COMPUTE_PGM_RSRC2`). The user data is a run-time value, not a compile input.
@@ -93,13 +94,25 @@ impl DispatchState {
         let checked = module
             .check(&dispatch, &mut read)
             .map_err(|error| refused(hash, format!("isn't run: {error}")))?;
+        if checked.needs_robust() && !context.supported.robust_buffers {
+            let text = "loads at an address only the lane knows, on a device without \
+                        robustBufferAccess2";
+            return Err(refused(hash, text.to_owned()));
+        }
         let stored: Vec<u32> = module
             .accesses()
             .iter()
             .filter(|access| access.stores)
             .map(|access| access.binding)
             .collect();
-        if stored.is_empty() {
+        let gds = module.resources().gds_binding(
+            module
+                .program()
+                .block
+                .iter()
+                .any(|op| matches!(op, Operation::Shared { gds: true, .. })),
+        );
+        if stored.is_empty() && gds.is_none() {
             return Ok(());
         }
         if compute.is_none() {
@@ -108,6 +121,17 @@ impl DispatchState {
         let Some(compute) = compute.as_mut() else {
             return Err(refused(hash, "has no device to run on".to_owned()));
         };
+        let mut kept = Vec::new();
+        if let Some(binding) = gds {
+            let buffer = compute.gds_buffer()?;
+            kept.push(Binding {
+                binding,
+                kind: Kind::Kept(buffer),
+                memory: 0,
+                offset: 0,
+                bytes: crate::constants::GDS_BYTES,
+            });
+        }
         checked
             .run(|inputs| {
                 run_compute_buffers(
@@ -117,6 +141,7 @@ impl DispatchState {
                     memory,
                     inputs,
                     &stored,
+                    &kept,
                     |reason| refused(hash, reason),
                 )
             })

@@ -31,8 +31,12 @@ fn broadcast_lane(pattern: u16) -> Option<u8> {
 }
 
 impl Translator<'_> {
-    /// The data-share class: only the swizzle has a rule; shared memory is refused by name.
+    /// The data-share class: the GDS append counter, and the pixel quad swizzle; shared
+    /// memory is refused by name.
     pub(super) fn data_share(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        if instruction.opcode == ds::DS_APPEND {
+            return self.gds_append(instruction);
+        }
         if !has_translation(instruction.opcode) {
             return Err(self.untranslated(instruction));
         }

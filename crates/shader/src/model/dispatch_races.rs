@@ -4,7 +4,7 @@ use super::Error;
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
-use super::dispatch_own_dwords::{checks_itself, dword_place};
+use super::dispatch_own_dwords::{checks_itself, dword_place, raw_load};
 use super::dispatch_records::check_record;
 use super::dispatch_slots::SlotPlace;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -31,6 +31,12 @@ pub(super) enum StorePlace {
     Atomic(Option<ThreadAddress>),
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
+    /// A load whose address the dispatch's words and the thread's numbers don't place,
+    /// through a binding the module never stores to. The device's robust buffer access bounds
+    /// it by the binding — the V#'s whole memory — and reads 0 past it, as the console does,
+    /// so the load needs no place (`raw_load`). A store through that binding would make it a
+    /// race, so there is none; it also can't be proven apart from another binding's store.
+    Raw,
 }
 
 /// A store's binding, its memory, and where each thread's store is in it. A texel load of a
@@ -130,6 +136,19 @@ impl DispatchModule {
                 Some(address) => address,
                 // Out of range, the module reads 0 itself (`translate/gfx10/guest/bounded.rs`).
                 None if checks_itself(&self.shader.ir, &self.accesses, access) => continue,
+                // A raw, runtime-indexed load: the device's robust access bounds it
+                // (`raw_load`).
+                None if raw_load(&self.accesses, access) => {
+                    stores.push(Store {
+                        binding,
+                        range,
+                        place: StorePlace::Raw,
+                        stores: false,
+                        single: false,
+                        reordered: access.reordered,
+                    });
+                    continue;
+                }
                 None => {
                     return refuse(format!(
                         "the address of a {what} through binding {binding} needs more than the \

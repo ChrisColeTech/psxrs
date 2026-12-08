@@ -21,7 +21,7 @@ pub(super) fn run(
     inputs: &DispatchInputs<'_>,
     stored: &[u32],
 ) -> Result<usize, Error> {
-    crate::services::platform::run_compute_buffers(execute, memory, inputs, stored, |reason| {
+    crate::services::platform::run_compute_buffers(execute, memory, inputs, stored, &[], |reason| {
         refused(&reason)
     })
 }

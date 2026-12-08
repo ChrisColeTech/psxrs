@@ -40,14 +40,16 @@ fn write_changed(
 }
 
 /// Runs the checked inputs with `execute`, which is given the buffers and their memories and
-/// answers the memories after. `stored` are the bindings the module stores to. An image's
-/// memory isn't copied: the device has its texels (`dispatch_images.rs`). Answers how many
-/// dwords it changed.
+/// answers the memories after. `stored` are the bindings the module stores to. `kept` are
+/// bindings of buffers the caller keeps between runs (the GDS, `Compute::gds_buffer`): bound as
+/// they are, not copied. An image's memory isn't copied: the device has its texels
+/// (`dispatch_images.rs`). Answers how many dwords it changed.
 pub(crate) fn run(
     execute: impl FnOnce(&[Binding], &[Vec<u8>]) -> Result<Vec<Vec<u8>>, Error>,
     memory: &dyn GuestAccess,
     inputs: &DispatchInputs<'_>,
     stored: &[u32],
+    kept: &[Binding],
     refused: impl Fn(String) -> Error,
 ) -> Result<usize, Error> {
     let mut memories = Vec::new();
@@ -101,6 +103,7 @@ pub(crate) fn run(
         });
         memories.push(words);
     }
+    bindings.extend_from_slice(kept);
     let after = execute(&bindings, &memories)?;
     let mut changed = 0;
     for (index, bound) in buffers.iter().enumerate() {

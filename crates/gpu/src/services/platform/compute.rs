@@ -58,14 +58,19 @@ pub(crate) struct Binding {
 }
 
 pub(crate) struct Compute {
-    context: Arc<Context>,
+    pub(super) context: Arc<Context>,
     commands: Commands,
+    pub(super) gds: Option<HostBuffer>,
 }
 
 impl Compute {
     pub fn create(context: Arc<Context>) -> Result<Self, Error> {
         let commands = Commands::create(&context)?;
-        Ok(Self { context, commands })
+        Ok(Self {
+            context,
+            commands,
+            gds: None,
+        })
     }
 
     /// Dispatches `groups` with the memories as they are and returns them as they are after.

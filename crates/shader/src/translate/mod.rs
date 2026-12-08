@@ -19,6 +19,7 @@ mod dpp;
 mod dpp_write;
 mod export;
 mod flow;
+mod gds;
 mod gfx10;
 mod half;
 mod image_address;

@@ -66,6 +66,26 @@ pub(super) fn checks_itself(
     access.scalar && !access.stores && bounded && !stored
 }
 
+/// Whether `access` is a raw, runtime-indexed load the device bounds: it loads (never stores)
+/// and its binding has no store in the module, so no store can race it (`dispatch_races.rs`).
+/// Its address the dispatch's words and the thread's numbers don't place, but the binding's
+/// memory is the V#'s whole size and the device reads 0 past it (`Supported::robust_buffers`),
+/// as the console does. Another binding's store that meets its memory is still refused
+/// (`dispatch_overlaps.rs`, where `StorePlace::Raw` proves no load apart from it).
+pub(super) fn raw_load(accesses: &[MemoryAccess], access: &MemoryAccess) -> bool {
+    !access.stores
+        && !accesses
+            .iter()
+            .any(|store| store.stores && store.binding == access.binding)
+}
+
+/// Whether a check kept a raw, runtime-indexed load (`StorePlace::Raw`).
+pub(super) fn raw_used(stores: &[Store]) -> bool {
+    stores
+        .iter()
+        .any(|store| matches!(store.place, StorePlace::Raw))
+}
+
 /// Whether every dword load kept for `binding` is one the check can keep: its dword is at a
 /// byte the same thread stores and it doesn't follow that store in its stretch (so program
 /// order holds, `translate/order.rs`), or it is provably apart from every store's place (a
