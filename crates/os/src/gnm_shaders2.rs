@@ -48,7 +48,7 @@ fn shader(args: &dyn Args, count: usize, minimum: u32) -> Option<(u64, Vec<u32>)
 }
 
 fn finish(args: &dyn Args, buffer: u64, mut words: Vec<u32>) -> Result<Value, RegistryError> {
-    words.extend(filler(11));
+    words.extend(filler(12));
     write(args, buffer, &words)?;
     Ok(Value::Integer(0))
 }

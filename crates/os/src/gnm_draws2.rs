@@ -160,7 +160,7 @@ fn indirect_multi(args: &dyn Args) -> Result<Value, RegistryError> {
 }
 
 fn finish(args: &dyn Args, buffer: u64, mut words: Vec<u32>) -> Result<Value, RegistryError> {
-    words.extend(filler(3));
+    words.extend(filler(4));
     write(args, buffer, &words)?;
     Ok(Value::Integer(0))
 }
