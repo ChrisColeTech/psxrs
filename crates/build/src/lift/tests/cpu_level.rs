@@ -1,5 +1,5 @@
 use super::check;
-use crate::lift::toolchain::{CPU_LEVEL, FLAGS};
+use crate::lift::toolchain::CPU_LEVEL;
 
 #[test]
 fn a_package_without_a_level_runs_and_an_unknown_level_is_refused() {
@@ -10,7 +10,8 @@ fn a_package_without_a_level_runs_and_an_unknown_level_is_refused() {
 
 #[test]
 fn the_recorded_level_is_the_one_the_code_is_built_for() {
-    assert!(FLAGS.contains(&format!("-march={CPU_LEVEL}").as_str()));
-    // The build machine and every machine psxrs is tested on have it.
     assert_eq!(check(Some(CPU_LEVEL)), Ok(()));
+    // On x86-64 the level is also the `-march` flag; elsewhere the level names the host ISA.
+    #[cfg(target_arch = "x86_64")]
+    assert!(crate::lift::toolchain::FLAGS.contains(&format!("-march={CPU_LEVEL}").as_str()));
 }

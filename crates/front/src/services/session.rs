@@ -2,19 +2,26 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 
 use crate::model::Status;
+#[cfg(windows)]
 use crate::model::control::Request;
 use crate::services::test_run::TestRun;
 
 pub struct Session {
     pub logger: super::log::Logger,
     pub status: Arc<Status>,
+    /// The control-pipe and input events are drained by the window's message loop; they exist
+    /// only where that loop does (the macOS AppKit loop is docs/13 §4.4, M3).
+    #[cfg(windows)]
     pub commands: mpsc::Receiver<Request>,
+    #[cfg(windows)]
     pub input: mpsc::Receiver<input::Event>,
     pub monitor: input::Monitor,
     pub metrics: super::metrics::Metrics,
+    #[cfg(windows)]
     pub run_dir: PathBuf,
     pub config_path: PathBuf,
     /// A test run: its folder holds everything written, and no controller is read.
+    #[cfg(windows)]
     pub test: Option<Arc<TestRun>>,
 }
 
@@ -73,9 +80,15 @@ impl Session {
         }
         let metrics_dir = asked("PSXRS_METRICS", test.as_ref()).unwrap_or_else(|| run_dir.clone());
         let metrics = super::metrics::Metrics::start(&metrics_dir, backend)?;
+        #[cfg(windows)]
         let (command_sender, commands) = mpsc::channel();
+        #[cfg(not(windows))]
+        let (command_sender, _) = mpsc::channel();
         super::platform::pipe::start(command_sender, logger.clone());
+        #[cfg(windows)]
         let (input_sender, input) = mpsc::channel();
+        #[cfg(not(windows))]
+        let (input_sender, _) = mpsc::channel();
         let pads = input::services::monitor::pads;
         let monitor = input::Monitor::start_with(input_sender, test.is_none(), pads);
         logger.line(crate::constants::window::LOG_STARTED);
@@ -84,12 +97,16 @@ impl Session {
         Ok(Self {
             logger,
             status,
+            #[cfg(windows)]
             commands,
+            #[cfg(windows)]
             input,
             monitor,
             metrics,
+            #[cfg(windows)]
             run_dir,
             config_path: data_dir.join(crate::constants::window::CONFIG_FILE),
+            #[cfg(windows)]
             test,
         })
     }

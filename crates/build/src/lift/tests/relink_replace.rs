@@ -17,6 +17,8 @@ fn names(root: &Path) -> Vec<String> {
     names
 }
 
+// Windows-only until M5a: a held file refuses reads only under Windows file sharing (docs/13 §4.6).
+#[cfg(windows)]
 #[test]
 fn every_file_is_replaced_while_held_and_no_backup_stays() {
     let root = folder("all");

@@ -1,12 +1,17 @@
 #![allow(clippy::expect_used)]
 
+#[allow(dead_code)]
 mod support;
 
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
+#[cfg(windows)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use os::{Args, Backend, Call, Registry, RegistryError, Value};
-use support::{fixture_memory, fixture_registry, query, vec_memory};
+#[cfg(windows)]
+use support::query;
+use support::{fixture_memory, fixture_registry, vec_memory};
 
 const POSIX: &str = "libScePosix";
 const KERNEL: &str = "libkernel";
@@ -79,6 +84,8 @@ fn errno(memory: &Arc<Mutex<Vec<u8>>>) -> u32 {
 /// `gettimeofday` (Neptunia x Senran Kagura's stop, both libraries) writes the host time as
 /// seconds and microseconds and the host zone as minutes west and a DST flag; the `sce` forms
 /// write the same zone; a null output is skipped; an unwritable one is EFAULT.
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn gettimeofday_writes_the_host_time_and_zone() {
     let registry = fixture_registry();

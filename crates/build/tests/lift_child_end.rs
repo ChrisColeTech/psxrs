@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! The real `psxrs-build lift-run` and its guest end together, whichever of them is ended. The
 //! guest (`guests/outliving.rs`) goes on when its input ends, as a lifted game does.
 #![allow(clippy::expect_used)]

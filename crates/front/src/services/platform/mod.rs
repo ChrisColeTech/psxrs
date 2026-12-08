@@ -30,9 +30,15 @@ mod message_loop;
 mod paint;
 #[cfg(windows)]
 pub mod pipe;
+#[cfg(not(windows))]
+#[path = "pipe_unix.rs"]
+pub mod pipe;
 #[cfg(windows)]
 mod presses;
 #[cfg(windows)]
+pub mod process;
+#[cfg(not(windows))]
+#[path = "process_unix.rs"]
 pub mod process;
 #[cfg(windows)]
 mod screenshot;
@@ -64,10 +70,13 @@ pub struct Shown<'a> {
 
 #[cfg(not(windows))]
 pub fn run(
-    _shown: &Shown<'_>,
+    shown: &Shown<'_>,
     _config: config::Config,
     _host: &mut dyn crate::model::FrontHost,
     _session: &mut crate::services::session::Session,
 ) -> Result<config::Config, String> {
+    // The run refuses here; `shown` (the caption, icon and details line) is what the macOS
+    // window backend (docs/13 §4.4, M3) will draw once it exists.
+    let _ = (shown.title, shown.image, shown.details);
     Err("the psxrs shell window requires Windows".to_string())
 }

@@ -70,7 +70,7 @@ fn is_test_file(path: &Path) -> bool {
 fn nothing_names_the_program_that_ends_processes_by_name_or_id() {
     let name = concat!("task", "kill");
     let mut files = Vec::new();
-    let kinds = ["rs", "c", "cpp", "h", "py", "ps1", "yml"];
+    let kinds = ["rs", "c", "cpp", "h", "m", "mm", "py", "ps1", "sh", "yml"];
     collect_sources(&repo_root(), &kinds, &mut files);
     files.retain(|path| {
         let bytes = std::fs::read(path).expect("a source");
@@ -85,7 +85,7 @@ fn nothing_names_the_program_that_ends_processes_by_name_or_id() {
 fn every_source_file_is_within_its_line_limit() {
     let root = repo_root();
     let mut sources = Vec::new();
-    collect_sources(&root, &["rs"], &mut sources);
+    collect_sources(&root, &["rs", "m", "mm", "sh"], &mut sources);
     assert!(
         sources.len() > 10,
         "the workspace has sources; found {}",

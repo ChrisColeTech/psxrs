@@ -10,11 +10,12 @@ mod generation;
 mod panel;
 mod signals;
 mod submission;
+#[cfg(windows)]
 mod surface_choice;
 mod swapchain;
 mod sync_device;
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "tests/lifecycle.rs"]
 mod lifecycle;
 

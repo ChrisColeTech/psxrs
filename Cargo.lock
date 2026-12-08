@@ -178,6 +178,7 @@ version = "0.1.0"
 dependencies = [
  "config",
  "input",
+ "libc",
  "png",
  "windows-sys 0.61.2",
 ]
@@ -374,6 +375,7 @@ dependencies = [
 name = "os"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "package",
  "serde",
  "sha1",

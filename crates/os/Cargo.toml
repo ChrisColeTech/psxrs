@@ -33,3 +33,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Threading",
     "Win32_System_Time",
 ] }
+
+# The non-Windows counters: `getrusage` and `clock_gettime` read process/thread CPU time.
+[target.'cfg(not(windows))'.dependencies]
+libc = "0.2"

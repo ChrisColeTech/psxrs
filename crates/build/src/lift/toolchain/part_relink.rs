@@ -110,6 +110,8 @@ mod tests {
     }
 
     /// GTA VI's build 4: the stage was `\\?\D:\...` and lld searched `-L \\?\D:\...` in vain.
+    // Windows-only until M5a: the `\\?\D:\...` spelling is a Windows path (docs/13 §4.6).
+    #[cfg(windows)]
     #[test]
     fn verbatim_folders_reach_the_linker_plain() {
         let dir = Path::new(r"\\?\D:\out\pkg");

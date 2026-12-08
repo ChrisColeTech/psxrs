@@ -133,6 +133,10 @@ static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t va
 #define LX_CAS(T,M) {T e=(T)*seen;__asm__ volatile("lock cmpxchg %3,%1\n\tsete %0" \
     :"=q"(same),"+m"(*(M*)p),"+a"(e):"r"((T)value):"cc","memory");*seen=e;}
 #else
+  /* One atomic granule is 16 bytes here: an operand spanning two has no host form (class 11). */
+  if (((uintptr_t)p&15)+n>16) {
+    c->unsupported_address=a; c->unsupported_class=11; c->halted=1; return 1;
+  }
 #define LX_CAS(T,M) {T e=(T)*seen;same=__atomic_compare_exchange_n((T*)p,&e,(T)value,0, \
     __ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);*seen=e;}
 #endif
@@ -150,8 +154,14 @@ static inline int lx_cas16(Cpu *c,uint64_t a,uint64_t *low,uint64_t *high,uint64
     :"b"(new_low),"c"(new_high):"cc","memory");
   return same;
 #else
-  uint64_t l=lx_load(c,a,8), h=lx_load(c,a+8,8); int same=l==*low&&h==*high;
-  if (same) { lx_store(c,a,8,new_low); lx_store(c,a+8,8,new_high); } else { *low=l; *high=h; }
+  if (((uintptr_t)(LX_MEMORY_BASE(c)+a))&15) {
+    c->unsupported_address=a; c->unsupported_class=11; c->halted=1; return 0;
+  }
+  unsigned __int128 expected=((unsigned __int128)*high<<64)|*low;
+  unsigned __int128 wanted=((unsigned __int128)new_high<<64)|new_low;
+  int same=__atomic_compare_exchange_n((unsigned __int128*)(uintptr_t)(LX_MEMORY_BASE(c)+a),
+    &expected,wanted,0,__ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);
+  if(!same){*low=(uint64_t)expected;*high=(uint64_t)(expected>>64);}
   return same;
 #endif
 }

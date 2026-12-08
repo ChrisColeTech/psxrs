@@ -1,6 +1,9 @@
 use crate::RuntimeError;
-use crate::package::{LoadedPackage, ThreadLocal};
+use crate::package::LoadedPackage;
+#[cfg(windows)]
+use crate::package::ThreadLocal;
 
+#[cfg(windows)]
 pub(crate) fn thread_local(package: &LoadedPackage) -> Result<ThreadLocal, RuntimeError> {
     let total = package
         .manifest

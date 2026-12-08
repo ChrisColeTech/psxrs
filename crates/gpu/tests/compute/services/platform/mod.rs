@@ -11,6 +11,8 @@ mod context;
 mod context_memory;
 #[path = "../../../../src/services/platform/depth_clamp.rs"]
 mod depth_clamp;
+#[path = "../../../../src/services/platform/device.rs"]
+mod device;
 #[path = "../../../../src/services/platform/device_extensions.rs"]
 mod device_extensions;
 #[path = "../../../../src/services/platform/device_features.rs"]
@@ -35,6 +37,7 @@ mod guest_imports;
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/guest_map_buffer.rs"]
 mod guest_map_buffer;
+#[cfg(windows)]
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/owned_sections.rs"]
 mod owned_sections;
@@ -55,5 +58,6 @@ pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use context::Context;
 #[allow(unused_imports)]
 pub(crate) use guest_imports::GuestImports;
+#[cfg(windows)]
 #[allow(unused_imports)]
 pub(crate) use owned_sections::OwnedSections;

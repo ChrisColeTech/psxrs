@@ -1,4 +1,6 @@
 pub const PIPE_PREFIX: &str = r"\\.\pipe\psxrs_ctl_";
+/// There is no control pipe on this host yet: the socket lands with the macOS window backend.
+pub const NO_PIPE: &str = "no control pipe: only the Windows named pipe exists";
 pub const INVALID_REPLY: &str = "error: host produced an empty or invalid control reply";
 pub const REPLY_IO: &str = "control pipe reply";
 pub const HELP: &str = "commands: status, focus, press <inputs>[~seconds], release <inputs>, \

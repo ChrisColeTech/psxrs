@@ -6,13 +6,19 @@
 //! at its end, a `lift sample` line per thread gives its samples by kind and its top places.
 //! The image isn't changed: the runner's code and its symbols are read as they are.
 
+#[cfg(windows)]
 pub(crate) mod exports;
+#[cfg(windows)]
 pub(crate) mod identify;
 pub(crate) mod marks;
+#[cfg(windows)]
 pub(crate) mod modules;
+#[cfg(windows)]
 pub(crate) mod symbols;
+#[cfg(windows)]
 pub(crate) mod tally;
 
+#[cfg(windows)]
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::Child;
@@ -20,6 +26,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
+#[cfg(windows)]
 use symbols::Symbols;
 
 use crate::constants::sample as words;
@@ -48,6 +55,7 @@ pub(crate) fn parse(value: &str) -> Result<Vec<u64>, String> {
 }
 
 /// Reads the functions of `image` from its symbol table.
+#[cfg(windows)]
 pub(crate) fn read_symbols(image: &Path) -> Result<Symbols, String> {
     let failed = |error: std::io::Error| format!("{}: {error}", image.display());
     let mut file = std::fs::File::open(image).map_err(failed)?;
@@ -133,6 +141,6 @@ pub(crate) fn start(
 #[cfg(windows)]
 pub(crate) mod run;
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "../tests/sampler.rs"]
 mod tests;

@@ -72,6 +72,7 @@ pub(crate) fn read(line: &str) {
 }
 
 /// A slot's worker has a request (protocol 2): it is the reader's step there.
+#[cfg(windows)]
 pub(crate) fn picked(request: u64, thread: u64, at: Option<u64>) {
     if let Some(at) = at {
         with(request, |record| {

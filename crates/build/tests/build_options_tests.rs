@@ -57,6 +57,8 @@ fn the_environment_form_of_jobs_is_checked_too() {
     assert_eq!(output.status.code(), Some(2));
 }
 
+// Windows-only until M5a: `build` ties to the Windows toolchain (docs/13 §4.6).
+#[cfg(windows)]
 #[test]
 fn valid_options_reach_the_build_and_fail_on_the_missing_source_by_name() {
     let output = build(&["--jobs", "2", "--priority", "normal"]);

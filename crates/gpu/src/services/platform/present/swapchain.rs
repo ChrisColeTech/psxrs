@@ -4,6 +4,7 @@ use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use ash::vk;
 use std::sync::Arc;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 
 pub(in crate::services::platform) struct Swapchain {
@@ -18,6 +19,7 @@ pub(in crate::services::platform) struct Swapchain {
 }
 
 impl Swapchain {
+    #[cfg(windows)]
     pub fn create(context: &Arc<Context>, window: isize) -> Result<Self, Error> {
         let win32 = ash::khr::win32_surface::Instance::new(&context.entry, &context.instance);
         // SAFETY: null name asks for this process's module handle.
@@ -45,6 +47,15 @@ impl Swapchain {
             surface,
         )?;
         Ok(result)
+    }
+
+    /// A window surface is refused by name here: the Metal surface lands with the macOS window
+    /// backend (docs/13 §4.2, M3).
+    #[cfg(not(windows))]
+    pub fn create(_context: &Arc<Context>, _window: isize) -> Result<Self, Error> {
+        Err(Error::Unsupported(
+            crate::constants::present::HOST_SURFACE_MISSING.into(),
+        ))
     }
 
     pub(super) fn ensure(&mut self) -> Result<bool, Error> {

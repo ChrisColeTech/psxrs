@@ -134,3 +134,10 @@ names the CPU backend (`lift` or `native`).
   the selected device's PCI bus and owned process IDs before accepting a run.
 - Kill by PID. No throwaway temp builds of games; builds land in the normal `target/`.
 - `py` with `PYTHONDONTWRITEBYTECODE=1` for any Python.
+
+**macOS (Apple silicon)** — these Windows bullets do not apply to the Mac; AGENTS.md's "macOS
+(Apple silicon)" section is authoritative. In short: one integrated GPU that also drives the display
+(no PCI buses — one GPU/window run at a time under a lead grant); Vulkan via the LunarG SDK with
+KosmicKrisp default and MoltenVK fallback (`VK_DRIVER_FILES`, docs/13 §0.3); kill by PID with
+`kill`; a window is verified by an in-process capture over the Unix-socket control channel (never
+`screencapture`); Python is `python3`; dumps are read-only under `/Users/chris/games/`.

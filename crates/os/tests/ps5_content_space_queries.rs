@@ -8,13 +8,18 @@
 #[path = "support/ampr_title.rs"]
 mod ampr_title;
 
+#[cfg(windows)]
 use os::Store;
 
 const LIBRARY: &str = "libSceAppContent";
+#[cfg(windows)]
 const MOUNT2: &str = "buYbeLOGWmA";
+#[cfg(windows)]
 const TEMPORARY: &str = "SaKib2Ug0yI";
 const DOWNLOAD: &str = "Gl6w5i0JokY";
+#[cfg(windows)]
 const PARAMETER: u64 = 0x80d9_0002;
+#[cfg(windows)]
 const NOT_MOUNTED: u64 = 0x80d9_0004;
 const POINT: u64 = 0x1100;
 const KB: u64 = 0x1200;
@@ -27,10 +32,13 @@ fn point(name: &str) -> [u8; 16] {
 }
 
 /// The host volume's free KiB under `folder`, as the store reports it.
+#[cfg(windows)]
 fn host_kib(folder: std::path::PathBuf) -> u64 {
     os::HostStore::new(folder).free_bytes().expect("free") / 1024
 }
 
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn temporary_space_is_the_volume_free_kib_once_temp0_is_mounted() {
     let test = "space-temp";
@@ -71,6 +79,8 @@ fn download_title(test: &str, quota_mib: u64) -> ampr_title::Title {
     title
 }
 
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn download_space_is_the_quota_less_the_files_kib() {
     let test = "space-download";
@@ -101,6 +111,8 @@ fn a_title_without_download_data_has_no_space() {
     assert_eq!(title.get::<8>(KB), [0; 8]);
 }
 
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn a_full_quota_answers_zero() {
     let test = "space-full";

@@ -1,5 +1,9 @@
 pub const X87_HEADER: &str = r#"
 enum { LX_XADD,LX_XMUL,LX_XSUB,LX_XSUBR,LX_XDIV,LX_XDIVR };
+/* The 80-bit value stages through this 16-byte word, never a host `long double` (on arm64 it is
+   8 bytes, and the copies are 10). On a host whose long double is not 80-bit the arithmetic below
+   still runs in its native precision; the full software 80-bit path is M5c (docs/13 §2.2 item 3). */
+typedef union lx_x87_word { long double v; uint8_t bytes[16]; } lx_x87_word;
 /* A loaded control word: bits 7 and 13 to 15 read as zero and bit 6 as one. */
 static inline uint16_t lx_x87_control(uint64_t v){return(uint16_t)((v&0x1f3f)|0x40);}
 static inline int lx_x87_round(const Cpu*c){int mode=(c->x87.control>>10)&3;
@@ -18,29 +22,29 @@ static inline void lx_x87_leave(const Cpu*c,int old){(void)c;fesetround(old);}
 #endif
 static inline uint32_t lx_x87_top(Cpu*c){return(c->x87.status>>11)&7;}
 static inline uint32_t lx_x87_slot(Cpu*c,uint32_t i){return(lx_x87_top(c)+i)&7;}
-static inline long double lx_x87_get(Cpu*c,uint32_t i){long double v=0;
-  memcpy(&v,&c->x87.registers[lx_x87_slot(c,i)],10);return v;}
+static inline long double lx_x87_get(Cpu*c,uint32_t i){lx_x87_word w;
+  memset(&w,0,sizeof w);memcpy(&w.bytes[0],&c->x87.registers[lx_x87_slot(c,i)],10);return w.v;}
 static inline void lx_x87_tag(Cpu*c,uint32_t s,uint32_t tag){
   c->x87.tag=(uint16_t)((c->x87.tag&~(3u<<(s*2)))|((tag&3)<<(s*2)));}
-static inline void lx_x87_set(Cpu*c,uint32_t i,long double v){uint32_t s=lx_x87_slot(c,i);
-  memset(&c->x87.registers[s],0,sizeof(X87Register));memcpy(&c->x87.registers[s],&v,10);
-  lx_x87_tag(c,s,v==0?1:(isfinite(v)?0:2));}
+static inline void lx_x87_set(Cpu*c,uint32_t i,long double v){uint32_t s=lx_x87_slot(c,i);lx_x87_word w;
+  memset(&w,0,sizeof w);w.v=v;memset(&c->x87.registers[s],0,sizeof(X87Register));
+  memcpy(&c->x87.registers[s],&w.bytes[0],10);lx_x87_tag(c,s,v==0?1:(isfinite(v)?0:2));}
 static inline void lx_x87_push(Cpu*c,long double v){uint32_t top=(lx_x87_top(c)-1)&7;
   c->x87.status=(uint16_t)((c->x87.status&~0x3800)|(top<<11));lx_x87_set(c,0,v);}
 static inline void lx_x87_pop(Cpu*c){uint32_t top=lx_x87_top(c);lx_x87_tag(c,top,3);top=(top+1)&7;
   c->x87.status=(uint16_t)((c->x87.status&~0x3800)|(top<<11));}
 static inline long double lx_x87_value(const uint8_t*q,uint32_t n,int integer){if(!integer){
     if(n==4){float v;memcpy(&v,q,4);return v;}if(n==8){double v;memcpy(&v,q,8);return v;}
-    long double v=0;memcpy(&v,q,10);return v;}if(n==2){int16_t v;memcpy(&v,q,2);return v;}
+    lx_x87_word w;memset(&w,0,sizeof w);memcpy(&w.bytes[0],q,10);return w.v;}if(n==2){int16_t v;memcpy(&v,q,2);return v;}
   if(n==4){int32_t v;memcpy(&v,q,4);return v;}int64_t v;memcpy(&v,q,8);return(long double)v;}
 static inline long double lx_x87_load(Cpu*c,uint64_t a,uint32_t n,int integer){uint8_t q[10]={0};
   if(!lx_range(c,a,n))return 0;lx_guest_read(LX_MEMORY_BASE(c)+a,q,n);return lx_x87_value(q,n,integer);}
 /* A memory operand of an arithmetic instruction: unlike a load, it keeps a NaN signaling, and
    the choice between two NaNs depends on that. It is read once. */
 static inline long double lx_x87_operand(Cpu*c,uint64_t a,uint32_t n,int integer){
-  uint64_t q=lx_load(c,a,n);long double v=lx_x87_value((const uint8_t*)&q,n,integer);
-  if(integer||!isnan(v))return v;uint16_t sign=(uint16_t)((q>>(n*8-1)&1)<<15|0x7fff);q=1ull<<63|(n==4?q<<40:q<<11);
-  memcpy(&v,&q,8);memcpy((uint8_t*)&v+8,&sign,2);return v;}
+  uint64_t q=lx_load(c,a,n);lx_x87_word w;memset(&w,0,sizeof w);w.v=lx_x87_value((const uint8_t*)&q,n,integer);
+  if(integer||!isnan(w.v))return w.v;uint16_t sign=(uint16_t)((q>>(n*8-1)&1)<<15|0x7fff);q=1ull<<63|(n==4?q<<40:q<<11);
+  memcpy(&w.bytes[0],&q,8);memcpy(&w.bytes[8],&sign,2);return w.v;}
 static inline void lx_x87_store(Cpu*c,uint64_t a,uint32_t n,int integer,int truncate,int pop){
   long double v=lx_x87_get(c,0);if(integer){long double q;if(truncate)q=truncl(v);else switch((c->x87.control>>10)&3){
     case 1:q=floorl(v);break;case 2:q=ceill(v);break;case 3:q=truncl(v);break;default:q=nearbyintl(v);}
@@ -51,7 +55,8 @@ static inline void lx_x87_store(Cpu*c,uint64_t a,uint32_t n,int integer,int trun
     volatile long double s=v;int old=lx_x87_enter(c);
     if(n==4){volatile float x=(float)s;float y=x;uint32_t q;memcpy(&q,&y,4);lx_store(c,a,4,q);}
     else{volatile double x=(double)s;double y=x;uint64_t q;memcpy(&q,&y,8);lx_store(c,a,8,q);}lx_x87_leave(c,old);}
-  else if(lx_range(c,a,10))lx_guest_write(LX_MEMORY_BASE(c)+a,(const uint8_t*)&v,10);if(pop)lx_x87_pop(c);}
+  else if(lx_range(c,a,10)){lx_x87_word w;memset(&w,0,sizeof w);w.v=v;
+    lx_guest_write(LX_MEMORY_BASE(c)+a,w.bytes,10);}if(pop)lx_x87_pop(c);}
 static inline long double lx_x87_op(int op,long double a,long double b){switch(op){case LX_XADD:return a+b;
   case LX_XMUL:return a*b;case LX_XSUB:return a-b;case LX_XSUBR:return b-a;case LX_XDIV:return a/b;
   default:return b/a;}}

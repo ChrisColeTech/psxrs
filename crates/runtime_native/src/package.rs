@@ -19,6 +19,7 @@ pub struct LoadedPackage {
 }
 
 #[derive(Clone)]
+#[cfg(windows)]
 pub(crate) struct ThreadLocal {
     pub bytes: Vec<u8>,
     pub tcb_offset: usize,
@@ -78,6 +79,7 @@ pub fn load_package(files: &PackageFiles) -> Result<LoadedPackage, RuntimeError>
 }
 
 impl LoadedPackage {
+    #[cfg(windows)]
     pub(crate) fn thread_local(&self) -> Result<ThreadLocal, RuntimeError> {
         crate::package_startup::thread_local(self)
     }
@@ -101,10 +103,12 @@ impl LoadedPackage {
         crate::package_binding::bind_imports(self, host)
     }
 
+    #[cfg(windows)]
     pub(crate) fn set_tls_base(&mut self, address: u64) -> Result<(), RuntimeError> {
         crate::package_binding::set_tls_base(self, address)
     }
 
+    #[cfg(windows)]
     pub(crate) fn install_boundary(&mut self, address: u64) -> Result<(), RuntimeError> {
         crate::package_binding::install_boundary(self, address)
     }

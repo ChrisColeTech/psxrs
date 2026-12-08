@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! The real `psxrs-build lift-run` on a guest that answers no request for its memory
 //! (`guests/own_memory.rs`): an import's arguments are read and written without one, and a bad
 //! pointer ends the run by name, with the guest alive to be told (it used to fault in the guest).

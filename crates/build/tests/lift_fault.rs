@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! The real `psxrs-build lift-run` on a guest whose second thread calls a function that is not
 //! implemented while main waits (`guests/waiting_main.rs`). Neptunia x SK stood still like
 //! that, without a word.

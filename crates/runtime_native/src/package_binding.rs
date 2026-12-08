@@ -52,6 +52,7 @@ where
     Ok(package.manifest.imports.len())
 }
 
+#[cfg(windows)]
 pub(crate) fn set_tls_base(package: &mut LoadedPackage, address: u64) -> Result<(), RuntimeError> {
     let slots: Vec<_> = package
         .manifest
@@ -76,6 +77,7 @@ pub(crate) fn set_tls_base(package: &mut LoadedPackage, address: u64) -> Result<
     Ok(())
 }
 
+#[cfg(windows)]
 pub(crate) fn install_boundary(
     package: &mut LoadedPackage,
     address: u64,

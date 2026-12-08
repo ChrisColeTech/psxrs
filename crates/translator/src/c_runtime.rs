@@ -7,7 +7,7 @@ use crate::c_items::{HeaderIndex, Item};
 
 /// The version of the contract between lifted objects and what they are linked with (`Cpu`'s
 /// layout, the helpers' signatures, the link-time values). Raising it rebuilds every object.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 /// Out of line: rare work that costs far more than a call (the x87 transcendentals, saved FPU
 /// states, the portable crypto rounds, string compares, segment registers) and paths x86 never

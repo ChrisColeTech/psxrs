@@ -137,8 +137,9 @@ The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet m
   timeout and owned PIDs. Stop at once on a hang, device loss or a frozen display; do not retry
   automatically. CPU-only work may run beside it; one heavy build/test gate at a time.
 - Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
-  `VK_DRIVER_FILES`. Until the default is decided (docs/13 Q-M6), GPU tests run on both and the
-  wave doc lists each driver's differences. GPU/window tests stay opt-in (`PSXRS_VULKAN=1`).
+  `VK_DRIVER_FILES`. KosmicKrisp is the default and MoltenVK the supported fallback (docs/13 §0.3);
+  GPU tests run on both and the wave doc lists each driver's differences. GPU/window tests stay
+  opt-in (`PSXRS_VULKAN=1`).
 - Kill by PID with `kill <pid>`; never `killall`/`pkill` by name.
 - Verify a window with the in-process capture through the control socket (there is no
   `PrintWindow`); never a screen copy (`screencapture`). Close it with the socket's `quit`, then

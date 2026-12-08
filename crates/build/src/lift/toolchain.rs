@@ -23,7 +23,12 @@ pub use split_link::kept as kept_parts;
 /// package's bound is chosen when it is linked and changing it compiles nothing.
 pub const FLAGS: [&str; 3] = ["-O3", "-march=x86-64-v3", "-DLX_GUEST_LINKED"];
 /// The `-march` level in `FLAGS`, as the manifest records it.
+#[cfg(target_arch = "x86_64")]
 pub const CPU_LEVEL: &str = "x86-64-v3";
+/// On a non-x86-64 host the manifest records the host ISA (`arm64`), which `cpu_level::check`
+/// accepts (docs/13 §4.6). The arm64 `FLAGS` change lands with the Mach-O link (M5a).
+#[cfg(not(target_arch = "x86_64"))]
+pub const CPU_LEVEL: &str = "arm64";
 /// How `lift-image.exe` is linked, as one image or beside parts.
 pub const IMAGE_FLAGS: &str =
     "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000";
@@ -160,7 +165,7 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
     Ok(output)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "tests/tool_failures.rs"]
 pub(super) mod tool_failures;
 

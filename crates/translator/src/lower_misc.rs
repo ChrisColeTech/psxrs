@@ -21,8 +21,12 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Cwd => "r2=(r2&~0xffffull)|((r0&0x8000)?0xffff:0);".to_owned(),
         Mnemonic::Cwde => "r0=(uint32_t)(int32_t)(int16_t)r0;".to_owned(),
         Mnemonic::Cdqe => "r0=(uint64_t)(int64_t)(int32_t)(uint32_t)r0;".to_owned(),
-        Mnemonic::Lahf => "{uint64_t q=lx_materialize(&F);r0=(r0&~0xff00ull)|(((q&0xd5)|2)<<8);}".to_owned(),
-        Mnemonic::Sahf => "F.old=(lx_materialize(&F)&~0xd5ull)|((r0>>8)&0xd5);F.defined=0;".to_owned(),
+        Mnemonic::Lahf => {
+            "{uint64_t q=lx_materialize(&F);r0=(r0&~0xff00ull)|(((q&0xd5)|2)<<8);}".to_owned()
+        }
+        Mnemonic::Sahf => {
+            "F.old=(lx_materialize(&F)&~0xd5ull)|((r0>>8)&0xd5);F.defined=0;".to_owned()
+        }
         Mnemonic::Xlatb => "r0=(r0&~0xffull)|lx_load(c,r3+(r0&0xff),1);".to_owned(),
         Mnemonic::Sldt | Mnemonic::Str => store_zero(i)?,
         Mnemonic::Bswap => swap(i)?,
@@ -30,14 +34,20 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         Mnemonic::Crc32 => crc32(i)?,
         Mnemonic::Pushfq => "r4-=8;lx_store(c,r4,8,lx_materialize(&F));".to_owned(),
         Mnemonic::Popfq => "F.old=lx_load(c,r4,8)|2;F.defined=0;r4+=8;".to_owned(),
-        Mnemonic::Rdtsc => "{uint64_t q=__rdtsc();r0=(uint32_t)q;r2=(uint32_t)(q>>32);}".to_owned(),
+        Mnemonic::Rdtsc => "{uint64_t q=lx_tsc();r0=(uint32_t)q;r2=(uint32_t)(q>>32);}".to_owned(),
         // The host's counter and its processor id (IA32_TSC_AUX) in ecx, as the native backend
-        // reads executing the same instruction.
-        Mnemonic::Rdtscp => "{unsigned k;uint64_t q=__builtin_ia32_rdtscp(&k);r0=(uint32_t)q;r2=(uint32_t)(q>>32);r1=k;}".to_owned(),
+        // reads executing the same instruction: `lx_tsc` and `lx_tsc_aux`, defined by the header
+        // on x86 or the runner elsewhere (docs/13 §2.2 item 1).
+        Mnemonic::Rdtscp => {
+            "{uint64_t q=lx_tsc();r0=(uint32_t)q;r2=(uint32_t)(q>>32);r1=lx_tsc_aux();}".to_owned()
+        }
         Mnemonic::Wait => String::new(),
         Mnemonic::Leave => "r4=r5;{uint64_t q=lx_load(c,r4,8);r4+=8;r5=q;}".to_owned(),
         Mnemonic::Enter => enter(i),
-        Mnemonic::Cpuid => "{int q[4];__cpuid_count((uint32_t)r0,(uint32_t)r1,q[0],q[1],q[2],q[3]);r0=(uint32_t)q[0];r3=(uint32_t)q[1];r1=(uint32_t)q[2];r2=(uint32_t)q[3];}".to_owned(),
+        Mnemonic::Cpuid => {
+            "{uint32_t q[4];lx_cpuid((uint32_t)r0,(uint32_t)r1,q);r0=q[0];r3=q[1];r1=q[2];r2=q[3];}"
+                .to_owned()
+        }
         _ => return Ok(trap(i)),
     };
     Ok(Lowered::Code(code))

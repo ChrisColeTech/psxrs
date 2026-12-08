@@ -76,6 +76,8 @@ fn doctor_answers_in_check_lines() {
     assert_eq!(output.status.code(), Some(i32::from(failed)));
 }
 
+// Windows-only until M5a: `build` ties to the Windows toolchain (docs/13 §4.6).
+#[cfg(windows)]
 #[test]
 fn build_takes_the_contract_form_and_ends_with_a_result_line() {
     let root = scratch("build");

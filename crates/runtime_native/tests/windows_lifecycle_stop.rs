@@ -1,3 +1,4 @@
+#![cfg(windows)]
 #![allow(clippy::expect_used)]
 
 //! Opt-in Windows execution proof for lifecycle-stop teardown: a guest worker

@@ -2,7 +2,7 @@ use ash::{Entry, Instance, vk};
 
 use super::device_features::Supported;
 use super::device_order::Place;
-use super::pipeline_cache::{Maker, PipelineCache};
+use super::pipeline_cache::PipelineCache;
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
@@ -13,11 +13,10 @@ pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
     }
 }
 
-/// One queue serves the compute dispatch and the graphics draw.
-const QUEUE_FLAGS: vk::QueueFlags =
-    vk::QueueFlags::from_raw(vk::QueueFlags::GRAPHICS.as_raw() | vk::QueueFlags::COMPUTE.as_raw());
-
 pub(crate) struct Context {
+    /// The loader's entry point; read by the Win32 surface path. The window surface is refuse-
+    /// by-name on other hosts (docs/13 §4.2), so the field is carried only where that path is.
+    #[cfg(windows)]
     pub entry: Entry,
     pub instance: Instance,
     pub physical: vk::PhysicalDevice,
@@ -35,19 +34,6 @@ pub(crate) struct Context {
     pub place: Place,
     /// Every pipeline this device makes goes through it; kept per title (docs/12 F9).
     pub pipeline_cache: PipelineCache,
-}
-
-struct DeviceParts {
-    pipeline_cache: PipelineCache,
-    physical: vk::PhysicalDevice,
-    device: ash::Device,
-    queue: vk::Queue,
-    queue_family: u32,
-    properties: vk::PhysicalDeviceProperties,
-    memory: vk::PhysicalDeviceMemoryProperties,
-    max_anisotropy: Option<f32>,
-    supported: Supported,
-    place: Place,
 }
 
 impl Context {
@@ -85,6 +71,7 @@ impl Context {
                     .supported
                     .mesh
                     .map(|_| ash::ext::mesh_shader::Device::new(&instance, &parts.device)),
+                #[cfg(windows)]
                 entry,
                 instance,
                 physical: parts.physical,
@@ -104,86 +91,6 @@ impl Context {
                 Err(error)
             }
         }
-    }
-
-    fn create_device(
-        instance: &Instance,
-        index: usize,
-        presenting: bool,
-    ) -> Result<DeviceParts, Error> {
-        let (physical, place) = super::device_order::physical_at(instance, index)?;
-        // SAFETY: physical was returned by this instance.
-        let families = unsafe { instance.get_physical_device_queue_family_properties(physical) };
-        let queue_family = families
-            .iter()
-            .position(|family| family.queue_flags.contains(QUEUE_FLAGS))
-            .and_then(|family| u32::try_from(family).ok())
-            .ok_or_else(|| Error::Device {
-                index,
-                reason: "no queue family with both graphics and compute".into(),
-            })?;
-        let priorities = [1.0];
-        let queue_info = [vk::DeviceQueueCreateInfo::default()
-            .queue_family_index(queue_family)
-            .queue_priorities(&priorities)];
-        let mut vulkan13 = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
-        // A title chooses its clip-space depth range and may turn depth clipping off.
-        let mut clip_range =
-            vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
-        let mut clip_enable =
-            vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
-        let supported = Supported::query(instance, physical);
-        let features = supported.features();
-        let mut extensions = vec![
-            ash::ext::depth_clip_control::NAME.as_ptr(),
-            ash::ext::depth_clip_enable::NAME.as_ptr(),
-        ];
-        extensions.extend(supported.extensions());
-        let mut maintenance = if presenting {
-            extensions.push(ash::khr::swapchain::NAME.as_ptr());
-            extensions.push(ash::ext::swapchain_maintenance1::NAME.as_ptr());
-            Some(super::present_support::device_feature(instance, physical)?)
-        } else {
-            None
-        };
-        let mut chained = Supported::chained();
-        let device_info = vk::DeviceCreateInfo::default()
-            .queue_create_infos(&queue_info)
-            .enabled_extension_names(&extensions)
-            .enabled_features(&features)
-            .push_next(&mut clip_range)
-            .push_next(&mut clip_enable)
-            .push_next(&mut vulkan13);
-        let mut device_info = chained.chain(&supported, device_info);
-        if let Some(feature) = &mut maintenance {
-            device_info = device_info.push_next(feature);
-        }
-        // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
-        let device = unsafe { instance.create_device(physical, &device_info, None) }
-            .map_err(|error| vk_error("logical-device creation", error))?;
-        // SAFETY: queue zero exists because one queue was requested.
-        let queue = unsafe { device.get_device_queue(queue_family, 0) };
-        // SAFETY: physical belongs to instance and output structs are returned by value.
-        let properties = unsafe { instance.get_physical_device_properties(physical) };
-        // SAFETY: physical belongs to instance and output structs are returned by value.
-        let memory = unsafe { instance.get_physical_device_memory_properties(physical) };
-        let pipeline_cache = PipelineCache::create(&device, Maker::of(&properties))
-            // SAFETY: the device was made above, and nothing else holds it yet.
-            .inspect_err(|_| unsafe { device.destroy_device(None) })?;
-        Ok(DeviceParts {
-            pipeline_cache,
-            physical,
-            device,
-            queue,
-            queue_family,
-            max_anisotropy: supported
-                .anisotropic
-                .then_some(properties.limits.max_sampler_anisotropy),
-            supported,
-            properties,
-            memory,
-            place,
-        })
     }
 }
 
