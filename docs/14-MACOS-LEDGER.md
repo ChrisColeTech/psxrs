@@ -27,7 +27,7 @@ wave introduces is recorded here. Decisions are cited from docs/13 §0.3.
 | M1a | 2 | merged (`2c38ef63`); `--test replay` gate open (Windows recordings) | D-M15 | `docs/waves/M1a.md`; `cargo test -p translator` exit 0 | segment selectors CS=0x33, DS/ES/SS=0x2b (Q-M7); `lx_cas16` atomic + unaligned stop-by-name; x87 16-byte staging (80-bit → M5c) |
 | M2 | 2 | in progress — random/disk/local-time/host_zone + BSD sockets committed (`m2`); CoreAudio + AVFoundation pending | D-M15 | `docs/waves/M2.md`; `cargo test -p os` 122 lib + integration green, clippy/fmt clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16 / `sockaddr_in6` 28; `POLLIN/OUT/ERR/HUP/NVAL` |
 | M3 | 1 | merged (`cd726530`) | — | `docs/waves/M3.md`; front 39 + gpu tests green per-driver; window + socket verified | portability enumeration, integrated fallback, `VK_KHR_portability_subset` |
-| M4 | 3 | not started (unlocked: needs only M3) | | | |
+| M4 | 3 | merged (`6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass, clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | M5a | 2 | merged (`f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering |
 | M5b | 2 | not started (unlocked: M2+M3+M5a) | | | |
 | M5c | 2 | not started (FP value semantics on arm64 — deferred) | | | |
