@@ -1,5 +1,6 @@
 pub mod color_state;
 pub mod descriptors;
+mod dispatch;
 mod draw;
 pub mod draw_state;
 pub mod gfx10;
@@ -12,6 +13,7 @@ pub mod tiling;
 
 use std::time::Duration;
 
+pub use dispatch::Dispatch;
 pub use draw::{Draw, Indices};
 pub use registers::Registers;
 pub use surface::{DisplayFormat, SurfaceShape, fit};

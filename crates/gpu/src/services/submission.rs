@@ -64,6 +64,15 @@ impl Renderer for Describing<'_> {
         self.0.finish(why)
     }
 
+    fn dispatch(
+        &mut self,
+        registers: &Registers,
+        dispatch: &crate::model::Dispatch,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), Error> {
+        self.0.dispatch(registers, dispatch, memory)
+    }
+
     fn send(&mut self, why: Flush) -> Result<Option<super::completion::Done>, Error> {
         self.0.send(why)
     }
