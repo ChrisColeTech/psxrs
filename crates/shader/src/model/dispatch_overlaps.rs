@@ -45,16 +45,16 @@ impl DispatchModule {
                 bytes: DWORD,
             })
         };
-        // A store whose dword only the lane knows at run time (`raw_store`) or the counter's
-        // slot gives it (`dispatch_slots.rs`), through the binding the module also loads, is the
-        // console's read-modify-write the game itself keeps apart: the device bounds the store
-        // by the binding and the game re-reads what it stores, so no load is refused on its
-        // account (shadPS4 emits the store and the load with no check).
+        // A load whose dword only the lane knows (`raw_load`), or a store at a run-time address
+        // (a raw store, or the counter's slot `dispatch_slots.rs` gives), is the console's
+        // read-modify-write the game itself keeps apart: the device bounds either by the
+        // binding and the game re-reads what it stores, so no load or store is refused on the
+        // other's account (shadPS4 emits both with no check).
         let runtime = |binding: u32| {
             found.iter().any(|store| {
-                store.stores
-                    && store.binding == binding
-                    && matches!(store.place, StorePlace::Raw | StorePlace::Slot(_))
+                store.binding == binding
+                    && (matches!(store.place, StorePlace::Raw)
+                        || (store.stores && matches!(store.place, StorePlace::Slot(_))))
             })
         };
         for access in &self.accesses {
@@ -91,7 +91,7 @@ impl DispatchModule {
                 if load.binding == binding && dword && dwords_allowed(found, binding, counts) {
                     continue;
                 }
-                if load.binding == binding && runtime(binding) {
+                if load.binding == binding && (runtime(binding) || runtime(load.binding)) {
                     continue;
                 }
                 let apart = descriptors.levels_apart(load.binding, binding);

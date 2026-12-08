@@ -4,7 +4,7 @@ use super::Translator;
 use crate::constants::opcodes::vop;
 use crate::model::{BinaryOp, Error, Instruction, TernaryOp, UnaryOp, ValueId, ValueKind};
 
-const INTEGER: [u16; 14] = [
+const INTEGER: [u16; 20] = [
     vop::V_CVT_PKRTZ_F16_F32,
     vop::V_SAD_U32,
     vop::V_BFE_U32,
@@ -19,6 +19,12 @@ const INTEGER: [u16; 14] = [
     vop::V_CVT_F32_UBYTE2,
     vop::V_CVT_F32_UBYTE3,
     vop::V_CVT_OFF_F32_I4,
+    vop::V_MIN3_I32,
+    vop::V_MIN3_U32,
+    vop::V_MAX3_I32,
+    vop::V_MAX3_U32,
+    vop::V_MED3_I32,
+    vop::V_MED3_U32,
 ];
 const FLOAT: [u16; 5] = [
     vop::V_FMA_F32,
@@ -33,8 +39,7 @@ const MASK_24: u32 = 0x00ff_ffff;
 const NIBBLE_SHIFT: u32 = 28;
 const SIXTEENTH: f32 = 0.0625;
 
-/// Whether a composite opcode's result is a float (so result modifiers apply), or `None` when
-/// the opcode is not one of them.
+/// Whether a composite opcode's result is a float (its result modifiers then apply).
 pub(super) fn result_is_float(opcode: u16) -> Option<bool> {
     if FLOAT.contains(&opcode) {
         return Some(true);
@@ -92,21 +97,41 @@ impl Translator<'_> {
         let one = self.constant(1)?;
         match opcode {
             vop::V_CVT_PKRTZ_F16_F32 => self.packed_halves([a, b]),
-            // |a - b| + c, unsigned.
             vop::V_SAD_U32 => {
                 let high = self.op(BinaryOp::UnsignedMaximum, a, b)?;
                 let low = self.op(BinaryOp::UnsignedMinimum, a, b)?;
                 let distance = self.op(BinaryOp::Subtract, high, low)?;
                 self.op(BinaryOp::Add, distance, c)
             }
-            // (a >> b[4:0]) & ((1 << c[4:0]) - 1); shifts use the low five bits already.
+            vop::V_MIN3_I32
+            | vop::V_MIN3_U32
+            | vop::V_MAX3_I32
+            | vop::V_MAX3_U32
+            | vop::V_MED3_I32
+            | vop::V_MED3_U32 => {
+                let signed = [vop::V_MIN3_I32, vop::V_MAX3_I32, vop::V_MED3_I32].contains(&opcode);
+                let (min, max) = match signed {
+                    true => (BinaryOp::SignedMinimum, BinaryOp::SignedMaximum),
+                    false => (BinaryOp::UnsignedMinimum, BinaryOp::UnsignedMaximum),
+                };
+                let low = self.op(min, a, b)?;
+                let high = self.op(max, a, b)?;
+                match opcode {
+                    vop::V_MIN3_I32 | vop::V_MIN3_U32 => self.op(min, low, c),
+                    vop::V_MAX3_I32 | vop::V_MAX3_U32 => self.op(max, high, c),
+                    _ => {
+                        let capped = self.op(min, high, c)?;
+                        self.op(max, low, capped)
+                    }
+                }
+            }
+            // (a >> b) & ((1 << c) - 1); shifts use the low five bits already.
             vop::V_BFE_U32 => {
                 let shifted = self.op(BinaryOp::ShiftRightLogical, a, b)?;
                 let bit = self.op(BinaryOp::ShiftLeft, one, c)?;
                 let mask = self.op(BinaryOp::Subtract, bit, one)?;
                 self.op(BinaryOp::And, shifted, mask)
             }
-            // (a & b) | (~a & c).
             vop::V_BFI_B32 => {
                 let kept = self.op(BinaryOp::And, a, b)?;
                 let inverse = self.unary(UnaryOp::Not, a)?;
@@ -127,7 +152,6 @@ impl Translator<'_> {
                 let count = self.unary(UnaryOp::BitCount, a)?;
                 self.op(BinaryOp::Add, count, b)
             }
-            // A signed 4-bit sample offset in sixteenths.
             vop::V_CVT_OFF_F32_I4 => {
                 let shift = self.constant(NIBBLE_SHIFT)?;
                 let high = self.op(BinaryOp::ShiftLeft, a, shift)?;
@@ -136,7 +160,6 @@ impl Translator<'_> {
                 let scale = self.constant(SIXTEENTH.to_bits())?;
                 self.op(BinaryOp::FloatMultiply, float, scale)
             }
-            // Byte 0-3 of the word as a float.
             _ => {
                 let byte = u32::from(opcode - vop::V_CVT_F32_UBYTE0);
                 let shift = self.constant(byte * u8::BITS)?;
@@ -148,8 +171,7 @@ impl Translator<'_> {
         }
     }
 
-    /// Sources an opcode does not use decode as whatever the bits say; only the ones the
-    /// operation reads are fetched.
+    /// Fetches only the sources an opcode reads.
     pub(super) fn composite(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
         let opcode = instruction.opcode;
         let float = FLOAT.contains(&opcode);

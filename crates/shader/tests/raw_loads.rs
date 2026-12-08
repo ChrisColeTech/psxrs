@@ -59,15 +59,18 @@ fn a_data_dependent_load_through_an_unstored_binding_is_kept() {
     );
 }
 
-/// The same load through a binding the module *does* store to is still refused: a store could
-/// race it, and the device's robustness does not help there.
+/// The same load through a binding the module also stores to is kept too: the store and the
+/// load are the console's read-modify-write, and the device's robust access bounds the load's
+/// dword.
 #[test]
-fn a_data_dependent_load_through_a_stored_binding_is_refused() {
+fn a_data_dependent_load_through_a_stored_binding_is_kept() {
     let words = [&[OFFSET][..], &LOAD_A, &LOAD_B, &STORE_B].concat();
     let module = compile_dispatch(&binary(&words)).expect("compiles");
     let size = DispatchSize::Groups([1; 3]);
-    let error = reason(support::run(&module, size, &[0; USER_WORDS], |_| ()));
-    assert!(error.contains("needs more than"), "{error}");
+    assert_eq!(
+        reason(support::run(&module, size, &[0; USER_WORDS], |_| ())),
+        "accepted"
+    );
 }
 
 /// v_lshlrev_b32 v2, 3, v0: the thread's place as a dword twice the store's step.

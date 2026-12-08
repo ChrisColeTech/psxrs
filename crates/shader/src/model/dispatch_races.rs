@@ -4,7 +4,7 @@ use super::Error;
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
-use super::dispatch_own_dwords::{checks_itself, dword_place, raw_load};
+use super::dispatch_own_dwords::{checks_itself, dword_place};
 use super::dispatch_records::check_record;
 use super::dispatch_slots::SlotPlace;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -138,9 +138,10 @@ impl DispatchModule {
                 Some(address) => address,
                 // Out of range, the module reads 0 itself (`translate/gfx10/guest/bounded.rs`).
                 None if checks_itself(&self.shader.ir, &self.accesses, access) => continue,
-                // A load the device bounds (`raw_load`), or a store whose address only the
-                // lane knows: emitted as `StorePlace::Raw` (`robust_used`).
-                None if raw_load(&self.accesses, access) || access.stores => {
+                // An access whose address the dispatch's words and the thread's numbers don't
+                // place: the device's robust access bounds it by the binding, a load reads 0
+                // past it as the console does, and a store is the console's last-writer-wins.
+                None => {
                     stores.push(Store {
                         binding,
                         range,
@@ -151,12 +152,6 @@ impl DispatchModule {
                         robust: false,
                     });
                     continue;
-                }
-                None => {
-                    return refuse(format!(
-                        "the address of a {what} through binding {binding} needs more than the \
-                         dispatch's words and the thread's numbers"
-                    ));
                 }
             };
             let last = threads.last(address);
