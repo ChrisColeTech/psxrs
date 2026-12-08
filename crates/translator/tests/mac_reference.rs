@@ -6,6 +6,9 @@
 //! `PSXRS_LIFT_PROBE` compiles and runs the C harness.
 #![allow(clippy::unwrap_used)]
 
+#[path = "support/softfloat.rs"]
+mod softfloat;
+
 use std::path::Path;
 use std::process::Command;
 
@@ -107,25 +110,6 @@ fn emitted(functions: &[translator::DecodedFunction]) -> String {
         .collect()
 }
 
-/// The C compiler: `PSXRS_CC`, else Apple's clang under `xcrun` (the arm64 compile needs the SDK).
-fn compiler() -> Option<Command> {
-    if let Some(cc) = std::env::var_os("PSXRS_CC") {
-        let parts: Vec<String> = cc
-            .to_string_lossy()
-            .split_whitespace()
-            .map(str::to_owned)
-            .collect();
-        let mut cmd = Command::new(parts.first()?);
-        cmd.args(&parts[1..]);
-        return Some(cmd);
-    }
-    (cfg!(target_os = "macos")).then(|| {
-        let mut cmd = Command::new("xcrun");
-        cmd.arg("clang");
-        cmd
-    })
-}
-
 /// The Mac reference: compile the standalone header, the lifted chunks and the harness with Apple
 /// clang, then run every section (plan values, cmpxchg16b spec and contention, the families under
 /// UBSan) and require zero sanitizer reports.
@@ -134,7 +118,7 @@ fn the_mac_reference_holds() {
     if std::env::var_os(PROBE).is_none() {
         return;
     }
-    let Some(mut cc) = compiler() else {
+    let Some(mut cc) = softfloat::compiler() else {
         println!("mac_reference: no C compiler found; skipped");
         return;
     };
@@ -155,6 +139,9 @@ fn the_mac_reference_holds() {
     )
     .unwrap();
 
+    // Berkeley SoftFloat 3e (D-M16), test-only: the x87 oracle, compiled without the sanitizer.
+    let (_, includes) = softfloat::includes();
+    let objects = softfloat::objects(&output);
     let compile = cc
         .current_dir(&output)
         .args([
@@ -166,7 +153,11 @@ fn the_mac_reference_holds() {
             "-fno-sanitize-recover=undefined,float-cast-overflow",
             "-ffp-contract=off",
         ])
-        .args(["chunk.c", "harness.c", "-o", "mac_reference"])
+        .arg("-DSOFTFLOAT_FAST_INT64")
+        .args(&includes)
+        .args(["chunk.c", "harness.c"])
+        .args(&objects)
+        .args(["-o", "mac_reference"])
         .output()
         .unwrap();
     assert!(
@@ -196,6 +187,11 @@ fn the_mac_reference_holds() {
     ] {
         assert!(stdout.contains(summary), "missing \"{summary}\": {stdout}");
     }
+    let x87 = stdout
+        .lines()
+        .find(|line| line.starts_with("x87=extF80-cases-"))
+        .unwrap_or_else(|| panic!("missing x87 summary: {stdout}"));
+    assert!(x87.ends_with("-wrong-0"), "{x87}");
 }
 
 /// The arithmetic table the harness reads: name, function, op, width, operand source, immediate,

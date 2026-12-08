@@ -219,16 +219,20 @@ compute in software 80-bit and is checked against a vendored SoftFloat `extF80` 
 
 | File | Change |
 |---|---|
-| `crates/translator/src/c_f80.rs` | **new** emitted header: the `lx_f80` type, classify/normalise/round-pack, add/sub/mul/div |
-| `crates/translator/src/c_f80_math.rs` | **new** emitted header: sqrt, remainder (`fprem`/`fprem1`), scale, extract, round-to-integer, compare |
-| `crates/translator/src/c_f80_convert.rs` | **new** emitted header: conversions to/from i16/i32/i64/float/double/m80 |
-| `crates/translator/src/c_x87.rs`, `c_x87_math.rs` | the `#else` data path uses `lx_f80_*`; the x86 path is unchanged |
-| `crates/translator/src/x87.rs` | emitted per-instruction text uses `lx_f80` helpers (`fxch`, `fchs`, `fabs`, `frndint`, constants) |
-| `crates/translator/tests/mac_reference.rs`, `tests/data/*` | x87 cases vs SoftFloat `extF80` |
-| `crates/translator/tests/data/softfloat/` (`LICENSES/`) | vendored Berkeley SoftFloat 3e `extF80` subset, **test-only** |
-| existing text-pinning tests (`extension_coverage`, `family_oracle`, `generated_c`) | updated to the new text |
+| `crates/translator/src/c_f80.rs` | **new** emitted header: the `lx_f80` type, classify/normalise/round-pack, add/sub |
+| `crates/translator/src/c_f80_mul.rs` | **new** emitted header: mul, div |
+| `crates/translator/src/c_f80_convert.rs` | **new** emitted header: conversions to/from float/double/i16/i32/i64 |
+| `crates/translator/src/c_f80_math.rs` | **new** emitted header: sqrt, remainder (`fprem1`), scale, extract, round-to-integer, compare |
+| `crates/translator/src/c_x87_soft.rs`, `c_x87_soft_math.rs` | **new** emitted headers: the software x87 helper surface (the arm64 `#else`) |
+| `crates/translator/src/c_x87.rs`, `c_x87_math.rs` | wrapped in `#if defined(LX_NATIVE_X86)`: the x86 `long double` path is unchanged |
+| `crates/translator/src/x87.rs` | emitted per-instruction text uses `lx_x87_real`/helpers (`fxch`, `fchs`, `fabs`, `frndint`, constants) |
+| `crates/translator/tests/mac_reference.rs` + `tests/support/softfloat.rs` + `tests/data/mac_reference.c` | the x87 `extF80` differential section |
+| `crates/translator/tests/data/softfloat/` (`LICENSES/SoftFloat-3e.txt`) | vendored Berkeley SoftFloat 3e `extF80` subset (39 `.c`), **test-only** |
+| `crates/translator/src/emit.rs`, `lib.rs`, `c_runtime.rs` | concatenate the new headers; `ABI_VERSION` 2 → 3 |
+| tests pinning the old text (`core`, `extension_coverage`) | updated |
 
-`ABI_VERSION` is raised (`c_runtime.rs`) because the header text changes.
+`lx_f80` is the on-disk 10-byte value (`X87Register`'s fields), so the runner ABI does not change;
+only `ABI_VERSION` moves because the emitted header text changed.
 
 ### 2.3 Oracle
 
@@ -247,3 +251,31 @@ cargo clippy -p translator --all-targets -- -D warnings
 cargo fmt --all --check
 PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference   # x87 cases vs SoftFloat
 ```
+
+## 4. Results (this tree, 2026-12-08)
+
+- Both `census` runs: the §1 numbers reproduced (`x87/MMX` 5348 / 5359; `libSceAjm` 11,
+  `libSceVideodec` 6 unresolved each).
+- `cargo test -p translator`: all pass (the two updated text tests and `arm64_compile` included).
+- `cargo test -p cli --test style`, `cargo fmt --all --check`, `cargo clippy -p translator
+  --all-targets -- -D warnings`: clean (only the pre-existing unused-`runtime` manifest warning).
+- `PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference`: pass. The x87 section is
+  `x87=extF80-cases-5000000-wrong-0` over 100 000 random operand pairs × all four rounding modes for
+  add/sub/mul/div/sqrt/rem, plus 100 000 more for float/double/int conversions and `roundToInt`,
+  differential against the vendored SoftFloat `extF80` (result bits, 80-bit value, and the x87
+  exception bits; NaN compared by class). The core was first checked at 9.6M + 5.6M cases with 0
+  mismatches before it was ported.
+- `cargo test -p translator --test arm64_compile`: the header plus `package_header()` +
+  `package_runtime()` compile for `-target arm64-apple-macos ... -Werror -c`.
+
+## 5. Unproven / out of scope
+
+- `fsin`/`fsincos` (and the other transcendentals) are **not** in the census; the arm64 path
+  computes them in host `double` (real work, reduced precision), documented in
+  `c_x87_soft_math.rs`. No transcendental is on the titles' code.
+- The x86 `long double` path is textually wrapped but cannot be run on this Mac (no x86, D-M16b);
+  Windows CI keeps it. `x87/MMX` on the titles includes the software path but no game run was made
+  (M5c is CPU-only; the censor forms are static).
+- `c_f80_*` covers the listed forms' operations; a form whose semantics live purely in a Rust
+  emitter (e.g. `ffree`, `fxch` operand choice) is covered by the Rust text tests, not the C
+  differential.

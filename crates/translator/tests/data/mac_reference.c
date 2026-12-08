@@ -4,6 +4,7 @@
    SIMD families over the same edge and random inputs as host_compare/family_oracle. Only the lifted
    side runs here; the result oracle is the instruction's specified result (docs/13 §2.4). */
 #include "psxrs_cpu.h"
+#include "softfloat.h"
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>
@@ -255,6 +256,64 @@ static int run_simd(void) {
   return 0;
 }
 
+/* 5. The x87 software 80-bit path over the listed forms' operations, against vendored Berkeley
+   SoftFloat 3e extF80 (docs/13 §2.4, D-M16). Right-hand softfloat_* globals are the oracle. */
+static uint16_t sf_rc(int rc) {
+  switch (rc) { case 0: return softfloat_round_near_even; case 1: return softfloat_round_min;
+    case 2: return softfloat_round_max; default: return softfloat_round_minMag; }
+}
+static uint16_t sf_map(uint16_t f) {
+  uint16_t r = 0; if (f & 16) r |= 1; if (f & 8) r |= 4; if (f & 4) r |= 8; if (f & 2) r |= 16; if (f & 1) r |= 32; return r;
+}
+static extFloat80_t sf_of(lx_f80 a) { extFloat80_t r; memcpy(&r, &a, sizeof r); return r; }
+static lx_f80 lx_of(extFloat80_t a) { lx_f80 r; memcpy(&r, &a, sizeof r); return r; }
+static int same80(lx_f80 a, lx_f80 b) {
+  if (lx_f80_is_nan(a) || lx_f80_is_nan(b)) return lx_f80_is_nan(a) && lx_f80_is_nan(b);
+  return a.sig == b.sig && a.se == b.se;
+}
+static lx_f80 x87_rand(void) {
+  lx_f80 a; int kind = (int)(next() % 16), sign = (int)((next() & 1) << 15);
+  if (kind == 0) { a.sig = 0x8000000000000000ull; a.se = (uint16_t)(sign | 0x7fff); return a; }
+  if (kind == 1) { a.sig = 0xc000000000000000ull | (next() & 0x3fffffffffffffffull); a.se = (uint16_t)(sign | 0x7fff); return a; }
+  if (kind == 2) { a.sig = 0; a.se = (uint16_t)sign; return a; }
+  if (kind < 7) { a.sig = next() & 0x7fffffffffffffffull; a.se = (uint16_t)sign; return a; }
+  a.sig = next() | 0x8000000000000000ull; a.se = (uint16_t)(sign | (1 + next() % 0x7ffd)); return a;
+}
+static int run_x87(void) {
+  int wrong = 0, count = 0;
+  softfloat_detectTininess = softfloat_tininess_afterRounding;
+  for (int it = 0; it < 100000; it++) {
+    lx_f80 a = x87_rand(), b = x87_rand();
+    for (int rc = 0; rc < 4; rc++) {
+      uint16_t gs, ws; lx_f80 g, w;
+      softfloat_roundingMode = sf_rc(rc);
+      gs = 0; g = lx_f80_add(a, b, rc, &gs); softfloat_exceptionFlags = 0; w = lx_of(extF80_add(sf_of(a), sf_of(b))); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(g, w) || gs != ws) wrong++;
+      gs = 0; g = lx_f80_sub(a, b, rc, &gs); softfloat_exceptionFlags = 0; w = lx_of(extF80_sub(sf_of(a), sf_of(b))); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(g, w) || gs != ws) wrong++;
+      gs = 0; g = lx_f80_mul(a, b, rc, &gs); softfloat_exceptionFlags = 0; w = lx_of(extF80_mul(sf_of(a), sf_of(b))); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(g, w) || gs != ws) wrong++;
+      gs = 0; g = lx_f80_div(a, b, rc, &gs); softfloat_exceptionFlags = 0; w = lx_of(extF80_div(sf_of(a), sf_of(b))); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(g, w) || gs != ws) wrong++;
+      gs = 0; g = lx_f80_sqrt(a, rc, &gs); softfloat_exceptionFlags = 0; w = lx_of(extF80_sqrt(sf_of(a))); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(g, w) || gs != ws) wrong++;
+      { int q3 = 0; gs = 0; g = lx_f80_rem(a, b, rc, 1, &gs, &q3); softfloat_exceptionFlags = 0; w = lx_of(extF80_rem(sf_of(a), sf_of(b))); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(g, w) || gs != ws) wrong++; }
+    }
+  }
+  for (int it = 0; it < 100000; it++) {
+    lx_f80 a = x87_rand(); uint64_t x = next();
+    for (int rc = 0; rc < 4; rc++) {
+      uint16_t gs, ws; uint64_t g;
+      softfloat_roundingMode = sf_rc(rc);
+      gs = 0; g = lx_f80_to_ieee(a, rc, &gs, 64); softfloat_exceptionFlags = 0; float64_t w64 = extF80_to_f64(sf_of(a)); ws = sf_map(softfloat_exceptionFlags); count++; if ((!lx_f80_is_nan(a) && g != w64.v) || gs != ws) wrong++;
+      gs = 0; g = lx_f80_to_ieee(a, rc, &gs, 32); softfloat_exceptionFlags = 0; float32_t w32 = extF80_to_f32(sf_of(a)); ws = sf_map(softfloat_exceptionFlags); count++; if ((!lx_f80_is_nan(a) && g != w32.v) || gs != ws) wrong++;
+      gs = 0; g = lx_f80_to_int(a, rc, 0, 64, &gs); softfloat_exceptionFlags = 0; int64_t wi = extF80_to_i64(sf_of(a), sf_rc(rc), 1); ws = sf_map(softfloat_exceptionFlags); count++; if (g != (uint64_t)wi || (gs & ~0x20) != (ws & ~0x20)) wrong++;
+      gs = 0; g = lx_f80_to_int(a, rc, 0, 32, &gs); softfloat_exceptionFlags = 0; int32_t wi32 = extF80_to_i32(sf_of(a), sf_rc(rc), 1); ws = sf_map(softfloat_exceptionFlags); count++; if (g != (uint64_t)(uint32_t)wi32 || (gs & ~0x20) != (ws & ~0x20)) wrong++;
+      gs = 0; g = lx_f80_to_int(a, LX_F80_TRUNC, 1, 64, &gs); softfloat_exceptionFlags = 0; wi = extF80_to_i64_r_minMag(sf_of(a), 1); ws = sf_map(softfloat_exceptionFlags); count++; if (g != (uint64_t)wi || (gs & ~0x20) != (ws & ~0x20)) wrong++;
+      gs = 0; lx_f80 gr = lx_f80_round_int(a, rc, &gs); softfloat_exceptionFlags = 0; lx_f80 wr = lx_of(extF80_roundToInt(sf_of(a), sf_rc(rc), 1)); ws = sf_map(softfloat_exceptionFlags); count++; if (!same80(gr, wr) || (gs & ~0x20) != (ws & ~0x20)) wrong++;
+    }
+    lx_f80 f64 = lx_f80_from_ieee(x, 64); lx_f80 f64w = lx_of(f64_to_extF80((float64_t){ x })); count++; if (!same80(f64, f64w)) wrong++;
+    lx_f80 f32 = lx_f80_from_ieee(x & 0xffffffffu, 32); lx_f80 f32w = lx_of(f32_to_extF80((float32_t){ (uint32_t)x })); count++; if (!same80(f32, f32w)) wrong++;
+  }
+  printf("x87=extF80-cases-%d-wrong-%d\n", count, wrong);
+  return wrong != 0;
+}
+
 int main(void) {
   int bad = 0;
   bad |= check_plan();
@@ -262,5 +321,6 @@ int main(void) {
   bad |= run_cas16_contention();
   bad |= run_families();
   bad |= run_simd();
+  bad |= run_x87();
   return bad;
 }
