@@ -20,6 +20,7 @@ is recorded here. Decisions are cited from docs/13 §0.3.
 | D-M2 | Bare Mach-O player through Phases 1–2; a minimal ad-hoc-signed `.app` in Phase 3, with ML. |
 | D-M6 | KosmicKrisp is the default Vulkan driver; MoltenVK is a supported fallback, not second-class. |
 | D-M15 | macOS waves merge into `macos`; `macos` merges into `gameplay-60fps` when work is complete, the Phase-3 exit is met and Windows CI is green. |
+| D-M14 | (owner, 2026-12-08; was Q-M14) Lane B is in scope on the Mac, as the goal (docs/13 §0) states; B-1…B-4 need only B-0 passing. |
 | D-M16 | (owner, 2026-12-08; was Q-M16 part 1) Berkeley SoftFloat 3e may be vendored as a test-only x87 reference, credited in `LICENSES/`, never linked into a lifted image. |
 
 ## Waves
@@ -43,7 +44,7 @@ the §5.3 "Needs".
 | M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
 | M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
 | B-0 | Lane B | **partial** — arm64 lowering + probe committed (`2c38ef63`), but the reference is the **superseded** Windows-recordings gate, not rev-4's Lane-A-lifted-C (§5.2) | | `relinker/src/arm64/{emit,recordings}.rs`, `tests/arm64_probe.rs`; Mach-O run + `otool -tv` | 5 shapes: add/load/store/je/call/ret. **Missing: compare vs Lane A's lifted C on the Mac; recordings gate (`recordings.rs:17-19`, `arm64_probe.rs:78-89`) is stale** |
-| B-1…B-4 | Lane B | needs-B-0 passed + Q-M14 (not started) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
+| B-1…B-4 | Lane B | needs-B-0 passed (not started; in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
 
 ## Open questions and issues
 
@@ -67,7 +68,7 @@ step needs a Windows machine, run or recording.
 | Q-M11 | Sibling `DLC/` folders in scope? | open; non-blocking (out of scope by default) |
 | Q-M12 | Cross-repo `isa-core` dependency (M1b) | open; gates M1b |
 | Q-M13 | Fullscreen chord (F11 only vs Ctrl+Cmd+F) | open; non-blocking |
-| Q-M14 | Is Lane B wanted at all once Lane A reaches M7? | open; **go/no-go gate for B-1/B-2** |
+| Q-M14 | Is Lane B wanted at all once Lane A reaches M7? | **decided: in scope (D-M14, owner 2026-12-08)**; the goal (docs/13 §0) already covered both lanes, so it gates nothing |
 | Q-M15 | Branch flow (`macos` → `gameplay-60fps` → `main`) | **resolved §0.3 = D-M15** |
 | Q-M16 | (1) May SoftFloat 3e be vendored as a test-only x87 reference? (2) Optional Rosetta 2 as a test-only x86 executor | **(1) decided: yes (D-M16, owner 2026-12-08)**; (2) open (owner), optional test oracle only |
 

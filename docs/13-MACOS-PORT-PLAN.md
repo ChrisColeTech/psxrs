@@ -159,6 +159,9 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
   (BSD-3-Clause) may be vendored as a **test-only** x87 reference: under the test's `data/`,
   credited in `LICENSES/`, never linked into a lifted image. M5c's x87 gate (§5.1) is unblocked.
   Q-M16 part 2 (Rosetta as a test-only executor) stays open.
+- **Lane B is in scope (D-M14, was Q-M14; owner, 2026-12-08).** The goal (§0) covers both lanes;
+  Q-M14 asked whether Lane B was wanted, which the goal already answered. B-1…B-4 depend only on
+  their predecessors and B-0 passing, not on an owner decision.
 
 ---
 
@@ -1214,7 +1217,7 @@ Lane A's three phases**: no Lane A phase exit waits for it. Each step waits only
 uses (§5.3), and all of it runs on this Mac. B-0 needs the Mac to build and run lifted code
 first (M1a), because Lane A's lifted C is its reference. It needs no more than that: no `dylib`
 link (M5a) and no runner (M5b), because the probe is one function linked into a test executable.
-B-1 and B-2 go ahead only if B-0 passes and the owner wants the lane (Q-M14). B-3 also reuses
+B-1 and B-2 go ahead once B-0 passes (the lane is in scope, D-M14). B-3 also reuses
 `os`/`gpu`/`front`/`input` (M2, M3, M4) and Lane A's runner (M5b) to compare against.
 
 **What is possible: B1 — a static x86-64→arm64 recompiler.** It reuses `loader` + the
@@ -1283,8 +1286,8 @@ gate. Tracks whose needs are met at the same time run in parallel, whatever thei
 | M7 | 3 | M6, M4, §6.3 patch layering, AJM/Videodec if listed | gameplay | docs/11 §1 per title; `play.py` report |
 | M1b | backlog | M1a, osxrs R1, Q-M12 | optional; nothing in any phase waits for it | goldens byte-identical |
 | B-0 | Lane B | M1a (lifted code builds and runs on the Mac; Lane A is the reference) | falsifier | probe vs Lane A, zero mismatches; `otool -tv` |
-| B-1 | Lane B | B-0 passed, Q-M14 | Mach-O writer + arm64 ISel | `cargo test -p relinker`; `otool -hv` |
-| B-2 | Lane B | B-0 passed, Q-M14 | arm64 host runtime | `runtime_native` model tests on Mac |
+| B-1 | Lane B | B-0 passed | Mach-O writer + arm64 ISel | `cargo test -p relinker`; `otool -hv` |
+| B-2 | Lane B | B-0 passed | arm64 host runtime | `runtime_native` model tests on Mac |
 | B-3 | Lane B | B-1, B-2, M2, M3, M4, M5b | binds HLE + one title; compares with Lane A | title reaches Lane-A boundary |
 | B-4 | Lane B | B-3, M5a | `--backend native\|both` | CLI builds both; `native` refuses by name when un-runnable |
 
@@ -1548,7 +1551,7 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   path, git or published crate?
 - **Q-M13.** The Mac fullscreen chord: keep F11 only, or add the system's Ctrl+Cmd+F? Windows'
   Alt+Enter has no Mac equivalent.
-- **Q-M14.** Is Lane B wanted on the Mac at all once Lane A reaches M7? It is off the M7 path.
+- **Q-M14 — decided (D-M14, §0.3):** Lane B is in scope; the goal already said so.
 - **Q-M15 — resolved §0.3.** macOS waves merge into `macos`; `macos` merges into `gameplay-60fps`
   when macOS work is complete, the Phase-3 exit is met, and Windows CI is green.
 - **Q-M16 (new 2026-12-08, from removing the Windows recorder).** Two decisions about §2.4's

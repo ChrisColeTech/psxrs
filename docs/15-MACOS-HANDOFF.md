@@ -136,7 +136,7 @@ gate waits for M5c's x87 gate.
 - **M7 — both games to gameplay** (Phase 3 visual exit): needs M6, plus AJM/Videodec if the census
   lists them (Videodec on `VTDecompressionSession` from the stream's SPS/PPS, M2-01), and Second
   Son built from `CUSA00223` + patch.
-- **B-1…B-4:** only if the owner answers Q-M14 yes and B-0 passes.
+- **B-1…B-4:** once B-0 passes (Lane B is in scope, D-M14).
 - **M1b:** backlog (osxrs R1, Q-M12).
 
 Every wave's gates, re-run by the lead before its `--no-ff` merge:
@@ -156,8 +156,9 @@ None blocks the next waves.
 - **Settled:** Q-M7 (Windows-parity selectors stand, M5b), Q-M8 (run files go to the sibling
   `.host`, M3), Q-M16 part 1 (SoftFloat vendored test-only, D-M16).
 - **Open, owner:** Q-M5 (macOS floor; nothing pins one, so `lift-image.dylib` needs 27.2 — the
-  proposal is 14.4 via `-mmacosx-version-min`/`MACOSX_DEPLOYMENT_TARGET`); Q-M14 (is Lane B wanted?
-  gates B-1/B-2 only); Q-M16 part 2 (optional Rosetta as a test-only x86 executor).
+  proposal is 14.4 via `-mmacosx-version-min`/`MACOSX_DEPLOYMENT_TARGET`); Q-M16 part 2 (optional
+  Rosetta as a test-only x86 executor).
+- **Decided:** Q-M14 → D-M14, Lane B is in scope (the goal already said so).
 - **Owner cleanup:** delete the stray `CUSA00223/psxrs.ini` and `run.log` from the pre-M3 run.
 
 The cpuid leaves are not an owner question; M5c's census confirms them.
