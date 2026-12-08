@@ -70,7 +70,7 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - Branches (owner, 2026-12-04): wave branches merge into the feature branch `gameplay-60fps`, which
   is pushed after each merge; GitHub CI runs on every branch push. `main` moves (fast-forward to a
   pushed `gameplay-60fps` commit) only after that commit's CI is green. Nothing lands on `main`
-  directly.
+  directly. macOS waves merge into `macos` first (D-M15, docs/00 §7).
 - **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
   `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
 - Commits use the configured person's real identity (`ChrisColeTech <chris@chriscole.tech>` here), never
@@ -81,18 +81,19 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
   session prompt.
 - The shell runs things: builds, clippy, tests, the CLI.
 - Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
-- Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
+- Verify a window visibly with a capture of that window, never a screen copy: on Windows a
+  `PrintWindow` capture (3x scaling here), closed by PID; on the Mac see below.
 - A user-requested play/demo uses the normal interactive player, not `--test-run`. State separately
   whether a window was directly observed or only its process/control status was checked.
 - After acceptance and merge, delete run captures, raw logs and disposable wave outputs; remove the
   completed worktree and merged branch. Do not retain whole `target/` trees in archive folders.
-  Preserve game builds and concise results. Required harness input references live outside the
-  checkout under `%LOCALAPPDATA%/psxrs/references` (or `PSXRS_REFERENCES_DIR`).
-- The shell and harness keep nxrs parity: control pipe, metrics/stats, captures, help, input, graceful
+  Preserve game builds and concise results. There are no harness picture references
+  (owner, 2026-12-04); `PSXRS_REFERENCES_DIR` is not read.
+- The shell and harness keep nxrs parity: control channel, metrics/stats, captures, help, input, graceful
   exit; `scripts/play.py` scenarios produce report.md, sheets, route checks, anomalies and `--faults`.
   Every build/run/report names `lift` or `native` backend.
 
-## Machine rules
+## Machine rules (Windows; full text docs/00 §4, §7)
 
 - The lead assigns GPU runs explicitly; agents never claim an idle GPU independently. Both cards
   are used (lead revision 2026-12-04; the 2026-12-02 one-workload limit was ours, not the
@@ -128,12 +129,13 @@ cd launcher; cargo test --locked
 The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet macOS-aware
 (docs/13 §4.9); do not use them for Mac builds until that lands.
 
-**Machine rules on the Mac** (restating the Windows ones above):
+**Machine rules on the Mac** (restating the Windows ones above; full text docs/00 §4, §5, §7):
 
 - One GPU (M2 Ultra, integrated), and it drives the display. There are no buses and no
   `PSXRS_GPU_BUS`: one GPU/window run at a time, under a lead grant naming the wave, command,
-  timeout and owned PIDs. Stop at once on a hang, device loss or a frozen display; do not retry
-  automatically. CPU-only work may run beside it; one heavy build/test gate at a time.
+  timeout and owned PIDs, recorded in docs/14-MACOS-LEDGER.md. Stop at once on a hang, device loss
+  or a frozen display; do not retry automatically. CPU-only work may run beside it; one heavy
+  build/test gate at a time.
 - Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
   `VK_DRIVER_FILES`. KosmicKrisp is the default and MoltenVK the supported fallback (docs/13 §0.3);
   GPU tests run on both and the wave doc lists each driver's differences. GPU/window tests stay
@@ -142,12 +144,17 @@ The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet m
 - Verify a window with the in-process capture through the control socket (there is no
   `PrintWindow`); never a screen copy (`screencapture`). Close it with the socket's `quit`, then
   check its PID is gone. The control channel is a Unix socket (`nc -U`), not a named pipe.
-- Python is `python3` from Homebrew or `/usr/bin` with `PYTHONDONTWRITEBYTECODE=1`, never a
-  project virtualenv that happens to be first on `PATH`. `rg` is available; `fd` is not.
+- Python is `/opt/homebrew/bin/python3` or `/usr/bin/python3`, called by path, with
+  `PYTHONDONTWRITEBYTECODE=1`; never a project virtualenv that happens to be first on `PATH`.
+  `rg` is available; `fd`, `bat`, `eza` and `duf` are not. Check disk with `df -h`.
+- The lift compiler is `PSXRS_CC`, else `xcrun --find clang`; `-ffp-contract=off` is mandatory.
+  The floor is macOS 14.4 (D-M5): `MACOSX_DEPLOYMENT_TARGET` in both workspaces'
+  `.cargo/config.toml`, `-mmacosx-version-min=14.4` in the lift `FLAGS`. Rosetta 2 is never used
+  (D-M16b). Signing is ad hoc only (the linker's); no Developer ID, no notarisation.
+- Never commit `.DS_Store`.
 
 **The dumps on the Mac** are read-only folders under `/Users/chris/games/`:
 `inFAMOUS-First-Light/CUSA00575` (+ `CUSA00575-patch`) and `inFAMOUS-Second-Son/CUSA00223`
 (+ `CUSA00223-patch`); the sibling `DLC/` folders are out of scope. Never copy them, never write
-into them, and never run a build in them. Until the `front::data_dir` fix lands (M3), `show` and
-`play` write `psxrs.ini`/`run.log` into a folder source, so do not run them against a dump before
-then.
+into them, and never run a build in them. `show` and `play` on a folder source write their
+`psxrs.ini`/`run.log` to a sibling `<folder>.host`, not into the dump (M3).

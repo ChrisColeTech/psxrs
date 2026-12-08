@@ -140,7 +140,7 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
 | `__rdtsc()` → "call to undeclared function" (an error in C99+) | confirms §2.1-A |
 | Rosetta 2 is **not installed**; `arch -x86_64 /usr/bin/true` → "Bad CPU type" | there is no x86 oracle on this Mac, and psxrs never uses Rosetta (D-M16b): the references are Mac-only (software, specification and plan-defined values, §2.4) |
 | `getrusage` has no `RUSAGE_THREAD`; `CLOCK_THREAD_CPUTIME_ID` exists | per-thread CPU time uses the clock, not `getrusage` (§4.1) |
-| `CGWindowListCreateImage` is `SCREEN_CAPTURE_OBSOLETE(10.5,14.0,15.0)` (`CGWindow.h:274`) | window capture uses ScreenCaptureKit, `screencapture -l` or an in-process read-back (§4.4) |
+| `CGWindowListCreateImage` is `SCREEN_CAPTURE_OBSOLETE(10.5,14.0,15.0)` (`CGWindow.h:274`) | window capture is the in-process read-back over the control socket (§4.4); `screencapture` is never used (docs/00 §5) |
 | `vulkaninfo` (both drivers): integrated GPU, no `VK_EXT_pci_bus_info`; `VK_EXT_external_memory_host` with `minImportedHostPointerAlignment` 0x4000; `VK_KHR_buffer_device_address`; instance `VK_EXT_metal_surface`, `VK_EXT_surface_maintenance1`, `VK_KHR_portability_enumeration`; device `VK_EXT_swapchain_maintenance1` | Q-M3's extension question is answered (§4.2); behaviour on the guest window is still unproven |
 | MoltenVK lacks `VK_EXT_depth_clip_enable`; KosmicKrisp has it. Both: `geometryShader` and `pipelineStatisticsQuery` false, no `VK_EXT_mesh_shader` | `gpu`'s device creation fails on MoltenVK as written (`context.rs:133-139`); rectangle lists refuse by name on both (§4.2, Q-M6) |
 | MoltenVK is a portability driver (`"is_portability_driver": true` in its ICD JSON) | without `VK_KHR_portability_enumeration` and its create flag the loader hides it (`context.rs:76-80`, `device_order.rs:66-69` set neither) |
@@ -148,13 +148,13 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
 
 ### 0.3 Decisions recorded 2026-12-08 (owner)
 
-- **Branch flow (was Q-M15).** macOS waves merge into the `macos` branch; `macos` merges into
+- **Branch flow (D-M15, was Q-M15).** macOS waves merge into the `macos` branch; `macos` merges into
   `gameplay-60fps` only when all macOS work is complete, the Phase-3 visual exit is met, and the
   Windows CI job is green. Nothing merges into `main` except through `gameplay-60fps`, per
   `AGENTS.md`.
-- **Packaging (was Q-M2).** A bare Mach-O player through Phases 1 and 2; a minimal ad-hoc-signed
+- **Packaging (D-M2, was Q-M2).** A bare Mach-O player through Phases 1 and 2; a minimal ad-hoc-signed
   `.app` lands in Phase 3, alongside the launcher track (ML) — not before.
-- **Vulkan driver (was Q-M6).** KosmicKrisp is the default; MoltenVK is a supported fallback, not a
+- **Vulkan driver (D-M6, was Q-M6).** KosmicKrisp is the default; MoltenVK is a supported fallback, not a
   second-class path. The device suite runs against both (§4.2), any driver gap is reported for
   both, and code must not special-case MoltenVK in a way that degrades the KosmicKrisp path.
 - **SoftFloat (D-M16, was Q-M16 part 1; owner, 2026-12-08).** Berkeley SoftFloat 3e
@@ -755,9 +755,9 @@ adapter dylib (§4.5); `input` consumes a C-ABI table **[osxrs D-10]**.
   not an option. Use the in-process path: read back the presenter's last image, which needs no
   permission and is exactly the window's content (the Windows `PrintWindow` rule, "the window,
   never a screen copy", is met by construction). Window chrome (title bar) is the one thing it
-  lacks; where the harness needs chrome, ScreenCaptureKit with a single-window filter or
-  `screencapture -l <windowid>` is window-only too, but needs the Screen Recording permission (a
-  TCC prompt tied to the launching terminal for a bare binary, Q-M2). The backing scale is 2× on
+  lacks. `screencapture` is never used, in any form (docs/00 §5); capturing chrome through
+  ScreenCaptureKit would need the Screen Recording permission (a TCC prompt tied to the launching
+  terminal for a bare binary) and is not done without an owner decision. The backing scale is 2× on
   Retina, not this machine's 3×; captures and `sizing.rs` must distinguish points from pixels.
 - **Control pipe.** `constants/control.rs:1` is `\\.\pipe\psxrs_ctl_`; macOS replaces
   `services/platform/pipe.rs` with a Unix-domain socket `<run dir>/psxrs_ctl_<pid>.sock`, keeping
@@ -1516,10 +1516,13 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   and `crates/relinker/tests/native_package.rs` get Mac counterparts only through Lane B's own
   gates (B-1, B-2). A test that exists only on Windows stays Windows-gated and is **never**
   silenced.
-- **Real dumps stay opt-in.** `PSXRS_DUMP_PS4`/`PSXRS_DUMP_PS5` (`docs/00` §5) point at the two
-  inFAMOUS folders for M6/M7 opt-in tests; never copy the dumps into the repo.
-- **A window is verified by a window-only capture, never a screen copy** (`AGENTS.md`), closed by
-  PID; reports distinguish direct visual observation from process/control-status checks.
+- **Real dumps stay opt-in.** On the Mac only `PSXRS_DUMP_PS4_FOLDER` applies, pointed at Second
+  Son's `CUSA00223` (the title `crates/loader/tests/dump_tests.rs` asserts); `PSXRS_DUMP_PS4`/
+  `PSXRS_DUMP_PS5` assert Windows-side titles and stay unset (`docs/00` §5). Never copy the dumps
+  into the repo.
+- **A window is verified by the in-process capture over the control socket, never a screen copy**
+  (`docs/00` §5), closed with the socket's `quit` and its PID checked gone; reports distinguish
+  direct visual observation from process/control-status checks.
 - **GPU and window tests stay opt-in** (`PSXRS_VULKAN=1`,
   `crates/gpu/tests/support/gfx10_title.rs:95-105`) and run on the owner's Mac under the Mac's restated machine rules (§9 risk 8), not in hosted CI.
   GitHub's hosted macOS runners give no usable GPU, so window/Metal verification needs the
@@ -1601,9 +1604,9 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
    titles read is unmeasured; the selector values (Q-M7) and the TSC rate (Q-M10) are decisions.
 8. **Windows machine rules do not transfer verbatim** — `PSXRS_GPU_BUS`/bus grants
    (`device_order.rs`), the waveOut/Media Foundation audio path, named pipes, `PrintWindow`,
-   `taskkill` by PID, `py`. `AGENTS.md` now restates them for the Mac ("Machine rules on the
-   Mac"): one integrated GPU that also drives the display, kill by PID with `kill`, `python3`,
-   in-process capture through the socket. Every Mac step uses those rules and this Mac's GPU only,
+   `taskkill` by PID, `py`. docs/00 §4, §5 and §7 state the Mac form of each (`AGENTS.md` is the
+   short form): one integrated GPU that also drives the display, kill by PID with `kill`,
+   `python3` by path, in-process capture through the socket. Every Mac step uses those rules and this Mac's GPU only,
    never the owner's Windows GPUs or their bus grants.
 9. **Cross-platform HLE gaps on the M7 path.** `libSceAjm` (PS4 side) and `libSceVideodec` are
    likely imported (§0.2) and not implemented for PS4; that work is not macOS-specific but blocks
@@ -1620,6 +1623,8 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 - **Q-M1.** An osxrs-style `games/<id>/` *profile* system (beside the build-output root) is not
   requested and is not assumed; only the build-output root is in scope. Sub-question: does the
   launcher's `psxrs/` level (`launcher/src/constants/engine.rs:26-27`) stay under `games/`?
+  **Resolved by ML (`2273c19f`):** on macOS the launcher builds to `<Build location or games/>/<name>`
+  with no `psxrs/` level (`launcher/src/model/build_layout.rs`); Windows keeps `psxrs/`.
 - **Q-M2 — resolved §0.3.** Bare Mach-O through Phases 1–2; a minimal `.app` in Phase 3 alongside ML.
 - **Q-M3 — answered 2026-12-08 (§0.2).** Both drivers advertise `VK_EXT_external_memory_host`
   (alignment 16 KiB), instance `VK_EXT_surface_maintenance1` and device
