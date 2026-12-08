@@ -62,11 +62,12 @@ fn compile_refuses_a_store_in_every_stage() {
 
 #[test]
 fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
-    // An index compiles: the check needs a V# with a stride for it (`dispatch_records`).
+    // A store with an index into a V# with no stride: gfx7 multiplies the index by 0
+    // (`dispatch_records`), so every thread stores to the same dword.
     let idxen = [&[OFFSET][..], &[0xe070_2000, 0x8000_0001]].concat();
     let error = reason(dispatched(&idxen));
     assert!(
-        error.contains("an index into a V# with no stride"),
+        error.contains("two threads may store to the same bytes"),
         "idxen: {error}"
     );
     // `addr64` has no bounds rule at all.
