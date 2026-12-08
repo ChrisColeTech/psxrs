@@ -38,6 +38,8 @@ mod random;
 mod socket_addresses;
 #[cfg(target_os = "macos")]
 mod socket_addresses_macos;
+#[cfg(target_os = "macos")]
+mod socket_options_macos;
 #[cfg(windows)]
 mod socket_wait;
 #[cfg(target_os = "macos")]
@@ -73,8 +75,7 @@ pub(crate) fn fill_random(_: &mut [u8]) -> Result<(), RegistryError> {
 
 use std::sync::Arc;
 
-/// This machine's audio decoders for libSceAjm (Media Foundation; elsewhere `ajm::host` says
-/// there are none).
+/// This machine's audio decoders for libSceAjm (Media Foundation).
 #[cfg(windows)]
 pub(crate) fn codec_host() -> Arc<dyn crate::ps5_hle::ajm::host::CodecHost> {
     audio_codec::host()
@@ -138,8 +139,7 @@ pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
     audio_gone::host(audio_macos::host())
 }
 
-/// Whether the machine has an audio output device (`waveOutGetNumDevs`); a session without an
-/// audio endpoint, such as a disconnected remote one, has none.
+/// Whether an audio endpoint exists (`waveOutGetNumDevs`); a disconnected session has none.
 #[cfg(windows)]
 pub(crate) fn audio_output_present() -> bool {
     // SAFETY: no arguments; the call only counts devices.
@@ -178,34 +178,10 @@ pub(crate) fn audio_host() -> Arc<dyn AudioHost> {
     Arc::new(NoHost)
 }
 
-/// The host's time zone rules as Windows reports them (`GetTimeZoneInformation`): the fields the
-/// C runtime's `_tzset` reads.
+/// The host's time zone rules as Windows reports them (`GetTimeZoneInformation`).
 #[cfg(windows)]
 pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
-    use windows_sys::Win32::System::Time::{
-        GetTimeZoneInformation, TIME_ZONE_ID_INVALID, TIME_ZONE_INFORMATION,
-    };
-    /// `winnt.h` `TIME_ZONE_ID_DAYLIGHT`: daylight time is in effect.
-    const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
-    // SAFETY: TIME_ZONE_INFORMATION is plain data (integers and arrays); all zero is valid.
-    let mut info: TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is a valid, writable TIME_ZONE_INFORMATION for the call's duration.
-    let period = unsafe { GetTimeZoneInformation(&mut info) };
-    if period == TIME_ZONE_ID_INVALID {
-        return Err(RegistryError::new(
-            "gettimeofday",
-            "GetTimeZoneInformation",
-            std::io::Error::last_os_error().to_string(),
-        ));
-    }
-    Ok(HostZone {
-        bias: info.Bias,
-        standard_month: info.StandardDate.wMonth,
-        standard_bias: info.StandardBias,
-        daylight_month: info.DaylightDate.wMonth,
-        daylight_bias: info.DaylightBias,
-        daylight_now: period == TIME_ZONE_ID_DAYLIGHT,
-    })
+    local_time::host_zone()
 }
 
 /// The host zone's rules read through `localtime_r` (macOS).
