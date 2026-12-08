@@ -146,6 +146,11 @@ pub trait Args {
         ))
     }
 
+    /// The recorded range that holds `address` (`Protections::region`), or `None`.
+    fn memory_region(&self, _address: u64) -> Result<Option<(u64, u64, u32)>, RegistryError> {
+        Ok(None)
+    }
+
     /// Whether every page of `[address, address + size)` is mapped (committed) guest memory.
     fn is_mapped(&self, _address: u64, _size: u64) -> Result<bool, RegistryError> {
         Err(RegistryError::new(

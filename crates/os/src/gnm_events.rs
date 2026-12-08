@@ -82,7 +82,14 @@ pub fn register_gnm_driver(
 ) -> Result<GnmDriver, RegistryError> {
     crate::gnm_init::register(registry)?;
     crate::gnm_shaders::register(registry)?;
+    crate::gnm_shaders2::register(registry)?;
     crate::gnm_draws::register(registry)?;
+    crate::gnm_draws2::register(registry)?;
+    crate::gnm_dispatch::register(registry)?;
+    crate::gnm_compute::register(registry)?;
+    crate::gnm_markers::register(registry)?;
+    crate::gnm_queries::register(registry)?;
+    crate::gnm_state::register(registry)?;
     let driver = Arc::new(Driver {
         queues: kernel.queues.clone(),
         added: Mutex::new(Vec::new()),

@@ -105,8 +105,7 @@ pub(crate) fn index_of_bus(bus: u32) -> Result<usize, Error> {
 
 /// Every device's place, enumerated on the loader with the portability flag set.
 fn enumerate_places() -> Result<Vec<Place>, Error> {
-    // SAFETY: ash loads the process Vulkan loader and owns its function table.
-    let entry = unsafe { ash::Entry::load() }.map_err(|error| Error::Loader(error.to_string()))?;
+    let entry = super::loader::load().map_err(Error::Loader)?;
     let instance = enumeration_instance(&entry)?;
     let places = placed(&instance).map(|all| all.into_iter().map(|(place, _)| place).collect());
     // SAFETY: instance was created above and nothing made from it outlives this call.

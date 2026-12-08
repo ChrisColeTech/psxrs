@@ -74,8 +74,7 @@ impl Context {
 
     /// `presenting` adds the surface and swapchain extensions a window needs.
     pub fn create_for(index: usize, presenting: bool) -> Result<Self, Error> {
-        // SAFETY: ash loads the process Vulkan loader and owns its function table.
-        let entry = unsafe { Entry::load() }.map_err(|error| Error::Loader(error.to_string()))?;
+        let entry = super::loader::load().map_err(Error::Loader)?;
         let application = vk::ApplicationInfo::default()
             .application_name(APPLICATION_NAME)
             .api_version(vk::API_VERSION_1_3);

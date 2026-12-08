@@ -1,5 +1,6 @@
 mod lock;
 mod protect;
+mod prt;
 mod query;
 mod reserve;
 mod virtual_query;
@@ -8,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{Registry, RegistryError, Value};
+use crate::{Args, Registry, RegistryError, Value};
 
 const LIBKERNEL: &str = "libkernel";
 const ERROR_INVALID_ARGUMENT: u64 = 0x8002_0016;
@@ -42,6 +43,7 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
     protect::register(registry)?;
     reserve::register(registry)?;
     lock::register(registry)?;
+    prt::register(registry)?;
     query::register(registry, memory.clone())?;
     virtual_query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
@@ -57,6 +59,13 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
         "rTXw65xmLIA",
         "sceKernelAllocateDirectMemory",
         Arc::new(move |args| allocate(&allocate_memory, args)),
+    )?;
+    registry.register_with_arity(
+        LIBKERNEL,
+        "WFcfL2lzido",
+        "sceKernelQueryMemoryProtection",
+        4,
+        Arc::new(query_protection),
     )?;
     registry.register(
         LIBKERNEL,
@@ -146,6 +155,32 @@ fn allocate(memory: &DirectMemory, args: &dyn crate::Args) -> Result<Value, Regi
     allocations.insert(candidate, (length, memory_type));
     args.write_memory(output, &candidate.to_le_bytes())?;
     Ok(Value::Integer(0))
+}
+
+/// `sceKernelQueryMemoryProtection(address, *start, *end, *prot)`: the recorded range that holds
+/// the address and its Orbis protection. An address no range holds but that is mapped stops by
+/// name (this table describes neither flexible memory, nor the image, nor stacks); an address
+/// nothing maps is EACCES. reference-matched: shadPS4 `kernel/memory.cpp:424-427` (the query) and
+/// `ToOrbisError` (EACCES for an unmapped address); the export `WFcfL2lzido`.
+fn query_protection(args: &dyn Args) -> Result<Value, RegistryError> {
+    const ERROR_ACCESS: u64 = 0x8002_000d;
+    let address = args.integer(0).unwrap_or(0);
+    if let Some((start, end, protection)) = args.memory_region(address)? {
+        args.write_memory(args.integer(1).unwrap_or(0), &start.to_le_bytes())?;
+        args.write_memory(args.integer(2).unwrap_or(0), &end.to_le_bytes())?;
+        args.write_memory(args.integer(3).unwrap_or(0), &protection.to_le_bytes())?;
+        return Ok(Value::Integer(0));
+    }
+    // fallthrough: an address no recorded range holds.
+    if args.memory_protection(address)?.is_some() || args.is_mapped(address, 1)? {
+        let detail = format!("{address:#x} is mapped but is not a range this table describes");
+        return Err(RegistryError::new(
+            "Unimplemented",
+            "sceKernelQueryMemoryProtection",
+            detail,
+        ));
+    }
+    Ok(Value::Integer(ERROR_ACCESS))
 }
 
 /// Rounds up by remainder, so any multiple of 16 KiB is a valid alignment (shadPS4's

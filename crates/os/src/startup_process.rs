@@ -72,6 +72,20 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         "_is_signal_return",
         Arc::new(|_| Ok(Value::Integer(0))),
     )?;
+    // A debug print a title's libc may make with a module-info pointer: the console prints the
+    // information and returns 0. reference-matched: PS4Recomp
+    // `pkg/runtime/modules/libkernel/ps4_kernel_sys.c:406-409` (a message, then 0).
+    registry.register_with_arity(
+        LIBKERNEL,
+        "Wl2o5hOVZdw",
+        "sceKernelPrintBacktraceWithModuleInfo",
+        1,
+        Arc::new(|args| {
+            let info = args.integer(0).unwrap_or(0);
+            eprintln!("[libkernel] sceKernelPrintBacktraceWithModuleInfo({info:#x})");
+            Ok(Value::Integer(0))
+        }),
+    )?;
     // The guest reports a fatal error: a nonzero second argument is EINVAL, otherwise the process
     // stops here, naming the guest's error code. reference-matched: shadPS4Plus
     // `src/core/libraries/kernel/threads/exception.cpp:151-165,173-175`.
