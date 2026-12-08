@@ -8,7 +8,7 @@ them and the live state of `macos`/`m5b` in one place.
 
 ## 1. Where things stand
 
-Plan `docs/13-MACOS-PORT-PLAN.md` (rev 4). Feature branch `macos` (tip `81fd5dee`, pushed to
+Plan `docs/13-MACOS-PORT-PLAN.md` (rev 4). Feature branch `macos` (M5b merged at `179a47c2`, pushed to
 `origin/macos`); waves merge into it (D-M15), and `macos` goes to `gameplay-60fps` only when the
 Phase-3 exit is met and Windows CI is green. Waves already merged into `macos`:
 
@@ -22,15 +22,23 @@ Phase-3 exit is met and Windows CI is green. Waves already merged into `macos`:
 | M1a remainder (`mac_reference`, sanitizer `idiv` fix) | merged `26fc2f33` |
 | ML (launcher macOS backend, minimal `.app`, `launcher-macos` CI) | merged `2273c19f` |
 | audit (ledger rewritten to rev-4 ground truth) | merged `95d6ba71` |
-| **M5b (single-process runner)** | **in flight on branch `m5b`** — §2 |
-| M5c, M6, M7 | not started |
+| M5b (single-process runner, CPU helpers, `lift_*` macOS arms) | merged `179a47c2` — §2 |
+| M5c, M6 | ready, not started — §5 |
+| M7 | not started (needs M6) |
 | B-1 … B-4 (Lane B) | not started |
 
 Recorded verifications: First Light builds `@result ok` (46786 functions) to `lift-image.dylib`
 (Mach-O arm64, adhoc linker-signed); `doctor` exit 0; workspace tests green on arm64. The ledger
 (`14`) is the per-wave record; its M5b and ML rows are stale and need updating on the next merge.
 
-## 2. The M5b blocker (this is all of "in flight")
+## 2. The M5b blocker (resolved 2026-12-08, merged `179a47c2`)
+
+**Resolution.** A wave agent added the arm64 `lx_tsc` / `lx_tsc_aux` / `lx_cpuid` bodies (24 MHz
+`mach_absolute_time`; aux 0; a family-16h leaf table, `reference-matched`, unknown leaf halts class
+12), `dlerror()` in the loader, the four `lift_*` macOS arms, and five in-process run fixes
+(`docs/waves/M5b.md` §5–§7). `play games/FirstLight/FirstLight_data` now stops by name:
+`lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized).
+That stop is M6's first item. The history below is kept for the record.
 
 `m5b` (worktree `/Users/chris/Projects/psxrs-m5b`, branch `m5b`, base `29378d0a`) has the macOS
 single-process runner building, linking and starting First Light in-process. Four commits: the
@@ -93,13 +101,10 @@ The correction is in §5 and §7: the lead briefs, opens worktrees, reviews, re-
 
 ## 4. Work in flight and repository state
 
-- **Branch `m5b`** — committed clean at `69a7459c`, not merged. Keep this work: it is the whole
-  single-process runner bar the three helper bodies and the test arms. A next wave branches from
-  `macos`, not from `m5b`, once `m5b` is merged.
-- **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`), `/Users/chris/Projects/psxrs-m5b`
-  (`m5b`). Remove the `m5b` worktree and branch immediately after its merge (§7).
-- **Stale state to fix on the next merge:** ledger `14` rows M5b (says "not started") and ML (says
-  "not started" but is merged). `.DS_Store` at the repo root must never be committed.
+- **Nothing in flight.** `m5b` is merged (`179a47c2`); its worktree and branch are removed. Every
+  next wave branches from `macos` in its own worktree.
+- **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`) only. Ledger `14` is current through M5b.
+  `.DS_Store` at the repo root must never be committed.
 - **Read-only references:** dumps `/Users/chris/games/inFAMOUS-First-Light/CUSA00575`
   (+ `-patch`), `/Users/chris/games/inFAMOUS-Second-Son/CUSA00223` (+ `-patch`). Never copy, write
   into, or build inside them. `/Users/chris/Projects/osxrs` is a read-only macOS reference (empty
@@ -107,42 +112,52 @@ The correction is in §5 and §7: the lead briefs, opens worktrees, reviews, re-
 
 ## 5. The plan: next moves
 
-Run these in order; the first closes M5b.
+M5b is done. Three waves are ready now and can run in parallel, each in its own worktree from
+`macos` under a §3 brief; their owned sources do not overlap. One GPU/window run at a time across
+all of them (`AGENTS.md` macOS rules), so the lead sequences their `play` runs.
 
-1. **Finish M5b.** One wave agent, its own worktree from `macos`, under a §3 brief. Deliverables:
-   the arm64 `lx_tsc` / `lx_tsc_aux` / `lx_cpuid` bodies in `runner_macos_c.rs` (`lx_tsc` reads
-   `mach_absolute_time`, the same clock as `os`'s `read_tsc`/`tsc_frequency`; `lx_tsc_aux` a fixed
-   processor id; `lx_cpuid` a console-shaped table — PS4 = AMD Jaguar, family 16h — recorded
-   `reference-matched`, with the leaves M5c later confirms); `dlerror()` in `single_process::dlopen`
-   so a load failure names itself; the four `lift_*` macOS arms; and `play` to a named HLE/GPU stop.
-   Then §7-verify and `--no-ff` merge into `macos`; update ledger `14`; remove the worktree+branch.
-2. **M5c** (census) can start in parallel once M1a is done (it is): `census` both titles, record
-   their x87 forms, `cmpxchg16b` sites and `libSceAjm`/`libSceVideodec` imports. It also settles
-   which cpuid leaves the titles read (feeds 1) and gates M6 only if it lists x87/`cmpxchg16b` on
-   First Light's path.
-3. **M6** (first frame): `play games/FirstLight/FirstLight_data` to ≥1 guest flip and a non-clear
-   capture through the socket. This is the W-BRINGUP loop that consumes whatever M5b's first real
-   run exposes in HLE/GPU wiring.
-4. **M7**, then **Lane B B-0 re-reference → B-1…B-4** (B-0 today compares against the superseded
-   Windows recordings; re-reference it against Lane A's lifted C).
+| Order | Wave | Needs | Owns | Exit gate |
+|---|---|---|---|---|
+| 1 | **M6 — First Light to its first frame** (Phase 2 visual exit) | M5b ✓ | `os` HLE modules, `gpu` wiring, as each stop requires | `play games/FirstLight/FirstLight_data` reaches ≥1 guest flip and a non-clear capture through the socket |
+| 2 | **M5c — census + x87** | M1a ✓, M5a ✓, D-M16 ✓ | `translator` x87 path, `mac_reference` cases, vendored SoftFloat (test-only, `LICENSES/`) | `census` both titles recorded in the wave doc; `mac_reference` x87 mismatches = 0 vs SoftFloat `extF80`; each transcendental reference-matched or stopping by name; confirms the M5b cpuid leaves |
+| 3 | **B-0 re-reference (Lane B)** | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0, `otool -tv` shows arm64 |
 
-Exact commands for step 1, in the agent's worktree:
+**M6 is a loop**, the docs/11 W-BRINGUP style: run, read the named stop in
+`games/FirstLight/FirstLight_data.host/lift-run.log`, implement that import for real (no silent
+stub), repeat. The first stop is `libSceDiscMap:fJgP+wqifno`. Each cycle's stops and fixes go in
+`docs/waves/M6.md`. If M5c's census puts x87 or `cmpxchg16b` on First Light's path, M6's frame
+gate waits for M5c's x87 gate.
+
+**After those:**
+
+- **M7 — both games to gameplay** (Phase 3 visual exit): needs M6, plus AJM/Videodec if the census
+  lists them (Videodec on `VTDecompressionSession` from the stream's SPS/PPS, M2-01), and Second
+  Son built from `CUSA00223` + patch.
+- **B-1…B-4:** only if the owner answers Q-M14 yes and B-0 passes.
+- **M1b:** backlog (osxrs R1, Q-M12).
+
+Every wave's gates, re-run by the lead before its `--no-ff` merge:
 
 ```sh
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo fmt --all --check
-cargo test -p cli --test lift_memory --test lift_protect --test lift_fault --test lift_child_end
+cargo test -p cli --test lift_memory --test lift_protect --test lift_fault --test lift_child_end --test style
+cargo test -p <each changed crate>
 PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo run -p cli --bin psxrs-build -- play games/FirstLight/FirstLight_data
 ```
 
 ## 6. Open questions (for the owner)
 
-Carried from `14`/`13` §9 and still blocking: **Q-M5** (macOS/Xcode floor), **Q-M7** (segment
-selector values; defaulted to Windows parity 0x33/0x2b, `reference-matched`), **Q-M8**
-(`front::data_dir` writing into a folder source). New from this session: **Q-M14** (is Lane B
-wanted once Lane A hits M7?), **Q-M16 part 1** (may Berkeley SoftFloat 3e be vendored test-only as
-the x87 reference? — gates M5c's x87 gate). Settle each by §6 before asking; the cpuid-leaf
-question is not a new owner question — M5c's census answers it.
+None blocks the next waves.
+
+- **Settled:** Q-M7 (Windows-parity selectors stand, M5b), Q-M8 (run files go to the sibling
+  `.host`, M3), Q-M16 part 1 (SoftFloat vendored test-only, D-M16).
+- **Open, owner:** Q-M5 (macOS floor; nothing pins one, so `lift-image.dylib` needs 27.2 — the
+  proposal is 14.4 via `-mmacosx-version-min`/`MACOSX_DEPLOYMENT_TARGET`); Q-M14 (is Lane B wanted?
+  gates B-1/B-2 only); Q-M16 part 2 (optional Rosetta as a test-only x86 executor).
+- **Owner cleanup:** delete the stray `CUSA00223/psxrs.ini` and `run.log` from the pre-M3 run.
+
+The cpuid leaves are not an owner question; M5c's census confirms them.
 
 ## 7. Rules that bit this lead (full text in AGENTS.md, `00`, `04`)
 

@@ -1,7 +1,7 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Status: `macos` branch, base `2153924d`, tip `e683acc6` (last audited `29378d0a` against docs/13
-rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
+Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2` (last audited `29378d0a` against
+docs/13 rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
 in `docs/05-LEDGER.md`. One row per wave/track; every `reference-matched` value a wave introduces
 is recorded here. Decisions are cited from docs/13 §0.3.
 
@@ -35,9 +35,9 @@ the §5.3 "Needs".
 | M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 open); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
-| M5b | 2 | complete on `m5b` (base `29378d0a`, `macos` merged at `7d384396`), for review; not merged | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
+| M5b | 2 | done (merged `179a47c2`; lead re-ran fmt, clippy `-D warnings`, the four `lift_*` and style on the merge) | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
 | M5c | 2 | ready: M1a + M5a done, SoftFloat decided (D-M16) | | `census` verb exists (`cli/census.rs`); `form_census.rs` present | x87 80-bit path vs SoftFloat `extF80`; census of x87/`cmpxchg16b`/AJM/Videodec |
-| M6 | 2 | needs-M5b (M5c only if the census lists x87/`cmpxchg16b` on First Light's path) | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
+| M6 | 2 | ready: M5b done. First stop to clear: `Unimplemented libSceDiscMap:fJgP+wqifno` (M5b §7). M5c gates it only if the census lists x87/`cmpxchg16b` on First Light's path | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
 | M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
@@ -97,6 +97,6 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns | State |
 |---|---|---|---|---|
-| M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory | complete, awaiting the lead's review and merge into `macos`; the CPU helpers, the four `lift_*` macOS arms and the named `play` stop landed (`docs/waves/M5b.md` §5–§7) |
+| — | — | — | — | none. M5b merged `179a47c2`; its worktree and branch are removed. Next waves: docs/15 §5 |
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
