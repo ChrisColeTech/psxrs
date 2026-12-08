@@ -4290,6 +4290,28 @@ options, both gfx10 only (the PS4 fingerprint must not move):
   `gfx10_support/interpreter`) and the bus 02 run. After 44c73da7 compiles, rerun it through the
   dispatch check (p34: `D:\Projects\psxrs-gta6-picture\build\play`) to see what it hits next.
 
+**1b. (from the picture agent's p35diag list, GTA6-PLAN.md 6.2; goes right after 44c73da7: the
+biggest class by programs) `buffer_store_format_x`, "format 5 (V# words 00000000, 00005204) has
+no rule for a store of 1 channels": 40 programs, up from 7.** The text comes from
+`translate/gfx10/formatted_store.rs::store_format` (the `refused()` closure; the check after it
+looks the format up by number). RDNA.md's row on formatted stores (search "Refused by number:
+formats 1-19") says formats 1-19 are refused because an element under a dword shares its dword
+with other threads' elements and needs a masked update the dispatch check doesn't take yet;
+format 5 is in that range. Read what format 5 is in the format table (`BufferFormat`,
+`guest/buffer_format.rs`) first: if its element is a whole dword per thread (or the elements
+are disjoint by the thread's index), it needs no masked update and the refusal is only the
+table's; if it is a sub-dword element, it needs the masked update (`address & !3`, a
+read-modify-write that two threads of one dword can't race: D1's pair rule, `dispatch_pairs.rs`).
+Proof as for the other formatted stores (`gfx10_formatted_store`, `gfx10_store_formats`: IR for a
+group against the ISA, and `gpu` on bus 02).
+Other counts in that list (not compiling, by programs): `v_readfirstlane` may differ 26,
+`v_writelane` 10, SPIR-V `PointerWord` live with no emission 7, `buffer_store_format_d16_xyzw` 7,
+`COMPUTE_PGM_RSRC2` 6, constant-buffer V# not draw words 6, SOPP unsupported 5, `image_gather4_l`
+4. The draw side: vertex-fetch `v_readfirstlane` 18, vertex V# format no rule 8, `v_mov` reading
+an unwritten Vgpr 6. Dispatch-check refusals: "needs more than the words" 19 to 7, "stores may
+meet" 15 to 10 (the D1 steps worked): read the 10 in the next list and say whether they are
+bindings that overlap (step 3, clusters) or something else before building step 3.
+
 **2. `8cd8446` (0x94): the store-disjointness proof.** Its `v_readfirstlane` value is
 `buffer_load_format_x` at lane 0's place (index v2 = `s_buffer_load` + s6, same in every lane), and
 the program writes memory, so `unwritten_memory.rs` translates it again without the rule and
