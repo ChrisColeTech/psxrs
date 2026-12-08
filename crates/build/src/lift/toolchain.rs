@@ -20,32 +20,33 @@ pub mod parts;
 pub mod split_link;
 pub use split_link::kept as kept_parts;
 
-/// `-march=x86-64-v3` (AVX2, BMI2, FMA): the host lifted code runs on, not the guest's CPU.
-/// LIFT-SPEED item 7 / E1: `-O3` and this level against `-O2` for baseline x86-64. A package is
-/// built where it is played; the manifest records the level (`CPU_LEVEL`) and `lift-run` refuses a
-/// CPU without it (`cpu_level.rs`) rather than let the image crash.
-/// `LX_GUEST_LINKED`: the guest window's base and bound are values given at link (W-ABI), so a
-/// package's bound is chosen when it is linked and changing it compiles nothing.
-/// On arm64 there is no `-march` level to name, and `-ffp-contract=off` is mandatory (docs/13
-/// §0.2: Apple clang otherwise turns `a*b+c` into `fmadd`).
+/// `-march=x86-64-v3` (AVX2, BMI2, FMA; LIFT-SPEED E1): the host's level, recorded as `CPU_LEVEL`;
+/// `lift-run` refuses a CPU without it (`cpu_level.rs`) rather than let the image crash.
+/// `LX_GUEST_LINKED`: the guest window's base and bound are given at link (W-ABI), so changing a
+/// package's bound compiles nothing. On arm64 `-ffp-contract=off` is mandatory (docs/13 §0.2: else
+/// `a*b+c` becomes `fmadd`), and on macOS the image names its floor (D-M5), not the SDK's version.
 #[cfg(target_arch = "x86_64")]
 pub const FLAGS: [&str; 3] = ["-O3", "-march=x86-64-v3", "-DLX_GUEST_LINKED"];
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(all(not(target_arch = "x86_64"), target_os = "macos"))]
+pub const FLAGS: [&str; 4] = [
+    "-O3",
+    "-ffp-contract=off",
+    compile::MACOS_VERSION_MIN,
+    "-DLX_GUEST_LINKED",
+];
+#[cfg(not(any(target_arch = "x86_64", target_os = "macos")))]
 pub const FLAGS: [&str; 3] = ["-O3", "-ffp-contract=off", "-DLX_GUEST_LINKED"];
 /// The `-march` level in `FLAGS`, as the manifest records it.
 #[cfg(target_arch = "x86_64")]
 pub const CPU_LEVEL: &str = "x86-64-v3";
-/// On a non-x86-64 host the manifest records the host ISA (`arm64`), which `cpu_level::check`
-/// accepts (docs/13 §4.6).
+/// Elsewhere the manifest records the host ISA, which `cpu_level::check` accepts (docs/13 §4.6).
 #[cfg(not(target_arch = "x86_64"))]
 pub const CPU_LEVEL: &str = "arm64";
-/// How the lift image is linked on Windows: a PE `.exe` at a fixed image base (0x180000000) with
-/// no dynamic base. The same base lies inside arm64's dyld shared region, so on macOS the image is
-/// a PIE `MH_DYLIB` with no fixed base (`DYLIB_LINK`, docs/13 §4.6).
+/// The Windows image: a PE `.exe` at a fixed base (0x180000000), no dynamic base. That base is in
+/// arm64's dyld shared region, so macOS links a PIE `MH_DYLIB` (`DYLIB_LINK`, docs/13 §4.6).
 pub const IMAGE_FLAGS: &str =
     "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000";
-/// The macOS dylib link (docs/13 §4.6, §3.3): a PIE `MH_DYLIB`; the lifted objects call
-/// `lx_host_import`/`lx_trace_instruction` that the runner (M5b) defines, so they resolve at load.
+/// The macOS dylib link (docs/13 §3.3, §4.6): a PIE `MH_DYLIB`; runner symbols resolve at load.
 #[cfg(not(windows))]
 const DYLIB_LINK: [&str; 2] = ["-dynamiclib", "-Wl,-undefined,dynamic_lookup"];
 

@@ -32,6 +32,10 @@ pub const CONFIGURATION_DEPTH: usize = 4;
 /// Beside a package's `psxrs_cpu.h`: the generated code's function declarations, which the
 /// header includes last (W-ABI: the header itself is the same for every package).
 pub const FUNCTIONS_HEADER: &str = "psxrs_functions.h";
+/// The oldest macOS a lifted image loads on (D-M5, docs/13 §0.3): 14.4, what the code needs
+/// (`os_sync_wait_on_address`). Without it Apple clang stamps the SDK's version (27.2 here) into
+/// `LC_BUILD_VERSION`. The Rust binaries get the same floor from `.cargo/config.toml`.
+pub const MACOS_VERSION_MIN: &str = "-mmacosx-version-min=14.4";
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";
 /// A build with every call and return publishing every status flag, as before flag liveness
