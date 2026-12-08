@@ -21,6 +21,8 @@ pub(crate) const FILTER_GRAPHICS: i16 = -14;
 /// The driver's state the event calls and the submit calls share.
 pub(crate) struct Driver {
     queues: Queues,
+    /// The compute queues' rings, which `sceGnmDingDong` submits.
+    pub(crate) compute: crate::gnm_compute::ComputeQueues,
     /// Every (queue, id) a title added.
     added: Mutex<Vec<(u64, u64)>>,
     /// Whether a submit has run since the last `sceGnmSubmitDone`.
@@ -86,12 +88,12 @@ pub fn register_gnm_driver(
     crate::gnm_draws::register(registry)?;
     crate::gnm_draws2::register(registry)?;
     crate::gnm_dispatch::register(registry)?;
-    crate::gnm_compute::register(registry)?;
     crate::gnm_markers::register(registry)?;
     crate::gnm_queries::register(registry)?;
     crate::gnm_state::register(registry)?;
     let driver = Arc::new(Driver {
         queues: kernel.queues.clone(),
+        compute: crate::gnm_compute::register(registry)?,
         added: Mutex::new(Vec::new()),
         frame_open: Mutex::new(false),
     });

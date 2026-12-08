@@ -62,10 +62,16 @@ pub fn divide(i: &Instruction) -> Result<Lowered, TranslateError> {
     let operation = if i.mnemonic() == Mnemonic::Idiv {
         let dividend = if w == 8 {
             "(__int128)(int64_t)lx_sx(r0,16)".to_owned()
-        } else {
-            // RDX:RAX as a signed 2w-bit value: built unsigned (a signed value left-shifted is
-            // undefined in C), then reinterpreted, so the arm64 sanitizer run is clean (docs/13 §2.4).
+        } else if w == 64 {
+            // RDX:RAX as a signed 128-bit value: built unsigned (a signed value left-shifted is
+            // undefined in C), then reinterpreted as two's complement.
             format!("(__int128)(((__uint128_t)(r2&lx_mask({w}))<<{w})|(r0&lx_mask({w})))")
+        } else {
+            // The 2w-bit value (w 16 or 32) fits a positive `__int128`, so it must be converted
+            // through a *signed* 2w-bit integer to sign-extend it: a negative dividend divided as
+            // unsigned would overflow spuriously.
+            let signed = if w == 16 { "int32_t" } else { "int64_t" };
+            format!("(__int128)({signed})(((__uint128_t)(r2&lx_mask({w}))<<{w})|(r0&lx_mask({w})))")
         };
         // A divisor of -1 is checked before dividing: -2^127 / -1 does not fit `__int128` either.
         format!(

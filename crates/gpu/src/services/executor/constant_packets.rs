@@ -99,16 +99,20 @@ impl ConstantRam {
 }
 
 /// `IT_INDIRECT_BUFFER_CNST`, and the draw stream's `IT_INDIRECT_BUFFER`, which has the same
-/// layout (shadPS4Plus `pm4_cmds.h:871-889`): the address and words of the buffer the packet
-/// points at. Which address space it is in (the top eight bits of the size word) does not
-/// matter: there is one. A chained buffer (bit 20), which does not return, is not run.
+/// layout (shadPS4Plus `liverpool.cpp`, `pm4_cmds.h:890-908`): the address and words of the
+/// buffer the packet points at. The size is the low 20 bits of the third word; bit 20 chains
+/// (which does not return, and is not run), and bits 21-31 carry the VMID and reserved bits,
+/// which do not change the size.
 pub(super) fn indirect(body: &[u32], memory: &dyn GuestAccess) -> Result<(u64, Vec<u32>), String> {
     let [low, high, size] = exactly(body)?;
     let address = address(
         aligned(low, 4, "address")?,
         field(high, 16, "upper address")?,
     );
-    let count = field(size & 0xff_ffff, 20, "size (chained or reserved)")?;
+    if size & (1 << 20) != 0 {
+        return Err(format!("the indirect buffer at {address:#x} is chained"));
+    }
+    let count = size & 0x000f_ffff;
     let mut bytes = vec![0u8; count as usize * 4];
     if !bytes.is_empty() {
         let read = spent(Span::CommandReads, || memory.read(address, &mut bytes));

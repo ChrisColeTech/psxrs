@@ -2,14 +2,15 @@
 //! *read_ptr)` (and its `...WithPriority` form) validates the request and registers a ring,
 //! answering the vqueue id in `[1, 56]` and zeroing the guest read pointer; `sceGnmUnmapComputeQueue
 //! (vqid)` frees it. The pipe count is seven (the eighth is reserved by system software) and eight
-//! queues per pipe. The compute rings are not dispatched: the driver's graphics path serves the
-//! title, and a compute dispatch would stop by name where it enters the renderer.
+//! queues per pipe. A mapped ring is what `sceGnmDingDong` submits (`gnm_ding_dong.rs`); otherwise
+//! the driver's graphics path serves the title and a compute dispatch would stop by name where it
+//! enters the renderer.
 //! reference-matched: shadPS4 `gnmdriver/gnmdriver.cpp:1245-1285` (the checks, the vqueue id, the
-//! zeroed read pointer), `:2500-2503` (unmap), `gnmdriver/gnm_error.h:54-60` (the codes);
-//! `video_core/amdgpu/liverpool.h:37-39` (`NumComputePipes` 7, `NumQueuesPerPipe` 8); the
+//! zeroed read pointer, the registered ring), `:2500-2503` (unmap), `gnm_error.h:54-60` (the
+//! codes); `video_core/amdgpu/liverpool.h:37-39` (`NumComputePipes` 7, `NumQueuesPerPipe` 8); the
 //! exports `29oKvKXzEZo`, `A+uGq+3KFtQ`, `ArSg-TGinhk`.
 
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::{Args, Registry, RegistryError, Value};
 
@@ -24,16 +25,47 @@ const INVALID_RING_BASE_ADDR: u64 = 0x80d1_7003;
 const INVALID_READ_PTR_ADDR: u64 = 0x80d1_7004;
 const NO_FREE_QUEUE: u64 = 0x80d1_70ff;
 
-#[derive(Default)]
-struct Queues {
-    used: Mutex<Vec<bool>>,
+/// A mapped ring: its base, its size in dwords and the write offset `sceGnmDingDong` last saw.
+#[derive(Clone, Copy)]
+pub(crate) struct Ring {
+    pub(crate) base: u64,
+    pub(crate) size_dw: u32,
+    pub(crate) next: u32,
 }
 
-pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
-    let state = Arc::new(Queues {
-        used: Mutex::new(vec![false; SLOTS]),
-    });
-    let mapped = Arc::clone(&state);
+/// The compute queues' rings, by vqueue id less one.
+#[derive(Clone)]
+pub(crate) struct ComputeQueues(Arc<Mutex<Vec<Option<Ring>>>>);
+
+impl ComputeQueues {
+    fn slots(&self) -> Result<MutexGuard<'_, Vec<Option<Ring>>>, RegistryError> {
+        self.0
+            .lock()
+            .map_err(|_| RegistryError::new(LIBRARY, "compute queues", "lock poisoned"))
+    }
+
+    /// The ring vqueue `vqid` (from one) names.
+    pub(crate) fn ring(&self, vqid: u32) -> Option<Ring> {
+        let slot = (vqid as usize).checked_sub(1)?;
+        self.slots().ok()?.get(slot).copied().flatten()
+    }
+
+    /// Records the offset `sceGnmDingDong` submitted up to.
+    pub(crate) fn set_next(&self, vqid: u32, next: u32) -> Result<(), RegistryError> {
+        let Some(slot) = (vqid as usize).checked_sub(1).filter(|slot| *slot < SLOTS) else {
+            return Ok(());
+        };
+        let mut slots = self.slots()?;
+        if let Some(ring) = slots[slot].as_mut() {
+            ring.next = next;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn register(registry: &mut Registry) -> Result<ComputeQueues, RegistryError> {
+    let state = ComputeQueues(Arc::new(Mutex::new(vec![None; SLOTS])));
+    let mapped = state.clone();
     registry.register_with_arity(
         LIBRARY,
         "29oKvKXzEZo",
@@ -41,7 +73,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         5,
         Arc::new(move |args| map(&mapped, args)),
     )?;
-    let mapped = Arc::clone(&state);
+    let mapped = state.clone();
     registry.register_with_arity(
         LIBRARY,
         "A+uGq+3KFtQ",
@@ -49,24 +81,18 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         6,
         Arc::new(move |args| map(&mapped, args)),
     )?;
-    let unmapped = Arc::clone(&state);
+    let unmapped = state.clone();
     registry.register_with_arity(
         LIBRARY,
         "ArSg-TGinhk",
         "sceGnmUnmapComputeQueue",
         1,
         Arc::new(move |args| unmap(&unmapped, args)),
-    )
+    )?;
+    Ok(state)
 }
 
-fn slots(state: &Queues) -> Result<std::sync::MutexGuard<'_, Vec<bool>>, RegistryError> {
-    state
-        .used
-        .lock()
-        .map_err(|_| RegistryError::new(LIBRARY, "compute queues", "lock poisoned"))
-}
-
-fn map(state: &Queues, args: &dyn Args) -> Result<Value, RegistryError> {
+fn map(state: &ComputeQueues, args: &dyn Args) -> Result<Value, RegistryError> {
     let pipe = args.integer(0).unwrap_or(0) as u32;
     let queue = args.integer(1).unwrap_or(0) as u32;
     let ring_base = args.integer(2).unwrap_or(0);
@@ -87,22 +113,26 @@ fn map(state: &Queues, args: &dyn Args) -> Result<Value, RegistryError> {
     if !read_ptr.is_multiple_of(4) {
         return Ok(Value::Integer(INVALID_READ_PTR_ADDR));
     }
-    let mut used = slots(state)?;
-    let Some(slot) = used.iter().position(|free| !free) else {
+    let mut slots = state.slots()?;
+    let Some(slot) = slots.iter().position(Option::is_none) else {
         return Ok(Value::Integer(NO_FREE_QUEUE));
     };
-    used[slot] = true;
-    drop(used);
+    slots[slot] = Some(Ring {
+        base: ring_base,
+        size_dw: ring_size,
+        next: 0,
+    });
+    drop(slots);
     if read_ptr != 0 {
         args.write_memory(read_ptr, &0u32.to_le_bytes())?;
     }
     Ok(Value::Integer(slot as u64 + 1))
 }
 
-fn unmap(state: &Queues, args: &dyn Args) -> Result<Value, RegistryError> {
+fn unmap(state: &ComputeQueues, args: &dyn Args) -> Result<Value, RegistryError> {
     let vqid = args.integer(0).unwrap_or(0) as u32;
     if let Some(slot) = (vqid as usize).checked_sub(1).filter(|slot| *slot < SLOTS) {
-        slots(state)?[slot] = false;
+        state.slots()?[slot] = None;
     }
     Ok(Value::Integer(0))
 }

@@ -36,7 +36,7 @@ fn a_plain_folder_is_its_own_app0() {
     let app0 = root(&path.to_string_lossy())
         .expect("probes")
         .expect("served");
-    assert_eq!(app0, App0::Folder(path.clone()));
+    assert_eq!(app0, App0::Folders(vec![path.clone()]));
     // The VFS over it serves the folder's own files.
     let served = vfs(&app0).expect("vfs");
     assert_eq!(
@@ -48,6 +48,47 @@ fn a_plain_folder_is_its_own_app0() {
         Ok(Some(os::Node::File { size: 4, .. }))
     ));
     std::fs::remove_dir_all(path).expect("remove");
+}
+
+/// A patch over its application serves `/app0` from both host folders: the upper layer's file
+/// wins by path, and a file only the lower layer has shows through (docs/13 §6.3).
+#[test]
+fn layered_folders_serve_the_upper_first_and_show_the_lower() {
+    let upper = folder("layer-upper");
+    let lower = folder("layer-lower");
+    write(&upper.join("eboot.bin"), b"patched");
+    write(&upper.join("patched-only.dat"), b"one");
+    write(&lower.join("eboot.bin"), b"base");
+    write(&lower.join("base-only.dat"), b"two");
+    let app0 = App0::Folders(vec![upper.clone(), lower.clone()]);
+    let served = vfs(&app0).expect("vfs");
+    let bytes = |guest: &str| {
+        let mut file = served.open(guest).expect("open").expect("file");
+        let mut out = Vec::new();
+        let mut buffer = [0u8; 16];
+        loop {
+            let got = file.read_at(out.len() as u64, &mut buffer).expect("read");
+            if got == 0 {
+                break;
+            }
+            out.extend_from_slice(&buffer[..got]);
+        }
+        out
+    };
+    assert_eq!(
+        bytes("/app0/eboot.bin"),
+        b"patched",
+        "the upper layer's file wins"
+    );
+    assert_eq!(
+        bytes("/app0/base-only.dat"),
+        b"two",
+        "the lower shows through"
+    );
+    assert_eq!(bytes("/app0/patched-only.dat"), b"one");
+    assert_eq!(served.node("/app0/absent.dat").expect("node"), None);
+    std::fs::remove_dir_all(upper).expect("remove");
+    std::fs::remove_dir_all(lower).expect("remove");
 }
 
 /// A dump tool's layout (`app0`, `source`, `sce_sys`) serves its `app0` folder, and below it
@@ -62,7 +103,7 @@ fn a_dumped_folder_serves_its_app0_then_its_metadata() {
     let app0 = root(&path.to_string_lossy())
         .expect("probes")
         .expect("served");
-    assert_eq!(app0, App0::Dumped(path.clone()));
+    assert_eq!(app0, App0::Dumped(vec![path.clone()]));
     let served = vfs(&app0).expect("vfs");
     let size = |guest: &str| match served.node(guest).expect("node") {
         Some(os::Node::File { size, .. }) => Some(size),

@@ -21,6 +21,7 @@ use crate::model::Registers;
 
 const MEMORY: u32 = 0;
 const MEMORY_THROUGH_CACHE: u32 = 3;
+const GDS: u32 = 1;
 const PACKET_WORD: u32 = 2;
 const SOURCE_IS_REGISTER: u32 = 1 << 26;
 const TARGET_IS_REGISTER: u32 = 1 << 27;
@@ -29,6 +30,7 @@ const TARGET_STAYS: u32 = 1 << 29;
 pub(super) fn dma_data(
     body: &[u32],
     registers: &mut Registers,
+    gds: &mut [u8],
     memory: &dyn GuestAccess,
 ) -> Result<(), String> {
     let [
@@ -41,11 +43,6 @@ pub(super) fn dma_data(
     ] = words(body)?;
     let (source, target) = (control >> 29 & 3, control >> 20 & 3);
     let count = (command & 0x1f_ffff) as usize;
-    if !matches!(target, MEMORY | MEMORY_THROUGH_CACHE) {
-        return Err(format!(
-            "a DMA transfer to destination {target} at {target_low:#x} (the GDS)"
-        ));
-    }
     if command & SOURCE_IS_REGISTER != 0 {
         return Err(format!(
             "a DMA transfer out of register space at {source_low:#x}"
@@ -63,11 +60,25 @@ pub(super) fn dma_data(
             let word = source_low.to_le_bytes();
             word.iter().copied().cycle().take(count).collect()
         }
-        other => return Err(format!("a DMA transfer from source {other} (the GDS)")),
+        GDS => {
+            let range = gds_range(source_low, count, gds)?;
+            gds[range].to_vec()
+        }
+        other => return Err(format!("a DMA transfer from source {other}")),
     };
     if command & TARGET_IS_REGISTER == 0 {
-        let address = u64::from(target_low) | u64::from(target_high) << 32;
-        return store(memory, address, &bytes);
+        return match target {
+            MEMORY | MEMORY_THROUGH_CACHE => {
+                let address = u64::from(target_low) | u64::from(target_high) << 32;
+                store(memory, address, &bytes)
+            }
+            GDS => {
+                let range = gds_range(target_low, bytes.len(), gds)?;
+                gds[range].copy_from_slice(&bytes);
+                Ok(())
+            }
+            other => Err(format!("a DMA transfer to destination {other}")),
+        };
     }
     let stays = command & TARGET_STAYS != 0;
     let words = bytes.as_chunks::<4>().0.iter().enumerate();
@@ -78,4 +89,14 @@ pub(super) fn dma_data(
             .ok_or_else(|| format!("a DMA transfer to register {register:#x} outside the file"))?;
     }
     Ok(())
+}
+
+/// The GDS bytes at `offset` of `count`; an offset and count that leave the 64 KiB is named.
+fn gds_range(offset: u32, count: usize, gds: &[u8]) -> Result<std::ops::Range<usize>, String> {
+    let start = offset as usize;
+    let end = start
+        .checked_add(count)
+        .filter(|end| *end <= gds.len())
+        .ok_or_else(|| format!("a DMA transfer of {count} bytes at GDS {offset:#x} leaves it"))?;
+    Ok(start..end)
 }

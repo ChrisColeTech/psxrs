@@ -11,7 +11,7 @@ use crate::gnm_submit::{LIBRARY, Submit};
 use crate::gnm_submit_buffers::{INVALID_BUFFERS, Pairs, pairs_from};
 use crate::video_out_constants::{FLIP_QUEUE_FULL, HANDLE, INVALID_HANDLE};
 use crate::video_out_port::is_port;
-use crate::{Args, Registry, RegistryError, Value};
+use crate::{Args, CommandBuffer, GraphicsEvent, Registry, RegistryError, Value};
 
 const FLIP_FULL: u64 = 0x80d1_1081;
 /// The `WaitRegMem` opcode of a flip-done wait packet.
@@ -41,7 +41,21 @@ pub(crate) fn register(registry: &mut Registry, state: &Arc<Submit>) -> Result<(
         "sceGnmInsertWaitFlipDone",
         4,
         Arc::new(move |args| wait.wait_flip_done(args).map(Value::Integer)),
-    )
+    )?;
+    for (nid, name, arity) in [
+        ("bX5IbRvECXk", "sceGnmDingDong", 2),
+        ("byXlqupd8cE", "sceGnmDingDongForWorkload", 3),
+    ] {
+        let ding = Arc::clone(state);
+        registry.register_with_arity(
+            LIBRARY,
+            nid,
+            name,
+            arity,
+            Arc::new(move |args| ding.ding_dong(args).map(Value::Integer)),
+        )?;
+    }
+    Ok(())
 }
 
 impl Submit {
@@ -132,5 +146,50 @@ impl Submit {
         write(args, at, &words)?;
         self.run(args, buffers)?;
         crate::video_out_flip::submit(&self.video, index, argument, true)
+    }
+
+    /// `sceGnmDingDong(vqid, next_offs_dw)`: submits the ASC ring from the offset last seen up to
+    /// `next_offs_dw` (wrapping the ring), then records the new offset. A vqueue of 0 is a no-op.
+    /// reference-matched: shadPS4Plus `gnmdriver/gnmdriver.cpp:289-340`.
+    pub(crate) fn ding_dong(&self, args: &dyn Args) -> Result<u64, RegistryError> {
+        let vqid = args.integer(0).unwrap_or(0) as u32;
+        let next = args.integer(1).unwrap_or(0) as u32;
+        if vqid == 0 {
+            return Ok(0);
+        }
+        let Some(ring) = self.driver.compute.ring(vqid) else {
+            return Ok(0);
+        };
+        let end = if next != 0 { next } else { ring.size_dw };
+        let mut spans: Vec<(u64, u32)> = Vec::new();
+        let mut offset = ring.next.min(ring.size_dw);
+        if end < offset {
+            spans.push((ring.base + u64::from(offset) * 4, ring.size_dw - offset));
+            offset = 0;
+        }
+        if end > offset {
+            spans.push((ring.base + u64::from(offset) * 4, end - offset));
+        }
+        self.driver.compute.set_next(vqid, next)?;
+        let pairs: Pairs = spans
+            .iter()
+            .map(|(address, words)| {
+                (
+                    CommandBuffer {
+                        address: *address,
+                        bytes: *words * 4,
+                    },
+                    CommandBuffer {
+                        address: 0,
+                        bytes: 0,
+                    },
+                )
+            })
+            .collect();
+        for event in self.video.host.submit(&pairs, &*self.video.memory)? {
+            let GraphicsEvent::EndOfPipe { ident } = event;
+            self.driver.raise(ident)?;
+        }
+        Ok(0)
     }
 }

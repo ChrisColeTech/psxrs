@@ -100,6 +100,44 @@ pub(crate) fn register(registry: &mut Registry, http: Shared) -> Result<(), Regi
             Ok(Value::Integer(answer))
         }),
     )?;
+    let shared = Arc::clone(&http);
+    registry.register_with_arity(
+        LIB,
+        "EY28T2bkN7k",
+        "sceHttpAddRequestHeader",
+        4,
+        Arc::new(move |args| {
+            let id = args.integer(0).unwrap_or(0);
+            if lock(&shared).object(Kind::Request, id).is_none() {
+                return Ok(Value::Integer(INVALID_ID));
+            }
+            if text(args, args.integer(1).unwrap_or(0)).is_none()
+                || text(args, args.integer(2).unwrap_or(0)).is_none()
+            {
+                return Ok(Value::Integer(FAULT));
+            }
+            Ok(Value::Integer(0))
+        }),
+    )?;
+    let shared = Arc::clone(&http);
+    registry.register_with_arity(
+        LIB,
+        "aCYPMSUIaP8",
+        "sceHttpGetAllResponseHeaders",
+        3,
+        Arc::new(move |args| {
+            let cleared = |address: u64| {
+                address == 0 || args.write_memory(address, &0u64.to_le_bytes()).is_ok()
+            };
+            if !cleared(args.integer(1).unwrap_or(0)) || !cleared(args.integer(2).unwrap_or(0)) {
+                return Ok(Value::Integer(FAULT));
+            }
+            Ok(Value::Integer(result(
+                &shared,
+                args.integer(0).unwrap_or(0),
+            )))
+        }),
+    )?;
     registry.register_with_arity(
         LIB,
         "P5pdoykPYTk",

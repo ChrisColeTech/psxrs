@@ -19,6 +19,7 @@ pub const PFP_SYNC_ME: u8 = 0x42;
 pub const EVENT_WRITE: u8 = 0x46;
 pub const EVENT_WRITE_END_OF_PIPE: u8 = 0x47;
 pub const EVENT_WRITE_END_OF_SHADER: u8 = 0x48;
+pub const RELEASE_MEMORY: u8 = 0x49;
 pub const DMA_DATA: u8 = 0x50;
 pub const ACQUIRE_MEMORY: u8 = 0x58;
 pub const LOAD_CONSTANT_RAM: u8 = 0x80;

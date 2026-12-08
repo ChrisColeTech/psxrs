@@ -57,10 +57,10 @@ pub(super) fn register(
 }
 
 /// The port's volume per channel with its mix level applied.
-pub(super) fn volume(port: &Port) -> [i32; 2] {
+pub(super) fn volume(port: &Port) -> [i32; 8] {
     let mixed = |volume: i32| {
         let scaled = i64::from(volume) * i64::from(port.mix_level) / i64::from(VOLUME_0DB);
         i32::try_from(scaled).unwrap_or(i32::MAX)
     };
-    [mixed(port.volume[0]), mixed(port.volume[1])]
+    std::array::from_fn(|channel| mixed(port.volume[channel]))
 }
