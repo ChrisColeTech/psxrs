@@ -11,7 +11,13 @@ mod audio_gone;
 mod counters;
 #[cfg(windows)]
 mod disk;
+#[cfg(target_os = "macos")]
+#[path = "platform/disk_macos.rs"]
+mod disk;
 #[cfg(windows)]
+mod local_time;
+#[cfg(target_os = "macos")]
+#[path = "platform/local_time_macos.rs"]
 mod local_time;
 #[cfg(windows)]
 mod media;
@@ -21,28 +27,44 @@ mod media_reader;
 mod media_types;
 #[cfg(windows)]
 mod random;
+#[cfg(target_os = "macos")]
+#[path = "platform/random_macos.rs"]
+mod random;
 #[cfg(windows)]
 mod socket_addresses;
+#[cfg(target_os = "macos")]
+mod socket_addresses_macos;
 #[cfg(windows)]
 mod socket_wait;
+#[cfg(target_os = "macos")]
+mod socket_wait_macos;
 #[cfg(windows)]
 mod sockets;
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+#[path = "platform/sockets_macos.rs"]
+mod sockets;
+#[cfg(not(any(windows, target_os = "macos")))]
 #[path = "platform/sockets_absent.rs"]
 mod sockets;
 
 pub(crate) use counters::{cpu_times, read_tsc, tsc_frequency};
 pub(crate) use sockets::{HostSocket, ready as sockets_ready};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) use local_time::offset_at as zone_offset_at;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) use random::fill as fill_random;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn zone_offset_at(_utc: i64) -> Result<i64, RegistryError> {
-    let reason = "only the Windows host zone reader exists";
+    let reason = "only the Windows and macOS host zone readers exist";
     Err(RegistryError::new("host time zone", "offset", reason))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn fill_random(_: &mut [u8]) -> Result<(), RegistryError> {
+    let reason = "only the Windows and macOS random sources exist";
+    Err(RegistryError::new("host random", "fill", reason))
 }
 
 use std::sync::Arc;
@@ -55,15 +77,15 @@ pub(crate) fn codec_host() -> Arc<dyn crate::ps5_hle::ajm::host::CodecHost> {
 }
 
 /// The bytes that can still be written under the existing host folder `folder`.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn free_bytes(folder: &std::path::Path) -> Result<u64, RegistryError> {
     disk::free_bytes(folder)
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn free_bytes(folder: &std::path::Path) -> Result<u64, RegistryError> {
     let folder = folder.display().to_string();
-    let reason = "only the Windows free-space query exists";
+    let reason = "only the Windows and macOS free-space queries exist";
     Err(RegistryError::new("host disk", folder, reason))
 }
 
@@ -164,11 +186,17 @@ pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
     })
 }
 
-#[cfg(not(windows))]
+/// The host zone's rules read through `localtime_r` (macOS).
+#[cfg(target_os = "macos")]
+pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
+    local_time::host_zone()
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
     Err(RegistryError::new(
         "gettimeofday",
         "host time zone",
-        "only the Windows host zone reader exists",
+        "only the Windows and macOS host zone readers exist",
     ))
 }
