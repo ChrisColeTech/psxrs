@@ -55,6 +55,12 @@ impl Tables {
         }
     }
 
+    /// The free bits met so far, each with its table.
+    pub(in crate::translate) fn free_bits(&self) -> Vec<(ValueId, Table)> {
+        let bits = self.atoms.iter();
+        bits.map(|(id, index)| (*id, atom_table(*index))).collect()
+    }
+
     /// Whether every assignment that sets the bit with table `bit` sets the one with `other`.
     pub(in crate::translate) fn implies(bit: &Table, other: &Table) -> bool {
         bit.iter().zip(other).all(|(a, b)| a & !b == 0)

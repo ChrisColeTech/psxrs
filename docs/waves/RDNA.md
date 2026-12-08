@@ -4191,6 +4191,35 @@ whole program; my guess, not yet shown, is that the value reads memory in a prog
 memory, which `first.rs` requires not), 8d04826 stops at `v_mov_b32 Sgpr(70)`
 ("a scalar written where lanes were off"), 8ebc4a3 still stops at `v_readfirstlane` (0x12c).
 
+**44c73da7's `s_bcnt1` inside the loop: refused by name, with the reason (no new rule).** Found
+with the truth tables: the mask is `A AND B`, B `Select(154, X, Not(167))` with 154 = the loop's
+header predicate (146) AND a vote; the counterexample the tables give is 146 = 0 (a lane outside
+the open loop's predicate) with an inner loop's exec variable 164 = 1, because that variable
+starts from `66`, the thread-range compare, not from the open loop's predicate: the translator's
+EXEC for a lane that has left the open loop is the first turn's. The ballot counts every thread of
+the group (the loop must turn together, `together`), so such a lane would add a bit the
+hardware's EXEC mask makes 0. The refusal now says so ("inside a loop, and its bit is not shown to
+be 0 for a lane that has left the loop"); `mask_in_open_loops` also drops assignments a loop
+variable's own predicate rules out (`implies_through_loops`). What a proof needs: the open loop's
+exec carried as a variable (so a lane's EXEC after turn 1 is a function of the header predicate)
+or the mask's formula shown to AND an exec-masked compare made in this turn. No new IR/device
+test for the refusal (the program's own listing is the case); an exec-narrowing loop where lanes
+leave at different turns is the test to write with that proof.
+
+**The readfirstlane leftovers, reasons found.** 8cd8446 (0x94): **the guess was right**
+(`unwritten_memory.rs`: a read taken as the same in every lane is translated again without the
+rule when the program writes memory; the second pass stops at `BufferWord` of the value 72, the
+`buffer_load_format_x` the value comes from). The proof it needs: that no store of the program
+can reach the read's place, e.g. the read's binding is a draw constant (`FetchedBuffer`) that no
+store targets, and its address is made only of dispatch words (v2 = `s_buffer_load` + s6 is the
+same in every lane, so the place is lane 0's). 8ebc4a3 (0x12c): not this idiom. It is a
+**waterfall loop** in a group of 32 with a wave of 64: `v_readfirstlane vcc_lo, v2; v_cmp_eq_u32
+(sdwa) s[0:1], vcc_lo, v2; s_and_saveexec_b64; ...; s_andn2_b64 exec, s[6:7], s[0:1];
+s_cbranch_execnz` with EXEC spilled through `v_writelane/v_readlane v44`, entered under
+`v_cmpx_gt_i32`: `waterfall_shapes.rs` doesn't know the SDWA compare form or the spill, and EXEC
+isn't every lane there. 8d04826 (`v_mov_b32 Sgpr(70)`, "a scalar written where lanes were off"):
+not looked at.
+
 **`exec = -exec` and 2D groups (the v_readfirstlane class, wave 64):** a ballot of EXEC with every
 lane on, whole waves and a dispatch that can't end inside a group, is a constant (all ones:
 `ballot.rs`), so `-exec` is 1 and its lane bit is `place == 0`, and `first.rs` computes the value

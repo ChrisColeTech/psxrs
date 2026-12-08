@@ -89,7 +89,16 @@ impl Translator<'_> {
             || self.mask_in_open_loops(bit)
             || self.mask_inside_block(bit);
         if !everywhere && !inside {
-            let reason = format!("{mask:?} read as an integer holds lanes outside this block");
+            let reason = match self.frames.is_empty() {
+                true => format!("{mask:?} read as an integer holds lanes outside this block"),
+                // The mask's formula is the block's view: for a lane that left the loop it
+                // is not shown to be 0 (the exec the loop's inner values start from is the
+                // first turn's), and the ballot counts every thread of the group.
+                false => format!(
+                    "{mask:?} read as an integer inside a loop, and its bit is not shown to be \
+                     0 for a lane that has left the loop"
+                ),
+            };
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
         Ok(bit)

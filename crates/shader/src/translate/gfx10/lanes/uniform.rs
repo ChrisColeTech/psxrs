@@ -85,9 +85,27 @@ impl Translator<'_> {
         let Some(mine) = self.table(bit, &mut tables) else {
             return false;
         };
-        self.frames.iter().all(|frame| {
-            self.table(frame.entered.0, &mut tables)
-                .is_some_and(|other| Tables::implies(&mine, &other))
+        let mut headers = Vec::new();
+        for frame in &self.frames {
+            let Some(header) = self.table(frame.entered.0, &mut tables) else {
+                return false;
+            };
+            headers.push((frame.entered.0, header));
+        }
+        let free = tables.free_bits();
+        headers.iter().all(|(variable, header)| {
+            // A free bit that can only be set where the header's predicate is (a loop's
+            // variable, `loop_implies.rs`) is never set where it isn't: those assignments
+            // can't happen.
+            let mut possible = mine;
+            for (id, set) in &free {
+                if self.implies_through_loops(*id, *variable) {
+                    for (word, bits) in possible.iter_mut().zip(set.iter().zip(header)) {
+                        *word &= !(bits.0 & !bits.1);
+                    }
+                }
+            }
+            Tables::implies(&possible, header)
         })
     }
 
