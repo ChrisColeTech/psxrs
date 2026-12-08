@@ -24,6 +24,17 @@ pub fn process_path(pid: u32) -> String {
     }
 }
 
+/// The absolute executable path of every process running now, empty ones dropped.
+pub fn running_process_paths() -> Vec<String> {
+    running_pids()
+        .into_iter()
+        .filter_map(|pid| {
+            let path = process_path(pid);
+            (!path.is_empty()).then_some(path)
+        })
+        .collect()
+}
+
 pub fn find_running_games(games: &[Game]) -> BTreeMap<String, u32> {
     let mut result = BTreeMap::new();
     for pid in running_pids() {

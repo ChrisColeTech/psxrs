@@ -109,6 +109,12 @@ pub fn find_running_games(games: &[Game]) -> BTreeMap<String, u32> {
     sys::find_running_games(games)
 }
 
+/// The absolute executable path of every process running now, empty ones dropped. The streaming
+/// build test counts these to know the fake engine and the child it started are up.
+pub fn running_process_paths() -> Vec<String> {
+    sys::running_process_paths()
+}
+
 /// Re-checks that `pid` runs `executable`, then asks it to close (WM_CLOSE to its visible windows;
 /// SIGTERM on macOS and Linux). Never forces. False when nothing was asked.
 pub fn request_close(pid: u32, executable: &str) -> bool {
