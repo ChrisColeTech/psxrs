@@ -10,7 +10,9 @@
 
 /// The switch: tracking by page protection is the default; `watch` keeps the write watch (the
 /// F2 correctness run passed with 0 watch-check disagreements, AUDIT-EXEC.md).
+#[cfg(windows)]
 pub const SWITCH_ENV: &str = "PSXRS_LIFT_TRACK";
+#[cfg(windows)]
 pub const SWITCH_WATCH: &str = "watch";
 /// Guest memory as shared sections (docs/12 F3) is the default since its check run; `off` keeps
 /// the runner's private reservation. The image reads the same variable from the environment it
@@ -20,6 +22,7 @@ pub const VIEWS_ENV: &str = "PSXRS_LIFT_VIEWS";
 #[cfg(windows)]
 pub const VIEWS_OFF: &str = "off";
 /// The environment variable that names the block for the image.
+#[cfg(windows)]
 pub const ENV: &str = "PSXRS_LIFT_MEMORY";
 /// The header's first word once the runner has mapped the block and installed its handler.
 #[cfg(windows)]
@@ -32,6 +35,7 @@ pub const HEADER_BYTES: usize = 0x1000;
 pub const FAULTS: usize = 8;
 /// Pages per lock word: the host and the runner change a page's bits and its protection only
 /// while holding its stripe's lock, so a page is never armed and writable at once.
+#[cfg(windows)]
 pub const STRIPE_PAGES: u64 = 512;
 /// 4 KiB pages in the largest guest window (`WINDOW_SIZE / WATCH_PAGE`). The block is backed by
 /// the paging file and its pages are touched only as the guest uses them.
@@ -78,5 +82,7 @@ pub const BLOCK_BYTES: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
 /// Hot pages: one found written at this many looks in a row is left unarmed (always reported
 /// written, as it would be) for the next `HOT_SKIP` looks of it, so a page rewritten every
 /// frame costs no fault and no re-arm.
+#[cfg(windows)]
 pub const HOT_HARVESTS: u8 = 4;
+#[cfg(windows)]
 pub const HOT_SKIP: u8 = 64;

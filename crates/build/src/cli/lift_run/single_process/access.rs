@@ -151,6 +151,7 @@ impl GuestMapper for Access {
 impl Access {
     /// A mapping without an address lands at the runner's next free place; `Args::map_memory`.
     fn map_place(&self, hint: u64, size: u64) -> Result<u64, RegistryError> {
+        // SAFETY: `ops` came from the loaded image, which stays mapped; the ABI is `lx_guest_map`.
         let placed = unsafe { (self.ops.map)(hint, size, 0x4000) };
         if placed == 0 {
             return Err(RegistryError::new(
@@ -165,6 +166,7 @@ impl Access {
     /// `Args::map_memory` (hinted, with the guest's protection bits).
     pub(super) fn map(&self, hint: u64, size: u64, protection: u32) -> Result<u64, RegistryError> {
         super::refuse_closed(&self.closed, hint, size)?;
+        // SAFETY: `ops` came from the loaded image, which stays mapped; the ABI is `lx_guest_map`.
         let placed = unsafe { (self.ops.map)(hint, size, 0x4000) };
         if placed == 0 {
             return Err(RegistryError::new(
@@ -186,6 +188,7 @@ impl Access {
         check: bool,
     ) -> Result<u64, RegistryError> {
         super::refuse_closed(&self.closed, hint, size)?;
+        // SAFETY: `ops` came from the loaded image; the ABI is `lx_guest_reserve`.
         let placed = unsafe { (self.ops.reserve)(hint, size, align, check as i32) };
         if placed == 0 {
             return Err(RegistryError::new(
@@ -199,6 +202,7 @@ impl Access {
 
     pub(super) fn unmapped(&self, (address, size): (u64, u64)) -> Result<(), RegistryError> {
         self.settle()?;
+        // SAFETY: `ops` came from the loaded image; the ABI is `lx_guest_unmap`.
         if unsafe { (self.ops.unmap)(address, size) } == 0 {
             return Err(RegistryError::new(
                 "guest memory",
@@ -217,6 +221,7 @@ impl Access {
         self.settle()?;
         let access =
             os::Protections::access(protection) & (os::Protections::READ | os::Protections::WRITE);
+        // SAFETY: `ops` came from the loaded image; the ABI is `lx_guest_protect`.
         if unsafe { (self.ops.protect)(address, size, access) } == 0 {
             return Err(RegistryError::new(
                 "guest memory",
@@ -409,6 +414,7 @@ impl<'a> os::Args for ImportArgs<'a> {
     }
 
     fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
+        // SAFETY: `ops` came from the loaded image, which stays mapped; the ABI is `lx_guest_query`.
         let mapped = unsafe { (self.access.ops.query)(address, size) } != 0;
         Ok(mapped)
     }

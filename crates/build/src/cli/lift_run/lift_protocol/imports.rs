@@ -68,6 +68,7 @@ pub(crate) fn host_imports(manifest: &Manifest) -> Vec<(&str, &str)> {
 }
 
 /// Each import index's name, for the sampler's lines (the NID when it has no name).
+#[cfg(windows)]
 pub(super) fn names(hosts: &[(&str, &str)]) -> Vec<String> {
     hosts
         .iter()

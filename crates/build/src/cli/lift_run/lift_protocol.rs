@@ -31,6 +31,7 @@ mod workers;
 
 #[cfg(windows)]
 use std::path::Path;
+#[cfg(windows)]
 use std::sync::Arc;
 #[cfg(windows)]
 use std::sync::mpsc;

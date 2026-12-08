@@ -176,7 +176,7 @@ pub(super) fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
     out.push_str("{0}};\n");
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "tests/runner.rs"]
 mod tests;
 

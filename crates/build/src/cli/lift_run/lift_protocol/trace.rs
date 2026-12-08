@@ -38,11 +38,14 @@ pub(super) fn threads() -> bool {
 }
 
 /// What a trace line says of an import's call site: the caller, the thread, the six integer
-/// arguments and the first two stack words.
+/// arguments and the first two stack words. The arguments are read by the answer lines, which are
+/// Windows-only; the single-process run records the site for its fault line but never the args.
 pub(crate) struct Site {
     pub(crate) caller: u64,
     pub(crate) thread: u64,
+    #[allow(dead_code)]
     pub(crate) integers: [u64; 6],
+    #[allow(dead_code)]
     pub(crate) stack: [u64; 2],
 }
 

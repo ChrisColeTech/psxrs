@@ -21,7 +21,6 @@ pub(super) mod access;
 #[derive(Clone, Copy)]
 pub(super) struct GuestOps {
     pub(super) base: usize,
-    size: u64,
     pub(super) bound: u64,
     read: unsafe extern "C" fn(u64, *mut u8, usize, *mut u64) -> i32,
     write: unsafe extern "C" fn(u64, *const u8, usize, *mut u64) -> i32,
@@ -39,6 +38,8 @@ pub(super) struct GuestOps {
 }
 
 struct LxHost {
+    // Written here, read by the dylib through the pointer; Rust never reads it back.
+    #[allow(dead_code)]
     host_import: unsafe extern "C" fn(
         u32,
         u64,
@@ -55,6 +56,8 @@ struct LxHost {
 #[repr(C)]
 struct LxGuestWindow {
     base: *mut u8,
+    // Filled by `lx_guest_prepare`, read from C; the Rust side uses only `base` and `bound`.
+    #[allow(dead_code)]
     size: u64,
     bound: u64,
 }
@@ -104,7 +107,6 @@ pub(super) fn execute(
     }
     let ops = GuestOps {
         base: window.base as usize,
-        size: window.size,
         bound: window.bound,
         ..ops
     };
@@ -186,7 +188,9 @@ unsafe extern "C" fn serve(
     };
     // SAFETY: the runner keeps these arrays alive for the call; their lengths are the ABI's.
     let integers = unsafe { std::slice::from_raw_parts(integers, 6) };
+    // SAFETY: as above, the runner owns 16 vector words for the whole call.
     let vectors = unsafe { std::slice::from_raw_parts(vectors, 16) };
+    // SAFETY: as above, the runner owns 4 stack words for the whole call.
     let stack = unsafe { std::slice::from_raw_parts(stack, 4) };
     let args = access::ImportArgs {
         integers,
@@ -206,22 +210,22 @@ unsafe extern "C" fn serve(
             };
             let (library, nid) = (import.module().to_owned(), import.nid().to_owned());
             let result = run.registry.call_bound(import, call);
-            if let Err(error) = &result {
-                if faults::is_fault(error) {
-                    let site = Site {
-                        caller,
-                        thread,
-                        integers: integers.try_into().unwrap_or_default(),
-                        stack: [
-                            stack.first().copied().unwrap_or(0),
-                            stack.get(1).copied().unwrap_or(0),
-                        ],
-                    };
-                    trace::write(&trace::fault_line(&library, &nid, &site, error));
-                    let mut stop = run.stop.lock().unwrap_or_else(|lock| lock.into_inner());
-                    if stop.is_none() {
-                        *stop = Some(error.to_string());
-                    }
+            if let Err(error) = &result
+                && faults::is_fault(error)
+            {
+                let site = Site {
+                    caller,
+                    thread,
+                    integers: integers.try_into().unwrap_or_default(),
+                    stack: [
+                        stack.first().copied().unwrap_or(0),
+                        stack.get(1).copied().unwrap_or(0),
+                    ],
+                };
+                trace::write(&trace::fault_line(&library, &nid, &site, error));
+                let mut stop = run.stop.lock().unwrap_or_else(|lock| lock.into_inner());
+                if stop.is_none() {
+                    *stop = Some(error.to_string());
                 }
             }
             result
@@ -230,6 +234,7 @@ unsafe extern "C" fn serve(
     };
     match answered {
         Ok(Value::Integer(v)) => {
+            // SAFETY: the runner passes both out-pointers for this one call and owns their writes.
             unsafe {
                 *value = v;
                 *integer = 1
@@ -237,6 +242,7 @@ unsafe extern "C" fn serve(
             0
         }
         Ok(Value::Float(v)) => {
+            // SAFETY: the runner passes both out-pointers for this one call and owns their writes.
             unsafe {
                 *value = v.to_bits();
                 *integer = 0
@@ -244,6 +250,7 @@ unsafe extern "C" fn serve(
             0
         }
         Err(_) => {
+            // SAFETY: the runner passes both out-pointers for this one call and owns their writes.
             unsafe {
                 *value = 0;
                 *integer = 1
@@ -269,7 +276,6 @@ fn resolve_ops(handle: *mut c_void) -> Result<GuestOps, String> {
     unsafe {
         Ok(GuestOps {
             base: 0,
-            size: 0,
             bound: 0,
             read: resolve(handle, b"lx_host_mem_read\0")?,
             write: resolve(handle, b"lx_host_mem_write\0")?,
@@ -290,6 +296,7 @@ fn resolve_ops(handle: *mut c_void) -> Result<GuestOps, String> {
 
 /// Resolves one exported symbol to a function pointer of the caller's type.
 unsafe fn resolve<T>(handle: *mut c_void, name: &'static [u8]) -> Result<T, String> {
+    // SAFETY: the caller guarantees `handle` came from `dlopen` and `name` is nul-terminated.
     let symbol = unsafe { libc::dlsym(handle, name.as_ptr().cast()) };
     if symbol.is_null() {
         return Err(format!(
@@ -297,19 +304,38 @@ unsafe fn resolve<T>(handle: *mut c_void, name: &'static [u8]) -> Result<T, Stri
             String::from_utf8_lossy(name)
         ));
     }
+    // SAFETY: the caller knows the symbol's ABI; `transmute_copy` matches pointer sizes.
     Ok(unsafe { std::mem::transmute_copy(&symbol) })
 }
 
+/// Calls the image's `lx_guest_prepare`, which fills `window` with the guest mapping.
+///
+/// # Safety
+///
+/// `handle` must come from `dlopen` and export `lx_guest_prepare` with this signature;
+/// `window` must point at a writable `LxGuestWindow`.
 unsafe fn prepare(handle: *mut c_void, window: *mut LxGuestWindow) -> i32 {
-    let symbol = unsafe { libc::dlsym(handle, b"lx_guest_prepare\0".as_ptr().cast()) };
+    // SAFETY: the caller guarantees `handle` came from `dlopen`; the name is nul-terminated.
+    let symbol = unsafe { libc::dlsym(handle, c"lx_guest_prepare".as_ptr().cast()) };
     let call: unsafe extern "C" fn(*mut LxGuestWindow) -> i32 =
+        // SAFETY: the caller guarantees the symbol has this signature.
         unsafe { std::mem::transmute_copy(&symbol) };
+    // SAFETY: the caller guarantees `window` is a valid, writable `LxGuestWindow`.
     unsafe { call(window) }
 }
 
+/// Calls the image's `lx_runner_run`, which runs the guest with `host` for imports.
+///
+/// # Safety
+///
+/// `handle` must come from `dlopen` and export `lx_runner_run` with this signature;
+/// `host` must remain valid for the whole call.
 unsafe fn runner_run(handle: *mut c_void, host: *const LxHost) -> i32 {
-    let symbol = unsafe { libc::dlsym(handle, b"lx_runner_run\0".as_ptr().cast()) };
+    // SAFETY: the caller guarantees `handle` came from `dlopen`; the name is nul-terminated.
+    let symbol = unsafe { libc::dlsym(handle, c"lx_runner_run".as_ptr().cast()) };
     let call: unsafe extern "C" fn(*const LxHost) -> i32 =
+        // SAFETY: the caller guarantees the symbol has this signature.
         unsafe { std::mem::transmute_copy(&symbol) };
+    // SAFETY: the caller guarantees `host` stays valid for the whole call.
     unsafe { call(host) }
 }
