@@ -162,7 +162,8 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-Nothing. M7 is merged partial (`dedf866b`); its worktree and branch are removed and its GPU grant
-released. The next M7 session resumes from `macos` with the two remaining gfx7 gaps recorded above.
+| Wave | Branch | Worktree | Owns | State |
+|---|---|---|---|---|
+| M7 | `m7b` | `psxrs-m7b` | both titles to gameplay; its blocker wherever it lives (`os`/`gpu`/`shader`/`translator`/`build`); the macOS `play.py` harness lane (Q-M4) | base `cc7a811c`, at `cb93d095`. Wave-model images landed (`a56eb120`, M7.md §14.1) and gfx7 draw attributes/ancillary class (`f908d67c`); the integer-texel/image-shape second compile is checkpointed unverified and the agent finishes it first. Next named stop: First Light gfx7 MRT ("more than one colour target"), ~440 flips; Second Son's post-image stop unmeasured. **GPU grant:** `PSXRS_VULKAN=1 … play games/FirstLight/FirstLight_data`, and `build …/CUSA00223 --outdir games/SecondSon -o SecondSon` then `play games/SecondSon/SecondSon_data`; wave M7, one run at a time, own PID |
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
