@@ -16,7 +16,9 @@
 //!
 //! The other direction, a 64-bit integer pair read as a mask, is `pair_lane_bit`.
 
-use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL, FIELD_REGISTER, WAVE32_LANES};
+use crate::constants::{
+    COMPARE_LESS, COMPARE_NOT_EQUAL, FIELD_REGISTER, MASK_ALL_LANES, WAVE32_LANES,
+};
 use crate::model::{
     BinaryOp, Domain, Error, Generation, Instruction, Operand, ShaderStage, SubgroupOp, ValueId,
     ValueKind, ValueType,
@@ -47,6 +49,17 @@ impl Translator<'_> {
         let alone = self.wave32();
         self.lanes_together_ending(instruction, false, alone)?;
         let (zero, one) = (self.constant(0)?, self.constant(1)?);
+        // Every lane of whole waves on: the ballot is every bit, with no subgroup operation to
+        // compute again (`first.rs` reads such a value at lane 0).
+        let partial = self
+            .binary
+            .registers
+            .dispatch
+            .is_some_and(|d| d.ends_inside_group);
+        if self.known(on) == Some(true) && !partial {
+            let all = self.constant(MASK_ALL_LANES)?;
+            return Ok([all, if self.wave32() { zero } else { all }]);
+        }
         let place = self.subgroup_lane()?;
         let bit = self.binary(BinaryOp::ShiftLeft, one, place)?;
         let mine = self.select(on, bit, zero)?;
@@ -72,7 +85,8 @@ impl Translator<'_> {
             return self.lane();
         }
         let everywhere = self.known(self.active) == Some(true);
-        if !everywhere && !self.implies(bit, self.active) {
+        let inside = self.implies(bit, self.active) || self.mask_inside_block(bit);
+        if !everywhere && !inside {
             let reason = format!("{mask:?} read as an integer holds lanes outside this block");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }

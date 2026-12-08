@@ -11,7 +11,7 @@
 
 use std::collections::HashMap;
 
-use crate::model::{Error, Generation, LogicOp, ValueId, ValueKind};
+use crate::model::{Error, Generation, LogicOp, ValueId, ValueKind, ValueType};
 use crate::translate::Translator;
 
 /// At most this many free bits: 2^12 assignments, 64 words a table.
@@ -22,7 +22,7 @@ const NODES: usize = 256;
 const PARTS: usize = 32;
 const WORDS: usize = (1 << ATOMS) / 64;
 
-type Table = [u64; WORDS];
+pub(in crate::translate) type Table = [u64; WORDS];
 
 /// The table of free bit `index`: set in the assignments whose bit `index` is set.
 fn atom_table(index: usize) -> Table {
@@ -38,9 +38,27 @@ fn atom_table(index: usize) -> Table {
 }
 
 #[derive(Default)]
-struct Tables {
+pub(in crate::translate) struct Tables {
     atoms: HashMap<ValueId, usize>,
     done: HashMap<ValueId, Table>,
+    /// Whether a select of lane bits is `(c AND a) OR (NOT c AND b)` (the `implied` checks'),
+    /// rather than a free bit.
+    pub(in crate::translate) selects: bool,
+}
+
+impl Tables {
+    /// Tables that expand a select of lane bits.
+    pub(in crate::translate) fn with_selects() -> Self {
+        Self {
+            selects: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether every assignment that sets the bit with table `bit` sets the one with `other`.
+    pub(in crate::translate) fn implies(bit: &Table, other: &Table) -> bool {
+        bit.iter().zip(other).all(|(a, b)| a & !b == 0)
+    }
 }
 
 impl Translator<'_> {
@@ -89,7 +107,7 @@ impl Translator<'_> {
     }
 
     /// The truth table of `id`, or `None` past the limits.
-    fn table(&self, id: ValueId, tables: &mut Tables) -> Option<Table> {
+    pub(in crate::translate) fn table(&self, id: ValueId, tables: &mut Tables) -> Option<Table> {
         if let Some(done) = tables.done.get(&id) {
             return Some(*done);
         }
@@ -107,6 +125,19 @@ impl Translator<'_> {
                     LogicOp::Or => a[i] | b[i],
                     LogicOp::Xor => a[i] ^ b[i],
                 })
+            }
+            ValueKind::Select {
+                condition,
+                if_true,
+                if_false,
+            } if tables.selects && self.program.value(id).ok()?.ty == ValueType::Bool => {
+                let (c, a, b) = (*condition, *if_true, *if_false);
+                let (c, a, b) = (
+                    self.table(c, tables)?,
+                    self.table(a, tables)?,
+                    self.table(b, tables)?,
+                );
+                std::array::from_fn(|i| c[i] & a[i] | !c[i] & b[i])
             }
             _ => {
                 let count = tables.atoms.len();

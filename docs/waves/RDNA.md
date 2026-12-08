@@ -4143,3 +4143,39 @@ integer `R8_UINT` pixel exports). Not run this session: the GTA VI census and th
 `OOB_SELECT` rules for a guarded access and for a runtime formatted load (`in_range_for`), the
 element's bytes joined from the dwords of its first and last byte, a channel select past the
 layout's last component starting again at its first (`BufferShape::channel`).
+
+## Successor 20: counts, a live stop (`44c73da7`), `exec = -exec` and 2D groups
+
+**Counts on the merged tree (`0acb2df4` + `gameplay-60fps`, before this work):** GTA VI 5,204 of
+18,340 pass `spirv-val` (0 rejected), 1,300 more compile with a dispatch check (1,007 are
+"needs a dispatch check" lines of the census list); PS4 fingerprint `348123fa99a19c2e`
+unchanged after f457eb57 to 9f8ec610. **After this work:** 5,204 / 1,301 (`shaders.rpf@919e361`
+is the one gained, none lost by name); PS4 not moved (every rule is gfx10 compute only; the run
+above was on the tree before these edits, which touch gfx10 paths and `truth_table.rs` behind a
+flag the PS4 path doesn't set).
+
+**Live stop 44c73da7 (`v_mbcnt_hi_u32_b32`, "Sgpr(10) read as an integer holds lanes outside this
+block").** The listing (`shaders.rpf@dbbdd1b`): the mask `s[10:11]` is `vcc & m` made as
+`s8 & (s12 & m)` while EXEC in the block is `exec & ((s8 & s12) & m)`: the same set of lanes
+joined in another order, which `implies` (one chain of ANDs) can't see. The ballot rule wanted
+`bit` implies the block's predicate. Now (`lanes/uniform.rs`, `mask_inside_block`): every conjunct
+of the predicate is either implied by the mask's bit by **truth table** (`truth_table.rs`, selects
+of lane bits expanded: sound, free atoms), or the same in every lane of a wave (a vote, SCC, the
+dispatch's words, a loop's header predicate whose arrival predicate is). Proof: `shader
+gfx10_mbcnt` (IR for two waves of 64 against the ISA; fails without the rule), `gpu gfx10_mbcnt`
+on bus 02 with the validation layer (3 runs, 0 wrong of 256). **The program still stops, further
+on**: `s_bcnt1_i32_b64 vcc_lo, s[10:11]` at word 0x7b, in a block run by lane 63 alone
+(`v_cmpx_eq_u32 63, v0`, then `s_cbranch_execz`): the mask holds lanes outside that block, and the
+translator's view of `bit` there is only valid inside it (`scalar_seen`). That is the next item
+for this program: a mask read by a block narrower than the mask needs the register as the wave
+wrote it, not as the block's lane sees it.
+
+**`exec = -exec` and 2D groups (the v_readfirstlane class, wave 64):** a ballot of EXEC with every
+lane on, whole waves and a dispatch that can't end inside a group, is a constant (all ones:
+`ballot.rs`), so `-exec` is 1 and its lane bit is `place == 0`, and `first.rs` computes the value
+again at the wave's lane 0 in a group of several rows: lane 0's x, y, z from the linear thread
+`x + W (y + H z)` with its low bits cleared, split again (sides powers of two, group whole waves).
+Proof: `shader gfx10_lane_zero` (16 x 16, four waves, every thread's stored value from the IR),
+`gpu gfx10_lane_zero` on bus 02. **Assumption (ours, not measured on the console; the same as
+`wave.rs`'s `lane_place`):** the lanes of a wave in a 2D group are numbered x first, then y, then z.
+Not yet counted on the census: 8cd8446, 8d04826 and 8ebc4a3 still need rerunning by name.

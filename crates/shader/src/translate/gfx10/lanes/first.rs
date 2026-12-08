@@ -24,27 +24,62 @@ impl Translator<'_> {
     /// `value` as lane 0 of the wave has it, when that is known.
     pub(super) fn at_first_lane(&mut self, value: ValueId) -> Result<Option<ValueId>, Error> {
         let group = matches!(self.binary.stage, ShaderStage::Compute | ShaderStage::Mesh);
-        let [_, height, depth] = self.binary.registers.workgroup_size;
         let exec = self.in_exec()?;
         let every_lane_on = self.known(exec) == Some(true);
-        if !group || height > 1 || depth > 1 || !every_lane_on {
+        if !group || !every_lane_on {
             return Ok(None);
         }
         if !self.same_in_every_lane(self.active, None)? {
             return Ok(None);
         }
-        let id = self.word(ValueKind::Input(Input::ThreadId(0)))?;
-        let lanes = self.binary.registers.wave_size;
-        let first = self.with(BinaryOp::And, id, !(lanes - 1))?;
+        let Some(first) = self.first_lane_place()? else {
+            return Ok(None);
+        };
         let mut done = HashMap::new();
-        self.again(value, first, &mut done)
+        self.again(value, &first, &mut done)
     }
 
-    /// `id` computed again with lane 0's thread number `first`; `done` holds what was.
+    /// The thread numbers (x, y, z) of the wave's lane 0, from this thread's own. A group of
+    /// one row: the number's low bits cleared. A group of several rows: the linear thread
+    /// `x + W (y + H z)` (the order `wave.rs` lays lanes out in) with its low bits cleared,
+    /// split again; the sides must be powers of two and the group whole waves.
+    fn first_lane_place(&mut self) -> Result<Option<[ValueId; 3]>, Error> {
+        let [width, height, depth] = self.binary.registers.workgroup_size;
+        let lanes = self.binary.registers.wave_size;
+        let x = self.word(ValueKind::Input(Input::ThreadId(0)))?;
+        let zero = self.constant(0)?;
+        if height == 1 && depth == 1 {
+            let first = self.with(BinaryOp::And, x, !(lanes - 1))?;
+            return Ok(Some([first, zero, zero]));
+        }
+        let sides = [width, height, depth];
+        let whole = width * height * depth;
+        if !sides.iter().all(|side| side.is_power_of_two()) || !whole.is_multiple_of(lanes) {
+            return Ok(None);
+        }
+        let y = self.word(ValueKind::Input(Input::ThreadId(1)))?;
+        let z = self.word(ValueKind::Input(Input::ThreadId(2)))?;
+        let rows = self.with(BinaryOp::Multiply, z, height)?;
+        let rows = self.binary(BinaryOp::Add, y, rows)?;
+        let across = self.with(BinaryOp::Multiply, rows, width)?;
+        let linear = self.binary(BinaryOp::Add, x, across)?;
+        let linear = self.with(BinaryOp::And, linear, !(lanes - 1))?;
+        let first_x = self.with(BinaryOp::And, linear, width - 1)?;
+        let shifted = self.with(BinaryOp::ShiftRightLogical, linear, width.trailing_zeros())?;
+        let first_y = self.with(BinaryOp::And, shifted, height - 1)?;
+        let plane = self.with(
+            BinaryOp::ShiftRightLogical,
+            linear,
+            (width * height).trailing_zeros(),
+        )?;
+        Ok(Some([first_x, first_y, plane]))
+    }
+
+    /// `id` computed again with lane 0's thread numbers `first`; `done` holds what was.
     fn again(
         &mut self,
         id: ValueId,
-        first: ValueId,
+        first: &[ValueId; 3],
         done: &mut HashMap<ValueId, Option<ValueId>>,
     ) -> Result<Option<ValueId>, Error> {
         if let Some(found) = done.get(&id) {
@@ -66,7 +101,7 @@ impl Translator<'_> {
             }
         }
         let found = match value.kind {
-            ValueKind::Input(Input::ThreadId(0)) => Some(first),
+            ValueKind::Input(Input::ThreadId(axis @ 0..=2)) => Some(first[usize::from(axis)]),
             // Values every lane of the wave has.
             ValueKind::Constant(_)
             | ValueKind::Flag(_)

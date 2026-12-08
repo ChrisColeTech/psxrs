@@ -40,6 +40,7 @@ mod ballot;
 mod first;
 mod lane_zero;
 mod reduce;
+mod uniform;
 mod wrote;
 
 use std::collections::HashSet;
