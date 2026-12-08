@@ -94,3 +94,13 @@ step needs a Windows machine, run or recording.
 5. **Q-M8 is not blocking** as the old "Open questions" section implied: M3's `data_dir` fix
    (`c8cab140`, `M3.md` §Decisions) already moved folder-source data to a sibling `.host`. Only the
    two stray files in `CUSA00223/` still await the owner.
+
+## In flight
+
+| Wave | Branch | Worktree | Owns |
+|---|---|---|---|
+| M1a (mac_reference) | `m1a` | `psxrs-m1a` | `crates/translator/tests/mac_reference.rs` |
+| M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory |
+| ML (launcher + `.app`) | `ml` | `psxrs-ml` | `launcher/` + `.app` + `launcher-macos` CI |
+
+N/ process: each waves merges into `macos` only after the lead (§7) re-runs its gate independently.
