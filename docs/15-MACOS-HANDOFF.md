@@ -4,7 +4,9 @@ The outgoing lead's handoff to the next one for the Apple-silicon port. The macO
 (`14-MACOS-LEDGER.md`) stays the record of what is done; this file says where the work stands, what
 went wrong in how it was led, and the plan. Read `AGENTS.md`, `00`, `04` (delegation protocol), `13`
 (the port plan, rev 4) and `14` before acting on it. Nothing here overrides `13`/`14`; it gathers
-them and the live state of `macos`/`m5b` in one place.
+them and the live state of `macos`/`m5b` in one place. The rules themselves are in docs/00 (§4,
+§5, §7) and `AGENTS.md`; where this file restates one, those win. Status here was brought in line
+with the ledger after the floor and B-0 merges; for anything later, the ledger is current.
 
 ## 1. Where things stand
 
@@ -14,7 +16,7 @@ Phase-3 exit is met and Windows CI is green. Waves already merged into `macos`:
 
 | Wave | State |
 |---|---|
-| M0, M1a, B-0 | merged `2c38ef63` — workspace builds and tests green on arm64 |
+| M0, M1a (first part), B-0 (first, superseded reference) | merged `2c38ef63` — workspace builds and tests green on arm64 |
 | M3 (front AppKit window + gpu clear) | merged `cd726530` |
 | M5a (toolchain → arm64 Mach-O dylib, doctor, names) | merged `f93b0bcb` |
 | M4 (input macOS backend) | merged `6e48885d` |
@@ -23,9 +25,12 @@ Phase-3 exit is met and Windows CI is green. Waves already merged into `macos`:
 | ML (launcher macOS backend, minimal `.app`, `launcher-macos` CI) | merged `2273c19f` |
 | audit (ledger rewritten to rev-4 ground truth) | merged `95d6ba71` |
 | M5b (single-process runner, CPU helpers, `lift_*` macOS arms) | merged `179a47c2` — §2 |
-| M5c, M6 | ready, not started — §5 |
+| floor (D-M5 floor 14.4, D-M16b, census-gated M5c, D-MT audit and filler deletion) | merged `4809e817` |
+| B-0 re-reference (Lane B falsifier on Lane A's lifted C) | merged `a65b8dd9` |
+| M5c (census: 96 x87 forms/title, 6 `cmpxchg16b`; arm64 x87 path vs SoftFloat, 0 wrong) | merged `2c0d913e` |
+| M6 | partial on `m6` — `bringup` First Light 128→56, Second Son 112→42; `play` reaches the guest's `main`, then `SIGBUS` (ledger M6 row) — §5 |
 | M7 | not started (needs M6) |
-| B-1 … B-4 (Lane B) | not started |
+| B-1 … B-4 (Lane B) | not started; ready (B-0 passed, D-M14) |
 
 Recorded verifications: First Light builds `@result ok` (46786 functions) to `lift-image.dylib`
 (Mach-O arm64, adhoc linker-signed); `doctor` exit 0; workspace tests green on arm64. The ledger
@@ -94,17 +99,17 @@ The owner asked, at the end, whether the delegation protocol was being followed.
 4. **About to invent evidence.** The plan for the `lx_cpuid` body was to pull a leaf table off a web
    search. §4/§6 require the smallest experiment to settle it (here: M5c's census records which
    leaves the two titles actually read) and `reference-matched` values with recorded provenance —
-   never invented or transcribed from a reference.
+   never invented.
 
 The correction is in §5 and §7: the lead briefs, opens worktrees, reviews, re-runs the gates
 (§7), merges, keeps the ledger — and does not author wave code.
 
 ## 4. Work in flight and repository state
 
-- **Nothing in flight.** `m5b` is merged (`179a47c2`); its worktree and branch are removed. Every
-  next wave branches from `macos` in its own worktree.
-- **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`) only. Ledger `14` is current through M5b.
-  `.DS_Store` at the repo root must never be committed.
+- **In flight: M6** (ledger "In flight"), worktree `psxrs-m6`, branch `m6`. `m5b`, `floor`, B-0
+  and M5c are merged and their worktrees and branches removed. Every next wave branches from `macos` in its own worktree.
+- **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`) plus the in-flight waves'. `.DS_Store` is
+  never committed (docs/00 §2; `.gitignore` lists it).
 - **Read-only references:** dumps `/Users/chris/games/inFAMOUS-First-Light/CUSA00575`
   (+ `-patch`), `/Users/chris/games/inFAMOUS-Second-Son/CUSA00223` (+ `-patch`). Never copy, write
   into, or build inside them. `/Users/chris/Projects/osxrs` is a read-only macOS reference (empty
@@ -112,15 +117,17 @@ The correction is in §5 and §7: the lead briefs, opens worktrees, reviews, re-
 
 ## 5. The plan: next moves
 
-M5b is done. Three waves are ready now and can run in parallel, each in its own worktree from
-`macos` under a §3 brief; their owned sources do not overlap. One GPU/window run at a time across
-all of them (`AGENTS.md` macOS rules), so the lead sequences their `play` runs.
+M5b is done. These were the three waves ready at handoff, each in its own worktree from `macos`
+under a §3 brief, with owned sources that do not overlap; B-0 (`a65b8dd9`) and M5c (`2c0d913e`)
+have since merged, and M6 is in flight, blocked on the eboot segment-2 / `.init_array` bound
+(ledger side finding #7). One GPU/window run at a time across all of them (docs/00 §4), so the lead
+sequences their `play` runs.
 
 | Order | Wave | Needs | Owns | Exit gate |
 |---|---|---|---|---|
 | 1 | **M6 — First Light to its first frame** (Phase 2 visual exit) | M5b ✓ | `os` HLE modules, `gpu` wiring, as each stop requires | `play games/FirstLight/FirstLight_data` reaches ≥1 guest flip and a non-clear capture through the socket |
-| 2 | **M5c — census, then x87 only if found** | M1a ✓, M5a ✓ | the census; then, only for x87 forms it finds, the `translator` x87 path, its `mac_reference` cases and vendored SoftFloat (test-only, `LICENSES/`; D-M16 permits, does not require) | `census` both titles recorded in the wave doc (x87 forms, `cmpxchg16b` sites, AJM/Videodec, CPUID leaves vs M5b's table); for each x87 form found, `mac_reference` mismatches = 0 vs SoftFloat `extF80` and each transcendental reference-matched or stopping by name; **none found → no x87 tests, no SoftFloat, recorded as not needed** |
-| 3 | **B-0 re-reference (Lane B)** | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0 (no `otool -tv` check, D-MT) |
+| 2 | **M5c — census, then x87 only if found** — done, merged `2c0d913e` | M1a ✓, M5a ✓ | the census; then, only for x87 forms it finds, the `translator` x87 path, its `mac_reference` cases and vendored SoftFloat (test-only, `LICENSES/`; D-M16 permits, does not require) | `census` both titles recorded in the wave doc (x87 forms, `cmpxchg16b` sites, AJM/Videodec, CPUID leaves vs M5b's table); for each x87 form found, `mac_reference` mismatches = 0 vs SoftFloat `extF80` and each transcendental reference-matched or stopping by name; **none found → no x87 tests, no SoftFloat, recorded as not needed** |
+| 3 | **B-0 re-reference (Lane B)** — done, merged `a65b8dd9` | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0 (no `otool -tv` check, D-MT) |
 
 **M6 starts from the static inventory** (docs/13 M6): `psxrs-build bringup <dump>` lists every
 import the registry does not implement without running the game. Measured 2026-12-08: First
@@ -136,13 +143,14 @@ gate waits for M5c's x87 gate.
 - **M7 — both games to gameplay** (Phase 3 visual exit): needs M6, plus AJM/Videodec if the census
   lists them (Videodec on `VTDecompressionSession` from the stream's SPS/PPS, M2-01), and Second
   Son built from `CUSA00223` + patch.
-- **B-1…B-4:** once B-0 passes (Lane B is in scope, D-M14).
+- **B-1…B-4:** ready now that B-0 has passed (Lane B is in scope, D-M14).
 - **M1b:** backlog (osxrs R1, Q-M12).
 
 **Test gates serve working games (D-MT, owner 2026-12-08).** A wave adds a test only if it
 catches a bug a running game would not pinpoint (maths/rounding, races, the runner's memory and
 faults) or protects working code from silently breaking; everything else is the phase's visual
-exit. docs/13 §5.4 is the audit; docs/14 lists existing tests flagged for the owner.
+exit. docs/13 §5.4 is the audit; docs/14 lists the existing tests it flagged, which the owner had
+deleted (`79f6c181`).
 
 Every wave's gates, re-run by the lead before its `--no-ff` merge:
 
@@ -170,16 +178,17 @@ None blocks the next waves.
 
 The cpuid leaves are not an owner question; M5c's census confirms them.
 
-## 7. Rules that bit this lead (full text in AGENTS.md, `00`, `04`)
+## 7. Rules that bit this lead (full text in AGENTS.md, `00`, `04`; those win)
 
 - The lead briefs, opens/removes worktrees, reviews reports, re-runs every changed crate's tests
   plus fmt and clippy, reads captures, merges `--no-ff`, keeps the ledger — and stays out of wave
   code. A recovery takeover ends when the wave is handed back, not when it feels finished.
 - Every brief has §3's parts; every report has §5's headings. A report missing a heading is
   returned. Gates are re-run by the lead, independently, before any merge (§7 checklist).
-- Do not invent, transcribe or fake evidence: an unimplemented function fails by name; a
+- Do not invent or fake evidence: an unimplemented function fails by name; a
   `reference-matched` value does the real work and records its provenance; when evidence is
   missing, run the smallest experiment that settles it.
-- On the Mac: kill by PID (never by name), GPU/window runs are opt-in (`PSXRS_VULKAN=1`) and one at
-  a time under a named grant, verify a window through the control Unix socket (`nc -U`) and never
-  with `screencapture`, and never commit `.DS_Store`.
+- On the Mac (docs/00 §4, §5, §7): kill by PID (never by name), GPU/window runs are opt-in
+  (`PSXRS_VULKAN=1`) and one at a time under a named grant, verify a window through the control
+  Unix socket (`nc -U`) and never with `screencapture`, close it with `quit` and check its PID is
+  gone, and never commit `.DS_Store`.

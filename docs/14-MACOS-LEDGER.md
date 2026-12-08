@@ -1,8 +1,10 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Status: `macos` branch, base `2153924d`, M5b `179a47c2`, B-0 `cb2d5971`, M5c `2c0d913e` (last audited
-`29378d0a` against docs/13 rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
-in `docs/05-LEDGER.md`. One row per wave/track; every `reference-matched` value a wave introduces
+Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, floor at `4809e817`, B-0 at
+`a65b8dd9`, M5c at `2c0d913e` (last audited `29378d0a` against docs/13 rev 4, 2026-12-08). This file tracks the waves
+of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
+Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
+"In flight". One row per wave/track; every `reference-matched` value a wave introduces
 is recorded here. Decisions are cited from docs/13 §0.3.
 
 ## Provenance tags (as docs/05)
@@ -36,18 +38,18 @@ the §5.3 "Needs".
 |---|---|---|---|---|---|
 | M0 | 1 | done (merged `2c38ef63`) | — | workspace check/clippy/fmt/test green on arm64; macOS CI job added (`.github/workflows/ci.yml:44-57`) | counters: `mach_absolute_time`/`mach_timebase_info`; `getrusage`+`CLOCK_THREAD_CPUTIME_ID` |
 | M3 | 1 | done (merged `cd726530`) | — | `docs/waves/M3.md`; window + socket + per-driver device tests verified; `data_dir` fix (`c8cab140`) | portability enumeration, integrated-device fallback, `VK_KHR_portability_subset` |
-| M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 open); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
+| M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 settled, M5b); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
 | M5b | 2 | done (merged `179a47c2`; lead re-ran fmt, clippy `-D warnings`, the four `lift_*` and style on the merge) | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
 | M5c | 2 | **done** (merged `2c0d913e`) | D-M16 (permission), D-MT | `docs/waves/M5c.md`. Census both titles: 96 x87 forms/title (~5180 insns), 6 `cmpxchg16b` sites, Ajm 4 + Videodec 6 NIDs, CPUID leaves 0/1/`0x80000000`/`0x80000006` (match M5b's table → M5b confirmed complete). x87 80-bit software path (`c_f80*.rs`, `c_x87_soft*.rs`; `c_x87*` behind `LX_NATIVE_X86`). `PSXRS_LIFT_PROBE=1 … --test mac_reference` → `x87=extF80-cases-5000000-wrong-0`; translator tests/clippy/fmt/style green; lead re-ran them | SoftFloat 3e `extF80` vendored test-only (D-M16), provenance in `LICENSES/SoftFloat-3e.txt`; ABI 2→3; no transcendentals in the census |
 | M6 | 2 | **partial** (branch `m6`, at `4c34b096`) — HLE batch landed, exit gate not met | D-MT | `docs/waves/M6.md`. `bringup` First Light 128→56, Second Son 112→42. `play` creates the GPU device and runs past VideoOut / compute-queue / dispatch init into the guest's own `main` — then a `SIGBUS`; frame 0, no capture | M5c's x87 gate is satisfied (census found x87; M5c done). Blocker: eboot segment-2 / `.init_array` bound is 0 in the built image (side finding #7) — not an HLE gap |
-| floor | — | branch `floor` (not merged): D-M5 floor, D-M16b, M5c census-gated, D-MT audit | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
+| floor | — | done (merged `4809e817`): D-M5 floor, D-M16b, M5c census-gated, D-MT audit and filler-test deletion | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
-| ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
+| ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (macOS drops the `psxrs/` level and builds to `games/<name>`, `launcher/src/model/build_layout.rs`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
 | M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
 | M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
-| B-0 | Lane B | **done** (merged `cb2d5971`) | D-MT (no `otool -tv`); D-M14 | `docs/waves/B-0.md`; `PSXRS_LIFT_PROBE=1 cargo test -p relinker --test arm64_probe` → `cases=6 rounds=2000 mismatches=0`, 0 sanitizer reports; `cargo test -p relinker` 12 groups green; clippy/fmt clean. Lead re-ran the gates and a negative control (`S=0` → 2712 mismatches, so the falsifier is real) | 5 shapes add/load/store/je/call/ret compared against Lane A's lifted C on the same Mac; `add`→`adds` (S=1). Superseded `recordings.rs` deleted. Known gaps: `AF`/`PF` not in NZCV; `rsp` and `call` memory not compared (all B-1 items) |
+| B-0 | Lane B | **done** (merged `a65b8dd9`) | D-MT (no `otool -tv`); D-M14 | `docs/waves/B-0.md`; `PSXRS_LIFT_PROBE=1 cargo test -p relinker --test arm64_probe` → `cases=6 rounds=2000 mismatches=0`, 0 sanitizer reports; `cargo test -p relinker` 12 groups green; clippy/fmt clean. Lead re-ran the gates and a negative control (`S=0` → 2712 mismatches, so the falsifier is real) | 5 shapes add/load/store/je/call/ret compared against Lane A's lifted C on the same Mac; `add`→`adds` (S=1). Superseded `recordings.rs` deleted. Known gaps: `AF`/`PF` not in NZCV; `rsp` and `call` memory not compared (all B-1 items) |
 | B-1…B-4 | Lane B | ready: B-0 passed (in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
 
 ## Open questions and issues
@@ -59,10 +61,10 @@ step needs a Windows machine, run or recording.
 
 | Id | Question | Status / blocking |
 |---|---|---|
-| Q-M1 | Does the launcher's `psxrs/` level stay under `games/`? | open; non-blocking |
+| Q-M1 | Does the launcher's `psxrs/` level stay under `games/`? | **resolved by ML** (`2273c19f`): on macOS the launcher builds to `<Build location or games/>/<name>`, no `psxrs/` level |
 | Q-M2 | Packaging (bare Mach-O vs `.app`) | **resolved §0.3 = D-M2** |
 | Q-M3 | Vulkan extensions/guest-memory behaviour | **answered §0.2** (extensions advertised); behaviour stays open (M3/M5b measure) — non-blocking |
-| Q-M4 | Does the harness socket-transport change belong to this port? | open; non-blocking (`play_control.py` into M3 per §4.9) |
+| Q-M4 | Does the harness socket-transport change belong to this port? | `play_control.py` done (it opens the Unix socket on the Mac, M3); the rest of `play.py`'s Mac lane is open, non-blocking |
 | Q-M5 | macOS/Xcode floor (proposal macOS 14.4) | **decided: 14.4 (D-M5, owner 2026-12-08)**. Before: `psxrs-build` `minos 11.0`, `lift-image.dylib` `minos 27.2` (clang's SDK default); after (branch `floor`): both `minos 14.4` |
 | Q-M6 | Which Vulkan driver defaults | **resolved §0.3 = D-M6** |
 | Q-M7 | Segment-selector values (Windows parity 0x33/0x2b vs inferred console 0x43/0x3b) | **settled (M5b, docs/04 §6: the plan answers it)** — §2.2 item 2's rule (Windows parity, `reference-matched`, change only on console evidence) stands; First Light's 15 selector reads only store CS/SS/ES into saved contexts, and a segment load traps by name. Reopen on console evidence |
@@ -83,7 +85,8 @@ step needs a Windows machine, run or recording.
    `26fc2f33` adds `crates/translator/tests/mac_reference.rs` (plan values, `cmpxchg16b` table +
    contention, families under `-fsanitize=undefined`), and the sanitizer caught + fixed an `idiv`
    left-shift-of-negative UB in `integer.rs`.
-2. **B-0's reference is the superseded Windows-recordings gate.** `crates/relinker/src/arm64/recordings.rs`
+2. **RESOLVED** by B-0 (merged `a65b8dd9`: re-referenced on Lane A's lifted C, `recordings.rs`
+   deleted). The finding was: **B-0's reference is the superseded Windows-recordings gate.** `crates/relinker/src/arm64/recordings.rs`
    reads a `native_recordings.tsv` and refuses by name without a Windows recorder
    (`recordings.rs:17-19`; `arm64_probe.rs:78-89`), citing "the executed native x86 result". Rev 4
    removed every Windows dependency and re-based B-0 on Lane A's lifted C run on the same Mac
@@ -135,7 +138,7 @@ step needs a Windows machine, run or recording.
 |---|---|---|---|---|
 | M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration | partial, base `4809e817`, at `4c34b096`; `bringup` First Light 128→56; blocked on the eboot segment-2 loader/relinker fault (side finding #7) |
 
-M5c merged (`2c0d913e`); its worktree and branch are removed, as are `b0`'s. M6 is the only wave with a
-GPU/window (`play`) run.
+M5c merged (`2c0d913e`) and B-0 merged (`a65b8dd9`); their worktrees and branches are removed. M6
+is the only wave with a GPU/window (`play`) run.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
