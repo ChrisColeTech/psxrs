@@ -7,8 +7,10 @@ use iced_x86::{Instruction, Mnemonic, OpKind, Register};
 
 use crate::RelinkError;
 
-/// `add xd, xn, xm` (ADD, shifted register, LSL #0): `sf=1` (64-bit), `op=0` (add), `S=0`.
-const ADD_SHIFTED_BASE: u32 = 0x8B00_0000;
+/// `adds xd, xn, xm` (ADDS, shifted register, LSL #0): `sf=1` (64-bit), `op=0` (add), `S=1`.
+/// The x86 `add` sets the status flags, so the probe sets them too; B-0 compares the four the
+/// AArch64 NZCV holds (`CF`/`ZF`/`SF`/`OF`), not the two it does not (`AF`/`PF`).
+const ADDS_SHIFTED_BASE: u32 = 0xAB00_0000;
 /// `ldr xt, [xn, #imm]` (load register, unsigned immediate, 64-bit): `size=11`, `L=1`.
 const LDR_UNSIGNED_BASE: u32 = 0xF940_0000;
 /// `str xt, [xn, #imm]` (store register, unsigned immediate, 64-bit): `size=11`, `L=0`.
@@ -39,13 +41,14 @@ pub fn translate(instruction: &Instruction, file: &str) -> Result<Vec<u8>, Relin
     Ok(word.to_le_bytes().to_vec())
 }
 
-/// `add r64, r64` -> `add xd, xd, xm`: the destination is both accumulator and addend.
+/// `add r64, r64` -> `adds xd, xd, xm`: the destination is both accumulator and addend; `S=1` so
+/// the status flags the x86 `add` sets are reproduced (see `ADDS_SHIFTED_BASE`).
 fn add_register(instruction: &Instruction, file: &str) -> Result<u32, RelinkError> {
     let destination =
         mapped_register(instruction.op0_register()).ok_or_else(|| unmapped(file, instruction))?;
     let source =
         mapped_register(instruction.op1_register()).ok_or_else(|| unmapped(file, instruction))?;
-    Ok(ADD_SHIFTED_BASE | (source << 16) | (destination << 5) | destination)
+    Ok(ADDS_SHIFTED_BASE | (source << 16) | (destination << 5) | destination)
 }
 
 /// `mov r64, [r64+disp]` -> `ldr`, and `mov [r64+disp], r64` -> `str`.
