@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod barrier_program;
+pub mod bcnt_program;
 pub mod compare;
 pub mod elect_program;
 pub mod evaluator;

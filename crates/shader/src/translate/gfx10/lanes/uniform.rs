@@ -70,6 +70,27 @@ impl Translator<'_> {
         })
     }
 
+    /// Whether every lane whose bit `bit` is set is still in every open loop, which is all a
+    /// ballot needs of it: the module computes a value in every invocation that reaches it, and
+    /// only a loop (not a predicate) makes an invocation not reach (`backend/spirv/lanes.rs`:
+    /// values are emitted outside any branch). Outside every loop that is always so. Each
+    /// lane's bit is exact: a compare's is its outcome AND the lane's EXEC (`compare.rs`),
+    /// and a scalar write the wave ran is the new value in every lane (`scalar_seen`), whatever
+    /// narrower block reads it.
+    pub(super) fn mask_in_open_loops(&self, bit: ValueId) -> bool {
+        if self.frames.is_empty() {
+            return true;
+        }
+        let mut tables = Tables::with_selects();
+        let Some(mine) = self.table(bit, &mut tables) else {
+            return false;
+        };
+        self.frames.iter().all(|frame| {
+            self.table(frame.entered.0, &mut tables)
+                .is_some_and(|other| Tables::implies(&mine, &other))
+        })
+    }
+
     /// `part` is the same in every lane of a wave. A loop's predicate at its header (which a
     /// block after the loop still has: `loop_implies.rs`) is the predicate its lanes arrived
     /// with, so it is the same where that is.

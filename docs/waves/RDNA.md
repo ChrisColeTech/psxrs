@@ -4170,6 +4170,27 @@ translator's view of `bit` there is only valid inside it (`scalar_seen`). That i
 for this program: a mask read by a block narrower than the mask needs the register as the wave
 wrote it, not as the block's lane sees it.
 
+**Second stop of 44c73da7: `s_bcnt1_i32_b64 s20, s[10:11]` in a block one lane runs.** A mask
+read by a block narrower than the mask is a ballot of every lane's bit when the read is outside
+every loop (`lanes/uniform.rs`, `mask_in_open_loops`): the module computes a value in every
+invocation that reaches it, and only a loop makes an invocation not reach (values are emitted
+outside any branch, `backend/spirv/lanes.rs`); each lane's bit is exact (a compare's bit is its
+outcome AND the lane's EXEC, `compare.rs`; a scalar write the wave ran is the new value in each
+lane, `scalar_seen`). Inside open loops the mask's bit must imply each loop's header predicate by
+truth table. Proof: `shader gfx10_bcnt` (IR for two waves of 64 against the ISA, the mask made
+under a narrowed EXEC; fails without the rule), `gpu gfx10_bcnt` on bus 02 with the validation
+layer (3 runs, 0 wrong of 128). GTA VI census: 5,204 passing, needs-a-check 1,301 to 1,319 (18
+gained, none lost by name). **`44c73da7` still stops at the same instruction**: the program's
+read is inside a loop (header word 0x3e), and the mask's bit does not imply the loop's header
+variable symbolically (suspected, not shown: its formula for a lane outside the loop is not
+constrained, while the hardware's bit for such a lane is 0 because EXEC masked it). Next: prove "bit is 0 for lanes
+that left" from the exec masking of the write instead of from the formula, or refuse by name.
+Checked once: 8cd8446 reports `v_readfirstlane` at 0x94 again (it reported a mask read at 0x1d6c
+before this rule let that read through, so the readfirstlane refusal is a later check seeing the
+whole program; my guess, not yet shown, is that the value reads memory in a program that writes
+memory, which `first.rs` requires not), 8d04826 stops at `v_mov_b32 Sgpr(70)`
+("a scalar written where lanes were off"), 8ebc4a3 still stops at `v_readfirstlane` (0x12c).
+
 **`exec = -exec` and 2D groups (the v_readfirstlane class, wave 64):** a ballot of EXEC with every
 lane on, whole waves and a dispatch that can't end inside a group, is a constant (all ones:
 `ballot.rs`), so `-exec` is 1 and its lane bit is `place == 0`, and `first.rs` computes the value

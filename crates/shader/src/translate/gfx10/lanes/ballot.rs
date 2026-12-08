@@ -85,7 +85,9 @@ impl Translator<'_> {
             return self.lane();
         }
         let everywhere = self.known(self.active) == Some(true);
-        let inside = self.implies(bit, self.active) || self.mask_inside_block(bit);
+        let inside = self.implies(bit, self.active)
+            || self.mask_in_open_loops(bit)
+            || self.mask_inside_block(bit);
         if !everywhere && !inside {
             let reason = format!("{mask:?} read as an integer holds lanes outside this block");
             return Err(self.error(instruction, FIELD_REGISTER, reason));
