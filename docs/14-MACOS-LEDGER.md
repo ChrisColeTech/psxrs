@@ -153,6 +153,8 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-Nothing. M6 merged (`25f40023`); its worktree and branch are removed and its GPU grant released.
+| Wave | Branch | Worktree | Owns | State |
+|---|---|---|---|---|
+| M7 | `m7` | `psxrs-m7` | both titles to gameplay; its blocker wherever it lives (`os`/`gpu`/`shader`/`translator`/`build`) | base `d95acdb4`, started 2026-12-08. **GPU grant:** `PSXRS_VULKAN=1 … play games/FirstLight/FirstLight_data`, and `build …/CUSA00223 --outdir games/SecondSon -o SecondSon` then `play games/SecondSon/SecondSon_data`; wave M7, one run at a time, own PID |
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
