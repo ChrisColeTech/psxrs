@@ -15,8 +15,8 @@ fn new_builds_go_into_the_games_root_on_macos() {
         "",
         "First Light",
     );
+    // Exactly `<games root>/<name>`: no `psxrs` level (a checkout path may itself say `psxrs`).
     assert_eq!(got, format!("{}/First Light", games_root()));
-    assert!(!got.contains("/psxrs/"), "{got}");
     // a chosen Build location is the base, with no `psxrs` level
     assert_eq!(
         build_dir_for("/dumps/Tetris.pkg", "/Builds", "Tetris"),

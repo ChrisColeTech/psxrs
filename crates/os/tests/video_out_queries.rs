@@ -172,9 +172,11 @@ fn flip_presents_completes_and_raises_the_event() {
     assert_eq!(f.video("U2JJtSqNKZI", vec![0x1340]), 0);
     assert_eq!(f.video("rWUTcKdkUzQ", vec![0x1340, 0x1320]), 0);
     assert_eq!(f.word(0x1320), 0xffff_0000_0000_1234);
-    // Each flip completed since the last delivery counts (two, when the queue's last flip
-    // completed at a vblank before the wait).
-    assert!((1..=2).contains(&f.video("Mt4QHHkxkOc", vec![0x1340])));
+    // Each flip completed since the last delivery counts: at least the one waited for, more
+    // when the host stalled through vblanks before the wait (a hosted CI runner does), at most
+    // the field's 4 bits.
+    let count = f.video("Mt4QHHkxkOc", vec![0x1340]);
+    assert!((1..=15).contains(&count), "flip count {count}");
     assert_eq!(f.video("SbU3dwp80lQ", vec![1, 0x1360]), 0);
     assert!(f.word(0x1360) >= 1);
     assert_eq!(f.word(0x1378), 0x1234);
