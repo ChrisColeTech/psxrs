@@ -2,8 +2,9 @@
 //! loader: the LunarG SDK has one at `$VULKAN_SDK/macOS/lib/libvulkan.dylib`, and its drivers as
 //! ICD manifests under `.../share/vulkan/icd.d`. `PSXRS_VULKAN_LOADER` names the loader, then the
 //! SDK's is used. `VK_DRIVER_FILES`/`VK_ICD_FILENAMES` selects the driver when the environment
-//! already chose one; otherwise the SDK's KosmicKrisp is the default (D-M6) and MoltenVK the
-//! supported fallback.
+//! already chose one; otherwise the SDK's MoltenVK is the default and KosmicKrisp the fallback
+//! (D-M6 as revised by M7: KosmicKrisp's Metal compiler service dies on the wave model's large
+//! compute modules, MoltenVK builds them in seconds). One driver serves the whole run.
 //! reference-matched: docs/13 §4.6 (the loader by an explicit path, then the SDK), §0.3 (D-M6);
 //! the same rules `build`'s `doctor` probe (`services/platform/vulkan.rs`) applies.
 
@@ -45,7 +46,7 @@ fn loader_path() -> Option<PathBuf> {
 }
 
 /// Points `VK_DRIVER_FILES` at the SDK's default driver when the environment names none, so the
-/// loader enumerates a driver. KosmicKrisp is the default; MoltenVK is the fallback.
+/// loader enumerates a driver. MoltenVK is the default; KosmicKrisp is the fallback.
 fn choose_driver() {
     if std::env::var_os("VK_DRIVER_FILES").is_some()
         || std::env::var_os("VK_ICD_FILENAMES").is_some()
@@ -60,13 +61,13 @@ fn choose_driver() {
     unsafe { std::env::set_var("VK_DRIVER_FILES", manifest) };
 }
 
-/// The SDK's default ICD manifest: KosmicKrisp, then MoltenVK.
+/// The SDK's default ICD manifest: MoltenVK, then KosmicKrisp.
 fn default_driver() -> Option<PathBuf> {
     if !cfg!(target_os = "macos") {
         return None;
     }
     let icd = sdk_root()?.join("macOS/share/vulkan/icd.d");
-    ["libkosmickrisp_icd.json", "MoltenVK_icd.json"]
+    ["MoltenVK_icd.json", "libkosmickrisp_icd.json"]
         .iter()
         .map(|name| icd.join(name))
         .find(|path| path.is_file())

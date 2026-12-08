@@ -137,7 +137,8 @@ The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet m
   or a frozen display; do not retry automatically. CPU-only work may run beside it; one heavy
   build/test gate at a time.
 - Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
-  `VK_DRIVER_FILES`. KosmicKrisp is the default and MoltenVK the supported fallback (docs/13 §0.3);
+  `VK_DRIVER_FILES`. MoltenVK is the default and KosmicKrisp the supported fallback (D-M6 as
+  revised by M7: KosmicKrisp's Metal compiler dies on large compute modules; docs/13 §0.3);
   GPU tests run on both and the wave doc lists each driver's differences. GPU/window tests stay
   opt-in (`PSXRS_VULKAN=1`).
 - Kill by PID with `kill <pid>`; never `killall`/`pkill` by name.

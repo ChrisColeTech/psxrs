@@ -33,8 +33,8 @@ fn loader() -> Option<PathBuf> {
         .filter(|path| path.is_file())
 }
 
-/// Points `VK_DRIVER_FILES` at MoltenVK's manifest, so the portability driver (the supported
-/// fallback) is the one the loader probes — unless the user already chose a driver.
+/// Points `VK_DRIVER_FILES` at MoltenVK's manifest, so the portability driver (the default,
+/// D-M6 as revised by M7) is the one the loader probes — unless the user already chose a driver.
 fn select_moltenvk() {
     if std::env::var_os("VK_DRIVER_FILES").is_some()
         || std::env::var_os("VK_ICD_FILENAMES").is_some()
