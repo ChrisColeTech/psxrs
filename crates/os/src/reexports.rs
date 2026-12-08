@@ -48,9 +48,11 @@ pub use crate::startup_playgo::register_playgo;
 pub use crate::startup_process_param::register_process_parameters;
 pub use crate::startup_system_service::SYSTEM_LANGUAGE;
 pub use crate::startup_thread_specific_finish::{RUNTIME_LIBRARY, THREAD_SPECIFIC_NEXT};
+pub use crate::startup_videodec::register_videodec;
 pub use crate::trace::{Backend, ImportTrace, TraceResult};
 pub use crate::vfs::Vfs;
 pub use crate::video_out::{VideoOut, register_video_out};
+pub use crate::videodec::{Picture, VideoDecoder, VideoDecoderHost, videodec_host};
 pub use crate::{
     gnm_events::GnmDriver, gnm_events::register_gnm_driver, gnm_submit::register_gnm_submit,
 };

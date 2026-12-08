@@ -137,7 +137,7 @@ pub(super) fn release_mem(
     match control >> 24 & 7 {
         0 | 3 => Ok(false),
         1 | 2 => Ok(true),
-        other => return Err(format!("a release with interrupt select {other}")),
+        other => Err(format!("a release with interrupt select {other}")),
     }
 }
 

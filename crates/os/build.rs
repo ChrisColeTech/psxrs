@@ -13,9 +13,13 @@ fn main() {
         .file("src/services/platform/media_macos_close.m")
         .file("src/services/platform/media_macos_decode.m")
         .file("src/services/platform/media_macos_format.m")
+        .file("src/services/platform/videodec_macos.m")
+        .file("src/services/platform/videodec_macos_avcc.m")
+        .file("src/services/platform/videodec_macos_decode.m")
         .compile("psxrs_media_macos");
     // The adapter and the Rust FFI call AVFoundation (demux and H.264/AAC decode), CoreMedia/
-    // CoreVideo (buffers), AudioToolbox (audio), CoreAudio (device query), Foundation.
+    // CoreVideo (buffers), AudioToolbox (audio), CoreAudio (device query), Foundation, and
+    // VideoToolbox (the raw-H.264 video decoder).
     for framework in [
         "AVFoundation",
         "AudioToolbox",
@@ -23,6 +27,7 @@ fn main() {
         "CoreVideo",
         "CoreAudio",
         "Foundation",
+        "VideoToolbox",
     ] {
         println!("cargo:rustc-link-lib=framework={framework}");
     }

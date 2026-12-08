@@ -47,7 +47,7 @@ fn same(key: &Key, whole: Result<shader::CompiledShader, String>) -> bool {
 }
 
 /// The bits that the key leaves out change nothing, whatever they are. Only the T# type that
-/// isn't translated (8) is refused, in the second compile, and with the same reason.
+/// isn't translated (14, 2D MSAA) is refused, in the second compile, and with the same reason.
 #[test]
 fn the_bits_left_out_change_nothing() {
     let mut seed = 0x1234_5678u32;
@@ -59,7 +59,7 @@ fn the_bits_left_out_change_nothing() {
     };
     let (mut compiled, mut refused) = (0, 0);
     for round in 0..200 {
-        let kind = [9, 10, 11, 13, 8][round % 5];
+        let kind = [9, 10, 11, 13, 14][round % 5];
         let mut words = |count: usize| {
             let mut words: Vec<u32> = (0..count).map(|_| random()).collect();
             words[3] = words[3] & !SHAPE_BITS | kind << 28;

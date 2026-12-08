@@ -147,6 +147,7 @@ mod startup_time;
 mod startup_time_zone;
 mod startup_tls;
 mod startup_user_service;
+mod startup_videodec;
 mod thread_names;
 mod trace;
 mod ult_threads;
@@ -160,6 +161,7 @@ mod video_out_flip;
 mod video_out_port;
 mod video_out_status;
 mod video_out_vblank;
+mod videodec;
 
 mod reexports;
 pub use reexports::*;

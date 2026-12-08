@@ -52,6 +52,7 @@ mod sockets;
 #[cfg(not(any(windows, target_os = "macos")))]
 #[path = "platform/sockets_absent.rs"]
 mod sockets;
+pub(crate) mod videodec;
 
 pub(crate) use counters::{cpu_times, read_tsc, tsc_frequency};
 pub(crate) use sockets::{HostSocket, ready as sockets_ready};
@@ -123,9 +124,7 @@ pub(crate) fn media_host() -> Arc<dyn crate::av_player::MediaHost> {
     Arc::new(NoHost)
 }
 
-use crate::RegistryError;
-use crate::audio_out::AudioHost;
-use crate::startup_time_zone::HostZone;
+use crate::{RegistryError, audio_out::AudioHost, startup_time_zone::HostZone};
 
 /// The machine's default audio device; silent where it is not there (`audio_gone`).
 #[cfg(windows)]

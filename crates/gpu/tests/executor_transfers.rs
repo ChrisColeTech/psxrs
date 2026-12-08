@@ -109,23 +109,25 @@ fn dma_transfers_copy_fill_and_reach_registers() {
     );
 }
 
-/// The GDS and a register source are not built: both stop by name.
+/// The GDS is a built 64 KiB buffer now; a register source still stops by name.
 #[test]
-fn dma_transfers_that_are_not_built_stop_by_name() {
+fn dma_transfers_reach_the_gds_and_register_sources_stop_by_name() {
     let memory = Memory(Mutex::new(vec![0; 0x100]));
     let mut executor = Executor::new().expect("executor");
-    let mut stop = |body: [u32; 6]| {
-        let error = executor.run(&operation(0x50, &body), &memory, &mut NoDraws);
-        error.expect_err("stop").to_string()
-    };
-    let text = stop([1 << 20, 0x1000, 0, 0x40, 0, 4]);
-    assert!(
-        text.contains("to destination 1 at 0x40 (the GDS)"),
-        "{text}"
+    let store = operation(0x50, &[1 << 20, 0x1000, 0, 0x40, 0, 4]);
+    executor
+        .run(&store, &memory, &mut NoDraws)
+        .expect("a GDS store");
+    let load = operation(0x50, &[1 << 29, 0x40, 0, 0x1000, 0, 4]);
+    executor
+        .run(&load, &memory, &mut NoDraws)
+        .expect("a GDS load");
+    let error = executor.run(
+        &operation(0x50, &[FROM_MEMORY, 0x8000, 0, 0x1000, 0, 1 << 26 | 4]),
+        &memory,
+        &mut NoDraws,
     );
-    let text = stop([1 << 29, 0x40, 0, 0x1000, 0, 4]);
-    assert!(text.contains("from source 1 (the GDS)"), "{text}");
-    let text = stop([FROM_MEMORY, 0x8000, 0, 0x1000, 0, 1 << 26 | 4]);
+    let text = error.expect_err("stop").to_string();
     assert!(text.contains("out of register space at 0x8000"), "{text}");
 }
 

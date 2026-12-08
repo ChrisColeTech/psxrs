@@ -258,3 +258,9 @@ libSceNet	Rbvt+5Y2iEw	sceNetNtohs
 libSceNet	2mKX2Spso7I	sceNetSetsockopt
 libSceNetCtl	gky0+oaNM4k	sceNetCtlInit
 libSceNetCtl	Z4wwCFiBELQ	sceNetCtlTerm
+libSceVideodec	qkgRiwHyheU	sceVideodecCreateDecoder
+libSceVideodec	q0W5GJMovMs	sceVideodecDecode
+libSceVideodec	U0kpGF1cl90	sceVideodecDeleteDecoder
+libSceVideodec	jeigLlKdp5I	sceVideodecFlush
+libSceVideodec	leCAscipfFY	sceVideodecQueryResourceInfo
+libSceVideodec	f8AgDv-1X8A	sceVideodecReset
