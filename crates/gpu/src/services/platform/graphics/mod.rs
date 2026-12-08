@@ -108,7 +108,7 @@ pub fn execute_copy(request: CopyRequest<'_>) -> Result<CopyReport, Error> {
             request.texels.len()
         )));
     }
-    let index = super::device_order::index_of_bus(super::device_order::requested_bus()?)?;
+    let index = super::device_order::selected_index()?;
     let context = Context::create(index)?;
     let mut graphics = Graphics::new(&context, request);
     graphics.create_images()?;

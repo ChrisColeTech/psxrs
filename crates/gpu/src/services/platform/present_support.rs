@@ -14,9 +14,16 @@ fn has(properties: &[vk::ExtensionProperties], name: &CStr) -> bool {
 }
 
 pub(super) fn instance_extensions(entry: &Entry) -> Result<Vec<*const i8>, Error> {
+    // The window-surface extension is the Win32 surface, or Metal's on macOS (docs/13 §4.2).
+    #[cfg(windows)]
+    let surface = ash::khr::win32_surface::NAME;
+    #[cfg(target_os = "macos")]
+    let surface = ash::ext::metal_surface::NAME;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let surface = ash::khr::win32_surface::NAME;
     let names = [
         ash::khr::surface::NAME,
-        ash::khr::win32_surface::NAME,
+        surface,
         ash::khr::get_surface_capabilities2::NAME,
         ash::ext::surface_maintenance1::NAME,
     ];

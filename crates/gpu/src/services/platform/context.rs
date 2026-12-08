@@ -1,3 +1,5 @@
+use std::ffi::CStr;
+
 use ash::{Entry, Instance, vk};
 
 use super::device_features::Supported;
@@ -13,10 +15,33 @@ pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
     }
 }
 
+/// Whether the loader advertises `VK_KHR_portability_enumeration`, whose create flag it needs
+/// before it enumerates a portability driver (MoltenVK is one; docs/13 §0.2, §4.2). Without it
+/// the loader hides the driver and no physical device is found.
+pub(super) fn portability_enumeration(entry: &Entry) -> bool {
+    // SAFETY: a global loader query; no instance or device is accessed.
+    let Ok(available) = (unsafe { entry.enumerate_instance_extension_properties(None) }) else {
+        return false;
+    };
+    available.iter().any(|property| {
+        // SAFETY: the loader returns nul-terminated extension names.
+        let name = unsafe { CStr::from_ptr(property.extension_name.as_ptr()) };
+        name == ash::khr::portability_enumeration::NAME
+    })
+}
+
+/// The instance create flags: the portability-enumeration flag, when the loader has it.
+pub(super) fn instance_flags(portability: bool) -> vk::InstanceCreateFlags {
+    if portability {
+        vk::InstanceCreateFlags::ENUMERATE_PORTABILITY_KHR
+    } else {
+        vk::InstanceCreateFlags::default()
+    }
+}
+
 pub(crate) struct Context {
-    /// The loader's entry point; read by the Win32 surface path. The window surface is refuse-
-    /// by-name on other hosts (docs/13 §4.2), so the field is carried only where that path is.
-    #[cfg(windows)]
+    /// The loader's entry point; the window surface (Win32 or Metal) reads it to make its
+    /// surface extension wrapper (docs/13 §4.2).
     pub entry: Entry,
     pub instance: Instance,
     pub physical: vk::PhysicalDevice,
@@ -59,9 +84,15 @@ impl Context {
         } else {
             Vec::new()
         };
+        let portability = portability_enumeration(&entry);
+        let mut extensions = surface;
+        if portability {
+            extensions.push(ash::khr::portability_enumeration::NAME.as_ptr());
+        }
         let create = vk::InstanceCreateInfo::default()
             .application_info(&application)
-            .enabled_extension_names(if presenting { &surface } else { &[] });
+            .enabled_extension_names(&extensions)
+            .flags(instance_flags(portability));
         // SAFETY: create points to live Rust values and static extension names.
         let instance = unsafe { entry.create_instance(&create, None) }
             .map_err(|error| vk_error("instance creation", error))?;
@@ -71,7 +102,6 @@ impl Context {
                     .supported
                     .mesh
                     .map(|_| ash::ext::mesh_shader::Device::new(&instance, &parts.device)),
-                #[cfg(windows)]
                 entry,
                 instance,
                 physical: parts.physical,

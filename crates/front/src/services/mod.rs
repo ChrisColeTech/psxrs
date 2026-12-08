@@ -1,20 +1,21 @@
-// The capture/control/diagnostics/output/reply/panel helpers serve the Windows window and control
-// pipe; their macOS counterparts arrive with the AppKit window and Unix socket (docs/13 §4.4, M3).
-#[cfg(windows)]
+// The capture/control/diagnostics/output/reply helpers serve the window and control endpoint on
+// every host with one; they are portable (docs/13 §4.4). `panel_layout` drives only the Win32
+// text painting.
+#[cfg(any(windows, target_os = "macos"))]
 pub mod capture;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod control;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod diagnostics;
 pub mod icon;
 pub mod log;
 pub mod metrics;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod output;
 #[cfg(windows)]
 pub mod panel_layout;
 pub mod platform;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod reply;
 pub mod session;
 pub mod test_run;

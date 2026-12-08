@@ -52,14 +52,31 @@ impl Context {
         // A title chooses its clip-space depth range and may turn depth clipping off.
         let mut clip_range =
             vk::PhysicalDeviceDepthClipControlFeaturesEXT::default().depth_clip_control(true);
+        // Depth clipping off is optional: MoltenVK has no `VK_EXT_depth_clip_enable` (docs/13
+        // §0.2), so the feature is chained only where the device lists the extension, and a draw
+        // that disables clipping refuses by name on a driver without it.
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
         let supported = Supported::query(instance, physical);
         let features = supported.features();
-        let mut extensions = vec![
-            ash::ext::depth_clip_control::NAME.as_ptr(),
-            ash::ext::depth_clip_enable::NAME.as_ptr(),
-        ];
+        let mut extensions = vec![ash::ext::depth_clip_control::NAME.as_ptr()];
+        // SAFETY: physical belongs to instance; the list is returned by value and only read.
+        let listed = unsafe { instance.enumerate_device_extension_properties(physical) };
+        let has = |name| {
+            listed.as_ref().is_ok_and(|all| {
+                all.iter()
+                    .any(|it| it.extension_name_as_c_str() == Ok(name))
+            })
+        };
+        let clip_enabled = has(ash::ext::depth_clip_enable::NAME);
+        if clip_enabled {
+            extensions.push(ash::ext::depth_clip_enable::NAME.as_ptr());
+        }
+        // A portability driver (MoltenVK) must have `VK_KHR_portability_subset` enabled when it
+        // lists it (Vulkan spec; docs/13 §4.2).
+        if has(ash::khr::portability_subset::NAME) {
+            extensions.push(ash::khr::portability_subset::NAME.as_ptr());
+        }
         extensions.extend(supported.extensions());
         let mut maintenance = if presenting {
             extensions.push(ash::khr::swapchain::NAME.as_ptr());
@@ -74,8 +91,12 @@ impl Context {
             .enabled_extension_names(&extensions)
             .enabled_features(&features)
             .push_next(&mut clip_range)
-            .push_next(&mut clip_enable)
             .push_next(&mut vulkan13);
+        let device_info = if clip_enabled {
+            device_info.push_next(&mut clip_enable)
+        } else {
+            device_info
+        };
         let mut device_info = chained.chain(&supported, device_info);
         if let Some(feature) = &mut maintenance {
             device_info = device_info.push_next(feature);
