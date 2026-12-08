@@ -12,6 +12,8 @@ pub const HELP_CLOSE: &str = "Controls closed";
 pub const CHEATS_UNAVAILABLE: &str = "error: F6 cheats unavailable: cheat VM not implemented";
 pub const RECORD_UNAVAILABLE: &str = "error: F7 recording unavailable: encoder not implemented";
 pub const CAP_UNAVAILABLE: &str = "host frame cap unavailable: no runtime presenter";
+/// The Controls (help) window is a Win32-only panel today; the macOS one lands with input (M4).
+pub const HELP_MACOS: &str = "error: Controls window unavailable on macOS: it lands with input";
 pub const NO_FRAME: &str = "game capture unavailable: no retained game frame";
 pub const BAD_SETTING: &str = "expected fps_limit 0|60 or fullscreen 0|1";
 pub const TEST_UI: &str = "error: Controls window unavailable in isolated test-run";

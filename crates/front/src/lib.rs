@@ -91,7 +91,11 @@ pub fn data_dir(source: &Path) -> Result<std::path::PathBuf, String> {
             .file_name()
             .ok_or_else(|| constants::window::NO_DATA_DIR.to_string())?;
         let mut host = source.to_path_buf();
-        host.set_file_name(format!("{}{}", name.to_string_lossy(), constants::window::HOST_SUFFIX));
+        host.set_file_name(format!(
+            "{}{}",
+            name.to_string_lossy(),
+            constants::window::HOST_SUFFIX
+        ));
         return Ok(host);
     }
     source
