@@ -1,6 +1,6 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, B-0 at `cb2d5971` (last audited
+Status: `macos` branch, base `2153924d`, M5b `179a47c2`, B-0 `cb2d5971`, M5c `2c0d913e` (last audited
 `29378d0a` against docs/13 rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
 in `docs/05-LEDGER.md`. One row per wave/track; every `reference-matched` value a wave introduces
 is recorded here. Decisions are cited from docs/13 §0.3.
@@ -40,8 +40,8 @@ the §5.3 "Needs".
 | M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
 | M5b | 2 | done (merged `179a47c2`; lead re-ran fmt, clippy `-D warnings`, the four `lift_*` and style on the merge) | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
-| M5c | 2 | ready: M1a + M5a done | D-M16 (permission), D-MT | `census` verb exists (`cli/census.rs`); `form_census.rs` present | **census first**: x87 forms and `cmpxchg16b` sites on both titles' code (with counts), AJM/Videodec imports, CPUID leaves read. x87 80-bit path, its `mac_reference` cases and vendored SoftFloat `extF80` **only for the x87 forms found**; none found → x87 work recorded here as not needed |
-| M6 | 2 | ready: M5b done. First stop to clear: `Unimplemented libSceDiscMap:fJgP+wqifno` (M5b §7). M5c gates it only if the census lists x87/`cmpxchg16b` on First Light's path | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
+| M5c | 2 | **done** (merged `2c0d913e`) | D-M16 (permission), D-MT | `docs/waves/M5c.md`. Census both titles: 96 x87 forms/title (~5180 insns), 6 `cmpxchg16b` sites, Ajm 4 + Videodec 6 NIDs, CPUID leaves 0/1/`0x80000000`/`0x80000006` (match M5b's table → M5b confirmed complete). x87 80-bit software path (`c_f80*.rs`, `c_x87_soft*.rs`; `c_x87*` behind `LX_NATIVE_X86`). `PSXRS_LIFT_PROBE=1 … --test mac_reference` → `x87=extF80-cases-5000000-wrong-0`; translator tests/clippy/fmt/style green; lead re-ran them | SoftFloat 3e `extF80` vendored test-only (D-M16), provenance in `LICENSES/SoftFloat-3e.txt`; ABI 2→3; no transcendentals in the census |
+| M6 | 2 | **partial** (branch `m6`, at `4c34b096`) — HLE batch landed, exit gate not met | D-MT | `docs/waves/M6.md`. `bringup` First Light 128→56, Second Son 112→42. `play` creates the GPU device and runs past VideoOut / compute-queue / dispatch init into the guest's own `main` — then a `SIGBUS`; frame 0, no capture | M5c's x87 gate is satisfied (census found x87; M5c done). Blocker: eboot segment-2 / `.init_array` bound is 0 in the built image (side finding #7) — not an HLE gap |
 | floor | — | branch `floor` (not merged): D-M5 floor, D-M16b, M5c census-gated, D-MT audit | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
@@ -107,6 +107,12 @@ step needs a Windows machine, run or recording.
    a guest that reads the flags *after* a call could see the caller's stale values instead of the
    callee's. B-0 proves the `bl` control transfer by testing `call` with a bare-`ret` callee. Lane A
    (`translator`), off the M5b/M6 critical path; triage with the owner.
+7. **M6 boot fault: the eboot's segment-2 read-only data is 0 in the built image.** (M6 wave,
+   2026-12-08; seen in a run.) `play` runs past every static import to the guest's own `main`, then
+   `SIGBUS KERN_PROTECTION_FAILURE at 0x10000000098` in a two-key hash lookup whose input is
+   `[0x140e97208]` — 0 in the built image (it should be the `.init_array` bound the eboot's `DT_INIT`
+   walks). Not an HLE gap (all static imports up to here are implemented); `loader`/`relinker`
+   territory. On the M6/M7 critical path; blocks M6's frame gate.
 
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
@@ -127,10 +133,9 @@ step needs a Windows machine, run or recording.
 
 | Wave | Branch | Worktree | Owns | State |
 |---|---|---|---|---|
-| M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration | in flight, base `4809e817`; first stop to clear: `Unimplemented libSceDiscMap:fJgP+wqifno` |
-| M5c | `m5c` | `psxrs-m5c` | `crates/translator` (x87) + the census + `docs/waves/M5c.md` | in flight, base `4809e817`; census first, x87 only if found |
+| M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration | partial, base `4809e817`, at `4c34b096`; `bringup` First Light 128→56; blocked on the eboot segment-2 loader/relinker fault (side finding #7) |
 
-B-0 merged (`cb2d5971`); its worktree and branch are removed. M6 is the only wave with a GPU/window
-(`play`) run; M5c is GPU-free, so only one window run exists at a time.
+M5c merged (`2c0d913e`); its worktree and branch are removed, as are `b0`'s. M6 is the only wave with a
+GPU/window (`play`) run.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
