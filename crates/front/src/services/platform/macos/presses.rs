@@ -76,3 +76,36 @@ pub fn touch(state: &mut State<'_>, x: u32, y: u32, pressed: bool) -> String {
     ));
     format!("touch {} {x} {y}\n", if pressed { "down" } else { "up" })
 }
+
+/// An AppKit key event (an Apple virtual key code) on its way to the keyboard grammar: mapped to
+/// the canonical key `formats/keyboard.rs` already understands, then held, or released.
+pub fn app_key(state: &mut State<'_>, key_code: u16, down: bool) {
+    let Some(key) = input::formats::keyboard::macos(key_code) else {
+        return;
+    };
+    keyboard(state, key, down);
+}
+
+/// Holds or releases one keyboard key and sends what changed to the host, as the Win32 path does.
+pub fn keyboard(state: &mut State<'_>, key: u32, down: bool) {
+    let snapshot = state.keyboard.key(key, down);
+    for button in snapshot.buttons.difference(&state.keyboard_sent.buttons) {
+        state
+            .host
+            .button_changed(input::constants::KEYBOARD, *button, true);
+    }
+    for button in state.keyboard_sent.buttons.difference(&snapshot.buttons) {
+        state
+            .host
+            .button_changed(input::constants::KEYBOARD, *button, false);
+    }
+    state
+        .host
+        .axes_changed(input::constants::KEYBOARD, snapshot.axes);
+    state.keyboard_sent = snapshot;
+    state
+        .session
+        .status
+        .input_events
+        .fetch_add(1, Ordering::AcqRel);
+}

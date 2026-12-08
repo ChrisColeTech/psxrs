@@ -29,6 +29,9 @@ pub struct State<'a> {
     pub close_started: Option<Instant>,
     /// What the control socket's axes hold until it lets go of them.
     pub scripted: input::formats::scripted::ScriptedAxes,
+    /// The AppKit keyboard's held keys and the pad state it last sent (formats/keyboard).
+    pub keyboard: input::formats::keyboard::Keyboard,
+    pub keyboard_sent: input::model::source_state::Snapshot,
 }
 
 pub fn run(window: &Window, state: &mut State<'_>) -> Result<(), String> {
@@ -42,7 +45,12 @@ pub fn run(window: &Window, state: &mut State<'_>) -> Result<(), String> {
         let event = window.next_event(1.0)?;
         match event.kind {
             adapter::EVENT_CLOSE => request_close(state),
-            adapter::EVENT_KEY_DOWN => actions::key_down(window, state, event.key_code),
+            adapter::EVENT_KEY_DOWN => {
+                if !actions::key_down(window, state, event.key_code) {
+                    presses::app_key(state, event.key_code, true);
+                }
+            }
+            adapter::EVENT_KEY_UP => presses::app_key(state, event.key_code, false),
             adapter::EVENT_RESIZE => {
                 sizing::resize(state, event.width, event.height);
                 sizing::apply_layer(window, state);

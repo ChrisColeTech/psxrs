@@ -10,6 +10,7 @@ const ERR_WINDOW: c_int = 2;
 const ERR_ARGUMENT: c_int = 3;
 
 pub const EVENT_KEY_DOWN: c_int = 1;
+pub const EVENT_KEY_UP: c_int = 2;
 pub const EVENT_CLOSE: c_int = 4;
 pub const EVENT_RESIZE: c_int = 5;
 
