@@ -17,8 +17,10 @@ use std::ops::Range;
 use super::Translator;
 use super::access::transient;
 use super::registers::Slot;
-use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
-use crate::model::{Error, Instruction, Loop, Operand, ValueId};
+use crate::constants::{
+    FIELD_BRANCH, LOOP_MANY_EXITS, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP,
+};
+use crate::model::{Error, Instruction, Loop, Operand, SubgroupOp, ValueId, ValueKind};
 
 /// A loop being translated: its header's byte offset and the predicate under which the lane
 /// goes round again, the OR of the backward branches met so far.
@@ -112,7 +114,16 @@ impl Translator<'_> {
                 if self.new_doubts(&snapshot.doubts) {
                     return Err(self.error(header, FIELD_BRANCH, QUAD_DOUBT_LOOP));
                 }
-                self.join_single_exit(arrived, &edges_before);
+                let one_way_out = self.join_single_exit(arrived, &edges_before);
+                // A thread that is done goes on turning, so the predicate its exits make at the
+                // last turn is not its own: only the one exit's `arrived` is.
+                let grouped = self.program.loops.last().is_some_and(|last| {
+                    let kind = self.kind_of(last.again);
+                    matches!(kind, Some(ValueKind::Subgroup(SubgroupOp::AnyInGroup, _)))
+                });
+                if grouped && !one_way_out {
+                    return Err(self.error(header, FIELD_BRANCH, LOOP_MANY_EXITS));
+                }
                 return Ok(());
             }
             self.restore(snapshot);

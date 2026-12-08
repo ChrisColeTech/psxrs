@@ -1,6 +1,7 @@
-//! `s_bcnt1_i32_b64` of a mask made inside a loop whose lanes leave at different turns, on the
-//! device (`shader`'s `loop_bcnt_program.rs`): two waves of 64 that turn the loop a different
-//! number of times, the count lane 63 sums over its turns against the ISA's.
+//! The uneven loop of `shader`'s `loop_bcnt_program.rs` on the device: an `s_bcnt1`, a
+//! `v_readlane`, a neighbour's shared-memory dword, a store and a buffer atomic, two waves of 64
+//! that leave the loop after 7 and 2 turns, every dword of the buffer against the ISA's model
+//! (a thread that is done stores and adds nothing).
 //! Opt-in: `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`).
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
@@ -12,7 +13,7 @@ mod gfx10_support;
 #[path = "compute/services/mod.rs"]
 mod services;
 
-use gfx10_support::loop_bcnt_program::{GROUP, binary, expected};
+use gfx10_support::loop_bcnt_program::{COUNTER, GROUP, binary, expected};
 use gpu::model;
 use services::platform::{Binding, Compute, Context, Kind};
 use shader::{DispatchSize, compile_dispatch};
@@ -21,7 +22,7 @@ const POISON: u8 = 0xcc;
 const RUNS: usize = 3;
 
 #[test]
-fn a_mask_counted_in_an_uneven_loop_agrees_with_the_isa_on_the_device() {
+fn an_uneven_loop_agrees_with_the_isa_on_the_device() {
     if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
         println!("skipped: set PSXRS_VULKAN=1");
         return;
@@ -31,6 +32,13 @@ fn a_mask_counted_in_an_uneven_loop_agrees_with_the_isa_on_the_device() {
     println!("PCI bus {:02x}, {name}", context.place.bus);
     let mut device = Compute::create(std::sync::Arc::new(context)).expect("a compute device");
     let module = compile_dispatch(&binary()).unwrap_or_else(|error| panic!("{error}"));
+    let poison = u32::from_le_bytes([POISON; 4]);
+    let (stores, added) = expected();
+    let mut wanted = vec![poison; 1024];
+    for (place, value) in stores.iter().flatten() {
+        wanted[(place / 4) as usize] = *value;
+    }
+    wanted[(COUNTER / 4) as usize] = poison.wrapping_add(added);
     let mut wrong_total = 0;
     for run in 0..RUNS {
         let after = dispatch::run(&module, DispatchSize::Groups([1; 3]), &[0; 4], |inputs| {
@@ -38,14 +46,26 @@ fn a_mask_counted_in_an_uneven_loop_agrees_with_the_isa_on_the_device() {
                 panic!("{:?}", inputs.memory);
             };
             let bytes = buffer.range.bytes;
-            let bindings = [Binding {
+            let mut bindings = vec![Binding {
                 binding: buffer.binding,
                 kind: Kind::Storage,
                 memory: 0,
                 offset: 0,
                 bytes,
             }];
-            let memories = [vec![POISON; bytes as usize]];
+            let mut memories = vec![vec![POISON; bytes as usize]];
+            // The V#'s words the module's range rule reads.
+            if let Some(binding) = inputs.resources.words_binding {
+                let words = inputs.words.iter().flat_map(|w| w.to_le_bytes()).collect();
+                bindings.push(Binding {
+                    binding,
+                    kind: Kind::Uniform,
+                    memory: 1,
+                    offset: 0,
+                    bytes: 4 * inputs.words.len() as u64,
+                });
+                memories.push(words);
+            }
             device.run(inputs.spirv, &bindings, &memories, inputs.groups)
         });
         let after = after.expect("a checked dispatch").expect("a dispatch");
@@ -55,13 +75,16 @@ fn a_mask_counted_in_an_uneven_loop_agrees_with_the_isa_on_the_device() {
             .iter()
             .map(|b| u32::from_le_bytes(*b))
             .collect();
-        let wrong: Vec<_> = (0..GROUP)
-            .filter(|t| found[*t as usize] != expected(*t))
-            .map(|t| (t, found[t as usize], expected(t)))
+        let wrong: Vec<_> = (0..wanted.len().min(found.len()))
+            .filter(|at| found[*at] != wanted[*at])
             .collect();
-        println!("run {run}: {} wrong of {GROUP}", wrong.len());
-        for (thread, found, want) in wrong.iter().take(8) {
-            println!("  thread {thread}: {found:08x}, not {want:08x}");
+        println!(
+            "run {run}: {} wrong of {} dwords ({GROUP} threads)",
+            wrong.len(),
+            wanted.len()
+        );
+        for at in wrong.iter().take(8) {
+            println!("  dword {at}: {:08x}, not {:08x}", found[*at], wanted[*at]);
         }
         wrong_total += wrong.len();
     }

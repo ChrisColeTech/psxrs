@@ -4,7 +4,9 @@
 
 use super::Translator;
 use super::registers::{Registers, Slot};
-use crate::model::{Carry, Error, Loop, Operand, ValueId, ValueKind, ValueType};
+use crate::model::{
+    Carry, Error, Generation, Loop, Operand, ShaderStage, ValueId, ValueKind, ValueType,
+};
 
 /// What `open` set up.
 pub(super) struct Opened {
@@ -162,6 +164,9 @@ impl Translator<'_> {
         }
         // A lane that has left keeps its values through the turns it sits out (its writes are
         // under its predicate), and a turn counter would count them: that loop is not served.
+        // Only a gfx10 compute group has the barriers and the numbered threads the vote needs.
+        let compute = self.binary.stage == ShaderStage::Compute;
+        let groupable = groupable && compute && self.binary.generation == Generation::Gfx10;
         let repeat = match groupable && turns.is_none() && !self.same_in_group(again, &carries)? {
             true => self.group_again(again)?,
             false => again,

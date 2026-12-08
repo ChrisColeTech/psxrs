@@ -12,20 +12,20 @@ use shader::{Input, Operation, Program, SubgroupOp, ValueKind};
 const SUBGROUP: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Value {
+pub(super) enum Value {
     None,
     Word(u32),
     Bit(bool),
 }
 
-fn word(value: Value) -> u32 {
+pub(super) fn word(value: Value) -> u32 {
     match value {
         Value::Word(word) => word,
         other => panic!("{other:?}"),
     }
 }
 
-fn bit(value: Value) -> bool {
+pub(super) fn bit(value: Value) -> bool {
     match value {
         Value::Bit(bit) => bit,
         other => panic!("{other:?}"),
@@ -102,7 +102,7 @@ fn run(
             .filter(|index| program.loops[*index].values.end as usize <= end)
             .max_by_key(|index| program.loops[*index].values.end);
         let Some(index) = outer else {
-            compute(program, (threads, user, wave), values, next);
+            compute(program, (threads, user, wave), values, (next, &[]));
             next += 1;
             continue;
         };
@@ -146,12 +146,12 @@ fn run(
     }
 }
 
-/// Value `index` for every thread.
-fn compute(
+/// Value `index` for every thread (`shared`: the group's shared memory, by dword).
+pub(super) fn compute(
     program: &Program,
     (threads, user, wave): (usize, &[u32], usize),
     values: &mut [Vec<Value>],
-    index: usize,
+    (index, shared): (usize, &[u32]),
 ) {
     let value = &program.values[index];
     if value.kind == ValueKind::Carried {
@@ -217,6 +217,10 @@ fn compute(
                     let any =
                         (first..first + width).any(|other| bit(operand(other, given.0 as usize)));
                     Value::Bit(any)
+                }
+                ValueKind::SharedWord { dword } => {
+                    let place = word(at(*dword)) as usize;
+                    Value::Word(shared.get(place).copied().unwrap_or(0))
                 }
                 ValueKind::Buffer { .. } => Value::None,
                 other => panic!("{other:?}"),

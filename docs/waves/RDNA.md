@@ -4354,10 +4354,15 @@ s[10:11]` inside the loop whose header is word 0x3e: the mask is not shown to be
 that left the loop. (2) Past that, the loop's own check: "a read of another lane in a loop that
 may turn more often in some threads" (`check_loop_together`): the ballot's wave-of-64 words go
 through group barriers (`backend/spirv/wave_vote.rs`), so every thread of the group must turn the
-loop as often, and this loop's trip count is data. (3) Past that, `44c73da7` stops at word 0x13e
-(the second loop, `s_cbranch_execz`): "a loop variable: the lane may not have run a write the wave
-ran" (`s20`, a per-wave counter incremented under EXEC): the 8d04826 class (item 4 of the
-handover), **not done**. So **44c73da7 does not compile yet**; it stops at (3).
+loop as often, and this loop's trip count is data. (3) Past that, **the second loop (header word
+0x13f, back edge `s_cbranch_execnz` with a fall-through) is a loop with more than one way out**:
+a thread that is done keeps turning, and the predicate the exits make at the last turn is not
+its own, so the loop is refused by name ("a loop with more than one way out that the group must
+turn together ..."). **44c73da7 does not compile; it stops at word 0x13e.** What it needs: the
+exit edges' predicates latched per thread (a loop variable that ORs each turn's edge, made at
+`open` so it is among the variables that come first). A first attempt that accepted it (commit
+`1f1b3a1e`) dropped the stores of lanes that left an uneven loop with two exits: found by
+evaluating the IR (`group_effects.rs`), and the reason for the refusal and the tests below.
 
 **Option B, with a proof, not the bare AND (`translate/exec_masked.rs`).** A compare's bit is its
 outcome AND the lane's EXEC (`compare.rs`, and the other compare/carry sites), and the translator
@@ -4382,19 +4387,27 @@ its condition the vote of every thread's `again` (subgroup `Any`, each subgroup'
 of a `Workgroup` array, a barrier, every word read and ORed, a barrier). A thread that is done goes
 on turning with its predicate off: its register writes are selects under it and its effects are
 guarded by it, so it keeps its values (the recorded loop variable's next value is still its own
-`again`). A loop with a turn counter (scalars that follow the wave, graphics) is not served and
-stays refused. Proof: `shader gfx10_loop_bcnt` (`loop_bcnt_program.rs`: two waves of 64, thread
-`t` turns `min(t & 7, 7 - wave)` times, mask = the odd lanes still in the loop, lane 63 sums the
-count over its turns; `group_ir.rs` now evaluates loops, the group turning together; fails
-without the rule: "Sgpr(10) read as an integer inside a loop ..."), `gpu gfx10_loop_bcnt` on bus 02
-with the validation layer (3 runs, 0 wrong of 128).
+`again`). Only a loop with **one way out** (`join_single_exit`: the post-loop predicate is the
+one the thread arrived with) is served; a loop with a turn counter (scalars that follow the wave,
+graphics) or an `s_barrier` of the program in it is not. The translator's own group barriers
+(shared-memory accesses of threads that may meet) are served: an extra barrier is harmless.
+**A thread that is done and keeps turning:** its predicate is off, so its stores, atomics and
+shared-memory writes (guarded by it) do not happen, its register writes are selects under it
+(it keeps its values), and its ballot bit is 0. Proof: `shader gfx10_loop_bcnt`
+(`loop_bcnt_program.rs`: two waves of 64 leaving after 7 and 2 turns, thread `t` turns
+`min(t & 7, 7 - 5 wave)` times; in the body an `s_bcnt1` of a mask made in it, a `v_readlane`, a
+neighbour's shared-memory dword (the translator adds the group barrier), a store at
+`4 t + 512 (turn + 1)` and a buffer atomic add; `group_effects.rs` evaluates the IR with loops,
+effects and shared memory in the device's order, and every thread's stores and the atomic's sum
+equal the ISA model's: nothing is stored or added for a thread that is done). **Each of the three
+changes fails the test when switched off**: without `zero_when_off` ("Sgpr(10) read as an
+integer inside a loop ..."), without `group_again` and without the barrier rule ("a read of
+another lane in a loop that may turn more often"). `gpu gfx10_loop_bcnt` on bus 02 with the
+validation layer: every dword of the 4 KiB buffer against the model, 3 runs, 0 wrong of 1024.
+`gfx10_vccz` evaluates a wave-of-64 vote in an uneven single-exit loop (lane `t` stays `t` turns;
+the vote writes s5 for the wave, each lane in adds it) and refuses the two-exit form by name.
 
-**Census (GTA VI, release, 822 s):** 5,204 pass `spirv-val` (0 rejected), 1,320 compile with a
-dispatch check (was 1,319; one program more, none lost: the passing count is the same and
-nothing that compiled changes IR, as the rules only accept what was refused). **PS4 fingerprint
-`348123fa99a19c2e`, unchanged** (`coverage_dumps`, 443 s). Gates on the tree merged with
-`gameplay-60fps` `00ada691`: fmt, clippy `-D warnings`, `cargo test --workspace --no-fail-fast`
-(style test included) all green.
+**Census and gates:** see the last lines of this section (written after the final tree).
 
 **Format 5 is `8_UINT`, not "one-channel 32-bit float"** (GTA6-PLAN.md 6.2 says the latter; the
 format table, `BufferFormat::of(5)` = layout `[8]` number `Uint`, 1 + 4). Its V# words
@@ -4406,3 +4419,40 @@ at byte 3 of a dword, the range rule and record check of `store_dwords` (not `bu
 and in the dispatch's check (`dispatch_pairs.rs`) a place class for these updates: two threads
 may not store the same byte (And then Or of two threads on one byte is neither value), and a
 whole-dword store to a binding that a byte update targets is refused.
+
+### Handover for successor 22 (end of successor 21's session)
+
+Rules as the successor 21 brief. State: `wave-buffers`, the commit after `1f1b3a1e` (which
+**must not be merged**: it accepted two-exit uneven loops and dropped the post-loop stores of
+threads that left early; the lead's p36 run of 44c73da7 on it is unreliable).
+
+1. **44c73da7's second loop (word 0x13e), the lead's critical path.** Refused by name:
+   "a loop with more than one way out that the group must turn together". Design: latch each
+   exit edge's predicate per thread. In `translate/iterate.rs::iterate`, after the pass, the
+   loop's new `pending` edges (the targets that grew) are values made in the last turn; a thread
+   that is done and keeps turning loses them (its `active` is off). Make each such edge a loop
+   variable that ORs the turn's edge into the previous value (made at `carry.rs::open` so it is
+   among the variables that come first: the backend loads `values.start + 1..`), and put the
+   latched value in `pending` in its place. The proof bar (the lead's): IR with loops, effects
+   and shared memory (`group_effects.rs`, ready) + a bus 02 device test with two exits taken by
+   different threads at different turns and a store after the loop that the early leavers must
+   make, failing with the change off. `gfx10_vccz.rs::a_vote_in_a_loop...` already holds the
+   two-exit program (words, expects the refusal) to turn into the first case; `loop_bcnt_program`
+   is the template for a device test (it needs the `words_binding` uniform: see the gpu test).
+2. **1f057125** (program 0x1071f43c00, `v_readfirstlane_b32` at word 0x78, byte 0x1e0): not looked
+   at; read the listing first (`PSXRS_GFX10_ONLY=1f057125 gfx10_inspect_dumps`), say whether it is
+   the 8cd8446 / 8ebc4a3 shape (items 2 and 3 of the successor 21 handover).
+3. **Format 5 (8_UINT) formatted byte stores**, 40 programs: the design is above.
+4. The remaining items of the successor 21 handover (8cd8446 store-disjointness proof, 8ebc4a3
+   waterfall, 8d04826, D16 stores, `image_gather4_l`, `v_add_f16`, the owed device tests).
+
+**Assumptions made (ours):** a lane whose loop predicate is false at a loop's header has EXEC off
+for the whole turn; an extra turn of a thread that is done changes nothing (stores, atomics and
+shared writes are guarded by its predicate, register writes are selects under it); the
+translator's own group barriers may be reached by threads that would not reach them (harmless:
+they order accesses only). **Reference-matched:** none new. **Tools learned:** `group_effects.rs`
+evaluates a module's IR with loops, effects, atomics (adds) and shared memory in the device's
+order; a device test of a module with a range-checked access needs the `words_binding` uniform
+(`inputs.resources.words_binding`, `inputs.words`); `llvm-mc` is at
+`C:\msys64\clang64\bin\llvm-mc.exe`; a `Select-String` for failures needs `-CaseSensitive` (the
+"0 failed" lines match otherwise).
