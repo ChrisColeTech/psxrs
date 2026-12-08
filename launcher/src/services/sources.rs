@@ -33,8 +33,9 @@ pub fn title_for_source(source: &str) -> String {
     })
 }
 
-/// A new entry for a source, built into `<source folder>\psxrs\<name>` (or `<Build
-/// location>\psxrs\<name>` when it is set).
+/// A new entry for a source: on macOS built into `<games>/<name>` (or `<Build location>/<name>` when
+/// it is set, docs/13 §6); elsewhere into `<source folder>\psxrs\<name>` (or `<Build
+/// location>\psxrs\<name>`).
 pub fn game_from_source(source: &str, output_root: &str) -> Game {
     let title = title_for_source(source);
     let output_name = output_name_for(&title);

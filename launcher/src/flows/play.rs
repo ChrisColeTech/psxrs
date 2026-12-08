@@ -4,6 +4,7 @@
 use super::App;
 use crate::constants::{words_contexts as c, words_play as w};
 use crate::model::dates;
+use crate::model::game::Game;
 use crate::services::platform;
 
 impl App {
@@ -31,7 +32,14 @@ impl App {
         let Some(game) = self.selected_game().cloned() else {
             return;
         };
-        match platform::launch_detached(&game.executable(), &game.build_dir, &[]) {
+        let target = match Self::play_target(&game) {
+            Ok(path) => path,
+            Err(err) => {
+                self.message(c::PLAY, w::NOT_LAUNCHED, &err, true);
+                return;
+            }
+        };
+        match platform::launch_detached(&target, &game.build_dir, &[]) {
             Err(err) => self.message(c::PLAY, w::NOT_LAUNCHED, &err, true),
             Ok(pid) => {
                 self.running.insert(game.id.clone(), pid);
@@ -41,6 +49,19 @@ impl App {
                 self.save();
                 self.job_label = w::LAUNCHED.into();
             }
+        }
+    }
+
+    /// The path the game runs as: the player, or, on macOS, the executable inside its `.app`
+    /// bundle (docs/13 §8), made first.
+    fn play_target(game: &Game) -> Result<String, String> {
+        #[cfg(target_os = "macos")]
+        {
+            crate::services::app_bundle::ensure(game)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Ok(game.executable())
         }
     }
 

@@ -1,5 +1,7 @@
 //! Everything that touches the disk, other processes or the OS. The model decides; these read,
 //! write, spawn and watch.
+#[cfg(target_os = "macos")]
+pub mod app_bundle;
 pub mod artwork_decode;
 pub mod artwork_store;
 pub mod build_facts;

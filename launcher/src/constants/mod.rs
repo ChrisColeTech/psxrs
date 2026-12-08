@@ -1,4 +1,6 @@
 //! Every size, interval, name and sentence the launcher shows or uses, in one place by area.
+#[cfg(target_os = "macos")]
+pub mod bundle;
 pub mod child_window;
 pub mod engine;
 pub mod layout;
