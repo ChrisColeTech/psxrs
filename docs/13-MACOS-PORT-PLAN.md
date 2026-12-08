@@ -13,7 +13,9 @@ are kept as track IDs inside them. **Also on 2026-12-08 (owner decision), every 
 dependency was removed:** the port depends on nothing but this Mac. The Windows recorder is
 replaced by Mac-only references (§2.4, Q-M16), and B-0 is re-based on Lane A run on the Mac
 (§5.2). Windows behaviour and its CI stay protected (§0 non-goals); that protects Windows and is
-not a Mac dependency.
+not a Mac dependency. **Later on 2026-12-08 (owner decisions, §0.3):** the macOS floor is 14.4
+(D-M5); psxrs never uses Rosetta (D-M16b); M5c's x87 work is done only for forms the census
+finds; and every test gate was audited against "the goal is working games" (D-MT, §5.4).
 
 ## 0. Goals, lanes, non-goals, and what the previous drafts got wrong
 
@@ -136,7 +138,7 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
 | `sizeof(long double)` is 8, `LDBL_MANT_DIG` 53 | confirms §2.1-C |
 | Apple clang `-O2` turns `a*b+c` into `fmadd`; `-ffp-contract=off` gives `fmul`+`fadd` | `-ffp-contract=off` is mandatory in the arm64 `FLAGS` (§8) |
 | `__rdtsc()` → "call to undeclared function" (an error in C99+) | confirms §2.1-A |
-| Rosetta 2 is **not installed**; `arch -x86_64 /usr/bin/true` → "Bad CPU type" | there is no x86 oracle on this Mac: the references are Mac-only (software, specification and plan-defined values, §2.4) |
+| Rosetta 2 is **not installed**; `arch -x86_64 /usr/bin/true` → "Bad CPU type" | there is no x86 oracle on this Mac, and psxrs never uses Rosetta (D-M16b): the references are Mac-only (software, specification and plan-defined values, §2.4) |
 | `getrusage` has no `RUSAGE_THREAD`; `CLOCK_THREAD_CPUTIME_ID` exists | per-thread CPU time uses the clock, not `getrusage` (§4.1) |
 | `CGWindowListCreateImage` is `SCREEN_CAPTURE_OBSOLETE(10.5,14.0,15.0)` (`CGWindow.h:274`) | window capture uses ScreenCaptureKit, `screencapture -l` or an in-process read-back (§4.4) |
 | `vulkaninfo` (both drivers): integrated GPU, no `VK_EXT_pci_bus_info`; `VK_EXT_external_memory_host` with `minImportedHostPointerAlignment` 0x4000; `VK_KHR_buffer_device_address`; instance `VK_EXT_metal_surface`, `VK_EXT_surface_maintenance1`, `VK_KHR_portability_enumeration`; device `VK_EXT_swapchain_maintenance1` | Q-M3's extension question is answered (§4.2); behaviour on the guest window is still unproven |
@@ -157,8 +159,27 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
   both, and code must not special-case MoltenVK in a way that degrades the KosmicKrisp path.
 - **SoftFloat (D-M16, was Q-M16 part 1; owner, 2026-12-08).** Berkeley SoftFloat 3e
   (BSD-3-Clause) may be vendored as a **test-only** x87 reference: under the test's `data/`,
-  credited in `LICENSES/`, never linked into a lifted image. M5c's x87 gate (§5.1) is unblocked.
-  Q-M16 part 2 (Rosetta as a test-only executor) stays open.
+  credited in `LICENSES/`, never linked into a lifted image. This is a **permission, not an
+  obligation**: SoftFloat is vendored only if M5c's census finds x87 forms on the titles' code
+  (§5.1 M5c).
+- **Rosetta is not used (D-M16b, was Q-M16 part 2; owner, 2026-12-08).** psxrs never uses
+  Rosetta 2: not as a runtime backend, not as a test oracle, not as an optional widening. Every
+  Mac reference is §2.4's software, specification or plan-defined value.
+- **macOS minimum is 14.4 (D-M5, was Q-M5; owner, 2026-12-08).** 14.4 is what the code needs
+  (`os_sync_wait_on_address`). The Rust binaries (root workspace and `launcher/`) get it from
+  `MACOSX_DEPLOYMENT_TARGET = "14.4"` in each workspace's `.cargo/config.toml` `[env]` (Cargo has
+  no per-target `[env]`; only macOS targets read the variable, so Windows builds are unchanged).
+  The lifted `lift-image.dylib` gets it from `-mmacosx-version-min=14.4` in the macOS arm64 `FLAGS`
+  (`crates/build/src/lift/toolchain.rs`; the value is `constants/compile.rs`
+  `MACOS_VERSION_MIN`), so it holds when `psxrs-build` runs outside Cargo. The `.app`'s
+  `LSMinimumSystemVersion` was already 14.4 (`launcher/src/constants/bundle.rs`). Before this,
+  `psxrs-build` declared `minos 11.0` and `lift-image.dylib` `minos 27.2` (the SDK's).
+- **Test gates serve working games (D-MT; owner, 2026-12-08).** The goal is working games. A test
+  earns its place only if it catches a bug a running game would not pinpoint (subtle maths or
+  rounding, thread races, the runner's memory and fault handling) or protects something that
+  already works from silently breaking (including "the build still compiles on both
+  platforms"). Tests that restate the obvious, duplicate what a phase's visual exit already
+  proves, or exist for their own sake are cut or folded into that visual exit. §5.4 is the audit.
 - **Lane B is in scope (D-M14, was Q-M14; owner, 2026-12-08).** The goal (§0) covers both lanes;
   Q-M14 asked whether Lane B was wanted, which the goal already answered. B-1…B-4 depend only on
   their predecessors and B-0 passing, not on an owner decision.
@@ -357,14 +378,17 @@ used for `lx_host_import` / `lx_guest_call`).
    remainder/sin/cos and 80-bit↔{i16,i32,i64,float,double} conversion), keeping the `#else`
    branches' observable behaviour. This is **real work** and is the single largest translator-side
    item, not a one-line guard. **Guest must observe:** identical x87 stack/status/rounding to the
-   x86 host. The x86 path **cannot run on the Mac** (no Rosetta, §0.2), so the oracle is a
-   software 80-bit reference used only by tests (SoftFloat `extF80`, §2.4). Mark the arm64
-   implementation **`reference-matched`** against it until a console oracle says otherwise.
-   **Order it by evidence:** the out-of-bounds copies are fixed first and unconditionally (an
-   interim `#else` that stops by name on any x87 value it cannot hold exactly is acceptable under
-   "no silent stubs"; silently losing precision is not). Whether the full 80-bit arithmetic is on
-   the critical path to M6 depends on the titles' x87 forms, which the `census` verb and
-   `form_census` (`crates/translator/tests/form_census.rs`) count. That count is M5c's first step.
+   x86 host. The x86 path **cannot run on the Mac** (no x86 CPU; psxrs never uses Rosetta,
+   D-M16b), so the oracle is a software 80-bit reference used only by tests (SoftFloat `extF80`,
+   §2.4). Mark the arm64 implementation **`reference-matched`** against it until a console
+   oracle says otherwise.
+   **Driven by the census, not assumed:** the out-of-bounds copies were fixed first and
+   unconditionally (M1a; the interim `#else` stops by name on any x87 value it cannot hold
+   exactly, which "no silent stubs" allows; silently losing precision is not). The 80-bit
+   arithmetic, its tests and vendoring SoftFloat happen **only for the x87 forms the census finds
+   on the titles' code** (the `census` verb and `form_census`,
+   `crates/translator/tests/form_census.rs`; M5c's first step). If the census finds none, that
+   work is dropped and recorded as not needed; the by-name stop stays as the guard.
 
 4. **Keep `LX_NATIVE_X86` gating as it is** for §2.1-D's items; do not touch them. After the fix,
    add an **arm64 compile** to the acceptance (below), so portability is *proven* by
@@ -375,12 +399,14 @@ used for `lx_host_import` / `lx_guest_call`).
 
 6. **Floating point on the portable lane.** `-ffp-contract=off` in the arm64 `FLAGS` (§0.2, §8);
    the canonical-NaN deviation (§2.1-D, `c_mxcsr` row) is recorded in the ledger as a known
-   portable-lane difference with a named test case, and is widened only if a title's behaviour depends
-   on NaN payloads.
+   portable-lane difference, and is widened only if a title's behaviour depends on NaN payloads.
+   No test pins the deviation (D-MT: a test asserting a known difference catches nothing).
 
-**Acceptance (M1a, M5c).** Fixtures that lift and run `rdtsc`/`rdtscp`/`cpuid`, a segment move,
-the x87 ops, and contended `cmpxchg16b`, checked against the Mac-only references (§2.4): plan
-values, SoftFloat `extF80`, the specification table and the zero-lost-updates count.
+**Acceptance (M1a, M5c).** Fixtures that lift and run `rdtsc`/`rdtscp`/`cpuid` and contended
+`cmpxchg16b`, checked against the Mac-only references (§2.4): the clock's monotonicity and rate,
+the CPUID table's register encoding, the `cmpxchg16b` specification table and the
+zero-lost-updates count; and, **only for x87 forms the census finds**, SoftFloat `extF80`. The
+fixed segment-selector values are not asserted (a constant stored into a saved context; D-MT).
 Also an Apple clang `-target arm64-apple-macos -c` compile (not `-fsyntax-only`, which cannot see
 inline asm, §0.1) of: the standalone `runtime_header()`; `package_header()` +
 `package_runtime()` (`c_runtime.rs:60-69`, what every link compiles); and a generated chunk that
@@ -425,16 +451,21 @@ Today every executed check compares lifted C against **the same x86 bytes run on
 `host_compare.rs:3-10`, `form_compare/main.rs:3-10`, `family_oracle.rs`, `memory_order.rs`,
 `executed_*.rs` (all under `crates/translator/tests/`). They are opt-in (`PSXRS_LIFT_PROBE`) and
 name llvm-mingw's `clang.exe` by Windows path (`executed_lowerings.rs:13`). On the Mac none of
-them can run as written, because there is no x86 CPU and no Rosetta (§0.2). The owner ruled out a
+them can run as written, because there is no x86 CPU, and psxrs never uses Rosetta (§0.2,
+D-M16b). The owner ruled out a
 Windows recorder: **the port depends on nothing but this Mac.** Each kind of semantics therefore
 gets a reference that runs here, chosen by what the check actually needs:
 
 - **`rdtsc`/`rdtscp`/`cpuid`/segment selectors: the plan defines the expected values; nothing
   is measured.** §2.2 items 1–2 replace host reads with a Mach clock, a fixed processor id, a
-  fixed console-shaped CPUID table and fixed selectors (Q-M7). The tests assert exactly those
-  plan values (and, for the clock, monotonicity and the rate `os` reports). No x86 run could
-  check them: today's Windows answers come from *that* host's CPU (§2.2 item 1's parity
-  caveat), so there is nothing to record. The values are `reference-matched` in the ledger.
+  fixed console-shaped CPUID table and fixed selectors (Q-M7). The tests assert what a running
+  game would not pinpoint: the clock's monotonicity and that its rate is the one `os` reports
+  (one clock, §2.2 item 1), and the CPUID table's register encoding (vendor order, family and
+  extended family, feature bits), where a wrong bit silently sends the game down another path.
+  The selectors are fixed constants stored into a saved context and are not asserted (D-MT).
+  No x86 run could check any of them: today's Windows answers come from *that* host's CPU
+  (§2.2 item 1's parity caveat), so there is nothing to record. The values are
+  `reference-matched` in the ledger.
 - **x87: a software 80-bit reference, used only by tests.** The candidate is Berkeley SoftFloat
   3e (BSD-3-Clause; its `extF80` type covers add/sub/mul/div/sqrt/remainder, round-to-integer
   and the integer/`float`/`double` conversions, under every x87 rounding mode and 64/53/24-bit
@@ -442,7 +473,9 @@ gets a reference that runs here, chosen by what the check actually needs:
   path: the same inputs go through the lifted C and through SoftFloat, compared on the 80-bit
   value, the stack/tag state and the status flags. It is a **test** dependency only (vendored
   under the test's `data/`, credited in `LICENSES/`), never linked into a lifted image; adding it
-  is decided (D-M16, §0.3). **Its limits, stated:** SoftFloat has no transcendentals (`fsin`/`fcos`/`fptan`/
+  is permitted (D-M16, §0.3) and happens **only if M5c's census finds x87 forms on the titles'
+  code**, and then only for those forms. If the census finds none, no x87 tests are written and
+  SoftFloat is not vendored. **Its limits, stated:** SoftFloat has no transcendentals (`fsin`/`fcos`/`fptan`/
   `fpatan`/`fyl2x`/`f2xm1`), and real x87 results for those are implementation-specific, so
   there is no Mac reference for them. Each one the census (M5c) finds on a title's path is
   either implemented from SoftFloat primitives and marked `reference-matched` with that reason,
@@ -462,7 +495,7 @@ gets a reference that runs here, chosen by what the check actually needs:
   1. under `-fsanitize=undefined,float-cast-overflow` (checked to work on this Mac's clang),
      with zero reports;
   2. with `-ffp-contract=off` (§0.2);
-  3. with the canonical-NaN deviation as a named case (§2.2 item 6).
+  3. with the canonical-NaN deviation recorded in the ledger, not pinned by a test (§2.2 item 6).
   Implementation-defined choices that would matter are the same on both targets here: `char` is
   signed on Apple arm64 (`__CHAR_UNSIGNED__` is undefined, measured), signed right shift is
   arithmetic in clang on both, and `int` and pointer widths match. Where a harness case today
@@ -470,21 +503,11 @@ gets a reference that runs here, chosen by what the check actually needs:
   in `data/` (the instruction's specified result), reviewed like code. **This is weaker than an
   executed x86 oracle**, and the plan says so: it proves "the same C, without UB, on a
   conforming compiler", not "the same as silicon". The x86-run oracle remains whatever
-  Windows CI already runs; it is no longer a prerequisite of any Mac step (Q-M16 covers the
-  optional Rosetta widening below).
+  Windows CI already runs; it is no longer a prerequisite of any Mac step. The gap is accepted:
+  psxrs never uses Rosetta, neither as a test executor nor as a runtime backend (D-M16b).
 - **Compiler seam.** One discovery for these tests (`PSXRS_CC`, else `xcrun --find clang` on
   macOS, else the llvm-mingw path), replacing the per-test `CLANG` constants, so the same test
   names run on both hosts.
-- **Optional, owner's decision: Rosetta 2 as a test-only x86 executor (Q-M16).** This Mac's SDK
-  still builds x86-64 Mach-O (`clang -arch x86_64` linked a test program here, and `libSystem`'s
-  `.tbd` lists `x86_64-macos`), and `softwareupdate --install-rosetta` exists. With Rosetta
-  installed, the existing harnesses' native side could run as x86-64 under Rosetta beside the
-  arm64 lifted side, which would restore an executed x86 reference for the integer/flag/SIMD
-  families. It is **not installed and was not installed for this plan**. Its x87 precision and
-  AVX/AVX2 coverage on this macOS are unmeasured, and Apple has said Rosetta will be narrowed
-  after macOS 27 (not verified here). So even if approved it is a test oracle only and never
-  gates a phase. The plan still **rejects Rosetta as the runtime backend**, the dynamic
-  translation **[osxrs D-01]** rejects (§5.2).
 - osxrs's pending R1 replay **[osxrs: `docs/08-RECOVERY-PLAN.md:361`]** is a separate effort;
   nothing is shared until both sides have run it. Lane B's B-0 uses the same Mac-only references
   (§5.2).
@@ -875,7 +898,9 @@ must be true, in countable terms). A phase's progress checklist is its tracks' e
 visual exit is the only visual checkpoint. A track's own non-visual evidence is its **track
 checkpoint**. A track is a wave (`docs/04`): its brief names the sources it owns. The dumps are
 owned by one wave at a time, and no wave copies them or writes into them. GPU/window runs need a
-grant under the Mac's restated machine rules (§9 risk 8).
+grant under the Mac's restated machine rules (§9 risk 8). **Every gate below was audited
+against D-MT (§0.3, "the goal is working games")**; what was cut or folded into a visual exit,
+and why, is §5.4.
 
 ### 5.1 Lane A — the C-lift lane, in three visual phases
 
@@ -890,15 +915,16 @@ step anywhere in this plan needs a Windows machine, run or recording):**
 
 - **M0** itself.
 - **M1a's compiler seam and Mac-only references** (§2.4): the `PSXRS_CC`/`xcrun` discovery, the
-  plan-value tests for `rdtsc`/`cpuid`/selectors, the `cmpxchg16b` specification table, and the
+  clock and CPUID-encoding tests (§2.4), the `cmpxchg16b` specification table, and the
   harnesses' lifted side under the undefined-behaviour sanitizer. `translator`, `runtime`,
   `loader` and `package` already check clean on the Mac (§0.1 item 7), so `cargo test -p
   translator` runs here without M0.
 - **The x87 out-of-bounds fix and `lx_cas16` → `CASP`** (§2.2 items 3 first part and 5, part of
   M1a). They are `translator` C-text changes with Mac-only gates: the x87 copies are shown
   in-bounds by running the existing x87 cases under `-fsanitize=address`, and `lx_cas16` by the
-  two-thread contention count (zero lost updates). The later "x87 results equal the 80-bit
-  reference" claim needs SoftFloat in the tests (D-M16) and belongs to M5c.
+  two-thread contention count (zero lost updates). An "x87 results equal the 80-bit reference"
+  claim belongs to M5c, and is made only for x87 forms the census finds (D-M16 permits
+  SoftFloat; it does not require it).
 
 **Not immediate: Lane B's B-0** (§5.2). It needs Lane A's lifted code to build and run on the
 Mac first, because Lane A is its reference. So it starts after M1a, not on day one.
@@ -960,8 +986,6 @@ cargo check --workspace --all-targets --locked
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all --check
 PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo test --workspace --no-fail-fast
-cargo run -p cli --bin psxrs-build -- contract
-cargo run -p cli --bin psxrs-build -- doctor   # exit 1 with named FAILs is correct at M0
 ```
 **Track checkpoint** (headless): the macOS CI job green beside
 `windows-latest` on a branch push, and the Windows jobs' test counts unchanged.
@@ -978,12 +1002,11 @@ backend + Unix-socket control pipe + the Obj-C adapter (§4.5) + in-process capt
 `CAMetalLayer*`), `present_support.rs`, the `device_order.rs` integrated-device fallback. Guest
 memory import is **not** here; it needs the M5b runner.
 
-**Acceptance (exit gate: window seen, socket commands answered, no process left, device tests
-pass on at least one driver with the other's differences listed).**
+**Acceptance (exit gate: Phase 1's visual exit seen, `quit` leaves no process, the dump
+unchanged, device tests pass on at least one driver with the other's differences listed).**
 ```sh
 cargo run -p cli --bin psxrs-build -- show /Users/chris/games/inFAMOUS-First-Light/CUSA00575
 # the dump folder must be unchanged afterwards: `ls -la` before and after, identical
-printf 'status\n' | nc -U <rundir>/psxrs_ctl_<pid>.sock
 printf 'quit\n'   | nc -U <rundir>/psxrs_ctl_<pid>.sock   # window closes; no process left
 for d in MoltenVK_icd.json libkosmickrisp_icd.json; do
   VK_DRIVER_FILES=$HOME/VulkanSDK/macOS/share/vulkan/icd.d/$d PSXRS_VULKAN=1 \
@@ -1015,9 +1038,10 @@ checked on the Mac without an x86 CPU or any other machine (§2.4).
 **Exact changes.** §2.2 items 1–2 in `translator` (`c_remaining.rs:45-47`,
 `lower_misc.rs:33,36,40,70`, new header helpers under `LX_NATIVE_X86`/`#else`, `ABI_VERSION` +1);
 the x87 out-of-bounds copies made safe (§2.2 item 3, first part); `lx_cas16` (§2.2 item 5); the
-compiler seam, and a new `mac_reference` test holding §2.4's Mac-only references: the plan
-values, the `cmpxchg16b` table and contention count, and the families' lifted side under the
-undefined-behaviour sanitizer.
+compiler seam, and a new `mac_reference` test holding §2.4's Mac-only references: the clock's
+monotonicity and rate, the `cmpxchg16b` table and contention count, and the families' lifted
+side under the undefined-behaviour sanitizer (the CPUID encoding is checked by the runner's
+`runner_cpu` test, M5b).
 
 **Acceptance (exit gate: all pass on the Mac; the emitted-C goldens change only where §2.2
 says).**
@@ -1037,16 +1061,17 @@ mismatches = 0 or each one named).
 
 **Exact changes.** §4.1 files behind the existing trait seams.
 
-**Acceptance (exit gate: the commands pass and each former refusal has a test that now gets a real
-value).**
+**Acceptance (exit gate: `cargo test -p os` passes; the former refusals do real work, which
+M6/M7's runs show).**
 ```sh
 cargo test -p os
 ```
-A test per service: the TSC is monotonic and its frequency is the timebase's; a thread's CPU time
-grows under a busy loop; `free_bytes` of a temp folder is non-zero; `host_zone` matches
-`localtime_r`; `arc4random_buf` fills a 4 KiB buffer; a loopback socket pair round-trips bytes
-through `HostSocket`. **Track checkpoint.** A tone through `AudioHost`, recorded as a wave-doc
-artifact, not a screenshot.
+Tests only where a running game would not pinpoint the bug (D-MT): the TSC is monotonic and its
+frequency is the timebase's (one clock, §2.2 item 1); a loopback socket pair round-trips bytes
+through `HostSocket` in the BSD `sockaddr` layout (online paths may never run in M6/M7); the
+audio sink is taken at the device's real rate (opt-in, `PSXRS_AUDIO=1`; `sceAudioOutOutput`
+paces a title). No test restates a host call (`free_bytes`, `host_zone`, `arc4random_buf`, a
+thread's CPU time); the audio is heard in Phase 3's visual exit.
 
 ##### M5a — toolchain, Mach-O link, names, `doctor`
 
@@ -1058,17 +1083,19 @@ the host-suffix constant for every `.exe`/`.dll` name, `cpu_level`, `doctor`, an
 refusal until its running-game check exists. Also the folder-patch item (§6.3), which is
 platform-neutral and is built and tested on the Mac with a synthetic two-folder fixture.
 
-**Acceptance (exit gate: `@result ok`, and the artifacts below exist with these properties).**
+**Acceptance (exit gate: `doctor` exit 0, `@result ok`, and both binaries declare the D-M5
+floor).**
 ```sh
 cargo run -p cli --bin psxrs-build -- doctor                       # exit 0, every line ok
 cargo run -p cli --bin psxrs-build -- build /Users/chris/games/inFAMOUS-First-Light/CUSA00575 \
   --outdir games/FirstLight -o FirstLight --jobs 8 --machine       # @result ok ...
-file games/FirstLight/FirstLight_data/lift-image.dylib             # Mach-O 64-bit dylib arm64
-codesign -dv games/FirstLight/FirstLight_data/lift-image.dylib     # flags=…(adhoc,linker-signed)
+vtool -show-build target/debug/psxrs-build                          # minos 14.4
+vtool -show-build games/FirstLight/FirstLight_data/lift-image.dylib # minos 14.4
 ```
-**Track checkpoint.** `games/FirstLight/FirstLight_data/manifest.json` has `backend: "lift"`
-and `cpu: "arm64"`, and the run prints `cli/build.rs:77-102`'s summary lines (`functions:`,
-`chunks:`, `output sha256:`).
+The Mach-O type, the ad-hoc signature and the manifest's `cpu` are not checked here: M5b's
+`dlopen` and `cpu_level::check` refuse by name if any is wrong (D-MT). The `minos` check stays
+because a raised floor would run fine on this Mac and break only older ones. The folder-patch
+fixture stays because a wrong layer runs the unpatched code without failing.
 
 ##### M5b — the single-process runner
 
@@ -1090,20 +1117,30 @@ arm under the same name (§7).
 
 ##### M5c — arm64 semantics: census, x87, the rest of §2.2
 
-**Goal.** The titles' x87 and atomic forms behave as §2.4's Mac-only references say.
+**Goal.** The titles' x87 and atomic forms behave as §2.4's Mac-only references say. The work
+is sized by what the titles' code actually uses, not by the x87 instruction set.
 
-**Exact changes.** First, `census` both titles and record their x87 forms, `cmpxchg16b` sites and
-`libSceAjm`/`libSceVideodec` imports in the wave doc. Then the 80-bit software path (§2.2 item 3)
-for the forms the census lists, and `mac_reference` cases that check them against SoftFloat
-`extF80` (D-M16). Each listed transcendental is implemented from SoftFloat primitives and marked
-`reference-matched`, or stops by name (§2.4).
+**Exact changes.**
 
-**Acceptance (exit gate: `mac_reference` mismatches = 0 over the census's forms, and every
-transcendental the census lists is named in the wave doc as reference-matched or stopping).**
+1. **Census first.** `census` both titles and record in the wave doc: every x87 form and every
+   `cmpxchg16b` site on the titles' code (with counts), the `libSceAjm`/`libSceVideodec`
+   imports, and the CPUID leaves the titles read (confirming M5b's table).
+2. **x87 only for what the census finds.** For each x87 form listed: the 80-bit software path
+   (§2.2 item 3), and `mac_reference` cases that check it against SoftFloat `extF80`, vendored
+   for that purpose (D-M16 permits it). Each listed transcendental is implemented from SoftFloat
+   primitives and marked `reference-matched`, or stops by name (§2.4). **If the census finds no
+   x87 forms on the titles' code, no x87 tests are written, SoftFloat is not vendored, and the
+   wave doc and ledger record the x87 work as not needed**; M1a's by-name stop stays the guard.
+3. `cmpxchg16b` needs no new work unless the census finds a form M1a's table and contention
+   test do not cover.
+
+**Acceptance (exit gate: the census is recorded; for every x87 form it lists, `mac_reference`
+mismatches = 0 and each transcendental is named as reference-matched or stopping; or, if it
+lists none, the x87 work is recorded as not needed).**
 ```sh
 cargo run -p cli --bin psxrs-build -- census /Users/chris/games/inFAMOUS-First-Light/CUSA00575
 cargo run -p cli --bin psxrs-build -- census /Users/chris/games/inFAMOUS-Second-Son/CUSA00223
-PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference
+PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference   # x87 cases only if listed
 ```
 
 ##### M6 — Lane A boots First Light to its first frame
@@ -1141,9 +1178,11 @@ cargo run -p cli --bin psxrs-build -- play games/FirstLight/FirstLight_data
 
 #### Phase 3 — Gameplay
 
-**Visual exit.** Both windows reach controllable gameplay (docs/11 §1, judged by the owner); a
-window capture per title; the `scripts/play.py` report names `lift`, the frame source, and the
-dimensions.
+**Visual exit.** Both windows reach controllable gameplay (docs/11 §1, judged by the owner),
+driven by a physical pad and by the keyboard, with the game's audio heard; a window capture per
+title; the `scripts/play.py` report (which drives the control socket's `press`/`touch`) names
+`lift`, the frame source, and the dimensions. This exit absorbs M2's audio check and M4's
+socket and physical-input checks (§5.4).
 
 **Tracks.** M4, ML, M7. **Parallel groups:** M4 runs from the end of Phase 1 (it needs only M3);
 ML starts after M3 and builds after M5a, so both can be done during Phase 2. M7 starts at
@@ -1158,12 +1197,12 @@ M6 and is the phase's last track.
 **Acceptance.**
 ```sh
 cargo test -p input --no-fail-fast
-printf 'press Cross\ntouch 640 360 0.1\n' | nc -U <sock>     # with a controller attached
 ```
-**Track checkpoint.** Pipe `press`/`touch` reaches the host (logged `ctl:` lines, a changed pad
-snapshot in `status`); a physical button/stick moves the same state. M4 needs only M3 (the
-adapter and the socket), so it starts as soon as Phase 1 lands and runs in parallel with all of
-Phase 2. It is listed under Phase 3 because M7 is the first track that needs it.
+The tests keep what play would not pinpoint: the Sony report parsers on scripted bytes and the
+float→byte stick/trigger scaling. The socket `press`/`touch` and a physical pad are proven by
+Phase 3's visual exit, not a separate checkpoint (§5.4). M4 needs only M3 (the adapter and the
+socket), so it starts as soon as Phase 1 lands and runs in parallel with all of Phase 2. It is
+listed under Phase 3 because M7 is the first track that needs it.
 
 ##### ML — the launcher on macOS (starts after M3; builds after M5a)
 
@@ -1207,10 +1246,9 @@ identity memory, `fs` base and faults as x86-64. Build time (`relinker`) writes 
 (`pe.rs`), an x86-64 `sse4a` sequence (`sse4a.rs`) and a red-zone copy (`red_zone.rs`); run time
 (`runtime_native`) is Win64/SysV64 in `std::arch::asm!` (`abi.rs:6,21,68-90`) with a VEH fault
 path (`services/platform/veh.rs`). On arm64 that premise is void. macOS has no PE loader on any
-CPU, and x86-64 code of any format runs on Apple silicon only under Rosetta 2. Rosetta is not
-installed on the target Mac, and macOS 27.2's own system binaries carry no x86-64 slice (§0.2).
-Building the lane on Rosetta would also make an Apple translator the CPU backend, which is the
-dynamic translation **[osxrs D-01]** rejects. `docs/01` §0 does not say "not emulation" (the
+CPU, and x86-64 code of any format runs on Apple silicon only under Rosetta 2, which psxrs never
+uses (D-M16b, §0.3; it is also not installed here, and macOS 27.2's own system binaries carry no
+x86-64 slice, §0.2). So the lane must emit arm64 itself. `docs/01` §0 does not say "not emulation" (the
 earlier draft cited it); it defines run-in-place as "build-time AMD lowering and Windows PE
 output", which is the same conclusion. Lane B is a **separate track, outside
 Lane A's three phases**: no Lane A phase exit waits for it. Each step waits only on what it truly
@@ -1236,18 +1274,20 @@ writing one would be a second CPU model to verify. The arm64 bytes go into an as
 (`.inst` words) that Apple clang assembles and links into the test executable. That needs no
 Mach-O writer (B-1) and no writable-executable memory, which Apple silicon refuses without
 `MAP_JIT`. Reuse `relinker/tests/static_lowering.rs`'s harness shape. **Acceptance (on the Mac
-only):** zero field mismatches against Lane A's lifted result over the probe's cases, zero
-sanitizer reports on the lifted side, and `otool -tv` names the emitted arm64. This is the
-**falsifier**: if any of those five shapes cannot be made to match Lane A exactly, Lane B is cut
-back to "shares only loader + HLE, the native backend is Windows-only", recorded as a decision,
+only):** zero field mismatches against Lane A's lifted result over the probe's cases, and zero
+sanitizer reports on the lifted side (the reference must itself be free of undefined behaviour).
+No `otool -tv` check: the probe executing and matching already proves arm64 ran (D-MT, §5.4).
+This is the **falsifier**: if any of those five shapes cannot be made to match Lane A exactly,
+Lane B is cut back to "shares only loader + HLE, the native backend is Windows-only", recorded as a decision,
 not left ambiguous.
 
 **B-1 — the arm64 instruction-selection backend.** New `relinker` output target: a `MachO` writer
 (`LC_SEGMENT_64`, arm64, no `.pdata`), arm64 lowering for `lower.rs`'s classes. `fs:`-TLS becomes a
 `TPIDR_EL0`/base-load access; `monitorx`/`mwaitx`/`clzero` have no arm64 analogue (nop-or-helper);
 the red zone does not exist, so `red_zone.rs`'s plan is dropped. **Acceptance:** `cargo test -p
-relinker` plus a synthetic ELF→Mach-O round trip; `otool -hv`/`-tv` shows a valid arm64 image; the
-x86-64 PE backend stays green for Windows.
+relinker` plus a synthetic ELF→Mach-O round trip that loads and runs; the x86-64 PE backend
+stays green for Windows. (No `otool -hv`/`-tv` check: an image that loads and runs is valid;
+§5.4.)
 
 **B-2 — the arm64 host runtime.** Port `runtime_native`'s substrate to AAPCS64 + Mach: identity/
 flagged-region mapping, TLS base, guest call/return thunks (AAPCS64), and the fault path (`sigaction`
@@ -1276,17 +1316,17 @@ gate. Tracks whose needs are met at the same time run in parallel, whatever thei
 | M0 | 1 | — | nothing in `front`/`os`/`build`/`gpu` compiles before it | `check`/`clippy`/`fmt`/`test --workspace`; CI green |
 | M3 | 1 | M0 | window, socket, device on Metal; the `data_dir` fix lands first | `show <dump>` leaves the dump unchanged; `nc -U`; `gpu` tests per driver |
 | M1a | 2 | — (starts immediately) | `translator` checks clean on the Mac today; every reference is Mac-only (§2.4) | `--test arm64_compile`; `--test mac_reference` |
-| M2 | 2 | M0 | `os` services | `cargo test -p os`, one test per former refusal |
-| M5a | 2 | M0, M1a | links the C that M1a made arm64-clean | `doctor`; `build … --outdir games/FirstLight -o FirstLight` |
+| M2 | 2 | M0 | `os` services | `cargo test -p os` (clock, sockets, audio pacing; §5.4) |
+| M5a | 2 | M0, M1a | links the C that M1a made arm64-clean | `doctor`; `build … --outdir games/FirstLight -o FirstLight`; `minos 14.4` (D-M5) |
 | M5b | 2 | M2, M3, M5a | the runner serves `os` imports and feeds the device | `lift_*` tests' macOS arms; `play` to a named HLE/GPU stop |
-| M5c | 2 | M1a, M5a; the SoftFloat reference (D-M16, decided) | census needs the CLI; x87 needs the 80-bit reference | `census`; `--test mac_reference` |
+| M5c | 2 | M1a, M5a | census needs the CLI; x87 work (and SoftFloat, D-M16) only for forms the census finds | `census` recorded; `--test mac_reference` for listed x87 forms, or x87 recorded not needed |
 | M6 | 2 | M5b; M5c if the census lists x87/`cmpxchg16b` on First Light's path | first frame | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
-| M4 | 3 | M3 | the adapter and the socket | `cargo test -p input`; `press`/`touch` |
+| M4 | 3 | M3 | the adapter and the socket | `cargo test -p input`; `press`/`touch` and pad proven in Phase 3's exit |
 | ML | 3 | M3 (socket for "running"), M5a (to build) | launcher + the minimal `.app` (PAK, §8) | `cd launcher; cargo test --locked` |
 | M7 | 3 | M6, M4, §6.3 patch layering, AJM/Videodec if listed | gameplay | docs/11 §1 per title; `play.py` report |
 | M1b | backlog | M1a, osxrs R1, Q-M12 | optional; nothing in any phase waits for it | goldens byte-identical |
-| B-0 | Lane B | M1a (lifted code builds and runs on the Mac; Lane A is the reference) | falsifier | probe vs Lane A, zero mismatches; `otool -tv` |
-| B-1 | Lane B | B-0 passed | Mach-O writer + arm64 ISel | `cargo test -p relinker`; `otool -hv` |
+| B-0 | Lane B | M1a (lifted code builds and runs on the Mac; Lane A is the reference) | falsifier | probe vs Lane A, zero mismatches, zero sanitizer reports |
+| B-1 | Lane B | B-0 passed | Mach-O writer + arm64 ISel | `cargo test -p relinker`; ELF→Mach-O round trip runs |
 | B-2 | Lane B | B-0 passed | arm64 host runtime | `runtime_native` model tests on Mac |
 | B-3 | Lane B | B-1, B-2, M2, M3, M4, M5b | binds HLE + one title; compares with Lane A | title reaches Lane-A boundary |
 | B-4 | Lane B | B-3, M5a | `--backend native\|both` | CLI builds both; `native` refuses by name when un-runnable |
@@ -1304,6 +1344,70 @@ on day one) and M5b also needs M2 and Phase 1's M3. In phases: Phase 1's M3 sits
 (M5b needs it), so the visual exits arrive in order 1 → 2 → 3, but no track waits for an exit
 it does not need. M2, M5c and M4 must have met their gates before the step that needs them;
 ML, M1b and Lane B are off the path.
+
+### 5.4 Test-gate audit (D-MT; owner, 2026-12-08)
+
+**The principle.** The goal is working games. A test, gate or acceptance item stays only if it
+catches a bug a running game would not pinpoint (subtle maths or rounding, thread races, the
+runner's memory and fault handling) or protects something that already works from silently
+breaking (including "the build still compiles on both platforms"). Everything else is cut or
+folded into its phase's visual exit. Existing test code is not deleted by this audit; tests
+already in the tree that look like filler are listed for the owner in the ledger (docs/14).
+
+| Item (where) | Verdict | Reason |
+|---|---|---|
+| `check --workspace --all-targets --locked`; `clippy -D warnings`; `fmt --check` (M0, §7) | kept | the build still compiles, lint-clean, on both platforms |
+| `cargo test --workspace` with `PSXRS_SPIRV_VAL` (M0, §7) | kept | protects what works; without the variable SPIR-V validation is skipped silently |
+| `psxrs-build contract` (M0) | cut | the launcher's fake-engine tests and ML's real launch exercise the contract |
+| `doctor` exits 1 with named FAILs (M0) | cut | superseded by M5a's `doctor` exit 0 |
+| macOS CI green beside Windows, Windows test counts unchanged (M0) | kept | a `cfg` slip can drop Windows tests silently |
+| dump byte-unchanged after `show`/`build`/`play`/launcher (M3, M5a, ML) | kept | a write into a read-only dump is invisible in play |
+| `nc status` (M3) | folded | Phase 1's capture already goes through the same socket |
+| `quit` leaves no process (M3) | kept | a leaked process is invisible on screen |
+| `gpu` device tests on both drivers (M3) | kept | D-M6: a fallback-driver gap does not show on the default driver's frame |
+| `cargo test -p translator`, `generated_c` goldens (M1a) | kept | protects the emitted C from silent change |
+| `arm64_compile` (`-c`, `-Werror`) (M1a, §2.2) | kept | inline asm fails only at `-c`; the C still compiles for arm64 |
+| clock monotonic, rate = `os`'s (M1a, M2, §2.4) | kept | a mismatched rate mis-times the game without an error |
+| CPUID register encoding (§2.4; `runner_cpu`, M5b) | kept | a wrong bit sends the game down another path silently |
+| fixed segment-selector values asserted (M1a, §2.4) | cut | a constant stored into a saved context; the test restates the plan |
+| canonical-NaN named case (§2.2 item 6, §2.4) | cut | pins a known deviation and catches nothing; the ledger records it |
+| `cmpxchg16b` specification table (M1a) | kept | subtle: `ZF` and `RDX:RAX` written back on a miss |
+| `cmpxchg16b` two-thread contention, lost updates = 0 (M1a) | kept | thread race |
+| families under UBSan with `-ffp-contract=off` (M1a, §2.4) | kept | subtle maths and rounding |
+| x87 copies in-bounds under ASan (M1a) | kept | memory error |
+| x87 vs SoftFloat `extF80`; transcendentals named (M5c, §2.4) | kept, census-gated | subtle rounding, but only for forms the census finds; none found → dropped |
+| census of both titles (M5c) | kept | sizes the x87/atomic/AJM/Videodec work |
+| thread CPU time grows under a busy loop (M2) | cut | restates `clock_gettime`; feeds metrics only |
+| `free_bytes` non-zero (M2) | cut | restates `statfs` |
+| `host_zone` matches `localtime_r` (M2) | cut | compares the call with itself |
+| `arc4random_buf` fills 4 KiB (M2) | cut | restates the call |
+| "each former refusal has a test" (M2 exit gate) | cut | the refusals' real work shows in M6/M7's runs |
+| loopback socket round trip in BSD layout (M2) | kept | `sockaddr` layout; online paths may never run in M6/M7 |
+| a tone through `AudioHost` as a wave-doc artifact (M2) | folded | Phase 3's exit hears the game's audio; the opt-in pacing test stays (timing) |
+| `doctor` exit 0 (M5a) | kept | the user's toolchain and driver diagnosis |
+| `build` `@result ok` (M5a) | kept | the product |
+| `file` (Mach-O arm64), `codesign -dv` (ad-hoc) (M5a) | cut | M5b's `dlopen` refuses by name otherwise |
+| manifest `backend`/`cpu`, summary lines (M5a) | cut | `cpu_level::check` refuses a wrong `cpu` at play; the lines are output, not a check |
+| `minos 14.4` on `psxrs-build` and `lift-image.dylib` (M5a, D-M5) | added | a raised floor passes on this Mac and breaks only older ones |
+| folder-patch two-folder fixture (M5a, §6.3) | kept | a wrong layer runs unpatched code without failing |
+| four `lift_*` tests' macOS arms (M5b) | kept | the runner's memory and fault handling |
+| `play` to a named HLE/GPU stop (M5b) | kept | the run itself |
+| ≥1 flip, non-clear capture (M6) | kept | Phase 2's visual exit |
+| `cargo test -p input` (M4) | kept | report parsing and stick/trigger scaling (rounding) play would not pinpoint |
+| `nc press`/`touch`; a physical button moves the state (M4) | folded | Phase 3's exit: `play.py` drives the socket and the owner plays with a pad |
+| `cd launcher; cargo test --locked`, clippy (ML) | kept | protects what works |
+| real launcher lists, builds, starts a game (ML) | kept | the product's own check |
+| docs/11 §1 per title, `play.py` report (M7) | kept | the goal |
+| B-0 zero mismatches vs Lane A; zero sanitizer reports | kept | the falsifier; the reference must be free of undefined behaviour |
+| B-0 `otool -tv` | cut | the probe running and matching proves arm64 ran |
+| B-1 `cargo test -p relinker`; ELF→Mach-O round trip; PE green on Windows | kept | format bugs; both platforms |
+| B-1 `otool -hv`/`-tv` | cut | an image that loads and runs is valid |
+| B-2 model tests; a guest call round-trips integer and FP arguments | kept | ABI subtleties |
+| B-3 same named boundary as Lane A; B-4 `native` refuses by name | kept | the run; no silent stubs |
+| macOS and `launcher-macos` CI jobs; cross-target checks (§7) | kept | both platforms still build and pass |
+| `mac_reference` in the macOS job (§7) | kept | runs the subtle checks above |
+| "every Windows-gated test gains a same-named macOS sibling" (§7) | cut | parity by name is for its own sake; a macOS arm only where it catches a Mac bug |
+| dumps opt-in, GPU/window tests opt-in, window-only capture (§7) | kept | machine rules, not tests |
 
 ---
 
@@ -1385,7 +1489,8 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 
 ## 7. Test parity and CI
 
-- **A `macos` job** (arm64 runner, `macos-latest` or a pinned image per Q-M5) runs
+- **A `macos` job** (arm64 runner, `macos-latest`; the binaries' floor is 14.4 whatever the
+  image, D-M5) runs
   `cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`,
   `cargo test --no-fail-fast`, and installs the SPIR-V validator (`brew install spirv-tools`) **and
   sets `PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val`**. The tests find the validator only through
@@ -1403,12 +1508,14 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   produces its inputs. Its expected values change only in a reviewed commit, like code.
 - **Keep the Windows `check` and `launcher` jobs and their tests** (`ci.yml:10-23,28-40`). macOS is
   additive; no Windows-gated test is deleted.
-- **Windows-gated tests gain macOS arms rather than disappearing** (e.g.
-  `crates/build/tests/{stop_panel_window,test_run_window,title_fps}.rs`,
-  `crates/build/src/services/platform/tests/*`, `crates/runtime_native/tests/windows_*.rs`,
-  `crates/relinker/tests/native_package.rs`, `crates/os/tests/*`): a host-bound test gets a
-  same-named sibling on the other host so behavioural parity is checkable by test name on both
-  runners; a test that only exists on Windows stays Windows-gated and is **never** silenced.
+- **Windows-gated tests gain a macOS arm only where it catches a Mac bug** (D-MT, §5.4): the
+  runner's memory and fault tests (`crates/build/tests/lift_*.rs`, M5b) do. Parity by test name
+  is not a goal. The window tests
+  (`crates/build/tests/{stop_panel_window,test_run_window,title_fps}.rs`) are covered by the
+  visual exits; `crates/runtime_native/tests/windows_*.rs`
+  and `crates/relinker/tests/native_package.rs` get Mac counterparts only through Lane B's own
+  gates (B-1, B-2). A test that exists only on Windows stays Windows-gated and is **never**
+  silenced.
 - **Real dumps stay opt-in.** `PSXRS_DUMP_PS4`/`PSXRS_DUMP_PS5` (`docs/00` §5) point at the two
   inFAMOUS folders for M6/M7 opt-in tests; never copy the dumps into the repo.
 - **A window is verified by a window-only capture, never a screen copy** (`AGENTS.md`), closed by
@@ -1424,6 +1531,9 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 
 - **Rust.** `rustup` stable `aarch64-apple-darwin` (1.100.1 here); workspace edition 2024. The
   launcher declares `rust-version = "1.95"` (`launcher/Cargo.toml`).
+- **macOS floor 14.4 (D-M5).** `MACOSX_DEPLOYMENT_TARGET = "14.4"` in `.cargo/config.toml` and
+  `launcher/.cargo/config.toml`; `-mmacosx-version-min=14.4` in the lift's macOS `FLAGS`
+  (`constants/compile.rs` `MACOS_VERSION_MIN`). Checked with `vtool -show-build` (`minos 14.4`).
 - **C/C++/Obj-C.** Xcode command-line tools (`clang`, `codesign`; Xcode 27's `metal` lives in a
   downloadable Metal toolchain, and psxrs compiles no `.metal` source, so it is not required). The
   adapter dylibs build with plain clang (§4.5 frameworks); the lift lane compiles generated C with
@@ -1474,15 +1584,16 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
    specification tables, contention counts, and "the same C without undefined behaviour" for
    the integer/flag/SIMD families. That last is weaker than an executed x86 oracle. A semantic
    difference that is defined C but disagrees with silicon (a wrong lowering that was also wrong
-   on Windows) is not caught here. Q-M16's optional Rosetta harness is the only Mac-only way to
-   close that gap, and it is test-only.
+   on Windows) is not caught here. The gap is accepted: psxrs never uses Rosetta (D-M16b), and
+   the visual exits are where such a difference shows.
 4. **Memory model and atomics** (§2.1-C2). `lx_cas16` is not atomic today on the portable lane;
    split-line atomics fault on arm64; every guest access is acquire/release, with unmeasured cost.
    A multithreaded title can fail intermittently rather than by name. The contention test and the
    by-name stops are M1a items.
-5. **The x87 80-bit software path** (§2.2 item 3) is real numerical work; it must match the
-   SoftFloat `extF80` reference (D-M16), and the transcendentals have no Mac reference at all
-   (§2.4). Its place on the critical path is decided by the census (M5c), not assumed.
+5. **The x87 80-bit software path** (§2.2 item 3) is real numerical work, done only for the
+   forms M5c's census finds; those must match the SoftFloat `extF80` reference (D-M16), and the
+   transcendentals have no Mac reference at all (§2.4). If the census finds none, the risk is
+   closed as not needed.
 6. **Portable-lane FP cost.** Every SSE operation through `lx_vec_fp` sets and restores the
    rounding mode and tests flags (`c_simd.rs:150-165`). It is correct but unmeasured; 60 fps
    (docs/09) on the Mac is not claimed by this plan.
@@ -1516,15 +1627,17 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   behaviour (§9 risk 1), which M3/M5b measure.
 - **Q-M4.** Does the harness socket-transport change belong to this port or a follow-up? This plan
   takes `play_control.py` into M3 (§4.9); the rest of `play.py`'s Mac lane is the owner's call.
-- **Q-M5.** Pin the macOS/Xcode floor in M0's wave doc. The measured machine is macOS 27.2 /
+- **Q-M5 — decided (D-M5, §0.3; owner, 2026-12-08): macOS 14.4.** The history follows. The
+  measured machine is macOS 27.2 /
   Xcode SDK 27.2; `os_sync_wait_on_address` needs 14.4 (§3.1), `getentropy` 10.12. The proposal is
   macOS 14.4 as the floor, with CI on the newest hosted image. **Measured 2026-12-08 (M5b):** no
   floor is pinned anywhere. `psxrs-build` declares `minos 11.0` (Rust's arm64 default), but
   `lift-image.dylib` declares `minos 27.2` (Apple clang defaults to the SDK; `toolchain.rs` passes
   no `-mmacosx-version-min`), so a built game loads only on macOS 27.2+ today. Nothing built yet
   needs more than the toolchain's defaults (`os_sync_wait_on_address` is not used, `M5b.md` §2 item 1).
-  Still the owner's (a support decision); non-blocking. Whatever is chosen lands as one flag in
-  `toolchain.rs` plus `MACOSX_DEPLOYMENT_TARGET` for Cargo.
+  The owner chose 14.4; it landed as one flag in `toolchain.rs` plus `MACOSX_DEPLOYMENT_TARGET`
+  for Cargo (§8), and a rebuilt `psxrs-build` and First Light `lift-image.dylib` both declare
+  `minos 14.4`.
 - **Q-M6 — resolved §0.3.** KosmicKrisp default; MoltenVK a supported fallback, not second-class. M3 runs both.
 - **Q-M7.** The segment selector values on arm64: Windows parity (0x33/0x2b, the proposal) or the
   FreeBSD-derived console values (0x43/0x3b, unmeasured)? Either is a fixed value written into
@@ -1554,17 +1667,14 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 - **Q-M14 — decided (D-M14, §0.3):** Lane B is in scope; the goal already said so.
 - **Q-M15 — resolved §0.3.** macOS waves merge into `macos`; `macos` merges into `gameplay-60fps`
   when macOS work is complete, the Phase-3 exit is met, and Windows CI is green.
-- **Q-M16 (new 2026-12-08, from removing the Windows recorder).** Two decisions about §2.4's
-  Mac-only references.
-  1. **SoftFloat — decided (D-M16, §0.3; owner, 2026-12-08): yes.** Berkeley SoftFloat 3e
-     (BSD-3-Clause) is vendored as a **test-only** x87 reference (under the test's `data/`,
-     credited in `LICENSES/`, never linked into a lifted image). M5c's x87 gate can now be met.
-  2. **Rosetta (optional):** may Rosetta 2 be installed (`softwareupdate --install-rosetta`;
-     not installed, and not installed by this plan) as a **test-only** x86 executor for the
-     integer/flag/SIMD harnesses? It would widen §2.4 from "same C, no UB" to "same as executed
-     x86". It never gates a phase, its x87/AVX coverage on this macOS is unmeasured, and Apple's
-     stated narrowing of Rosetta after macOS 27 is unverified here. Rosetta stays **rejected as
-     the runtime backend** **[osxrs D-01]** either way.
+- **Q-M16 — both parts decided (owner, 2026-12-08).**
+  1. **SoftFloat (D-M16, §0.3): permitted.** Berkeley SoftFloat 3e (BSD-3-Clause) may be
+     vendored as a **test-only** x87 reference (under the test's `data/`, credited in
+     `LICENSES/`, never linked into a lifted image). A permission, not an obligation: it is
+     vendored only if M5c's census finds x87 forms on the titles' code.
+  2. **Rosetta (D-M16b, §0.3): not used.** psxrs never uses Rosetta 2, as a test executor or as
+     a runtime backend. §2.4's "same C, no UB" is the Mac's reference for the integer/flag/SIMD
+     families, and the gap to executed x86 is accepted (§9 risk 3).
 
 **What this plan does not claim.** That the lift lane already runs on a Mac; that Lane B is portable
 or small; that either Vulkan driver can import and keep coherent the guest window (advertised, not

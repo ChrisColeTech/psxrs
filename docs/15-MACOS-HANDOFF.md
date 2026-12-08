@@ -119,8 +119,8 @@ all of them (`AGENTS.md` macOS rules), so the lead sequences their `play` runs.
 | Order | Wave | Needs | Owns | Exit gate |
 |---|---|---|---|---|
 | 1 | **M6 — First Light to its first frame** (Phase 2 visual exit) | M5b ✓ | `os` HLE modules, `gpu` wiring, as each stop requires | `play games/FirstLight/FirstLight_data` reaches ≥1 guest flip and a non-clear capture through the socket |
-| 2 | **M5c — census + x87** | M1a ✓, M5a ✓, D-M16 ✓ | `translator` x87 path, `mac_reference` cases, vendored SoftFloat (test-only, `LICENSES/`) | `census` both titles recorded in the wave doc; `mac_reference` x87 mismatches = 0 vs SoftFloat `extF80`; each transcendental reference-matched or stopping by name; confirms the M5b cpuid leaves |
-| 3 | **B-0 re-reference (Lane B)** | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0, `otool -tv` shows arm64 |
+| 2 | **M5c — census, then x87 only if found** | M1a ✓, M5a ✓ | the census; then, only for x87 forms it finds, the `translator` x87 path, its `mac_reference` cases and vendored SoftFloat (test-only, `LICENSES/`; D-M16 permits, does not require) | `census` both titles recorded in the wave doc (x87 forms, `cmpxchg16b` sites, AJM/Videodec, CPUID leaves vs M5b's table); for each x87 form found, `mac_reference` mismatches = 0 vs SoftFloat `extF80` and each transcendental reference-matched or stopping by name; **none found → no x87 tests, no SoftFloat, recorded as not needed** |
+| 3 | **B-0 re-reference (Lane B)** | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0 (no `otool -tv` check, D-MT) |
 
 **M6 starts from the static inventory** (docs/13 M6): `psxrs-build bringup <dump>` lists every
 import the registry does not implement without running the game. Measured 2026-12-08: First
@@ -139,6 +139,11 @@ gate waits for M5c's x87 gate.
 - **B-1…B-4:** once B-0 passes (Lane B is in scope, D-M14).
 - **M1b:** backlog (osxrs R1, Q-M12).
 
+**Test gates serve working games (D-MT, owner 2026-12-08).** A wave adds a test only if it
+catches a bug a running game would not pinpoint (maths/rounding, races, the runner's memory and
+faults) or protects working code from silently breaking; everything else is the phase's visual
+exit. docs/13 §5.4 is the audit; docs/14 lists existing tests flagged for the owner.
+
 Every wave's gates, re-run by the lead before its `--no-ff` merge:
 
 ```sh
@@ -154,11 +159,14 @@ PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo run -p cli --bin psxrs-buil
 None blocks the next waves.
 
 - **Settled:** Q-M7 (Windows-parity selectors stand, M5b), Q-M8 (run files go to the sibling
-  `.host`, M3), Q-M16 part 1 (SoftFloat vendored test-only, D-M16).
-- **Open, owner:** Q-M5 (macOS floor; nothing pins one, so `lift-image.dylib` needs 27.2 — the
-  proposal is 14.4 via `-mmacosx-version-min`/`MACOSX_DEPLOYMENT_TARGET`); Q-M16 part 2 (optional
-  Rosetta as a test-only x86 executor).
-- **Decided:** Q-M14 → D-M14, Lane B is in scope (the goal already said so).
+  `.host`, M3).
+- **Decided (owner, 2026-12-08):** Q-M14 → D-M14, Lane B is in scope (the goal already said
+  so); Q-M5 → D-M5, macOS floor 14.4 (`MACOSX_DEPLOYMENT_TARGET` in both workspaces'
+  `.cargo/config.toml`, `-mmacosx-version-min=14.4` in the lift's macOS `FLAGS`; branch `floor`
+  verified `minos 14.4` on `psxrs-build` and `lift-image.dylib`); Q-M16 part 1 → D-M16, SoftFloat
+  permitted test-only, vendored only if the census finds x87 forms; Q-M16 part 2 → D-M16b,
+  Rosetta is not used; D-MT, test gates serve working games (docs/13 §5.4).
+- **Open, owner:** the existing tests docs/14 flags as filler (keep or delete).
 - **Owner cleanup:** delete the stray `CUSA00223/psxrs.ini` and `run.log` from the pre-M3 run.
 
 The cpuid leaves are not an owner question; M5c's census confirms them.
