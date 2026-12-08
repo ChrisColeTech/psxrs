@@ -4407,7 +4407,13 @@ validation layer: every dword of the 4 KiB buffer against the model, 3 runs, 0 w
 `gfx10_vccz` evaluates a wave-of-64 vote in an uneven single-exit loop (lane `t` stays `t` turns;
 the vote writes s5 for the wave, each lane in adds it) and refuses the two-exit form by name.
 
-**Census and gates:** see the last lines of this section (written after the final tree).
+**Census (GTA VI, release, by name against a baseline built from `00ada691`):** 5,204 pass
+`spirv-val` in both (0 rejected), compile with a dispatch check 1,319 to 1,347 (35 names gained,
+**0 lost**; the fingerprint of the modules that pass moved `91ad575...` to `051ea3b...` because it
+covers the gained ones). **PS4 fingerprint `348123fa99a19c2e`, unchanged** (440 s). Gates on the
+tree merged with `gameplay-60fps` `00ada691`: fmt, clippy `-D warnings`, `cargo test --workspace
+--no-fail-fast` (559 result lines ok, 0 FAILED, the style test included), `gpu gfx10_loop_bcnt`
+on bus 02 with the validation layer (0 wrong of 1024 dwords, 3 runs).
 
 **Format 5 is `8_UINT`, not "one-channel 32-bit float"** (GTA6-PLAN.md 6.2 says the latter; the
 format table, `BufferFormat::of(5)` = layout `[8]` number `Uint`, 1 + 4). Its V# words
