@@ -113,3 +113,42 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - `py` (with `PYTHONDONTWRITEBYTECODE=1`) for Python. `rg`/`fd`/`bat`/`eza` are installed system-wide.
 - The owner's dumps live outside this repo (`P:\Games\PS4\DUMPS`, `E:\Games\PS5\...`); point the env
   variables at them, never copy them into the repo.
+
+## macOS (Apple silicon)
+
+**Commands (zsh).**
+
+```sh
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo test --workspace
+cargo run -p cli --bin psxrs-build -- doctor
+cd launcher; cargo test --locked
+```
+
+The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet macOS-aware
+(docs/13 §4.9); do not use them for Mac builds until that lands.
+
+**Machine rules on the Mac** (restating the Windows ones above):
+
+- One GPU (M2 Ultra, integrated), and it drives the display. There are no buses and no
+  `PSXRS_GPU_BUS`: one GPU/window run at a time, under a lead grant naming the wave, command,
+  timeout and owned PIDs. Stop at once on a hang, device loss or a frozen display; do not retry
+  automatically. CPU-only work may run beside it; one heavy build/test gate at a time.
+- Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
+  `VK_DRIVER_FILES`. Until the default is decided (docs/13 Q-M6), GPU tests run on both and the
+  wave doc lists each driver's differences. GPU/window tests stay opt-in (`PSXRS_VULKAN=1`).
+- Kill by PID with `kill <pid>`; never `killall`/`pkill` by name.
+- Verify a window with the in-process capture through the control socket (there is no
+  `PrintWindow`); never a screen copy (`screencapture`). Close it with the socket's `quit`, then
+  check its PID is gone. The control channel is a Unix socket (`nc -U`), not a named pipe.
+- Python is `python3` from Homebrew or `/usr/bin` with `PYTHONDONTWRITEBYTECODE=1`, never a
+  project virtualenv that happens to be first on `PATH`. `rg` is available; `fd` is not.
+
+**The dumps on the Mac** are read-only folders under `/Users/chris/games/`:
+`inFAMOUS-First-Light/CUSA00575` (+ `CUSA00575-patch`) and `inFAMOUS-Second-Son/CUSA00223`
+(+ `CUSA00223-patch`); the sibling `DLC/` folders are out of scope. Never copy them, never write
+into them, and never run a build in them. Until the `front::data_dir` fix lands (M3), `show` and
+`play` write `psxrs.ini`/`run.log` into a folder source, so do not run them against a dump before
+then.
