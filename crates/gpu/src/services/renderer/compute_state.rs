@@ -18,6 +18,13 @@ use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buf
 /// What makes two gfx7 dispatches run the same module: the program, the group size and the
 /// entry state (`COMPUTE_PGM_RSRC2`). The user data is a run-time value, not a compile input.
 pub(super) type Key = (Vec<u8>, [u32; 3], u32);
+/// What a wave module's images are, from their T#s, where the first compile didn't know: each
+/// integer image's numbers (`ShaderRegisters::texel_numbers`) and each image's shape that
+/// isn't its instructions' (`image_shapes`), by binding.
+pub(super) type Numbers = (
+    Vec<(u32, shader::TexelNumber)>,
+    Vec<(u32, shader::ImageShape)>,
+);
 
 /// The gfx7 compute modules and the device's compute objects once a dispatch needs them: the
 /// wave model's (`compute_wave.rs`), tried first, and the checked path's.
@@ -26,6 +33,8 @@ pub(super) struct DispatchState {
     modules: HashMap<Key, DispatchModule>,
     pub(super) compute: Option<Compute>,
     pub(super) waves: HashMap<Key, Result<shader::WaveModule, String>>,
+    /// The second compiles of wave modules whose images hold integers or have another shape.
+    pub(super) numbered: HashMap<(Key, Numbers), Result<shader::WaveModule, String>>,
     pub(super) runner: Option<crate::services::platform::WaveRunner>,
 }
 
@@ -42,6 +51,7 @@ impl DispatchState {
             modules: HashMap::new(),
             compute: None,
             waves: HashMap::new(),
+            numbered: HashMap::new(),
             runner: None,
         }
     }

@@ -8,13 +8,40 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{ShaderBinary, compile_wave};
+use shader::{ImageShape, ShaderBinary, TexelNumber, WaveModule, compile_wave};
 
-use super::compute_state::{DispatchState, Key, refused};
+use super::compute_state::{DispatchState, Key, Numbers, refused};
 use super::compute_wave_images::{WaveRun, run_wave};
 use super::recorder::Recorder;
+use super::stages::words_at;
+use super::textures::integer_formats::texel_number;
 use crate::model::Error;
+use crate::model::descriptors::Texture;
 use crate::services::platform::{Compute, WaveRunner};
+
+/// What each of the module's images of integer texels holds, and each image's shape where
+/// its T#'s type says another than the module's (a cube is addressed as layers), by binding,
+/// from the T#s: none when the module already has them right.
+fn texel_numbers(
+    module: &WaveModule,
+    user: &[u32],
+    guest: &dyn GuestAccess,
+) -> Result<Numbers, Error> {
+    let (mut numbers, mut shapes) = (Vec::new(), Vec::new());
+    for image in module.images.iter().filter(|image| !image.short) {
+        let words = words_at(&image.texture, user, guest, 8)?;
+        let described = Texture::from_words(words[..8].try_into().unwrap_or_default());
+        let number = texel_number(described.number_format);
+        if number != TexelNumber::Float {
+            numbers.push((image.binding, number));
+        }
+        let shape = ImageShape::of_type(described.kind);
+        if let Some(shape) = shape.filter(|shape| *shape != image.shape) {
+            shapes.push((image.binding, shape));
+        }
+    }
+    Ok((numbers, shapes))
+}
 
 impl DispatchState {
     /// Runs the dispatch in the wave model: `None` once it has run, the refusal when the wave
@@ -31,17 +58,38 @@ impl DispatchState {
             context,
             compute,
             waves,
+            numbered,
             runner,
             ..
         } = self;
-        let compiled = waves.entry(key.clone()).or_insert_with(|| {
+        let compile = |binary: &ShaderBinary| {
             compile_wave(binary, key.2)
                 .map_err(|error| format!("the wave model refuses it: {error}"))
-        });
-        let module = match compiled {
-            Ok(module) => module,
+        };
+        let compiled = waves.entry(key.clone()).or_insert_with(|| compile(binary));
+        let mut module = match compiled {
+            Ok(module) => &*module,
             Err(refusal) => return Ok(Some(refusal.clone())),
         };
+        // Images of integer texels, or of another shape than their instructions say: compiled
+        // again for what each T# says, as a draw's are.
+        let user = &binary.registers.user_sgprs;
+        let numbers = texel_numbers(module, user, memory)?;
+        if !numbers.0.is_empty() || !numbers.1.is_empty() {
+            let wanted = (key.clone(), numbers);
+            let compiled = numbered.entry(wanted.clone()).or_insert_with(|| {
+                let mut binary = binary.clone();
+                (
+                    binary.registers.texel_numbers,
+                    binary.registers.image_shapes,
+                ) = wanted.1;
+                compile(&binary)
+            });
+            module = match compiled {
+                Ok(module) => module,
+                Err(refusal) => return Ok(Some(refusal.clone())),
+            };
+        }
         let sections = memory.sections().ok_or_else(|| {
             let text = "the wave model reads guest memory by address, which isn't kept as \
                         sections here";
@@ -63,6 +111,11 @@ impl DispatchState {
         };
         let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
+        // A second compile's pipeline is its own.
+        module
+            .images
+            .iter()
+            .for_each(|image| image.number.hash(&mut hasher));
         let run = WaveRun {
             module,
             key: hasher.finish(),

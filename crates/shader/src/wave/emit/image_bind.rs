@@ -1,5 +1,5 @@
-//! The image bindings of a wave-model module (`wave/images.rs`): each slot's image of float
-//! texels (sampled, or a storage image for a store, its format the bound view's) and its
+//! The image bindings of a wave-model module (`wave/images.rs`): each slot's image of float or
+//! integer texels (sampled, or a storage image for a store, its format the bound view's) and its
 //! sampler; and the check that the wave's T# and S# registers hold the words the dispatch
 //! bound (`FLAG_DESCRIPTOR`), made before an image is read or written through them.
 
@@ -11,7 +11,7 @@ use crate::constants::SAMPLER_DESCRIPTOR_DWORDS;
 use crate::constants::wave::{
     FLAG_DESCRIPTOR, PARAM_SAMPLER_WORD, PARAM_SLOT_WORDS, PARAM_USER_WORDS,
 };
-use crate::model::{Error, ImageShape};
+use crate::model::{Error, ImageShape, TexelNumber};
 
 /// SPIR-V's `Sampled` operand: an image read through a sampler or fetched, or a storage image.
 const SAMPLED: u32 = 1;
@@ -35,12 +35,21 @@ impl Emitter<'_> {
         variable
     }
 
-    /// Declares each slot's image of float texels, and its sampler.
+    /// The component type of texels that hold `number`.
+    pub(super) fn texel_type(&mut self, number: TexelNumber) -> Word {
+        match number {
+            TexelNumber::Float => self.ty.f32,
+            TexelNumber::Unsigned => self.ty.u32,
+            TexelNumber::Signed => self.b.type_int(32, 1),
+        }
+    }
+
+    /// Declares each slot's image of its texels' type, and its sampler.
     pub(super) fn declare_images(&mut self) {
         let plan = self.images;
         for image in &plan.images {
             let arrayed = u32::from(image.shape == ImageShape::Layers);
-            let (f32, unknown) = (self.ty.f32, ImageFormat::Unknown);
+            let (f32, unknown) = (self.texel_type(image.number), ImageFormat::Unknown);
             let sampled = match image.stored {
                 true => {
                     (self.b).capability(Capability::StorageImageWriteWithoutFormat);

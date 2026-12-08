@@ -61,13 +61,15 @@ fn bound(
         slot[..8].copy_from_slice(&words);
         let described = Texture::from_words(slot[..8].try_into().unwrap_or_default());
         let at = described.address;
-        if texel_number(described.number_format) != TexelNumber::Float {
+        if texel_number(described.number_format) != image.number {
             let number = described.number_format;
             return refuse(format!(
-                "a wave-model read of the integer texture (number type {number}) at {at:#x}"
+                "a wave-model image at {at:#x} of number type {number}, compiled for {:?} texels",
+                image.number
             ));
         }
-        let (key, view) = stored_key(&described, image.shape, (false, false))?;
+        let integers = image.number != TexelNumber::Float;
+        let (key, view) = stored_key(&described, image.shape, (false, integers))?;
         let target = target_read(&described, is_target(at));
         let texels = match target {
             true => None,

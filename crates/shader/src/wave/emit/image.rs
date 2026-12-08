@@ -14,11 +14,11 @@
 //!   (reference-matched: shadPS4 `frontend/translate/vector_memory.cpp:499-506`).
 
 use rspirv::dr::Operand as Spv;
-use rspirv::spirv::{ImageOperands, Word};
+use rspirv::spirv::{ImageOperands, Op, Word};
 
 use super::Emitter;
 use super::core::spirv_error;
-use crate::model::{Control, Error, Operand};
+use crate::model::{Control, Error, Operand, TexelNumber};
 use crate::wave::images::ImageRead;
 
 impl Emitter<'_> {
@@ -45,14 +45,24 @@ impl Emitter<'_> {
         };
         self.check_descriptors(slot)?;
         let vars = self.image_vars[slot];
-        let count = self.images.images[slot].shape.coordinates() as u8;
-        let vec4 = self.b.type_vector(self.ty.f32, 4);
+        let (shape, number) = (
+            self.images.images[slot].shape,
+            self.images.images[slot].number,
+        );
+        let count = shape.coordinates() as u8;
+        let component = self.texel_type(number);
+        let vec4 = self.b.type_vector(component, 4);
         let image = self.b.load(vars.image_type, None, vars.image, None, []);
         let image = image.map_err(spirv_error)?;
         let level = address.wrapping_add(count);
+        let integer = number != TexelNumber::Float;
+        if integer && matches!(read, ImageRead::Sample { .. } | ImageRead::Gather { .. }) {
+            return Err(self.refusal("a sample of integer texels has no rule in the wave model"));
+        }
         let texel = match read {
             ImageRead::Store => {
-                return self.store_texel(image, (address, count), control.data_mask);
+                let to = (address, count);
+                return self.store_texel(image, to, (control.data_mask, number));
             }
             ImageRead::Load { level: from } => {
                 let coordinates = self.address_vector(address, count, false)?;
@@ -105,20 +115,25 @@ impl Emitter<'_> {
             ImageRead::Gather { .. } => 0b1111,
             _ => control.data_mask,
         };
-        self.write_texel(texel, mask)
+        self.write_texel(texel, (mask, number))
     }
 
     /// The enabled channels into consecutive registers from the data register, in active
-    /// lanes.
-    fn write_texel(&mut self, texel: Word, mask: u8) -> Result<(), Error> {
+    /// lanes: a float's bits, or an integer's word as it is.
+    fn write_texel(&mut self, texel: Word, (mask, number): (u8, TexelNumber)) -> Result<(), Error> {
         let Operand::Vgpr(mut register) = self.instruction().destination else {
             return Err(self.refusal("writes no VGPR"));
         };
         let active = self.active()?;
+        let component = self.texel_type(number);
         for channel in (0..4).filter(|it| mask >> it & 1 != 0) {
-            let f32 = self.ty.f32;
-            let value = self.b.composite_extract(f32, None, texel, [channel]);
-            let word = self.word_of(value.map_err(spirv_error)?)?;
+            let value = self.b.composite_extract(component, None, texel, [channel]);
+            let value = value.map_err(spirv_error)?;
+            let word = match number {
+                TexelNumber::Float => self.word_of(value)?,
+                TexelNumber::Unsigned => value,
+                TexelNumber::Signed => self.op(Op::Bitcast, self.ty.u32, &[value])?,
+            };
             self.write_lane(Operand::Vgpr(register), word, active)?;
             register = register.wrapping_add(1);
         }
@@ -126,27 +141,36 @@ impl Emitter<'_> {
     }
 
     /// Writes the data registers' enabled channels (the others 0) at the lane's integer
-    /// coordinates, in active lanes.
+    /// coordinates, in active lanes: as floats, or as the integers the words are.
     fn store_texel(
         &mut self,
         image: Word,
         (address, count): (u8, u8),
-        mask: u8,
+        (mask, number): (u8, TexelNumber),
     ) -> Result<(), Error> {
         let Operand::Vgpr(mut register) = self.instruction().destination else {
             return Err(self.refusal("stores no VGPR"));
         };
         let coordinates = self.address_vector(address, count, false)?;
-        let zero = self.fl(0.0);
+        let component = self.texel_type(number);
+        let zero = match number {
+            TexelNumber::Float => self.fl(0.0),
+            TexelNumber::Unsigned => self.u(0),
+            TexelNumber::Signed => self.b.constant_bit32(component, 0),
+        };
         let mut channels = [zero; 4];
         for (channel, slot) in channels.iter_mut().enumerate() {
             if mask >> channel & 1 != 0 {
                 let word = self.read(Operand::Vgpr(register))?;
-                *slot = self.float_of(word)?;
+                *slot = match number {
+                    TexelNumber::Float => self.float_of(word)?,
+                    TexelNumber::Unsigned => word,
+                    TexelNumber::Signed => self.op(Op::Bitcast, component, &[word])?,
+                };
                 register = register.wrapping_add(1);
             }
         }
-        let vec4 = self.b.type_vector(self.ty.f32, 4);
+        let vec4 = self.b.type_vector(component, 4);
         let texel = (self.b.composite_construct(vec4, None, channels)).map_err(spirv_error)?;
         let active = self.active()?;
         self.when(active, |emitter| {

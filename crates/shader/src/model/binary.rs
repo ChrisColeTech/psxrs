@@ -1,6 +1,7 @@
 use super::user_reads::UserReads;
 use super::{
-    BufferShape, DispatchEntry, FetchAttribute, MeshShape, TexelNumber, UntypedFormat, WordPath,
+    BufferShape, DispatchEntry, FetchAttribute, ImageShape, MeshShape, TexelNumber, UntypedFormat,
+    WordPath,
 };
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
@@ -78,6 +79,10 @@ pub struct ShaderRegisters {
     /// binding; a binding not listed holds floats. The dispatch reads them from its T#s and
     /// compiles again when they differ.
     pub texel_numbers: Vec<(u32, TexelNumber)>,
+    /// A wave-model image's shape by binding, from its T#'s type, where it isn't the one its
+    /// instructions say (`da`): a cube is addressed as layers without it. Supplied with the
+    /// second compile, as `texel_numbers` are.
+    pub image_shapes: Vec<(u32, ImageShape)>,
     /// What each formatted store through a V# in a table stores for, by the store's
     /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
@@ -122,6 +127,7 @@ impl ShaderRegisters {
             untyped_formats: Vec::new(),
             untyped_planning: false,
             texel_numbers: Vec::new(),
+            image_shapes: Vec::new(),
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,

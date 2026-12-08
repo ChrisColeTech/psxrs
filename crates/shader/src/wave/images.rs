@@ -13,7 +13,9 @@ use crate::constants::{
     IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS, SAMPLER_DESCRIPTOR_DWORDS,
 };
 use crate::model::image_form::{LevelSource, gather_form, sample_form};
-use crate::model::{Class, Control, Error, Generation, ImageShape, Instruction, WordPath};
+use crate::model::{
+    Class, Control, Error, Generation, ImageShape, Instruction, TexelNumber, WordPath,
+};
 
 /// What a wave-model image instruction does.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -44,6 +46,9 @@ pub struct WaveImage {
     pub sampler: Option<WordPath>,
     /// The binding is a storage image the module stores to.
     pub stored: bool,
+    /// What its texels hold (`ShaderRegisters::texel_numbers` by binding; floats unless
+    /// listed). The dispatch reads it from the T# and compiles again when it differs.
+    pub number: TexelNumber,
 }
 
 impl WaveImage {
@@ -163,6 +168,7 @@ impl ImagePlan {
             },
             sampler: None,
             stored: read == ImageRead::Store,
+            number: TexelNumber::Float,
         };
         let texture = paths.descriptor(instruction.sources[1], wanted.texture_words(), at);
         wanted.texture = texture.ok_or_else(|| refused(instruction, unnamed))?;

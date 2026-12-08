@@ -27,7 +27,7 @@ pub use entry::WaveEntry;
 pub use images::WaveImage;
 
 use crate::formats;
-use crate::model::{Error, Generation, ShaderBinary, ShaderStage};
+use crate::model::{Error, Generation, ImageShape, ShaderBinary, ShaderStage, TexelNumber};
 
 /// A compiled gfx7 compute program and what its dispatch needs.
 #[derive(Clone, Debug)]
@@ -59,7 +59,23 @@ pub fn compile_wave(binary: &ShaderBinary, resources: u32) -> Result<WaveModule,
     let entry = WaveEntry::of(resources, binary.registers.workgroup_size)?;
     let instructions = formats::decode_program(binary)?;
     let facts = facts::Facts::of(&instructions, &binary.code)?;
-    let images = images::ImagePlan::of(&instructions, &facts, entry.user_sgprs)?;
+    let mut images = images::ImagePlan::of(&instructions, &facts, entry.user_sgprs)?;
+    let registers = &binary.registers;
+    for image in &mut images.images {
+        let numbers = registers.texel_numbers.iter();
+        let mut listed = numbers.filter(|(binding, _)| *binding == image.binding);
+        image.number = listed
+            .next()
+            .map_or(TexelNumber::Float, |(_, number)| *number);
+        let shapes = registers.image_shapes.iter();
+        if let Some((_, shape)) = shapes.into_iter().find(|(at, _)| *at == image.binding) {
+            if !matches!(shape, ImageShape::Plane | ImageShape::Layers) {
+                let text = format!("a wave-model image addressed as {shape:?}, which has no rule");
+                return Err(Error::Dispatch(text));
+            }
+            image.shape = *shape;
+        }
+    }
     let plan = plan::Plan::of(&instructions, &facts)?;
     let both = (&facts, &images);
     let (spirv, uses_gds, shared_bytes) = emit::emit(&instructions, both, &plan, &entry)?;
