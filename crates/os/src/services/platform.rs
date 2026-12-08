@@ -4,7 +4,8 @@ mod audio;
 mod audio_codec;
 #[cfg(windows)]
 mod audio_codec_buffers;
-#[cfg(all(windows, test))]
+#[cfg(test)]
+#[cfg(windows)]
 mod audio_codec_tests;
 #[cfg(any(windows, target_os = "macos"))]
 mod audio_gone;

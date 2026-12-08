@@ -167,7 +167,8 @@ pub(super) fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: 
     out.push_str("{0}};\n");
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/runner.rs"]
 mod tests;
 

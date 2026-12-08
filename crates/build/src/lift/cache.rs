@@ -157,6 +157,7 @@ fn cache_root() -> PathBuf {
 #[cfg(test)]
 #[path = "tests/cache_keys.rs"]
 mod keys;
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/cache.rs"]
 mod tests;

@@ -57,6 +57,7 @@ pub const CHECK_OK: &str = "ok  ";
 pub const CHECK_FAIL: &str = "FAIL";
 pub const CHECK_COMPILER: &str = "compiler (lift builds):";
 pub const CHECK_MEMORY: &str = "free memory for compilers:";
+#[cfg(not(windows))]
 pub const CHECK_VULKAN: &str = "Vulkan (MoltenVK):";
 pub const UNKNOWN_VERB: &str = "unknown verb";
 /// The machine progress line's tag (nxrs-build's contract form).

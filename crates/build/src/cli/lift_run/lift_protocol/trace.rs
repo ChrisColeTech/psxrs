@@ -113,6 +113,7 @@ pub(super) fn write_to(sink: &mut impl Write, line: &str) -> std::io::Result<()>
     sink.write_all(line.as_bytes())
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "../tests/trace.rs"]
 mod tests;

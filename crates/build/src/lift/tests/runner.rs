@@ -8,7 +8,8 @@ mod protect;
 mod sampler;
 #[path = "runner_threads.rs"]
 mod threads;
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "runner_track.rs"]
 mod track;
 

@@ -177,6 +177,7 @@ pub(super) mod push;
 mod share;
 pub(crate) use many::Look;
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/write_watch.rs"]
 mod tests;

@@ -2,7 +2,8 @@
 //! memory is free, and sampling the lifted guest's threads; on macOS, the single-process run's
 //! loaded image (`lift_image`). Every `unsafe` block in the build crate is here.
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod cpu_time;
 #[cfg(windows)]
 mod guest_process;
@@ -26,7 +27,8 @@ mod tracking;
 mod tracking_log;
 #[cfg(not(windows))]
 mod vulkan;
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod watched;
 
 #[cfg(all(test, windows))]

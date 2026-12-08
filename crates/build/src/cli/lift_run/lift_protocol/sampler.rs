@@ -141,6 +141,7 @@ pub(crate) fn start(
 #[cfg(windows)]
 pub(crate) mod run;
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "../tests/sampler.rs"]
 mod tests;

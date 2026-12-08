@@ -37,6 +37,7 @@ mod workers;
 #[cfg(windows)]
 pub(super) use run::execute;
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/lift_protocol.rs"]
 mod tests;

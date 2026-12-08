@@ -191,9 +191,10 @@ impl ProcessMemory {
     }
 }
 
-#[cfg(all(test, windows))]
+// The module itself is Windows-only (`services/platform/mod.rs`), so its tests need only `test`.
+#[cfg(test)]
 #[path = "tests/guest_process.rs"]
 mod tests;
-#[cfg(all(test, windows))]
+#[cfg(test)]
 #[path = "tests/write_track.rs"]
 mod write_track;

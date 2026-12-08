@@ -190,10 +190,10 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
     Ok(output)
 }
 
-#[cfg(all(test, windows))]
-#[path = "tests/tool_failures.rs"]
-pub(super) mod tool_failures;
-
 #[cfg(test)]
 #[path = "tests/toolchain.rs"]
 mod tests;
+#[cfg(test)]
+#[cfg(windows)]
+#[path = "tests/tool_failures.rs"]
+pub(super) mod tool_failures;

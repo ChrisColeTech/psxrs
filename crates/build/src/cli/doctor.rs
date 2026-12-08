@@ -24,7 +24,7 @@ pub fn run() -> i32 {
             Err(format!("{text}: a lift build waits until more is free"))
         }
     });
-    let mut checks = vec![
+    let checks = vec![
         (
             words::CHECK_COMPILER,
             compiler.map_err(|error| error.to_string()),
@@ -33,10 +33,14 @@ pub fn run() -> i32 {
     ];
     // MoltenVK is the Mac's Vulkan driver (docs/13 §4.6); the Windows `doctor` does not check it.
     #[cfg(not(windows))]
-    checks.push((
-        words::CHECK_VULKAN,
-        crate::services::platform::vulkan_driver(),
-    ));
+    let checks = {
+        let mut checks = checks;
+        checks.push((
+            words::CHECK_VULKAN,
+            crate::services::platform::vulkan_driver(),
+        ));
+        checks
+    };
     let mut failed = false;
     for (label, check) in checks {
         match check {

@@ -77,6 +77,7 @@ pub(crate) fn is_fault(error: &RegistryError) -> bool {
     error.kind != os::LIFECYCLE_STOP
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "../tests/faults.rs"]
 mod tests;

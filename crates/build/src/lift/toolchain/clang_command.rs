@@ -2,18 +2,26 @@
 //! gives has no `SDKROOT`, so a compile cannot find system headers like `string.h` without it.
 //! `xcrun` itself sets the sysroot when it runs clang; this sets it on the command instead.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(not(windows))]
+use std::path::PathBuf;
 use std::process::Command;
 
 use crate::lift::model::LiftError;
 
 /// A `Command` for `clang`, with the macOS SDK sysroot in its environment; a plain command
 /// elsewhere.
+#[cfg(not(windows))]
 pub(crate) fn command(clang: &Path) -> Result<Command, LiftError> {
     let mut command = Command::new(clang);
-    #[cfg(not(windows))]
     command.env("SDKROOT", sysroot()?);
     Ok(command)
+}
+
+/// A `Command` for `clang`; Windows needs no sysroot.
+#[cfg(windows)]
+pub(crate) fn command(clang: &Path) -> Result<Command, LiftError> {
+    Ok(Command::new(clang))
 }
 
 /// The macOS SDK sysroot, from `xcrun --show-sdk-path`, read once for the whole build.

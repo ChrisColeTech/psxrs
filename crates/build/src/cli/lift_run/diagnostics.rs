@@ -99,7 +99,8 @@ impl Drop for Call<'_> {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     #[test]

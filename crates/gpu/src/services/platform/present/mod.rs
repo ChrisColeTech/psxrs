@@ -15,7 +15,8 @@ mod surface_choice;
 mod swapchain;
 mod sync_device;
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/lifecycle.rs"]
 mod lifecycle;
 

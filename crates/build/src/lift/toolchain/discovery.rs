@@ -75,7 +75,8 @@ pub(super) fn apple(explicit: Option<PathBuf>) -> Result<PathBuf, LiftError> {
     Ok(path)
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     #[test]

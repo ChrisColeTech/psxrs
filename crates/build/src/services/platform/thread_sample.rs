@@ -183,6 +183,7 @@ pub use windows::current_thread_id;
 #[cfg(windows)]
 pub use windows::{SampledThread, threads_of};
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/thread_sample.rs"]
 mod tests;

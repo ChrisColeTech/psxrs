@@ -35,6 +35,7 @@ pub const FUNCTIONS_HEADER: &str = "psxrs_functions.h";
 /// The oldest macOS a lifted image loads on (D-M5, docs/13 §0.3): 14.4, what the code needs
 /// (`os_sync_wait_on_address`). Without it Apple clang stamps the SDK's version (27.2 here) into
 /// `LC_BUILD_VERSION`. The Rust binaries get the same floor from `.cargo/config.toml`.
+#[cfg(target_os = "macos")]
 pub const MACOS_VERSION_MIN: &str = "-mmacosx-version-min=14.4";
 /// The environment form of `--jobs`.
 pub const JOBS_ENV: &str = "PSXRS_JOBS";
