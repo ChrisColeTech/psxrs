@@ -37,6 +37,8 @@ pub fn run(
         shows: Default::default(),
         close_started: None,
         scripted: Default::default(),
+        keyboard: Default::default(),
+        keyboard_sent: Default::default(),
     };
     state.host.window_ready(window.layer());
     match state.host.set_fps_limit(state.config.fps_limit) {

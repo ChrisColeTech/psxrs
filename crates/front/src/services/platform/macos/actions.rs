@@ -100,30 +100,41 @@ fn capture(
 }
 
 /// A key the window received, mapped to an action or the quit key (Apple virtual key codes).
-pub fn key_down(window: &Window, state: &mut State<'_>, key_code: u16) {
+/// True: an action consumed the key; False: feed it to the keyboard grammar instead.
+pub fn key_down(window: &Window, state: &mut State<'_>, key_code: u16) -> bool {
     match key_code {
         ESCAPE => {
             state.host.key_down(crate::model::Key::Escape);
             super::message_loop::request_close(state);
+            true
         }
-        F11 => sizing::toggle(window, state),
+        F11 => {
+            sizing::toggle(window, state);
+            true
+        }
         F1 => {
             let _ = execute(window, state, Action::Help);
+            true
         }
         F3 => {
             let _ = execute(window, state, Action::Capture(CaptureKind::Game, None));
+            true
         }
         F4 => {
             let _ = execute(window, state, Action::Cap(None));
+            true
         }
         F5 => {
             let _ = execute(window, state, Action::Diagnostics);
+            true
         }
         F6 => {
             let _ = execute(window, state, Action::Cheats);
+            true
         }
         F7 => {
             let _ = execute(window, state, Action::Record);
+            true
         }
         F8 => {
             let _ = execute(
@@ -131,8 +142,9 @@ pub fn key_down(window: &Window, state: &mut State<'_>, key_code: u16) {
                 state,
                 Action::Capture(CaptureKind::FullResolution, None),
             );
+            true
         }
-        _ => {}
+        _ => false,
     }
 }
 
