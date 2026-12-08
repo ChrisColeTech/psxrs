@@ -122,10 +122,13 @@ all of them (`AGENTS.md` macOS rules), so the lead sequences their `play` runs.
 | 2 | **M5c — census + x87** | M1a ✓, M5a ✓, D-M16 ✓ | `translator` x87 path, `mac_reference` cases, vendored SoftFloat (test-only, `LICENSES/`) | `census` both titles recorded in the wave doc; `mac_reference` x87 mismatches = 0 vs SoftFloat `extF80`; each transcendental reference-matched or stopping by name; confirms the M5b cpuid leaves |
 | 3 | **B-0 re-reference (Lane B)** | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0, `otool -tv` shows arm64 |
 
-**M6 is a loop**, the docs/11 W-BRINGUP style: run, read the named stop in
-`games/FirstLight/FirstLight_data.host/lift-run.log`, implement that import for real (no silent
-stub), repeat. The first stop is `libSceDiscMap:fJgP+wqifno`. Each cycle's stops and fixes go in
-`docs/waves/M6.md`. If M5c's census puts x87 or `cmpxchg16b` on First Light's path, M6's frame
+**M6 starts from the static inventory** (docs/13 M6): `psxrs-build bringup <dump>` lists every
+import the registry does not implement without running the game. Measured 2026-12-08: First
+Light 128 missing (libSceGnmDriver 68 of them), Second Son 112, all inside First Light's 128.
+Implement by library in batches, boot-path libraries first; use `play` (read the named stop in
+`games/FirstLight/FirstLight_data.host/lift-run.log`) to confirm order and catch what the scan
+cannot; re-run `bringup` after each batch. The current first stop is `libSceDiscMap:fJgP+wqifno`.
+The lists, each batch and the falling missing count go in `docs/waves/M6.md`. If M5c's census puts x87 or `cmpxchg16b` on First Light's path, M6's frame
 gate waits for M5c's x87 gate.
 
 **After those:**

@@ -1107,8 +1107,26 @@ PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference
 
 **Goal.** The C-lift lane runs First Light (CUSA00575) to a submitted flip.
 
-**Exact changes.** Whatever M5b's first run exposes in HLE/GPU wiring, per the `docs/11`
-W-BRINGUP-style loop (run, read the named stop, implement, repeat). No faked frame.
+**Exact changes.** Start from the static inventory, not from one stop per run. `psxrs-build
+bringup <dump>` lists every imported function the registry does not implement, without running
+the game (measured 2026-12-08: First Light 448 imported library:nid pairs, 320 covered,
+**128 missing**; Second Son 402, 290, 112, and all 112 are among First Light's 128). By library:
+libSceGnmDriver 68, libSceNet 15, libSceNpTus 8, libSceHttp 7, libSceVideodec 6, libSceAjm 4,
+libSceVideoOut 4, libkernel 4, libSceNpScore 3, libSceNetCtl 2, libSceNpWebApi 2, and one each
+in libSceDiscMap, libSceJson2, libSceNpManager, libSceRtc, libSceSaveData.
+
+1. Run `bringup` on both dumps at the wave's start and record the lists in `docs/waves/M6.md`.
+2. Implement in batches by library, real behaviour only (no silent stubs; a function with no
+   defensible behaviour fails by name). Order: what First Light's boot path needs first
+   (libkernel, VideoOut, DiscMap, SaveData, Rtc, then GnmDriver), then the rest.
+3. Use `play` to confirm the order and catch what a static scan cannot (calls through data,
+   `dlsym`-style lookups, missing behaviour inside an implemented function): run, read the named
+   stop in `lift-run.log`, fix, repeat. No faked frame.
+4. Re-run `bringup` after each batch; the wave doc records the missing count falling.
+
+The list is an upper bound: online services (Np*, Http, Net) may never be reached on the way to a
+first frame. Ajm and Videodec are confirmed imports and belong to M7 unless First Light's boot path
+reaches them.
 
 **Acceptance (exit gate: the metrics count at least one guest flip, and a capture taken through the
 socket is not the clear colour).**
