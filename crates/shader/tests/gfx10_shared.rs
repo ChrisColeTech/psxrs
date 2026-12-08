@@ -116,10 +116,15 @@ fn a_group_barrier_in_a_dispatch_that_ends_inside_a_group_is_refused() {
     assert!(error.contains("may end inside a group"), "{error}");
 }
 
-/// The entry state's LDS_SIZE is in blocks of 128 dwords, and gfx7 still refuses it.
+/// The entry state's LDS_SIZE is in blocks of 128 dwords, on gfx7 as on gfx10.
 #[test]
 fn the_group_has_the_dwords_its_entry_state_gives() {
     let entry = DispatchEntry::of(shader::Generation::Gfx10, RESOURCES).expect("an entry");
     assert_eq!(entry.shared_dwords, 640);
-    assert!(DispatchEntry::of(shader::Generation::Gfx7, RESOURCES).is_err());
+    let gfx7 = DispatchEntry::of(shader::Generation::Gfx7, RESOURCES).expect("an entry");
+    assert_eq!(gfx7.shared_dwords, 640);
+    // Second Son's dispatch at `ce1675e0`: 14 user words, x and y groups, two thread
+    // numbers and 14 blocks of LDS.
+    let second_son = DispatchEntry::of(shader::Generation::Gfx7, 0x0007_0b9c).expect("an entry");
+    assert_eq!(second_son.shared_dwords, 14 * 128);
 }

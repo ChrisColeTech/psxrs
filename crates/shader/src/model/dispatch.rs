@@ -27,27 +27,26 @@ pub struct DispatchEntry {
     /// in the whole dispatch with three words the dispatch supplies
     /// (`ResourcePlan::thread_limits`).
     pub ends_inside_group: bool,
-    /// The dwords of shared memory (LDS) the group has. Only gfx10's programs have a rule
-    /// for it.
+    /// The dwords of shared memory (LDS) the group has, in 128-dword blocks on both
+    /// generations. gfx7's LDS instructions have their rule in the wave model (`wave::emit`);
+    /// the checked translation has none for them and refuses them by name.
     pub shared_dwords: u32,
 }
 
 impl DispatchEntry {
     /// The entry state of a dispatch that ends with a whole group. Only the user-data count,
-    /// the group numbers, the thread numbers and on gfx10 the shared memory have a rule; any
-    /// other bit is refused.
+    /// the group numbers, the thread numbers and the shared memory have a rule; any other bit
+    /// is refused.
+    /// reference-matched: shadPS4 `video_core/amdgpu/regs_shader.h:169-222` (`lds_dwords`,
+    /// bits 15-23 in 128-dword blocks, for the PS4's gfx7).
     pub fn of(generation: Generation, resources: u32) -> Result<Self, Error> {
         let refuse = |reason: &str| {
             let text = format!("0x{resources:08x}: {reason}");
             Err(Error::decode(generation, 0, FIELD_COMPUTE_RESOURCES, text))
         };
         let shared = COMPUTE_SHARED_MASK << COMPUTE_SHARED_SHIFT;
-        let allowed = match generation {
-            Generation::Gfx7 => COMPUTE_ENTRY_BITS,
-            Generation::Gfx10 => COMPUTE_ENTRY_BITS | shared,
-        };
-        if resources & !allowed != 0 {
-            return refuse("scratch, traps, the group size word, exceptions and LDS have no rule");
+        if resources & !(COMPUTE_ENTRY_BITS | shared) != 0 {
+            return refuse("scratch, traps, the group size word and exceptions have no rule");
         }
         let last = resources >> COMPUTE_THREAD_IDS_SHIFT & COMPUTE_THREAD_IDS_MASK;
         if last == COMPUTE_THREAD_IDS_MASK {
