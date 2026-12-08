@@ -78,6 +78,26 @@ fn image_loads_samples_and_gathers_compile_with_their_bindings() {
     }
 }
 
+/// An image whose T# says integer texels, or another shape than the instruction's, compiles
+/// from what the descriptor says: the integer component type (a fetch or a sample of it), and
+/// the cube's six faces as layers with a third coordinate (M7.md §14.2/§14.3).
+#[test]
+fn integer_texels_and_a_cubes_shape_compile_from_their_descriptors() {
+    for read in [&LOAD[..], &SAMPLE_LZ[..], &GATHER4_LZ[..]] {
+        let mut binary = program(&image_program(read), vec![0; 16]);
+        binary.registers.texel_numbers = vec![(4, shader::TexelNumber::Unsigned)];
+        let module = compile_wave(&binary, IMAGE_RESOURCES).expect("compiles");
+        assert_eq!(module.images[0].number, shader::TexelNumber::Unsigned);
+        support::spirv_val(&module.spirv);
+
+        let mut binary = program(&image_program(read), vec![0; 16]);
+        binary.registers.image_shapes = vec![(4, shader::ImageShape::Layers)];
+        let module = compile_wave(&binary, IMAGE_RESOURCES).expect("compiles");
+        assert_eq!(module.images[0].shape, shader::ImageShape::Layers);
+        support::spirv_val(&module.spirv);
+    }
+}
+
 /// A T# the program loads behind a user-data pointer is named by that path; one it computes
 /// is refused by name.
 #[test]

@@ -16,8 +16,9 @@ impl ValueKind {
 
 /// The numbers an image's texels hold, from its T#'s number format: an image's texel type
 /// has to be the bound view's (`OpImageWrite` of floats to an integer view is undefined).
-/// Integer texels take the data registers' words as they are, and give their words. Only a
-/// dispatch's stores and fetches take integers; a sample of them has no rule.
+/// Integer texels take the data registers' words as they are, and give their words; a fetch
+/// of them and a sample of them both read them as integers (the console filters an integer
+/// texture point-wise whatever the S# says).
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
 pub enum TexelNumber {
     #[default]

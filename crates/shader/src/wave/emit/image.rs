@@ -12,6 +12,13 @@
 //!   as the draw path gathers (`translate/image_forms.rs`).
 //! - `image_store`: the data mask's channels from consecutive registers, the others 0
 //!   (reference-matched: shadPS4 `frontend/translate/vector_memory.cpp:499-506`).
+//!
+//! An image of integer texels (`TexelNumber`) is fetched or sampled as its words, which is
+//! what the bound integer view holds: the console samples integer textures point-wise
+//! whatever the S# filters say, so the dispatch binds a point sampler for them
+//! (`samplers.rs::point`). reference-matched: shadPS4 `ir/reinterpret.h:75-86` (an image of
+//! an integer number format keeps its integer components), `backend/spirv/spirv_emit_context.cpp:1015-1026`
+//! (the sampled type is the T#'s number class), `texture_cache/image_view.cpp:70-73`.
 
 use rspirv::dr::Operand as Spv;
 use rspirv::spirv::{ImageOperands, Op, Word};
@@ -55,10 +62,6 @@ impl Emitter<'_> {
         let image = self.b.load(vars.image_type, None, vars.image, None, []);
         let image = image.map_err(spirv_error)?;
         let level = address.wrapping_add(count);
-        let integer = number != TexelNumber::Float;
-        if integer && matches!(read, ImageRead::Sample { .. } | ImageRead::Gather { .. }) {
-            return Err(self.refusal("a sample of integer texels has no rule in the wave model"));
-        }
         let texel = match read {
             ImageRead::Store => {
                 let to = (address, count);

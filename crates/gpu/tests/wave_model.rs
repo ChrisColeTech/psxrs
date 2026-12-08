@@ -107,6 +107,39 @@ fn every_lane_gathers_the_red_of_four_texels() {
     check(&wave_images::GATHER4_LZ);
 }
 
+/// An image of integer texels (the T# says UINT) is fetched as its words: each lane's four
+/// registers hold the RGBA8 texel's four bytes, not floats (M7.md §14.3).
+#[test]
+fn an_integer_texel_is_fetched_as_its_words() {
+    if !enabled() {
+        return;
+    }
+    let mut memory = Memory::new();
+    let pitch = u64::from(wave_images::PITCH) * 4;
+    for y in 0..wave_images::SIDE {
+        for x in 0..wave_images::SIDE {
+            let at = TEXTURE + u64::from(y) * pitch + u64::from(x) * 4;
+            memory.put(at, u32::from_le_bytes(wave_images::texel(x, y)));
+        }
+    }
+    let mut user = wave_programs::buffer(GUEST, 0x1000);
+    let mut descriptor = wave_images::texture(TEXTURE);
+    // Number format 4 (UINT), data format 10 (R8G8B8A8): an R8G8B8A8_UINT view.
+    descriptor[1] = descriptor[1] & !(0xf << 26) | 4 << 26;
+    user.extend(descriptor);
+    let mut binary = wave_programs::program(&wave_images::image_program(&wave_images::LOAD), user);
+    binary.registers.texel_numbers = vec![(4, shader::TexelNumber::Unsigned)];
+    gpu::execute_wave(&binary, wave_images::IMAGE_RESOURCES, [1, 1, 1], &memory)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let words = memory.read(64 * 4);
+    for (lane, found) in (0..).zip(words.chunks(4)) {
+        let (x, y) = (lane & 7, lane >> 3);
+        let texel = wave_images::texel(x, y);
+        let expected = [0, 1, 2, 3].map(|c| u32::from(texel[c]));
+        assert_eq!(found, expected, "lane {lane}");
+    }
+}
+
 /// 10_11_11 float (6) and 2_10_10_10 unorm (9) loads read each component's bits.
 #[test]
 fn packed_typed_loads_read_each_component() {

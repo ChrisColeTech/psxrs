@@ -98,7 +98,12 @@ fn bound(
             slot[first..first + 4].copy_from_slice(&words);
             let described =
                 Sampler::from_words(slot[first..first + 4].try_into().unwrap_or_default());
-            samplers.push((image.sampler_binding(), samplers::sampler(&described)?));
+            let spec = samplers::sampler(&described)?;
+            let spec = match integers {
+                true => samplers::point(spec),
+                false => spec,
+            };
+            samplers.push((image.sampler_binding(), spec));
         }
         params.extend(slot);
     }

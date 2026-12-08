@@ -15,13 +15,16 @@ use super::compute_wave_images::{WaveRun, run_wave};
 use super::recorder::Recorder;
 use super::stages::words_at;
 use super::textures::integer_formats::texel_number;
+use crate::constants::tiling::IMAGE_2D_ARRAY;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::platform::{Compute, WaveRunner};
 
 /// What each of the module's images of integer texels holds, and each image's shape where
-/// its T#'s type says another than the module's (a cube is addressed as layers), by binding,
-/// from the T#s: none when the module already has them right.
+/// its T#'s type says another than the module's, by binding, from the T#s: none when the
+/// module already has them right. A cube's T# is a 2D array of six faces whatever the
+/// instruction declares (`da`), as shadPS4's `GetViewType` reads it; a 2D array's T# with `da`
+/// clear is one layer of it, a 2D view.
 fn texel_numbers(
     module: &WaveModule,
     user: &[u32],
@@ -35,7 +38,13 @@ fn texel_numbers(
         if number != TexelNumber::Float {
             numbers.push((image.binding, number));
         }
-        let shape = ImageShape::of_type(described.kind);
+        let shape = ImageShape::of_type(described.kind).map(|shape| match shape {
+            ImageShape::Layers if described.kind == IMAGE_2D_ARRAY => match image.shape {
+                ImageShape::Plane => ImageShape::Plane,
+                _ => shape,
+            },
+            shape => shape,
+        });
         if let Some(shape) = shape.filter(|shape| *shape != image.shape) {
             shapes.push((image.binding, shape));
         }
@@ -111,11 +120,11 @@ impl DispatchState {
         };
         let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
-        // A second compile's pipeline is its own.
+        // A second compile's pipeline is its own: its texels' numbers and its images' shapes.
         module
             .images
             .iter()
-            .for_each(|image| image.number.hash(&mut hasher));
+            .for_each(|image| (image.number, image.shape).hash(&mut hasher));
         let run = WaveRun {
             module,
             key: hasher.finish(),
