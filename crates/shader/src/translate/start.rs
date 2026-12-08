@@ -59,6 +59,7 @@ fn translate_once(
         not_empty: None,
         pending: BTreeMap::new(),
         faces: HashSet::new(),
+        exec_masked: HashSet::new(),
         plan: LoopPlan::default(),
         frames: Vec::new(),
         stretch: 0,

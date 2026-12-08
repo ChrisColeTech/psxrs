@@ -9,7 +9,16 @@ pub enum SubgroupOp {
     Any,
     UnsignedMaximum,
     AnyInWave,
+    /// Whether any thread of the group has the bit (a loop that turns until none does).
+    AnyInGroup,
     Lane(u8),
+}
+
+impl SubgroupOp {
+    /// Whether the operation answers a lane bit with a lane bit.
+    pub fn is_vote(self) -> bool {
+        matches!(self, Self::Any | Self::AnyInWave | Self::AnyInGroup)
+    }
 }
 
 /// One-source operations on a 32-bit register word.

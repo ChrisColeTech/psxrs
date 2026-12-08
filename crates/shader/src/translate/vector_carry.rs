@@ -68,8 +68,7 @@ impl Translator<'_> {
             };
             flag = self.or(flag, again)?;
         }
-        let lane = self.exec(instruction)?;
-        let flag = self.and(lane, flag)?;
+        let flag = self.masked_outcome(instruction, flag)?;
         self.write(instruction, instruction.destination, result)?;
         self.write_mask(instruction, flag_out, flag)
     }

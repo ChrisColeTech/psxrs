@@ -124,8 +124,7 @@ impl Translator<'_> {
         let a = self.int16_source(instruction, 0, by_sign)?;
         let b = self.int16_source(instruction, 1, by_sign)?;
         let outcome = self.compare_values(domain, outcomes, a, b)?;
-        let lane = self.exec(instruction)?;
-        let result = self.and(lane, outcome)?;
+        let result = self.masked_outcome(instruction, outcome)?;
         let destination = match number & COMPARE_EXEC != 0 {
             true => Operand::ExecLo,
             false => instruction.destination,

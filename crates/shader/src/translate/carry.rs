@@ -96,13 +96,15 @@ impl Translator<'_> {
 
     /// Ends a loop body. Returns the registers that changed without being in `carried` or
     /// `fresh`, and the variables whose register now holds another type (marked `true`).
-    /// When there is none the loop is recorded, running again while `again` holds.
+    /// When there is none the loop is recorded, running again while `again` holds, or, when
+    /// the threads of the group must turn it together (`groupable`) and `again` may differ
+    /// between them, while any thread of the group has it (`group_again`).
     pub(super) fn close(
         &mut self,
         mut opened: Opened,
         again: ValueId,
-        carried: &[Operand],
-        fresh: &[Operand],
+        (carried, fresh): (&[Operand], &[Operand]),
+        groupable: bool,
     ) -> Result<Vec<(Operand, bool)>, Error> {
         let mut changed = Vec::new();
         for key in Registers::names() {
@@ -158,10 +160,16 @@ impl Translator<'_> {
                 *slot = held;
             }
         }
+        // A lane that has left keeps its values through the turns it sits out (its writes are
+        // under its predicate), and a turn counter would count them: that loop is not served.
+        let repeat = match groupable && turns.is_none() && !self.same_in_group(again, &carries)? {
+            true => self.group_again(again)?,
+            false => again,
+        };
         self.program.loops.push(Loop {
             values: index(opened.values)?..index(self.program.values.len())?,
             effects: index(opened.effects)?..index(self.program.block.len())?,
-            again,
+            again: repeat,
             carried: carries,
         });
         if let Some(turns) = turns {

@@ -55,7 +55,7 @@ impl Translator<'_> {
         }
         if self.shared.needs_barrier(access) {
             let group = !self.shared.thread_private();
-            self.barrier(instruction, group)?;
+            self.barrier(instruction, group, false)?;
         }
         self.shared.note(access);
         Ok(())
@@ -67,10 +67,18 @@ impl Translator<'_> {
         let in_loop = !self.frames.is_empty();
         self.shared
             .open(instruction.offset, values, effects, in_loop);
-        self.barrier(instruction, true)
+        self.barrier(instruction, true, true)
     }
 
-    fn barrier(&mut self, instruction: &Instruction, group: bool) -> Result<(), Error> {
+    /// A barrier the program has (`explicit`, `s_barrier`) or the translator adds between
+    /// accesses of shared memory. A loop with the first is not served by a group vote: some
+    /// thread would meet a barrier of the program that its wave never reaches.
+    fn barrier(
+        &mut self,
+        instruction: &Instruction,
+        group: bool,
+        explicit: bool,
+    ) -> Result<(), Error> {
         let ends_inside = self.binary.registers.dispatch;
         if group && ends_inside.is_some_and(|entry| entry.ends_inside_group) {
             let reason = "a group barrier in a dispatch that may end inside a group has no rule";
@@ -83,9 +91,10 @@ impl Translator<'_> {
         self.shared.restore((false, None));
         if group {
             let reason = "a group barrier in a loop that may turn more often in some threads";
-            self.frames
-                .iter_mut()
-                .for_each(|frame| frame.together = Some(reason));
+            self.frames.iter_mut().for_each(|frame| {
+                frame.together = Some(reason);
+                frame.by_votes &= !explicit;
+            });
         }
         Ok(())
     }

@@ -4346,3 +4346,63 @@ not ending inside a group) is all ones; outside loops a mask's formula is exact 
 the wave (a compare's bit is its outcome AND the lane's EXEC; a scalar write the wave ran is the
 new value in each lane, `built.rs::scalar_seen`); the lane-0 recompute in `first.rs` needs sides
 that are powers of two and a group of whole waves. **Reference-matched:** none new.
+
+## Successor 21 (2026-12-08, `wave-buffers`): 44c73da7's in-loop `s_bcnt1`, and the loop that turns together
+
+**What the live stop needed, in the order the program shows it.** (1) `s_bcnt1_i32_b64 s20,
+s[10:11]` inside the loop whose header is word 0x3e: the mask is not shown to be 0 for a lane
+that left the loop. (2) Past that, the loop's own check: "a read of another lane in a loop that
+may turn more often in some threads" (`check_loop_together`): the ballot's wave-of-64 words go
+through group barriers (`backend/spirv/wave_vote.rs`), so every thread of the group must turn the
+loop as often, and this loop's trip count is data. (3) Past that, `44c73da7` stops at word 0x13e
+(the second loop, `s_cbranch_execz`): "a loop variable: the lane may not have run a write the wave
+ran" (`s20`, a per-wave counter incremented under EXEC): the 8d04826 class (item 4 of the
+handover), **not done**. So **44c73da7 does not compile yet**; it stops at (3).
+
+**Option B, with a proof, not the bare AND (`translate/exec_masked.rs`).** A compare's bit is its
+outcome AND the lane's EXEC (`compare.rs`, and the other compare/carry sites), and the translator
+now marks each bit made that way (`masked_outcome`; not where EXEC is every lane). Inside open
+loops a ballot of a mask is exact when the mask's **hardware** bit is 0 for a lane that left each
+open loop (`zero_when_off`): the mask is made of ANDs (one side must be), ORs and XORs (both) of
+bits marked this turn (a value after the loop's header variable: one made earlier or carried
+round was made while the lane was on), selects (both arms); a NOT, a flag or a carried mask is
+not. The ballot then ANDs the bit with each open loop's header predicate
+(`without_left_lanes`), because the translator's formula for such a lane may be 1 (its EXEC
+value for the lane is not shown to be 0) where the hardware's is 0. A mask built with
+`s_not`/`s_orn2` (1 for an off lane) or held over from before the loop stays refused by name, as
+before. Only a read that was refused is accepted by this: no program that compiled before changes.
+**Assumption (ours, the loop translation's own, `iterate.rs`):** a lane whose loop predicate is
+false at a loop's header has EXEC off for the whole turn in the hardware.
+
+**A loop that turns until no thread of the group wants another turn (`carry.rs::close`,
+`shared_loops.rs::group_again`, `SubgroupOp::AnyInGroup`, `wave_vote.rs::group_vote`).** A loop
+whose only reasons to turn together are votes and reads of another lane (`Frame::by_votes`; a
+group barrier in the loop is not served) and whose `again` is not the same in the group gets as
+its condition the vote of every thread's `again` (subgroup `Any`, each subgroup's answer to a word
+of a `Workgroup` array, a barrier, every word read and ORed, a barrier). A thread that is done goes
+on turning with its predicate off: its register writes are selects under it and its effects are
+guarded by it, so it keeps its values (the recorded loop variable's next value is still its own
+`again`). A loop with a turn counter (scalars that follow the wave, graphics) is not served and
+stays refused. Proof: `shader gfx10_loop_bcnt` (`loop_bcnt_program.rs`: two waves of 64, thread
+`t` turns `min(t & 7, 7 - wave)` times, mask = the odd lanes still in the loop, lane 63 sums the
+count over its turns; `group_ir.rs` now evaluates loops, the group turning together; fails
+without the rule: "Sgpr(10) read as an integer inside a loop ..."), `gpu gfx10_loop_bcnt` on bus 02
+with the validation layer (3 runs, 0 wrong of 128).
+
+**Census (GTA VI, release, 822 s):** 5,204 pass `spirv-val` (0 rejected), 1,320 compile with a
+dispatch check (was 1,319; one program more, none lost: the passing count is the same and
+nothing that compiled changes IR, as the rules only accept what was refused). **PS4 fingerprint
+`348123fa99a19c2e`, unchanged** (`coverage_dumps`, 443 s). Gates on the tree merged with
+`gameplay-60fps` `00ada691`: fmt, clippy `-D warnings`, `cargo test --workspace --no-fail-fast`
+(style test included) all green.
+
+**Format 5 is `8_UINT`, not "one-channel 32-bit float"** (GTA6-PLAN.md 6.2 says the latter; the
+format table, `BufferFormat::of(5)` = layout `[8]` number `Uint`, 1 + 4). Its V# words
+`00000000, 00005204`: 40 programs store one byte per thread with `buffer_store_format_x`
+(`0000b204` and `0000d204` are 16-bit: `16_UINT` 7 + 4 and `16_FLOAT` 7 + 6). Not started. What it
+needs: a masked update of the dword that holds the byte (And with the inverted byte mask, Or with
+the byte, both `DwordUpdate`s, which are atomic on the device), a second pair for a 16-bit element
+at byte 3 of a dword, the range rule and record check of `store_dwords` (not `buffer_atomic`'s),
+and in the dispatch's check (`dispatch_pairs.rs`) a place class for these updates: two threads
+may not store the same byte (And then Or of two threads on one byte is neither value), and a
+whole-dword store to a binding that a byte update targets is refused.

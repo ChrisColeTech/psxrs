@@ -54,7 +54,10 @@ impl Emitter<'_> {
         value: ValueId,
     ) -> Result<(), Error> {
         self.capability_once(Capability::GroupNonUniform);
-        let vote = matches!(op, SubgroupOp::Any | SubgroupOp::AnyInWave);
+        let vote = matches!(
+            op,
+            SubgroupOp::Any | SubgroupOp::AnyInWave | SubgroupOp::AnyInGroup
+        );
         self.capability_once(match (vote, op) {
             (_, SubgroupOp::Lane(_)) => Capability::GroupNonUniformBallot,
             (true, _) => Capability::GroupNonUniformVote,
@@ -75,7 +78,7 @@ impl Emitter<'_> {
         let reduce = GroupOperation::Reduce;
         let builder = &mut self.builder;
         let id = match op {
-            SubgroupOp::Any | SubgroupOp::AnyInWave => {
+            SubgroupOp::Any | SubgroupOp::AnyInWave | SubgroupOp::AnyInGroup => {
                 builder.group_non_uniform_any(boolean, None, scope, value)
             }
             SubgroupOp::Or => {
@@ -89,6 +92,9 @@ impl Emitter<'_> {
         let mut id = id.map_err(backend_error)?;
         if op == SubgroupOp::AnyInWave {
             id = self.wave_vote(id)?;
+        }
+        if op == SubgroupOp::AnyInGroup {
+            id = self.group_vote(id)?;
         }
         self.ids[index] = Some(id);
         Ok(())

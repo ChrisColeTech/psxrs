@@ -18,7 +18,7 @@ use super::Translator;
 use super::access::transient;
 use super::registers::Slot;
 use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
-use crate::model::{Error, Instruction, Operand, ValueId};
+use crate::model::{Error, Instruction, Loop, Operand, ValueId};
 
 /// A loop being translated: its header's byte offset and the predicate under which the lane
 /// goes round again, the OR of the backward branches met so far.
@@ -30,6 +30,10 @@ pub(super) struct Frame {
     /// Why every thread of the group must turn the loop as often, if it must: the body has a
     /// group barrier (`shared.rs`) or reads another lane (`dpp.rs`).
     pub together: Option<&'static str>,
+    /// Every reason the loop must turn together is a vote or a read of another lane, which a
+    /// loop that turns until no thread of the group wants another turn serves
+    /// (`group_again`); a group barrier is not (some thread would reach it that didn't).
+    pub by_votes: bool,
 }
 
 impl Translator<'_> {
@@ -147,6 +151,7 @@ impl Translator<'_> {
             again,
             entered: opened.active(),
             together: None,
+            by_votes: true,
         });
         // The header and the end of the loop are joins.
         self.not_empty = None;
@@ -158,14 +163,25 @@ impl Translator<'_> {
         self.shared.leave_loop(header.offset);
         let frame = self.frames.pop();
         let together = frame.as_ref().and_then(|frame| frame.together);
+        let by_votes = frame.as_ref().is_some_and(|frame| frame.by_votes);
         let again = frame.map_or(again, |frame| frame.again);
         ran?;
-        let changed = self.close(opened, again, carried, fresh)?;
-        if let (true, Some(recorded)) = (changed.is_empty(), self.program.loops.last().cloned()) {
-            self.check_wave_loop(header, &recorded)?;
+        let groupable = together.is_some() && by_votes;
+        let changed = self.close(opened, again, (carried, fresh), groupable)?;
+        let recorded = self.program.loops.last().cloned();
+        // The scalars are checked against the thread's own `again`, not the group's.
+        if let (true, Some(recorded)) = (changed.is_empty(), &recorded) {
+            self.check_wave_loop(
+                header,
+                &Loop {
+                    again,
+                    ..recorded.clone()
+                },
+            )?;
         }
         if let (true, Some(reason)) = (changed.is_empty(), together) {
-            self.check_loop_together(header, again, reason)?;
+            let repeats = recorded.map_or(again, |recorded| recorded.again);
+            self.check_loop_together(header, repeats, reason)?;
         }
         Ok(changed)
     }

@@ -1,8 +1,9 @@
-//! Evaluates a compute module's IR for every thread of one group at once, with no loops, as
-//! the device runs it: `Subgroup` over the 32 threads of a subgroup (`AnyInWave` over the two
-//! of a wave of 64), `SubgroupLane` the thread's place in its subgroup. Gives each thread's
-//! dword stores by byte offset. For the branches the translator turns into votes
-//! (`gfx10_vccz`).
+//! Evaluates a compute module's IR for every thread of one group at once, as the device runs
+//! it: `Subgroup` over the 32 threads of a subgroup (`AnyInWave` over the two of a wave of 64,
+//! `AnyInGroup` over the group), `SubgroupLane` the thread's place in its subgroup. A loop
+//! turns for the whole group at once (its `again` must be the same in every thread, as the
+//! translator's check requires; its effects are not evaluated). Gives each thread's dword
+//! stores by byte offset. For the branches the translator turns into votes (`gfx10_vccz`).
 
 use std::collections::BTreeMap;
 
@@ -53,9 +54,110 @@ pub fn stores_in_waves(
     user: &[u32],
     wave: usize,
 ) -> Vec<BTreeMap<u32, u32>> {
-    assert!(program.loops.is_empty(), "no loops");
     let mut values = vec![vec![Value::None; program.values.len()]; threads];
-    for (index, value) in program.values.iter().enumerate() {
+    assert!(program.loops.iter().all(|body| body.effects.is_empty()));
+    run(
+        program,
+        (threads, user, wave),
+        &mut values,
+        (0, program.values.len(), None),
+    );
+    let mut stored = vec![BTreeMap::new(); threads];
+    for operation in &program.block {
+        let Operation::StoreDword {
+            byte_offset,
+            value,
+            guard,
+            update: None,
+            ..
+        } = operation
+        else {
+            continue;
+        };
+        for (thread, found) in stored.iter_mut().enumerate() {
+            let on = guard.is_none_or(|guard| bit(values[thread][guard.0 as usize]));
+            if on {
+                let place = word(values[thread][byte_offset.0 as usize]);
+                found.insert(place, word(values[thread][value.0 as usize]));
+            }
+        }
+    }
+    stored
+}
+
+/// Evaluates the values `start..end` for every thread in order, and each loop that starts in
+/// them turn by turn: the threads turn it together (`again` must be the same in all of them),
+/// each loop variable taking its next value between turns.
+fn run(
+    program: &Program,
+    (threads, user, wave): (usize, &[u32], usize),
+    values: &mut [Vec<Value>],
+    (start, end, inside): (usize, usize, Option<usize>),
+) {
+    let mut next = start;
+    while next < end {
+        let starts = |index: &usize| program.loops[*index].values.start as usize == next;
+        let outer = (0..program.loops.len())
+            .filter(|index| Some(*index) != inside && starts(index))
+            .filter(|index| program.loops[*index].values.end as usize <= end)
+            .max_by_key(|index| program.loops[*index].values.end);
+        let Some(index) = outer else {
+            compute(program, (threads, user, wave), values, next);
+            next += 1;
+            continue;
+        };
+        let body = &program.loops[index];
+        for carry in &body.carried {
+            for row in values.iter_mut() {
+                row[carry.variable.0 as usize] = row[carry.initial.0 as usize];
+            }
+        }
+        loop {
+            let (first, last) = (body.values.start as usize, body.values.end as usize);
+            run(
+                program,
+                (threads, user, wave),
+                values,
+                (first, last, Some(index)),
+            );
+            let again: Vec<bool> = values
+                .iter()
+                .map(|row| bit(row[body.again.0 as usize]))
+                .collect();
+            assert!(
+                again.iter().all(|it| *it == again[0]),
+                "the loop turns unevenly"
+            );
+            if !again[0] {
+                break;
+            }
+            for row in values.iter_mut() {
+                let held: Vec<Value> = body
+                    .carried
+                    .iter()
+                    .map(|it| row[it.next.0 as usize])
+                    .collect();
+                for (carry, value) in body.carried.iter().zip(held) {
+                    row[carry.variable.0 as usize] = value;
+                }
+            }
+        }
+        next = body.values.end as usize;
+    }
+}
+
+/// Value `index` for every thread.
+fn compute(
+    program: &Program,
+    (threads, user, wave): (usize, &[u32], usize),
+    values: &mut [Vec<Value>],
+    index: usize,
+) {
+    let value = &program.values[index];
+    if value.kind == ValueKind::Carried {
+        return;
+    }
+    {
         let operand = |thread: usize, at: usize| values[thread][at];
         let mut row = Vec::with_capacity(threads);
         for thread in 0..threads {
@@ -108,6 +210,7 @@ pub fn stores_in_waves(
                     let width = match op {
                         SubgroupOp::Any => SUBGROUP,
                         SubgroupOp::AnyInWave => 2 * SUBGROUP,
+                        SubgroupOp::AnyInGroup => threads,
                         other => panic!("{other:?}"),
                     };
                     let first = thread / width * width;
@@ -123,25 +226,4 @@ pub fn stores_in_waves(
             values[thread][index] = found;
         }
     }
-    let mut stored = vec![BTreeMap::new(); threads];
-    for operation in &program.block {
-        let Operation::StoreDword {
-            byte_offset,
-            value,
-            guard,
-            update: None,
-            ..
-        } = operation
-        else {
-            continue;
-        };
-        for (thread, found) in stored.iter_mut().enumerate() {
-            let on = guard.is_none_or(|guard| bit(values[thread][guard.0 as usize]));
-            if on {
-                let place = word(values[thread][byte_offset.0 as usize]);
-                found.insert(place, word(values[thread][value.0 as usize]));
-            }
-        }
-    }
-    stored
 }

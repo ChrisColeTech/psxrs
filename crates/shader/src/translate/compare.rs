@@ -55,8 +55,7 @@ impl Translator<'_> {
         let left = self.source(instruction, 0, float)?;
         let right = self.source(instruction, 1, float)?;
         let outcome = self.compare_values(domain, mask, left, right)?;
-        let lane = self.exec(instruction)?;
-        let result = self.and(lane, outcome)?;
+        let result = self.masked_outcome(instruction, outcome)?;
         self.write_mask(instruction, instruction.destination, result)?;
         if exec {
             self.write_mask(instruction, Operand::ExecLo, result)?;
@@ -78,8 +77,7 @@ impl Translator<'_> {
         let left = self.source(instruction, 0, float)?;
         let right = self.source(instruction, 1, float)?;
         let outcome = self.compare_values(domain, mask, left, right)?;
-        let lane = self.exec(instruction)?;
-        let result = self.and(lane, outcome)?;
+        let result = self.masked_outcome(instruction, outcome)?;
         self.write_mask(instruction, Operand::ExecLo, result)
     }
 

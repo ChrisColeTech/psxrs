@@ -89,6 +89,9 @@ impl Translator<'_> {
             || self.mask_in_open_loops(bit)
             || self.mask_inside_block(bit);
         if !everywhere && !inside {
+            if let Some(cut) = self.without_left_lanes(bit)? {
+                return Ok(cut);
+            }
             let reason = match self.frames.is_empty() {
                 true => format!("{mask:?} read as an integer holds lanes outside this block"),
                 // The mask's formula is the block's view: for a lane that left the loop it

@@ -112,15 +112,22 @@ const IN_A_LOOP: [u32; 10] = [
 ];
 
 #[test]
-fn a_vote_the_group_may_not_reach_together_is_refused() {
-    // In a loop that may turn more often in some threads: a barrier some threads skip.
+fn a_vote_in_a_loop_the_threads_leave_unevenly_turns_until_none_wants_another() {
+    // In a loop that may turn more often in some threads, a vote across the wave of 64 needs
+    // every thread at its barriers: the loop turns until no thread of the group wants another
+    // turn (`translate/carry.rs`, `group_again`; the loop alone is proved by `gfx10_loop_bcnt`,
+    // the vote alone above; this program stores nothing, so only its shape is checked).
     let mut binary = vccz_program::binary(0, 64);
     binary.code = IN_A_LOOP.iter().flat_map(|w| w.to_le_bytes()).collect();
-    let error = compile_dispatch(&binary).expect_err("refused").to_string();
-    assert!(
-        error.contains("vote across a wave of 64, in a loop"),
-        "{error}"
-    );
+    let module = compile_dispatch(&binary).unwrap_or_else(|e| panic!("{e}"));
+    assert!(support::spirv_val(module.words_to_validate()), "spirv-val");
+    assert_eq!(votes(module.program(), SubgroupOp::AnyInGroup), 1);
+    assert_eq!(votes(module.program(), SubgroupOp::AnyInWave), 1);
+    let recorded = &module.program().loops;
+    assert!(recorded.iter().all(|it| matches!(
+        module.program().values[it.again.0 as usize].kind,
+        ValueKind::Subgroup(SubgroupOp::AnyInGroup, _)
+    )));
     let compare = vccz_program::CASES[0].1;
     // A group of 32 threads: half a wave of 64.
     let mut binary = vccz_program::binary(compare, 64);

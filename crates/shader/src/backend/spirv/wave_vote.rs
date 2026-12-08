@@ -102,6 +102,55 @@ impl Emitter<'_> {
         Ok(found)
     }
 
+    /// Whether any invocation of the group has `half_vote`'s subgroup answer: every subgroup
+    /// writes its answer to its word of a `Workgroup` array, the group meets at a barrier,
+    /// each invocation reads every word, and the group meets again before any subgroup can
+    /// write a second time (a loop that turns until no thread of the group wants another turn,
+    /// `translate/iterate.rs`).
+    pub(super) fn group_vote(&mut self, half_vote: Word) -> Result<Word, Error> {
+        let (word, boolean) = (self.types.word, self.boolean());
+        let threads: u32 = self.binary.registers.workgroup_size.iter().product();
+        let subgroups = threads.div_ceil(WAVE32_LANES);
+        let length = self.builder.constant_bit32(word, subgroups);
+        let array = self.builder.type_array(word, length);
+        let pointer = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, array);
+        let slots = self.global_variable(pointer, StorageClass::Workgroup);
+        let element = self
+            .builder
+            .type_pointer(None, StorageClass::Workgroup, word);
+        let (one, zero) = (
+            self.builder.constant_bit32(word, 1),
+            self.builder.constant_bit32(word, 0),
+        );
+        let id_variable = self.subgroup_id();
+        let mine = self.builder.load(word, None, id_variable, None, []);
+        let mine = mine.map_err(backend_error)?;
+        let answer = self.builder.select(word, None, half_vote, one, zero);
+        let answer = answer.map_err(backend_error)?;
+        let place = self.builder.access_chain(element, None, slots, [mine]);
+        let place = place.map_err(backend_error)?;
+        self.builder
+            .store(place, answer, None, [])
+            .map_err(backend_error)?;
+        self.group_barrier()?;
+        let mut any = zero;
+        for subgroup in 0..subgroups {
+            let at = self.builder.constant_bit32(word, subgroup);
+            let there = self.builder.access_chain(element, None, slots, [at]);
+            let there = there.map_err(backend_error)?;
+            let theirs = self.builder.load(word, None, there, None, []);
+            let theirs = theirs.map_err(backend_error)?;
+            let joined = self.builder.bitwise_or(word, None, any, theirs);
+            any = joined.map_err(backend_error)?;
+        }
+        self.group_barrier()?;
+        self.builder
+            .i_not_equal(boolean, None, any, zero)
+            .map_err(backend_error)
+    }
+
     /// Whether any invocation of this invocation's wave of 64 has `half_vote`'s subgroup
     /// answer: `half_vote` (a lane bit, this subgroup's `Any`) or the other half's.
     pub(super) fn wave_vote(&mut self, half_vote: Word) -> Result<Word, Error> {

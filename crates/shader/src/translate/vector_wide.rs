@@ -73,8 +73,7 @@ impl Translator<'_> {
         // The product's high word is at most 0xfffffffe, so the two carries never both happen.
         let again = self.compare_values(unsigned, COMPARE_LESS, high, partial)?;
         let carry = self.or(overflowed, again)?;
-        let lane = self.exec(instruction)?;
-        let carry = self.and(lane, carry)?;
+        let carry = self.masked_outcome(instruction, carry)?;
         self.write(instruction, instruction.destination, low)?;
         self.write(instruction, high_destination, high)?;
         self.write_mask(instruction, instruction.sources[3], carry)

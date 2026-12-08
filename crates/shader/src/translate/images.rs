@@ -163,4 +163,14 @@ impl Translator<'_> {
         let vector = self.program.add_value(ValueType::Vector4, kind)?;
         self.write_channels(instruction, control.data_mask, vector)
     }
+
+    /// One IR value per distinct resource, however many instructions use it.
+    pub(super) fn resource(&mut self, ty: ValueType, kind: ValueKind) -> Result<ValueId, Error> {
+        if let Some(id) = self.resources.get(&kind) {
+            return Ok(*id);
+        }
+        let id = self.program.add_value(ty, kind.clone())?;
+        self.resources.insert(kind, id);
+        Ok(id)
+    }
 }

@@ -85,6 +85,7 @@ impl Translator<'_> {
         self.resources.retain(|_, id| kept(id));
         self.bits.retain(|_, id| kept(id));
         self.faces.retain(kept);
+        self.exec_masked.retain(kept);
         for flag in &mut self.flags {
             *flag = flag.filter(kept);
         }
