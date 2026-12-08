@@ -1,7 +1,7 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2` (last audited `29378d0a` against
-docs/13 rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
+Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, B-0 at `cb2d5971` (last audited
+`29378d0a` against docs/13 rev 4, 2026-12-08). This file tracks the waves of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay
 in `docs/05-LEDGER.md`. One row per wave/track; every `reference-matched` value a wave introduces
 is recorded here. Decisions are cited from docs/13 §0.3.
 
@@ -47,8 +47,8 @@ the §5.3 "Needs".
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
 | M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
 | M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
-| B-0 | Lane B | **partial** — arm64 lowering + probe committed (`2c38ef63`), but the reference is the **superseded** Windows-recordings gate, not rev-4's Lane-A-lifted-C (§5.2) | | `relinker/src/arm64/{emit,recordings}.rs`, `tests/arm64_probe.rs`; Mach-O run + `otool -tv` | 5 shapes: add/load/store/je/call/ret. **Missing: compare vs Lane A's lifted C on the Mac; recordings gate (`recordings.rs:17-19`, `arm64_probe.rs:78-89`) is stale** |
-| B-1…B-4 | Lane B | needs-B-0 passed (not started; in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
+| B-0 | Lane B | **done** (merged `cb2d5971`) | D-MT (no `otool -tv`); D-M14 | `docs/waves/B-0.md`; `PSXRS_LIFT_PROBE=1 cargo test -p relinker --test arm64_probe` → `cases=6 rounds=2000 mismatches=0`, 0 sanitizer reports; `cargo test -p relinker` 12 groups green; clippy/fmt clean. Lead re-ran the gates and a negative control (`S=0` → 2712 mismatches, so the falsifier is real) | 5 shapes add/load/store/je/call/ret compared against Lane A's lifted C on the same Mac; `add`→`adds` (S=1). Superseded `recordings.rs` deleted. Known gaps: `AF`/`PF` not in NZCV; `rsp` and `call` memory not compared (all B-1 items) |
+| B-1…B-4 | Lane B | ready: B-0 passed (in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
 
 ## Open questions and issues
 
@@ -99,6 +99,15 @@ step needs a Windows machine, run or recording.
    (`c8cab140`, `M3.md` §Decisions) already moved folder-source data to a sibling `.host`. Only the
    two stray files in `CUSA00223/` still await the owner.
 
+### Side findings from the waves
+
+6. **The C lift does not carry a callee's flags back to the caller.** (B-0 wave, 2026-12-08; suspected
+   from code, `translator/src/emit_flow.rs:88-101` `call_state`.) The emitted caller re-materialises
+   `c->rflags` from its own lazy `F` at the call (the comment calls this deliberate under the ABI), so
+   a guest that reads the flags *after* a call could see the caller's stale values instead of the
+   callee's. B-0 proves the `bl` control transfer by testing `call` with a bare-`ret` callee. Lane A
+   (`translator`), off the M5b/M6 critical path; triage with the owner.
+
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
 | Test | Why it looks like filler |
@@ -120,8 +129,8 @@ step needs a Windows machine, run or recording.
 |---|---|---|---|---|
 | M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration | in flight, base `4809e817`; first stop to clear: `Unimplemented libSceDiscMap:fJgP+wqifno` |
 | M5c | `m5c` | `psxrs-m5c` | `crates/translator` (x87) + the census + `docs/waves/M5c.md` | in flight, base `4809e817`; census first, x87 only if found |
-| B-0 | `b0` | `psxrs-b0` | `crates/relinker/src/arm64/*` + `tests/arm64_probe.rs` | in flight, base `4809e817`; re-reference vs Lane A's lifted C |
 
-M6 is the only wave with a GPU/window (`play`) run; M5c and B-0 are GPU-free, so only one window run exists at a time.
+B-0 merged (`cb2d5971`); its worktree and branch are removed. M6 is the only wave with a GPU/window
+(`play`) run; M5c is GPU-free, so only one window run exists at a time.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
