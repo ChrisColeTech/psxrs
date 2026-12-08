@@ -7,6 +7,7 @@
 
 use ash::{Instance, vk};
 
+#[cfg(not(target_os = "macos"))]
 use crate::constants::{DEFAULT_GPU_BUS, GPU_BUS_ENV};
 use crate::model::Error;
 
@@ -27,16 +28,46 @@ pub(crate) struct Place {
 
 /// The bus `PSXRS_GPU_BUS` asks for (bus 04 when unset); anything but one or two hex digits is
 /// refused by name.
-/// The physical device index of the card `PSXRS_GPU_BUS` names (bus 04 unless set): what
-/// every device the crate opens uses, its tests' included.
+/// The physical device the crate opens. Windows counts by `PSXRS_GPU_BUS` (bus 04 unless set);
+/// the Mac has no PCI buses — one integrated GPU that drives the display — so the single device
+/// is selected there (docs/13 §4.2).
 pub(crate) fn selected_index() -> Result<usize, Error> {
+    #[cfg(target_os = "macos")]
+    return integrated_index();
+    #[cfg(not(target_os = "macos"))]
     index_of_bus(requested_bus()?)
 }
 
+/// The Mac's one integrated GPU: index 0. Refused by name when there is none, or more than one
+/// (there is no bus to disambiguate). Enumerated with the portability flag so a portability
+/// driver (MoltenVK) is listed at all (docs/13 §0.2).
+#[cfg(target_os = "macos")]
+pub(crate) fn integrated_index() -> Result<usize, Error> {
+    let places = enumerate_places()?;
+    match places.len() {
+        0 => Err(Error::Device {
+            index: 0,
+            reason: "no physical device was enumerated (a portability driver such as MoltenVK \
+                     needs VK_KHR_portability_enumeration, which the loader did not advertise)"
+                .into(),
+        }),
+        1 => Ok(0),
+        several => Err(Error::Device {
+            index: 0,
+            reason: format!(
+                "{several} physical devices were enumerated where this Mac's one integrated GPU \
+                 was expected; there is no bus to name which one"
+            ),
+        }),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn requested_bus() -> Result<u32, Error> {
     parse_bus(std::env::var(GPU_BUS_ENV).ok().as_deref())
 }
 
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn parse_bus(value: Option<&str>) -> Result<u32, Error> {
     let Some(text) = value else {
         return Ok(DEFAULT_GPU_BUS);
@@ -52,32 +83,53 @@ pub(crate) fn parse_bus(value: Option<&str>) -> Result<u32, Error> {
 }
 
 /// Where the discrete GPU on PCI `bus` is in the order an index counts, if there is one.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn index_on_bus(places: &[Place], bus: u32) -> Option<usize> {
     places
         .iter()
         .position(|place| !place.other && !place.unplaced && place.bus == bus)
 }
 
-/// The index of the discrete GPU on PCI `bus`, looked up on an instance of its own; refused by
+/// The index of the discrete GPU on PCI `bus`, enumerated on an instance of its own; refused by
 /// name when no discrete GPU is on that bus.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn index_of_bus(bus: u32) -> Result<usize, Error> {
-    // SAFETY: ash loads the process Vulkan loader and owns its function table.
-    let entry = unsafe { ash::Entry::load() }.map_err(|error| Error::Loader(error.to_string()))?;
-    let application = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
-    let create = vk::InstanceCreateInfo::default().application_info(&application);
-    // SAFETY: create points to live values.
-    let instance = unsafe { entry.create_instance(&create, None) }
-        .map_err(|error| super::context::vk_error("instance creation", error))?;
-    let places = placed(&instance).map(|all| all.into_iter().map(|(place, _)| place).collect());
-    // SAFETY: instance was created above and nothing made from it outlives this call.
-    unsafe { instance.destroy_instance(None) };
-    let places: Vec<Place> = places?;
+    let places = enumerate_places()?;
     index_on_bus(&places, bus).ok_or_else(|| {
         Error::Request(format!(
             "{GPU_BUS_ENV}: no discrete GPU on PCI bus {bus:02x} ({} devices enumerated)",
             places.len()
         ))
     })
+}
+
+/// Every device's place, enumerated on the loader with the portability flag set.
+fn enumerate_places() -> Result<Vec<Place>, Error> {
+    // SAFETY: ash loads the process Vulkan loader and owns its function table.
+    let entry = unsafe { ash::Entry::load() }.map_err(|error| Error::Loader(error.to_string()))?;
+    let instance = enumeration_instance(&entry)?;
+    let places = placed(&instance).map(|all| all.into_iter().map(|(place, _)| place).collect());
+    // SAFETY: instance was created above and nothing made from it outlives this call.
+    unsafe { instance.destroy_instance(None) };
+    places
+}
+
+/// An instance for enumerating physical devices: the portability flag lets the loader list a
+/// portability driver (docs/13 §4.2).
+fn enumeration_instance(entry: &ash::Entry) -> Result<Instance, Error> {
+    let application = vk::ApplicationInfo::default().api_version(vk::API_VERSION_1_3);
+    let portability = super::context::portability_enumeration(entry);
+    let mut extensions: Vec<*const i8> = Vec::new();
+    if portability {
+        extensions.push(ash::khr::portability_enumeration::NAME.as_ptr());
+    }
+    let create = vk::InstanceCreateInfo::default()
+        .application_info(&application)
+        .enabled_extension_names(&extensions)
+        .flags(super::context::instance_flags(portability));
+    // SAFETY: create points to live values.
+    unsafe { entry.create_instance(&create, None) }
+        .map_err(|error| super::context::vk_error("instance creation", error))
 }
 
 /// Every device with where it is, in the order an index counts.

@@ -49,9 +49,37 @@ impl Swapchain {
         Ok(result)
     }
 
-    /// A window surface is refused by name here: the Metal surface lands with the macOS window
-    /// backend (docs/13 §4.2, M3).
-    #[cfg(not(windows))]
+    /// A Metal surface: `window` is the `CAMetalLayer*` the front handed across the boundary
+    /// (docs/13 §4.2). It is not the window handle, which stays owned by the AppKit adapter.
+    #[cfg(target_os = "macos")]
+    pub fn create(context: &Arc<Context>, window: isize) -> Result<Self, Error> {
+        let metal = ash::ext::metal_surface::Instance::new(&context.entry, &context.instance);
+        let info = vk::MetalSurfaceCreateInfoEXT::default().layer(window as *const _);
+        // SAFETY: the caller retains the CAMetalLayer until explicit presenter detachment.
+        let surface = unsafe { metal.create_metal_surface(&info, None) }
+            .map_err(|error| vk_error("surface creation", error))?;
+        let mut result = Self {
+            context: context.clone(),
+            surfaces: ash::khr::surface::Instance::new(&context.entry, &context.instance),
+            surface,
+            generation: None,
+            format: vk::SurfaceFormatKHR::default(),
+            mode: vk::PresentModeKHR::FIFO,
+            extent: vk::Extent2D::default(),
+            failed: false,
+        };
+        (result.format, result.mode) = super::surface_choice::choose(
+            &result.surfaces,
+            context.physical,
+            context.queue_family,
+            surface,
+        )?;
+        Ok(result)
+    }
+
+    /// A window surface is refused by name here: only Windows and macOS have a surface path
+    /// (docs/13 §4.2).
+    #[cfg(not(any(windows, target_os = "macos")))]
     pub fn create(_context: &Arc<Context>, _window: isize) -> Result<Self, Error> {
         Err(Error::Unsupported(
             crate::constants::present::HOST_SURFACE_MISSING.into(),
