@@ -21,6 +21,8 @@ mod device_features;
 mod device_name;
 #[path = "../../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../../src/services/platform/loader.rs"]
+mod loader;
 #[path = "../../../../src/services/platform/mesh.rs"]
 mod mesh;
 // Only draws keep tables.

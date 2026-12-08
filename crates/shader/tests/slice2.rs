@@ -198,11 +198,11 @@ fn pixel_shader_failures_are_named() {
         })
     ));
 
-    // A T# whose type has no rule (8 is 1D) is refused with its type.
+    // A T# whose type has no rule (14 is 2D MSAA) is refused with its type.
     let mut line = support::copy_pixel();
-    line.registers.user_sgprs[3] = 0x8000_0000;
-    let error = compile(&line).expect_err("1D images are not translated");
-    assert!(error.to_string().contains("has type 8"), "{error}");
+    line.registers.user_sgprs[3] = 0xe000_0000;
+    let error = compile(&line).expect_err("2D MSAA images are not translated");
+    assert!(error.to_string().contains("has type 14"), "{error}");
     // A cube (11) is addressed by face: a third coordinate in v4, which nothing wrote.
     let mut cube = support::copy_pixel();
     cube.registers.user_sgprs[3] = 0xb000_0000;

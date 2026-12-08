@@ -76,6 +76,8 @@ pub(crate) struct Port {
     pub(crate) pacer: crate::video_out_flip::pacing::Pacer,
     /// `sceVideoOutSetGlobalBlendSpace`'s space and option, kept (nothing is blended).
     pub(crate) blend_space: (u32, u32),
+    /// The gamma a colour setting applied (`video_out_color`); the host applies it when it can.
+    pub(crate) gamma: f32,
     /// The display mode the title is told of, width and height (`video_out_display`).
     pub(crate) display: (u32, u32),
 }
@@ -106,6 +108,7 @@ impl Default for Port {
             ticking: false,
             pacer: Default::default(),
             blend_space: (0, 0),
+            gamma: 1.0,
             display: (WIDTH, HEIGHT),
         }
     }

@@ -40,7 +40,9 @@ impl Executor {
                 renderer.draw(&self.registers, &draw, memory)
             }
             WRITE_DATA => memory::write_data(body, memory).map_err(stop),
-            DMA_DATA => transfers::dma_data(body, &mut self.registers, memory).map_err(stop),
+            DMA_DATA => {
+                transfers::dma_data(body, &mut self.registers, &mut self.gds, memory).map_err(stop)
+            }
             EVENT_WRITE => memory::event(body).map_err(stop),
             EVENT_WRITE_END_OF_PIPE => {
                 let body = Ordered::validate(body)?;
@@ -58,6 +60,14 @@ impl Executor {
                 memory.push(body, done)
             }
             WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
+            RELEASE_MEMORY => {
+                let interrupt = memory::release_mem(body, &self.gds, memory).map_err(stop)?;
+                if interrupt {
+                    let ident = END_OF_PIPE_EVENT;
+                    self.events.push(GraphicsEvent::EndOfPipe { ident });
+                }
+                Ok(())
+            }
             other => {
                 let name = pm4::opcode_name(other).unwrap_or("an unknown operation");
                 Err(stop(format!("{name} ({other:#04x}) is not executed yet")))

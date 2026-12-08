@@ -77,6 +77,22 @@ impl Protections {
         }))
     }
 
+    /// The recorded range that holds `address`: its start, its end and the reported protection.
+    /// `None` where nothing was mapped or protected by a call.
+    pub fn region(&self, address: u64) -> Result<Option<(u64, u64, u32)>, RegistryError> {
+        let ranges = self.ranges()?;
+        let found = ranges.range(..=address).next_back();
+        Ok(found
+            .filter(|(_, (end, _))| address < *end)
+            .map(|(&start, &(end, protection))| {
+                let reported = READ_OF_WRITE
+                    .iter()
+                    .filter(|(write, _)| protection & write != 0)
+                    .fold(protection, |reported, (_, read)| reported | read);
+                (start, end, reported)
+            }))
+    }
+
     fn ranges(&self) -> Result<MutexGuard<'_, Ranges>, RegistryError> {
         self.0
             .lock()

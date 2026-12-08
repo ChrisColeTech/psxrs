@@ -28,12 +28,16 @@ use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
 const NESTING_LIMIT: u32 = 4;
+/// The GDS, the compute units' shared data share: 64 KiB (shadPS4 `buffer_cache.cpp:26`).
+const GDS_BYTES: usize = 64 * 1024;
 
 pub struct Executor {
     registers: Registers,
     index_wide: bool,
     index_base: u64,
     instances: u32,
+    /// The GDS: zeroed once and kept across submits, frames and flips.
+    gds: Vec<u8>,
     /// The interrupts raised since they were last taken.
     events: Vec<GraphicsEvent>,
     /// The constant RAM and the two counters; they outlive submits, frames and flips.
@@ -51,6 +55,7 @@ impl Executor {
             index_wide: false,
             index_base: 0,
             instances: 1,
+            gds: vec![0u8; GDS_BYTES],
             events: Vec::new(),
             constants: ConstantEngine::new(),
             stopped: Vec::new(),

@@ -73,6 +73,10 @@ impl<'a> os::Args for ImportArgs<'a> {
         self.access.protections.reported(address)
     }
 
+    fn memory_region(&self, address: u64) -> Result<Option<(u64, u64, u32)>, RegistryError> {
+        self.access.protections.region(address)
+    }
+
     fn is_mapped(&self, address: u64, size: u64) -> Result<bool, RegistryError> {
         Ok(self.access.is_mapped(address, size))
     }

@@ -83,6 +83,19 @@ impl Http {
             .as_mut()
     }
 
+    /// The live object `id` names whatever its kind; none when no object of that kind is at
+    /// that slot.
+    pub(crate) fn any(&mut self, id: u64) -> Option<&mut Object> {
+        let kind = match (id as u32) >> 16 {
+            1 => Kind::Context,
+            3 => Kind::Template,
+            4 => Kind::Connection,
+            5 => Kind::Request,
+            _ => return None,
+        };
+        self.object(kind, id)
+    }
+
     /// A new object in the lowest free slot of its kind; its id, or `OUT_OF_MEMORY` when
     /// the table is full.
     pub(crate) fn create(&mut self, kind: Kind) -> u64 {

@@ -5,7 +5,8 @@
 //! the hardware defaults itself. `sceGnmSubmitAndFlipCommandBuffers(..., video, buffer, mode,
 //! argument)` first turns the last buffer's flip request into packets
 //! (`gnm_flip_request.rs`), submits, and flips the display buffer. `sceGnmSubmitDone` ends the
-//! frame; `sceGnmAreSubmitsAllowed` answers 1 (nothing here defers a submit).
+//! frame; `sceGnmAreSubmitsAllowed` answers 1 (nothing here defers a submit). The
+//! `...ForWorkload` forms and the flip-done wait are `gnm_submit_extra.rs`.
 //! reference-matched: shadPS4Plus `gnmdriver/gnmdriver.cpp:158-161`, `:2137-2163`,
 //! `:2165-2269` (null arrays, a zero size, or a size over 0x3ffffc bytes: 0x80d11000; the
 //! defaults by SDK version), `:2278-2289`, `:2053-2075` (a full flip queue is 0x80d11081; any
@@ -14,22 +15,22 @@
 use std::sync::Arc;
 
 use crate::gnm_events::{Driver, GnmDriver};
-use crate::gnm_packets::{read, sequence, write};
-use crate::gnm_submit_buffers::{INVALID_BUFFERS, Pairs, pairs};
+use crate::gnm_packets::{read, sequence};
+use crate::gnm_submit_buffers::{Pairs, pairs};
 use crate::video_out::VideoOut;
-use crate::video_out_constants::{FLIP_QUEUE_FULL, HANDLE, INVALID_HANDLE};
 use crate::video_out_port::State;
 use crate::{Args, GraphicsEvent, Registry, RegistryError, Value};
 
-const LIBRARY: &str = "libSceGnmDriver";
-const FLIP_FULL: u64 = 0x80d1_1081;
+pub(crate) const LIBRARY: &str = "libSceGnmDriver";
 /// Titles built with an SDK from this version get the 3.50 hardware defaults.
 const SDK_350_DEFAULTS: u32 = 0x0400_0000;
 
-struct Submit {
-    driver: Arc<Driver>,
-    video: State,
-    process_parameters: Option<u64>,
+/// The driver state a submit's commands share: the frame lock, the port and the memory the GPU
+/// reads, and the process parameters that name the SDK version.
+pub(crate) struct Submit {
+    pub(crate) driver: Arc<Driver>,
+    pub(crate) video: State,
+    pub(crate) process_parameters: Option<u64>,
 }
 
 /// Registers the submit calls: `video` is flipped by submit-and-flip, and the main
@@ -73,17 +74,17 @@ pub fn register_gnm_submit(
         let function = Arc::new(move |args: &dyn Args| call(&state, args).map(Value::Integer));
         registry.register_with_arity(LIBRARY, nid, name, arity, function)?;
     }
-    Ok(())
+    crate::gnm_submit_extra::register(registry, &state)
 }
 
-fn poisoned() -> RegistryError {
+pub(crate) fn poisoned() -> RegistryError {
     RegistryError::new(LIBRARY, "frame", "lock poisoned")
 }
 
 impl Submit {
     /// Sends the hardware defaults if this is the frame's first submit, executes the buffers
     /// and delivers their interrupts.
-    fn run(&self, args: &dyn Args, buffers: &Pairs) -> Result<(), RegistryError> {
+    pub(crate) fn run(&self, args: &dyn Args, buffers: &Pairs) -> Result<(), RegistryError> {
         let host = &self.video.host;
         let memory = &*self.video.memory;
         {
@@ -129,33 +130,13 @@ impl Submit {
             Err(code) => return Ok(code),
         };
         let stack = |index| args.stack(index).unwrap_or(0);
-        let handle = args.integer(5).unwrap_or(0) as u32;
-        let (index, argument) = (stack(0) as u32 as i32, stack(2) as i64);
-        let Some((last, _)) = buffers.last() else {
-            return Ok(INVALID_BUFFERS);
-        };
-        if u64::from(handle) != HANDLE {
-            return Ok(INVALID_HANDLE);
-        }
-        match crate::video_out_flip::accepted(&self.video, index)? {
-            Err(FLIP_QUEUE_FULL) => return Ok(FLIP_FULL),
-            Err(code) => return Ok(code),
-            Ok(_) => {}
-        }
-        let request = crate::gnm_flip_request::WORDS;
-        let end = last.address + u64::from(last.bytes);
-        let (Some(at), Ok(slot)) = (end.checked_sub(request as u64 * 4), u64::try_from(index))
-        else {
-            let detail = format!("a flip of buffer {index} from a {}-byte buffer", last.bytes);
-            let name = "sceGnmSubmitAndFlipCommandBuffers";
-            return Err(RegistryError::new("Unimplemented", name, detail));
-        };
-        let mut words = read(args, at, request)?;
-        let labels = self.video.port()?.labels;
-        crate::gnm_flip_request::patch(&mut words, labels + slot * 8)?;
-        write(args, at, &words)?;
-        self.run(args, &buffers)?;
-        crate::video_out_flip::submit(&self.video, index, argument, true)
+        self.flip_submit(
+            args,
+            &buffers,
+            args.integer(5).unwrap_or(0) as u32,
+            stack(0) as u32 as i32,
+            stack(2) as i64,
+        )
     }
 
     fn done(&self, _: &dyn Args) -> Result<u64, RegistryError> {

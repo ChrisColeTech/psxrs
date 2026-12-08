@@ -6,8 +6,7 @@ use super::image_forms::{load_has_level, sample_form};
 use crate::constants::opcodes::mimg;
 use crate::constants::{
     FIELD_FLAGS, FIELD_RESOURCE, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
-    IMAGE_TYPE_2D, IMAGE_TYPE_2D_ARRAY, IMAGE_TYPE_3D, IMAGE_TYPE_CUBE, IMAGE_TYPE_SHIFT,
-    SAMPLER_DESCRIPTOR_DWORDS,
+    IMAGE_TYPE_SHIFT, SAMPLER_DESCRIPTOR_DWORDS,
 };
 use crate::model::{
     Control, Error, ImageControl, ImageShape, Instruction, Operand, SampleOp, ValueId, ValueKind,
@@ -34,19 +33,22 @@ impl Translator<'_> {
         let kind = registers
             .words(location, IMAGE_DESCRIPTOR_SHORT_DWORDS)
             .map(|words| words[3] >> IMAGE_TYPE_SHIFT);
+        if registers.assume_2d_images {
+            return Ok(if layered {
+                ImageShape::Layers
+            } else {
+                ImageShape::Plane
+            });
+        }
         let reason = match kind {
-            _ if registers.assume_2d_images && layered => return Ok(ImageShape::Layers),
-            _ if registers.assume_2d_images => return Ok(ImageShape::Plane),
-            Some(IMAGE_TYPE_2D) => return Ok(ImageShape::Plane),
-            Some(IMAGE_TYPE_3D) => return Ok(ImageShape::Volume),
-            Some(IMAGE_TYPE_CUBE | IMAGE_TYPE_2D_ARRAY) => return Ok(ImageShape::Layers),
-            Some(kind) => format!(
-                "the T# at {location} has type {kind}; translated are 2D (9), 3D (10), cube \
-                 (11) and 2D array (13)"
-            ),
-            None => {
-                format!("the T# at {location} was not supplied, so its image type is unknown")
-            }
+            Some(kind) => match ImageShape::of_type(kind) {
+                Some(shape) => return Ok(shape),
+                None => format!(
+                    "the T# at {location} has type {kind}; translated are 1D (8), 2D (9), 3D \
+                     (10), cube (11), 1D array (12) and 2D array (13)"
+                ),
+            },
+            None => format!("the T# at {location} was not supplied, so its image type is unknown"),
         };
         Err(self.error(instruction, FIELD_RESOURCE, reason))
     }

@@ -20,7 +20,8 @@ const VOLUME_BYTES: u64 = 4;
 struct Port {
     format: Format,
     frames: usize,
-    volume: [i32; 2],
+    /// One volume per channel; eight covers every console format.
+    volume: [i32; 8],
     port_type: u64,
     mix_level: i32,
     sink: Box<dyn AudioSink>,
@@ -65,11 +66,7 @@ impl AudioOut {
         let argument = |index: usize| args.integer(index).unwrap_or(0) & 0xffff_ffff;
         let frames = argument(3);
         let format = match requested(argument(1), frames, argument(4), argument(5)) {
-            Ok(Some(format)) => format,
-            Ok(None) => {
-                let detail = format!("format {}: eight channels", argument(5) & 0xff);
-                return Err(RegistryError::new("Unimplemented", NAME, detail));
-            }
+            Ok(format) => format,
             Err(code) => return Ok(Value::Integer(code)),
         };
         let mut ports = self.ports.lock().map_err(|_| poisoned(NAME))?;
@@ -80,7 +77,7 @@ impl AudioOut {
         ports[index] = Some(Arc::new(Mutex::new(Port {
             format,
             frames: frames as usize,
-            volume: [VOLUME_0DB; 2],
+            volume: [VOLUME_0DB; 8],
             port_type: argument(1),
             mix_level: VOLUME_0DB,
             sink,

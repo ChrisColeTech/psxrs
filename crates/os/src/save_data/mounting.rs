@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use super::layout::{read_fields, sfo_path, tree_bytes, word};
 use super::param::{self, BLOCK_BYTES};
+use super::transfers::transferring;
 use super::{
     BUSY, Function, NOT_FOUND, NOT_MOUNTED, PARAMETER, POINT_BYTES, Saves, Slot, failed,
     mount_point, name_at, sfo,
@@ -24,7 +25,7 @@ use crate::{Args, RegistryError};
 const EXISTS: u64 = 0x809f_0007;
 const MOUNT_FULL: u64 = 0x809f_000c;
 const INVALID_LOGIN_USER: u64 = 0x809f_0011;
-const MODE_READ_ONLY: u32 = 1 << 0;
+pub(super) const MODE_READ_ONLY: u32 = 1 << 0;
 const MODE_CREATE: u32 = 1 << 2;
 const MODE_COPY_ICON: u32 = 1 << 4;
 const MODE_CREATE2: u32 = 1 << 5;
@@ -64,7 +65,7 @@ fn mount1(args: &dyn Args, saves: &Saves) -> Result<u64, RegistryError> {
     mount(args, saves, request, title, fields, mode)
 }
 
-fn mount(
+pub(super) fn mount(
     args: &dyn Args,
     saves: &Saves,
     request: u64,
@@ -183,9 +184,10 @@ fn mount_info(args: &dyn Args, saves: &Saves) -> Result<u64, RegistryError> {
     Ok(0)
 }
 
-pub(crate) const FUNCTIONS: [(&str, &str, Function); 5] = [
+pub(crate) const FUNCTIONS: [(&str, &str, Function); 6] = [
     ("32HQAQdwM2o", "sceSaveDataMount", mount1),
     ("0z45PIH+SNI", "sceSaveDataMount2", mount2),
+    ("WAzWTZm1H+I", "sceSaveDataTransferringMount", transferring),
     ("BMR4F-Uek3E", "sceSaveDataUmount", unmount),
     ("65VH0Qaaz6s", "sceSaveDataGetMountInfo", mount_info),
     ("yKDy8S5yLA0", TERMINATE, |_, saves| {
