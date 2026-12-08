@@ -64,8 +64,10 @@ pub(crate) fn run(
     for bound in &buffers {
         let range = bound.range;
         let mut bytes = match range.bytes {
-            0 if loaded(bound.binding) => Vec::new(),
-            0 => return Err(refused("binds no memory to a buffer it uses".to_owned())),
+            // A V# with no records (a null buffer) names no memory: bound empty, and the
+            // device's robust access drops any access past it, as the console drops one past a
+            // 0-record V#.
+            0 => Vec::new(),
             _ if range.bytes > BINDING_LIMIT => {
                 return Err(refused(format!(
                     "binds {} of guest memory, past the limit",

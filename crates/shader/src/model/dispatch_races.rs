@@ -31,10 +31,10 @@ pub(super) enum StorePlace {
     Atomic(Option<ThreadAddress>),
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
-    /// A load whose address the dispatch's words and the thread's numbers don't place, through
-    /// a binding the module never stores to: the device's robust buffer access bounds it by the
-    /// binding and reads 0 past it, as the console does (`raw_load`). A store through it would
-    /// race it, so there is none, and it can't be proven apart from another binding's store.
+    /// An access whose address the dispatch's words and the thread's numbers don't place: the
+    /// device's robust access bounds it by the binding (a load reads 0 past it, a store's
+    /// out-of-range write is dropped). A store is legal GCN behaviour — several lanes may
+    /// store the same dword and the device does last-writer-wins — so it is emitted unchecked.
     Raw,
 }
 
@@ -138,14 +138,14 @@ impl DispatchModule {
                 Some(address) => address,
                 // Out of range, the module reads 0 itself (`translate/gfx10/guest/bounded.rs`).
                 None if checks_itself(&self.shader.ir, &self.accesses, access) => continue,
-                // A raw, runtime-indexed load: the device's robust access bounds it
-                // (`raw_load`).
-                None if raw_load(&self.accesses, access) => {
+                // A load the device bounds (`raw_load`), or a store whose address only the
+                // lane knows: emitted as `StorePlace::Raw` (`robust_used`).
+                None if raw_load(&self.accesses, access) || access.stores => {
                     stores.push(Store {
                         binding,
                         range,
                         place: StorePlace::Raw,
-                        stores: false,
+                        stores: access.stores,
                         single: false,
                         reordered: access.reordered,
                         robust: false,

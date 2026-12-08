@@ -52,6 +52,10 @@ impl DispatchModule {
                         let text = "stores at slots of two counters may meet in binding";
                         return refuse(format!("{text} {}", store.binding));
                     }
+                    // A store whose address the dispatch can't place (`raw_store`,
+                    // `dispatch_races.rs`): several lanes may store the same dword, which the
+                    // console leaves to the last writer, so no pair is refused on its account.
+                    (StorePlace::Raw, _) | (_, StorePlace::Raw) => continue,
                     _ => return refuse(format!("{} {}", meet("place"), store.binding)),
                 };
                 let base = first.base.min(second.base);

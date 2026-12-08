@@ -97,13 +97,16 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
 }
 
 #[test]
-fn a_store_needs_an_address_made_from_the_threads_numbers() {
+fn a_store_is_checked_by_its_address_when_the_numbers_place_it() {
     assert_eq!(dispatched(&[&[OFFSET][..], &LOAD, &STORE].concat()), Ok(()));
-    // v_mov_b32 v1, v0, where v0 was loaded.
+    // A store whose address only the lane knows (`v_mov_b32 v1, v0`, where v0 was loaded) is
+    // emitted unchecked: several lanes may store the same dword and the console leaves it to
+    // the last writer, the device's robust access dropping an out-of-range store (`raw_store`,
+    // `dispatch_races.rs`).
     let loaded = [&[OFFSET][..], &LOAD, &[0x7e02_0300], &STORE].concat();
-    let error = reason(dispatched(&loaded));
-    assert!(error.contains("needs more than"), "{error}");
-    // Every thread stores to the same dword: v_mov_b32 v1, s8.
+    assert_eq!(dispatched(&loaded), Ok(()));
+    // Every thread stores to the same dword: v_mov_b32 v1, s8. Its place is known, so the
+    // collision `check_stores` sees is still refused.
     let same = [&[0x7e02_0208][..], &STORE].concat();
     let error = reason(dispatched(&same));
     assert!(error.contains("two threads may store"), "{error}");
@@ -116,14 +119,14 @@ fn a_store_needs_an_address_made_from_the_threads_numbers() {
     let error = reason(dispatched(&next));
     assert!(error.contains("two threads may store"), "{error}");
     // In a loop, the address changes with each turn: s_mov_b32 s16, 0; v_add_i32 v1, 4, v1
-    // after the store; s_add_i32 s16, s16, 1; s_cmp_lt_i32 s16, 4; s_cbranch_scc1 back.
+    // after the store; s_add_i32 s16, s16, 1; s_cmp_lt_i32 s16, 4; s_cbranch_scc1 back. The
+    // loop-carried address is not placed, so that store is emitted unchecked too.
     let turns = [
         &[OFFSET, 0xbe90_0380][..],
         &STORE,
         &[0x4a02_0284, 0x8110_8110, 0xbf04_8410, 0xbf85_fffa],
     ];
-    let error = reason(dispatched(&turns.concat()));
-    assert!(error.contains("needs more than"), "{error}");
+    assert_eq!(dispatched(&turns.concat()), Ok(()));
 }
 
 /// A dword is the smallest thing a module can read or write.
