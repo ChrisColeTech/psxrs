@@ -104,7 +104,7 @@ fn lift(request: &BuildArgs) -> Result<String, String> {
         return Ok(request.outdir.clone());
     };
     // the player: this program under the game's name, beside the package folder it plays
-    let player = outdir.join(format!("{name}.exe"));
+    let player = outdir.join(crate::constants::host::player(name));
     let me = std::env::current_exe().map_err(|error| error.to_string())?;
     std::fs::copy(&me, &player).map_err(|error| format!("{}: {error}", player.display()))?;
     Ok(player.display().to_string())

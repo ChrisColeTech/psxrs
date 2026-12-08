@@ -21,9 +21,13 @@ relinker = { path = "../relinker" }
 os = { path = "../os" }
 gpu = { path = "../gpu" }
 translator = { path = "../translator" }
+ash = "0.38"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 png = "0.18"

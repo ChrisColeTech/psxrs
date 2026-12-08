@@ -71,9 +71,19 @@ fn build_here(source: &Path, outdir: &Path, jobs: usize) -> Result<Manifest, Lif
         }
     };
     elapsed.insert("total".to_owned(), total.elapsed().as_millis());
+    // The patch folder layered over the source (docs/13 §6.3): the first layer when it is not
+    // the source itself. `open_executables` layers the same two folders, so the patch's eboot
+    // hides the base's while the base supplies the rest.
+    let patch = package::services::layers(source)
+        .map_err(|error| LiftError(error.to_string()))?
+        .into_iter()
+        .next()
+        .filter(|path| path != source)
+        .map(|path| path.display().to_string());
     let mut manifest = Manifest {
         elapsed_ms: elapsed,
         source: source.display().to_string(),
+        patch,
         ..manifest
     };
     write_manifest(&stage, &manifest)?;
@@ -184,5 +194,6 @@ fn build_stage(
         hashes,
         elapsed_ms: BTreeMap::new(),
         source: String::new(),
+        patch: None,
     })
 }

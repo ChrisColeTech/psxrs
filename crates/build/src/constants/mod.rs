@@ -1,6 +1,7 @@
 pub mod compile;
 pub mod frames;
 pub mod guest;
+pub mod host;
 pub mod identity;
 pub mod out;
 pub mod pad;

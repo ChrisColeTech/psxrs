@@ -23,6 +23,7 @@ fn a_set_within_one_image_has_no_parts() {
 }
 
 #[test]
+#[cfg(windows)]
 fn parts_are_consecutive_runs_within_both_limits() {
     // 1,150 bytes: over one image. Bytes close the first part, the function count the second.
     let units = [
@@ -75,4 +76,19 @@ fn a_definition_names_the_image_and_its_exports() {
         definition("lift-image.exe", true, &["lx_dispatch".to_owned()]),
         "NAME lift-image.exe\nEXPORTS\nlx_dispatch\n"
     );
+}
+
+/// On a non-Windows host the first cut is always one dylib, however large (docs/13 §4.6); the
+/// multi-dylib fallback (several parts for `adrp`'s ±4 GiB reach) is not built yet.
+#[test]
+#[cfg(not(windows))]
+fn a_non_windows_build_plans_one_image_even_over_the_limit() {
+    let units = [
+        unit(1, 300, 2),
+        unit(2, 150, 2),
+        unit(3, 100, 6),
+        unit(4, 100, 5),
+        unit(5, 500, 1),
+    ];
+    assert!(plan(&units, LIMITS).is_empty());
 }

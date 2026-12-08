@@ -10,10 +10,15 @@ use crate::constants::{limits, magic, pkg};
 use crate::formats::cnt;
 use crate::formats::overlay::{self, Identity};
 use crate::model::error::{Error, Reason};
-use crate::services::{pkg_io, pkg_open};
+use crate::services::{folder, pkg_io, pkg_open};
 
-/// The source's layers: `[source]`, or `[patch, base]`. A patch without its base is refused.
+/// The source's layers, uppermost first: `[source]`, or `[patch, base]`. A folder source layers a
+/// sibling `-patch` folder by its own `param.sfo` CATEGORY and title id (docs/13 §6.3); a package
+/// patch without its base is refused.
 pub fn layers(source: &Path) -> Result<Vec<PathBuf>, Error> {
+    if source.is_dir() {
+        return folder_layers(source);
+    }
     let own = match identity(source)? {
         Some(own) if own.is_patch() => own,
         _ => return Ok(vec![source.to_path_buf()]),
@@ -37,6 +42,62 @@ pub fn layers(source: &Path) -> Result<Vec<PathBuf>, Error> {
     }
     let base = overlay::base(&own, &identities).ok_or_else(missing)?;
     Ok(vec![source.to_path_buf(), paths.swap_remove(base)])
+}
+
+/// A folder source's layers: `[patch, base]` when a sibling folder is the matching other half
+/// (same title id, one `CATEGORY gp` patch and one `CATEGORY gd` application), else `[source]`.
+fn folder_layers(source: &Path) -> Result<Vec<PathBuf>, Error> {
+    let own = folder::identity(source)?.unwrap_or_else(|| Identity {
+        title_id: String::new(),
+        category: String::new(),
+        version: String::new(),
+    });
+    if own.title_id.is_empty() {
+        return Ok(vec![source.to_path_buf()]);
+    }
+    let parent = source.parent().ok_or_else(|| {
+        Error::new(
+            source.display().to_string(),
+            0,
+            "source folder",
+            Reason::MissingBase,
+        )
+    })?;
+    let candidates: Vec<(Identity, PathBuf)> = std::fs::read_dir(parent)
+        .map_err(|_| {
+            Error::new(
+                source.display().to_string(),
+                0,
+                "source folder",
+                Reason::MissingBase,
+            )
+        })?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.is_dir() && path != source)
+        .filter_map(|path| match folder::identity(&path) {
+            Ok(Some(identity)) => Some((identity, path)),
+            _ => None,
+        })
+        .collect();
+    let indexes: Vec<Identity> = candidates
+        .iter()
+        .map(|(identity, _)| identity.clone())
+        .collect();
+    if own.is_patch() {
+        let base = overlay::base(&own, &indexes).ok_or_else(|| {
+            Error::new(
+                source.display().to_string(),
+                0,
+                "base package",
+                Reason::MissingBase,
+            )
+        })?;
+        return Ok(vec![source.to_path_buf(), candidates[base].1.clone()]);
+    }
+    match overlay::patch(&own, &indexes) {
+        Some(index) => Ok(vec![candidates[index].1.clone(), source.to_path_buf()]),
+        None => Ok(vec![source.to_path_buf()]),
+    }
 }
 
 /// A PS4 package's identity from its header, entry table and `param.sfo`; `None` for anything

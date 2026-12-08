@@ -16,6 +16,17 @@ struct Arguments {
     normal: bool,
 }
 
+/// Whether relink must refuse before any work: it has no running-game check on this host yet.
+#[cfg(not(windows))]
+fn refused_on_this_host() -> bool {
+    true
+}
+
+#[cfg(windows)]
+fn refused_on_this_host() -> bool {
+    false
+}
+
 pub fn run(arguments: &[String]) -> i32 {
     let request = match parse(arguments) {
         Ok(request) => request,
@@ -25,6 +36,17 @@ pub fn run(arguments: &[String]) -> i32 {
             return out::EXIT_BAD_ARGUMENTS;
         }
     };
+    // On macOS an open + rename over a mapped dylib always succeeds, so a relink could silently
+    // replace a running game's image. Until the running-game check (a lock file, M5b) exists,
+    // relink refuses by name (docs/13 §4.6). The arguments are checked first.
+    if refused_on_this_host() {
+        eprintln!(
+            "{}: {}",
+            words::PROGRAM,
+            messages::HOST_NO_RUNNING_GAME_CHECK
+        );
+        return out::EXIT_FAILED;
+    }
     match host(&request) {
         Ok(output) => {
             if request.machine {
@@ -72,7 +94,7 @@ fn host(request: &Arguments) -> Result<String, String> {
     let (package, player): (PathBuf, Option<PathBuf>) = match &request.name {
         Some(name) => (
             outdir.join(format!("{name}{}", play::DATA_SUFFIX)),
-            Some(outdir.join(format!("{name}.exe"))),
+            Some(outdir.join(crate::constants::host::player(name))),
         ),
         None => (outdir.to_path_buf(), None),
     };

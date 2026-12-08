@@ -44,7 +44,7 @@ fn a_silent_tool_gives_its_exit_code() {
     let version = identity(&tool).unwrap_err();
     assert_eq!(
         version.to_string(),
-        "llvm-mingw clang --version failed: exit code: 7, and it printed no error"
+        "clang --version failed: exit code: 7, and it printed no error"
     );
     std::fs::remove_dir_all(root).unwrap();
 }

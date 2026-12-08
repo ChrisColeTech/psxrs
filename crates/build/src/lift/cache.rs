@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use sha2::{Digest, Sha256};
@@ -7,7 +6,7 @@ use translator::HeaderIndex;
 
 use super::model::LiftError;
 use super::schedule::{self, Limits};
-use super::toolchain::{failure, flags};
+use super::toolchain::{command, failure, flags};
 use crate::constants::{compile as budget, words};
 
 pub struct CacheResult {
@@ -113,7 +112,8 @@ fn compile_one(
     let object = object_dir.join(format!("{}.o", task.key));
     let cached = cache.join(format!("{}.o", task.key));
     let failed = |error: std::io::Error| format!("compile {}: {error}", task.source.display());
-    let result = Command::new(clang)
+    let result = command(clang)
+        .map_err(|error| error.to_string())?
         .current_dir(root)
         .args(flags(&task.source))
         .arg("-I.")

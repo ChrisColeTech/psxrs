@@ -1,5 +1,6 @@
 use super::*;
 use std::fmt::Write;
+use std::process::Command;
 
 // Windows-only until M5a: the `functions.c` spelling is a Windows path (docs/13 §4.6).
 #[cfg(windows)]

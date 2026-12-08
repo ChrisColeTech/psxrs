@@ -66,7 +66,9 @@ fn doctor_answers_in_check_lines() {
     let output = binary().arg("doctor").output().expect("spawn");
     let stdout = String::from_utf8(output.stdout).expect("stdout");
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 2, "{stdout}");
+    // The Vulkan driver check exists only where MoltenVK is the driver (docs/13 §4.6).
+    let expected = if cfg!(windows) { 2 } else { 3 };
+    assert_eq!(lines.len(), expected, "{stdout}");
     assert!(
         lines
             .iter()

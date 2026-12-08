@@ -4,12 +4,11 @@
 //! each `lift-part` DLL from this runtime compiled again with `LX_PART`.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use relinker::GuestSpace;
 
 use super::model::LiftError;
-use super::toolchain::{FLAGS, failure};
+use super::toolchain::{FLAGS, command, failure};
 use crate::constants::guest;
 
 pub const SOURCE: &str = "psxrs_runtime.c";
@@ -59,7 +58,7 @@ pub fn values_object(clang: &Path, dir: &Path) -> Result<PathBuf, LiftError> {
         values(GuestSpace::default())
     );
     std::fs::write(dir.join("psxrs_values.c"), text)?;
-    let mut command = Command::new(clang);
+    let mut command = command(clang)?;
     command.current_dir(dir).args(FLAGS);
     let result = command
         .args(["-I.", "-c", "psxrs_values.c", "-o", "psxrs_values.o"])
@@ -74,7 +73,7 @@ pub fn values_object(clang: &Path, dir: &Path) -> Result<PathBuf, LiftError> {
 /// values for a part.
 pub fn compile(clang: &Path, dir: &Path, part: bool) -> Result<PathBuf, LiftError> {
     let object = if part { PART_OBJECT } else { OBJECT };
-    let mut command = Command::new(clang);
+    let mut command = command(clang)?;
     command.current_dir(dir).args(FLAGS);
     if part {
         command.arg("-DLX_PART");

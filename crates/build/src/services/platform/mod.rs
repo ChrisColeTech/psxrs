@@ -18,6 +18,8 @@ mod ticker;
 mod tracking;
 #[cfg(windows)]
 mod tracking_log;
+#[cfg(not(windows))]
+mod vulkan;
 #[cfg(all(test, windows))]
 mod watched;
 
@@ -43,5 +45,7 @@ pub use ticker::Ticker;
 pub use tracking::TrackBlock;
 #[cfg(windows)]
 pub use tracking_log::LoggedView;
+#[cfg(not(windows))]
+pub use vulkan::driver as vulkan_driver;
 #[cfg(all(test, windows))]
 pub(crate) use watched::watched_pages;
