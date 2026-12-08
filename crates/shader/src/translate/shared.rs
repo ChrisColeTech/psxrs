@@ -106,7 +106,8 @@ impl Translator<'_> {
     }
 
     /// Stores or updates a dword under the lane's predicate. An update the program reads
-    /// gives the word it found.
+    /// gives the word it found. With `gds` it is the Global Data Share, the console's own
+    /// memory kept on the device (`backend/spirv/gds.rs`).
     pub(super) fn shared_update(
         &mut self,
         instruction: &Instruction,
@@ -114,6 +115,7 @@ impl Translator<'_> {
         dword: ValueId,
         value: ValueId,
         returns: bool,
+        gds: bool,
     ) -> Result<Option<ValueId>, Error> {
         self.check_effect(instruction)?;
         let lane = self.lane()?;
@@ -128,6 +130,7 @@ impl Translator<'_> {
             value,
             guard,
             result,
+            gds,
         });
         Ok(result)
     }

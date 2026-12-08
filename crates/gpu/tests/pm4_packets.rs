@@ -13,11 +13,8 @@ fn a_buffer_decodes_into_its_packets_in_order() {
         operation(0x10, 2, 0),
         0xdead,
         0xbeef,
-        // type 0: three values for registers from 0x1234
-        2 << 16 | 0x1234,
-        1,
-        2,
-        3,
+        // type 0: a one-word marker (GNM's streams carry no register write)
+        0x2300_0000,
         // type 2 filler
         2 << 30,
         operation(0x69, 3, 0),
@@ -46,19 +43,14 @@ fn a_buffer_decodes_into_its_packets_in_order() {
     );
     assert_eq!(
         decoded[1],
-        (
-            3,
-            Packet::Registers {
-                register: 0x1234,
-                values: &[1, 2, 3],
-            }
-        )
+        (3, Packet::Filler),
+        "a type-0 header is one word"
     );
-    assert_eq!(decoded[2], (7, Packet::Filler));
+    assert_eq!(decoded[2], (4, Packet::Filler));
     let (offset, Packet::Operation { opcode, body, .. }) = decoded[3] else {
         unreachable!("the fourth packet is an operation");
     };
-    assert_eq!((offset, opcode), (8, pm4::SET_CONTEXT_REGISTER));
+    assert_eq!((offset, opcode), (5, pm4::SET_CONTEXT_REGISTER));
     assert_eq!(
         pm4::register_write(opcode, body),
         Some((0xa010, &[0xaa, 0xbb][..])),

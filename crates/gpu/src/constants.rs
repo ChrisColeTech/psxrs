@@ -123,3 +123,7 @@ pub const READ_POOL_BUFFERS: usize = 256;
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;
 pub const COPY_TEXEL_BYTES: u64 = 4;
 pub const COPY_VERTICES: u32 = 3;
+
+/// The GDS, the compute units' shared data share: 64 KiB (shadPS4 `buffer_cache.cpp:26`,
+/// `GDS_BUFFER_SIZE`). One storage buffer, kept on the device across dispatches.
+pub const GDS_BYTES: u64 = 64 * 1024;

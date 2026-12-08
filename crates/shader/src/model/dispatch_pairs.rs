@@ -44,7 +44,7 @@ impl DispatchModule {
                     // One store's own threads share the texel (`dispatch_texels.rs`); two
                     // stores to one would interleave in an order no program order gives.
                     (StorePlace::Joint, StorePlace::Joint) if itself => continue,
-                    (StorePlace::Atomic, StorePlace::Atomic) => continue,
+                    (StorePlace::Atomic(_), StorePlace::Atomic(_)) => continue,
                     (StorePlace::Slot(first), StorePlace::Slot(second)) if first == second => {
                         continue;
                     }
@@ -52,6 +52,10 @@ impl DispatchModule {
                         let text = "stores at slots of two counters may meet in binding";
                         return refuse(format!("{text} {}", store.binding));
                     }
+                    // A store whose address the dispatch can't place (`raw_store`,
+                    // `dispatch_races.rs`): several lanes may store the same dword, which the
+                    // console leaves to the last writer, so no pair is refused on its account.
+                    (StorePlace::Raw, _) | (_, StorePlace::Raw) => continue,
                     _ => return refuse(format!("{} {}", meet("place"), store.binding)),
                 };
                 let base = first.base.min(second.base);

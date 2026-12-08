@@ -1,0 +1,71 @@
+//! GNM compute dispatches (`DispatchDirect`). The program is the one the compute registers
+//! name, and its user data carries the buffer descriptors the shader reads. The program is
+//! compiled and checked (`compute_state.rs`), then run on the device as the gfx10 dispatches
+//! (`services/gfx10/dispatch`) are.
+//! reference-matched: shadPS4Plus `video_core/amdgpu/regs_shader.h:171-210` (the compute
+//! program's registers), `video_core/renderer_vulkan/vk_rasterizer.cpp:325-343` (a direct
+//! dispatch runs the bound program over `dim_x*dim_y*dim_z` groups).
+
+use os::GuestAccess;
+use shader::{DispatchEntry, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
+
+use super::{DeviceRenderer, Dispatch, Error, Registers};
+
+/// `COMPUTE_PGM_LO`/`HI`, as absolute register indices (SH base 0x2c00).
+const COMPUTE_PROGRAM: u32 = 0x2c00 + 0x20c;
+/// `COMPUTE_NUM_THREAD_X` (Y and Z follow it) and `COMPUTE_PGM_RSRC2`.
+const COMPUTE_THREADS: u32 = 0x2c00 + 0x207;
+const COMPUTE_RESOURCES: u32 = 0x2c00 + 0x213;
+/// `COMPUTE_USER_DATA_0`, whose sixteen words carry the shader's buffer descriptors.
+const COMPUTE_USER_DATA: u32 = 0x2c00 + 0x240;
+const USER_DATA_WORDS: usize = 16;
+
+impl DeviceRenderer {
+    /// Runs one compute dispatch. Its program's address comes from `COMPUTE_PGM_LO`/`HI`, its
+    /// group size from `COMPUTE_NUM_THREAD_*` and its user data from `COMPUTE_USER_DATA_*`.
+    pub(super) fn dispatch_compute(
+        &mut self,
+        registers: &Registers,
+        dispatch: &Dispatch,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), Error> {
+        let low = u64::from(registers.get(COMPUTE_PROGRAM));
+        let high = u64::from(registers.get(COMPUTE_PROGRAM + 1) & 0xff);
+        let address = (low | high << 32) << 8;
+        if address == 0 {
+            let text = format!(
+                "a compute dispatch of {:?}: no program is bound",
+                dispatch.groups
+            );
+            return Err(Error::Unsupported(text));
+        }
+        let resources = registers.get(COMPUTE_RESOURCES);
+        let program = crate::services::programs::load(address, memory)?;
+        let binary = compute_binary(registers, &program).map_err(|error| {
+            Error::Unsupported(format!(
+                "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
+                dispatch.groups, program.hash
+            ))
+        })?;
+        self.compute
+            .dispatch(&binary, resources, dispatch.groups, memory, program.hash)
+    }
+}
+
+/// The GNM compute program as `shader` reads it: the code, the group size and the entry state.
+fn compute_binary(
+    registers: &Registers,
+    program: &crate::services::programs::GuestProgram,
+) -> Result<ShaderBinary, shader::Error> {
+    let entry = DispatchEntry::of(Generation::Gfx7, registers.get(COMPUTE_RESOURCES))?;
+    let threads = |axis: u32| registers.get(COMPUTE_THREADS + axis);
+    let mut binary = ShaderRegisters::compute(registers.run(COMPUTE_USER_DATA, USER_DATA_WORDS));
+    binary.workgroup_size = [threads(0), threads(1), threads(2)];
+    binary.dispatch = Some(entry);
+    Ok(ShaderBinary {
+        generation: Generation::Gfx7,
+        stage: ShaderStage::Compute,
+        code: program.code.clone(),
+        registers: binary,
+    })
+}

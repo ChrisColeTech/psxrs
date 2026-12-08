@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use super::dispatch_approval::{CheckedDispatch, DispatchInputs};
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, DispatchSize};
+use super::dispatch_own_dwords::robust_used;
 use super::draw_values::{DrawValues, ReadDword};
 use super::memory_access::MemoryAccess;
 use super::thread_address::AXES;
@@ -152,15 +153,26 @@ impl DispatchModule {
         let threads = self.threads(dispatch, groups)?;
         let mut tables = BTreeMap::new();
         let mut once = |address| *tables.entry(address).or_insert_with(|| read(address));
-        let mut values = DrawValues::new(&self.shader.ir, dispatch.user_data, &mut once);
+        let mut values = DrawValues::new(
+            &self.shader.ir,
+            dispatch.user_data,
+            &mut once,
+            self.generation,
+        );
         let fetched = self.fetched_for(dispatch, &mut values)?;
         let words = self.words(dispatch, &mut values, &fetched)?;
         let descriptors = Descriptors::read(self, dispatch, &mut values)?;
         let stores = self.places(dispatch, &descriptors, &mut values, &threads)?;
         drop(values);
         let tables: Vec<u64> = tables.into_keys().collect();
-        self.check_overlaps(dispatch, &others, (&tables, &stores, &descriptors))?;
+        self.check_overlaps(
+            dispatch,
+            &others,
+            (&tables, &stores, &descriptors),
+            threads.counts,
+        )?;
         Self::check_stores(&stores, &threads, &descriptors)?;
+        let raw = robust_used(&stores);
         let mut memory = Vec::new();
         for binding in descriptors
             .memory_bindings()
@@ -183,6 +195,6 @@ impl DispatchModule {
             table_images: descriptors.tables,
             fetched,
         };
-        Ok(CheckedDispatch::new(inputs, dispatch.others))
+        Ok(CheckedDispatch::new(inputs, dispatch.others, raw))
     }
 }

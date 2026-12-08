@@ -23,7 +23,7 @@ impl DispatchModule {
         if records.is_empty() {
             return Ok(Vec::new());
         }
-        let mut values = DrawValues::new(program, user_data, read);
+        let mut values = DrawValues::new(program, user_data, read, self.generation);
         let mut found = Vec::with_capacity(records.len());
         for record in records {
             let mut words = [0; 2];

@@ -90,6 +90,21 @@ impl Translator<'_> {
         if opcode == vop::V_CNDMASK_B32 {
             return self.conditional_move(instruction);
         }
+        if opcode == vop::V_READFIRSTLANE_B32 {
+            return self.first_lane(instruction);
+        }
+        if opcode == vop::V_MBCNT_LO_U32_B32 || opcode == vop::V_MBCNT_HI_U32_B32 {
+            // Over a `ds_append` result, this only adds the lane's place, which the module's
+            // own atomic already counts (`translate/gds.rs`): the mask is not read.
+            let add = self.source(instruction, 1, false)?;
+            if self.program.appends.contains(&add) {
+                return self.write(instruction, instruction.destination, add);
+            }
+            let mask = self.source(instruction, 0, false)?;
+            let high = opcode == vop::V_MBCNT_HI_U32_B32;
+            let result = self.lanes_below(instruction, high, mask, add)?;
+            return self.write(instruction, instruction.destination, result);
+        }
         if let Some(float) = vector_composite::result_is_float(opcode) {
             let result = self.composite(instruction)?;
             let result = self.modified(instruction, float, result)?;

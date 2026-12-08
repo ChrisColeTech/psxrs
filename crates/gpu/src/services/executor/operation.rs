@@ -39,6 +39,11 @@ impl Executor {
                 let draw = self.draw(opcode, predicated, body).map_err(stop)?;
                 renderer.draw(&self.registers, &draw, memory)
             }
+            DISPATCH_DIRECT => {
+                let dispatch = self.dispatch(body).map_err(stop)?;
+                renderer.dispatch(&self.registers, &dispatch, memory)
+            }
+            DISPATCH_INDIRECT => Err(stop("DispatchIndirect is not executed yet".to_owned())),
             WRITE_DATA => memory::write_data(body, memory).map_err(stop),
             DMA_DATA => {
                 transfers::dma_data(body, &mut self.registers, &mut self.gds, memory).map_err(stop)

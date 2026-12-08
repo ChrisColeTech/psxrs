@@ -56,12 +56,15 @@ pub enum Operation {
     },
     /// One dword of the group's shared memory (LDS); past its end nothing happens. An update
     /// returns the word it found in `result`, a `ValueKind::UpdateResult`, when one is read.
+    /// With `gds` it is the Global Data Share instead: the console's own memory, kept on the
+    /// device across dispatches (`translate/shared.rs`, `backend/spirv/gds.rs`).
     Shared {
         op: SharedOp,
         dword: ValueId,
         value: ValueId,
         guard: Option<ValueId>,
         result: Option<ValueId>,
+        gds: bool,
     },
     /// Every thread of the group gets here before any goes on, when `group`; otherwise only
     /// this thread's own shared-memory accesses are ordered. The values from `after` on are
@@ -124,10 +127,7 @@ impl Operation {
                 value,
                 guard,
                 ..
-            } => [Some(*dword), Some(*value), *guard]
-                .into_iter()
-                .flatten()
-                .collect(),
+            } => vec![*dword, *value].into_iter().chain(*guard).collect(),
             Self::Barrier { .. } | Self::End => Vec::new(),
         }
     }
@@ -169,8 +169,7 @@ pub struct Program {
     pub slots: Vec<SlotStore>,
     /// Dwords loaded for some of their bytes, by the value that numbers them.
     pub byte_reads: Vec<ByteRead>,
-    /// The dword numbers of `s_buffer_load`s (range: stride x records; no record rule), and
-    /// those a module checks itself (`bounded`): the dword read, and the number it places.
+    /// The dword numbers of `s_buffer_load`s and the module's own-bounded ones (`bounded`).
     pub scalar: Vec<ValueId>,
     pub bounded: Vec<(ValueId, ValueId)>,
     /// What the module was compiled for: user-data word `index`, masked, is `value`. A
@@ -178,6 +177,11 @@ pub struct Program {
     pub requires: Vec<UserWord>,
     /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
     pub built_formats: Vec<BuiltFormat>,
+    /// The buffer loads that follow a store through the same V# in their stretch, kept only
+    /// where provably apart (`translate/order.rs`, `model/dispatch_overlaps.rs`).
+    pub reordered: Vec<ValueId>,
+    /// The `ds_append`/`ds_consume` results: a `v_mbcnt_*` chain over one collapses to it.
+    pub appends: Vec<ValueId>,
 }
 
 impl Program {

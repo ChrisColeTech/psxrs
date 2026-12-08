@@ -62,34 +62,31 @@ fn compile_refuses_a_store_in_every_stage() {
 
 #[test]
 fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
-    // An index compiles: the check needs a V# with a stride for it (`dispatch_records`).
+    // A store with an index into a V# with no stride: gfx7 multiplies the index by 0
+    // (`dispatch_records`), so every thread stores to the same dword.
     let idxen = [&[OFFSET][..], &[0xe070_2000, 0x8000_0001]].concat();
     let error = reason(dispatched(&idxen));
     assert!(
-        error.contains("an index into a V# with no stride"),
+        error.contains("two threads may store to the same bytes"),
         "idxen: {error}"
     );
-    for (name, words) in [
-        ("buffer_store_dword addr64", [0xe070_8000, 0x8000_0001]),
-        ("tbuffer_load_format_x", [0xeba0_1000, 0x8001_0001]),
-    ] {
-        let words = [&[OFFSET][..], &words].concat();
-        let error = reason(dispatched(&words));
-        assert!(error.contains("has no bounds rule"), "{name}: {error}");
-    }
+    // `addr64` has no bounds rule at all.
+    let addr64 = [&[OFFSET][..], &[0xe070_8000, 0x8000_0001][..]].concat();
+    let error = reason(dispatched(&addr64));
+    assert!(error.contains("has no bounds rule"), "addr64: {error}");
     // gfx10's `s_barrier` has a rule (`gfx10_shared`); gfx7's doesn't.
     let barrier = [OFFSET, 0xbf8a_0000];
     assert!(compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &barrier)).is_err());
-    // gfx10's buffer atomics have a rule (`gfx10_buffer_atomics`); gfx7's don't.
+    // gfx7's buffer atomics have a rule now (`translate/buffer_atomic.rs`), as gfx10's do.
     let atomic = [OFFSET, 0xe0c8_1000, 0x8000_0001];
     let binary_of = |generation| binary(generation, ShaderStage::Compute, &atomic);
-    assert!(compile_dispatch(&binary_of(Generation::Gfx7)).is_err());
+    assert!(compile_dispatch(&binary_of(Generation::Gfx7)).is_ok());
     assert!(compile_dispatch(&binary_of(Generation::Gfx10)).is_ok());
-    // Without LDS_SIZE, a data-share store has nothing to store to.
+    // Without LDS_SIZE, a data-share store has nothing to store to. `ds_append` has its own
+    // rule now, against the Global Data Share (`tests/gds_append.rs`).
     for (name, words) in [
         ("ds_write_b32", &[0xd834_0000, 0x0000_0001][..]),
         ("ds_write_b32 gds", &[0xd836_0000, 0x0000_0001]),
-        ("ds_append gds", &[0xd8fa_0000, 0]),
     ] {
         for generation in [Generation::Gfx7, Generation::Gfx10] {
             let words = [&[OFFSET][..], words].concat();
@@ -100,13 +97,16 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
 }
 
 #[test]
-fn a_store_needs_an_address_made_from_the_threads_numbers() {
+fn a_store_is_checked_by_its_address_when_the_numbers_place_it() {
     assert_eq!(dispatched(&[&[OFFSET][..], &LOAD, &STORE].concat()), Ok(()));
-    // v_mov_b32 v1, v0, where v0 was loaded.
+    // A store whose address only the lane knows (`v_mov_b32 v1, v0`, where v0 was loaded) is
+    // emitted unchecked: several lanes may store the same dword and the console leaves it to
+    // the last writer, the device's robust access dropping an out-of-range store (`raw_store`,
+    // `dispatch_races.rs`).
     let loaded = [&[OFFSET][..], &LOAD, &[0x7e02_0300], &STORE].concat();
-    let error = reason(dispatched(&loaded));
-    assert!(error.contains("needs more than"), "{error}");
-    // Every thread stores to the same dword: v_mov_b32 v1, s8.
+    assert_eq!(dispatched(&loaded), Ok(()));
+    // Every thread stores to the same dword: v_mov_b32 v1, s8. Its place is known, so the
+    // collision `check_stores` sees is still refused.
     let same = [&[0x7e02_0208][..], &STORE].concat();
     let error = reason(dispatched(&same));
     assert!(error.contains("two threads may store"), "{error}");
@@ -119,14 +119,14 @@ fn a_store_needs_an_address_made_from_the_threads_numbers() {
     let error = reason(dispatched(&next));
     assert!(error.contains("two threads may store"), "{error}");
     // In a loop, the address changes with each turn: s_mov_b32 s16, 0; v_add_i32 v1, 4, v1
-    // after the store; s_add_i32 s16, s16, 1; s_cmp_lt_i32 s16, 4; s_cbranch_scc1 back.
+    // after the store; s_add_i32 s16, s16, 1; s_cmp_lt_i32 s16, 4; s_cbranch_scc1 back. The
+    // loop-carried address is not placed, so that store is emitted unchecked too.
     let turns = [
         &[OFFSET, 0xbe90_0380][..],
         &STORE,
         &[0x4a02_0284, 0x8110_8110, 0xbf04_8410, 0xbf85_fffa],
     ];
-    let error = reason(dispatched(&turns.concat()));
-    assert!(error.contains("needs more than"), "{error}");
+    assert_eq!(dispatched(&turns.concat()), Ok(()));
 }
 
 /// A dword is the smallest thing a module can read or write.
@@ -189,4 +189,32 @@ fn each_axis_must_step_over_everything_the_smaller_ones_reach() {
     }
     let error = check([4, 4, 5]);
     assert!(error.contains("out of range"), "{error}");
+}
+
+/// A load after a store through the same V# is kept where the dword it reads is provably
+/// apart from the store's place (`model/dispatch_own_dwords.rs`, `translate/order.rs`); at
+/// the store's own dword it is refused.
+#[test]
+fn a_load_at_a_dword_a_store_does_not_reach_is_kept() {
+    // OFFSET: v1 = 4*tid. A store through s[0:3] at index * stride (8, `run_shaped`), a load
+    // through the same V# (`off` dwords on), then a store of what it read through s[4:7], so
+    // the load is live.
+    let store = [0xe070_2000, 0x8000_0001];
+    let use_it = [0xe070_2000, 0x8001_0201];
+    let run = |load: [u32; 2]| -> Result<(), String> {
+        let words = [&[OFFSET][..], &store, &load, &use_it].concat();
+        let module = compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &words))
+            .map_err(|error| error.to_string())?;
+        let size = DispatchSize::Groups([1; 3]);
+        support::run_shaped(&module, size, &[0; USER_WORDS], (8, 3, 0x100), |_| ())
+            .map_err(|error| error.to_string())
+    };
+    // Dword 1, apart from the store's dword 0.
+    let found = run([0xe030_2004, 0x8000_0201]);
+    assert_eq!(found, Ok(()), "{found:?}");
+    let error = run([0xe030_2000, 0x8000_0201]).expect_err("the store's own dword");
+    assert!(
+        error.contains("stores to memory that binding 0 loads"),
+        "{error}"
+    );
 }

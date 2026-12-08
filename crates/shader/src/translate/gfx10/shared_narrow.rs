@@ -75,8 +75,8 @@ impl Translator<'_> {
             let field = self.constant(mask(*bits))?;
             let field = self.binary(Op::ShiftLeft, field, shift)?;
             let clear = self.with(Op::Xor, field, u32::MAX)?;
-            self.shared_update(instruction, SharedOp::And, dword, clear, false)?;
-            self.shared_update(instruction, SharedOp::Or, dword, set, false)?;
+            self.shared_update(instruction, SharedOp::And, dword, clear, false, false)?;
+            self.shared_update(instruction, SharedOp::Or, dword, set, false, false)?;
             return Ok(());
         }
         let Some((_, bits, signed, into)) = LOADS.iter().find(|row| row.0 == number) else {

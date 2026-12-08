@@ -5,6 +5,8 @@ mod attributes;
 mod bindings;
 mod bound;
 mod color_specs;
+mod compute;
+mod compute_state;
 mod draw_log;
 mod draw_looks;
 mod draw_words;
@@ -39,7 +41,7 @@ use super::phases::{Phase, timed};
 use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::model::{Draw, Error, Registers, pipeline_state};
+use crate::model::{Dispatch, Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
@@ -65,6 +67,8 @@ pub(crate) struct DeviceRenderer {
     pool: Pool,
     /// PS5 draws' bindless tables as the device keeps them (`kept_tables.rs`).
     tables: kept_tables::KeptTables,
+    /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
+    compute: compute_state::DispatchState,
 }
 
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
@@ -83,6 +87,7 @@ impl DeviceRenderer {
             preserves_special_floats: context.supported.preserves_special_floats,
             pool: Pool::default(),
             tables: kept_tables::KeptTables::default(),
+            compute: compute_state::DispatchState::new(Arc::clone(context)),
         })
     }
 

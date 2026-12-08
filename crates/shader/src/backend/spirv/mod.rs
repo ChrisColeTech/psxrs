@@ -27,6 +27,7 @@ mod unary;
 mod updates;
 mod values;
 mod vertex_words;
+mod wave_first;
 mod wave_vote;
 
 use std::collections::HashMap;
@@ -75,16 +76,14 @@ pub(super) struct Emitter<'a> {
     /// A mesh program's outputs, which its staged exports are written to (`mesh.rs`).
     pub mesh_outputs: HashMap<ExportTarget, Vec<Word>>,
     pub buffer_types: Option<(Word, Word)>,
-    /// The uniform block of draw words, when the program reads any.
-    pub words: Option<Word>,
+    pub words: Option<Word>, // the uniform block of draw words, when the program reads any
     pub fragment_position: Option<Word>,
     pub instance_index: Option<Word>,
     /// `SubgroupLocalInvocationId`, when a shuffle reads by it.
     pub subgroup_lane: Option<Word>,
     /// A fragment's `Layer`, when the ancillary input reads it.
     pub layer: Option<Word>,
-    /// The per-vertex arrays by attribute, and the barycentric weights by mode
-    /// (`vertex_words.rs`).
+    /// The per-vertex arrays by attribute, and the barycentric weights by mode (`vertex_words`).
     pub vertex_words: HashMap<u8, Word>,
     pub barycentrics: HashMap<Interpolation, Word>,
     /// Vertex input variables by location.
@@ -93,8 +92,8 @@ pub(super) struct Emitter<'a> {
     pub glsl: Option<Word>,
     /// The function-local variable of each live loop variable, by its value's index.
     pub carried: HashMap<u32, Word>,
-    /// The shared-memory array, its element pointer type and its length in dwords.
-    pub shared: Option<(Word, Word, u32)>,
+    pub shared: Option<(Word, Word, u32)>, // the group's array, its element pointer and length
+    pub gds: Option<Word>, // the Global Data Share's storage buffer (shared_updates.rs)
     /// The guest map's variable (`guest.rs`).
     pub guest_map: Option<Word>,
 }
@@ -170,6 +169,7 @@ pub(crate) fn emit(
         glsl: None,
         carried: HashMap::new(),
         shared: None,
+        gds: None,
         guest_map: None,
     };
     emitter.declare_resources()?;

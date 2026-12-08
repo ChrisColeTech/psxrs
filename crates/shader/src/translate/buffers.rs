@@ -25,11 +25,34 @@ const STORES: [(u16, u8); 4] = [
     (mubuf::BUFFER_STORE_DWORDX4, 4),
 ];
 
+/// The 32-bit buffer atomics gfx7's and gfx10's `mubuf` share (`translate/buffer_atomic.rs`).
+pub(super) fn is_atomic(opcode: u16) -> bool {
+    (mubuf::BUFFER_ATOMIC_SWAP..=mubuf::BUFFER_ATOMIC_FMAX).contains(&opcode)
+}
+
 pub(super) fn has_translation(opcode: u16) -> bool {
-    LOADS.iter().chain(&STORES).any(|row| row.0 == opcode)
+    is_atomic(opcode) || LOADS.iter().chain(&STORES).any(|row| row.0 == opcode)
 }
 
 impl Translator<'_> {
+    /// An `mubuf`/`mtbuf` instruction: a formatted or dword load/store, or a 32-bit buffer atomic.
+    pub(super) fn buffer_like(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let opcode = instruction.opcode;
+        if crate::formats::typed_load_components(instruction.class, opcode).is_some() {
+            return self.typed_load(instruction);
+        }
+        if is_atomic(opcode) {
+            return self.buffer_atomic(instruction, opcode);
+        }
+        if let Some(index) = opcode
+            .checked_sub(mubuf::BUFFER_STORE_FORMAT_X)
+            .filter(|index| *index < 4)
+        {
+            return self.gfx7_formatted_store(instruction, index as u8 + 1);
+        }
+        self.buffer(instruction)
+    }
+
     /// The V#'s stride field: word 1, bits 16-29.
     pub(super) fn stride(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
         let word = match descriptor {
@@ -48,8 +71,7 @@ impl Translator<'_> {
     }
 
     /// The byte address inside the buffer: index * stride when `idxen`, plus the VGPR offset
-    /// when `offen`, plus the scalar offset and the immediate. With both `idxen` and `offen`
-    /// the index is in the address register and the offset in the next one.
+    /// when `offen`, plus the scalar offset and the immediate.
     pub(super) fn address(
         &mut self,
         instruction: &Instruction,
@@ -86,9 +108,8 @@ impl Translator<'_> {
         Ok(bytes)
     }
 
-    /// For a compute program's `idxen` access, its index and its first byte inside the record:
-    /// the same parts as `address` adds after the index, added apart. Only a dispatch's check
-    /// reads them, so a graphics program gets none (its module stays as it was).
+    /// For a compute program's `idxen` access, its index and its first byte inside the record,
+    /// as `address` adds them apart. Only a dispatch's check reads them.
     pub(super) fn record(
         &mut self,
         instruction: &Instruction,

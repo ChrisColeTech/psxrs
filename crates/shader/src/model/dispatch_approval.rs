@@ -53,16 +53,29 @@ pub struct DispatchInputs<'a> {
 pub struct CheckedDispatch<'a> {
     inputs: DispatchInputs<'a>,
     others: &'a OtherWork,
+    raw: bool,
 }
 
 impl<'a> CheckedDispatch<'a> {
-    pub(super) fn new(inputs: DispatchInputs<'a>, others: &'a OtherWork) -> Self {
-        Self { inputs, others }
+    pub(super) fn new(inputs: DispatchInputs<'a>, others: &'a OtherWork, raw: bool) -> Self {
+        Self {
+            inputs,
+            others,
+            raw,
+        }
     }
 
     /// The other work this dispatch was checked against.
     pub fn others(&self) -> &OtherWork {
         self.others
+    }
+
+    /// Whether the check kept a load the device's robust buffer access bounds: a raw,
+    /// runtime-indexed load (`StorePlace::Raw`) or a whole-dword load whose address may step
+    /// past its binding. Either reads 0 past a binding as the console does; the caller may run
+    /// it only where `Supported::robust_buffers` holds, and refuses by name otherwise.
+    pub fn needs_robust(&self) -> bool {
+        self.raw
     }
 
     /// Lends the inputs to `record`, which must bind them and run the dispatch once.

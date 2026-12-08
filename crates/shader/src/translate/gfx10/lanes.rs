@@ -42,8 +42,10 @@ mod wrote;
 
 use std::collections::HashSet;
 
-use crate::constants::{FIELD_REGISTER, WAVE32_LANES};
-use crate::model::{Error, Input, Instruction, ShaderStage, ValueId, ValueKind, ValueType};
+use crate::constants::{FIELD_REGISTER, WAVE32_LANES, WAVE64_LANES};
+use crate::model::{
+    Error, Generation, Input, Instruction, ShaderStage, ValueId, ValueKind, ValueType,
+};
 use crate::translate::Translator;
 
 impl Translator<'_> {
@@ -110,7 +112,10 @@ impl Translator<'_> {
 
     /// `v_readfirstlane_b32` of a value that is the same in every lane that could be read is
     /// that value.
-    pub(super) fn first_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    pub(in crate::translate) fn first_lane(
+        &mut self,
+        instruction: &Instruction,
+    ) -> Result<(), Error> {
         // Whole-quad mode can turn on a lane that comes first.
         self.check_effect(instruction)?;
         // In a waterfall loop the lane runs the body when the first lane's value is its own.
@@ -143,9 +148,21 @@ impl Translator<'_> {
             }
             return self.write(instruction, instruction.destination, value);
         }
-        let wave32 = self.binary.registers.wave_size == WAVE32_LANES;
+        let wave = self.binary.registers.wave_size;
         let pixel = self.binary.stage == ShaderStage::Pixel;
-        if !is_word || !wave32 || !(pixel || self.binary.stage == ShaderStage::Compute) {
+        let compute = self.binary.stage == ShaderStage::Compute;
+        // In a gfx7 wave of 64 the device runs two subgroups of 32: the first on invocation's
+        // value is exchanged across them (`ValueKind::FirstLaneWave`), and the group's loops
+        // turn together (`lanes_together`) so every invocation meets the barriers.
+        let gfx7 = self.binary.generation == Generation::Gfx7;
+        if is_word && wave == WAVE64_LANES && compute && gfx7 {
+            self.lanes_together(instruction, false)?;
+            let own = self.read(instruction, instruction.sources[0])?;
+            let on = self.lane()?;
+            let value = self.word(ValueKind::FirstLaneWave(own, on))?;
+            return self.write(instruction, instruction.destination, value);
+        }
+        if !is_word || wave != WAVE32_LANES || !(pixel || compute) {
             // Where the first lane is the wave's lane 0, its own value (`lanes/first.rs`).
             let register = self.fetch(instruction, instruction.sources[0])?;
             let first = match is_word {
@@ -156,7 +173,10 @@ impl Translator<'_> {
                 self.note_quiet(first, instruction.offset);
                 return self.write(instruction, instruction.destination, first);
             }
-            let reason = "the value may differ between lanes, and one lane is followed";
+            let reason = format!(
+                "the value may differ between lanes ({:?}), and one lane is followed",
+                self.program.value(value)?.kind
+            );
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
         // The first lane that is on gives its own register; in a pixel program, whichever lane

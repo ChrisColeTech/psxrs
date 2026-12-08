@@ -62,6 +62,8 @@ impl ValueKind {
             | Self::TableSampler(_, on) => {
                 vec![*on]
             }
+            Self::FirstLaneWave(value, on) => vec![*value, *on],
+            Self::WaveMask(on, _) => vec![*on],
             Self::ImageInfo { image, lod, .. } => vec![*image, *lod],
             _ => Vec::new(),
         }

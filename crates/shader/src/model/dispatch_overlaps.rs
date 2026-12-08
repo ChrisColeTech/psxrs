@@ -8,8 +8,9 @@
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange, OtherAccess};
 use super::dispatch_module::{DispatchModule, refuse};
-use super::dispatch_own_dwords::own_dwords;
+use super::dispatch_own_dwords::dwords_allowed;
 use super::dispatch_races::{Store, StorePlace};
+use super::thread_address::AXES;
 use super::{Error, memory_access::Place};
 use crate::constants::DWORD_BYTES;
 
@@ -30,17 +31,30 @@ fn one_texel_place(found: &[Store], binding: u32) -> bool {
 
 impl DispatchModule {
     /// `tables` are the dwords the dispatch's words and descriptors were read from; `found`
-    /// the stores and the texel loads of stored images (`places`).
+    /// the stores and the texel loads of stored images (`places`); `counts` the threads.
     pub(super) fn check_overlaps(
         &self,
         dispatch: &DispatchMemory<'_>,
         others: &[OtherAccess],
         (tables, found, descriptors): (&[u64], &[Store], &Descriptors),
+        counts: [u32; AXES],
     ) -> Result<(), Error> {
         let tables = || {
             tables.iter().map(|address| MemoryRange {
                 address: *address,
                 bytes: DWORD,
+            })
+        };
+        // A load whose dword only the lane knows (`raw_load`), or a store at a run-time address
+        // (a raw store, or the counter's slot `dispatch_slots.rs` gives), is the console's
+        // read-modify-write the game itself keeps apart: the device bounds either by the
+        // binding and the game re-reads what it stores, so no load or store is refused on the
+        // other's account (shadPS4 emits both with no check).
+        let runtime = |binding: u32| {
+            found.iter().any(|store| {
+                store.binding == binding
+                    && (matches!(store.place, StorePlace::Raw)
+                        || (store.stores && matches!(store.place, StorePlace::Slot(_))))
             })
         };
         for access in &self.accesses {
@@ -56,9 +70,17 @@ impl DispatchModule {
             if !access.stores {
                 continue;
             }
+            // A store may not overlap a dword the dispatch read as its tables (its own V#/T#:
+            // gfx10's descriptor words in a bindless table). gfx7's descriptors chain through
+            // pointers and are re-read each dispatch by whoever runs it, and its buffer
+            // descriptors sit in buffers the game also stores to, so there, as shadPS4 emits
+            // those stores with no check, the device's robust access and the game's own
+            // re-read carry the overlap.
             if let Some(table) = tables().find(|table| table.overlaps(range)) {
                 let text = format!("binding {binding} stores to the dispatch's tables ({table})");
-                return refuse(text);
+                if descriptors.gfx10 {
+                    return refuse(text);
+                }
             }
             for load in self.accesses.iter().filter(|other| !other.stores) {
                 let texel = matches!(load.place, Place::Texel(..));
@@ -66,7 +88,10 @@ impl DispatchModule {
                     continue;
                 }
                 let dword = matches!(load.place, Place::Dword(_));
-                if load.binding == binding && dword && own_dwords(found, binding) {
+                if load.binding == binding && dword && dwords_allowed(found, binding, counts) {
+                    continue;
+                }
+                if load.binding == binding && (runtime(binding) || runtime(load.binding)) {
                     continue;
                 }
                 let apart = descriptors.levels_apart(load.binding, binding);

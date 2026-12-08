@@ -4,7 +4,7 @@ use os::GuestAccess;
 
 use super::deferred::Ordered;
 use crate::constants::opcodes::WAIT_REGISTER_OR_MEMORY;
-use crate::model::{Draw, Error, Registers};
+use crate::model::{Dispatch, Draw, Error, Registers};
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 
@@ -18,6 +18,17 @@ pub trait Renderer {
         draw: &Draw,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error>;
+
+    /// Executes one compute dispatch with the registers as they stand. It runs to its end
+    /// before the next packet, so it may write guest memory through `memory`.
+    fn dispatch(
+        &mut self,
+        _registers: &Registers,
+        _dispatch: &Dispatch,
+        _memory: &dyn GuestAccess,
+    ) -> Result<(), Error> {
+        Err(Error::Unsupported("a compute dispatch".to_owned()))
+    }
 
     /// Returns when every draw so far is done. The executor calls it before a packet that
     /// `needs_draws_done`, and at the end of every command buffer, stopped or not, and says

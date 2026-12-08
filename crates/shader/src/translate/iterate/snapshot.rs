@@ -23,6 +23,7 @@ struct Lengths {
     bounded: usize,
     requires: usize,
     built_formats: usize,
+    reordered: usize,
 }
 
 pub(super) struct Snapshot {
@@ -54,6 +55,7 @@ impl Translator<'_> {
                 bounded: program.bounded.len(),
                 requires: program.requires.len(),
                 built_formats: program.built_formats.len(),
+                reordered: program.reordered.len(),
             },
             registers: self.registers.clone(),
             pending: self.pending.clone(),
@@ -78,6 +80,7 @@ impl Translator<'_> {
         program.bounded.truncate(lengths.bounded);
         program.requires.truncate(lengths.requires);
         program.built_formats.truncate(lengths.built_formats);
+        program.reordered.truncate(lengths.reordered);
         self.constants.retain(|_, id| kept(id));
         self.resources.retain(|_, id| kept(id));
         self.bits.retain(|_, id| kept(id));

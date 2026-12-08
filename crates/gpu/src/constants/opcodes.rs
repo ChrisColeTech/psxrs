@@ -4,6 +4,8 @@
 pub const NOP: u8 = 0x10;
 pub const CLEAR_STATE: u8 = 0x12;
 pub const INDEX_BUFFER_SIZE: u8 = 0x13;
+pub const DISPATCH_DIRECT: u8 = 0x15;
+pub const DISPATCH_INDIRECT: u8 = 0x16;
 pub const INDEX_BASE: u8 = 0x26;
 pub const DRAW_INDEX_2: u8 = 0x27;
 pub const CONTEXT_CONTROL: u8 = 0x28;

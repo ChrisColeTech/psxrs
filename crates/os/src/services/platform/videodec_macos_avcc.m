@@ -5,7 +5,10 @@
 
 uint8_t *psxrs_videodec_avcc(const uint8_t *au, size_t length, size_t *out_length,
                              PsxrsVideodec *v) {
-    size_t capacity = length + 4;
+    // Writing a 4-byte length for a 3-byte start code grows the picture by one byte per unit, and
+    // a unit is at least a start code plus one byte, so the growth cannot pass length / 3 (a
+    // 4-byte start code replaces itself and never grows).
+    size_t capacity = length + length / 3 + 16;
     uint8_t *out = malloc(capacity);
     if (out == NULL) {
         return NULL;

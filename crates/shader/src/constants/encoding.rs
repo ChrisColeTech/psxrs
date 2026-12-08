@@ -54,6 +54,8 @@ pub const COMPARE_MASK_BITS: u16 = 0xf;
 pub const COMPARE_INTEGER_MASKS: u8 = 8;
 /// Outcome masks: bit 0 less, bit 1 equal, bit 2 greater, bit 3 unordered.
 pub const COMPARE_LESS: u8 = 0b001;
+pub const COMPARE_EQUAL: u8 = 0b010;
+pub const COMPARE_GREATER: u8 = 0b100;
 pub const COMPARE_NOT_EQUAL: u8 = 0b101;
 pub const COMPARE_UNORDERED_BIT: u8 = 0b1000;
 /// A 64-bit mask constant with every lane set, as its low word.

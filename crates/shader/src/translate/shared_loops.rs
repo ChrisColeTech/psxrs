@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use super::Translator;
 use crate::constants::gfx10::FIELD_SHARED;
 use crate::constants::gfx10_opcodes::{OPERATIONS, ds};
-use crate::model::{Class, Error, Input, Instruction, ShaderBinary, ValueId, ValueKind};
+use crate::model::{
+    Class, Error, Input, Instruction, ShaderBinary, SubgroupOp, ValueId, ValueKind,
+};
 
 /// The group is one wave and every data-share access is `ds_*_addtid_b32`.
 pub(super) fn lane_private(binary: &ShaderBinary, instructions: &[Instruction]) -> bool {
@@ -40,7 +42,20 @@ impl Translator<'_> {
                 | ValueKind::Flag(_)
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_)
-                | ValueKind::Input(Input::GroupId(_)) => {}
+                | ValueKind::Input(Input::GroupId(_))
+                | ValueKind::Buffer { .. }
+                | ValueKind::BuiltBuffer { .. }
+                | ValueKind::Image { .. }
+                | ValueKind::BuiltImage { .. }
+                | ValueKind::Sampler { .. }
+                | ValueKind::BuiltSampler { .. }
+                | ValueKind::FetchedBuffer { .. }
+                | ValueKind::FetchedWord { .. } => {}
+                // A vote is one value across its whole scope: `AnyInWave` across a compute
+                // wave of 64, `Any` across a compute wave of 32. A scalar branch on VCC takes
+                // its way by it (`kept_words/vcc_branches.rs`), so a loop around such a branch
+                // turns as often in every thread of the wave.
+                ValueKind::Subgroup(SubgroupOp::Any | SubgroupOp::AnyInWave, _) => {}
                 ValueKind::Carried => {
                     let carries = self.program.loops.iter().flat_map(|found| &found.carried);
                     let Some(carry) = carries.into_iter().find(|carry| carry.variable == id) else {
@@ -55,6 +70,10 @@ impl Translator<'_> {
                 | ValueKind::Logic { .. }
                 | ValueKind::LogicNot { .. }
                 | ValueKind::Select { .. } => open.extend(kind.operands()),
+                // A word the scalar unit loaded (`s_buffer_load_dword` into an SGPR, its table
+                // word, and words behind a pointer) is the same in every thread when the
+                // program writes no memory (`unwritten_memory.rs`, as `same_in_every_lane` has).
+                kind if let Some(place) = self.memory_place(kind) => open.extend(place),
                 _ => return Ok(false),
             }
         }

@@ -92,7 +92,10 @@ impl Translator<'_> {
                 let ones = self.binary(Op::Subtract, bit, one)?;
                 self.binary(Op::ShiftLeft, ones, b)?
             }
-            (_, number) => self.lanes_below(instruction, number, a, b)?,
+            (_, number) => {
+                let high = number == vop3::V_MBCNT_HI_U32_B32;
+                self.lanes_below(instruction, high, a, b)?
+            }
         };
         self.write(instruction, instruction.destination, result)
     }
@@ -134,22 +137,23 @@ impl Translator<'_> {
         self.select(empty, zero, field)
     }
 
-    /// `v_mbcnt_lo/hi_u32_b32`: the set bits of the mask below this lane, in the half the
-    /// form counts, plus the second source. Lane `n` counts lanes `0..n` of a 64-bit mask.
-    fn lanes_below(
+    /// `v_mbcnt_lo/hi_u32_b32`: the set bits of the mask below this lane, in the half `high`
+    /// selects, plus the second source. Lane `n` counts lanes `0..n` of a 64-bit mask.
+    pub(in crate::translate) fn lanes_below(
         &mut self,
         instruction: &Instruction,
-        number: u16,
+        high: bool,
         mask: ValueId,
         add: ValueId,
     ) -> Result<ValueId, Error> {
+        // A `v_mbcnt_*` over a `ds_append` result is the lane's place in the wave, which the
+        // module's own atomic already counts (`translate/gds.rs`), so the chain collapses.
+        if self.program.appends.contains(&add) {
+            return Ok(add);
+        }
         let place = self.lane_place(instruction)?;
         // The lanes this half covers: 0-31 for the low form, 32-63 for the high one.
-        let first = if number == vop3::V_MBCNT_HI_U32_B32 {
-            32
-        } else {
-            0
-        };
+        let first = if high { 32 } else { 0 };
         let start = self.constant(first)?;
         let past = self.binary(Op::Subtract, place, start)?;
         let thirty_two = self.constant(u32::BITS)?;

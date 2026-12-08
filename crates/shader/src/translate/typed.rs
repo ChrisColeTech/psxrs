@@ -16,8 +16,8 @@ use crate::constants::{
 };
 use crate::formats::typed_load_components;
 use crate::model::{
-    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, UnaryOp, UntypedFormat,
-    ValueId, ValueKind,
+    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, ShaderStage, UnaryOp,
+    UntypedFormat, ValueId, ValueKind,
 };
 
 impl Translator<'_> {
@@ -84,6 +84,12 @@ impl Translator<'_> {
             self.program.untyped.push(descriptor.clone());
         }
         let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
+        // In a dispatch, a formatted element's reads are placed at its dwords so the check
+        // bounds each by the V#'s record (or its bytes) as a dword access is.
+        let record = match self.binary.stage {
+            ShaderStage::Compute => self.record(instruction, control)?,
+            _ => None,
+        };
         let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
         let first = self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?;
         for channel in 0..count {
@@ -95,6 +101,7 @@ impl Translator<'_> {
                 ChannelSelect::Component(component) if component < usize::from(present) => {
                     let step = self.constant(component as u32)?;
                     let dword = self.binary(BinaryOp::Add, first, step)?;
+                    self.note_record(record, dword, component as u8)?;
                     let word = self.word(ValueKind::BufferWord { buffer, dword })?;
                     match convert {
                         Some(op) => self.unary(op, word)?,
@@ -111,5 +118,47 @@ impl Translator<'_> {
             self.write(instruction, register, value)?;
         }
         Ok(())
+    }
+
+    /// `buffer_store_format_*` in a gfx7 dispatch: one element in the data format its V# names,
+    /// whole dwords only (the packed formats need packing code, as the load's do). The element
+    /// has the V#'s components (`DATA_FORMAT_WORDS`), each from its channel's register or 0 past
+    /// the store's channels, stored as dwords (`translate/buffer_stores.rs`). A data format of 0
+    /// stores the raw dwords.
+    pub(super) fn gfx7_formatted_store(
+        &mut self,
+        instruction: &Instruction,
+        channels: u8,
+    ) -> Result<(), Error> {
+        let Operand::Vgpr(data) = instruction.destination else {
+            return Err(self.untranslated(instruction));
+        };
+        if self.binary.stage != ShaderStage::Compute {
+            let reason = "a formatted store outside a dispatch has no rule";
+            return Err(self.error(instruction, FIELD_FORMAT, reason));
+        }
+        let Operand::Sgpr(resource) = instruction.sources[1] else {
+            return Err(self.untranslated(instruction));
+        };
+        let (_, control) = self.store_words(instruction, resource)?;
+        let format = UntypedFormat::of_gfx7(control)?;
+        let data_format = format.data_format();
+        let present = match DATA_FORMAT_WORDS.iter().find(|row| row.0 == data_format) {
+            Some((_, present)) => *present,
+            None if data_format == 0 => channels,
+            None => {
+                let reason = format!("data format {data_format} is not translated");
+                return Err(self.error(instruction, FIELD_FORMAT, reason));
+            }
+        };
+        let mut dwords = Vec::with_capacity(usize::from(present));
+        for channel in 0..present {
+            let dword = match channel < channels {
+                true => self.read(instruction, Operand::Vgpr(data.wrapping_add(channel)))?,
+                false => self.constant(0)?,
+            };
+            dwords.push(dword);
+        }
+        self.store_dwords(instruction, &dwords)
     }
 }

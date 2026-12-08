@@ -132,6 +132,27 @@ pub struct ResourcePlan {
     pub untyped: Vec<WordPath>,
 }
 
+impl ResourcePlan {
+    /// The Global Data Share's binding, one after the guest map, when a module uses it
+    /// (`Operation::Shared { gds }`): one storage buffer, kept across dispatches.
+    pub fn gds_binding(&self, uses_gds: bool) -> Option<u32> {
+        if !uses_gds {
+            return None;
+        }
+        let bindings = self.buffers.len()
+            + self.images.len()
+            + self.samplers.len()
+            + self.fetched.len()
+            + self.built.len()
+            + self.built_images.len()
+            + self.table_images.len()
+            + self.table_samplers.len();
+        let after =
+            usize::from(self.words_binding.is_some()) + usize::from(self.guest_map.is_some());
+        u32::try_from(bindings + after).ok()
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompiledShader {
     pub ir: Program,

@@ -171,7 +171,7 @@ fn unexecuted_packets_stop_by_name_and_offset() {
     let text = stop(&mut executor, operation(0x15, &[1, 1, 1, 1]));
     assert_eq!(
         text,
-        "PM4 packet at word 3: DispatchDirect (0x15) is not executed yet"
+        "PM4 packet at word 3: not supported yet: a compute dispatch"
     );
     let text = stop(&mut executor, operation(0x46, &[0x15 | 1 << 8, 0x1000, 0]));
     assert!(text.contains("word 3: event 21 samples counters"), "{text}");

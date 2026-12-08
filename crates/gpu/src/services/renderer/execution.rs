@@ -1,4 +1,4 @@
-use super::{DeviceRenderer, Draw, Error, Registers, Renderer, draw_log};
+use super::{DeviceRenderer, Dispatch, Draw, Error, Registers, Renderer, draw_log};
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 use os::GuestAccess;
@@ -33,5 +33,15 @@ impl Renderer for DeviceRenderer {
 
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
         self.recorder.send(why)
+    }
+
+    /// GNM's compute dispatches (`compute.rs`).
+    fn dispatch(
+        &mut self,
+        registers: &Registers,
+        dispatch: &Dispatch,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), Error> {
+        self.dispatch_compute(registers, dispatch, memory)
     }
 }

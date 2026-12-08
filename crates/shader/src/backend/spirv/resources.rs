@@ -109,6 +109,7 @@ impl Emitter<'_> {
                     .variable(pointer, None, StorageClass::UniformConstant, None);
             self.bind(variable, value, set, binding);
         }
+        self.declare_gds();
         self.declare_tables()
     }
 }

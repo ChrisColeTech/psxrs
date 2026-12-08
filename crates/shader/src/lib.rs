@@ -107,7 +107,7 @@ pub fn fetch_plan(binary: &ShaderBinary) -> Result<FetchPlan, Error> {
         program => program?,
     };
     verify(&program)?;
-    Ok(FetchPlan::new(program))
+    Ok(FetchPlan::new(program, binary.generation))
 }
 
 /// Checks a program's block shape, definition order and operand types.

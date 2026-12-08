@@ -64,7 +64,7 @@ impl DispatchModule {
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<(u32, u32)>, Error> {
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         let roots = self
             .accesses
             .iter()

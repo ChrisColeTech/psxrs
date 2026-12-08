@@ -170,7 +170,10 @@ fn a_stop_lists_what_both_streams_had_left() {
     let draws = [indirect(0x3f, &memory, 0x1600, &inner), draw()];
     let constants = [publish(1), dump(0, 1, SLOT + 8), later, vec![1 << 30]];
     let text = stop(&mut executor, &draws, &constants, &memory);
-    assert!(text.contains("word 7: DispatchDirect"), "{text}");
+    assert!(
+        text.contains("word 7: not supported yet: a compute dispatch"),
+        "{text}"
+    );
     let before = memory.0.lock().expect("memory").clone();
     let left = executor.take_remaining(&memory);
     let wanted = [

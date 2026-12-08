@@ -39,7 +39,7 @@ impl Translator<'_> {
             let bytes = self.shared_address(instruction, u32::from(offsets))?;
             let dword = self.shared_dword(bytes)?;
             let value = self.read(instruction, instruction.sources[1])?;
-            let found = self.shared_update(instruction, *op, dword, value, *returns)?;
+            let found = self.shared_update(instruction, *op, dword, value, *returns, false)?;
             if let Some(found) = found {
                 self.write(instruction, instruction.destination, found)?;
             }
@@ -121,7 +121,7 @@ impl Translator<'_> {
             }
             let data = register(instruction.sources[source], index);
             let value = self.read(instruction, data)?;
-            self.shared_update(instruction, SharedOp::Store, place, value, false)?;
+            self.shared_update(instruction, SharedOp::Store, place, value, false, false)?;
         }
         for (index, value) in loaded.into_iter().enumerate() {
             let target = register(instruction.destination, step + index as u8);
