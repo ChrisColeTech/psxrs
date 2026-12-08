@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use os::watch::{Stamp, Watched};
 use os::{GuestAccess, GuestCall, GuestCallResult, GuestMapper, RegistryError};
 
-use super::single_process::GuestOps;
+use super::GuestOps;
 
 /// The write-watch has no macOS arm yet (docs/waves/M5b.md §4): a look says it does not know.
 const OUTSIDE: &str = "outside the guest's memory";
@@ -37,11 +37,23 @@ pub(super) struct ImportArgs<'a> {
 }
 
 fn refused(kind: &'static str, address: u64, length: usize, reason: &str) -> RegistryError {
-    RegistryError::new("guest memory", kind, format!("{address:#x}+{length:#x}: {reason}"))
+    RegistryError::new(
+        "guest memory",
+        kind,
+        format!("{address:#x}+{length:#x}: {reason}"),
+    )
 }
 
-fn inside(kind: &'static str, address: u64, length: usize, bound: u64) -> Result<(), RegistryError> {
-    if address.checked_add(length as u64).is_some_and(|end| end <= bound) {
+fn inside(
+    kind: &'static str,
+    address: u64,
+    length: usize,
+    bound: u64,
+) -> Result<(), RegistryError> {
+    if address
+        .checked_add(length as u64)
+        .is_some_and(|end| end <= bound)
+    {
         return Ok(());
     }
     Err(refused(kind, address, length, OUTSIDE))
@@ -152,7 +164,7 @@ impl Access {
 
     /// `Args::map_memory` (hinted, with the guest's protection bits).
     pub(super) fn map(&self, hint: u64, size: u64, protection: u32) -> Result<u64, RegistryError> {
-        super::single_process::refuse_closed(&self.closed, hint, size)?;
+        super::refuse_closed(&self.closed, hint, size)?;
         let placed = unsafe { (self.ops.map)(hint, size, 0x4000) };
         if placed == 0 {
             return Err(RegistryError::new(
@@ -173,7 +185,7 @@ impl Access {
         align: u64,
         check: bool,
     ) -> Result<u64, RegistryError> {
-        super::single_process::refuse_closed(&self.closed, hint, size)?;
+        super::refuse_closed(&self.closed, hint, size)?;
         let placed = unsafe { (self.ops.reserve)(hint, size, align, check as i32) };
         if placed == 0 {
             return Err(RegistryError::new(
@@ -197,9 +209,14 @@ impl Access {
         self.protections.forget(address, size)
     }
 
-    pub(super) fn protected(&self, (address, size): (u64, u64), protection: u32) -> Result<(), RegistryError> {
+    pub(super) fn protected(
+        &self,
+        (address, size): (u64, u64),
+        protection: u32,
+    ) -> Result<(), RegistryError> {
         self.settle()?;
-        let access = os::Protections::access(protection) & (os::Protections::READ | os::Protections::WRITE);
+        let access =
+            os::Protections::access(protection) & (os::Protections::READ | os::Protections::WRITE);
         if unsafe { (self.ops.protect)(address, size, access) } == 0 {
             return Err(RegistryError::new(
                 "guest memory",
@@ -215,55 +232,91 @@ impl Access {
     }
 
     /// `Args::guest_call`, on the calling guest thread.
-    pub(super) fn guest_call(&self, thread: u64, call: GuestCall) -> Result<GuestCallResult, RegistryError> {
+    pub(super) fn guest_call(
+        &self,
+        thread: u64,
+        call: GuestCall,
+    ) -> Result<GuestCallResult, RegistryError> {
         if matches!(call, GuestCall::Current) {
             return Ok(GuestCallResult { thread, value: 0 });
         }
-        super::single_process::refuse_call(&self.closed, &call)?;
+        super::refuse_call(&self.closed, &call)?;
         let gate = &self.ops;
         match call {
             GuestCall::Current => unreachable!(),
             GuestCall::Spawn(context) => {
                 let mut spawned = 0u64;
                 // SAFETY: the runner admits the thread and writes its id into `spawned`.
-                if unsafe { (gate.spawn)(context.entry, context.argument, std::ptr::null(), context.stack_size, context.detached as i32, &mut spawned) } == 0 {
+                if unsafe {
+                    (gate.spawn)(
+                        context.entry,
+                        context.argument,
+                        std::ptr::null(),
+                        context.stack_size,
+                        context.detached as i32,
+                        &mut spawned,
+                    )
+                } == 0
+                {
                     return Err(RegistryError::new("guest call", "spawn", "no free thread"));
                 }
-                Ok(GuestCallResult { thread: spawned, value: 0 })
+                Ok(GuestCallResult {
+                    thread: spawned,
+                    value: 0,
+                })
             }
             GuestCall::Join { thread } => {
                 let (mut value, mut halted) = (0u64, 0i32);
                 // SAFETY: a joined thread writes into the locals before returning.
                 if unsafe { (gate.join)(thread, &mut value, &mut halted) } == 0 {
-                    return Err(RegistryError::new("guest call", "join", format!("thread {thread}")));
+                    return Err(RegistryError::new(
+                        "guest call",
+                        "join",
+                        format!("thread {thread}"),
+                    ));
                 }
                 Ok(GuestCallResult { thread, value })
             }
             GuestCall::Detach { thread } => {
                 // SAFETY: a detach marks the thread and frees its slot when it is done.
                 if unsafe { (gate.detach)(thread) } == 0 {
-                    return Err(RegistryError::new("guest call", "detach", format!("thread {thread}")));
+                    return Err(RegistryError::new(
+                        "guest call",
+                        "detach",
+                        format!("thread {thread}"),
+                    ));
                 }
                 Ok(GuestCallResult { thread, value: 0 })
             }
             GuestCall::Exit { .. } => {
                 // SAFETY: ends the calling thread; it does not return.
                 unsafe { (gate.exit)() };
-                Err(RegistryError::new("guest call", "exit", "the thread returned from its exit"))
+                Err(RegistryError::new(
+                    "guest call",
+                    "exit",
+                    "the thread returned from its exit",
+                ))
             }
             GuestCall::Invoke { entry, argument } => self.invoke(entry, argument),
             GuestCall::Function { entry, arguments } => {
                 let mut value = 0u64;
                 // SAFETY: the runner runs the guest function on this thread and writes `value`.
                 if unsafe { (gate.call_function)(entry, arguments.as_ptr(), &mut value) } == 0 {
-                    return Err(RegistryError::new("guest call", "function", format!("{entry:#x} halted")));
+                    return Err(RegistryError::new(
+                        "guest call",
+                        "function",
+                        format!("{entry:#x} halted"),
+                    ));
                 }
                 Ok(GuestCallResult { thread: 0, value })
             }
             GuestCall::ThreadExitHook { entry } => {
                 // SAFETY: records the hook for every finishing guest thread.
                 unsafe { (gate.set_exit_hook)(entry) };
-                Ok(GuestCallResult { thread: 0, value: 0 })
+                Ok(GuestCallResult {
+                    thread: 0,
+                    value: 0,
+                })
             }
         }
     }
@@ -273,15 +326,23 @@ impl Access {
         let gate = &self.ops;
         let mut spawned = 0u64;
         // SAFETY: as `GuestCall::Spawn`.
-        if unsafe { (gate.spawn)(entry, argument, std::ptr::null(), 1 << 20, 0, &mut spawned) } == 0 {
+        if unsafe { (gate.spawn)(entry, argument, std::ptr::null(), 1 << 20, 0, &mut spawned) } == 0
+        {
             return Err(RegistryError::new("guest call", "invoke", "no free thread"));
         }
         let (mut value, mut halted) = (0u64, 0i32);
         // SAFETY: as `GuestCall::Join`.
         if unsafe { (gate.join)(spawned, &mut value, &mut halted) } == 0 {
-            return Err(RegistryError::new("guest call", "invoke", format!("thread {spawned}")));
+            return Err(RegistryError::new(
+                "guest call",
+                "invoke",
+                format!("thread {spawned}"),
+            ));
         }
-        Ok(GuestCallResult { thread: spawned, value })
+        Ok(GuestCallResult {
+            thread: spawned,
+            value,
+        })
     }
 }
 
@@ -320,7 +381,13 @@ impl<'a> os::Args for ImportArgs<'a> {
         self.access.map(hint, size, protection)
     }
 
-    fn reserve_memory(&self, hint: u64, size: u64, align: u64, check: bool) -> Result<u64, RegistryError> {
+    fn reserve_memory(
+        &self,
+        hint: u64,
+        size: u64,
+        align: u64,
+        check: bool,
+    ) -> Result<u64, RegistryError> {
         self.access.reserve(hint, size, align, check)
     }
 
@@ -328,7 +395,12 @@ impl<'a> os::Args for ImportArgs<'a> {
         self.access.unmapped((address, size))
     }
 
-    fn protect_memory(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
+    fn protect_memory(
+        &self,
+        address: u64,
+        size: u64,
+        protection: u32,
+    ) -> Result<(), RegistryError> {
         self.access.protected((address, size), protection)
     }
 

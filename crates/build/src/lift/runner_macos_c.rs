@@ -9,6 +9,7 @@
 
 pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #include <mach/mach.h>
+#include <mach/mach_vm.h>
 #include <pthread.h>
 #include <signal.h>
 #include <setjmp.h>
@@ -29,6 +30,7 @@ pub const HEADER: &str = r#"#include "psxrs_cpu.h"
 #define LX_TLS_STRIDE 0x1000000ull
 #define LX_STACK_STRIDE 0x4000000ull
 #define LX_HOST_BASE 0x7fff000000000000ull
+#define PAGE_READWRITE (PROT_READ|PROT_WRITE)
 #ifndef VM_FLAGS_OVERWRITE
 #define VM_FLAGS_OVERWRITE 0x4000
 #endif
@@ -48,7 +50,7 @@ typedef struct LxHost{
 typedef struct LxGuestWindow{unsigned char*base;uint64_t size;uint64_t bound;}LxGuestWindow;
 static const LxHost*lx_host;
 static volatile int lifecycle_fault;
-volatile int lx_dispatch_trace;
+volatile long lx_dispatch_trace;
 static volatile int64_t dispatch_address;
 static pthread_mutex_t output_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t thread_lock=PTHREAD_MUTEX_INITIALIZER;
@@ -58,15 +60,16 @@ static void output(const char*format,...){
  va_list args;pthread_mutex_lock(&output_lock);va_start(args,format);vprintf(format,args);
  va_end(args);fflush(stdout);pthread_mutex_unlock(&output_lock);}
 /* The host's guest-memory access is guarded against a guest-window fault becoming a host crash
-   (guest_access.rs calls these with the run's own faults as named errors). */
+   (guest_access.rs calls these with the run's own faults as named errors). `lx_host_mem_*`:
+   `lx_guest_read`/`lx_guest_write` are `psxrs_cpu.h`'s inline guest helpers. */
 static _Thread_local sigjmp_buf access_guard;
 static _Thread_local volatile int access_armed;
 static _Thread_local volatile uint64_t access_fault;
-int lx_guest_read(uint64_t address,void*dst,size_t n,uint64_t*fault){
+int lx_host_mem_read(uint64_t address,void*dst,size_t n,uint64_t*fault){
  access_armed=1;access_fault=0;
  if(sigsetjmp(access_guard,1)){access_armed=0;if(fault)*fault=access_fault;return 0;}
  memcpy(dst,guest_base+address,n);access_armed=0;return 1;}
-int lx_guest_write(uint64_t address,const void*src,size_t n,uint64_t*fault){
+int lx_host_mem_write(uint64_t address,const void*src,size_t n,uint64_t*fault){
  access_armed=1;access_fault=0;
  if(sigsetjmp(access_guard,1)){access_armed=0;if(fault)*fault=access_fault;return 0;}
  memcpy(guest_base+address,src,n);access_armed=0;return 1;}
@@ -85,15 +88,17 @@ static unsigned char*vm_reserve(uint64_t at,uint64_t size){
  if(result!=KERN_SUCCESS)fprintf(stderr,"lift: the guest window at %llx could not be reserved (error %d)\n",
   (unsigned long long)at,result);
  return result==KERN_SUCCESS?(unsigned char*)(uintptr_t)address:0;}
-/* Commits [a, a+n) read-write, at 16 KiB granularity; 0 for a bad or overlapping range. */
-static void*commit_guest(uint64_t a,uint64_t n){uint64_t p=a&~0x3fffull,e=(a+n+0x3fff)&~0x3fffull;
- if(!n||e>LX_GUEST_BOUND||e<=p)return 0;if(mprotect(guest_base+p,(size_t)(e-p),PROT_READ|PROT_WRITE))return 0;
+/* Commits [a, a+n) read-write, at 16 KiB granularity; 0 for a bad or overlapping range. The
+   protection is the Windows signature's, unused here: a commit is always read-write. */
+static void*commit_guest(uint64_t a,uint64_t n,unsigned protection){uint64_t p=a&~0x3fffull,e=(a+n+0x3fff)&~0x3fffull;
+ (void)protection;if(!n||e>LX_GUEST_BOUND||e<=p)return 0;
+ if(mprotect(guest_base+p,(size_t)(e-p),PROT_READ|PROT_WRITE))return 0;
  return guest_base+a;}
 /* UNMAP: the pages come back zero and untracked at their next commit. */
 static int decommit_guest(uint64_t a,uint64_t n){uint64_t p=a&~0x3fffull,e=(a+n+0x3fff)&~0x3fffull;
  if(!n||e>LX_GUEST_BOUND||e<=p)return 0;memset(guest_base+p,0,(size_t)(e-p));
  return!mprotect(guest_base+p,(size_t)(e-p),PROT_NONE);}
-static int map_range(uint64_t a,uint64_t n){return!commit_guest(a,n);}
+static int map_range(uint64_t a,uint64_t n){return!commit_guest(a,n,PAGE_READWRITE);}
 /* Whether the 16 KiB page at `a` is committed: its region keeps read or write access. */
 static int page_committed(uint64_t a){mach_vm_address_t address=(mach_vm_address_t)(uintptr_t)(guest_base+a);
  mach_vm_size_t size=0;vm_region_basic_info_data_64_t info;mach_msg_type_number_t count=VM_REGION_BASIC_INFO_COUNT_64;
@@ -127,13 +132,15 @@ static int bind_imports(void){for(size_t i=0;imports[i].slot;i++){uint64_t t=imp
 static int setup_tls(Cpu*c,uint64_t thread){uint64_t total=0,max=0;for(size_t i=0;tls[i].id;i++){
  uint64_t n=(uint64_t)(-tls[i].offset);if(n>total)total=n;if(tls[i].id>max)max=tls[i].id;}
  size_t dto=(size_t)((total+0x10f)&~15ull),size=dto+(size_t)(max+1)*8;
- uint64_t base=LX_TLS+(thread?thread-1:0)*LX_TLS_STRIDE;unsigned char*p=commit_guest(base,size);
+ uint64_t base=LX_TLS+(thread?thread-1:0)*LX_TLS_STRIDE;unsigned char*p=commit_guest(base,size,0);
  if(!p)return 1;memset(p,0,size);uint64_t*dtv=(uint64_t*)(p+dto);
  for(size_t i=0;tls[i].id;i++){unsigned char*d=p+total+tls[i].offset;memcpy(d,guest_base+tls[i].image,(size_t)tls[i].file);
   dtv[tls[i].id]=base+total+tls[i].offset;}unsigned char*tcb=p+total;uint64_t gtcb=base+total;
  *(uint64_t*)tcb=gtcb;*(uint64_t*)(tcb+8)=base+dto;*(uint64_t*)(tcb+0x10)=gtcb;
  *(uint64_t*)(tcb+0x28)=0x595e9fbd94fda766ull;if(thread<=1)for(size_t i=0;tls_slots[i];i++)
  *(uint64_t*)(guest_base+tls_slots[i])=gtcb;c->fs_base=gtcb;return 0;}
+ /* Defined by the dispatch table (`functions.c`): a nonlocal transfer's return and a listed point. */
+void lx_host_return(Cpu*c,uint64_t slot,uint64_t back);int lx_listed(uint64_t at);
 /* The host's only way into the guest: at c->rip. The portable lane folds MXCSR in its helpers. */
 static void enter_guest(Cpu*c,uint64_t slot,uint64_t back){lx_dispatch(c);lx_host_return(c,slot,back);}
 static void run_at(Cpu*c,uint64_t a){uint64_t slot=c->gpr[4]-=8;lx_store(c,slot,8,LX_SENTINEL);c->rip=a;
@@ -187,7 +194,7 @@ void lx_host_import(Cpu*c,uint32_t x){uint64_t integers[6]={c->gpr[7],c->gpr[6],
  int integer=0;if(lx_host->host_import(x,thread,caller,integers,vector_words,stack,c->fs_base,&value,&integer)){lx_ending(c);return;}
  if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 /* Guest threads, one per pthread. Ids are reused round-robin from 2; main is 1. */
-typedef struct{uint64_t id,entry,arg,more[3],stack,result;int halted,detached,done,live;int handle;pthread_t pthread;Cpu*cpu;}GuestThread;
+typedef struct{uint64_t id,entry,arg,more[3],stack,result;int halted,detached,done,live;pthread_t pthread;Cpu*cpu;}GuestThread;
 static GuestThread threads[LX_THREADS];static volatile int64_t thread_exit_hook,next_thread=1;
 static uint64_t thread_cursor=1;
 static uint64_t claim_thread(void){uint64_t id=0;for(uint64_t n=0;n<LX_THREADS-2;n++){
@@ -197,10 +204,11 @@ static uint64_t claim_thread(void){uint64_t id=0;for(uint64_t n=0;n<LX_THREADS-2
 static void free_thread(GuestThread*t){memset(t,0,sizeof(*t));}
 static void report_thread(const char*what,uint64_t id,Cpu*c);
 static void*cpu_create(uint64_t thread);static void cpu_start(Cpu*c);
+static void run_key_destructors(Cpu*c,uint64_t out);
 static void*guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);if(!c)return 0;
  ThreadContext context={t->id,c};pthread_setspecific(context_key,&context);
  uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;
- if(!commit_guest(base,t->stack)||setup_tls(c,t->id)){free(c);return 0;}
+ if(!commit_guest(base,t->stack,0)||setup_tls(c,t->id)){free(c);return 0;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_BOUND;c->stack_base=base;c->stack_size=t->stack;
  c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];
  t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];t->halted=c->halted!=0;
@@ -211,7 +219,6 @@ static void*guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);
  run_key_destructors(c,base);pthread_mutex_lock(&thread_lock);t->done=1;t->cpu=0;pthread_mutex_unlock(&thread_lock);
  if(t->detached){pthread_mutex_lock(&thread_lock);free_thread(t);pthread_mutex_unlock(&thread_lock);}
  free(c);return 0;}
-static void run_key_destructors(Cpu*c,uint64_t out);
 uint64_t lx_guest_spawn(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t stack,
  int detached,uint64_t*thread){if(!entry||stack<0x4000)return 0;uint64_t id=claim_thread();if(!id)return 0;
  GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;t->stack=stack;
@@ -244,7 +251,7 @@ static uint64_t map_place(uint64_t hint,uint64_t size,uint64_t align){
   if(end<base||end>LX_GUEST_SIZE)return 0;uint64_t want=end>(uint64_t)next&&base>=LX_MAP?end:(uint64_t)next;
   if(want==(uint64_t)next||__atomic_compare_exchange_n(&map_next,&next,(int64_t)want,0,__ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST))return base;}}
 uint64_t lx_guest_map(uint64_t hint,uint64_t size,uint64_t align){uint64_t a=map_place(hint,size,align);
- return a&&commit_guest(a,size)?a:0;}
+ return a&&commit_guest(a,size,0)?a:0;}
 uint64_t lx_guest_reserve(uint64_t hint,uint64_t size,uint64_t align,int check){
  if(check&&any_committed(hint,size))return 0;return map_place(hint,size,align);}
 int lx_guest_unmap(uint64_t a,uint64_t n){return n&&a+n>=a&&a+n<=LX_GUEST_BOUND&&decommit_guest(a,n);}
@@ -300,7 +307,7 @@ int lx_runner_run(const LxHost*host){
  if(!guest_base||!host)return 2;lx_host=host;
  if(load_modules())return 3;if(bind_imports())return 4;
  Cpu c;cpu_start(&c);
- if(setup_tls(&c,1))return 6;if(!commit_guest(LX_STACK,@STACK@))return 7;
+ if(setup_tls(&c,1))return 6;if(!commit_guest(LX_STACK,@STACK@,0))return 7;
  c.memory_base=(uint64_t)(uintptr_t)guest_base;c.memory_size=LX_GUEST_BOUND;c.stack_base=LX_STACK;
  ThreadContext main_context={1,&c};pthread_setspecific(context_key,&main_context);
  threads[1].id=1;threads[1].cpu=&c;threads[1].live=1;c.stack_size=@STACK@;c.gpr[4]=c.stack_base+c.stack_size-16;

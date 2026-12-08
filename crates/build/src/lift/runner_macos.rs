@@ -34,11 +34,17 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     let address = boundary.map_or(0, |value| value.address);
     let callsite = boundary.map_or(0, |value| value.callsite);
     let main = super::runner_macos_c::MAIN
-        .replace("@STACK@", &format!("{:#x}", manifest.runtime.main_stack_size))
+        .replace(
+            "@STACK@",
+            &format!("{:#x}", manifest.runtime.main_stack_size),
+        )
         .replace("@BOUNDARY@", &format!("{address:x}"))
         .replace("@CALLSITE@", &format!("{callsite:x}"))
         .replace("@ENTRY@", &format!("{entry:x}"))
-        .replace("@ARGC@", &crate::constants::guest::ARGUMENT_COUNT.to_string());
+        .replace(
+            "@ARGC@",
+            &crate::constants::guest::ARGUMENT_COUNT.to_string(),
+        );
     out.push_str(&main);
     Ok(out)
 }

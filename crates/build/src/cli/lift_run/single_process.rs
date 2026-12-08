@@ -73,11 +73,11 @@ struct Run {
 type Registry = os::Registry;
 
 /// The named stop: a failed import's message, or the guest's halt.
-struct Done {
-    stopped: Option<String>,
-    trace: Vec<ImportTrace>,
-    calls: u64,
-    halted: u32,
+pub(super) struct Done {
+    pub(super) stopped: Option<String>,
+    pub(super) trace: Vec<ImportTrace>,
+    pub(super) calls: u64,
+    pub(super) halted: u32,
 }
 
 pub(super) fn execute(
@@ -90,10 +90,17 @@ pub(super) fn execute(
     let image = std::path::Path::new(root).join(crate::constants::host::IMAGE);
     let handle = dlopen(&image)?;
     let ops = resolve_ops(handle)?;
-    let mut window = LxGuestWindow { base: std::ptr::null_mut(), size: 0, bound: 0 };
+    let mut window = LxGuestWindow {
+        base: std::ptr::null_mut(),
+        size: 0,
+        bound: 0,
+    };
     // SAFETY: `lx_guest_prepare` fills `window` with the reserved base, size and span.
     if unsafe { prepare(handle, &mut window) } != 0 {
-        return Err(format!("{}: the guest window could not be reserved", image.display()));
+        return Err(format!(
+            "{}: the guest window could not be reserved",
+            image.display()
+        ));
     }
     let ops = GuestOps {
         base: window.base as usize,
@@ -144,11 +151,18 @@ pub(super) fn execute(
     Ok(result)
 }
 
-pub(super) fn refuse_closed(closed: &std::ops::Range<u64>, address: u64, size: u64) -> Result<(), RegistryError> {
+pub(super) fn refuse_closed(
+    closed: &std::ops::Range<u64>,
+    address: u64,
+    size: u64,
+) -> Result<(), RegistryError> {
     super::lift_protocol::closed::check(closed, address, size)
 }
 
-pub(super) fn refuse_call(closed: &std::ops::Range<u64>, call: &GuestCall) -> Result<(), RegistryError> {
+pub(super) fn refuse_call(
+    closed: &std::ops::Range<u64>,
+    call: &GuestCall,
+) -> Result<(), RegistryError> {
     super::lift_protocol::closed::check_call(closed, call)
 }
 
@@ -174,10 +188,22 @@ unsafe extern "C" fn serve(
     let integers = unsafe { std::slice::from_raw_parts(integers, 6) };
     let vectors = unsafe { std::slice::from_raw_parts(vectors, 16) };
     let stack = unsafe { std::slice::from_raw_parts(stack, 4) };
-    let args = access::ImportArgs { integers, vectors, stack, fs_base, thread, access: &run.access };
+    let args = access::ImportArgs {
+        integers,
+        vectors,
+        stack,
+        fs_base,
+        thread,
+        access: &run.access,
+    };
     let answered = match run.bound.get(index as usize) {
         Ok(import) => {
-            let call = os::BoundCall { backend: Backend::Lift, thread, caller, args: &args };
+            let call = os::BoundCall {
+                backend: Backend::Lift,
+                thread,
+                caller,
+                args: &args,
+            };
             let (library, nid) = (import.module().to_owned(), import.nid().to_owned());
             let result = run.registry.call_bound(import, call);
             if let Err(error) = &result {
@@ -186,7 +212,10 @@ unsafe extern "C" fn serve(
                         caller,
                         thread,
                         integers: integers.try_into().unwrap_or_default(),
-                        stack: [stack.first().copied().unwrap_or(0), stack.get(1).copied().unwrap_or(0)],
+                        stack: [
+                            stack.first().copied().unwrap_or(0),
+                            stack.get(1).copied().unwrap_or(0),
+                        ],
                     };
                     trace::write(&trace::fault_line(&library, &nid, &site, error));
                     let mut stop = run.stop.lock().unwrap_or_else(|lock| lock.into_inner());
@@ -201,15 +230,24 @@ unsafe extern "C" fn serve(
     };
     match answered {
         Ok(Value::Integer(v)) => {
-            unsafe { *value = v; *integer = 1 };
+            unsafe {
+                *value = v;
+                *integer = 1
+            };
             0
         }
         Ok(Value::Float(v)) => {
-            unsafe { *value = v.to_bits(); *integer = 0 };
+            unsafe {
+                *value = v.to_bits();
+                *integer = 0
+            };
             0
         }
         Err(_) => {
-            unsafe { *value = 0; *integer = 1 };
+            unsafe {
+                *value = 0;
+                *integer = 1
+            };
             1
         }
     }
@@ -233,8 +271,8 @@ fn resolve_ops(handle: *mut c_void) -> Result<GuestOps, String> {
             base: 0,
             size: 0,
             bound: 0,
-            read: resolve(handle, b"lx_guest_read\0")?,
-            write: resolve(handle, b"lx_guest_write\0")?,
+            read: resolve(handle, b"lx_host_mem_read\0")?,
+            write: resolve(handle, b"lx_host_mem_write\0")?,
             spawn: resolve(handle, b"lx_guest_spawn\0")?,
             join: resolve(handle, b"lx_guest_join\0")?,
             detach: resolve(handle, b"lx_guest_detach\0")?,
@@ -254,7 +292,10 @@ fn resolve_ops(handle: *mut c_void) -> Result<GuestOps, String> {
 unsafe fn resolve<T>(handle: *mut c_void, name: &'static [u8]) -> Result<T, String> {
     let symbol = unsafe { libc::dlsym(handle, name.as_ptr().cast()) };
     if symbol.is_null() {
-        return Err(format!("the image does not export {}", String::from_utf8_lossy(name)));
+        return Err(format!(
+            "the image does not export {}",
+            String::from_utf8_lossy(name)
+        ));
     }
     Ok(unsafe { std::mem::transmute_copy(&symbol) })
 }
@@ -268,6 +309,7 @@ unsafe fn prepare(handle: *mut c_void, window: *mut LxGuestWindow) -> i32 {
 
 unsafe fn runner_run(handle: *mut c_void, host: *const LxHost) -> i32 {
     let symbol = unsafe { libc::dlsym(handle, b"lx_runner_run\0".as_ptr().cast()) };
-    let call: unsafe extern "C" fn(*const LxHost) -> i32 = unsafe { std::mem::transmute_copy(&symbol) };
+    let call: unsafe extern "C" fn(*const LxHost) -> i32 =
+        unsafe { std::mem::transmute_copy(&symbol) };
     unsafe { call(host) }
 }

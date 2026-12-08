@@ -1,44 +1,70 @@
+#[cfg(windows)]
 mod called;
+#[cfg(windows)]
 mod channel;
 pub(crate) mod closed;
+#[cfg(windows)]
 mod context;
 pub(crate) mod faults;
+#[cfg(windows)]
 mod guest_access;
+#[cfg(windows)]
 mod guest_call;
+#[cfg(windows)]
 mod image;
 pub(crate) mod imports;
+#[cfg(windows)]
 mod progress;
+#[cfg(windows)]
 mod protect;
-pub(crate) mod sampler;
+#[cfg(windows)]
+mod sampler;
+#[cfg(windows)]
 mod serve;
 #[cfg(windows)]
 mod slot_workers;
 pub(crate) mod trace;
-pub(crate) mod transit;
+#[cfg(windows)]
+mod transit;
+#[cfg(windows)]
 mod workers;
 
+#[cfg(windows)]
 use std::path::Path;
-use std::sync::{Arc, mpsc};
+use std::sync::Arc;
+#[cfg(windows)]
+use std::sync::mpsc;
+#[cfg(windows)]
 use std::time::Duration;
 
+#[cfg(windows)]
 use channel::{Channel, Event};
+#[cfg(windows)]
 use context::Context;
+#[cfg(windows)]
 use faults::Faults;
+#[cfg(windows)]
 use imports::{Bound, host_imports};
+#[cfg(windows)]
 use os::{ImportTrace, RegistryError, Value};
+#[cfg(windows)]
 use sampler::marks;
+#[cfg(windows)]
 use transit::Step;
 
+#[cfg(windows)]
 use crate::lift::Manifest;
 
 /// How long a run that ends on a failed import waits for the calls still running.
+#[cfg(windows)]
 const FAULT_LEAVE: Duration = Duration::from_secs(2);
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 #[path = "tests/lift_protocol.rs"]
 mod tests;
 
 /// Runs the package once: its calls, and how many there were. A `continuing` run keeps none.
+#[cfg(windows)]
 pub(super) fn execute(
     root: &Path,
     manifest: &Manifest,
@@ -186,6 +212,7 @@ pub(super) fn execute(
     Ok((trace, registry.calls()))
 }
 
+#[cfg(windows)]
 fn respond(
     channel: &Channel,
     request: u64,

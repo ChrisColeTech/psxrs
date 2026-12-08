@@ -10,6 +10,8 @@ mod late_modules;
 pub(crate) mod lift_protocol;
 mod modules;
 mod process_memory;
+#[cfg(not(windows))]
+mod single_process;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -58,7 +60,7 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
     }
     let manifest = read_manifest(root)?;
     crate::lift::cpu_level::check(manifest.cpu.as_deref())?;
-    let image = root.join("lift-image.exe");
+    let image = root.join(crate::constants::host::IMAGE);
     let hash = crate::lift::hash_file(&image).map_err(|error| error.to_string())?;
     if hash != manifest.output_sha256 {
         return Err(format!("{}: output SHA-256 mismatch", image.display()));
@@ -68,37 +70,87 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
         return Err(format!("{}: {}", root.display(), relink::OTHER_PROTOCOL));
     }
     let memory = process_memory::sizes(root, &manifest)?;
-    let (first, calls) = lift_protocol::execute(root, &manifest, memory, devices, continuing)?;
-    // The repeat proves the startup boundary's trace is deterministic; a run that continues
-    // past it into the game is one run, and keeps no trace (`PSXRS_X5_IMPORT_TRACE` prints one).
-    if !continuing {
-        let (second, _) = lift_protocol::execute(root, &manifest, memory, devices, false)?;
-        if first.len() != second.len()
-            || first
-                .iter()
-                .zip(&second)
-                .any(|(left, right)| !left.semantic_eq(right))
-        {
-            return Err("lift repeat semantic traces differ".to_owned());
+    #[cfg(windows)]
+    {
+        areport::windows(root, &manifest, memory, devices, continuing)
+    }
+    #[cfg(not(windows))]
+    {
+        areport::macos(root, &manifest, memory, devices, continuing)
+    }
+}
+
+/// The two backends' runs and their shared output (the import JSON, the boundary and the metrics).
+mod areport {
+    use std::path::Path;
+
+    use os::ImportTrace;
+
+    use super::families;
+    use crate::lift::Manifest;
+
+    /// The Windows two-process run, with its determinism repeat; the boundary and metrics follow.
+    #[cfg(windows)]
+    pub(super) fn windows(
+        root: &Path,
+        manifest: &Manifest,
+        memory: super::MemorySizes,
+        devices: &families::Devices,
+        continuing: bool,
+    ) -> Result<(), String> {
+        let (first, calls) =
+            super::lift_protocol::execute(root, manifest, memory, devices, continuing)?;
+        if !continuing {
+            let (second, _) =
+                super::lift_protocol::execute(root, manifest, memory, devices, false)?;
+            if first.len() != second.len()
+                || first
+                    .iter()
+                    .zip(&second)
+                    .any(|(left, right)| !left.semantic_eq(right))
+            {
+                return Err("lift repeat semantic traces differ".to_owned());
+            }
         }
+        report(&first, manifest, calls);
+        Ok(())
     }
-    for entry in &first {
-        let json = serde_json::to_string(entry).map_err(|error| error.to_string())?;
-        println!("import-json:{json}");
+
+    /// The macOS single-process run; the named stop is its own, and the boundary and metrics follow.
+    #[cfg(not(windows))]
+    pub(super) fn macos(
+        root: &Path,
+        manifest: &Manifest,
+        memory: super::MemorySizes,
+        devices: &families::Devices,
+        continuing: bool,
+    ) -> Result<(), String> {
+        let done = super::single_process::execute(root, manifest, memory, devices, continuing)?;
+        match done.stopped {
+            Some(stop) => return Err(format!("lift guest stopped at {stop}")),
+            None if done.halted != 0 => {
+                return Err(format!("lift guest halted (exit {})", done.halted));
+            }
+            None => {}
+        }
+        report(&done.trace, manifest, done.calls);
+        Ok(())
     }
-    let boundary = manifest
-        .runtime
-        .boundary
-        .as_ref()
-        .ok_or_else(|| "lift manifest has no startup boundary".to_owned())?;
-    println!(
-        "boundary:{}:{:#x}:callsite={:#x}",
-        boundary.name, boundary.address, boundary.callsite
-    );
-    println!(
-        "metrics backend=lift status=0 calls={calls} leaked-mappings=0 leaked-handlers=0 leaked-tls=0"
-    );
-    Ok(())
+
+    fn report(entries: &[ImportTrace], manifest: &Manifest, calls: u64) {
+        for entry in entries {
+            let json = serde_json::to_string(entry).unwrap_or_default();
+            println!("import-json:{json}");
+        }
+        let boundary = manifest.runtime.boundary.as_ref();
+        let address = boundary.map_or(0, |value| value.address);
+        let name = boundary.map_or("", |value| value.name.as_str());
+        let callsite = boundary.map_or(0, |value| value.callsite);
+        println!("boundary:{name}:{address:#x}:callsite={callsite:#x}");
+        println!(
+            "metrics backend=lift status=0 calls={calls} leaked-mappings=0 leaked-handlers=0 leaked-tls=0"
+        );
+    }
 }
 
 pub fn read_manifest(root: &Path) -> Result<Manifest, String> {

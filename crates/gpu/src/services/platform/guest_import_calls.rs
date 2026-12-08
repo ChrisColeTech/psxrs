@@ -64,7 +64,14 @@ pub(super) fn map_view(handle: u64, section: &GuestSection) -> Result<usize, Str
     }
 }
 
-#[cfg(not(windows))]
+/// The section is already in this process's address space (the single-process runner's window):
+/// `handle` is the in-process base `GuestSections::open` returned, so the view is that pointer.
+#[cfg(target_os = "macos")]
+pub(super) fn map_view(handle: u64, _section: &GuestSection) -> Result<usize, String> {
+    Ok(handle as usize)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(super) fn map_view(_handle: u64, _section: &GuestSection) -> Result<usize, String> {
     Err("guest sections are mapped on Windows only".into())
 }
@@ -83,7 +90,6 @@ pub(super) fn unmap_view(address: usize) {
 
 #[cfg(not(windows))]
 pub(super) fn unmap_view(_address: usize) {}
-
 fn bound(
     context: &Context,
     info: vk::BufferCreateInfo<'_>,
