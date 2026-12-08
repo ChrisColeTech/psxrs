@@ -143,7 +143,9 @@ fn flip_presents_completes_and_raises_the_event() {
     assert_eq!(f.video("U46NwOiJpys", vec![1, 16, 1, 0]), 0x8029_000a);
     assert_eq!(f.video("U46NwOiJpys", vec![1, 5, 1, 0]), 0x8029_000a);
     let mut refused = false;
-    for _ in 0..4 {
+    // The refusal needs the two presents inside one vblank of the last completion; a hosted CI
+    // runner can stall past that, so allow many tries (each is about one frame).
+    for _ in 0..32 {
         // A flip that was not due when presented completes at a vblank: wait for the queue.
         while f.video("zgXifHT9ErY", vec![1]) != 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
