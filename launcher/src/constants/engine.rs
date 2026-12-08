@@ -12,8 +12,13 @@ pub const PSXRS_FOLDER_FILES: [&[&str]; 3] = [
     &["app0", "source/eboot.bin", "sce_sys/param.json"],
     &["eboot.bin", "sce_sys/param.json"],
 ];
-/// In a build's data folder (`<name>_data`, its package): the lifted program and the manifest.
+/// In a build's data folder (`<name>_data`, its package): the lifted program and the manifest. The
+/// image is the runner `lift-image.exe` on Windows, the dylib the player loads elsewhere
+/// (docs/13 §4.6/§4.8).
+#[cfg(windows)]
 pub const PSXRS_IMAGE: &str = "lift-image.exe";
+#[cfg(not(windows))]
+pub const PSXRS_IMAGE: &str = "lift-image.dylib";
 pub const PSXRS_MANIFEST: &str = "manifest.json";
 /// The player keeps its psxrs.ini and logs in `<name>_data.host` beside the package (docs/03 §5).
 pub const HOST_SUFFIX: &str = ".host";
@@ -23,8 +28,11 @@ pub const PLAYER_SETTINGS: &str = "psxrs.ini";
 pub const PSXRS_ERROR: &str = "psxrs-build: ";
 /// An engine's exit code for arguments it does not take, a verb it does not have among them.
 pub const EXIT_BAD_ARGUMENTS: i32 = 2;
-/// A build goes into `<source folder or Build location>\psxrs\<name>`.
+/// A build goes into `<source folder or Build location>\psxrs\<name>` (Windows and Linux).
 pub const BUILDS_FOLDER: &str = "psxrs";
+/// The default build root on macOS (docs/13 §6): `PSXRS_GAMES_DIR`, else `<repo>/games`.
+pub const ENV_GAMES_DIR: &str = "PSXRS_GAMES_DIR";
+pub const GAMES_FOLDER: &str = "games";
 /// `PSXRS_DATA_DIR`: psxrs's data folder instead of `%LOCALAPPDATA%\psxrs` (development, tests).
 /// A game started from the launcher inherits it, so its storage follows.
 pub const ENV_DATA_DIR: &str = "PSXRS_DATA_DIR";
