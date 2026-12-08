@@ -38,7 +38,7 @@ the §5.3 "Needs".
 | M5c | 2 | needs-M1a (`mac_reference`) + M5a + Q-M16 | | `census` verb exists (`cli/census.rs`); `form_census.rs` present | x87 80-bit path vs SoftFloat `extF80`; census of x87/`cmpxchg16b`/AJM/Videodec |
 | M6 | 2 | needs-M5b (M5c only if the census lists x87/`cmpxchg16b` on First Light's path) | | | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
-| ML | 3 | **partial** — launcher macOS backend + tests committed (`ae5ac6a2`, `c7146036`; 67/0); integration (M3 socket + M5a build + `.app`) not started | D-M2 | `launcher/src/services/platform/macos_process.rs` + `unix_tree.rs` | — |
+| ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (drop `psxrs/` level, build to `games/<name>`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
 | M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
 | M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
 | B-0 | Lane B | **partial** — arm64 lowering + probe committed (`2c38ef63`), but the reference is the **superseded** Windows-recordings gate, not rev-4's Lane-A-lifted-C (§5.2) | | `relinker/src/arm64/{emit,recordings}.rs`, `tests/arm64_probe.rs`; Mach-O run + `otool -tv` | 5 shapes: add/load/store/je/call/ret. **Missing: compare vs Lane A's lifted C on the Mac; recordings gate (`recordings.rs:17-19`, `arm64_probe.rs:78-89`) is stale** |
@@ -97,6 +97,5 @@ step needs a Windows machine, run or recording.
 | Wave | Branch | Worktree | Owns |
 |---|---|---|---|
 | M5b (runner) | `m5b` | `psxrs-m5b` | `crates/build` runner + `crates/gpu` guest memory |
-| ML (launcher + `.app`) | `ml` | `psxrs-ml` | `launcher/` + `.app` + `launcher-macos` CI |
 
 N/ process: each waves merges into `macos` only after the lead (§7) re-runs its gate independently.
