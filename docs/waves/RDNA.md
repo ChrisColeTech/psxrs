@@ -4228,4 +4228,121 @@ again at the wave's lane 0 in a group of several rows: lane 0's x, y, z from the
 Proof: `shader gfx10_lane_zero` (16 x 16, four waves, every thread's stored value from the IR),
 `gpu gfx10_lane_zero` on bus 02. **Assumption (ours, not measured on the console; the same as
 `wave.rs`'s `lane_place`):** the lanes of a wave in a 2D group are numbered x first, then y, then z.
-Not yet counted on the census: 8cd8446, 8d04826 and 8ebc4a3 still need rerunning by name.
+The three were rerun by name afterwards (reasons above).
+
+## Handover for successor 21 (2026-12-08, `wave-buffers`, after `b435849a`)
+
+Rules as the successor 20 brief (bus 02 only, Idle priority and `CARGO_BUILD_JOBS=4`, Edit/Write
+only, gates on the merged tree, no other game than GTA VI, never push to main; the picture agent
+runs GTA VI on bus 04 and the lead forwards live stops, which go first). Tools: `gfx10_inspect_dumps`
+and `gfx10_coverage_dumps` with `PSXRS_GFX10_TITLE` and `PSXRS_GFX10_ONLY=shaders.rpf@<offset>,..`
+(a stopped dispatch's program hash also works for `gfx10_inspect_dumps`; **set the variables in the
+same command**). Prebuilt release test exes are under `target/release/deps` and run without
+cargo (one build at a time; a running exe can't be overwritten, so don't relink the census test
+while its run is on). `llvm-mc` assembles hand-written tests
+(`-arch=amdgcn -mcpu=gfx1013 -mattr=-wavefrontsize32,+wavefrontsize64 -show-encoding`; write the
+`.s` file in the scratchpad with Write). Test programs for the new rules: `gfx10_support/`
+`lane_zero_program.rs`, `mbcnt_program.rs`, `bcnt_program.rs` (words, expected values by the ISA),
+with `shader` tests of the same names and `gpu` device tests (run with `PSXRS_VULKAN=1
+PSXRS_GPU_BUS=02 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_LAYER_PATH=D:\Projects\
+RecompLauncherEngine\build\tools\vksdk-x\Bin`; a device test's buffer is 4 KiB).
+
+**What this session did:** `lanes/ballot.rs` (ballots of every-lane EXEC are constants),
+`lanes/first.rs` (v_readfirstlane at lane 0 in groups of several rows), `lanes/uniform.rs`
+(`mask_inside_block`, `mask_in_open_loops`: a mask read as an integer is exact when each
+lane-dependent part of the block's predicate is implied by the mask's bit, by truth table
+(`truth_table.rs`, selects expanded), or the same in every lane; outside loops every mask is
+exact, as a block's narrowness doesn't matter to a ballot), the 44c73da7 `v_mbcnt` stop, the
+`s_bcnt1` stop outside loops. GTA VI census at `7e8194f1`/`506fee94`: 5,204 pass `spirv-val`, 1,319
+compile with a dispatch check, 0 rejected. **PS4 fingerprint on the final tree (`b435849a`):
+`348123fa99a19c2e`, unchanged** (`coverage_dumps`, 461 s).
+
+**1. (live, blocks GTA VI) `44c73da7` `s_bcnt1_i32_b64 s20, s[10:11]` at word 0x7b, inside the loop
+whose header is word 0x3e.** The finding is in "44c73da7's `s_bcnt1` inside the loop" above. Two
+options, both gfx10 only (the PS4 fingerprint must not move):
+- **A (the design; one plug, wide effect): carry the open loop's exec as a variable.** In
+  `translate/carry.rs::Translator::open`, where the loop's predicate variable `active` is made,
+  set the exec slot to `and(exec_at_entry, active)` for a gfx10 loop (a lane that left the loop
+  then has exec 0 in every later turn, so a compare's bit, outcome AND exec, is 0 for it, and
+  `mask_in_open_loops` proves `bit` implies the header variable with no further rule). Cheap to
+  write, **expensive to prove**: it changes the IR of every gfx10 program with a loop, so the whole
+  GTA VI census must be compared by name (none may be lost: `gfx10_coverage_dumps`, ~15 min with
+  the machine busy) and the loop tests (`gfx10_loops`-style tests, anything with `together`)
+  rerun. The exec at a loop's header is "entry exec AND still in the loop" only where the
+  loop's predicate follows EXEC (divergent loops that clear a lane's bit when it leaves, waterfall
+  loops); check `s_cbranch_execnz` back edges against it, and a loop whose exec is restored from a
+  saved value (`s_mov_b64 exec, s[8:9]`) each turn.
+- **B (cheaper to write, narrower): AND the ballot's bit with every open loop's header predicate**
+  in `lanes/ballot.rs::ballot_on` (return `and(bit, header)` instead of `bit`). Sound only for a
+  mask whose dropped lanes are 0 on the hardware (written this turn from exec-masked compares and
+  ANDs); a mask made with `s_not`/`s_orn2` has 1s for lanes that left, and B would give them 0.
+  Needs a check that the formula has no NOT/ORN2 above its exec-masked parts. 44c73da7's mask is
+  `vcc & (v_cmp ...)`, an AND of exec-masked bits, so B would pass it. **B is cheaper; A is the
+  complete fix.** Whichever, the **device test** is a loop in which lanes leave at different
+  turns, with a mask made inside the loop and `s_bcnt1`/`v_mbcnt` of it read inside a narrower
+  block in the same turn: e.g. v2 = t & 7 as the lane's trip count; each turn `v_cmp_gt_u32 vcc,
+  v2, v3` (v3 the counter), `s_and_saveexec_b64 s[14:15], vcc`, `s_cbranch_execz` out, the mask
+  from a second compare, `s_bcnt1` in a lane-63-only block (as `bcnt_program.rs`), counter += 1,
+  the back edge; store the count of the last turn per thread; two waves of 64 with different
+  trip counts (the ISA's value from a model of the loop, as `bcnt_program.rs::expected`). IR
+  proof for both waves with `group_ir` (it has no loop support: `assert!(program.loops.is_empty())`,
+  so either extend it to evaluate a recorded loop turn by turn, or prove through the interpreter
+  `gfx10_support/interpreter`) and the bus 02 run. After 44c73da7 compiles, rerun it through the
+  dispatch check (p34: `D:\Projects\psxrs-gta6-picture\build\play`) to see what it hits next.
+
+**1b. (from the picture agent's p35diag list, GTA6-PLAN.md 6.2; goes right after 44c73da7: the
+biggest class by programs) `buffer_store_format_x`, "format 5 (V# words 00000000, 00005204) has
+no rule for a store of 1 channels": 40 programs, up from 7.** The text comes from
+`translate/gfx10/formatted_store.rs::store_format` (the `refused()` closure; the check after it
+looks the format up by number). RDNA.md's row on formatted stores (search "Refused by number:
+formats 1-19") says formats 1-19 are refused because an element under a dword shares its dword
+with other threads' elements and needs a masked update the dispatch check doesn't take yet;
+format 5 is in that range. Read what format 5 is in the format table (`BufferFormat`,
+`guest/buffer_format.rs`) first: if its element is a whole dword per thread (or the elements
+are disjoint by the thread's index), it needs no masked update and the refusal is only the
+table's; if it is a sub-dword element, it needs the masked update (`address & !3`, a
+read-modify-write that two threads of one dword can't race: D1's pair rule, `dispatch_pairs.rs`).
+Proof as for the other formatted stores (`gfx10_formatted_store`, `gfx10_store_formats`: IR for a
+group against the ISA, and `gpu` on bus 02).
+Other counts in that list (not compiling, by programs): `v_readfirstlane` may differ 26,
+`v_writelane` 10, SPIR-V `PointerWord` live with no emission 7, `buffer_store_format_d16_xyzw` 7,
+`COMPUTE_PGM_RSRC2` 6, constant-buffer V# not draw words 6, SOPP unsupported 5, `image_gather4_l`
+4. The draw side: vertex-fetch `v_readfirstlane` 18, vertex V# format no rule 8, `v_mov` reading
+an unwritten Vgpr 6. Dispatch-check refusals: "needs more than the words" 19 to 7, "stores may
+meet" 15 to 10 (the D1 steps worked): read the 10 in the next list and say whether they are
+bindings that overlap (step 3, clusters) or something else before building step 3.
+
+**2. `8cd8446` (0x94): the store-disjointness proof.** Its `v_readfirstlane` value is
+`buffer_load_format_x` at lane 0's place (index v2 = `s_buffer_load` + s6, same in every lane), and
+the program writes memory, so `unwritten_memory.rs` translates it again without the rule and
+`first.rs::again` stops at the `BufferWord`. To accept it: prove no store of the program can reach
+the read's place. The read's binding is a draw constant (`FetchedBuffer`/built) that no store
+targets and the address is made of dispatch words only; the check belongs in
+`unwritten_memory.rs::memory_place` (let a read count where the program's stores all go through
+other bindings), with an IR test (a program that loads at a uniform place and stores elsewhere)
+and a device test; D1's pair/overlap checks (`gpu/src/services/gfx10/dispatch/`) already know
+which bindings stores target.
+
+**3. `8ebc4a3` (0x12c): a waterfall shape** in a group of 32 with a wave of 64: `v_readfirstlane
+vcc_lo, v2; v_cmp_eq_u32 (sdwa) s[0:1], vcc_lo, v2; s_and_saveexec_b64 s[6:7], s[0:1]; ...;
+s_andn2_b64 exec, s[6:7], s[0:1]; s_cbranch_execnz`, EXEC spilled with `v_writelane/v_readlane
+v44` around it and entered under `v_cmpx_gt_i32`. `translate/waterfall_shapes.rs` and
+`waterfall_entry.rs` don't recognise the SDWA compare or EXEC not being every lane there.
+**4. `8d04826`** (`v_mov_b32 Sgpr(70)`, "a scalar written where lanes were off"): not looked at; the
+refusal is in `built.rs`/`kept_words` (the scalar-seen doubts).
+
+**5.** `buffer_store_format_d16_xyzw` (7 programs, 135 lines) and the D16 leftovers (5);
+`image_gather4_l` (4; spec "WP5 spec for the shader crate" above); `v_add_f16` (1).
+**6.** Device tests owed on bus 02: the phi sample, the wave-32 "may end inside a group"
+relaxation, `gfx10_loaded_format` (IR proof only so far).
+**7.** D1 step 3 (clusters of overlapping bindings) only if the picture agent's p35diag list
+(GTA6-PLAN.md section 6.2) still shows "stores through bindings may overlap".
+**8.** The long tail: 306 graphics wave-64 programs reading a mask as an integer, the census
+items, the `PA_SC_AA_MASK` screen-door hook, integer `R8_UINT` pixel exports.
+
+**Assumptions made this session (ours, none measured on the console):** the lanes of a wave in a
+2D group are numbered x first (as `wave.rs`); a ballot of every-lane EXEC in whole waves (dispatch
+not ending inside a group) is all ones; outside loops a mask's formula is exact for every lane of
+the wave (a compare's bit is its outcome AND the lane's EXEC; a scalar write the wave ran is the
+new value in each lane, `built.rs::scalar_seen`); the lane-0 recompute in `first.rs` needs sides
+that are powers of two and a group of whole waves. **Reference-matched:** none new.
