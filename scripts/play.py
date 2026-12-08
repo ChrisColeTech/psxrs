@@ -24,6 +24,7 @@ from pathlib import Path
 
 import play_frames
 import play_gpu
+import play_host
 import play_lift
 import play_native
 import play_progress
@@ -63,7 +64,7 @@ def start(arguments, scenario, name):
     backend = scenario['backend']
     if backend not in ('shell', 'lift', 'native'):
         raise SystemExit('unknown backend: %s' % backend)
-    program = 'native-run.exe' if backend == 'native' else 'psxrs-build.exe'
+    program = play_host.program('native-run' if backend == 'native' else 'psxrs-build')
     default = ROOT / 'dist' / 'psxrs' / program
     if not default.is_file():
         default = ROOT / 'target' / 'release' / program
@@ -120,7 +121,8 @@ def main():
     # The granted card by PCI bus: the harness watches only it and the game is told to use it.
     parser.add_argument('--bus', default='04')
     arguments = parser.parse_args()
-    arguments.env.append(play_gpu.use(arguments.bus))
+    if grant := play_gpu.use(arguments.bus):
+        arguments.env.append(grant)
     if arguments.list or not arguments.scenario:
         for name, scenario in sorted(scenarios.items()):
             print('%-14s %-7s %4d s  %s' %

@@ -44,6 +44,10 @@ FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(
 
 def foreground():
     """The foreground window and the process it belongs to. Only reads them."""
+    if os.name != 'nt':
+        # macOS has no per-process foreground-window query the harness needs here; window use
+        # stays information only (`window_use`), so nothing is claimed.
+        return (0, 0)
     user = ctypes.WinDLL('user32')
     user.GetForegroundWindow.restype = wintypes.HWND
     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -186,7 +190,7 @@ def drive(player, arguments, started):
             print('%6.1f %s: %s' % (now, line, send(player, line)), flush=True)
         if now >= next_capture:
             captures, next_capture = captures + 1, now + arguments.every
-            line = 'capture captures\\%03d.png' % captures
+            line = 'capture %s' % os.path.join('captures', '%03d.png' % captures)
             print('%6.1f %s' % (now, send(player, line)), flush=True)
         time.sleep(0.25)
     return None

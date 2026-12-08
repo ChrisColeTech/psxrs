@@ -10,6 +10,7 @@ from pathlib import Path
 
 import play_control
 import play_gpu
+import play_host
 import play_lift_run
 import play_steps
 import quiet_play
@@ -19,7 +20,7 @@ from play_deadline import Deadline
 from play_preflight import sha256
 
 QUIT_WAIT = 30.0
-IMAGE = 'lift-image.exe'
+IMAGE = play_host.image('lift-image')
 
 
 def environment(scenario, extra, current=None):
@@ -55,7 +56,7 @@ def preflight(arguments, scenario, source):
     return None
 
 
-def close(process, asked=False):
+def close(process, asked=False, sock_dir=None):
     """Always: the pipe's quit, then, if the player has not exited 30 s later, its own process
     through this handle (its job ends the game's process with it). Nothing else is ended.
     `asked`: quit was sent already (GPU 1 became busy), so its exit is waited for first."""
@@ -65,7 +66,7 @@ def close(process, asked=False):
     if process.poll() is not None:
         return 'exited (code %s)%s' % (process.poll(), ' after the quit sent' if asked else '')
     try:
-        reply = play_control.pipe(process.pid, 'quit', 5.0).strip()
+        reply = play_control.pipe(process.pid, 'quit', 5.0, sock_dir).strip()
     except (OSError, TimeoutError) as error:
         reply = 'error: %s' % error
     try:
@@ -172,7 +173,8 @@ def cleanup_actions(run, process, deadline):
             yield 'watcher', run.watcher.stop
     if process:
         asked = bool(run and run.watcher and run.watcher.found)
-        yield 'player', lambda: close(process, asked=asked)
+        yield 'player', lambda: close(process, asked=asked,
+                                    sock_dir=play_host.socket_dir(run.game) if run else None)
     if run:
         yield 'events', run.events.close
     if deadline:

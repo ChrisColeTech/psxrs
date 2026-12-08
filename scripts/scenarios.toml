@@ -199,3 +199,32 @@ about = "30-second start-up observation, no input"
 seconds = 30
 window = [0, 30]
 steps = ["wait 25", "shot boot"]
+
+# The Mac lane's own titles (docs/13 §4.9, Q-M4): the game builds under `games/`, one GPU
+# (Apple silicon) through MoltenVK, the picture from the player's own presenter over the
+# control socket. A start-up observation first, then the route to controllable gameplay.
+[firstlight-smoke]
+purpose = "smoke"
+title = "inFAMOUS First Light"
+backend = "lift"
+source = 'games/FirstLight/FirstLight_data'
+about = "60-second start-up observation, no input"
+seconds = 60
+window = [0, 60]
+frames = true
+sheet_every = 10
+env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
+steps = ["(wait 10 | shot boot) * 5"]
+
+[secondson-smoke]
+purpose = "smoke"
+title = "inFAMOUS Second Son"
+backend = "lift"
+source = 'games/SecondSon/SecondSon_data'
+about = "60-second start-up observation, no input"
+seconds = 60
+window = [0, 60]
+frames = true
+sheet_every = 10
+env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
+steps = ["(wait 10 | shot boot) * 5"]
