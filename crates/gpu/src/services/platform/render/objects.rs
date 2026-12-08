@@ -37,8 +37,10 @@ pub(super) struct DrawObjects {
     pub attachments: Vec<Option<vk::ImageView>>,
     /// The textures the draw samples, shared with the ones kept between draws.
     pub textures: Vec<Arc<Image>>,
-    /// Render targets this draw samples, by guest address.
+    /// Render targets this draw samples, by guest address; a read-only depth target among them
+    /// is sampled in its attached layout (`DrawRequest::read_only_depth`).
     pub sampled_targets: Vec<u64>,
+    pub(super) read_depth: Option<u64>,
     /// The parts of render targets that smaller textures show.
     pub parts: Vec<super::parts::Part>,
     /// Parts copied by an earlier draw of the batch, which this one samples (`shared_parts.rs`).
@@ -99,6 +101,7 @@ impl DrawObjects {
             attachments: Vec::new(),
             textures: Vec::new(),
             sampled_targets: Vec::new(),
+            read_depth: request.read_only_depth(),
             parts: Vec::new(),
             shared_parts: Vec::new(),
             vertex_buffers: Vec::new(),

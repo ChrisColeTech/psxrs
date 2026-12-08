@@ -47,6 +47,21 @@ impl super::DrawRequest {
         colors.chain(self.depth.map(|depth| depth.target))
     }
 
+    /// The depth target's address when the draw only reads its depth plane (no depth write or
+    /// clear; the stencil plane may be written): the draw may then sample that depth too, as
+    /// the target is attached read-only (`platform/render/record.rs`).
+    pub fn read_only_depth(&self) -> Option<u64> {
+        let depth = self.depth.as_ref()?;
+        (!self.depth_test.write && depth.clear.is_none()).then_some(depth.target.address)
+    }
+
+    /// The targets a draw may not also sample: those it draws into, but a read-only depth.
+    pub fn written_targets(&self) -> impl Iterator<Item = u64> + '_ {
+        let read = self.read_only_depth();
+        let drawn = self.drawn_into().map(|spec| spec.address);
+        drawn.filter(move |address| Some(*address) != read)
+    }
+
     /// The colour output of export 0, if it has one (the PS4's only colour target).
     pub fn first_color(&self) -> Option<&ColorSpec> {
         self.colors.iter().find(|color| color.index == 0)
