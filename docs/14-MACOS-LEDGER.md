@@ -23,18 +23,18 @@ wave introduces is recorded here. Decisions are cited from docs/13 §0.3.
 
 | Wave | Phase | Status | Decisions | Report / evidence | `reference-matched` / numbers |
 |---|---|---|---|---|---|
-| M0 | 1 | in progress | — | workspace compile fixes (front/os/build/gpu + CI) | record at completion |
-| M1a | 2 | code done, independently verified, uncommitted; `--test replay` gate open (Windows recordings) | D-M15 | `docs/waves/M1a.md`; `cargo test -p translator` exit 0; clippy/fmt clean | segment selectors CS=0x33, DS/ES/SS=0x2b (Q-M7); `lx_cas16` atomic + unaligned stop-by-name; x87 16-byte staging (80-bit → M5c) |
-| M2 | 2 | not started | | | |
-| M3 | 1 | not started | | | |
-| M4 | 3 | not started | | | |
-| M5a | 2 | not started | | | |
-| M5b | 2 | not started | | | |
-| M5c | 2 | not started | | | |
+| M0 | 1 | merged (`2c38ef63`) | — | workspace compiles + tests green on arm64 (527 binaries / 0 fail); clippy/fmt clean | counters: `mach_absolute_time`/`mach_timebase_info`/`getrusage`+`CLOCK_THREAD_CPUTIME_ID` |
+| M1a | 2 | merged (`2c38ef63`); `--test replay` gate open (Windows recordings) | D-M15 | `docs/waves/M1a.md`; `cargo test -p translator` exit 0 | segment selectors CS=0x33, DS/ES/SS=0x2b (Q-M7); `lx_cas16` atomic + unaligned stop-by-name; x87 16-byte staging (80-bit → M5c) |
+| M2 | 2 | in progress — random/disk/local-time/host_zone + BSD sockets committed (`m2`); CoreAudio + AVFoundation pending | D-M15 | `docs/waves/M2.md`; `cargo test -p os` 122 lib + integration green, clippy/fmt clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16 / `sockaddr_in6` 28; `POLLIN/OUT/ERR/HUP/NVAL` |
+| M3 | 1 | merged (`cd726530`) | — | `docs/waves/M3.md`; front 39 + gpu tests green per-driver; window + socket verified | portability enumeration, integrated fallback, `VK_KHR_portability_subset` |
+| M4 | 3 | not started (unlocked: needs only M3) | | | |
+| M5a | 2 | merged (`f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering |
+| M5b | 2 | not started (unlocked: M2+M3+M5a) | | | |
+| M5c | 2 | not started (FP value semantics on arm64 — deferred) | | | |
 | M6 | 2 | not started | | | |
 | M7 | 3 | not started | | | |
 | ML | 3 | launcher platform backend + tests committed (`ae5ac6a2`, `c7146036`; 67/0); integration w/ M3 socket + M5a build + `.app` not started | D-M2 | `launcher/` macOS process backend + SF-font fix | — |
-| B-0 | Lane B | retrying (2 empty attempts) | | | |
+| B-0 | Lane B | merged (`2c38ef63`) | | relinker `src/arm64/` + `arm64_probe` test + recordings gate | 5 relink shapes |
 | B-1…B-4 | Lane B | not started | | | |
 
 ## Open questions
