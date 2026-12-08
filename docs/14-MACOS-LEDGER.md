@@ -1,7 +1,8 @@
 # 14 — macOS (Apple-silicon) port ledger
 
 Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, floor at `4809e817`, B-0 at
-`a65b8dd9`, M5c at `2c0d913e` (last audited `29378d0a` against docs/13 rev 4, 2026-12-08). This file tracks the waves
+`a65b8dd9`, M5c at `2c0d913e`, M6 at `25f40023` (last audited `29378d0a` against docs/13 rev 4,
+2026-12-08). This file tracks the waves
 of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
 Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
 "In flight". One row per wave/track; every `reference-matched` value a wave introduces
@@ -43,11 +44,11 @@ the §5.3 "Needs".
 | M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
 | M5b | 2 | done (merged `179a47c2`; lead re-ran fmt, clippy `-D warnings`, the four `lift_*` and style on the merge) | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
 | M5c | 2 | **done** (merged `2c0d913e`) | D-M16 (permission), D-MT | `docs/waves/M5c.md`. Census both titles: 96 x87 forms/title (~5180 insns), 6 `cmpxchg16b` sites, Ajm 4 + Videodec 6 NIDs, CPUID leaves 0/1/`0x80000000`/`0x80000006` (match M5b's table → M5b confirmed complete). x87 80-bit software path (`c_f80*.rs`, `c_x87_soft*.rs`; `c_x87*` behind `LX_NATIVE_X86`). `PSXRS_LIFT_PROBE=1 … --test mac_reference` → `x87=extF80-cases-5000000-wrong-0`; translator tests/clippy/fmt/style green; lead re-ran them | SoftFloat 3e `extF80` vendored test-only (D-M16), provenance in `LICENSES/SoftFloat-3e.txt`; ABI 2→3; no transcendentals in the census |
-| M6 | 2 | **partial** (branch `m6`, at `24210947`) — HLE batch + `args.rs` split landed, exit gate not met | D-MT | `docs/waves/M6.md`. `bringup` First Light 128→56, Second Son 112→42. `play` reaches the GPU device, `sceVideoOutOpen`, the compute-queue map and the dispatch init, runs the eboot's 694 `.ctors` and the guest's own `main`, then a `SIGBUS` in the engine resolver `f_1404eaab0`; frame 0, no capture | M5c's x87 gate is satisfied. Blocker re-diagnosed: a **missing interface registration** into the engine's own registry `0x147fb0748` (42 of the resolver's 44 keys present) — owner to attribute to HLE/lift/relinker (side finding #7); not the eboot segment. The flaky macOS `lift_child_end` (side finding #8) also gates |
+| M6 | 2 | **done** (merged `25f40023`) — First Light to its first frame | D-MT | `docs/waves/M6.md`. `bringup` First Light 128→56, Second Son 112→42. Gate: `play games/FirstLight/FirstLight_data` reaches hundreds of flips (frame 371 observed) and a non-clear capture — 1920×1080 PNGs with 582–109 540 distinct sampled colours at frames 33–304, taken over the control socket, then `quit` and the PID gone (lead re-ran the run and re-decoded the PNGs). Boot fixes: `/app0` folder patch layering (`build/…/app0.rs`), 32-bit `idiv` sign-extension (`translator/integer.rs`), indirect size bits 0-19 + GDS + `RELEASE_MEM` (`gpu` executor), gfx7 1D/1D-array `image_shape` (`shader`), and the boot-path HLE (Net/NetCtl/Http/Ajm/AudioOut/adaptive-mutex EDEADLK/Videodec+VideoToolbox) | `reference-matched` per `docs/waves/M6.md` §7.1 (shadPS4 file:line). Frames plateau ~400 and the run then ends (compute ring refuses type-1 packet `0x68756000`, side finding #9); 4 of the 6 listed GnmDriver entries were not reached; the frame is the title's own, not the clear colour. The pre-existing flaky `test_run` test (side finding #10) is unrelated |
 | floor | — | done (merged `4809e817`): D-M5 floor, D-M16b, M5c census-gated, D-MT audit and filler-test deletion | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (macOS drops the `psxrs/` level and builds to `games/<name>`, `launcher/src/model/build_layout.rs`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
-| M7 | 3 | needs-M6 + M4 + §6.3 patch layering (+ AJM/Videodec if the census lists them) | | | docs/11 §1 per title; `play.py` report naming `lift` |
+| M7 | 3 | **ready**: M6 ✓ (`25f40023`), M4 ✓, §6.3 folder layering landed in M6 (`app0.rs`); Ajm/Videodec boot paths landed in M6 (manifest `patch` field and deeper decode TBD) | | | docs/11 §1 per title; `play.py` report naming `lift` |
 | M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
 | B-0 | Lane B | **done** (merged `a65b8dd9`) | D-MT (no `otool -tv`); D-M14 | `docs/waves/B-0.md`; `PSXRS_LIFT_PROBE=1 cargo test -p relinker --test arm64_probe` → `cases=6 rounds=2000 mismatches=0`, 0 sanitizer reports; `cargo test -p relinker` 12 groups green; clippy/fmt clean. Lead re-ran the gates and a negative control (`S=0` → 2712 mismatches, so the falsifier is real) | 5 shapes add/load/store/je/call/ret compared against Lane A's lifted C on the same Mac; `add`→`adds` (S=1). Superseded `recordings.rs` deleted. Known gaps: `AF`/`PF` not in NZCV; `rsp` and `call` memory not compared (all B-1 items) |
 | B-1…B-4 | Lane B | ready: B-0 passed (in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
@@ -110,25 +111,30 @@ step needs a Windows machine, run or recording.
    a guest that reads the flags *after* a call could see the caller's stale values instead of the
    callee's. B-0 proves the `bl` control transfer by testing `call` with a bare-`ret` callee. Lane A
    (`translator`), off the M5b/M6 critical path; triage with the owner.
-7. **M6 boot fault: a missing engine-registry registration, not a zeroed segment.** (M6 wave,
-   2026-12-08; seen in a run; diagnosis corrected at `24210947`.) The earlier "segment-2 read-only
-   data is 0" lead is **wrong** — a segment-mapping arithmetic error: `[0x140e97208]` is inside the
-   module's `PT_SCE_RELRO` segment and holds `0x140f0a9e0` (the relocated `.init_array` bound), and
-   `lldb` reads that at run time. The real stop: `play` runs past every static import, the eboot's
-   694 `.ctors` and into the guest's `main`, then `SIGBUS` (`EXC_BAD_ACCESS` at guest `0x98`) in
-   `f_1404eaab0`, the ~50-lookup engine resolver run by `main-after-runtime-init`. The engine object
-   `0x147fb0748` holds a 53-entry registry; 42 of the resolver's 44 keys resolve, and
-   `(key1=0x1a1ae07e, key2=0x68a09bd572ba7bab)` and `0x1aac18ae` are absent (their nodes were never
-   inserted). A guest-side registration that did not run, or an HLE/lift behaviour it depends on;
-   **not** the relinker's segment output or `load_modules`/`DT_INIT_ARRAY`. The `os`/`gpu` imports
-   reached so far are all implemented. Owner to attribute; on the M6/M7 critical path, blocks M6's
-   frame gate.
-8. **The macOS `lift_child_end` test is flaky.** (M6 gate re-run, 2026-12-08; seen in a run.)
-   `crates/build/tests/lift_child_end.rs::lift_run_and_its_guest_end_together` fails about 1 run in
-   4 on macOS — reproduced on `macos` tip `1f7502e3`, so not M6's change. The 300 ms
-   `guest-alive`-count stability check in `guest_ended` races the runner's shutdown path. It
-   protects process lifetime (a real concern), but unreliably; fix the race or the runner's end
-   path, do not delete it silently (D-MT).
+7. **RESOLVED** by M6 (`25f40023`). The finding was: **a missing engine-registry registration, not a
+   zeroed segment.** The "segment-2 read-only data is 0" lead was a segment-mapping arithmetic error
+   (`[0x140e97208]` is inside `PT_SCE_RELRO` and holds a valid relocated pointer). The real stop was
+   the engine resolver `f_1404eaab0` (`main-after-runtime-init`) missing two of its 44 registry keys:
+   the build layered the **patch's eboot** over the base (docs/13 §6.3), so the engine looked up 44
+   keys, while `/app0` served the **base folder alone** (42 keys). `app0::root` now serves a folder
+   source's layers uppermost first (`[patch, base]`), as a package source already did; the run then
+   continued to a frame.
+8. **RESOLVED** by M6 (`0223f5af`). The finding was: **the macOS `lift_child_end` test is flaky.**
+   `crates/build/tests/lift_child_end.rs::lift_run_and_its_guest_end_together` failed ~1 run in 4 —
+   the guest's `guest-alive` count was written with `fopen(path,"w")` (truncate before flush), so a
+   guest ending in that window left a zero-byte file. The guest now writes `guest-alive.new` and
+   `rename()`s it over the path (atomic), and holds `guest-started` until the first count lands;
+   0/35 failures after.
+9. **First Light's frames plateau ~400 and the run then ends.** (M6 wave, 2026-12-08; seen in a run.)
+   A compute ring refuses `header 0x68756000 is a type 1 packet`; the executor leaves it out and the
+   frame count stops, then the run exits (`EXIT=133`, SIGTRAP) after ~16–21 s. Whether this is the
+   loading→gameplay transition or a compute feature the renderer must grow is not shown — M7's, not
+   the M6 frame gate's.
+10. **The macOS `test_run` unit test is flaky under parallel runs.** (M6 gate re-run, 2026-12-08;
+   seen in a run.) `crates/build/src/cli/tests/test_run.rs::variables_that_lead_elsewhere_are_refused_before_anything_is_made`
+   fails ~1 run in 4 with "another test run is using the folder" at `test_run.rs:82`; reproduced on
+   `macos` tip `1f7502e3` (2/8), so not M6's change — an env/folder-state race in the test, triggered
+   by a parallel full-workspace run. Fix the race; it makes `cargo test --workspace` red ~1 run in 4.
 
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
@@ -147,11 +153,6 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-| Wave | Branch | Worktree | Owns | State |
-|---|---|---|---|---|
-| M6 | `m6` | `psxrs-m6` | `os` HLE + `gpu` wiring + `crates/build` HLE registration; **its boot-path blocker wherever it lives, `translator`/`relinker` included** | partial, base `4809e817`, at `0223f5af` (flaky `lift_child_end` fixed, side finding #8); `bringup` First Light 128→56; a fresh agent resolves the registry miss (side finding #7) through to the frame gate. **GPU grant:** `PSXRS_VULKAN=1 … play games/FirstLight/FirstLight_data`, wave M6, one run at a time, own PID |
-
-M5c merged (`2c0d913e`) and B-0 merged (`a65b8dd9`); their worktrees and branches are removed. M6
-is the only wave with a GPU/window (`play`) run.
+Nothing. M6 merged (`25f40023`); its worktree and branch are removed and its GPU grant released.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
