@@ -5,10 +5,11 @@ use super::built_buffers::built_words;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::dispatch_tables::{TableImages, table_images};
 use super::draw_values::{DrawValues, ReadDword};
-use super::{BoundMemory, Error, MemoryRange};
+use super::{BoundMemory, Error, Generation, MemoryRange};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
 use crate::constants::{
-    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
+    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, GFX7_ADDRESS_HIGH_MASK, IMAGE_DESCRIPTOR_DWORDS,
+    IMAGE_DESCRIPTOR_SHORT_DWORDS,
 };
 
 impl DispatchModule {
@@ -35,7 +36,11 @@ impl DispatchModule {
             }
             let [low, high, records] = words;
             let stride = high >> BUFFER_STRIDE_SHIFT & BUFFER_STRIDE_MASK;
-            let address = u64::from(high & ADDRESS_HIGH_MASK) << u32::BITS | u64::from(low);
+            let high_mask = match self.generation {
+                Generation::Gfx7 => GFX7_ADDRESS_HIGH_MASK,
+                Generation::Gfx10 => ADDRESS_HIGH_MASK,
+            };
+            let address = u64::from(high & high_mask) << u32::BITS | u64::from(low);
             let bytes = u64::from(stride.max(1)) * u64::from(records);
             found.push(BoundMemory {
                 binding: buffer.binding,

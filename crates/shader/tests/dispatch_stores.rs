@@ -69,21 +69,17 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
         error.contains("an index into a V# with no stride"),
         "idxen: {error}"
     );
-    for (name, words) in [
-        ("buffer_store_dword addr64", [0xe070_8000, 0x8000_0001]),
-        ("tbuffer_load_format_x", [0xeba0_1000, 0x8001_0001]),
-    ] {
-        let words = [&[OFFSET][..], &words].concat();
-        let error = reason(dispatched(&words));
-        assert!(error.contains("has no bounds rule"), "{name}: {error}");
-    }
+    // `addr64` has no bounds rule at all.
+    let addr64 = [&[OFFSET][..], &[0xe070_8000, 0x8000_0001][..]].concat();
+    let error = reason(dispatched(&addr64));
+    assert!(error.contains("has no bounds rule"), "addr64: {error}");
     // gfx10's `s_barrier` has a rule (`gfx10_shared`); gfx7's doesn't.
     let barrier = [OFFSET, 0xbf8a_0000];
     assert!(compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &barrier)).is_err());
-    // gfx10's buffer atomics have a rule (`gfx10_buffer_atomics`); gfx7's don't.
+    // gfx7's buffer atomics have a rule now (`translate/buffer_atomic.rs`), as gfx10's do.
     let atomic = [OFFSET, 0xe0c8_1000, 0x8000_0001];
     let binary_of = |generation| binary(generation, ShaderStage::Compute, &atomic);
-    assert!(compile_dispatch(&binary_of(Generation::Gfx7)).is_err());
+    assert!(compile_dispatch(&binary_of(Generation::Gfx7)).is_ok());
     assert!(compile_dispatch(&binary_of(Generation::Gfx10)).is_ok());
     // Without LDS_SIZE, a data-share store has nothing to store to.
     for (name, words) in [

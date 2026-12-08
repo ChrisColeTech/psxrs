@@ -1,9 +1,7 @@
 //! GNM compute dispatches (`DispatchDirect`). The program is the one the compute registers
-//! name, and its user data carries the buffer descriptors the shader reads. The stack has no
-//! run path for a compute module yet, so a dispatch compiles its program and stops by name
-//! with the translator's reason: the first First Light program stops at an untranslated
-//! `mubuf` opcode. The next step is the run itself, through the device's compute path as the
-//! gfx10 dispatches (`services/gfx10/dispatch`) already do.
+//! name, and its user data carries the buffer descriptors the shader reads. The program is
+//! compiled and checked (`compute_state.rs`), then run on the device as the gfx10 dispatches
+//! (`services/gfx10/dispatch`) are.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/regs_shader.h:171-210` (the compute
 //! program's registers), `video_core/renderer_vulkan/vk_rasterizer.cpp:325-343` (a direct
 //! dispatch runs the bound program over `dim_x*dim_y*dim_z` groups).
@@ -34,28 +32,23 @@ impl DeviceRenderer {
         let low = u64::from(registers.get(COMPUTE_PROGRAM));
         let high = u64::from(registers.get(COMPUTE_PROGRAM + 1) & 0xff);
         let address = (low | high << 32) << 8;
-        let named = |reason: String| {
-            Error::Unsupported(format!(
-                "a compute dispatch of {:?} at program {address:#x}: {reason}",
-                dispatch.groups
-            ))
-        };
         if address == 0 {
-            return Err(named("no program is bound".to_owned()));
+            let text = format!(
+                "a compute dispatch of {:?}: no program is bound",
+                dispatch.groups
+            );
+            return Err(Error::Unsupported(text));
         }
+        let resources = registers.get(COMPUTE_RESOURCES);
         let program = crate::services::programs::load(address, memory)?;
-        let binary = compute_binary(registers, &program)
-            .map_err(|error| named(format!("its program {:016x}: {error}", program.hash)))?;
-        shader::compile_dispatch(&binary).map_err(|error| {
-            named(format!(
-                "its program {:016x} does not compile: {error}",
-                program.hash
+        let binary = compute_binary(registers, &program).map_err(|error| {
+            Error::Unsupported(format!(
+                "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
+                dispatch.groups, program.hash
             ))
         })?;
-        Err(named(format!(
-            "its program {:016x} compiles but the stack does not run a compute module yet",
-            program.hash
-        )))
+        self.compute
+            .dispatch(&binary, resources, dispatch.groups, memory, program.hash)
     }
 }
 

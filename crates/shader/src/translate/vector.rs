@@ -90,6 +90,9 @@ impl Translator<'_> {
         if opcode == vop::V_CNDMASK_B32 {
             return self.conditional_move(instruction);
         }
+        if opcode == vop::V_READFIRSTLANE_B32 {
+            return self.first_lane(instruction);
+        }
         if let Some(float) = vector_composite::result_is_float(opcode) {
             let result = self.composite(instruction)?;
             let result = self.modified(instruction, float, result)?;

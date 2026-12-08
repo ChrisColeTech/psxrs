@@ -139,7 +139,7 @@ fn a_stop_finishes_the_draws_before_it() {
     assert!(text.ends_with("a refused draw"), "{text}");
     let (steps, ran, label) = run(&unknown, &[], FINE);
     assert_eq!((steps, label), (vec![draw, draw, draw, after], 2));
-    assert!(ran.expect_err("a stop").contains("DispatchDirect"));
+    assert!(ran.expect_err("a stop").contains("a compute dispatch"));
     // The rest of the constant buffer runs after the draw buffer, and stops there.
     let (steps, ran, _) = run(&draws, &[operation(0x89, &[0])], FINE);
     assert_eq!(steps, [draw, draw, draw, after]);

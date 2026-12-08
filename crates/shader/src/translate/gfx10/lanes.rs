@@ -110,7 +110,10 @@ impl Translator<'_> {
 
     /// `v_readfirstlane_b32` of a value that is the same in every lane that could be read is
     /// that value.
-    pub(super) fn first_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    pub(in crate::translate) fn first_lane(
+        &mut self,
+        instruction: &Instruction,
+    ) -> Result<(), Error> {
         // Whole-quad mode can turn on a lane that comes first.
         self.check_effect(instruction)?;
         // In a waterfall loop the lane runs the body when the first lane's value is its own.
@@ -156,7 +159,10 @@ impl Translator<'_> {
                 self.note_quiet(first, instruction.offset);
                 return self.write(instruction, instruction.destination, first);
             }
-            let reason = "the value may differ between lanes, and one lane is followed";
+            let reason = format!(
+                "the value may differ between lanes ({:?}), and one lane is followed",
+                self.program.value(value)?.kind
+            );
             return Err(self.error(instruction, FIELD_REGISTER, reason));
         }
         // The first lane that is on gives its own register; in a pixel program, whichever lane

@@ -1,5 +1,6 @@
 mod access;
 mod ancillary;
+mod buffer_atomic;
 mod buffer_stores;
 mod buffers;
 mod built;
@@ -63,7 +64,6 @@ mod wave;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::constants::{DWORD_BYTES, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
-use crate::formats::typed_load_components;
 use crate::model::{
     Class, Control, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId,
     ValueKind, ValueType,
@@ -144,10 +144,7 @@ impl Translator<'_> {
             Class::Smrd => self.scalar_memory(instruction),
             Class::Vop => self.vector(instruction),
             Class::Vintrp => self.interpolate(instruction),
-            Class::Mubuf | Class::Mtbuf if typed_load_components(class, opcode).is_some() => {
-                self.typed_load(instruction)
-            }
-            Class::Mubuf => self.buffer(instruction),
+            Class::Mubuf | Class::Mtbuf => self.buffer_like(instruction),
             Class::Mimg => self.image(instruction),
             Class::Exp => self.export(instruction),
             Class::Ds => self.data_share(instruction),

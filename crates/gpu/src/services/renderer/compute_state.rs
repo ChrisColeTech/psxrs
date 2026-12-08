@@ -1,0 +1,125 @@
+//! The gfx7 compute modules a device renderer keeps, and the run of one dispatch: compile the
+//! program once per code and state, check it against the dispatch's memory, and run it on the
+//! device, writing back the dwords it changed. This mirrors the gfx10 dispatch
+//! (`services/gfx10/dispatch`) for the PS4's `DispatchDirect`.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use os::GuestAccess;
+use shader::{
+    DispatchMemory, DispatchModule, DispatchSize, OtherWork, ShaderBinary, Work, compile_dispatch,
+};
+
+use crate::model::Error;
+use crate::services::platform::{Compute, Context, run_compute_buffers};
+
+/// What makes two gfx7 dispatches run the same module: the program, the group size and the
+/// entry state (`COMPUTE_PGM_RSRC2`). The user data is a run-time value, not a compile input.
+type Key = (Vec<u8>, [u32; 3], u32);
+
+/// The gfx7 compute modules and the device's compute objects once a dispatch needs them.
+pub(super) struct DispatchState {
+    context: Arc<Context>,
+    modules: HashMap<Key, DispatchModule>,
+    compute: Option<Compute>,
+}
+
+fn refused(hash: u64, reason: String) -> Error {
+    Error::Unsupported(format!(
+        "a compute dispatch at program {hash:016x}: {reason}"
+    ))
+}
+
+impl DispatchState {
+    pub(super) fn new(context: Arc<Context>) -> Self {
+        Self {
+            context,
+            modules: HashMap::new(),
+            compute: None,
+        }
+    }
+
+    /// Runs one checked dispatch of `groups`, reading and writing guest memory. `hash` names
+    /// the program, and `resources` is `COMPUTE_PGM_RSRC2`, which the key carries.
+    pub(super) fn dispatch(
+        &mut self,
+        binary: &ShaderBinary,
+        resources: u32,
+        groups: [u32; 3],
+        memory: &dyn GuestAccess,
+        hash: u64,
+    ) -> Result<(), Error> {
+        let key = (
+            binary.code.clone(),
+            binary.registers.workgroup_size,
+            resources,
+        );
+        let DispatchState {
+            context,
+            modules,
+            compute,
+        } = self;
+        if !modules.contains_key(&key) {
+            let module = compile_dispatch(binary)
+                .map_err(|error| refused(hash, format!("its program does not compile: {error}")))?;
+            modules.insert(key.clone(), module);
+        }
+        let Some(module) = modules.get(&key) else {
+            return Err(refused(hash, "was not kept after compiling".to_owned()));
+        };
+        let user_data = binary.registers.user_sgprs.clone();
+        let mut read = |address: u64| {
+            let mut bytes = [0; 4];
+            memory.read(address, &mut bytes).ok()?;
+            Some(u32::from_le_bytes(bytes))
+        };
+        let bindings = module
+            .buffer_memory(&user_data, &mut read)
+            .map_err(|error| refused(hash, format!("isn't run: {error}")))?;
+        let others = OtherWork {
+            same_queue: Work::Known(Vec::new()),
+            other_queues: Work::Known(Vec::new()),
+            gpu_copies: Work::Known(Vec::new()),
+            cpu: Work::Known(Vec::new()),
+        };
+        let dispatch = DispatchMemory {
+            first_group: [0; 3],
+            size: DispatchSize::Groups(groups),
+            user_data: &user_data,
+            bindings: &bindings,
+            others: &others,
+        };
+        let checked = module
+            .check(&dispatch, &mut read)
+            .map_err(|error| refused(hash, format!("isn't run: {error}")))?;
+        let stored: Vec<u32> = module
+            .accesses()
+            .iter()
+            .filter(|access| access.stores)
+            .map(|access| access.binding)
+            .collect();
+        if stored.is_empty() {
+            return Ok(());
+        }
+        if compute.is_none() {
+            *compute = Some(Compute::create(Arc::clone(context))?);
+        }
+        let Some(compute) = compute.as_mut() else {
+            return Err(refused(hash, "has no device to run on".to_owned()));
+        };
+        checked
+            .run(|inputs| {
+                run_compute_buffers(
+                    |bindings, memories| {
+                        compute.run(inputs.spirv, bindings, memories, inputs.groups)
+                    },
+                    memory,
+                    inputs,
+                    &stored,
+                    |reason| refused(hash, reason),
+                )
+            })
+            .map(|_| ())
+    }
+}

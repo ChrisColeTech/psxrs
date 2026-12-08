@@ -16,8 +16,8 @@ use crate::constants::{
 };
 use crate::formats::typed_load_components;
 use crate::model::{
-    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, UnaryOp, UntypedFormat,
-    ValueId, ValueKind,
+    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, ShaderStage, UnaryOp,
+    UntypedFormat, ValueId, ValueKind,
 };
 
 impl Translator<'_> {
@@ -84,6 +84,12 @@ impl Translator<'_> {
             self.program.untyped.push(descriptor.clone());
         }
         let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
+        // In a dispatch, a formatted element's reads are placed at its dwords so the check
+        // bounds each by the V#'s record (or its bytes) as a dword access is.
+        let record = match self.binary.stage {
+            ShaderStage::Compute => self.record(instruction, control)?,
+            _ => None,
+        };
         let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
         let first = self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?;
         for channel in 0..count {
@@ -95,6 +101,7 @@ impl Translator<'_> {
                 ChannelSelect::Component(component) if component < usize::from(present) => {
                     let step = self.constant(component as u32)?;
                     let dword = self.binary(BinaryOp::Add, first, step)?;
+                    self.note_record(record, dword, component as u8)?;
                     let word = self.word(ValueKind::BufferWord { buffer, dword })?;
                     match convert {
                         Some(op) => self.unary(op, word)?,

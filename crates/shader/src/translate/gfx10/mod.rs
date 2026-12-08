@@ -1,7 +1,6 @@
 //! Rules for the operations gfx7 lacks or defines differently. Each is chosen by its row in
 //! the gfx10 opcode table; `formats/gfx10/lower` decides which ones get here.
 
-mod buffer_atomic;
 mod classes;
 mod color;
 mod component;
@@ -51,8 +50,7 @@ use crate::constants::gfx10_opcodes::{
 use crate::model::{Control, Error, Instruction};
 
 /// Outcome masks of a compare, beside those in `constants`.
-const COMPARE_EQUAL: u8 = 0b010;
-const COMPARE_GREATER: u8 = 0b100;
+pub(crate) use crate::constants::{COMPARE_EQUAL, COMPARE_GREATER};
 
 /// Whether a VOPC number is a `v_cmpx_*` (bit 4 of its outcome group).
 fn instruction_writes_exec(number: u16) -> bool {

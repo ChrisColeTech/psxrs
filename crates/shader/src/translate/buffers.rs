@@ -25,11 +25,29 @@ const STORES: [(u16, u8); 4] = [
     (mubuf::BUFFER_STORE_DWORDX4, 4),
 ];
 
+/// The 32-bit buffer atomics gfx7's and gfx10's `mubuf` share (`translate/buffer_atomic.rs`).
+pub(super) fn is_atomic(opcode: u16) -> bool {
+    (mubuf::BUFFER_ATOMIC_SWAP..=mubuf::BUFFER_ATOMIC_FMAX).contains(&opcode)
+}
+
 pub(super) fn has_translation(opcode: u16) -> bool {
-    LOADS.iter().chain(&STORES).any(|row| row.0 == opcode)
+    is_atomic(opcode) || LOADS.iter().chain(&STORES).any(|row| row.0 == opcode)
 }
 
 impl Translator<'_> {
+    /// An `mubuf`/`mtbuf` instruction: a formatted load, a 32-bit buffer atomic, or a dword
+    /// load/store through a V#.
+    pub(super) fn buffer_like(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let opcode = instruction.opcode;
+        if crate::formats::typed_load_components(instruction.class, opcode).is_some() {
+            return self.typed_load(instruction);
+        }
+        if is_atomic(opcode) {
+            return self.buffer_atomic(instruction, opcode);
+        }
+        self.buffer(instruction)
+    }
+
     /// The V#'s stride field: word 1, bits 16-29.
     pub(super) fn stride(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
         let word = match descriptor {

@@ -1,4 +1,5 @@
 mod compute;
+mod compute_buffers;
 mod compute_images;
 mod compute_objects;
 mod context;
@@ -29,6 +30,7 @@ mod table_limits;
 mod vulkan;
 
 pub(crate) use compute::{Binding, Compute, Kind};
+pub(crate) use compute_buffers::run as run_compute_buffers;
 pub(crate) use compute_images::ImageArray;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;

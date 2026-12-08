@@ -30,6 +30,10 @@ pub const PROGRAM_SEARCH_BYTES: usize = 0x2_0000;
 
 pub const DWORD_BYTES: usize = 4;
 pub const BUFFER_DESCRIPTOR_DWORDS: usize = 4;
+/// A buffer V#'s base address is 40 bits on gfx7, its high word then 8 bits (`ADDRESS_HIGH_MASK`
+/// is gfx10's 48-bit 16). reference-matched: shadPS4 `video_core/amdgpu/resource.h:18`
+/// (`u64 base_address : 40`).
+pub const GFX7_ADDRESS_HIGH_MASK: u32 = 0xff;
 pub const SLICE_WORKGROUP_SIZE: [u32; 3] = [64, 1, 1];
 pub const SLICE_WAVE_SIZE: u32 = 64;
 /// gfx10's other wave size: a lane mask is one register.
