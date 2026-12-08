@@ -1,8 +1,8 @@
 # 14 — macOS (Apple-silicon) port ledger
 
 Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, floor at `4809e817`, B-0 at
-`a65b8dd9`, M5c at `2c0d913e`, M6 at `25f40023` (last audited `29378d0a` against docs/13 rev 4,
-2026-12-08). This file tracks the waves
+`a65b8dd9`, M5c at `2c0d913e`, M6 at `25f40023`, M7 partial at `dedf866b` (last audited
+`29378d0a` against docs/13 rev 4, 2026-12-08). This file tracks the waves
 of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
 Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
 "In flight". One row per wave/track; every `reference-matched` value a wave introduces
@@ -48,7 +48,7 @@ the §5.3 "Needs".
 | floor | — | done (merged `4809e817`): D-M5 floor, D-M16b, M5c census-gated, D-MT audit and filler-test deletion | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
 | M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
 | ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (macOS drops the `psxrs/` level and builds to `games/<name>`, `launcher/src/model/build_layout.rs`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
-| M7 | 3 | **ready**: M6 ✓ (`25f40023`), M4 ✓, §6.3 folder layering landed in M6 (`app0.rs`); Ajm/Videodec boot paths landed in M6 (manifest `patch` field and deeper decode TBD) | | | docs/11 §1 per title; `play.py` report naming `lift` |
+| M7 | 3 | **partial** (merged `dedf866b`) — both titles boot deep into the gfx7 compute pipeline; gameplay (docs/11 §1) not reached | D-MT | `docs/waves/M7.md`. First Light ~400 flips, Second Son ~667, both through real gfx7 compute dispatch (Videodec AVCC heap fix, pm4 zero-header/type-0, GNM dispatch, `mubuf`/`tbuffer`/V#/scalar ops, gfx7 compute run path, same-V# place rule, wave-64 first lane, raw+robust runtime-indexed loads, GDS/`ds_append`, out-of-range robust load, VCC-as-mask-word, stride-0 idxen, same-address stores). `cargo test --workspace` 546 green; clippy/fmt clean | Remaining for a resume: the last two gfx7 per-lane-model gaps — First Light's same-address store in binding 2 and Second Son's shared-memory read of another lane in a divergent loop — then continue to gameplay; and the macOS `play.py` harness lane (Q-M4) |
 | M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
 | B-0 | Lane B | **done** (merged `a65b8dd9`) | D-MT (no `otool -tv`); D-M14 | `docs/waves/B-0.md`; `PSXRS_LIFT_PROBE=1 cargo test -p relinker --test arm64_probe` → `cases=6 rounds=2000 mismatches=0`, 0 sanitizer reports; `cargo test -p relinker` 12 groups green; clippy/fmt clean. Lead re-ran the gates and a negative control (`S=0` → 2712 mismatches, so the falsifier is real) | 5 shapes add/load/store/je/call/ret compared against Lane A's lifted C on the same Mac; `add`→`adds` (S=1). Superseded `recordings.rs` deleted. Known gaps: `AF`/`PF` not in NZCV; `rsp` and `call` memory not compared (all B-1 items) |
 | B-1…B-4 | Lane B | ready: B-0 passed (in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
@@ -125,16 +125,23 @@ step needs a Windows machine, run or recording.
    guest ending in that window left a zero-byte file. The guest now writes `guest-alive.new` and
    `rename()`s it over the path (atomic), and holds `guest-started` until the first count lands;
    0/35 failures after.
-9. **First Light's frames plateau ~400 and the run then ends.** (M6 wave, 2026-12-08; seen in a run.)
-   A compute ring refuses `header 0x68756000 is a type 1 packet`; the executor leaves it out and the
-   frame count stops, then the run exits (`EXIT=133`, SIGTRAP) after ~16–21 s. Whether this is the
-   loading→gameplay transition or a compute feature the renderer must grow is not shown — M7's, not
-   the M6 frame gate's.
-10. **The macOS `test_run` unit test is flaky under parallel runs.** (M6 gate re-run, 2026-12-08;
-   seen in a run.) `crates/build/src/cli/tests/test_run.rs::variables_that_lead_elsewhere_are_refused_before_anything_is_made`
-   fails ~1 run in 4 with "another test run is using the folder" at `test_run.rs:82`; reproduced on
-   `macos` tip `1f7502e3` (2/8), so not M6's change — an env/folder-state race in the test, triggered
-   by a parallel full-workspace run. Fix the race; it makes `cargo test --workspace` red ~1 run in 4.
+9. **RESOLVED** by M7 (`dedf866b`). The finding was: **First Light's frames plateau ~400 and the
+   run then ends** — a compute ring refused `header 0x68756000 is a type 1 packet` and the executor
+   left it out. M7's pm4 work (a zero header is one word, not a two-word type-0 register write; and
+   the GNM type-0 header is one word) parses the ACB to its end. The run now advances past that into
+   first-frame gfx7 compute dispatch; the current stop is inside a compute shader, not the pm4 parser.
+10. **RESOLVED** by M7 (`dedf866b`). The finding was: **the macOS `test_run` unit test is flaky under
+    parallel runs.** The marker lock is now retried briefly (`words::LOCK_TRIES`) before `IN_USE`
+    (`crates/front/src/services/test_run.rs:152-162`), because an `flock` lock is inherited by a
+    forked child of a concurrent run until it execs. The retry clears the race.
+11. **gfx7's 64-lane wave vs the device's 32-lane subgroup — the remaining M7 architectural gap.**
+    (M7 wave, 2026-12-08; seen in runs.) gfx7 compute waves are 64 lanes; Metal/`robustBufferAccess2`
+    subgroups are 32, so a full-wave read (`v_readfirstlane_b32`, a VCC mask word) must cross two
+    subgroups. That is done where a value is wave-uniform or where the code reconverges
+    (`lanes_together`); the two unresolved stops are the cases inside **divergent control flow**
+    (First Light's same-address store whose exec is split from its guard; Second Son's shared-memory
+    read of another lane in a loop that turns more often in some threads). This is the shape the next
+    M7 session must solve — a wave model, not another translator rule.
 
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
@@ -153,8 +160,7 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-| Wave | Branch | Worktree | Owns | State |
-|---|---|---|---|---|
-| M7 | `m7` | `psxrs-m7` | both titles to gameplay; its blocker wherever it lives (`os`/`gpu`/`shader`/`translator`/`build`) | base `d95acdb4`, at `01f42661`. Out-of-range gfx7 load kept robust, VCC read as mask word, stride-0 idxen add landed. Next: First Light same-address stores in binding 2 (model must permit, not refuse); Second Son a shared-memory read of another lane in a possibly-divergent loop. Slips: a prior agent left 6 `play` processes running (killed by the lead). **GPU grant:** `PSXRS_VULKAN=1 … play games/FirstLight/FirstLight_data`, and `build …/CUSA00223 --outdir games/SecondSon -o SecondSon` then `play games/SecondSon/SecondSon_data`; wave M7, one run at a time, own PID |
+Nothing. M7 is merged partial (`dedf866b`); its worktree and branch are removed and its GPU grant
+released. The next M7 session resumes from `macos` with the two remaining gfx7 gaps recorded above.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

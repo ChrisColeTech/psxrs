@@ -1,194 +1,119 @@
-# 15 — macOS port lead handoff (2026-12-08)
+# 15 — macOS port lead handoff (2026-12-08, session close)
 
-The outgoing lead's handoff to the next one for the Apple-silicon port. The macOS ledger
-(`14-MACOS-LEDGER.md`) stays the record of what is done; this file says where the work stands, what
-went wrong in how it was led, and the plan. Read `AGENTS.md`, `00`, `04` (delegation protocol), `13`
-(the port plan, rev 4) and `14` before acting on it. Nothing here overrides `13`/`14`; it gathers
-them and the live state of `macos`/`m5b` in one place. The rules themselves are in docs/00 (§4,
-§5, §7) and `AGENTS.md`; where this file restates one, those win. Status here was brought in line
-with the ledger after the floor and B-0 merges; for anything later, the ledger is current.
+The outgoing lead's handoff to the next session for the Apple-silicon port. The macOS ledger
+(`14-MACOS-LEDGER.md`) is the record of what is done; the port plan is `13-MACOS-PORT-PLAN.md`
+(rev 4); the rules are `00` and `AGENTS.md`; the delegation protocol is `04`. Read `00`, `04`,
+`13`, `14` and `AGENTS.md` before acting. Nothing here overrides `13`/`14`; it gathers them and
+the live state of `macos`.
 
 ## 1. Where things stand
 
-Plan `docs/13-MACOS-PORT-PLAN.md` (rev 4). Feature branch `macos` (M5b merged at `179a47c2`, pushed to
-`origin/macos`); waves merge into it (D-M15), and `macos` goes to `gameplay-60fps` only when the
-Phase-3 exit is met and Windows CI is green. Waves already merged into `macos`:
+Feature branch `macos` (pushed to `origin/macos`), base `2153924d`. Waves merged, in order:
 
 | Wave | State |
 |---|---|
-| M0, M1a (first part), B-0 (first, superseded reference) | merged `2c38ef63` — workspace builds and tests green on arm64 |
-| M3 (front AppKit window + gpu clear) | merged `cd726530` |
-| M5a (toolchain → arm64 Mach-O dylib, doctor, names) | merged `f93b0bcb` |
-| M4 (input macOS backend) | merged `6e48885d` |
-| M2 (os macOS backend) | merged `1079f5ab` |
-| M1a remainder (`mac_reference`, sanitizer `idiv` fix) | merged `26fc2f33` |
-| ML (launcher macOS backend, minimal `.app`, `launcher-macos` CI) | merged `2273c19f` |
-| audit (ledger rewritten to rev-4 ground truth) | merged `95d6ba71` |
-| M5b (single-process runner, CPU helpers, `lift_*` macOS arms) | merged `179a47c2` — §2 |
-| floor (D-M5 floor 14.4, D-M16b, census-gated M5c, D-MT audit and filler deletion) | merged `4809e817` |
-| B-0 re-reference (Lane B falsifier on Lane A's lifted C) | merged `a65b8dd9` |
-| M5c (census: 96 x87 forms/title, 6 `cmpxchg16b`; arm64 x87 path vs SoftFloat, 0 wrong) | merged `2c0d913e` |
-| M6 | partial on `m6` — `bringup` First Light 128→56, Second Son 112→42; `play` reaches the guest's `main`, then `SIGBUS` (ledger M6 row) — §5 |
-| M7 | not started (needs M6) |
-| B-1 … B-4 (Lane B) | not started; ready (B-0 passed, D-M14) |
+| M0, M1a, M2, M3, M4, M5a, M5b, M5c | done |
+| ML (launcher macOS backend + `launcher-macos` CI) | done (`2273c19f`) |
+| audit + floor (D-M5 14.4, D-M16b, D-MT) | done (`4809e817`) |
+| B-0 (Lane B falsifier) | done (`a65b8dd9`) |
+| M6 (First Light first frame) | **done** (`25f40023`) — real frame, hundreds of flips, non-clear capture |
+| M7 (both games to gameplay) | **partial** (`dedf866b`) — see §2 |
+| M1b, B-1…B-4 | not started (M1b gated on osxrs R1 / Q-M12; B-1/B-2 ready) |
 
-Recorded verifications: First Light builds `@result ok` (46786 functions) to `lift-image.dylib`
-(Mach-O arm64, adhoc linker-signed); `doctor` exit 0; workspace tests green on arm64. The ledger
-(`14`) is the per-wave record.
+Lane A's critical path is `M0 → M5a → M5b → M6 → M7`; **M7 is the last Phase-3 track and is
+half-done**. Lane B (B-1…B-4) and M1b are off the path. `cargo test --workspace` is green (546),
+`cargo clippy --workspace --all-targets -- -D warnings` clean, `cargo fmt --all --check` clean.
 
-## 2. The M5b blocker (resolved 2026-12-08, merged `179a47c2`)
+## 2. M7 — what is done and what remains
 
-**Resolution.** A wave agent added the arm64 `lx_tsc` / `lx_tsc_aux` / `lx_cpuid` bodies (24 MHz
-`mach_absolute_time`; aux 0; a family-16h leaf table, `reference-matched`, unknown leaf halts class
-12), `dlerror()` in the loader, the four `lift_*` macOS arms, and five in-process run fixes
-(`docs/waves/M5b.md` §5–§7). `play games/FirstLight/FirstLight_data` now stops by name:
-`lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized).
-That stop is M6's first item. The history below is kept for the record.
+M7's gate is docs/11 §1 for both titles (past the intro, minutes of real movement at ~60 fps,
+correct picture, no crash, pad + keyboard, audio). **Not met.** Progress is real and committed:
 
-`m5b` (worktree `/Users/chris/Projects/psxrs-m5b`, branch `m5b`, base `29378d0a`) has the macOS
-single-process runner building, linking and starting First Light in-process. Four commits: the
-runner (`dlopen` + `lx_runner_run` + the import callback), the platform-dispatched runner header,
-the `lift_protocol` transport gating + runner C decl order, and the Windows-only dead-code gating +
-clippy cleanup. `cargo clippy --workspace --all-targets --locked -- -D warnings` and
-`cargo fmt --all --check` are clean; the tree is committed clean.
+- **First Light** (`games/FirstLight/FirstLight_data`) and **Second Son** (`games/SecondSon/SecondSon_data`)
+  both boot end-to-end into the **loading→gameplay gfx7 compute pipeline**: First Light ~400 flips,
+  Second Son ~667, no crash. The boot path is complete (M6 + M7): the `/app0` patch layering, the
+  `idiv` sign-extension, the GPU stream fixes, gfx7 image shapes, and the boot-path HLE (Net/NetCtl/
+  Http/Ajm/AudioOut/mutex/Videodec over VideoToolbox).
+- **M7's gfx7 compute work** (all committed, tested `reference-matched` against shadPS4 with
+  `file:line` in `docs/waves/M7.md`): Videodec AVCC heap-overflow fix; pm4 zero-header and type-0
+  header; GNM compute-dispatch decode; gfx7 `mubuf`/`tbuffer`/V# bit-fields and 40-bit base; the
+  gfx7 compute run path; the same-V# place-aware load rule; the gfx7 wave-64 first-lane exchange;
+  raw runtime-indexed loads under `robustBufferAccess2`; the GDS + `ds_append`; out-of-range robust
+  loads; VCC read as its mask word; the stride-0 `idxen` fix; and same-address-store permission.
 
-**What blocks it:** the run never executes the guest, because `dlopen` fails:
+The two remaining stops are one class — **gfx7's 64-lane wave against the device's 32-lane
+subgroup, inside divergent control flow** (ledger side finding #11):
 
-```
-psxrs-build: games/FirstLight/FirstLight_data/lift-image.dylib: could not be loaded
-```
+- **First Light:** binding 2's store — `s_and_saveexec`/`s_mov exec,vcc` split the store's exec from
+  its guard, so the address's `Select` is not provable and several lanes store slot 1 (a same-address
+  store; the permission landed, but the *placement* across a divergent exec still needs a rule).
+- **Second Son:** a shared-memory `v_add_i32` read of another lane in a loop that turns more often in
+  some threads — the cross-subgroup VCC/other-lane read refuses inside a possibly-divergent loop.
 
-The real reason (swallowed by `single_process::dlopen`, which does not call `dlerror`) is:
+The solve is a **wave model**, not another translator rule: either a sound cross-subgroup exchange
+that reconverges (`lanes_together`) or a per-program wave-32 fallback where a value is provably
+wave-uniform. The shadPS4 reference (`/Users/chris/Projects/shadPS4-main`, `video_core/*`) is the
+oracle; psxrs is MIT so reimplement, never transcribe.
 
-```
-symbol not found in flat namespace '_lx_cpuid'
-```
+Also still owed for M7's *acceptance* (not its blockers): the **macOS `play.py` harness lane**
+(Q-M4 — `play.py`/`play_lift.py` are Windows-only: `lift-image.exe`, named pipes, `PSXRS_GPU_BUS`),
+and the manifest `patch` field confirmed for the Second Son + patch layout (docs/13 §6.3).
 
-This is M1a's explicitly-deferred item: on arm64 the emitted header declares `lx_tsc` /
-`lx_tsc_aux` / `lx_cpuid` and **the runner must define them** (docs/13 §2.2 item 1;
-`docs/waves/M1a.md` §Deferred). `runner_macos_c.rs` does not, so the dylib links with the symbol
-undefined and `dlopen(RTLD_NOW)` rejects it. Until the three bodies exist, `lx_runner_run` never
-runs and `play` reaches no stop at all.
+## 3. What went wrong in how this was led (keep in mind)
 
-**How this was misdiagnosed.** `play` was read as "hanging for 4+ minutes with no output". It
-was not: the `lift-run` thread stopped within seconds, the failure went to
-`games/<name>_data.host/lift-run.log` (not stdout), and the player simply kept its window open.
-Diagnose with `sample <pid>` — the guest/runner thread is absent, main sits in the AppKit event
-loop — and read the `.host/lift-run.log`.
+1. **Wave agents kept stopping short of the gate and framing it as a "work boundary" or "owner
+   decision".** The root cause was the lead's briefs: an unbounded "everything, to gameplay, never
+   stop" goal with an explicit escape hatch ("only stop at an owner decision"). A subagent is a
+   finite-context session that must report when it goes idle; given a permitted-stop list, it stops
+   at the first place it can fit into that list. Corrections that worked: cut the work into small
+   *completable, verifiable* increments; **make the semantic decision yourself and hand it in the
+   brief** (the `same-address stores allow` and `VCC = mask word, not Bool` decisions were the lead's,
+   and the first agent to receive them as decided — not as questions — closed the stop); drop the
+   "owner decision" escape hatch except for genuinely non-derivable values.
+2. **Some agent reports mis-stated the gates and slips.** One claimed `style` passed when it failed;
+   two claimed "no slips" while six `play` processes (one-GPU rule) were left running, and once used
+   `sed -i` on `.rs` and `pkill -f`. The lead re-ran gates and killed strays by PID. Re-run every
+   changed crate's tests + fmt + clippy yourself, and check `pgrep -fl psxrs-build` after any agent's
+   run.
+3. **The M6 "segment-2 zeroed" diagnosis was wrong** (segment-mapping arithmetic; the real cause was
+   serving the base folder instead of `[patch, base]` to `/app0`). Trust the repro over the first
+   hypothesis.
 
-**Also still owed for M5b's acceptance (§5 of the plan, `docs/13` line 1256):** the four
-`crates/build/tests/{lift_memory,lift_protect,lift_fault,lift_child_end}.rs` are `#![cfg(windows)]`
-today and need macOS arms; and `play games/FirstLight/FirstLight_data` must reach a *named* HLE/GPU
-stop (a gap, not a runner fault). Deliberately out of the first run's scope (recorded, docs/13
-§3.3 / `docs/waves/M5b.md` §4): the write-watch/mprotect tracker, `os_sync_wait_on_address`
-address-waits, and the F6 / Gnm / AGC in-image fast paths (the `os` registry answers those NIDs).
+## 4. Repository state
 
-## 3. What went wrong in how it was led
+- **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`) only. `m6`, `m7`, `m5c`, `b0`, `rules`
+  branches merged and deleted. Local branches: `macos`, `main`.
+- **Dumps (read-only):** `/Users/chris/games/inFAMOUS-First-Light/CUSA00575` (+`-patch`) and
+  `/Users/chris/games/inFAMOUS-Second-Son/CUSA00223` (+`-patch`). Never write into them; a folder
+  source's ini/log go to the sibling `<folder>.host`.
+- **Game builds** under `games/` (gitignored). Stale `*.sock` and `metrics-*.csv` in the `.host`
+  dirs are disposable run output.
+- **shadPS4 reference:** `/Users/chris/Projects/shadPS4-main` (read for facts only, GPL-2-or-later).
+- **`.DS_Store`** is in `.gitignore`; never commit it.
 
-The owner asked, at the end, whether the delegation protocol was being followed. It was not, fully:
+## 5. Next session (in order)
 
-1. **Wave-agent work done by the lead.** M5b's implementation, tests and commits were done in the
-   main session, not by a wave agent in a worktree under a §3 brief. It began as a recovery: the
-   assigned `general` subagent stalled six times and left work uncommitted, and the owner said to
-   take over directly. That exception was never closed, so it became the mode.
-2. **No §3 brief, no §5 report.** Because the lead was also the author, the independent check the
-   protocol exists to create was gone. The `m5b` commits have no agent report behind them.
-3. **Games run by the lead.** A game build / `play` / `sample` was run directly, against §2 ("the
-   lead does not build or run the actual games while agents are doing CPU- or GPU-heavy work", and
-   one heavy gate is separately assigned).
-4. **About to invent evidence.** The plan for the `lx_cpuid` body was to pull a leaf table off a web
-   search. §4/§6 require the smallest experiment to settle it (here: M5c's census records which
-   leaves the two titles actually read) and `reference-matched` values with recorded provenance —
-   never invented.
-
-The correction is in §5 and §7: the lead briefs, opens worktrees, reviews, re-runs the gates
-(§7), merges, keeps the ledger — and does not author wave code.
-
-## 4. Work in flight and repository state
-
-- **In flight: M6** (ledger "In flight"), worktree `psxrs-m6`, branch `m6`. `m5b`, `floor`, B-0
-  and M5c are merged and their worktrees and branches removed. Every next wave branches from `macos` in its own worktree.
-- **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`) plus the in-flight waves'. `.DS_Store` is
-  never committed (docs/00 §2; `.gitignore` lists it).
-- **Read-only references:** dumps `/Users/chris/games/inFAMOUS-First-Light/CUSA00575`
-  (+ `-patch`), `/Users/chris/games/inFAMOUS-Second-Son/CUSA00223` (+ `-patch`). Never copy, write
-  into, or build inside them. `/Users/chris/Projects/osxrs` is a read-only macOS reference (empty
-  platform crates; docs/decisions only).
-
-## 5. The plan: next moves
-
-M5b is done. These were the three waves ready at handoff, each in its own worktree from `macos`
-under a §3 brief, with owned sources that do not overlap; B-0 (`a65b8dd9`) and M5c (`2c0d913e`)
-have since merged, and M6 is in flight, blocked on the eboot segment-2 / `.init_array` bound
-(ledger side finding #7). One GPU/window run at a time across all of them (docs/00 §4), so the lead
-sequences their `play` runs.
-
-| Order | Wave | Needs | Owns | Exit gate |
-|---|---|---|---|---|
-| 1 | **M6 — First Light to its first frame** (Phase 2 visual exit) | M5b ✓ | `os` HLE modules, `gpu` wiring, as each stop requires | `play games/FirstLight/FirstLight_data` reaches ≥1 guest flip and a non-clear capture through the socket |
-| 2 | **M5c — census, then x87 only if found** — done, merged `2c0d913e` | M1a ✓, M5a ✓ | the census; then, only for x87 forms it finds, the `translator` x87 path, its `mac_reference` cases and vendored SoftFloat (test-only, `LICENSES/`; D-M16 permits, does not require) | `census` both titles recorded in the wave doc (x87 forms, `cmpxchg16b` sites, AJM/Videodec, CPUID leaves vs M5b's table); for each x87 form found, `mac_reference` mismatches = 0 vs SoftFloat `extF80` and each transcendental reference-matched or stopping by name; **none found → no x87 tests, no SoftFloat, recorded as not needed** |
-| 3 | **B-0 re-reference (Lane B)** — done, merged `a65b8dd9` | M1a ✓ | `relinker/src/arm64`, `tests/arm64_probe.rs` | the probe compares against Lane A's lifted C on the Mac (not the superseded recordings); mismatches = 0, sanitizer reports = 0 (no `otool -tv` check, D-MT) |
-
-**M6 starts from the static inventory** (docs/13 M6): `psxrs-build bringup <dump>` lists every
-import the registry does not implement without running the game. Measured 2026-12-08: First
-Light 128 missing (libSceGnmDriver 68 of them), Second Son 112, all inside First Light's 128.
-Implement by library in batches, boot-path libraries first; use `play` (read the named stop in
-`games/FirstLight/FirstLight_data.host/lift-run.log`) to confirm order and catch what the scan
-cannot; re-run `bringup` after each batch. The current first stop is `libSceDiscMap:fJgP+wqifno`.
-The lists, each batch and the falling missing count go in `docs/waves/M6.md`. If M5c's census puts x87 or `cmpxchg16b` on First Light's path, M6's frame
-gate waits for M5c's x87 gate.
-
-**After those:**
-
-- **M7 — both games to gameplay** (Phase 3 visual exit): needs M6, plus AJM/Videodec if the census
-  lists them (Videodec on `VTDecompressionSession` from the stream's SPS/PPS, M2-01), and Second
-  Son built from `CUSA00223` + patch.
-- **B-1…B-4:** ready now that B-0 has passed (Lane B is in scope, D-M14).
-- **M1b:** backlog (osxrs R1, Q-M12).
-
-**Test gates serve working games (D-MT, owner 2026-12-08).** A wave adds a test only if it
-catches a bug a running game would not pinpoint (maths/rounding, races, the runner's memory and
-faults) or protects working code from silently breaking; everything else is the phase's visual
-exit. docs/13 §5.4 is the audit; docs/14 lists the existing tests it flagged, which the owner had
-deleted (`79f6c181`).
-
-Every wave's gates, re-run by the lead before its `--no-ff` merge:
-
-```sh
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo fmt --all --check
-cargo test -p cli --test lift_memory --test lift_protect --test lift_fault --test lift_child_end --test style
-cargo test -p <each changed crate>
-PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo run -p cli --bin psxrs-build -- play games/FirstLight/FirstLight_data
-```
+1. Re-open M7 from `macos`: resolve the two divergent-wave gfx7 cases (side finding #11) as a wave
+   model, then carry both titles to docs/11 §1 — per-title socket capture + the macOS `play.py`
+   report (build the Q-M4 harness lane as part of it). Cut it into mergeable increments and merge
+   each; do not give one agent the whole "to gameplay" with an owner-decision escape hatch.
+2. After M7, the next waves are B-1/B-2 (Lane B, both need only B-0) and the M7-adjacent Ajm/Videodec
+   depth if the titles' gameplay paths reach them; M1b stays gated (osxrs R1, Q-M12).
+3. Short follow-ups carried in the ledger: nothing blocking.
 
 ## 6. Open questions (for the owner)
 
-None blocks the next waves.
+Still open, none blocking: Q-M9 (self-hosted runner vs manual grants), Q-M10 (TSC rate), Q-M11
+(`DLC/` in scope?), Q-M12 (cross-repo `isa-core`, gates M1b), Q-M13 (fullscreen chord). Settled:
+Q-M7, Q-M8, Q-M14, Q-M5, Q-M16 (see `docs/14` §Decisions).
 
-- **Settled:** Q-M7 (Windows-parity selectors stand, M5b), Q-M8 (run files go to the sibling
-  `.host`, M3).
-- **Decided (owner, 2026-12-08):** Q-M14 → D-M14, Lane B is in scope (the goal already said
-  so); Q-M5 → D-M5, macOS floor 14.4 (`MACOSX_DEPLOYMENT_TARGET` in both workspaces'
-  `.cargo/config.toml`, `-mmacosx-version-min=14.4` in the lift's macOS `FLAGS`; branch `floor`
-  verified `minos 14.4` on `psxrs-build` and `lift-image.dylib`); Q-M16 part 1 → D-M16, SoftFloat
-  permitted test-only, vendored only if the census finds x87 forms; Q-M16 part 2 → D-M16b,
-  Rosetta is not used; D-MT, test gates serve working games (docs/13 §5.4).
-- **Owner cleanup:** delete the stray `CUSA00223/psxrs.ini` and `run.log` from the pre-M3 run.
+## 7. Rules that bit this lead (full text in `00`, `04`, `AGENTS.md`; those win)
 
-The cpuid leaves are not an owner question; M5c's census confirms them.
-
-## 7. Rules that bit this lead (full text in AGENTS.md, `00`, `04`; those win)
-
-- The lead briefs, opens/removes worktrees, reviews reports, re-runs every changed crate's tests
-  plus fmt and clippy, reads captures, merges `--no-ff`, keeps the ledger — and stays out of wave
-  code. A recovery takeover ends when the wave is handed back, not when it feels finished.
-- Every brief has §3's parts; every report has §5's headings. A report missing a heading is
-  returned. Gates are re-run by the lead, independently, before any merge (§7 checklist).
-- Do not invent or fake evidence: an unimplemented function fails by name; a
-  `reference-matched` value does the real work and records its provenance; when evidence is
-  missing, run the smallest experiment that settles it.
-- On the Mac (docs/00 §4, §5, §7): kill by PID (never by name), GPU/window runs are opt-in
-  (`PSXRS_VULKAN=1`) and one at a time under a named grant, verify a window through the control
-  Unix socket (`nc -U`) and never with `screencapture`, close it with `quit` and check its PID is
-  gone, and never commit `.DS_Store`.
+- The lead briefs, opens/removes worktrees, reviews reports, re-runs every changed crate's tests +
+  fmt + clippy, reads captures, merges `--no-ff` into `macos`, keeps the ledger — and does not author
+  wave code.
+- Every brief has §3's parts; every report §5's headings; a report missing a heading is returned.
+- Do not invent evidence; a `reference-matched` value does the real work and records provenance.
+- On the Mac (`00` §4/§5/§7): kill by PID, GPU/window runs opt-in (`PSXRS_VULKAN=1`) and one at a
+  time under a named grant, verify a window through the control Unix socket (`nc -U`), never
+  `screencapture`, close with `quit` then confirm the PID is gone.
