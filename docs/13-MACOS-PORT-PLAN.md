@@ -2,7 +2,7 @@
 
 Status: plan, fourth revision — **reviewed and revised 2026-12-08** on the `macos` branch (base
 `2153924d`). Every psxrs claim carries a `path:line` citation re-read from this tree for this
-revision; osxrs facts are marked **[osxrs]** and cited by path (MIT, read-only, never transcribed).
+revision; osxrs facts are marked **[osxrs]** and cited by path (MIT, read-only).
 The review re-ran the compile baseline (`cargo check --workspace --all-targets --keep-going`), ran
 `vulkaninfo` against both installed Vulkan drivers, and probed the Mac's VM, signals and clang with
 throwaway C in a scratch folder (§0.2). A capability is not claimed until a milestone's own run
@@ -32,7 +32,7 @@ guest-visible behaviour as the Windows build. That behaviour is checked on this 
   with milestones and acceptance, not a dismissal.
 
 **Non-goals.** No Web/wasm lane; no Developer ID/notarisation (ad-hoc signing only); no change to
-Windows behaviour or the Windows CI job; no transcription from osxrs; no delta patches; no
+Windows behaviour or the Windows CI job; no delta patches; no
 extra-PS5 library beyond a target's needs; no DLC (both titles have a sibling `DLC/` folder; it is
 out of scope unless the owner adds it, Q-M11). macOS is additive. The **launcher** (`launcher/`, its
 own workspace) is in scope (§4.8): a Mac without it has no game library. All repo rules apply from

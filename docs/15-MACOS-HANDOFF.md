@@ -98,7 +98,7 @@ The owner asked, at the end, whether the delegation protocol was being followed.
 4. **About to invent evidence.** The plan for the `lx_cpuid` body was to pull a leaf table off a web
    search. §4/§6 require the smallest experiment to settle it (here: M5c's census records which
    leaves the two titles actually read) and `reference-matched` values with recorded provenance —
-   never invented or transcribed from a reference.
+   never invented.
 
 The correction is in §5 and §7: the lead briefs, opens worktrees, reviews, re-runs the gates
 (§7), merges, keeps the ledger — and does not author wave code.
