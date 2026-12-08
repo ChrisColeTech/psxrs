@@ -18,7 +18,7 @@ matching Windows, on two lanes:
 
 - **Lane A — the C lift (PRIMARY, first).** `translator` + `runtime` lift x86-64 to C; `build`
   compiles it with Apple clang for arm64; the result runs against `os` (system libraries) and `gpu`
-  (Vulkan on Metal: MoltenVK or KosmicKrisp, Q-M6) behind one `Args` boundary
+  (Vulkan on Metal: KosmicKrisp default, MoltenVK fallback; §0.3) behind one `Args` boundary
   (`crates/os/src/args.rs:75`).
 - **Lane B — run-in-place (SECOND).** `relinker` + `runtime_native`: build-time lowering and PE
   output, executed on an x86-64 host. On arm64 it cannot run as written; §5.2 is the honest plan
@@ -138,6 +138,18 @@ from a run, not from memory; the throwaway C lived in the session scratch folder
 | MoltenVK lacks `VK_EXT_depth_clip_enable`; KosmicKrisp has it. Both: `geometryShader` and `pipelineStatisticsQuery` false, no `VK_EXT_mesh_shader` | `gpu`'s device creation fails on MoltenVK as written (`context.rs:133-139`); rectangle lists refuse by name on both (§4.2, Q-M6) |
 | MoltenVK is a portability driver (`"is_portability_driver": true` in its ICD JSON) | without `VK_KHR_portability_enumeration` and its create flag the loader hides it (`context.rs:76-80`, `device_order.rs:66-69` set neither) |
 | `libSceAjm` and `libSceVideodec` appear as strings in both titles' `eboot.bin` | the earlier "neither title imports AJM" is unsupported; `os` has AJM only under `ps5_hle/ajm` and no Videodec at all (§4.1, §9) |
+
+### 0.3 Decisions recorded 2026-12-08 (owner)
+
+- **Branch flow (was Q-M15).** macOS waves merge into the `macos` branch; `macos` merges into
+  `gameplay-60fps` only when all macOS work is complete, the Phase-3 visual exit is met, and the
+  Windows CI job is green. Nothing merges into `main` except through `gameplay-60fps`, per
+  `AGENTS.md`.
+- **Packaging (was Q-M2).** A bare Mach-O player through Phases 1 and 2; a minimal ad-hoc-signed
+  `.app` lands in Phase 3, alongside the launcher track (ML) — not before.
+- **Vulkan driver (was Q-M6).** KosmicKrisp is the default; MoltenVK is a supported fallback, not a
+  second-class path. The device suite runs against both (§4.2), any driver gap is reported for
+  both, and code must not special-case MoltenVK in a way that degrades the KosmicKrisp path.
 
 ---
 
@@ -577,7 +589,7 @@ Rust runtime cannot call into the C runner without UB). That is the falsifier, n
   decoder: AudioToolbox for AJM's codecs, VideoToolbox for Videodec's H.264. A codec with no host
   decoder refuses by name.
 
-### 4.2 `gpu` — Vulkan on Metal (MoltenVK or KosmicKrisp) + `VK_EXT_metal_surface`; guest memory
+### 4.2 `gpu` — Vulkan on Metal (KosmicKrisp default, MoltenVK fallback) + `VK_EXT_metal_surface`; guest memory
 
 - **Instance and device creation (run time, before any surface).** MoltenVK is a portability
   driver, so the loader lists it only when the instance enables `VK_KHR_portability_enumeration`
@@ -585,17 +597,18 @@ Rust runtime cannot call into the C runner without UB). That is the falsifier, n
   `device_order.rs:66-69`), so on a MoltenVK-only Mac no device is found. A device that lists
   `VK_KHR_portability_subset` must also have it enabled (Vulkan spec), and `context.rs:137-139`
   does not. `context.rs:133-139` **requires** `VK_EXT_depth_clip_enable`, which MoltenVK 1.4.2
-  does not offer (§0.2), so device creation fails there even after enumeration. It has to become
-  an optional extension with its draws refusing by name, unless KosmicKrisp (which has it) is
-  chosen (Q-M6).
-- **Which driver (Q-M6).** The SDK ships two: MoltenVK (portability subset; no
-  `depth_clip_enable`, no `logicOp`) and KosmicKrisp (conformant, has `depth_clip_enable`,
-  `attachment_feedback_loop_layout`, `logicOp`; lacks `fragment_shader_barycentric` and
-  `VK_EXT_metal_objects`). Neither has `geometryShader` or `pipelineStatisticsQuery`, so
-  `rectangles` (`device_features.rs:173`) is off on both and rectangle-list draws stop by name
-  (`device_extensions.rs:118-119`). Neither has `VK_EXT_mesh_shader` (optional,
-  `device_extensions.rs:24`). M3 runs its device tests against both drivers and records the
-  differences; the plan does not assume MoltenVK.
+  does not offer (§0.2), so device creation fails there even after enumeration. It becomes an
+  optional extension (KosmicKrisp, the default, has it; MoltenVK, the fallback, does not), with its
+  draws refusing by name on a driver that lacks it (§0.3).
+- **Which driver (resolved §0.3).** KosmicKrisp is the default; MoltenVK is a supported fallback,
+  not second-class. The SDK ships both: MoltenVK (portability subset; no `depth_clip_enable`, no
+  `logicOp`) and KosmicKrisp (conformant, has `depth_clip_enable`, `attachment_feedback_loop_layout`,
+  `logicOp`; lacks `fragment_shader_barycentric` and `VK_EXT_metal_objects`). Neither has
+  `geometryShader` or `pipelineStatisticsQuery`, so `rectangles` (`device_features.rs:173`) is off on
+  both and rectangle-list draws stop by name (`device_extensions.rs:118-119`). Neither has
+  `VK_EXT_mesh_shader` (optional, `device_extensions.rs:24`). M3 runs its device tests against both
+  drivers and records the differences; feature gaps are reported per driver, and the default path
+  targets KosmicKrisp's capabilities.
 - **Surface.** `present_support.rs:16-30` names `ash::khr::win32_surface::NAME` and requires
   `surface_maintenance1`. That compiles on macOS (ash generates every extension for every target)
   and fails at run time with `SURFACE_REQUIRED`. macOS: `ash::ext::metal_surface::NAME`
@@ -1174,7 +1187,7 @@ gate. Tracks whose needs are met at the same time run in parallel, whatever thei
 | M5c | 2 | M1a, M5a | census needs the CLI; x87 needs the replay | `census`; `--test replay` |
 | M6 | 2 | M5b; M5c if the census lists x87/`cmpxchg16b` on First Light's path | first frame | `play games/FirstLight/FirstLight_data`; ≥1 flip; non-clear capture |
 | M4 | 3 | M3 | the adapter and the socket | `cargo test -p input`; `press`/`touch` |
-| ML | 3 | M3 (socket for "running"), M5a (to build) | launcher | `cd launcher; cargo test --locked` |
+| ML | 3 | M3 (socket for "running"), M5a (to build) | launcher + the minimal `.app` (PAK, §8) | `cd launcher; cargo test --locked` |
 | M7 | 3 | M6, M4, §6.3 patch layering, AJM/Videodec if listed | gameplay | docs/11 §1 per title; `play.py` report |
 | M1b | backlog | M1a, osxrs R1, Q-M12 | optional; nothing in any phase waits for it | goldens byte-identical |
 | B-0 | Lane B | the decoder (exists); M1a's recordings of its five shapes | falsifier | probe + `otool -tv` |
@@ -1189,7 +1202,7 @@ gate. Tracks whose needs are met at the same time run in parallel, whatever thei
 |---|---|---|---|
 | 1. Window on screen | AppKit window `<title> - psxrs` with the icon and a Vulkan-on-Metal clear; dump unchanged | M0, M3 | Immediately: M0 ∥ M1a ∥ B-0's code. After M0: M3 ∥ M2 ∥ M5a (once M1a). |
 | 2. First frame | First Light's first real frame; ≥1 flip; non-clear capture | M1a, M2, M5a, M5b, M5c, M6 | M1a from day one; M2 ∥ M5a ∥ (Phase 1's M3); then M5b ∥ M5c ∥ (Phase 3's M4, ML); then M6. |
-| 3. Gameplay | Both games controllable; one capture per title | M4, ML, M7 | M4 and ML can finish during Phase 2; M7 last. |
+| 3. Gameplay | Both games controllable; one capture per title; a minimal ad-hoc-signed `.app` | M4, ML, M7 | M4 and ML can finish during Phase 2; ML owns the minimal `.app`; M7 last. |
 
 **The critical path.** In tracks: M0 → M5a → M5b → M6 → M7, where M5a also needs M1a (started
 on day one) and M5b also needs M2 and Phase 1's M3. In phases: Phase 1's M3 sits on that path
@@ -1332,8 +1345,9 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
   dylib; cache keys change with compiler identity and flags (`toolchain/identity.rs`,
   `toolchain.rs:36-46`).
 - **No cmake/ninja** for psxrs itself; revisit only if a vendored decoder is added for movies.
-- **Packaging.** No `.app` in M0–M7 (bare Mach-O player); an ad-hoc-signed `.app` packaging step is
-  later (**[osxrs D-11]**). Local arm64 binaries are already linker-signed ad hoc (§4.5). The
+- **Packaging.** A bare Mach-O player through Phases 1 and 2; a minimal ad-hoc-signed `.app` lands
+  in Phase 3 alongside ML (§0.3, **[osxrs D-11]**). Local arm64 binaries are already linker-signed
+  ad hoc (§4.5). The
   release lane (`scripts/build/build.ps1`, §4.9) stages `psxrs-build`, the adapter dylib, the
   Vulkan loader and the chosen driver with an ICD JSON whose `library_path` is relative, so a
   `dist/psxrs` folder runs without the SDK installed.
@@ -1393,8 +1407,7 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 - **Q-M1.** An osxrs-style `games/<id>/` *profile* system (beside the build-output root) is not
   requested and is not assumed; only the build-output root is in scope. Sub-question: does the
   launcher's `psxrs/` level (`launcher/src/constants/engine.rs:26-27`) stay under `games/`?
-- **Q-M2.** Is a bare Mach-O player acceptable through M3–M7, with `.app` packaging later? (TCC
-  prompts then name the terminal, §9 risk 11.)
+- **Q-M2 — resolved §0.3.** Bare Mach-O through Phases 1–2; a minimal `.app` in Phase 3 alongside ML.
 - **Q-M3 — answered 2026-12-08 (§0.2).** Both drivers advertise `VK_EXT_external_memory_host`
   (alignment 16 KiB), instance `VK_EXT_surface_maintenance1` and device
   `VK_EXT_swapchain_maintenance1`; MoltenVK also `VK_EXT_metal_objects`. What stays open is
@@ -1404,8 +1417,7 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 - **Q-M5.** Pin the macOS/Xcode floor in M0's wave doc. The measured machine is macOS 27.2 /
   Xcode SDK 27.2; `os_sync_wait_on_address` needs 14.4 (§3.1), `getentropy` 10.12. The proposal is
   macOS 14.4 as the floor, with CI on the newest hosted image.
-- **Q-M6.** Which Vulkan driver is the default on the Mac: MoltenVK (widespread, portability
-  subset, no `depth_clip_enable`) or KosmicKrisp (conformant, has it, newer)? M3 runs both.
+- **Q-M6 — resolved §0.3.** KosmicKrisp default; MoltenVK a supported fallback, not second-class. M3 runs both.
 - **Q-M7.** The segment selector values on arm64: Windows parity (0x33/0x2b, the proposal) or the
   FreeBSD-derived console values (0x43/0x3b, unmeasured)?
 - **Q-M8.** Where does a folder source's `psxrs.ini`/`run.log` go once `data_dir` stops writing into
@@ -1420,9 +1432,8 @@ games/                                     # PSXRS_GAMES_DIR (default <repo>/gam
 - **Q-M13.** The Mac fullscreen chord: keep F11 only, or add the system's Ctrl+Cmd+F? Windows'
   Alt+Enter has no Mac equivalent.
 - **Q-M14.** Is Lane B wanted on the Mac at all once Lane A reaches M7? It is off the M7 path.
-- **Q-M15.** Branch flow: the `macos` branch versus `AGENTS.md`'s wave-branches-into-
-  `gameplay-60fps` rule. Do macOS waves merge into `macos` (pushed, CI-green) and `macos` into
-  `gameplay-60fps`, or straight into `gameplay-60fps`?
+- **Q-M15 — resolved §0.3.** macOS waves merge into `macos`; `macos` merges into `gameplay-60fps`
+  when macOS work is complete, the Phase-3 exit is met, and Windows CI is green.
 
 **What this plan does not claim.** That the lift lane already runs on a Mac; that Lane B is portable
 or small; that either Vulkan driver can import and keep coherent the guest window (advertised, not
