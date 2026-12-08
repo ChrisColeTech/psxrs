@@ -2,9 +2,7 @@
 
 psxrs relinks PlayStation 4 and PlayStation 5 games into native programs with the game's x86-64 lifted
 to C (nxrs's translator techniques) against reimplemented system libraries and a Vulkan GPU stack for
-GNM (PS4) and AGC (PS5). It is a standalone, clean Rust implementation: the references
-(rps5e, AnyPS5, PS4Recomp, shadPS4, pkg-to-anyps5 — clones under `D:\Projects\`) are read for facts, never
-transcribed (docs/02 §2.8).
+GNM (PS4) and AGC (PS5). It is a standalone Rust implementation.
 
 The plan and its verification lines are `docs/01-PLAN.md`; the rules are `docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md`;
 delegated work follows `docs/04-DELEGATION-PROTOCOL.md` (binding, strictly enforced — read it before any
