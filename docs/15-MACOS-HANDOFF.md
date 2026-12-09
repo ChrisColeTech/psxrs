@@ -73,12 +73,18 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    Past the title (M7.md §26.7, `m7d`): the compute ring's read pointer, half-float buffer
    fields, UBNORM, dual-source blending and least-level T#s fixed; the story level runs with no
    refusal at ~650 ms a frame (was ~1 s) after the arm64 FP lane (`04e4529d`) and the kept guest
-   sections (`20653364`). Next: the GPU command thread's per-draw guest copies and texture
-   compares, and the GPU completion the main thread polls for.
-3. **Second Son's class-5 halt validation.** The memory HLE is merged but **not validated in a
-   run**; run `secondson-play` and follow the halt if it moves. Also unimplemented: direct-memory
-   *physical sharing* (two `MapDirectMemory` calls of one range currently get independent pages;
-   shadPS4 shares a `VmObject`). Only needed if the title remaps.
+   sections (`20653364`). On `m7e` (M7.md §27.1) draw buffers are bound from live guest
+   memory (no per-draw copies): level ~685 -> ~529 ms. The ~113 small wave-model dispatches
+   are now put off and sent together, with their end-of-shader labels and DMA copies made by
+   the queue (M7.md §27.3): level 536–578 -> 486–490 ms, now bound by ~350 ms of GPU work.
+   The level's black picture is the game's own opaque quad under a lore text crawl after the
+   therapy cutscene (§27.3; Options pauses, no skip); no file loading runs meanwhile and a
+   movie decodes once a frame. Find what ends the crawl (likely frame-paced: speed).
+3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
+   the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
+   (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the
+   title now reaches the intro text crawl at ~410 ms a frame. Next: that frame's cost, then the
+   menu route. Direct-memory *physical sharing* is still unimplemented and still not needed.
 
 Then: leave the intro, reach the menu/world, hold the pad/keyboard inputs, prove **~60 fps over an
 active window** with a capture showing the world and a `play.py` report naming `lift`, for **both**

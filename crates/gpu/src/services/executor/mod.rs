@@ -25,7 +25,7 @@ use crate::formats::pm4::{self, Packet};
 use crate::model::{Error, Registers};
 use constant_engine::{ConstantEngine, Frame};
 use deferred::Ordered;
-pub use renderer::Renderer;
+pub use renderer::{QueuedWrite, Renderer};
 use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
@@ -133,6 +133,8 @@ impl Executor {
                 if depth == NESTING_LIMIT {
                     return Err(at("indirect buffers nest too deep".to_owned()));
                 }
+                // Its words are read from guest memory a dispatch put off may write.
+                renderer.dispatches_done()?;
                 let (_, inner) = constant_packets::indirect(body, memory).map_err(at)?;
                 self.run_nested(&inner, memory, renderer, depth + 1)
             }

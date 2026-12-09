@@ -168,10 +168,13 @@ pub(crate) fn run_wave(
         }
         let found = bound(run.module, run.user, guest, &|_| false, (None, cache))?;
         watch.mark(Phase::Bound);
-        let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]));
+        // Its params are the user data alone: it may wait for the next one (`wave_batch.rs`).
+        let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]), true);
         watch.finish(Phase::Waited);
         return ran;
     };
+    // The T#s it binds are read from guest memory a dispatch put off may write.
+    runner.settle()?;
     let found = bound(
         run.module,
         run.user,
@@ -182,7 +185,7 @@ pub(crate) fn run_wave(
     watch.mark(Phase::Bound);
     let params = found.params;
     let ran = device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
-        runner.run(&dispatch(&params), sections, (images, samplers))
+        runner.run(&dispatch(&params), sections, (images, samplers), false)
     });
     watch.mark(Phase::Waited);
     ran?;

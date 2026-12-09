@@ -75,17 +75,20 @@ static void*guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);
  if(__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE))lx_park();
  uint64_t hook=(uint64_t)__atomic_load_n(&thread_exit_hook,__ATOMIC_ACQUIRE);if(hook&&!c->halted){
   c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
- run_key_destructors(c,base);pthread_mutex_lock(&thread_lock);t->done=1;t->cpu=0;pthread_mutex_unlock(&thread_lock);
- if(t->detached){pthread_mutex_lock(&thread_lock);free_thread(t);pthread_mutex_unlock(&thread_lock);}
+ run_key_destructors(c,base);pthread_mutex_lock(&thread_lock);t->done=1;t->cpu=0;
+ if(t->detached)free_thread(t);pthread_mutex_unlock(&thread_lock);
  free(c);return 0;}
+/* The slot is claimed, filled and started under `thread_lock`, and stays `live` until it is freed:
+   an id (and the guest stack and TLS it names) is never given to a second running thread. */
 uint64_t lx_guest_spawn(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t stack,
- int detached,uint64_t*thread){if(!entry||stack<0x4000)return 0;uint64_t id=claim_thread();if(!id)return 0;
- GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->id=id;t->entry=entry;t->arg=arg;t->stack=stack;
- t->detached=detached;if(more)memcpy(t->more,more,sizeof(t->more));
+ int detached,uint64_t*thread){if(!entry||stack<0x4000)return 0;pthread_mutex_lock(&thread_lock);
+ uint64_t id=claim_thread();if(!id){pthread_mutex_unlock(&thread_lock);return 0;}
+ GuestThread*t=&threads[id];memset(t,0,sizeof(*t));t->live=1;t->id=id;t->entry=entry;t->arg=arg;
+ t->stack=stack;t->detached=detached;if(more)memcpy(t->more,more,sizeof(t->more));
  __atomic_add_fetch(&next_thread,1,__ATOMIC_SEQ_CST);
  pthread_attr_t attr;pthread_attr_init(&attr);if(detached)pthread_attr_setdetachstate(&attr,PTHREAD_CREATE_DETACHED);
  int result=pthread_create(&t->pthread,&attr,guest_start,t);pthread_attr_destroy(&attr);
- if(result){pthread_mutex_lock(&thread_lock);free_thread(t);pthread_mutex_unlock(&thread_lock);return 0;}
+ if(result)free_thread(t);pthread_mutex_unlock(&thread_lock);if(result)return 0;
  *thread=id;return 1;}
 int lx_guest_join(uint64_t id,uint64_t*result,int*halted){if(id>=LX_THREADS||id==current_thread_id())return 0;
  pthread_t pthread;pthread_mutex_lock(&thread_lock);GuestThread*t=&threads[id];pthread=t->pthread;

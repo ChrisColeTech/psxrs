@@ -18,7 +18,7 @@ fn on() -> bool {
 /// V#'s formats and stride, the attribute's offset and the leading bytes, once per line.
 pub(super) fn described(
     hash: u64,
-    (location, offset): (u32, u32),
+    (location, offset, word3): (u32, u32, u32),
     view: &BufferView,
     bytes: &[u8],
 ) {
@@ -34,7 +34,7 @@ pub(super) fn described(
         .collect();
     let line = format!(
         "psxrs: stream of {hash:016x}: location {location} offset {offset} V# format {}/{} \
-         stride {} records {}; bytes {}",
+         stride {} records {} word3 {word3:#x}; bytes {}",
         view.data_format,
         view.number_format,
         view.stride,

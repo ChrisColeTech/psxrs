@@ -64,7 +64,10 @@ int lx_runner_run(const LxHost*host,int continuing){
  for(size_t i=0;inits[i];i++){c.gpr[7]=0;c.gpr[6]=0;c.gpr[2]=0;run_at(&c,inits[i]);}
  uint64_t params=LX_STACK+0x100;memcpy(guest_base+params,"eboot.bin",10);uint64_t argv[4]={@ARGC@,params,0,0};
  memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;c.gpr[6]=LX_SENTINEL;c.rip=0x@ENTRY@ull;
- uint64_t top=c.gpr[4],back=lx_load(&c,top,8);enter_guest(&c,top,back);
+ /* Entered as a call, its return address pushed: rsp is 8 past a 16-byte boundary, as the
+    console's loader leaves it (reference-matched: shadPS4 core/kernel/exec.cpp:71-80). Code
+    built for that alignment (`or` for `add` on an rbp-relative address) fails without it. */
+ run_at(&c,c.rip);
  if(c.halted)report_thread("halted",1,&c);
  __atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);
  output("DONE %u %u %llx %llx %llx %u %llx %llx %u\n",c.halted,c.boundary_hit,

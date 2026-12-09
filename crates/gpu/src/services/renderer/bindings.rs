@@ -105,7 +105,8 @@ fn add_streams(
             .as_ref()
             .and_then(|fetch| fetch.attributes.get(usize::from(input.fetch_index)))
             .ok_or_else(|| Error::Request("a vertex input without a fetch entry".to_owned()))?;
-        let view = BufferView::from_words(fixed(words.next()?));
+        let described = fixed(words.next()?);
+        let view = BufferView::from_words(described);
         // The index register is the vertex index (v0) or an instance index.
         let per_instance = attribute.index_register != 0;
         let offset = u32::from(attribute.offset);
@@ -124,7 +125,7 @@ fn add_streams(
                 Error::Request(what)
             })?,
         };
-        let at = (stream.location, stream.offset);
+        let at = (stream.location, stream.offset, described[3]);
         super::stream_trace::described(vertex.hash, at, &view, &stream.bytes);
         // Pushed first, so that a refusal of its format still gives its buffer back.
         let format = match attributes::integers(&view) {

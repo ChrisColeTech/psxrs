@@ -125,9 +125,11 @@ fn bound(
     Ok(Piece { address, ..piece })
 }
 
+/// Used by shaders, by address, and written by the queue's commands (labels, `wave_batch.rs`).
 const USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
     vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
-        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS.as_raw(),
+        | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS.as_raw()
+        | vk::BufferUsageFlags::TRANSFER_DST.as_raw(),
 );
 
 /// Imports `bytes` of this process's memory at `pointer` (4 KiB aligned, mapped for as long

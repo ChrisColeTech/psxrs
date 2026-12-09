@@ -28,6 +28,7 @@ impl DeviceRenderer {
             tables: kept_tables::KeptTables::default(),
             compute: compute_state::DispatchState::new(Arc::clone(context)),
             watch: watch::Watch::default(),
+            live_reads: false,
         })
     }
 }

@@ -9,7 +9,7 @@ use super::bound_texture::{stored_image, texture};
 use super::draw_words::SetUp;
 use super::pool::Pool;
 use super::read_plan::Cursor;
-use super::request::{Bound, KeptTexture, TextureKey};
+use super::request::{Bound, GuestRange, KeptTexture, TextureKey};
 use super::samplers;
 use super::stages::Stage;
 use super::textures::{self, integer_formats::texel_number};
@@ -31,9 +31,15 @@ pub(super) type Device<'a> = (
 );
 pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
 
-/// A buffer at least this large is bound from guest memory by import, not copied
-/// (`Bound::Guest`); below it a copy is cheaper than the import.
-const GUEST_BUFFER_MIN: u64 = 64 << 20;
+fn guest_range(span: &crate::services::platform::HostSpan) -> GuestRange {
+    GuestRange {
+        base: span.base,
+        offset: span.offset,
+        bytes: span.bytes,
+        import: span.import,
+        removals: span.removals,
+    }
+}
 
 /// Whether the texture is read as the render target at its address (`is_target`). A
 /// block-compressed texture is never a target: its memory was a target's before.
@@ -104,22 +110,20 @@ fn add(
                      no live guest section holds"
                 ))
             })?;
-            bound.push((
-                buffer.binding,
-                Bound::Guest(span.base, span.offset, span.bytes),
-            ));
+            bound.push((buffer.binding, Bound::Guest(guest_range(&span))));
             continue;
         }
-        // A V# the console can read by the hundred MiB is the live guest memory, imported;
-        // copying it per draw is neither affordable nor what the console reads.
-        if count > GUEST_BUFFER_MIN
+        // The console's shader reads the live memory when it runs, so the buffer is bound
+        // from it (imported), not copied: a V# may cover hundreds of KiB of which a draw reads
+        // a few dwords. A writer of guest memory that runs before the draw does on the device
+        // first finishes it (`DeviceRenderer::live_reads`).
+        if count >= 4
             && let Some(sections) = memory.sections()
-            && let Some(span) = host.range(sections, address, count)?
+            && let Some(span) = host.range(sections, address, count.next_multiple_of(4))?
+            && host.binds(&span)
         {
-            bound.push((
-                buffer.binding,
-                Bound::Guest(span.base, span.offset, span.bytes),
-            ));
+            super::list_trace::live(buffer.binding, (address, count), memory);
+            bound.push((buffer.binding, Bound::Guest(guest_range(&span))));
             continue;
         }
         let mut bytes = match pool.read_this_draw(address, count) {
@@ -136,6 +140,7 @@ fn add(
     }
     for image in &plan.images {
         let described = Texture::from_words(fixed(words.next()?));
+        super::list_trace::texture(image.binding, &described, memory);
         // Type 0 names no image: the sample reads zeros (`null_image.rs`).
         let source = match described.kind {
             0 => super::null_image::bound()?,

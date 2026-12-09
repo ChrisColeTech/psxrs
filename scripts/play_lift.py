@@ -83,6 +83,9 @@ def close(process, asked=False, sock_dir=None):
 
 def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     env = environment(scenario, arguments.env)
+    # `{run}` in a PSXRS_ value is this run's folder: a dump the test run keeps inside it.
+    env = {key: value.replace('{run}', str(folder)) if key.startswith('PSXRS_') else value
+           for key, value in env.items()}
     if scenario.get('frames'):  # One host row per guest flip, aligned by its start_unix_ms.
         env['PSXRS_LIFT_FRAMES'] = str(folder / 'frames.csv')
     why = preflight(arguments, scenario, source)

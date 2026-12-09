@@ -8,6 +8,19 @@ use crate::model::{Dispatch, Draw, Error, Registers};
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 
+/// A write of guest memory the command processor makes in order with the dispatches before it.
+#[derive(Clone, Copy, Debug)]
+pub enum QueuedWrite {
+    /// An end-of-shader label after compute shaders (`CS_DONE`).
+    Word { address: u64, value: u32 },
+    /// A DMA packet's copy from memory to memory.
+    Copy {
+        source: u64,
+        target: u64,
+        bytes: u64,
+    },
+}
+
 /// What turns a draw into pixels.
 pub trait Renderer {
     /// Executes one draw with the registers as they stand. It may be put off until `finish`,
@@ -19,8 +32,9 @@ pub trait Renderer {
         memory: &dyn GuestAccess,
     ) -> Result<(), Error>;
 
-    /// Executes one compute dispatch with the registers as they stand. It runs to its end
-    /// before the next packet, so it may write guest memory through `memory`.
+    /// Executes one compute dispatch with the registers as they stand. It may be put off until
+    /// `dispatches_done`, which the executor calls before any packet but another dispatch or a
+    /// register write, so it may write guest memory through `memory`.
     fn dispatch(
         &mut self,
         _registers: &Registers,
@@ -28,6 +42,18 @@ pub trait Renderer {
         _memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
         Err(Error::Unsupported("a compute dispatch".to_owned()))
+    }
+
+    /// Returns when every dispatch put off so far has run to its end.
+    fn dispatches_done(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// A packet's write of guest memory after the dispatches put off: true when the device
+    /// makes it once they end, in order with them; false when none is put off, and the
+    /// executor makes it itself.
+    fn after_dispatches(&mut self, _write: QueuedWrite) -> Result<bool, Error> {
+        Ok(false)
     }
 
     /// Returns when every draw so far is done. The executor calls it before a packet that
@@ -43,6 +69,12 @@ pub trait Renderer {
     /// The executor wrote guest memory, the address and byte count when it knows them: bytes
     /// a draw read before from there (from anywhere, for `None`) must not be used again.
     fn guest_wrote(&mut self, _written: Option<(u64, u64)>) {}
+
+    /// The executor is about to write guest memory: a draw queued before that reads guest
+    /// memory when it runs must run first.
+    fn guest_writing(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
 
     /// The guest's DMA packet writes the Global Data Share at `offset`: once every draw queued
     /// before it is done, the bytes go into the one device GDS the shaders bind.

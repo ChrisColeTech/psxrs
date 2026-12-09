@@ -20,6 +20,8 @@ mod access;
 mod guest_call;
 #[path = "single_process/import_args.rs"]
 mod import_args;
+#[path = "single_process/import_counts.rs"]
+mod import_counts;
 
 /// The shared state the import callback reads: the bound imports, the registry, guest memory and
 /// the run's recorded stop. One run at a time in this process.
@@ -127,6 +129,7 @@ fn serve(call: &ImportCall<'_>) -> Option<(u64, bool)> {
     let answered = match run.bound.get(call.index as usize) {
         Ok(import) => {
             let (library, nid) = (import.module().to_owned(), import.nid().to_owned());
+            import_counts::count(&library, &nid, thread);
             let args = import_args::ImportArgs {
                 call,
                 access: &run.access,

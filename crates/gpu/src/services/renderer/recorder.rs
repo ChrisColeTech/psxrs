@@ -61,12 +61,12 @@ impl Recorder {
         Ok(Self {
             thread: Arc::new(CommandThread::new()?),
             robust: device.robust_buffers(),
+            host_spans: HostSpans::aligned(device.storage_alignment()),
             textures: device.texture_index(),
             table_images: device.table_images(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: HashSet::new(),
-            host_spans: HostSpans::new(),
         })
     }
 

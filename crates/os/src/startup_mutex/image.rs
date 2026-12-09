@@ -46,6 +46,45 @@ pub(crate) fn refused(values: &Objects, address: u64, thread: u64) -> u64 {
     code
 }
 
+fn traced() -> Option<u64> {
+    let text = std::env::var("PSXRS_DIAG_MUTEX").ok()?;
+    u64::from_str_radix(text.trim_start_matches("0x"), 16).ok()
+}
+
+/// The traced mutex's making: which call made it, and its type.
+pub(crate) fn made(args: &dyn Args, address: u64, kind: u32, name: &str) {
+    if traced() == Some(address) {
+        let thread = crate::startup_sync::current_thread(args).unwrap_or(0);
+        let words: Vec<String> = (0..4)
+            .filter_map(|i| args.integer(i))
+            .map(|v| format!("{v:#x}"))
+            .collect();
+        eprintln!(
+            "diag mutex {address:#x} made by {name} kind {kind} thread {thread} args {words:?}"
+        );
+    }
+}
+
+/// **Diagnostic, opt-in.** With `PSXRS_DIAG_MUTEX=<hex>` (a mutex object's address) every call
+/// on that mutex prints its name, the calling thread and the answer.
+pub(crate) fn trace(args: &dyn Args, name: &str, answer: &Result<Value, RegistryError>) {
+    let Some(watched) = traced() else {
+        return;
+    };
+    let handle = args.integer(0).unwrap_or(0);
+    if handle == 0 || read_pointer(args, handle).ok() != Some(watched) {
+        return;
+    }
+    let thread = crate::startup_sync::current_thread(args).unwrap_or(0);
+    let answer = match answer {
+        Ok(Value::Integer(code)) => format!("{code:#x}"),
+        other => format!("{other:?}"),
+    };
+    let host = std::thread::current().id();
+    let tls = args.thread_pointer().unwrap_or(0);
+    eprintln!("diag mutex {watched:#x} {name} thread {thread} {host:?} fs {tls:#x} -> {answer}");
+}
+
 /// `scePthreadMutexDestroy`: refused while held; the slot goes back to the arena and the handle
 /// reads destroyed. (In an F6 run the image refuses a held mutex itself before it gets here.)
 pub(crate) fn destroy(args: &dyn Args, state: &State) -> Result<Value, RegistryError> {

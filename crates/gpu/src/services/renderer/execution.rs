@@ -1,5 +1,6 @@
 use super::{DeviceRenderer, Dispatch, Draw, Error, Registers, Renderer, draw_log};
 use crate::services::completion::Done;
+use crate::services::executor::QueuedWrite;
 use crate::services::flushes::Flush;
 use os::GuestAccess;
 
@@ -36,13 +37,31 @@ impl Renderer for DeviceRenderer {
             return Ok(());
         }
         self.watch.check(memory, "a draw");
+        self.live_reads |= request.reads_live();
         self.recorder.record(request)
     }
 
+    /// The wave-model dispatches put off (`platform/wave_batch.rs`) run to their end.
+    fn dispatches_done(&mut self) -> Result<(), Error> {
+        self.compute.settle()
+    }
+
+    fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
+        self.compute.after(write)
+    }
+
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
         self.pool.forget_textures();
+        self.live_reads = false;
         self.recorder.finish(why)
+    }
+
+    /// A packet is about to write guest memory: the draws that read it when they run go first,
+    /// as they come first on the console.
+    fn guest_writing(&mut self) -> Result<(), Error> {
+        self.finish_live_reads()
     }
 
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
@@ -61,6 +80,7 @@ impl Renderer for DeviceRenderer {
     /// A DMA packet's write to the Global Data Share: every draw before it is done (so nothing
     /// is using the host mapping), then the bytes go into the one device GDS.
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        self.live_reads = false;
         self.recorder.finish(Flush::Wait)?;
         self.compute.gds_write(offset, bytes)
     }
@@ -68,6 +88,7 @@ impl Renderer for DeviceRenderer {
     /// A packet that consumes the GDS: every draw before it is done, then the bytes the shaders
     /// left are read back from the device's one buffer.
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
+        self.live_reads = false;
         self.recorder.finish(Flush::Wait)?;
         self.compute.gds_read(offset, bytes)
     }
@@ -79,6 +100,8 @@ impl Renderer for DeviceRenderer {
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
+        // A dispatch runs to its end now, and may write any guest memory.
+        self.finish_live_reads()?;
         let ran = self.dispatch_compute(registers, dispatch, memory);
         // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
         // with no memory write and no stored image leaves every texture read good.
@@ -87,5 +110,16 @@ impl Renderer for DeviceRenderer {
         }
         self.watch.check(memory, "a compute dispatch");
         ran
+    }
+}
+
+impl DeviceRenderer {
+    /// Finishes the draws so far when one of them reads guest memory as it runs.
+    fn finish_live_reads(&mut self) -> Result<(), Error> {
+        if !self.live_reads {
+            return Ok(());
+        }
+        self.live_reads = false;
+        self.recorder.finish(Flush::LiveRead)
     }
 }

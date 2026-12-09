@@ -21,7 +21,9 @@ use crate::services::platform::context::Context;
 
 #[path = "guest_import.rs"]
 mod guest_import;
-pub(super) use guest_import::GuestImports;
+pub(super) use guest_import::{GuestChunk, GuestImports};
+
+use crate::services::renderer::request::GuestRange;
 
 pub(super) struct Held {
     pub(super) samplers: Samplers,
@@ -41,27 +43,29 @@ pub(super) struct Held {
     pub(super) sampled: HashMap<u64, Sampled>,
     /// The kept bindless tables (`tables.rs`).
     pub(super) tables: DeviceTables,
-    /// The guest memory a large storage buffer is bound from, imported once per range
-    /// (`guest_import.rs`); `None` until a draw needs one.
+    /// The guest memory a storage buffer is bound from, imported once per grid cell and
+    /// generation (`guest_import.rs`); `None` until a draw needs one.
     pub(super) imports: Option<GuestImports>,
 }
 
 impl Held {
     /// The buffer a guest binding reads: the range imported once, `offset` bytes into `base`.
+    /// The draw keeps the import (`GuestChunk`) until its batch has finished.
     pub(super) fn guest_buffer(
         &mut self,
         context: &Arc<Context>,
-        (base, offset, bytes): (usize, u64, u64),
-    ) -> Result<ash::vk::DescriptorBufferInfo, Error> {
+        range: &GuestRange,
+    ) -> Result<(ash::vk::DescriptorBufferInfo, Arc<GuestChunk>), Error> {
         let imports = match &mut self.imports {
             Some(imports) => imports,
             empty => empty.insert(GuestImports::create(context)?),
         };
-        let buffer = imports.buffer(base, offset + bytes)?;
-        Ok(ash::vk::DescriptorBufferInfo::default()
-            .buffer(buffer)
-            .offset(offset)
-            .range(bytes))
+        let chunk = imports.chunk(range)?;
+        let info = ash::vk::DescriptorBufferInfo::default()
+            .buffer(chunk.buffer)
+            .offset(range.offset)
+            .range(range.bytes);
+        Ok((info, chunk))
     }
 
     pub(super) fn create(context: &Arc<Context>) -> Result<Self, Error> {

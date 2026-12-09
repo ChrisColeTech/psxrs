@@ -50,6 +50,8 @@ pub(super) struct DrawObjects {
     pub vertex_buffers: Vec<Place>,
     /// The device's copies of kept streams it binds, shared with the ones kept between draws.
     pub kept_streams: Vec<Arc<Piece>>,
+    /// The guest memory imports its buffers are bound from (`guest_import.rs`).
+    pub guest_chunks: Vec<Arc<super::held::GuestChunk>>,
     pub index_buffer: Option<Place>,
     /// What a rectangle list's rectangles are counted with.
     pub rectangles: Option<Arc<super::rectangles::Count>>,
@@ -110,6 +112,7 @@ impl DrawObjects {
             shared_parts: Vec::new(),
             vertex_buffers: Vec::new(),
             kept_streams: Vec::new(),
+            guest_chunks: Vec::new(),
             index_buffer: None,
             rectangles,
             samples: None,
