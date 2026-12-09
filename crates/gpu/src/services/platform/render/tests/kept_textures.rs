@@ -41,6 +41,7 @@ fn key(address: u64) -> TextureKey {
         volume: false,
         line: false,
         format: vk::Format::R8G8B8A8_UNORM,
+        biased: None,
     }
 }
 
