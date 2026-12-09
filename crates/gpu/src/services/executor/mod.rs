@@ -35,6 +35,8 @@ pub struct Executor {
     index_wide: bool,
     index_base: u64,
     instances: u32,
+    /// Where `SET_BASE` put the indirect draws' arguments.
+    indirect_base: u64,
     /// The GDS: zeroed once and kept across submits, frames and flips.
     gds: Vec<u8>,
     /// The interrupts raised since they were last taken.
@@ -54,6 +56,7 @@ impl Executor {
             index_wide: false,
             index_base: 0,
             instances: 1,
+            indirect_base: 0,
             gds: vec![0u8; crate::constants::GDS_BYTES as usize],
             events: Vec::new(),
             constants: ConstantEngine::new(),

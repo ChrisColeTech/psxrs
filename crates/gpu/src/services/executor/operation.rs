@@ -39,6 +39,14 @@ impl Executor {
                 let draw = self.draw(opcode, predicated, body).map_err(stop)?;
                 renderer.draw(&self.registers, &draw, memory)
             }
+            DRAW_INDIRECT | DRAW_INDEX_INDIRECT => {
+                let draw = self.indirect_draw(opcode, body, memory).map_err(stop)?;
+                match draw {
+                    Some(draw) => renderer.draw(&self.registers, &draw, memory),
+                    None => Ok(()),
+                }
+            }
+            SET_BASE => self.set_base(body).map_err(stop),
             DISPATCH_DIRECT => {
                 let dispatch = self.dispatch(body).map_err(stop)?;
                 renderer.dispatch(&self.registers, &dispatch, memory)
