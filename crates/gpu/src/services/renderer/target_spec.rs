@@ -55,6 +55,17 @@ impl super::DrawRequest {
             .flat_map(|stage| stage.stored())
     }
 
+    /// Whether a stage binds a buffer from guest memory itself (`Bound::Guest`), which the
+    /// device reads when the draw runs, not when it is recorded.
+    pub fn reads_live(&self) -> bool {
+        let stages = [Some(&self.vertex), self.pixel.as_ref()];
+        let live = |stage: &super::StageRequest| {
+            let guest = |(_, bound): &(u32, super::Bound)| matches!(bound, super::Bound::Guest(_));
+            stage.bound.iter().any(guest)
+        };
+        stages.into_iter().flatten().any(live)
+    }
+
     /// Every target the draw draws into: its colour targets, then a render target its pixel
     /// program stores texels to, then its depth target.
     pub fn drawn_into(&self) -> impl Iterator<Item = super::TargetSpec> + '_ {

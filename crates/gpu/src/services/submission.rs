@@ -81,6 +81,10 @@ impl Renderer for Describing<'_> {
         self.0.guest_wrote(written);
     }
 
+    fn guest_writing(&mut self) -> Result<(), Error> {
+        self.0.guest_writing()
+    }
+
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
         self.0.gds_write(offset, bytes)
     }

@@ -109,23 +109,23 @@ impl TextureBytes {
         self.bytes().len()
     }
 }
-
 #[path = "sampler_request.rs"]
 mod sampler_request;
 pub(crate) use sampler_request::SamplerSpec;
-
 #[path = "stored_request.rs"]
 mod stored_request;
 // `tests/services` compiles this file without the renderer that makes changes.
 #[allow(unused_imports)]
 pub(crate) use stored_request::{StoredBack, StoredImageSpec};
+#[path = "guest_range.rs"]
+mod guest_range;
+pub(crate) use guest_range::GuestRange;
 /// What a binding of a stage's descriptor set holds.
 pub(crate) enum Bound {
     /// A buffer the program reads dwords from.
     Storage(Vec<u8>),
-    /// A large buffer the program reads from guest memory itself: `0` is the host `base`'s
-    /// address, `1` the offset into it and `2` the length, imported by `guest_import.rs`.
-    Guest(usize, u64, u64),
+    /// A buffer read or stored to in guest memory itself, imported (`guest_import.rs`).
+    Guest(GuestRange),
     /// The block of draw words.
     Words(Vec<u8>),
     Texture(TextureSpec),

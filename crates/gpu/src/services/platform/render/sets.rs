@@ -61,8 +61,9 @@ impl DrawObjects {
                         .range(place.size);
                     writes.buffer(*binding, kind(bound), part);
                 }
-                Bound::Guest(base, offset, bytes) => {
-                    let part = held.guest_buffer(&context, (*base, *offset, *bytes))?;
+                Bound::Guest(range) => {
+                    let (part, chunk) = held.guest_buffer(&context, range)?;
+                    self.guest_chunks.push(chunk);
                     writes.buffer(*binding, kind(bound), part);
                 }
                 Bound::Gds(buffer) => {

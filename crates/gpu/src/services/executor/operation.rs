@@ -20,6 +20,11 @@ impl Executor {
             let flush = || renderer.finish(why).and_then(|()| memory.settle());
             crate::services::measured::spent(crate::services::measured::Span::WaitFlushes, flush)?;
         }
+        if matches!(opcode, WRITE_DATA | DMA_DATA)
+            && written(opcode, body).is_none_or(|(_, count)| count > 0)
+        {
+            renderer.guest_writing()?;
+        }
         if let Some((first, values)) = pm4::register_write(opcode, body) {
             return self
                 .registers

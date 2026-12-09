@@ -44,6 +44,12 @@ pub trait Renderer {
     /// a draw read before from there (from anywhere, for `None`) must not be used again.
     fn guest_wrote(&mut self, _written: Option<(u64, u64)>) {}
 
+    /// The executor is about to write guest memory: a draw queued before that reads guest
+    /// memory when it runs must run first.
+    fn guest_writing(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
     /// The guest's DMA packet writes the Global Data Share at `offset`: once every draw queued
     /// before it is done, the bytes go into the one device GDS the shaders bind.
     fn gds_write(&mut self, _offset: u64, _bytes: &[u8]) -> Result<(), Error> {

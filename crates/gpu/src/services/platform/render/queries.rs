@@ -15,4 +15,13 @@ impl RenderDevice {
     pub fn robust_buffers(&self) -> bool {
         self.context.supported.robust_buffers
     }
+
+    /// The alignment a storage buffer's descriptor offset needs
+    /// (`minStorageBufferOffsetAlignment`).
+    pub fn storage_alignment(&self) -> u64 {
+        self.context
+            .properties
+            .limits
+            .min_storage_buffer_offset_alignment
+    }
 }

@@ -41,7 +41,7 @@ pub(crate) use compute_images::ImageArray;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
-pub(crate) use host_spans::HostSpans;
+pub(crate) use host_spans::{HostSpan, HostSpans};
 pub(crate) use present::Presenter;
 pub(crate) use render::{
     DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,

@@ -49,7 +49,7 @@ fn holding(spans: &HostSpans, sections: &Counted, address: u64) -> Option<u64> {
         section.address <= address && address < section.address + section.size
     };
     let found = spans.holding(sections, holds).expect("holding");
-    found.map(|section| section.address)
+    found.map(|(section, _)| section.address)
 }
 
 #[test]
@@ -74,4 +74,36 @@ fn memory_committed_without_a_new_generation_is_found_by_asking_again() {
     assert_eq!(holding(&spans, &sections, 0x8800), Some(0x8000));
     assert_eq!(holding(&spans, &sections, 0x9800), None);
     assert_eq!(sections.asked.load(Ordering::Acquire), 3);
+}
+
+fn removals(spans: &HostSpans, sections: &Counted, address: u64) -> u64 {
+    let holds = |section: &GuestSection| {
+        section.address <= address && address < section.address + section.size
+    };
+    let found = spans.holding(sections, holds).expect("holding");
+    found
+        .map(|(_, removals)| removals)
+        .expect("a section holds it")
+}
+
+/// Imports are kept while memory only grows (a run that grows or joins another still holds
+/// all it held), and let go of once a newer list no longer holds memory an older one did.
+#[test]
+fn only_memory_taken_away_moves_the_removal_count() {
+    let (spans, sections) = (HostSpans::new(), Counted::default());
+    sections.commit(0x10000, 0x4000);
+    sections.commit(0x20000, 0x4000);
+    assert_eq!(removals(&spans, &sections, 0x10000), 0);
+    // The first run grows to join the second: both old runs are inside the new one.
+    *sections.sections.lock().expect("sections") = Vec::new();
+    sections.commit(0x10000, 0x14000);
+    sections.generation.fetch_add(1, Ordering::AcqRel);
+    assert_eq!(removals(&spans, &sections, 0x10000), 0);
+    // Its upper half goes.
+    *sections.sections.lock().expect("sections") = Vec::new();
+    sections.commit(0x10000, 0x8000);
+    sections.generation.fetch_add(1, Ordering::AcqRel);
+    assert_eq!(removals(&spans, &sections, 0x10000), 1);
+    sections.generation.fetch_add(1, Ordering::AcqRel);
+    assert_eq!(removals(&spans, &sections, 0x10000), 1);
 }
