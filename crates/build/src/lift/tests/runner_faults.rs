@@ -44,7 +44,9 @@ fn a_halted_thread_reports_where_it_stopped() {
     assert!(source[ran..].contains(report));
     let body = &source[source.find("static void report_thread(").expect("report")..];
     let body = &body[..body.find("#define LX_SLOT_SPIN_MICROS").expect("transport")];
-    assert!(body.contains("lift thread %s thread=%llu address=%llx class=%u rip=%llx"));
+    assert!(body.contains(
+        "lift thread %s thread=%llu address=%llx class=%u%s rip=%llx source=%llx kind=%u"
+    ));
     assert!(body.contains("lift thread %s returns (rsp offset:address)"));
     assert_eq!(body.matches("WriteFile(").count(), 2, "report, profile");
     assert!(!body.contains("fprintf("));
