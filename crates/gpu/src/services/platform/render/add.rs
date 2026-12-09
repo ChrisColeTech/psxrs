@@ -19,19 +19,10 @@ impl RenderDevice {
         let images: Vec<(crate::services::renderer::request::StoredKey, _)> =
             made.iter().map(|(_, key, image)| (*key, image)).collect();
         let (mut objects, load) = self.objects(request, &images)?;
-        // The draw's Global Data Share append counter starts at zero. It is zeroed once for the
-        // batch, by the host at a point where nothing on the device uses it (every submission
-        // is waited for), never by a command between a dispatch and its wait: such a fill hung
-        // Metal twice in the loading draw (docs/waves/M7.md §21).
-        if objects.gds.is_some() && !self.gds_zeroed {
-            let gds = self
-                .held
-                .gds
-                .as_mut()
-                .ok_or_else(|| Error::Driver("the Global Data Share has no buffer".into()))?;
-            gds.bytes_mut().fill(0);
-            self.gds_zeroed = true;
-        }
+        // The draw's Global Data Share is the console's own persistent memory (the one buffer a
+        // dispatch also binds, `DispatchState::gds_buffer`). Its append counter is not zeroed
+        // here or by any host command: the guest initializes it, and the value the guest left
+        // must survive across draws, batches and flips (docs/waves/M7.md §22).
         if counted.is_some() {
             objects.samples = Samples::create(&self.context)?;
         }

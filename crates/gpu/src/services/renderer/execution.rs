@@ -55,6 +55,20 @@ impl Renderer for DeviceRenderer {
         self.pool.forget_textures();
     }
 
+    /// A DMA packet's write to the Global Data Share: every draw before it is done (so nothing
+    /// is using the host mapping), then the bytes go into the one device GDS.
+    fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        self.recorder.finish(Flush::Wait)?;
+        self.compute.gds_write(offset, bytes)
+    }
+
+    /// A packet that consumes the GDS: every draw before it is done, then the bytes the shaders
+    /// left are read back from the device's one buffer.
+    fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
+        self.recorder.finish(Flush::Wait)?;
+        self.compute.gds_read(offset, bytes)
+    }
+
     /// GNM's compute dispatches (`compute.rs`).
     fn dispatch(
         &mut self,

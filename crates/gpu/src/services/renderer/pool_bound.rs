@@ -27,7 +27,7 @@ impl Pool {
                 }
                 Bound::Target(..)
                 | Bound::Stored(..)
-                | Bound::Gds
+                | Bound::Gds(_)
                 | Bound::Sampler(_)
                 | Bound::Guest(..) => {}
                 // The read's bytes are back after the image was made of a copy.

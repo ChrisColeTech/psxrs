@@ -36,7 +36,11 @@ impl GuestAccess for Memory {
     }
 }
 
-struct NoDraws;
+#[derive(Default)]
+struct NoDraws {
+    /// The device's GDS the executor's DMA legs read and write.
+    gds: Vec<u8>,
+}
 
 impl Renderer for NoDraws {
     fn draw(&mut self, _: &Registers, _: &Draw, _: &dyn GuestAccess) -> Result<(), Error> {
@@ -44,6 +48,20 @@ impl Renderer for NoDraws {
     }
 
     fn finish(&mut self, _: Flush) -> Result<(), Error> {
+        Ok(())
+    }
+
+    fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        let at = usize::try_from(offset).map_err(|_| Error::Request("a GDS offset".to_owned()))?;
+        self.gds.resize((at + bytes.len()).max(0x10000), 0);
+        self.gds[at..at + bytes.len()].copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
+        let at = usize::try_from(offset).map_err(|_| Error::Request("a GDS offset".to_owned()))?;
+        self.gds.resize((at + bytes.len()).max(0x10000), 0);
+        bytes.copy_from_slice(&self.gds[at..at + bytes.len()]);
         Ok(())
     }
 }
@@ -86,7 +104,7 @@ fn dma_transfers_copy_fill_and_reach_registers() {
         ),
     ];
     executor
-        .run(&packets.concat(), &memory, &mut NoDraws)
+        .run(&packets.concat(), &memory, &mut NoDraws::default())
         .expect("run");
     let copied = [0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x06];
     assert_eq!(memory.bytes(0x1100, 7), copied, "six bytes, then memory");
@@ -116,16 +134,16 @@ fn dma_transfers_reach_the_gds_and_register_sources_stop_by_name() {
     let mut executor = Executor::new().expect("executor");
     let store = operation(0x50, &[1 << 20, 0x1000, 0, 0x40, 0, 4]);
     executor
-        .run(&store, &memory, &mut NoDraws)
+        .run(&store, &memory, &mut NoDraws::default())
         .expect("a GDS store");
     let load = operation(0x50, &[1 << 29, 0x40, 0, 0x1000, 0, 4]);
     executor
-        .run(&load, &memory, &mut NoDraws)
+        .run(&load, &memory, &mut NoDraws::default())
         .expect("a GDS load");
     let error = executor.run(
         &operation(0x50, &[FROM_MEMORY, 0x8000, 0, 0x1000, 0, 1 << 26 | 4]),
         &memory,
-        &mut NoDraws,
+        &mut NoDraws::default(),
     );
     let text = error.expect_err("stop").to_string();
     assert!(text.contains("out of register space at 0x8000"), "{text}");
@@ -137,7 +155,9 @@ fn an_end_of_pipe_fence_samples_the_core_clock() {
     let memory = Memory(Mutex::new(vec![0; 0x100]));
     let mut executor = Executor::new().expect("executor");
     let packet = operation(0x47, &[0x504, 0x1010, 4 << 29, 0, 0]);
-    executor.run(&packet, &memory, &mut NoDraws).expect("run");
+    executor
+        .run(&packet, &memory, &mut NoDraws::default())
+        .expect("run");
     let sampled = memory.bytes(0x1010, 8);
     assert!(sampled.iter().any(|byte| *byte != 0), "{sampled:?}");
     assert!(

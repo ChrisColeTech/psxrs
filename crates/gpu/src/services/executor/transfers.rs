@@ -91,6 +91,56 @@ pub(super) fn dma_data(
     Ok(())
 }
 
+/// The GDS ranges a DMA packet reads from and writes to, so the shadow `gds` can be synced with
+/// the device's one buffer before and after the transfer. `None` for a source or target that is
+/// not the GDS (memory, the packet's word, a register).
+pub(super) type GdsRanges = (
+    Option<std::ops::Range<usize>>,
+    Option<std::ops::Range<usize>>,
+);
+
+pub(super) fn gds_ranges(body: &[u32]) -> Result<GdsRanges, String> {
+    let [control, source_low, _, target_low, _, command] = words(body)?;
+    let count = (command & 0x1f_ffff) as usize;
+    if command & SOURCE_IS_REGISTER != 0 {
+        return Ok((None, None));
+    }
+    let (source, target) = (control >> 29 & 3, control >> 20 & 3);
+    let source = match source {
+        GDS => Some(gds_span(source_low, count)?),
+        _ => None,
+    };
+    let target = match target {
+        GDS if command & TARGET_IS_REGISTER == 0 => Some(gds_span(target_low, count)?),
+        _ => None,
+    };
+    if (source.is_some() || target.is_some()) && diag() {
+        eprintln!("lift gds dma source={source:?} target={target:?}");
+    }
+    Ok((source, target))
+}
+
+/// `PSXRS_DIAG_GDS`: whether the guest's own GDS operations are printed, so a title's counter
+/// initialization can be seen (docs/waves/M7.md §22).
+pub(super) fn diag() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("PSXRS_DIAG_GDS").is_some())
+}
+
+/// `[offset, offset + count)` inside the 64 KiB GDS; a range that leaves it is named.
+fn gds_span(offset: u32, count: usize) -> Result<std::ops::Range<usize>, String> {
+    let start = offset as usize;
+    start
+        .checked_add(count)
+        .filter(|end| *end <= crate::constants::GDS_BYTES as usize)
+        .map(|end| start..end)
+        .ok_or_else(|| format!("a DMA transfer of {count} bytes at GDS {offset:#x} leaves it"))
+}
+
+#[cfg(test)]
+#[path = "tests/gds_ranges.rs"]
+mod tests;
+
 /// The GDS bytes at `offset` of `count`; an offset and count that leave the 64 KiB is named.
 fn gds_range(offset: u32, count: usize, gds: &[u8]) -> Result<std::ops::Range<usize>, String> {
     let start = offset as usize;

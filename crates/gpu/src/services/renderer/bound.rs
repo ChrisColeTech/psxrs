@@ -25,6 +25,9 @@ pub(super) type Device<'a> = (
     &'a dyn Fn(u64) -> bool,
     Lookup<'a>,
     &'a crate::services::platform::HostSpans,
+    // The one Global Data Share both draws and dispatches bind (`DispatchState::gds_buffer`);
+    // `Some` only when a stage of this draw uses it.
+    Option<ash::vk::Buffer>,
 );
 pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
 
@@ -79,7 +82,7 @@ pub(super) fn bound(
 fn add(
     stage: &Stage,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
-    (is_target, kept, host): Device<'_>,
+    (is_target, kept, host, gds): Device<'_>,
     bound: &mut Vec<(u32, Bound)>,
     words: &mut Cursor<'_>,
 ) -> Result<(), Error> {
@@ -163,7 +166,10 @@ fn add(
         bound.push((binding, Bound::Words(block)));
     }
     if let Some(binding) = stage.module.gds {
-        bound.push((binding, Bound::Gds));
+        let buffer = gds.ok_or_else(|| {
+            Error::Driver("a draw that appends to the Global Data Share has no buffer".to_owned())
+        })?;
+        bound.push((binding, Bound::Gds(buffer)));
     }
     Ok(())
 }

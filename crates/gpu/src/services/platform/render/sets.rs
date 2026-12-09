@@ -65,11 +65,11 @@ impl DrawObjects {
                     let part = held.guest_buffer(&context, (*base, *offset, *bytes))?;
                     writes.buffer(*binding, kind(bound), part);
                 }
-                Bound::Gds => {
-                    let buffer = held.gds_buffer(&context)?;
-                    self.gds = Some(buffer);
+                Bound::Gds(buffer) => {
+                    // The one GDS the interpreter made for both draws and dispatches, kept
+                    // alive by `DispatchState`, not by this recording slot.
                     let part = vk::DescriptorBufferInfo::default()
-                        .buffer(buffer)
+                        .buffer(*buffer)
                         .offset(0)
                         .range(crate::constants::GDS_BYTES);
                     writes.buffer(*binding, kind(bound), part);

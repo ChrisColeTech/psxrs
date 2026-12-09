@@ -42,6 +42,18 @@ pub trait Renderer {
 
     /// The executor wrote guest memory: bytes a draw read before must not be used again.
     fn guest_wrote(&mut self) {}
+
+    /// The guest's DMA packet writes the Global Data Share at `offset`: once every draw queued
+    /// before it is done, the bytes go into the one device GDS the shaders bind.
+    fn gds_write(&mut self, _offset: u64, _bytes: &[u8]) -> Result<(), Error> {
+        Err(Error::Unsupported("a GDS write".to_owned()))
+    }
+
+    /// The guest's packet consumes the Global Data Share at `offset`: after the draws queued
+    /// before it are done, the bytes the shaders left come back.
+    fn gds_read(&mut self, _offset: u64, _bytes: &mut [u8]) -> Result<(), Error> {
+        Err(Error::Unsupported("a GDS read".to_owned()))
+    }
 }
 
 /// Why the draws before this packet must be done when it runs, if they must: it waits for

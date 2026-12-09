@@ -93,54 +93,9 @@ pub(super) fn end_of_shader(body: &[u32]) -> Result<[u32; 5], String> {
     }
 }
 
-/// `IT_RELEASE_MEM`: writes the fence value the packet selects (or copies GDS words into
-/// memory); true when it also raises an interrupt.
-/// reference-matched: shadPS4Plus `video_core/amdgpu/pm4_cmds.h:910-995` (the selects),
-/// `liverpool.cpp:1222-1233`.
-pub(super) fn release_mem(
-    body: &[u32],
-    gds: &[u8],
-    memory: &dyn GuestAccess,
-) -> Result<bool, String> {
-    let [_, control, low, high, data_low, data_high] = words(body)?;
-    let address = u64::from(low) | u64::from(high) << 32;
-    let select = control >> 29 & 7;
-    match select {
-        0 => {}
-        1 => store(memory, address, &data_low.to_le_bytes())?,
-        2 => {
-            let data = u64::from(data_low) | u64::from(data_high) << 32;
-            store(memory, address, &data.to_le_bytes())?;
-        }
-        3 | 4 => {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH);
-            let nanoseconds = now.map_err(|error| error.to_string())?.as_nanos();
-            let clock = match select {
-                3 => nanoseconds,
-                _ => nanoseconds * GPU_CORE_CLOCK_HZ / 1_000_000_000,
-            } as u64;
-            store(memory, address, &clock.to_le_bytes())?;
-        }
-        5 => {
-            // `data_lo` is the GDS byte offset and dword count; the words go to memory.
-            let offset = (data_low & 0xffff) as usize;
-            let dwords = (data_low >> 16 & 0xffff) as usize;
-            let end = offset
-                .checked_add(dwords * 4)
-                .filter(|end| *end <= gds.len())
-                .ok_or_else(|| {
-                    format!("a release of {dwords} GDS words at {offset:#x} leaves it")
-                })?;
-            store(memory, address, &gds[offset..end])?;
-        }
-        other => return Err(format!("a release with data select {other}")),
-    }
-    match control >> 24 & 7 {
-        0 | 3 => Ok(false),
-        1 | 2 => Ok(true),
-        other => Err(format!("a release with interrupt select {other}")),
-    }
-}
+#[path = "memory_release.rs"]
+mod release;
+pub(crate) use release::{release_gds_range, release_mem};
 
 /// `IT_WAIT_REG_MEM`: blocks until the word at the address (or the register) compares as asked.
 pub(super) fn wait(
