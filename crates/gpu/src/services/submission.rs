@@ -11,7 +11,7 @@ use super::programs;
 use std::sync::atomic::Ordering;
 
 use crate::constants::registers::{PIXEL_PROGRAM, VERTEX_PROGRAM};
-use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT};
+use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT, FRAME_DUMP_SUBMITS_ENV};
 use crate::formats::pm4;
 use crate::model::{Draw, Error, Registers, color_state, draw_state};
 
@@ -73,6 +73,14 @@ impl Renderer for Describing<'_> {
         self.0.dispatch(registers, dispatch, memory)
     }
 
+    fn dispatches_done(&mut self) -> Result<(), Error> {
+        self.0.dispatches_done()
+    }
+
+    fn after_dispatches(&mut self, write: super::executor::QueuedWrite) -> Result<bool, Error> {
+        self.0.after_dispatches(write)
+    }
+
     fn send(&mut self, why: Flush) -> Result<Option<super::completion::Done>, Error> {
         self.0.send(why)
     }
@@ -92,6 +100,12 @@ impl Renderer for Describing<'_> {
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
         self.0.gds_read(offset, bytes)
     }
+}
+
+/// The first submission whose drawn targets a frame dump writes (`FRAME_DUMP_SUBMITS_ENV`).
+fn first_dumped() -> u64 {
+    let setting = std::env::var(FRAME_DUMP_SUBMITS_ENV).ok();
+    setting.and_then(|first| first.parse().ok()).unwrap_or(0)
 }
 
 fn read(buffer: &CommandBuffer, memory: &dyn GuestAccess) -> Result<Vec<u32>, Error> {
@@ -149,7 +163,9 @@ impl Host {
         }
         let submit = self.submits.fetch_add(1, Ordering::Relaxed);
         if let Some(folder) = &self.frame_dump
-            && submit < FRAME_DUMP_LIMIT
+            && submit
+                .checked_sub(first_dumped())
+                .is_some_and(|past| past < FRAME_DUMP_LIMIT)
         {
             renderer.dump_targets(folder, submit)?;
         }

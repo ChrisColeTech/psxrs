@@ -3,7 +3,7 @@
 //! 16x16-pixel tile, each tile holding two lists that `0xffff` ends. And each batch's own GPU
 //! time is printed after its draws' lines.
 
-use crate::constants::draw_trace::{LIST_END, LIST_TILE_ENTRIES};
+use crate::constants::draw_trace::{DRAW_TRACE_STORAGE_WORDS, LIST_END, LIST_TILE_ENTRIES};
 use crate::services::batch_times::Timing;
 
 /// The buffer as light lists: its ends, the tiles with none (where the first is, and the last
@@ -43,4 +43,44 @@ pub(crate) fn batch(timing: &Timing) {
     {
         eprintln!("draw trace batch gpu {:.3} ms", gpu.as_secs_f64() * 1000.0);
     }
+}
+
+/// A traced draw's texture: its shape and format, then its leading words as `live` prints them.
+pub(super) fn texture(
+    binding: u32,
+    texture: &crate::model::descriptors::Texture,
+    memory: &dyn os::GuestAccess,
+) {
+    if !super::draw_trace::traced() {
+        return;
+    }
+    let t = texture;
+    eprintln!(
+        "draw trace texture {binding}: {:#x} {}x{} format {}/{} channels {:?} tile {} kind {}",
+        t.address,
+        t.width,
+        t.height,
+        t.data_format,
+        t.number_format,
+        t.channels,
+        t.tile_mode,
+        t.kind
+    );
+    live(binding, (t.address, 64), memory);
+}
+
+/// A traced draw's buffer bound from live guest memory: its address and leading words as they
+/// stand when the draw is recorded, printed before the draw's line.
+pub(super) fn live(binding: u32, (address, count): (u64, u64), memory: &dyn os::GuestAccess) {
+    if !super::draw_trace::traced() {
+        return;
+    }
+    let length = usize::try_from(count).unwrap_or(usize::MAX) / 4 * 4;
+    let mut bytes = vec![0u8; length.min(DRAW_TRACE_STORAGE_WORDS * 16)];
+    let read = memory.read(address, &mut bytes);
+    let words: Vec<String> = (bytes.as_chunks::<4>().0.iter())
+        .map(|word| format!("{:08x}", u32::from_le_bytes(*word)))
+        .collect();
+    let words = read.map_or_else(|error| error.to_string(), |()| words.join(" "));
+    eprintln!("draw trace live {binding}: {address:#x} [{words}]");
 }

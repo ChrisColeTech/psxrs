@@ -1,5 +1,6 @@
 use super::{DeviceRenderer, Dispatch, Draw, Error, Registers, Renderer, draw_log};
 use crate::services::completion::Done;
+use crate::services::executor::QueuedWrite;
 use crate::services::flushes::Flush;
 use os::GuestAccess;
 
@@ -40,7 +41,17 @@ impl Renderer for DeviceRenderer {
         self.recorder.record(request)
     }
 
+    /// The wave-model dispatches put off (`platform/wave_batch.rs`) run to their end.
+    fn dispatches_done(&mut self) -> Result<(), Error> {
+        self.compute.settle()
+    }
+
+    fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
+        self.compute.after(write)
+    }
+
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
         self.pool.forget_textures();
         self.live_reads = false;

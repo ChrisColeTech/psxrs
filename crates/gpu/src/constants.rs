@@ -41,6 +41,9 @@ pub const FRAME_DUMP_LIMIT: u64 = 8;
 /// counted from the run's start. And the most it then writes.
 pub const FRAME_DUMP_FLIPS_ENV: &str = "PSXRS_X6_FRAME_DUMP_FLIPS";
 pub const FRAME_DUMP_FLIPS_LIMIT: u64 = 60;
+/// A developer's setting: the first submission whose drawn targets are written (as
+/// `submit-<n>-<address>.png`), instead of the run's first; `FRAME_DUMP_LIMIT` of them.
+pub const FRAME_DUMP_SUBMITS_ENV: &str = "PSXRS_X6_FRAME_DUMP_SUBMITS";
 /// A developer's switch: a draw the renderer refuses is printed and left out, not a stop.
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 /// A developer's switch: every draw is printed as the device is given it.

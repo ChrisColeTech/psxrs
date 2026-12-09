@@ -93,6 +93,10 @@ pub(super) fn end_of_shader(body: &[u32]) -> Result<[u32; 5], String> {
     }
 }
 
+#[path = "memory_queued.rs"]
+mod queued;
+pub(super) use queued::queued_write;
+
 #[path = "memory_release.rs"]
 mod release;
 pub(crate) use release::{release_gds_range, release_mem};

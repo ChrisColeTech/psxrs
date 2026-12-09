@@ -16,6 +16,26 @@ impl Executor {
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
         let stop = |reason: String| Error::command(0, reason);
+        let registers = pm4::register_write(opcode, body);
+        // Dispatches in a row may run together; anything else may read or write what they
+        // wrote, or wait for it.
+        if let Some(write) = memory::queued_write(opcode, body) {
+            // Older deferred writes there land first, and a draw that reads guest memory as it
+            // runs goes first; then the device makes it, in order with the dispatches.
+            for (address, bytes) in write.ranges() {
+                memory.land(address, bytes)?;
+            }
+            renderer.guest_writing()?;
+            if renderer.after_dispatches(write)? {
+                if opcode == DMA_DATA {
+                    renderer.guest_wrote(written(opcode, body));
+                }
+                return Ok(());
+            }
+        }
+        if !matches!(opcode, DISPATCH_DIRECT | NOP) && registers.is_none() {
+            renderer.dispatches_done()?;
+        }
         if let Some(why) = needs_draws_done(opcode) {
             let flush = || renderer.finish(why).and_then(|()| memory.settle());
             crate::services::measured::spent(crate::services::measured::Span::WaitFlushes, flush)?;
@@ -25,7 +45,7 @@ impl Executor {
         {
             renderer.guest_writing()?;
         }
-        if let Some((first, values)) = pm4::register_write(opcode, body) {
+        if let Some((first, values)) = registers {
             return self
                 .registers
                 .write(first, values)

@@ -148,7 +148,7 @@ pub(super) fn line(number: u64, request: &DrawRequest) -> String {
     let colors: Vec<String> = request
         .colors
         .iter()
-        .map(|color| format!("{:#x}", color.target.address))
+        .map(|color| format!("{:#x} {:?}", color.target.address, color.blend))
         .collect();
     let colors = match colors.is_empty() {
         true => "none".to_owned(),
@@ -163,7 +163,14 @@ pub(super) fn line(number: u64, request: &DrawRequest) -> String {
         request.count,
         request.depth.as_ref().map_or_else(
             || "none".to_owned(),
-            |depth| format!("{:#x}", depth.target.address)
+            |depth| format!(
+                "{:#x} clear {:?} {:?} {:?} stencil {:?}",
+                depth.target.address,
+                depth.clear,
+                depth.stencil_clear,
+                request.depth_test,
+                request.stencil.map(|(front, _)| front)
+            )
         ),
     )
 }

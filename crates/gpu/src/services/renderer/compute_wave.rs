@@ -18,6 +18,7 @@ use super::textures::integer_formats::texel_number;
 use crate::constants::tiling::{IMAGE_1D_ARRAY, IMAGE_2D_ARRAY};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::services::executor::QueuedWrite;
 use crate::services::platform::{Compute, WaveRunner};
 
 /// What each of the module's images of integer texels holds, and each image's shape where
@@ -57,6 +58,30 @@ fn texel_numbers(
 }
 
 impl DispatchState {
+    /// Runs the wave-model dispatches put off (`platform/wave_batch.rs`) to their end.
+    pub(super) fn settle(&mut self) -> Result<(), Error> {
+        match &mut self.runner {
+            Some(runner) => runner.settle().map(drop),
+            None => Ok(()),
+        }
+    }
+
+    /// A packet's write after the dispatches put off, made in order by the device: false when
+    /// none is put off (`platform/wave_batch.rs`).
+    pub(super) fn after(&mut self, write: QueuedWrite) -> Result<bool, Error> {
+        let Some(runner) = &mut self.runner else {
+            return Ok(false);
+        };
+        match write {
+            QueuedWrite::Word { address, value } => runner.label(address, value),
+            QueuedWrite::Copy {
+                source,
+                target,
+                bytes,
+            } => runner.copy(source, target, bytes),
+        }
+    }
+
     /// Runs the dispatch in the wave model: `None` once it has run, the refusal when the wave
     /// compiler refuses the program.
     pub(super) fn wave(
@@ -89,6 +114,10 @@ impl DispatchState {
         // Images of integer texels, or of another shape than their instructions say: compiled
         // again for what each T# says, as a draw's are.
         let user = &binary.registers.user_sgprs;
+        if let Some(runner) = runner.as_mut().filter(|_| !module.images.is_empty()) {
+            // Its T#s are read from guest memory a dispatch put off may write.
+            runner.settle()?;
+        }
         let numbers = texel_numbers(module, user, memory)?;
         if !numbers.0.is_empty() || !numbers.1.is_empty() {
             let wanted = (key.clone(), numbers);

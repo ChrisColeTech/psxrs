@@ -46,6 +46,24 @@ impl RenderDevice {
         Ok(Some(texels))
     }
 
+    /// A developer's frame dump: level 0 of the four-half-float colour target at `address`, as
+    /// tight rows of its own eight bytes a texel; `None` for another format or none there.
+    pub fn read_halves(&mut self, address: u64) -> Result<Option<Vec<u8>>, Error> {
+        self.finish(Flush::TargetShown)?;
+        let Some(target) = self.targets.get(&address) else {
+            return Ok(None);
+        };
+        if target.spec.format != vk::Format::R16G16B16A16_SFLOAT || target.fresh {
+            return Ok(None);
+        }
+        let extent = vk::Extent2D {
+            width: target.spec.width,
+            height: target.spec.height,
+        };
+        let color = (vk::ImageAspectFlags::COLOR, 8);
+        Ok(Some(copy_out(self, address, &[extent], color)?))
+    }
+
     /// Every texel of the colour target at `address`, every level, level 0 first, as tight
     /// rows of its own bytes (four, or one for a one-channel target); the device keeps the
     /// target no longer, and a later draw there starts a new one. `None` when it keeps no

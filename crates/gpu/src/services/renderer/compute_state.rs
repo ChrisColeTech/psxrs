@@ -86,6 +86,8 @@ impl DispatchState {
             None => return Ok(()),
             Some(refusal) => refusal,
         };
+        // The checked path reads guest memory a wave-model dispatch put off may write.
+        self.settle()?;
         let DispatchState {
             context,
             modules,

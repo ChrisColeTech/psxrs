@@ -109,6 +109,13 @@ impl<'a> Ordered<'a> {
         Ok(())
     }
 
+    /// Every deferred write to bytes of this range lands now, so a later write there by the
+    /// device itself is not undone by one of them.
+    pub fn land(&self, address: u64, length: u64) -> Result<(), Error> {
+        self.before(address, length)
+            .map_err(|error| Error::Driver(error.to_string()))
+    }
+
     fn before(&self, address: u64, length: u64) -> Result<(), RegistryError> {
         if !self.pending.load(Ordering::Acquire) {
             return Ok(());

@@ -122,6 +122,7 @@ fn add(
             && let Some(span) = host.range(sections, address, count.next_multiple_of(4))?
             && host.binds(&span)
         {
+            super::list_trace::live(buffer.binding, (address, count), memory);
             bound.push((buffer.binding, Bound::Guest(guest_range(&span))));
             continue;
         }
@@ -139,6 +140,7 @@ fn add(
     }
     for image in &plan.images {
         let described = Texture::from_words(fixed(words.next()?));
+        super::list_trace::texture(image.binding, &described, memory);
         // Type 0 names no image: the sample reads zeros (`null_image.rs`).
         let source = match described.kind {
             0 => super::null_image::bound()?,

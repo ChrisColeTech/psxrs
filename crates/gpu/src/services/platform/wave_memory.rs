@@ -86,6 +86,19 @@ impl WaveMemory {
         Ok(table.handle())
     }
 
+    /// The imported buffer that holds `bytes` of guest memory at `address`, and the offset in
+    /// it; `None` when no one piece holds them all.
+    pub fn locate(&self, address: u64, bytes: u64) -> Option<(vk::Buffer, u64)> {
+        let (start, entry) = self.pieces.range(..=address).next_back()?;
+        let offset = address - start;
+        (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, offset))
+    }
+
+    /// Whether the page table already follows the sections: `sync` then changes nothing.
+    pub fn current(&self, sections: &dyn GuestSections) -> bool {
+        self.generation == Some(sections.generation())
+    }
+
     fn follow(&mut self, sections: &dyn GuestSections) -> Result<(), Error> {
         let wanted = Self::wanted(sections)?;
         if self.table.is_none() {

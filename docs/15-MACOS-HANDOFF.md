@@ -74,8 +74,11 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    fields, UBNORM, dual-source blending and least-level T#s fixed; the story level runs with no
    refusal at ~650 ms a frame (was ~1 s) after the arm64 FP lane (`04e4529d`) and the kept guest
    sections (`20653364`). On `m7e` (M7.md §27.1) draw buffers are bound from live guest
-   memory (no per-draw copies): level ~685 -> ~529 ms. Next: the ~113 small wave-model
-   dispatches a level frame, each waited for (~148 ms), and the 120x68 dispatch (~60 ms).
+   memory (no per-draw copies): level ~685 -> ~529 ms. The ~113 small wave-model dispatches
+   are now put off and sent together, with their end-of-shader labels and DMA copies made by
+   the queue (M7.md §27.3): level 536–578 -> 486–490 ms, now bound by ~350 ms of GPU work.
+   The level's black picture is the game's own opaque fade quad (§27.3), drawn every frame:
+   find what its fade-in waits for.
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the
