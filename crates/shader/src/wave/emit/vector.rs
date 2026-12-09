@@ -3,11 +3,10 @@
 //! `vector_float.rs`, conversions and bit operations in `vector_more.rs`, compares and
 //! carries (lane masks) in `compare.rs`, the lane reads in `lanes.rs`.
 
-use rspirv::spirv::{GLOp, Op, Word};
-
 use super::Emitter;
 use crate::model::{Control, Error};
 use crate::wave::facts_uses::{CARRY_OUT, is_compare};
+use rspirv::spirv::{GLOp, Op, Word};
 
 impl Emitter<'_> {
     /// Source `index`'s word.
@@ -15,7 +14,6 @@ impl Emitter<'_> {
         let operand = self.instruction().sources[index];
         self.read(operand)
     }
-
     /// Writes the destination VGPR in active lanes.
     pub fn result(&mut self, value: Word) -> Result<(), Error> {
         let active = self.active()?;
@@ -44,6 +42,9 @@ impl Emitter<'_> {
                 return self.result(value);
             }
             _ => {}
+        }
+        if self.binary64(&name)? {
+            return Ok(());
         }
         if let Some(value) = self.integer(&name)? {
             return self.result(value);

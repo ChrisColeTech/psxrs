@@ -105,7 +105,7 @@ pub(super) fn topology(primitive: u32) -> Result<vk::PrimitiveTopology, Error> {
         5 => Ok(T::TRIANGLE_FAN),
         6 => Ok(T::TRIANGLE_STRIP),
         17 => refuse("a rectangle list".to_owned()),
-        19 => refuse("a quad list".to_owned()),
+        19 => Ok(T::TRIANGLE_LIST),
         other => refuse(format!("primitive type {other}")),
     }
 }

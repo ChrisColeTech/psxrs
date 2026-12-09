@@ -30,9 +30,8 @@ impl Translator<'_> {
         layered: bool,
     ) -> Result<ImageShape, Error> {
         let registers = &self.binary.registers;
-        let kind = registers
-            .words(location, IMAGE_DESCRIPTOR_SHORT_DWORDS)
-            .map(|words| words[3] >> IMAGE_TYPE_SHIFT);
+        let supplied = registers.words(location, IMAGE_DESCRIPTOR_SHORT_DWORDS);
+        let kind = supplied.map(|words| words[3] >> IMAGE_TYPE_SHIFT);
         if registers.assume_2d_images {
             return Ok(if layered {
                 ImageShape::Layers
@@ -41,6 +40,9 @@ impl Translator<'_> {
             });
         }
         let reason = match kind {
+            // Type 0 is no image: the T# names a null resource, which the console's image
+            // unit reads as zeros. The draw still runs; its sample returns 0.
+            Some(0) => return Ok(ImageShape::Plane),
             Some(kind) => match ImageShape::of_type(kind) {
                 Some(shape) => return Ok(shape),
                 None => format!(

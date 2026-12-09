@@ -1,6 +1,21 @@
 //! SPIR-V for the wave model: the module's interface (`setup.rs`), its superstep loop
 //! (`skeleton.rs`), and each instruction family's semantics.
 
+mod binary64;
+mod binary64_add;
+mod binary64_calls;
+mod binary64_convert;
+mod binary64_fma;
+mod binary64_mul;
+mod binary64_ops;
+mod binary64_pre;
+mod binary64_rcp;
+mod binary64_round;
+mod binary64_shift;
+mod binary64_to_f32;
+mod binary64_wide;
+mod binary64_wide_bits;
+mod binary64_wide_round;
 mod buffer;
 mod compare;
 mod core;
@@ -83,6 +98,9 @@ pub(super) struct Emitter<'a> {
     pub lane: Lane,
     pub glsl: Word,
     constants: HashMap<(Word, u32), Word>,
+    pub u64_constants: HashMap<u64, Word>,
+    pub pre: binary64_pre::Pre,
+    pub f64calls: binary64_calls::Binary64Calls,
     pub instructions: &'a [Instruction],
     pub facts: &'a Facts,
     pub entry: WaveEntry,
@@ -109,6 +127,7 @@ pub(super) fn emit(
     let vgprs = operands::vgpr_count(instructions);
     let mut b = Builder::new();
     let (ty, glsl) = setup::types(&mut b);
+    let pre = binary64_pre::pre(&mut b, &ty);
     let mut emitter = Emitter {
         b,
         ty,
@@ -117,6 +136,9 @@ pub(super) fn emit(
         lane: Lane::default(),
         glsl,
         constants: HashMap::new(),
+        u64_constants: HashMap::new(),
+        pre,
+        f64calls: binary64_calls::Binary64Calls::default(),
         instructions,
         facts,
         entry: *entry,
@@ -130,6 +152,7 @@ pub(super) fn emit(
     let shared = emitter.declare(uses_gds)?;
     emitter.declare_images();
     emitter.guest_functions()?;
+    emitter.binary64_functions()?;
     emitter.main(plan, vgprs)?;
     Ok((emitter.b.module().assemble(), uses_gds, shared))
 }

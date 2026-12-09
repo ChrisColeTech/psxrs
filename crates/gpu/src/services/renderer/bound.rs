@@ -161,8 +161,14 @@ fn add(
     }
     for image in &plan.images {
         let described = Texture::from_words(fixed(words.next()?));
-        let is_target = is_target(described.address);
-        let source = texture(&described, image.shape, (is_target, kept), (memory, pool))?;
+        // Type 0 names no image: the sample reads zeros (`null_image.rs`).
+        let source = match described.kind {
+            0 => super::null_image::bound()?,
+            _ => {
+                let is_target = is_target(described.address);
+                texture(&described, image.shape, (is_target, kept), (memory, pool))?
+            }
+        };
         bound.push((image.binding, source));
     }
     for sampler in &plan.samplers {

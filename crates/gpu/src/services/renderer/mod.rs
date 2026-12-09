@@ -23,8 +23,10 @@ mod kept_tables;
 mod look_batch;
 mod module_key;
 mod modules;
+mod null_image;
 mod pictures;
 mod pool;
+mod quad_list;
 mod read_plan;
 mod recorder;
 pub(crate) mod request;
@@ -36,9 +38,6 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
-use os::GuestAccess;
-use std::sync::Arc;
-
 use super::executor::Renderer;
 use super::measured::{Span, spent};
 use super::phases::{Phase, timed};
@@ -49,11 +48,12 @@ use crate::model::{Dispatch, Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
+use os::GuestAccess;
 use pool::Pool;
 use request::{ColorSpec, DrawRequest, StageRequest};
+use std::sync::Arc;
 use targets::Targets;
 use vertex_range::Reach;
-
 pub(crate) struct DeviceRenderer {
     /// The device, on the recorder's thread (`recorder.rs`).
     recorder: recorder::Recorder,
@@ -74,7 +74,6 @@ pub(crate) struct DeviceRenderer {
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
     compute: compute_state::DispatchState,
 }
-
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
 }
@@ -148,8 +147,9 @@ impl DeviceRenderer {
             spent(Span::FirstPasses, || {
                 draw_looks::look_once(draw, stages, memory, (device, robust), pool)
             });
-            let indices = || bindings::indices(draw, memory, &mut self.pool);
-            let (indices, ends) = spent(Span::Indices, indices)?;
+            let primitive = registers.get(PRIMITIVE_TYPE);
+            let indices = || quad_list::indices(draw, memory, &mut self.pool, primitive);
+            let (indices, ends, count) = spent(Span::Indices, indices)?;
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::indexed(ends, offset, draw.instances);
             let pool = &mut self.pool;
@@ -157,7 +157,7 @@ impl DeviceRenderer {
                 bindings::streams(&vertex, (memory, &mut *pool), &reach, robust)
             })?;
             // In the order the request's fields were refused before they were timed apart.
-            let topology = formats::topology(registers.get(PRIMITIVE_TYPE))?;
+            let topology = formats::topology(primitive)?;
             let vertex_offset = reach.lowered(offset)?;
             let vertex_bound = spent(Span::Bindings, || {
                 bindings::bound(&vertex, memory, device, &mut *pool)
@@ -175,7 +175,7 @@ impl DeviceRenderer {
                 streams,
                 indices,
                 topology,
-                count: draw.count,
+                count,
                 instances: draw.instances,
                 vertex_offset,
                 viewport,

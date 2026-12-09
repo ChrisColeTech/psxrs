@@ -55,6 +55,15 @@ impl Translator<'_> {
                 if let Some(mask) = self.kept_mask(operand, id)? {
                     return Ok(mask);
                 }
+                // A gfx7 pixel program may load a word and use it as a lane mask (its bits
+                // are the lanes); the console reads those bits. gfx10's lane slots keep
+                // refusing one, since they know a lane only when its slot does.
+                if self.binary.generation == Generation::Gfx7
+                    && self.binary.stage == crate::model::ShaderStage::Pixel
+                    && value.ty == ValueType::U32
+                {
+                    return self.low_lane_bit(instruction, id);
+                }
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
             }

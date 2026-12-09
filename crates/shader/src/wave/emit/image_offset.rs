@@ -53,12 +53,12 @@ impl Emitter<'_> {
         for axis in 0..shape.derivatives() {
             let field = (packed >> (axis as u32 * TEXEL_OFFSET_STRIDE)) as u8;
             let signed = ((field << spare) as i8) >> spare;
-            counts.push(self.b.constant_bit32(self.ty.u32, signed as u32));
+            counts.push(self.b.constant_bit32(self.ty.i32, signed as u32));
         }
         if let [one] = counts.as_slice() {
             return Ok(*one);
         }
-        let vector = self.b.type_vector(self.ty.u32, counts.len() as u32);
+        let vector = self.b.type_vector(self.ty.i32, counts.len() as u32);
         Ok(self.b.constant_composite(vector, counts))
     }
 }
