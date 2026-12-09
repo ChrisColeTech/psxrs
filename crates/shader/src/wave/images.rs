@@ -23,8 +23,9 @@ pub(super) enum ImageRead {
     /// `image_load` (level 0) and `image_load_mip` (the level after the coordinates): texels
     /// by integer coordinates.
     Load { level: bool },
-    /// A sample at level 0 (`_lz`) or at the level after the coordinates (`_l`).
-    Sample { level: bool },
+    /// A sample at level 0 (`_lz`) or at the level after the coordinates (`_l`). A `_o` form
+    /// adds a constant texel offset, held in the address register before the coordinates.
+    Sample { level: bool, offset: bool },
     /// `image_gather4_lz` of one channel.
     Gather { channel: u8 },
     /// `image_store`: texels by integer coordinates, at the bound view's one level.
@@ -105,14 +106,16 @@ fn read_of(instruction: &Instruction) -> Result<ImageRead, Error> {
         return Err(refused(instruction, "unorm on a sample has no rule"));
     }
     if let Some(form) = sample_form(opcode) {
+        // `_o` adds a constant texel offset before the coordinates (`_lz`/`_l` forms only).
         return match level(form.level) {
-            Some(level) if plain(form.compare, form.offset, form.clamp) => {
-                Ok(ImageRead::Sample { level })
-            }
+            Some(level) if !form.compare && !form.clamp => Ok(ImageRead::Sample {
+                level,
+                offset: form.offset,
+            }),
             _ => Err(refused(
                 instruction,
-                "a sample with derivatives, a bias, a compare, an offset or a clamp has no rule \
-                 in the wave model",
+                "a sample with derivatives, a bias, a compare or a clamp has no rule in the \
+                 wave model",
             )),
         };
     }

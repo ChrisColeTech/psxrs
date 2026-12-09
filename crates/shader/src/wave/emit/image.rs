@@ -61,14 +61,24 @@ impl Emitter<'_> {
         let vec4 = self.b.type_vector(component, 4);
         let image = self.b.load(vars.image_type, None, vars.image, None, []);
         let image = image.map_err(spirv_error)?;
-        let level = address.wrapping_add(count);
+        // A `_o` sample's constant texel offset is the address register before the
+        // coordinates (Sea Islands ISA MIMG addressing; shadPS4
+        // `frontend/translate/vector_memory.cpp`, `PatchImageSampleArgs` reads the offset at
+        // `addr_reg++` before every other address).
+        let offset = matches!(read, ImageRead::Sample { offset: true, .. });
+        let first = if offset {
+            address.wrapping_add(1)
+        } else {
+            address
+        };
+        let level = first.wrapping_add(count);
         let texel = match read {
             ImageRead::Store => {
                 let to = (address, count);
                 return self.store_texel(image, to, (control.data_mask, number));
             }
             ImageRead::Load { level: from } => {
-                let coordinates = self.address_vector(address, count, false)?;
+                let coordinates = self.address_vector(first, count, false)?;
                 let lod = match from {
                     true => self.read(Operand::Vgpr(level))?,
                     false => self.u(0),
@@ -81,7 +91,7 @@ impl Emitter<'_> {
                 let Some(sampler) = vars.sampler else {
                     return Err(self.refusal("a sample with no sampler bound"));
                 };
-                let coordinates = self.address_vector(address, count, true)?;
+                let coordinates = self.address_vector(first, count, true)?;
                 let sampler_type = self.b.type_sampler();
                 let sampler = self.b.load(sampler_type, None, sampler, None, []);
                 let sampler = sampler.map_err(spirv_error)?;
@@ -94,22 +104,21 @@ impl Emitter<'_> {
                     b.image_gather(vec4, None, sampled, coordinates, channel, None, [])
                 } else {
                     let lod = match read {
-                        ImageRead::Sample { level: true } => {
+                        ImageRead::Sample { level: true, .. } => {
                             let word = self.read(Operand::Vgpr(level))?;
                             self.float_of(word)?
                         }
                         _ => self.fl(0.0),
                     };
-                    let (operands, b) = ([Spv::IdRef(lod)], &mut self.b);
-                    let lod_only = ImageOperands::LOD;
-                    b.image_sample_explicit_lod(
-                        vec4,
-                        None,
-                        sampled,
-                        coordinates,
-                        lod_only,
-                        operands,
-                    )
+                    let mut operands = vec![Spv::IdRef(lod)];
+                    let mut mask = ImageOperands::LOD;
+                    if let ImageRead::Sample { offset: true, .. } = read {
+                        let at = self.image_texel_offset(address, shape)?;
+                        mask |= ImageOperands::CONST_OFFSET;
+                        operands.push(Spv::IdRef(at));
+                    }
+                    let b = &mut self.b;
+                    b.image_sample_explicit_lod(vec4, None, sampled, coordinates, mask, operands)
                 }
             }
         };

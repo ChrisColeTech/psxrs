@@ -15,7 +15,7 @@ const COORDINATES: [u32; 2] = [
     0x3602_0087, // v_and_b32 v1, 7, v0
     0x2c04_0083, // v_lshrrev_b32 v2, 3, v0
 ];
-const STORE: [u32; 4] = [
+pub const STORE: [u32; 4] = [
     0x3406_0084, // v_lshlrev_b32 v3, 4, v0
     0xe078_1000, // buffer_store_dwordx4 v[4:7], v3, s[0:3], 0 offen
     0x8000_0403,
@@ -32,6 +32,9 @@ pub const LOAD_MIP: [u32; 3] = [
 ];
 /// `image_sample_lz v[4:7], v[1:2], s[4:11], s[12:15] dmask:0xf`, at the texel's centre.
 pub const SAMPLE_LZ: [u32; 2] = [0xf09c_0f00, 0x0061_0401];
+/// `image_sample_lz_o v[4:7], v[1:3], s[4:11], s[12:15] dmask:0xf`: the packed offset in
+/// v1, the coordinates in v2 and v3 (the failed Second Son program's form).
+pub const SAMPLE_LZ_O: [u32; 2] = [0xf0dc_0f00, 0x0061_0401];
 /// `image_gather4_lz v[4:7], v[1:2], s[4:11], s[12:15] dmask:0x1`, at the texel's far corner.
 pub const GATHER4_LZ: [u32; 2] = [0xf11c_0100, 0x0061_0401];
 /// `image_sample` (an implicit level, which a compute program has no rule for).
