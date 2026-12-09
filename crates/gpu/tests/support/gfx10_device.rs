@@ -132,6 +132,7 @@ impl Device {
         let stage = |program: &CompiledShader, set: u32, bound: Bindings| StageRequest {
             spirv: relink(&program.spirv, set, &Some).expect("a module").into(),
             bound,
+            trace: None,
         };
         let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
         let target = TargetSpec {

@@ -4,6 +4,7 @@
 //! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
 
 mod add;
+mod attach;
 mod attachments;
 mod batch;
 mod blend_states;
@@ -22,9 +23,12 @@ mod layouts;
 mod mesh_draw;
 mod objects;
 mod objects_release;
+#[path = "part_shown.rs"]
+mod part_shown;
 mod parts;
 mod pipeline;
 mod pipeline_key;
+mod queries;
 mod query_completion;
 mod record;
 mod rectangles;
@@ -103,17 +107,6 @@ impl RenderDevice {
         })
     }
 
-    /// The kept textures, to look at without the device: a look changes nothing, isn't a use,
-    /// and never ends a batch.
-    pub fn texture_index(&self) -> KeptIndex {
-        self.held.textures.index()
-    }
-
-    /// Whether a read past a bound buffer reads 0 (`Supported::robust_buffers`).
-    pub fn robust_buffers(&self) -> bool {
-        self.context.supported.robust_buffers
-    }
-
     /// Executes one draw alone, after everything recorded before it, and waits for the device
     /// to finish it. Only the device's own tests draw this way since W-HTILE.
     #[cfg(test)]
@@ -146,7 +139,15 @@ impl RenderDevice {
             let text = "a draw that stores to an image is recorded by record_stored";
             return Err(Error::Driver(text.into()));
         }
+        let traced = crate::services::renderer::draw_trace::print(request);
         self.add(request, None)?;
+        if crate::services::renderer::draw_trace::alone() {
+            self.finish(Flush::Alone)?;
+            if crate::services::renderer::draw_trace::traced() {
+                eprintln!("draw trace {traced}: finished");
+            }
+            return Ok(());
+        }
         match self.batch.is_full() || self.held.memory.is_full() {
             true => self.finish(Flush::Full),
             false => Ok(()),

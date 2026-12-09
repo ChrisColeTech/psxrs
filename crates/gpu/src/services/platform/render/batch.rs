@@ -6,7 +6,7 @@
 use ash::vk;
 
 use super::objects::DrawObjects;
-use crate::constants::{BATCH_BYTES, BATCH_DRAWS, BATCH_IMAGES, BATCH_SAMPLERS};
+use crate::constants::{BATCH_BYTES, BATCH_IMAGES, BATCH_SAMPLERS};
 use crate::model::Error;
 use crate::services::batch_times::Timing;
 use crate::services::phases::{Phase, timed};
@@ -34,7 +34,7 @@ impl Load {
     /// Whether the batch ends with the draw that brought it here. The limits are far enough
     /// below the device's for that one draw to be past them.
     pub fn is_full(&self) -> bool {
-        self.draws >= BATCH_DRAWS
+        self.draws >= crate::services::renderer::draw_trace::batch_draws()
             || self.samplers >= BATCH_SAMPLERS
             || self.images >= BATCH_IMAGES
             || self.bytes >= BATCH_BYTES

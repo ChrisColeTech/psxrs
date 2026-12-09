@@ -65,6 +65,7 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
     });
     let mut stage = Stage {
         module,
+        hash: 0,
         user_data: vec![0x1000, 0],
         fetch: None,
     };

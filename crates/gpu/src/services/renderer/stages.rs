@@ -30,6 +30,8 @@ const READ_LIMIT: u64 = 1 << 28;
 
 pub(super) struct Stage {
     pub module: Arc<Module>,
+    /// The guest program's hash, which names its module in a trace and in an error.
+    pub hash: u64,
     pub user_data: Vec<u32>,
     /// The fetch shader a vertex program calls.
     pub fetch: Option<Arc<FetchShader>>,
@@ -162,6 +164,7 @@ fn stage(
     }
     Ok(Stage {
         module,
+        hash: program.found.hash,
         user_data,
         fetch,
     })

@@ -125,7 +125,8 @@ impl Presenter {
             return Err(Error::Driver("the upload image was not created".into()));
         };
         let mut fill = Some(fill);
-        if let (false, Some(swapchain)) = (self.panel, self.swapchain.as_mut()) {
+        let show = !crate::services::renderer::draw_trace::no_present();
+        if let (false, Some(swapchain), true) = (self.panel, self.swapchain.as_mut(), show) {
             let image = Some(&mut upload.image);
             let presented = swapchain.present(
                 &mut self.commands,

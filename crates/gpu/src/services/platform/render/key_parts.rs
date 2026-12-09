@@ -94,7 +94,7 @@ pub(super) type TableSlot = (u8, u32, vk::DescriptorType, u32);
 
 /// A stage's set, without its kept tables, which have sets of their own.
 pub(super) fn stage(stage: &StageRequest) -> (Shared<u32>, Bindings) {
-    let StageRequest { spirv, bound } = stage;
+    let StageRequest { spirv, bound, .. } = stage;
     let own = bound
         .iter()
         .filter(|(_, bound)| !matches!(bound, Bound::Table(_)));

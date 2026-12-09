@@ -7,6 +7,7 @@ use super::bindings;
 use super::bound;
 use super::color_order;
 use super::draw_looks;
+use super::draw_trace;
 use super::float_pairs;
 use super::formats;
 use super::quad_list;
@@ -60,6 +61,15 @@ impl DeviceRenderer {
         let modules = &mut self.modules;
         let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
+        // A developer's bisect (`PSXRS_DIAG_SKIP_VERTEX` / `_PIXEL`): leave a program's draws
+        // out, to name the one a device hang is in.
+        if crate::services::renderer::draw_trace::skipped((vertex.hash, pixel.hash)) {
+            return refuse(format!(
+                "a draw of programs {:016x} (vertex) and {:016x} (pixel), \
+                 by PSXRS_DIAG_SKIP_VERTEX/_PIXEL",
+                vertex.hash, pixel.hash
+            ));
+        }
         // The console has one Global Data Share. A draw that appends to the one a dispatch
         // bound reads and writes the same buffer (`DispatchState::gds_buffer`), and its
         // contents belong to the guest, never to a host zero.
@@ -112,6 +122,25 @@ impl DeviceRenderer {
             let pixel_bound = spent(Span::Bindings, || {
                 bindings::bound(&pixel, memory, device, pool)
             })?;
+            // A developer's bisect (`PSXRS_DIAG_REFUSE_OWN_DEPTH`): is sampling the attached
+            // read-only depth the hang's cause? Refused here, at the request, so a survey can
+            // leave the draw out.
+            if crate::services::renderer::draw_trace::refuse_own_depth()
+                && let Some(depth) = &depth
+                && !depth_test.write
+                && depth.clear.is_none()
+            {
+                let address = depth.target.address;
+                let sampled = vertex_bound.iter().chain(&pixel_bound).any(|(_, bound)| {
+                    matches!(bound, super::request::Bound::Target(at, _) if *at == address)
+                });
+                if sampled {
+                    return refuse(format!(
+                        "a draw that samples its own read-only depth at {address:#x} \
+                         (PSXRS_DIAG_REFUSE_OWN_DEPTH)"
+                    ));
+                }
+            }
             Ok(Some(DrawRequest {
                 colors,
                 feedback: Vec::new(),
@@ -134,12 +163,14 @@ impl DeviceRenderer {
                 vertex: StageRequest {
                     bound: vertex_bound,
                     spirv: vertex_words,
+                    trace: draw_trace::stage_trace(vertex.hash, &vertex.user_data),
                 },
                 mesh: None,
                 geometry: None,
                 pixel: Some(StageRequest {
                     bound: pixel_bound,
                     spirv: pixel_words,
+                    trace: draw_trace::stage_trace(pixel.hash, &pixel.user_data),
                 }),
             }))
         })

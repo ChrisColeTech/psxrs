@@ -6,29 +6,13 @@ use std::collections::HashMap;
 use ash::vk;
 
 use super::Target;
+use super::attach::attach;
 use super::objects::DrawObjects;
 use crate::model::Error;
 use crate::services::renderer::request::DrawRequest;
 
 fn missing(address: u64) -> Error {
     Error::Driver(format!("no render target at {address:#x}"))
-}
-
-/// Puts the target at `address` in `layout` to be drawn into, after every earlier draw, and
-/// returns its view: `level`, the drawn level's when it holds more than one, or its own. It is
-/// no longer fresh (never drawn into) afterwards.
-fn attach(
-    targets: &mut HashMap<u64, Target>,
-    buffer: vk::CommandBuffer,
-    (address, level): (u64, Option<vk::ImageView>),
-    usual: vk::ImageLayout,
-) -> Result<(vk::ImageView, vk::ImageLayout), Error> {
-    let target = targets.get_mut(&address).ok_or_else(|| missing(address))?;
-    let layout = target.drawn_layout(usual);
-    target.image.attach(buffer, layout);
-    target.fresh = false;
-    target.writes += 1;
-    Ok((level.unwrap_or_else(|| target.image.view()), layout))
 }
 
 /// Refuses a draw that can't be recorded, **before any of it is**: the rest of its batch must
@@ -63,9 +47,20 @@ pub(super) fn draw(
     // the same layout; a barrier only where the layout changes.
     let drawn: Vec<u64> = request.drawn_into().map(|spec| spec.address).collect();
     let tables = (objects.table_targets.iter()).filter(|it| !drawn.contains(it));
-    // A depth target the draw samples and doesn't write: attached and sampled read-only.
-    let read_depth = objects.sampled_depth(request);
+    // A depth target the draw samples and doesn't write: attached and sampled read-only when
+    // the device has an attachment feedback loop. Without one the shader samples a **copy**
+    // (`parts.rs`), so the target is attached in the ordinary layout and never put in a
+    // sampled one: reading an attachment is what Metal does not support.
+    let feedback_loop = objects.context.supported.feedback_loop;
+    let read_depth = objects.sampled_depth(request).filter(|_| feedback_loop);
+    // The copy `sets::target` made for a depth target the draw samples itself.
+    let copied_depth = request.read_only_depth().filter(|address| {
+        !feedback_loop && !targets.get(address).is_some_and(|target| target.in_table)
+    });
     for address in objects.sampled_targets.iter().chain(tables) {
+        if Some(*address) == copied_depth {
+            continue;
+        }
         let target = targets.get_mut(address).ok_or_else(|| missing(*address))?;
         let sampled = target.sampled_by(read_depth == Some(*address));
         target.image.transition(buffer, sampled);
