@@ -32,8 +32,10 @@ impl Renderer for DeviceRenderer {
                 super::compute_wave_images::write_levels(memory, &texture, &levels)?;
             }
             self.pool.forget_textures();
+            self.watch_check(memory, "a stored draw's write-back");
             return Ok(());
         }
+        self.watch_check(memory, "a draw");
         self.recorder.record(request)
     }
 
@@ -63,6 +65,7 @@ impl Renderer for DeviceRenderer {
         let ran = self.dispatch_compute(registers, dispatch, memory);
         // A dispatch may write guest memory back (`compute_wave_written.rs`).
         self.pool.forget_textures();
+        self.watch_check(memory, "a compute dispatch");
         ran
     }
 }

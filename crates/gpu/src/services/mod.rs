@@ -27,6 +27,7 @@ mod submission;
 mod tiled_display;
 mod watch_check;
 mod watch_many;
+mod write_watch;
 
 pub use batch_times::{BatchTimes, take_batch_times};
 pub use command_thread::{CommandThread, Job as CommandJob};

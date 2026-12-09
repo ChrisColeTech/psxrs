@@ -9,6 +9,8 @@ pub const FAULT: &str = r#"static void report_thread(const char*what,uint64_t id
   what,(unsigned long long)id,(unsigned long long)c->unsupported_address,c->unsupported_class,(unsigned long long)c->rip,
   (unsigned long long)c->dispatch_source,c->dispatch_kind);
  for(int i=0;i<16;i++)n+=(size_t)snprintf(text+n,sizeof(text)-n," %s=%llx",names[i],(unsigned long long)c->gpr[i]);
+ n+=(size_t)snprintf(text+n,sizeof(text)-n,"\nlift thread %s stack (rsp offset:qword; a return sits above its call's frame)",what);
+ for(int i=0;i<24;i++){uint64_t word=lx_load(c,c->gpr[4]+(uint64_t)i*8,8);n+=(size_t)snprintf(text+n,sizeof(text)-n," +%x:%llx",i*8,(unsigned long long)word);}
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"\n");fflush(stderr);write(2,text,n);}
 /* A guest window fault while the host is in `lx_guest_read/write` is the host's named error; any
    other guest-window fault is a genuine guest fault, named and then re-raised (docs/13 §3.3 item 5:
@@ -60,6 +62,7 @@ int lx_runner_run(const LxHost*host,int continuing){
  uint64_t params=LX_STACK+0x100;memcpy(guest_base+params,"eboot.bin",10);uint64_t argv[4]={@ARGC@,params,0,0};
  memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;c.gpr[6]=LX_SENTINEL;c.rip=0x@ENTRY@ull;
  uint64_t top=c.gpr[4],back=lx_load(&c,top,8);enter_guest(&c,top,back);
+ if(c.halted)report_thread("halted",1,&c);
  __atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);
  output("DONE %u %u %llx %llx %llx %u %llx %llx %u\n",c.halted,c.boundary_hit,
   (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,

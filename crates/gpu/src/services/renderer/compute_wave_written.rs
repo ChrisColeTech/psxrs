@@ -35,6 +35,7 @@ pub(crate) fn write_levels(
     for (level, texels) in layout.levels.iter().zip(levels) {
         surface.write_level(&mut raw, level, 0, texels)?;
     }
+    crate::services::write_watch::note("a stored image's write-back", at, raw.len());
     guest.write(at, &raw)?;
     Ok(())
 }

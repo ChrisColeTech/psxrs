@@ -73,6 +73,11 @@ pub(crate) struct DeviceRenderer {
     tables: kept_tables::KeptTables,
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
     compute: compute_state::DispatchState,
+    /// The guest program hash of the last dispatch, for the watch diagnostic.
+    last_dispatch: u64,
+    /// The watched guest qword as it was after the last draw or dispatch
+    /// (`PSXRS_DIAG_WATCH`), so a change names the packet that made it.
+    watch_last: Option<[u8; 8]>,
 }
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
@@ -91,7 +96,34 @@ impl DeviceRenderer {
             pool: Pool::default(),
             tables: kept_tables::KeptTables::default(),
             compute: compute_state::DispatchState::new(Arc::clone(context)),
+            last_dispatch: 0,
+            watch_last: None,
         })
+    }
+
+    /// **Diagnostic** (`PSXRS_DIAG_WATCH`): reads the watched guest qword, and says when a
+    /// draw or dispatch changed it — a guest pointer's writer (`docs/waves/M7.md` §20).
+    fn watch_check(&mut self, memory: &dyn GuestAccess, what: &str) {
+        let Some(address) = crate::services::write_watch::watched() else {
+            return;
+        };
+        let mut now = [0u8; 8];
+        if memory.read(address, &mut now).is_err() {
+            return;
+        }
+        match self.watch_last {
+            Some(last) if last != now => {
+                let word = |bytes: [u8; 8]| u64::from_le_bytes(bytes);
+                eprintln!(
+                    "diag watch {address:#x}: {:#x} -> {:#x} after {what} (program {:016x})",
+                    word(last),
+                    word(now),
+                    self.last_dispatch
+                );
+            }
+            _ => {}
+        }
+        self.watch_last = Some(now);
     }
 
     /// The draw in the device's terms; `None` when it has no target or its scissor is empty.
