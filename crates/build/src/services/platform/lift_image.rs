@@ -4,6 +4,7 @@
 //! signature here. Imports come up through one callback (`serve`) to the run's `Serve`.
 
 mod calls;
+mod fault_pc;
 mod serve;
 
 use std::ffi::{CStr, CString, c_void};
@@ -101,6 +102,7 @@ impl LiftImage {
         }
         let _ = window.size;
         self.base = window.base as usize;
+        fault_pc::GUEST_BASE.store(self.base, std::sync::atomic::Ordering::SeqCst);
         self.bound = window.bound;
         Ok(())
     }

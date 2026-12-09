@@ -76,6 +76,7 @@ unsafe extern "C" fn host_import(
     value: *mut u64,
     integer: *mut i32,
 ) -> i32 {
+    super::fault_pc::arm();
     // The guard is dropped here: imports on other guest threads run at the same time.
     let serve = *SERVE.lock().unwrap_or_else(PoisonError::into_inner);
     // SAFETY: the image passes arrays of 6, 16 and 4 words that live for the whole call.
