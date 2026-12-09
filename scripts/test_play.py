@@ -19,7 +19,9 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import play  # noqa: E402
+import play_control  # noqa: E402
 import play_events  # noqa: E402
+import play_host  # noqa: E402
 import play_report  # noqa: E402
 import play_gpu  # noqa: E402
 import play_lift  # noqa: E402
@@ -125,7 +127,44 @@ BUS, OTHER = play_gpu.BUS, '00000000:02:00.0'
 LAUNCHER = r'C:\Users\o\nxrs\dist\nxrs\nxrs.exe'
 
 
+def windows_bus_policy(case):
+    """The bus policy (`play_gpu`) is pure and its nvidia-smi reader is faked here; the Mac's
+    arm returns before it because the Mac has no bus to read. It is checked as Windows runs it,
+    on either host."""
+    patch = mock.patch.object(play_gpu, 'MAC', False)
+    patch.start()
+    case.addCleanup(patch.stop)
+
+
+class MacGpu(unittest.TestCase):
+    """The Mac's arm: one GPU, no bus, nothing to read; the lead sequences window runs."""
+
+    def setUp(self):
+        patch = mock.patch.multiple(play_gpu, MAC=True, BUS=BUS, LOG_BUS='PCI bus 04')
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_the_mac_names_no_bus_reads_nothing_and_lands_by_the_log(self):
+        self.assertEqual(play_gpu.use('04'), '')
+        self.assertEqual((play_gpu.BUS, play_gpu.LOG_BUS), ('', 'the Mac\'s one GPU'))
+        said = []
+
+        def unread():
+            raise AssertionError('the Mac has nothing to read')
+        self.assertIsNone(play_gpu.start_check(said.append, reader=unread))
+        self.assertIn('lead\'s sequencing', said[0])
+        self.assertEqual(play_gpu.landed([], {}, 4, ''), (False, 'the log has no graphics line'))
+        self.assertEqual(play_gpu.landed([], {}, 4, 'graphics: Apple M2 Ultra\n'), (True, None))
+        watcher = play_gpu.Watcher(4, lambda found: None, reader=unread, every=0.01)
+        watcher.start()
+        self.assertIsNone(watcher.stop())
+        self.assertIsNone(watcher.found)
+
+
 class Gpu(unittest.TestCase):
+    def setUp(self):
+        windows_bus_policy(self)
+
     def test_only_games_tests_and_the_launchers_children_make_gpu_1_busy(self):
         family = {10: (1, LAUNCHER), 11: (10, r'P:\Games\x\game.exe'),
                   12: (10, r'C:\nxrs\nxrs-build.exe'), 20: (1, LAUNCHER),
@@ -258,18 +297,57 @@ class Progress(unittest.TestCase):
         self.assertIn('1 in the window, 1 in the whole run', later)
 
 
-def host(folder, used_after, ignore_quit, bus):
-    """The stand-in player: the graphics line, then the pipe until `quit`."""
+def pipe_commands(deadline):
+    """Windows: each connection to the named pipe as (line, answer)."""
     import _winapi
-    print('graphics: Stand-in at PCI bus %s, device 00' % bus, flush=True)
-    name, count = r'\\.\pipe\psxrs_ctl_%d' % os.getpid(), 0
-    deadline = time.monotonic() + 60
+    name = r'\\.\pipe\psxrs_ctl_%d' % os.getpid()
     while time.monotonic() < deadline:
         pipe = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT,
                                        _winapi.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, 0)
         with contextlib.suppress(OSError):
             _winapi.ConnectNamedPipe(pipe, overlapped=False)
         line = _winapi.ReadFile(pipe, 4096)[0].decode().strip()
+        yield line, lambda reply: _winapi.WriteFile(pipe, reply.encode())
+        _winapi.CloseHandle(pipe)
+
+
+def socket_commands(folder, deadline):
+    """macOS: each connection to the Unix socket the real player binds, where the harness looks
+    for it (`play_control._socket_path`), as (line, answer); the reply ends at the close."""
+    import socket
+    path = play_control._socket_path(os.getpid(), folder)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(path)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as server:
+        server.bind(path)
+        server.listen(4)
+        try:
+            while time.monotonic() < deadline:
+                server.settimeout(max(deadline - time.monotonic(), 0.01))
+                try:
+                    connection, _ = server.accept()
+                except TimeoutError:
+                    return
+                with connection:
+                    data = b''
+                    while not data.endswith(b'\n'):
+                        chunk = connection.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                    yield data.decode().strip(), lambda reply: connection.sendall(reply.encode())
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+
+
+def host(folder, used_after, ignore_quit, bus):
+    """The stand-in player: the graphics line, then the control endpoint until `quit`."""
+    print('graphics: Stand-in at PCI bus %s, device 00' % bus, flush=True)
+    count, deadline = 0, time.monotonic() + 60
+    commands = pipe_commands(deadline) if os.name == 'nt' else socket_commands(folder, deadline)
+    for line, answer in commands:
         reply = 'ok\n'
         if line == 'status':
             count += 1
@@ -282,25 +360,30 @@ def host(folder, used_after, ignore_quit, bus):
         elif line == 'quit':
             reply = 'quitting\n'
         print(line, flush=True)
-        _winapi.WriteFile(pipe, reply.encode())
-        _winapi.CloseHandle(pipe)
+        answer(reply)
         if line == 'quit' and not ignore_quit:
+            commands.close()
             return
+
+
+# The first capture's request, in the host's own separator (`play_host.path`).
+CAPTURE = 'capture ' + play_host.path('captures', '001-watch.png')
 
 
 class Lift(unittest.TestCase):
     """play_lift.start against the stand-in player, with GPU 1 and nvidia-smi faked."""
 
     def setUp(self):
+        windows_bus_policy(self)
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
         (self.root / 'package').mkdir()
-        (self.root / 'package' / 'lift-image.exe').write_bytes(b'image')
-        (self.root / 'psxrs-build.exe').write_bytes(b'host')
+        image = self.root / 'package' / play_host.image('lift-image')
+        image.write_bytes(b'image')
+        (self.root / play_host.program('psxrs-build')).write_bytes(b'host')
         self.scenario = dict(backend='lift', seconds=3, window=[0, 3], steps=['watch'],
-                             env=['PSXRS_LIFT_PROGRESS=1'],
-                             image_sha256=play_lift.sha256(self.root / 'package' / 'lift-image.exe'))
+                             env=['PSXRS_LIFT_PROGRESS=1'], image_sha256=play_lift.sha256(image))
         self.pid, self.intruder = None, None
 
     def gpu(self, busy_start=None, bus=BUS):
@@ -332,7 +415,7 @@ class Lift(unittest.TestCase):
                 mock.patch.object(quiet_play, 'foreground', lambda: (1, 1)), \
                 mock.patch.dict(os.environ, env or {}), contextlib.redirect_stdout(text):
             play_lift.start(arguments, self.scenario, 'battle', self.root / 'package',
-                            self.root / 'psxrs-build.exe', folder, gpu=gpu)
+                            self.root / play_host.program('psxrs-build'), folder, gpu=gpu)
         result = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
         commands = (folder / 'player.out.txt').read_text().splitlines()
         return result, commands, text.getvalue()
@@ -343,7 +426,7 @@ class Lift(unittest.TestCase):
                          ('the time limit', None, 0))
         self.assertTrue(result['image_unchanged'])
         self.assertEqual(commands[-1], 'quit')
-        self.assertIn(r'capture captures\001-watch.png', commands)
+        self.assertIn(CAPTURE, commands)
         self.assertIn('on the granted card (PCI bus 04) by the log and nvidia-smi', text)
         self.assertEqual({key: value for key, value in self.environment.items()
                           if key.startswith('PSXRS_')}, {'PSXRS_LIFT_PROGRESS': '1'})
@@ -389,7 +472,7 @@ class Lift(unittest.TestCase):
         result, commands, _ = self.start(self.gpu(), bus='02')
         self.assertIn('NOT ON THE GRANTED CARD (PCI bus 04): the log says: graphics: Stand-in '
                       'at PCI bus 02', result['step_error'])
-        self.assertNotIn(r'capture captures\001-watch.png', commands)
+        self.assertNotIn(CAPTURE, commands)
         self.assertEqual(commands[-1], 'quit')
 
     def test_nothing_starts_while_gpu_1_is_busy_or_a_psxrs_variable_is_set(self):

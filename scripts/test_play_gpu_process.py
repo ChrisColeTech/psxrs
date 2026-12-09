@@ -88,7 +88,9 @@ class BuildConsole(unittest.TestCase):
     def test_preflight_uses_supplied_rows_and_checks_the_granted_card_only(self):
         family = self.family()
         rows = [(play_gpu.BUS, 20932, LAUNCHER), (OTHER_BUS, 39616, CONSOLE)]
-        with mock.patch('play_gpu.listed', side_effect=AssertionError('device query')), \
+        # The bus policy as Windows runs it: the Mac's arm has no bus and reads nothing.
+        with mock.patch('play_gpu.MAC', False), \
+                mock.patch('play_gpu.listed', side_effect=AssertionError('device query')), \
                 mock.patch('play_gpu.family', side_effect=AssertionError('process query')):
             self.assertIsNone(play_gpu.start_check(lambda text: None,
                                                    reader=lambda: (rows, family)))

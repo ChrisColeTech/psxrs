@@ -2,8 +2,10 @@
 
     py scripts/quiet_play.py <psxrs-build.exe> <package> --folder <new folder> --seconds N
         [--every S] [--watch] [--at S "press Cross~0.1"]...
-    py scripts/quiet_play.py --close <pid>
-    py scripts/quiet_play.py --send <pid> "press Cross~0.3"
+    py scripts/quiet_play.py --close <pid> [--folder <its folder>]
+    py scripts/quiet_play.py --send <pid> "press Cross~0.3" [--folder <its folder>]
+
+On macOS the control socket is in the run's folder, so --close and --send need its --folder.
 
 It starts the player without a console window at Below Normal priority, and goes on only when
 the player's status says that it is a silent test run in that folder. Window use, focus and the
@@ -227,23 +229,24 @@ def play(arguments):
     return 0 if closed and not error else 1
 
 
-def close(pid):
-    status = fields(pid)
+def close(pid, sock_dir=None):
+    """`sock_dir`: the run's socket folder on macOS (`--folder`), none on Windows."""
+    status = fields(pid, sock_dir=sock_dir)
     if status is None or 'test_run' not in status:
         print('process %d is not a test run that answers: nothing was done' % pid)
         return 1
-    print(play_control.pipe(pid, 'quit', 5.0).strip())
+    print(play_control.pipe(pid, 'quit', 5.0, sock_dir).strip())
     return 0
 
 
-def send_one(pid, line):
+def send_one(pid, line, sock_dir=None):
     """Sends one command to a running test run, such as a press after its last capture shows
     a menu. Only when its status says that it is a test run that nobody has used."""
-    status = fields(pid)
+    status = fields(pid, sock_dir=sock_dir)
     if status is None or 'test_run' not in status or not unused(status):
         print('process %d is not an unused test run that answers: nothing was sent' % pid)
         return 1
-    print(send(argparse.Namespace(pid=pid), line))
+    print(send(argparse.Namespace(pid=pid, sock_dir=sock_dir), line))
     return 0
 
 
@@ -264,10 +267,13 @@ def main():
     parser.add_argument('--send', nargs=2, metavar=('PID', 'COMMAND'),
                         help='send one command to a running test run that nobody has used')
     arguments = parser.parse_args()
+    # On macOS the player's socket is in its run folder: --close/--send find it by --folder.
+    folder = os.path.abspath(arguments.folder) if arguments.folder else None
+    sock_dir = play_host.socket_dir(folder) if folder else None
     if arguments.close is not None:
-        return close(arguments.close)
+        return close(arguments.close, sock_dir)
     if arguments.send is not None:
-        return send_one(int(arguments.send[0]), arguments.send[1])
+        return send_one(int(arguments.send[0]), arguments.send[1], sock_dir)
     if not (arguments.exe and arguments.package and arguments.folder and arguments.seconds):
         parser.error('an exe, a package, --folder and --seconds are needed')
     return play(arguments)
