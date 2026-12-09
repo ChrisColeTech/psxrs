@@ -106,7 +106,26 @@ impl DeviceRenderer {
             });
             let primitive = registers.get(PRIMITIVE_TYPE);
             let indices = || quad_list::indices(draw, memory, &mut self.pool, primitive);
-            let (indices, ends, count) = spent(Span::Indices, indices)?;
+            let prepared = spent(Span::Indices, indices)?;
+            // A developer's bisect (`PSXRS_DIAG_INDEX`): one window of a program's indices.
+            let hashes = (vertex.hash, pixel.hash);
+            if draw_trace::traced() {
+                let (enable, address) = (
+                    registers.get(PIXEL_INPUT_ENABLE),
+                    registers.get(PIXEL_INPUT_ADDRESS),
+                );
+                let control = registers.get(crate::constants::registers::DEPTH_SHADER_CONTROL);
+                eprintln!(
+                    "draw trace pixel {:016x} inputs ENA {enable:#x} ADDR {address:#x} \
+                     DB_SHADER_CONTROL {control:#x} extent {}x{} viewport {:?}",
+                    pixel.hash, extent.width, extent.height, viewport
+                );
+            }
+            let (indices, ends, count) = super::index_window::narrowed(hashes, prepared);
+            if super::index_window::point_scissor(hashes) {
+                scissor.right = scissor.left + 1;
+                scissor.bottom = scissor.top + 1;
+            }
             let offset = bindings::vertex_offset(&vertex)?;
             let reach = Reach::indexed(ends, offset, draw.instances);
             let pool = &mut self.pool;

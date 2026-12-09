@@ -26,7 +26,20 @@ pub const SKIP_PIXEL_ENV: &str = "PSXRS_DIAG_SKIP_PIXEL";
 pub const COPY_TARGETS_ENV: &str = "PSXRS_DIAG_COPY_TARGETS";
 /// A developer's bisect: frames are filled and counted but not blitted to the window.
 pub const NO_PRESENT_ENV: &str = "PSXRS_DIAG_NO_PRESENT";
-/// The leading user-data words a stage's trace prints.
-pub const DRAW_TRACE_WORDS: usize = 6;
+/// A developer's check: each vertex stream a draw fetches past its V#'s records is printed
+/// once per program, V# and index range (`stream_trace.rs`).
+pub const STREAM_REACH_ENV: &str = "PSXRS_DIAG_STREAM_REACH";
+/// A developer's bisect: `<hash>:<start>:<end>` draws one program's indices `[start, end)`
+/// only (`index_window.rs`).
+pub const INDEX_WINDOW_ENV: &str = "PSXRS_DIAG_INDEX";
+/// A developer's bisect: `<hash>` draws that program with a one-pixel scissor.
+pub const POINT_SCISSOR_ENV: &str = "PSXRS_DIAG_POINT_SCISSOR";
+/// The leading user-data words a stage's trace prints: all sixteen, since a V# passed in user
+/// data (its record count a loop's bound) can sit past the sixth (`docs/waves/M7.md` §26).
+pub const DRAW_TRACE_WORDS: usize = 16;
 /// The leading dwords of each copied buffer a trace prints: where a count or loop bound lives.
-pub const DRAW_TRACE_STORAGE_WORDS: usize = 12;
+pub const DRAW_TRACE_STORAGE_WORDS: usize = 16;
+/// First Light's tiled light lists, as a trace reads a copied buffer (`list_trace.rs`): the
+/// number that ends a list, and the entries of one 16x16-pixel tile.
+pub const LIST_END: u16 = 0xffff;
+pub const LIST_TILE_ENTRIES: usize = 128;

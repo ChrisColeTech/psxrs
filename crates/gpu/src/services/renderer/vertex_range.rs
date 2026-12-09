@@ -174,6 +174,11 @@ impl Reach {
         }
     }
 
+    /// The least and greatest vertex record the draw fetches.
+    pub fn vertices(&self) -> Option<(i64, i64)> {
+        self.vertices
+    }
+
     fn reads_any(&self, per_instance: bool) -> bool {
         match per_instance {
             true => self.instances > 0,

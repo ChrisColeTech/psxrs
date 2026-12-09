@@ -55,13 +55,18 @@ impl RenderDevice {
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
         let traced = crate::services::renderer::draw_trace::print(request);
-        self.add(request, None)?;
+        let alone = crate::services::renderer::draw_trace::alone();
+        // A traced draw alone also counts the samples it passed: its coverage.
+        let counted = alone && crate::services::renderer::draw_trace::traced();
+        let token = counted.then(|| self.counts.token());
+        self.add(request, token)?;
         // A developer's bisect: every draw alone, waited for, so the trace's last number is
         // the draw a device hang is in.
-        if crate::services::renderer::draw_trace::alone() {
+        if alone {
             timed(Phase::BatchWaits, || self.finish(Flush::Alone))?;
-            if crate::services::renderer::draw_trace::traced() {
-                eprintln!("draw trace {traced}: finished");
+            if let Some(token) = token {
+                let samples = self.count(token);
+                eprintln!("draw trace {traced}: finished, samples {samples:?}");
             }
             return Ok(());
         }
@@ -123,6 +128,7 @@ impl RenderDevice {
             finished?;
             let timing = slot.commands.take_timing();
             if let Some(timing) = timing {
+                crate::services::renderer::list_trace::batch(&timing);
                 crate::services::batch_times::add(slot.why, timing);
             }
             #[cfg(test)]

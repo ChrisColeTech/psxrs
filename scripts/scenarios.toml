@@ -274,6 +274,16 @@ steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
          "(press Cross~3 ; 3 | shot menu) * 3",
          "(press LLeft~1 ; 1 | press RRight~0.6 ; 1 | press Cross~0.5 ; 2 | shot play) * 20"]
 
+# The intro's device-loss soak (docs/waves/M7.md §26): 200 s of the intro and its scene draws,
+# no input, a picture every 20 s. The hang gate is five of these in a row with no device loss.
+[firstlight-soak]
+extends = "firstlight-smoke"
+about = "200-second intro soak, no input: the scene draws run and the device must not be lost"
+seconds = 200
+window = [0, 200]
+sheet_every = 20
+steps = ["(wait 18 | shot soak) * 10"]
+
 [firstlight-skip]
 purpose = "play"
 title = "inFAMOUS First Light"
