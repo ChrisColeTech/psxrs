@@ -12,8 +12,25 @@ static inline int lx_watched(uint64_t a, uint32_t n) {
     lx_watch_address=v?strtoull(v,0,16):~0ull; lx_watch_ready=1; }
   return lx_watch_address!=~0ull && a<lx_watch_address+8 && lx_watch_address<a+n;
 }
-static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
-  if (lx_range(c,a,n)) {
+/* A class-5 access names its generated C line (`PSXRS_DIAG_FAULT`); the halt's rip is the last
+   transfer, not the access. A raw read serves the halt report, whose stack is data, not a
+   pointer to follow. */
+static inline int lx_range_at(Cpu *c,uint64_t a,uint32_t n,const char *f,int l) {
+  if (lx_range(c,a,n)) return 1;
+  static int on=-1; if (on<0) on=getenv("PSXRS_DIAG_FAULT")!=0;
+  if (on) { fprintf(stderr,"lift range fault at=%llx n=%u %s:%d\n",
+    (unsigned long long)a,n,f,l); fflush(stderr); }
+  return 0;
+}
+static inline uint64_t lx_load_raw(Cpu *c,uint64_t a,uint32_t n) {
+  return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
+}
+static inline uint64_t lx_load_at(Cpu *c,uint64_t a,uint32_t n,const char *f,int l) {
+  return lx_range_at(c,a,n,f,l) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
+}
+#define lx_load(c,a,n) lx_load_at((c),(a),(n),__FILE__,__LINE__)
+static inline void lx_store_at(Cpu *c,uint64_t a,uint32_t n,uint64_t v,const char *file,int line) {
+  if (lx_range_at(c,a,n,file,line)) {
     if (lx_watched(a,n)) {
       fprintf(stderr,"lift watch store at=%llx n=%u value=%llx rip=%llx rsp=%llx\n",
         (unsigned long long)a,n,(unsigned long long)v,(unsigned long long)c->rip,
@@ -23,4 +40,5 @@ static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
     lx_guest_put(LX_MEMORY_BASE(c)+a,n,v);
   }
 }
+#define lx_store(c,a,n,v) lx_store_at((c),(a),(n),(v),__FILE__,__LINE__)
 "#;

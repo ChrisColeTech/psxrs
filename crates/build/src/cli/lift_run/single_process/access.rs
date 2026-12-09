@@ -132,6 +132,7 @@ impl Access {
         super::refuse_closed(&self.closed, hint, size)?;
         let placed = self.placed(hint, size)?;
         self.protections.set(placed, size, protection)?;
+        print_map("map", hint, size, placed);
         Ok(placed)
     }
 
@@ -145,12 +146,16 @@ impl Access {
     ) -> Result<u64, RegistryError> {
         super::refuse_closed(&self.closed, hint, size)?;
         let placed = self.image.reserve(hint, size, align, check);
+        if let Some(placed) = placed {
+            print_map("reserve", hint, size, placed);
+        }
         placed.ok_or_else(|| failed("reserve", hint, size, "could not be placed"))
     }
 
     pub(super) fn unmapped(&self, (address, size): (u64, u64)) -> Result<(), RegistryError> {
         self.settle()?;
         self.moved();
+        print_map("unmap", address, size, address);
         if !self.image.unmap(address, size) {
             return Err(failed("unmap", address, size, "could not be unmapped"));
         }
@@ -179,5 +184,14 @@ impl Access {
 
     fn settle(&self) -> Result<(), RegistryError> {
         self.settle.get().map_or(Ok(()), |settle| settle())
+    }
+}
+
+/// `PSXRS_DIAG_MAPS`: every placed mapping, so a title's address space can be read (a pointer
+/// above the window is then a mapping that was asked for, or one the caller built itself).
+fn print_map(kind: &str, hint: u64, size: u64, placed: u64) {
+    static ON: OnceLock<bool> = OnceLock::new();
+    if *ON.get_or_init(|| std::env::var_os("PSXRS_DIAG_MAPS").is_some()) {
+        eprintln!("lift {kind} hint={hint:#x} size={size:#x} at={placed:#x}");
     }
 }

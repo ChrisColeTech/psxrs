@@ -9,8 +9,6 @@
 //! where draws sample it; any other is written back to its guest memory after the dispatch,
 //! so the memory holds what the console's would.
 
-use std::sync::Arc;
-
 use ash::vk;
 use os::GuestAccess;
 use os::sections::GuestSections;
@@ -18,7 +16,6 @@ use shader::wave_layout::{PARAM_SAMPLER_WORD, PARAM_SLOT_WORDS, PARAM_USER_WORDS
 use shader::{TexelNumber, WaveModule};
 
 use super::bound::target_read;
-use super::gfx10::dispatch_images::{texels, texture_span};
 use super::request::SamplerSpec;
 use super::samplers;
 use super::stages::words_at;
@@ -29,6 +26,8 @@ use crate::model::Error;
 use crate::model::descriptors::{Sampler, Texture};
 use crate::services::platform::{DispatchImage, RenderDevice, WaveDispatch, WaveRunner};
 
+#[path = "compute_wave_kept.rs"]
+mod kept;
 #[path = "compute_wave_written.rs"]
 mod written;
 
@@ -54,11 +53,12 @@ fn bound(
     user: &[u32],
     guest: &dyn GuestAccess,
     is_target: &dyn Fn(u64) -> bool,
+    keeps: Option<&RenderDevice>,
 ) -> Result<Bound, Error> {
     let mut params = user.to_vec();
     params.resize(PARAM_USER_WORDS as usize, 0);
     let (mut images, mut samplers, mut written) = (Vec::new(), Vec::new(), Vec::new());
-    let mut read: Vec<(Texture, Arc<Vec<Vec<u8>>>)> = Vec::new();
+    let mut read: kept::Read = Vec::new();
     for image in &module.images {
         if image.short {
             return refuse(format!(
@@ -81,18 +81,7 @@ fn bound(
         let integers = image.number != TexelNumber::Float;
         let (key, view) = stored_key(&described, image.shape, (false, integers))?;
         let target = target_read(&described, is_target(at));
-        let texels = match target {
-            true => None,
-            false => Some(match read.iter().find(|(it, _)| *it == described) {
-                Some((_, texels)) => Arc::clone(texels),
-                None => {
-                    let (texture, bytes, _) = texture_span(described)?;
-                    let levels = Arc::new(texels(&texture, bytes, guest)?);
-                    read.push((described, Arc::clone(&levels)));
-                    levels
-                }
-            }),
-        };
+        let texels = kept::texels_for(&described, target, keeps, &key, &mut read, guest)?;
         if image.stored && !target {
             // One surface may be written through two T#s, one showing more levels: the
             // write-back needs the layout that covers every level the device image holds.
@@ -175,13 +164,19 @@ pub(crate) fn run_wave(
             let text = "a wave-model program that reads images, with no render device to hold them";
             return refuse(text.into());
         }
-        let found = bound(run.module, run.user, guest, &|_| false)?;
+        let found = bound(run.module, run.user, guest, &|_| false, None)?;
         watch.mark(Phase::Bound);
         let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]));
         watch.finish(Phase::Waited);
         return ran;
     };
-    let found = bound(run.module, run.user, guest, &|at| device.holds_target(at))?;
+    let found = bound(
+        run.module,
+        run.user,
+        guest,
+        &|at| device.holds_target(at),
+        Some(&*device),
+    )?;
     watch.mark(Phase::Bound);
     let params = found.params;
     let ran = device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
