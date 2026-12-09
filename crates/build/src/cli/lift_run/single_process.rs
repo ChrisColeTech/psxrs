@@ -85,7 +85,12 @@ pub(super) fn execute(
         stop: Mutex::new(None),
     });
     *RUN.lock().map_err(|error| error.to_string())? = Some(Arc::clone(&run));
+    let resolver = Arc::clone(&run.access);
+    crate::services::platform::install_gfx(Some(Box::new(move |address, size, write| {
+        resolver.resolve_gfx(address, size, write)
+    })));
     let code = image.run(serve, continuing);
+    crate::services::platform::install_gfx(None);
     *RUN.lock().map_err(|error| error.to_string())? = None;
     run.registry.stop_lifecycle();
     let stopped = run.stop.lock().map_err(|error| error.to_string())?.clone();

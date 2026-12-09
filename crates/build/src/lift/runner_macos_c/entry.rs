@@ -5,8 +5,9 @@
 /// The signal handler (fault and write-tracking guard) and a thread-halt report.
 pub const FAULT: &str = r#"static void report_thread(const char*what,uint64_t id,Cpu*c){char text[2048];const char*names[]=
  {"rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi","r8","r9","r10","r11","r12","r13","r14","r15"};size_t n=0;
- n+=(size_t)snprintf(text+n,sizeof(text)-n,"lift thread %s thread=%llu address=%llx class=%u rip=%llx source=%llx kind=%u\n",
-  what,(unsigned long long)id,(unsigned long long)c->unsupported_address,c->unsupported_class,(unsigned long long)c->rip,
+ const char*why=c->unsupported_class==13?" (gfx address without a CPU mapping)":"";
+ n+=(size_t)snprintf(text+n,sizeof(text)-n,"lift thread %s thread=%llu address=%llx class=%u%s rip=%llx source=%llx kind=%u\n",
+  what,(unsigned long long)id,(unsigned long long)c->unsupported_address,c->unsupported_class,why,(unsigned long long)c->rip,
   (unsigned long long)c->dispatch_source,c->dispatch_kind);
  for(int i=0;i<16;i++)n+=(size_t)snprintf(text+n,sizeof(text)-n," %s=%llx",names[i],(unsigned long long)c->gpr[i]);
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"\nlift thread %s stack (rsp offset:qword; a return sits above its call's frame)",what);
@@ -31,7 +32,7 @@ static void install_signals(void){struct sigaction action;memset(&action,0,sizeo
 /// `cpu_start`/`cpu_create`, key destructors, `lx_guest_prepare` and `lx_runner_run`. Whether the
 /// run goes past the startup boundary is `lx_runner_run`'s argument: the player's choice (`play`
 /// always does), not a variable the Windows runner's child process was given.
-pub const MAIN: &str = r#"static void cpu_start(Cpu*c){memset(c,0,sizeof(Cpu));c->mxcsr=0x9fc0;c->x87.control=0x37f;c->x87.tag=0xffff;}
+pub const MAIN: &str = r#"static void cpu_start(Cpu*c){memset(c,0,sizeof(Cpu));c->mxcsr=0x9fc0;c->x87.control=0x37f;c->x87.tag=0xffff;c->gfx_resolve=lx_gfx_resolve;}
 /* posix_memalign: calloc promises 16 bytes, the compiler issues 32-byte moves on Cpu.ymm. */
 static void*cpu_create(uint64_t thread){(void)thread;Cpu*c=0;
  if(posix_memalign((void**)&c,_Alignof(Cpu),sizeof(Cpu)))return 0;
@@ -70,6 +71,9 @@ int lx_runner_run(const LxHost*host,int continuing){
   (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,
   (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,
   (unsigned long long)c.dispatch_source,c.dispatch_kind);
+ if(c.unsupported_class==13)fprintf(stderr,
+  "gfx address %llx has no CPU mapping: the low 40 bits are not committed guest memory\n",
+  (unsigned long long)c.unsupported_address);
  if(c.halted==1&&c.unsupported_address&&c.unsupported_address<LX_GUEST_SIZE){fprintf(stderr,
   "demand target=%llx source=%llx kind=%u caller=%llx rax=%llx bytes=",
   (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,

@@ -11,6 +11,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use serve::LxHost;
+pub(crate) use serve::install_gfx;
 pub use serve::{ImportCall, Serve};
 
 /// `LxGuestWindow`, which `lx_guest_prepare` fills.

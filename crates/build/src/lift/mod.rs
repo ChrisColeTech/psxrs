@@ -20,6 +20,9 @@ mod runner_c;
 #[path = "tests/runner_cpu.rs"]
 mod runner_cpu;
 mod runner_data_c;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "tests/runner_gfx.rs"]
+mod runner_gfx;
 mod runner_image_c;
 #[cfg(not(windows))]
 mod runner_macos;

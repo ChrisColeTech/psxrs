@@ -1,5 +1,6 @@
 //! Strict x86-64 decoder and generated-C integer lifter.
 
+mod c_access;
 mod c_convert;
 mod c_crypto;
 mod c_declared;

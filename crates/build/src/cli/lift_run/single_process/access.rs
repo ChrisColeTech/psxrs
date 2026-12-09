@@ -4,6 +4,8 @@
 //! `os::GuestSections` so the device reads guest memory by address. There is no second process,
 //! so no mirror and no cross-process watch.
 
+#[path = "access/gfx.rs"]
+mod gfx;
 #[path = "access/sections.rs"]
 mod sections;
 

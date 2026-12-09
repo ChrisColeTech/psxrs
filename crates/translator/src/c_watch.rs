@@ -26,10 +26,12 @@ static inline uint64_t lx_load_raw(Cpu *c,uint64_t a,uint32_t n) {
   return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
 }
 static inline uint64_t lx_load_at(Cpu *c,uint64_t a,uint32_t n,const char *f,int l) {
-  return lx_range_at(c,a,n,f,l) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
+  lx_access_write=0;
+  return lx_range_at(c,a,n,f,l) ? lx_guest_get(LX_RESOLVED(c),n) : 0;
 }
 #define lx_load(c,a,n) lx_load_at((c),(a),(n),__FILE__,__LINE__)
 static inline void lx_store_at(Cpu *c,uint64_t a,uint32_t n,uint64_t v,const char *file,int line) {
+  lx_access_write=1;
   if (lx_range_at(c,a,n,file,line)) {
     if (lx_watched(a,n)) {
       fprintf(stderr,"lift watch store at=%llx n=%u value=%llx rip=%llx rsp=%llx\n",
@@ -37,7 +39,7 @@ static inline void lx_store_at(Cpu *c,uint64_t a,uint32_t n,uint64_t v,const cha
         (unsigned long long)c->gpr[4]);
       fflush(stderr);
     }
-    lx_guest_put(LX_MEMORY_BASE(c)+a,n,v);
+    lx_guest_put(LX_RESOLVED(c),n,v);
   }
 }
 #define lx_store(c,a,n,v) lx_store_at((c),(a),(n),(v),__FILE__,__LINE__)
