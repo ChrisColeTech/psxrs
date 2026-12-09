@@ -37,7 +37,7 @@ pub(super) mod thread_private;
 use super::Translator;
 pub(super) use super::shared_state::{Access, Shared};
 use crate::constants::gfx10::FIELD_SHARED;
-use crate::constants::{BYTE_TO_DWORD_SHIFT, DRAW_SHARED_DWORDS};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, WAVE32_LANES};
 use crate::model::{
     BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, SharedOp,
     ValueId, ValueKind,
@@ -119,43 +119,78 @@ impl Translator<'_> {
         draw(self.binary)
     }
 
-    /// A draw's data share: every access must be the invocation's own, and the array is as
-    /// large as those addresses can reach. A program whose access may be another
-    /// invocation's (or reaches past `DRAW_SHARED_DWORDS`) is refused by name.
+    /// A draw's data share: every access must be on the wave's mapped lanes, and the array is
+    /// as large as those addresses can reach. A write to another invocation's dword, an
+    /// access another subgroup holds, or a reach past the console's LDS is refused by name.
+    ///
+    /// The Global Data Share is not the data share: `ds_append` and the `ds_*` GDS forms are
+    /// one storage buffer kept on the device (`gds.rs`), and a draw's private array has no
+    /// part in them.
     pub(super) fn check_draw_shared(&mut self) -> Result<(), Error> {
         if !self.draw_shared() {
             return Ok(());
         }
-        let mut dwords = Vec::new();
+        let mut accesses = Vec::new();
         for operation in &self.program.block {
-            if let Operation::Shared { dword, .. } = operation {
-                dwords.push(*dword);
+            if let Operation::Shared {
+                dword, gds: false, ..
+            } = operation
+            {
+                accesses.push(draw_shared::Access {
+                    dword: *dword,
+                    write: true,
+                });
             }
         }
         for value in &self.program.values {
             if let ValueKind::SharedWord { dword } = value.kind {
-                dwords.push(dword);
+                accesses.push(draw_shared::Access {
+                    dword,
+                    write: false,
+                });
             }
         }
-        if dwords.is_empty() {
+        if accesses.is_empty() {
             return Ok(());
         }
-        let length = draw_shared::draw_array(&self.program, &dwords);
-        let Some(length) = length.filter(|it| *it <= DRAW_SHARED_DWORDS) else {
-            let offset = self.shared.draw_first.unwrap_or(0);
-            let reason = format!(
-                "the LDS access may be another invocation's, or reaches past \
-                 {DRAW_SHARED_DWORDS} dwords; a draw's data share is a private array"
-            );
-            return Err(Error::decode(
-                self.binary.generation,
-                offset,
-                FIELD_SHARED,
-                reason,
-            ));
+        let length = draw_shared::draw_array(&self.program, &accesses);
+        let length = match length {
+            Ok(length) => length,
+            Err(fault) => {
+                let offset = self.shared.draw_first.unwrap_or(0);
+                return Err(self.refuse_draw_shared(offset, fault));
+            }
         };
         self.program.draw_shared = Some(length);
         Ok(())
+    }
+
+    /// The refusal for a draw's data share that is no private array, named by its cause.
+    fn refuse_draw_shared(&self, offset: usize, fault: draw_shared::Fault) -> Error {
+        let reason = match fault {
+            draw_shared::Fault::Unknown => {
+                "the LDS access is not factor * lane + offset, so it may be another \
+                 invocation's"
+            }
+            draw_shared::Fault::Before => "the LDS access is before the wave's first dword",
+            draw_shared::Fault::WriteOther => {
+                "a draw's LDS write names another invocation's dword, which the private array \
+                 can't store"
+            }
+            draw_shared::Fault::OtherSubgroup => {
+                "the LDS access reaches another subgroup's dwords, so no subgroup shuffle can \
+                 read it"
+            }
+            draw_shared::Fault::Reach => {
+                "the LDS access reaches past the console's 64 KiB of data share"
+            }
+        };
+        Error::decode(
+            self.binary.generation,
+            offset,
+            FIELD_SHARED,
+            format!("{reason}; a draw's data share is a private array"),
+        )
     }
 
     /// The dword a byte address falls in.
@@ -163,8 +198,31 @@ impl Translator<'_> {
         self.with(BinaryOp::ShiftRightLogical, bytes, BYTE_TO_DWORD_SHIFT)
     }
 
-    pub(super) fn shared_load(&mut self, dword: ValueId) -> Result<ValueId, Error> {
-        self.word(ValueKind::SharedWord { dword })
+    /// A read of `dword`. A dword in the lane `shift` above this one is read with a subgroup
+    /// shuffle from that lane (`draw_shared.rs`).
+    pub(super) fn shared_load(
+        &mut self,
+        instruction: &Instruction,
+        dword: ValueId,
+    ) -> Result<ValueId, Error> {
+        let word = self.word(ValueKind::SharedWord { dword })?;
+        if !self.draw_shared() {
+            return Ok(word);
+        }
+        let Some((factor, offset)) = draw_shared::line(&self.program, dword) else {
+            return Ok(word);
+        };
+        let shift = (factor > 0 && offset >= 0).then(|| offset / factor);
+        let Some(shift) = shift.filter(|shift| *shift != 0) else {
+            return Ok(word);
+        };
+        if shift.abs() >= i64::from(WAVE32_LANES) {
+            return Ok(word);
+        }
+        let lane = self.lane_place(instruction)?;
+        let lane = self.with(BinaryOp::Add, lane, shift as u32)?;
+        let lane = self.with(BinaryOp::And, lane, WAVE32_LANES - 1)?;
+        self.word(ValueKind::Shuffle { value: word, lane })
     }
 
     /// Stores or updates a dword under the lane's predicate. An update the program reads

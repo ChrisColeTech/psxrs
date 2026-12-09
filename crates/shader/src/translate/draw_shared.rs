@@ -1,40 +1,97 @@
 //! A gfx7 draw's data share as one `Private` array per invocation (`translate/shared.rs`,
 //! `backend/spirv/shared.rs`). A fragment shader has no `Workgroup` storage, and the console
 //! keeps a draw's LDS per wave; the known use (`v1 = lane << 2`, `m0 = 0x10000`, no barrier)
-//! is each lane's own scratch, written and read at that lane's address.
+//! is each lane's own hex scratch, written and read at that lane's address.
 //!
-//! A private array is only sound when no invocation reads another's dwords. The rule is the
-//! same one `thread_private.rs` proves for a compute group's own memory: every access is at
-//! `factor * lane + offset` over the device subgroup's lanes, with the offsets closer together
-//! than `factor`, so two invocations' addresses cannot meet. The thread number is the pixel's
-//! subgroup lane (`Input::SubgroupLane`). An access that may be another invocation's is
-//! refused by name.
+//! **The proof** is the one `thread_private.rs` proves for a compute group's own memory: every
+//! access is at `factor * lane + offset` over the device subgroup's lanes. When two accesses'
+//! offsets are closer than `factor`, no two invocations' dwords meet and the array is
+//! `factor * 32` dwords. The thread number is the pixel's subgroup lane
+//! (`Input::SubgroupLane`).
+//!
+//! **Another invocation's dword.** An offset of `shift * factor + slice` names the dword of
+//! the lane `shift` above this one, at the same array place. Its value is read with a subgroup
+//! shuffle from that lane (`translate/shared.rs::shared_load`), which is exact when the lane
+//! stays inside the device's 32-lane subgroup; a shift of 32 lanes or more is another
+//! subgroup's dword and is refused by name. A *write* to another invocation's dword would need
+//! the owner lane to store what this one computed, which the model does not do: it is refused.
+//!
+//! **The array's size.** It is the reach the accesses prove, `factor * 31 + high + 1`, as large
+//! as the console's own 64 KiB of LDS at most; a larger reach is refused by name.
 
 use std::collections::HashMap;
 
 use super::thread_private::{Line, Lines};
-use crate::constants::WAVE32_LANES;
+use crate::constants::{WAVE_SHARED_DWORDS, WAVE32_LANES};
 use crate::model::{Program, ValueId};
 
-/// How many dwords the private array must hold, when every access is the invocation's own.
-pub(in crate::translate) fn draw_array(program: &Program, dwords: &[ValueId]) -> Option<u32> {
+/// Why a draw's data share is no `Private` array (the refusal's reason).
+pub(in crate::translate) enum Fault {
+    /// An access is not at `factor * lane + offset`, or two accesses have different factors.
+    Unknown,
+    /// A dword below the wave's first.
+    Before,
+    /// A write names another invocation's dword.
+    WriteOther,
+    /// An access names another subgroup's dword.
+    OtherSubgroup,
+    /// The proven reach is past the console's own LDS.
+    Reach,
+}
+
+/// One access: a read (`write` false) or a store/update, at `dword`.
+#[derive(Clone, Copy)]
+pub(in crate::translate) struct Access {
+    pub dword: ValueId,
+    pub write: bool,
+}
+
+/// `(factor, offset)` of an access, when the thread-private proof can name it.
+pub(in crate::translate) fn line(program: &Program, dword: ValueId) -> Option<Line> {
     let mut lines = Lines {
         program,
         group: i64::from(WAVE32_LANES),
         assumed: HashMap::new(),
         seen: HashMap::new(),
     };
-    let found: Option<Vec<Line>> = dwords.iter().map(|id| lines.line(*id)).collect();
-    let found = found?;
-    let factor = found.first()?.0;
-    if factor <= 0 || found.iter().any(|line| line.0 != factor) {
-        return None;
-    }
-    let low = found.iter().map(|line| line.1).min()?;
-    let high = found.iter().map(|line| line.1).max()?;
-    if low < 0 || high - low >= factor {
-        return None;
+    lines.line(dword)
+}
+
+/// How many dwords the private array needs, when every access's dword is on the wave's
+/// mapped lanes (`factor * lane + offset`), with stores and updates on the invocation's own.
+pub(in crate::translate) fn draw_array(
+    program: &Program,
+    accesses: &[Access],
+) -> Result<u32, Fault> {
+    let mut lines = Lines {
+        program,
+        group: i64::from(WAVE32_LANES),
+        assumed: HashMap::new(),
+        seen: HashMap::new(),
+    };
+    let (mut factor, mut high) = (0i64, 0i64);
+    for access in accesses {
+        let (found, offset) = lines.line(access.dword).ok_or(Fault::Unknown)?;
+        if found <= 0 || (factor != 0 && found != factor) {
+            return Err(Fault::Unknown);
+        }
+        factor = found;
+        if offset < 0 {
+            return Err(Fault::Before);
+        }
+        let shift = offset / found;
+        if access.write && shift != 0 {
+            return Err(Fault::WriteOther);
+        }
+        if shift.abs() >= i64::from(WAVE32_LANES) {
+            return Err(Fault::OtherSubgroup);
+        }
+        high = high.max(offset);
     }
     let last = factor * i64::from(WAVE32_LANES - 1) + high;
-    u32::try_from(last + 1).ok()
+    let length = u32::try_from(last + 1).map_err(|_| Fault::Reach)?;
+    match length > WAVE_SHARED_DWORDS {
+        true => Err(Fault::Reach),
+        false => Ok(length),
+    }
 }

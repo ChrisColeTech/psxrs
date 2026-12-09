@@ -85,7 +85,7 @@ impl Translator<'_> {
         self.before_shared(instruction, Access::Read)?;
         let bytes = self.shared_address(instruction, u32::from(offset))?;
         let (dword, shift) = self.narrow_place(bytes)?;
-        let word = self.shared_load(dword)?;
+        let word = self.shared_load(instruction, dword)?;
         let moved = self.binary(Op::ShiftRightLogical, word, shift)?;
         let value = match signed {
             true => {

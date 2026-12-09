@@ -45,6 +45,15 @@ pub(crate) fn discover(
     let mut plan = ResourcePlan::default();
     let mut words = Vec::new();
     let mut sources = Vec::new();
+    // The images the program stores texels to: a draw binds each as a storage image.
+    let stored: std::collections::HashSet<ValueId> = program
+        .block
+        .iter()
+        .filter_map(|operation| match operation {
+            crate::model::Operation::StoreTexel { image, .. } => Some(*image),
+            _ => None,
+        })
+        .collect();
     let (descriptor_set, binding) = (STORAGE_DESCRIPTOR_SET, 0);
     for (index, value) in program.values.iter().enumerate() {
         if !live.get(index).copied().unwrap_or(false) {
@@ -110,6 +119,7 @@ pub(crate) fn discover(
                     value: id,
                     short_descriptor: *short_descriptor,
                     shape: *shape,
+                    stored: stored.contains(&id),
                     descriptor: descriptor(registers, location, count),
                     location: location.clone(),
                     descriptor_set,

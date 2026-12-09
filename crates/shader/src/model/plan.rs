@@ -20,6 +20,9 @@ pub struct ImageResource {
     pub short_descriptor: bool,
     /// The shape the module declares, which is the view the draw binds.
     pub shape: ImageShape,
+    /// The program stores texels to it (`Operation::StoreTexel`), so a draw binds it as a
+    /// storage image and writes it back (`renderer/bound.rs`, `docs/waves/M7.md` §20).
+    pub stored: bool,
     pub descriptor: Option<[u32; 8]>,
     pub descriptor_set: u32,
     pub binding: u32,

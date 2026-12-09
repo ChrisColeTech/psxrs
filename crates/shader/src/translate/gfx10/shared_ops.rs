@@ -116,7 +116,7 @@ impl Translator<'_> {
                 _ => self.with(Op::Add, dword, u32::from(index))?,
             };
             if access == Access::Read {
-                loaded.push(self.shared_load(place)?);
+                loaded.push(self.shared_load(instruction, place)?);
                 continue;
             }
             let data = register(instruction.sources[source], index);
