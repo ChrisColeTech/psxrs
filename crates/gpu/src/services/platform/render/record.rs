@@ -71,6 +71,14 @@ pub(super) fn draw(
         target.image.transition(buffer, sampled);
     }
     super::parts::record(device, buffer, &objects.parts, targets)?;
+    // A draw's Global Data Share append counter starts at zero: the console's is reset before
+    // a list is built, and a counter carried across draws runs off its buffer.
+    if let Some(gds) = objects.gds {
+        // SAFETY: the buffer is the device's GDS, `GDS_BYTES` long, outside any render pass.
+        unsafe {
+            device.cmd_fill_buffer(buffer, gds, 0, crate::constants::GDS_BYTES, 0);
+        }
+    }
     // A target the pixel program stores texels to is a storage image for this draw: in
     // `GENERAL`, written like any store, and not attached (its program writes no colour).
     for address in &objects.storage_targets {

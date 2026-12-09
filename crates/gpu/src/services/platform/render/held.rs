@@ -52,7 +52,8 @@ impl Held {
     /// The Global Data Share's buffer for draws, created and zeroed the first time.
     pub(super) fn gds_buffer(&mut self, context: &Arc<Context>) -> Result<vk::Buffer, Error> {
         if self.gds.is_none() {
-            let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+            // A fill (`record.rs`) zeroes it before each draw that appends to it.
+            let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
             let size = crate::constants::GDS_BYTES;
             let mut buffer = HostBuffer::create(context, size, usage)?;
             buffer.bytes_mut().fill(0);

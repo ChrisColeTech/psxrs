@@ -68,6 +68,7 @@ impl DrawObjects {
                 }
                 Bound::Gds => {
                     let buffer = held.gds_buffer(&context)?;
+                    self.gds = Some(buffer);
                     let part = vk::DescriptorBufferInfo::default()
                         .buffer(buffer)
                         .offset(0)
