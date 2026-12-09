@@ -39,11 +39,14 @@ struct KeptWord {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct KeptWords {
     words: Vec<KeptWord>,
+    /// The masks a word replaced (`kept_masks.rs`).
+    pub masks: Vec<kept_masks::KeptMask>,
     pub scc_branches: Vec<ValueId>,
     /// Scalar words the wave may hold another value of (`wave_words.rs`).
     pub wave: wave_state::WaveWords,
 }
 
+mod kept_masks;
 mod vcc_branches;
 mod wave_follow;
 mod wave_state;

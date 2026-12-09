@@ -156,6 +156,7 @@ impl Translator<'_> {
         };
         self.note_exec_write(operand, stored, before);
         self.keep_word(operand, old, (value, stored, guard))?;
+        self.keep_mask(operand, old, (value, stored, guard));
         self.note_scalar_join(operand, (value, stored, kept));
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);
