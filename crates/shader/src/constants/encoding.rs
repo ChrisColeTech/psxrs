@@ -64,6 +64,8 @@ pub const MASK_ALL_LANES: u32 = u32::MAX;
 /// SOPP opcodes that branch: `s_branch` and the six conditional forms.
 pub const SOPP_BRANCHES: [u16; 7] = [2, 4, 5, 6, 7, 8, 9];
 pub const EXPORT_DEPTH: u8 = 8;
+/// An export that writes no target: it still carries its flags (the ISA's `exp null`).
+pub const EXPORT_NULL: u8 = 9;
 
 pub const EXPORT_RENDER_TARGET_LAST: u8 = 7;
 /// A colour target's channels as the program exports them (`ShaderRegisters::color_orders`).

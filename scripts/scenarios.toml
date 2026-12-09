@@ -250,12 +250,12 @@ title = "inFAMOUS First Light"
 backend = "lift"
 source = 'games/FirstLight/FirstLight_data'
 about = "The loading run let finish, then Cross and minutes of movement"
-seconds = 360
-window = [0, 360]
+seconds = 300
+window = [0, 300]
 frames = true
 sheet_every = 20
 env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
-steps = ["(wait 20 | shot load) * 4", "(press Cross~4 ; 6 | shot cross) * 10",
+steps = ["wait 25", "shot load", "(press Cross~4 ; 6 | shot cross) * 14",
          "(press LLeft~2 ; 1 | press RRight~2 ; 1 | press Cross~1 ; 2 | shot play) * 20"]
 
 [secondson-play]
