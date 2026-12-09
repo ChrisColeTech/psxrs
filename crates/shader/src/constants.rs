@@ -72,9 +72,11 @@ pub const SHARED_BLOCK_DWORDS: u32 = 128;
 /// is the invocation's own (`translate/thread_private.rs::draw_array`). Past this the access
 /// is refused by name rather than given a private array too large to keep.
 pub const DRAW_SHARED_DWORDS: u32 = 256;
-/// Vulkan's least `maxComputeWorkGroupSize` and `maxComputeWorkGroupInvocations`.
-pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
-pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;
+/// A gfx7 group's limit, 1,024 threads (the ISA's group size; the per-wave 64-lane split
+/// multiplies waves, it does not cap the group). Both drivers here report
+/// `maxComputeWorkGroupInvocations` 1,024; a dispatch still checks the device's own limits.
+pub const GROUP_SIZE_LIMIT: [u32; 3] = [1024, 1024, 1024];
+pub const GROUP_INVOCATIONS_LIMIT: u32 = 1024;
 /// gfx10's own group limit, 1,024 threads (`COMPUTE_NUM_THREAD` and the ISA's group size).
 /// A gfx10 module may declare up to this; a dispatch checks the device's own limits.
 pub const GFX10_GROUP_SIZE_LIMIT: [u32; 3] = [1024, 1024, 1024];

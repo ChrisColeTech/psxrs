@@ -23,6 +23,7 @@ mod kept_tables;
 mod look_batch;
 mod module_key;
 mod modules;
+mod null_image;
 mod pictures;
 mod pool;
 mod read_plan;
@@ -36,9 +37,6 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
-use os::GuestAccess;
-use std::sync::Arc;
-
 use super::executor::Renderer;
 use super::measured::{Span, spent};
 use super::phases::{Phase, timed};
@@ -49,8 +47,10 @@ use crate::model::{Dispatch, Draw, Error, Registers, pipeline_state};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
+use os::GuestAccess;
 use pool::Pool;
 use request::{ColorSpec, DrawRequest, StageRequest};
+use std::sync::Arc;
 use targets::Targets;
 use vertex_range::Reach;
 
