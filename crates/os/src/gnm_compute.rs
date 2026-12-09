@@ -25,13 +25,37 @@ const INVALID_RING_BASE_ADDR: u64 = 0x80d1_7003;
 const INVALID_READ_PTR_ADDR: u64 = 0x80d1_7004;
 const NO_FREE_QUEUE: u64 = 0x80d1_70ff;
 
-/// A mapped ring: its base, its size in dwords and the write offset `sceGnmDingDong` last saw.
+/// A mapped ring: its base, its size in dwords, the write offset `sceGnmDingDong` last saw and
+/// the guest dword the queue reports its read offset in (0: none).
 #[derive(Clone, Copy)]
 pub(crate) struct Ring {
     pub(crate) base: u64,
     pub(crate) size_dw: u32,
     pub(crate) next: u32,
+    pub(crate) read_ptr: u64,
 }
+
+impl Ring {
+    /// The `WRITE_DATA` packet (memory destination, confirmed) that stores the read offset once
+    /// the queue has executed up to `next`: the guest frees ring space by that dword, so a
+    /// pointer left at 0 fills the ring and stops the title (First Light, 2048 frames of four
+    /// dwords). Queued after the ring's words, it lands when they have run, not before.
+    /// reference-matched: shadPS4 `video_core/amdgpu/liverpool.cpp:1008-1020,1253-1254` (the
+    /// read offset advanced past each executed packet, modulo the ring's size).
+    pub(crate) fn read_offset_write(&self, next: u32) -> Option<[u32; 5]> {
+        if self.read_ptr == 0 {
+            return None;
+        }
+        let offset = next % self.size_dw.max(1);
+        let header = crate::gnm_packets::header(WRITE_DATA, 4, 0);
+        let (low, high) = (self.read_ptr as u32, (self.read_ptr >> 32) as u32);
+        Some([header, WRITE_TO_MEMORY_CONFIRMED, low, high, offset])
+    }
+}
+
+/// `IT_WRITE_DATA`, and its control word: destination memory (5), write confirmed (bit 20).
+const WRITE_DATA: u32 = 0x37;
+const WRITE_TO_MEMORY_CONFIRMED: u32 = 5 << 8 | 1 << 20;
 
 /// The compute queues' rings, by vqueue id less one.
 #[derive(Clone)]
@@ -121,6 +145,7 @@ fn map(state: &ComputeQueues, args: &dyn Args) -> Result<Value, RegistryError> {
         base: ring_base,
         size_dw: ring_size,
         next: 0,
+        read_ptr,
     });
     drop(slots);
     if read_ptr != 0 {
@@ -135,4 +160,34 @@ fn unmap(state: &ComputeQueues, args: &dyn Args) -> Result<Value, RegistryError>
         state.slots()?[slot] = None;
     }
     Ok(Value::Integer(0))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ring(read_ptr: u64) -> Ring {
+        let (base, size_dw, next) = (0x1_0000, 0x2000, 0);
+        Ring {
+            base,
+            size_dw,
+            next,
+            read_ptr,
+        }
+    }
+
+    /// The read offset lands in the guest's dword by a confirmed memory write, wrapped.
+    #[test]
+    fn a_ring_reports_its_read_offset_by_a_data_write() {
+        let packet = ring(0x8_4000_1234).read_offset_write(0x44);
+        assert_eq!(packet, Some([0xc003_3700, 0x10_0500, 0x4000_1234, 8, 0x44]));
+        let wrapped = ring(0x8_4000_1234).read_offset_write(0x2000);
+        assert_eq!(wrapped.map(|words| words[4]), Some(0));
+    }
+
+    /// A ring mapped without a read pointer reports nothing.
+    #[test]
+    fn a_ring_without_a_read_pointer_reports_nothing() {
+        assert_eq!(ring(0).read_offset_write(0x44), None);
+    }
 }
