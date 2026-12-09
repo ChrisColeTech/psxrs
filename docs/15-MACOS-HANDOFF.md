@@ -60,21 +60,16 @@ Landed across M7's increments (all merged; details and `file:line` provenance in
 The gate is docs/11 §1: past the intro, a few minutes of controlled movement at ~60 fps, correct
 picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the gate itself:
 
-1. **First Light's intermittent Metal hang (the main one).** `VK_TIMEOUT` / `Lost VkDevice` at
-   25–330 s in guest buffer 23, in two intro draws: `c8e247c8`/`74895c1d` (37,191 indices) then
-   `22fc5784`/`dd80372e`, both drawing into colour `0x8fd9d0000` while attaching and sampling
-   depth `0x86b218000`. Leaving out the first pair avoids the hang for 219 s. **Ruled out by
-   experiment:** batching, run-ahead (one draw per submission), sampled-target copies, the
-   presenter, and barriers/atomics/stores in the emitted shaders; `MTL_DEBUG_LAYER=1` reports no
-   API misuse. **Next: the index-range bisect** — draw the same programs with index subsets to
-   isolate the hanging vertices, dump their index values and vertex descriptors, and check for a
-   wild vertex/index fetch. If the indices are wild, apply the console's vertex/index bounds (the
-   `robustBufferAccess2` model the buffer path already uses); if a valid index hangs, the fault is
-   in MoltenVK/Metal and needs a Metal capture before a sound workaround.
-2. **First Light's intro-decode throughput.** ~1 fps: a 120x68-group dispatch per decode step
-   (`bound` ~105–138 ms + device ~57 ms, ten dispatches a frame). The page-table sync is already
-   0 ms; next are the bind/upload path (a content-compared texel cache + kept sampled-image map)
-   and the software-f64 hot path. Target tens of milliseconds per frame.
+1. **First Light's Metal hang — fixed (M7.md §26, branch `m7d`).** The two lit-character pixel
+   programs walk tiled light lists; every float op carried `NoContraction`, which SPIRV-Cross
+   emits as calls to `[[clang::optnone]]` helpers (1,152 calls, ~2,200 ops per light), so each
+   draw took 330–390 ms and Metal's watchdog killed the device. D5 lets pixel programs' float ops
+   contract (as shadPS4 does): 15.5/13.7 ms. Five consecutive `firstlight-soak` runs (187–200 s)
+   with no device loss. D4 (buffer bounds), guarded reads and D6 (early depth) landed with it.
+2. **First Light's speed.** Title frames 510 ms -> 292 ms (texel cache + kept sampled images;
+   texture reads kept across writes that miss them; M7.md §26.5). Left: ~83 ms GPU in draw
+   batches, ~55 ms for the 120x68 wave dispatch, ~20 ms of small dispatch waits, ~30 ms texture
+   compares, ~100 ms CPU waiting on full batches. Target tens of milliseconds per frame.
 3. **Second Son's class-5 halt validation.** The memory HLE is merged but **not validated in a
    run**; run `secondson-play` and follow the halt if it moves. Also unimplemented: direct-memory
    *physical sharing* (two `MapDirectMemory` calls of one range currently get independent pages;
