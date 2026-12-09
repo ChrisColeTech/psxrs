@@ -16,6 +16,7 @@ mod pair;
 mod remaining;
 mod renderer;
 mod transfers;
+mod written;
 
 use os::{GraphicsEvent, GuestAccess};
 

@@ -77,8 +77,8 @@ impl Renderer for Describing<'_> {
         self.0.send(why)
     }
 
-    fn guest_wrote(&mut self) {
-        self.0.guest_wrote();
+    fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
+        self.0.guest_wrote(written);
     }
 
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {

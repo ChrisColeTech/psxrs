@@ -40,8 +40,9 @@ pub trait Renderer {
         self.finish(why).map(|()| None)
     }
 
-    /// The executor wrote guest memory: bytes a draw read before must not be used again.
-    fn guest_wrote(&mut self) {}
+    /// The executor wrote guest memory, the address and byte count when it knows them: bytes
+    /// a draw read before from there (from anywhere, for `None`) must not be used again.
+    fn guest_wrote(&mut self, _written: Option<(u64, u64)>) {}
 
     /// The guest's DMA packet writes the Global Data Share at `offset`: once every draw queued
     /// before it is done, the bytes go into the one device GDS the shaders bind.

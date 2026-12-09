@@ -104,3 +104,13 @@ pub const NUMBER_SSCALED: u32 = 3;
 pub const NUMBER_UINT: u32 = 4;
 pub const NUMBER_SINT: u32 = 5;
 pub const NUMBER_SNORM_NZ: u32 = 6;
+/// The mnemonics' beginnings of the instructions that write guest memory by address (buffer,
+/// typed buffer and flat stores and atomics); an image store writes its image, which the
+/// dispatch writes back by its T#.
+pub const MEMORY_WRITES: [&str; 5] = [
+    "buffer_store",
+    "tbuffer_store",
+    "buffer_atomic",
+    "flat_store",
+    "flat_atomic",
+];

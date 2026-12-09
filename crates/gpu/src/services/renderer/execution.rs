@@ -50,9 +50,12 @@ impl Renderer for DeviceRenderer {
         self.recorder.send(why)
     }
 
-    /// The executor wrote guest memory: a texture read before it is stale.
-    fn guest_wrote(&mut self) {
-        self.pool.forget_textures();
+    /// The executor wrote guest memory: a texture read before from the bytes it wrote is stale.
+    fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
+        match written {
+            Some(written) => self.pool.forget_textures_in(written),
+            None => self.pool.forget_textures(),
+        }
     }
 
     /// A DMA packet's write to the Global Data Share: every draw before it is done (so nothing
@@ -77,8 +80,11 @@ impl Renderer for DeviceRenderer {
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
         let ran = self.dispatch_compute(registers, dispatch, memory);
-        // A dispatch may write guest memory back (`compute_wave_written.rs`).
-        self.pool.forget_textures();
+        // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
+        // with no memory write and no stored image leaves every texture read good.
+        if ran.is_err() || self.compute.wrote {
+            self.pool.forget_textures();
+        }
         self.watch.check(memory, "a compute dispatch");
         ran
     }

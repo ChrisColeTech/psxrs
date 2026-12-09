@@ -1,4 +1,5 @@
 //! Packet side effects and completion boundaries, shared by nested and paired streams.
+use super::written::written;
 use super::{Executor, Ordered, Renderer, memory, needs_draws_done, transfers};
 use crate::constants::opcodes::*;
 use crate::formats::pm4;
@@ -55,7 +56,7 @@ impl Executor {
             WRITE_DATA => {
                 let stored = memory::write_data(body, memory).map_err(stop);
                 if stored.is_ok() {
-                    renderer.guest_wrote();
+                    renderer.guest_wrote(written(opcode, body));
                 }
                 stored
             }
@@ -74,7 +75,7 @@ impl Executor {
                             .gds_write(range.start as u64, &self.gds[range])
                             .map_err(|error| error.to_string())?;
                     }
-                    renderer.guest_wrote();
+                    renderer.guest_wrote(written(opcode, body));
                 }
                 copied
             }
@@ -102,7 +103,7 @@ impl Executor {
                         .map_err(|error| error.to_string())?;
                 }
                 let interrupt = memory::release_mem(body, &self.gds, memory).map_err(stop)?;
-                renderer.guest_wrote();
+                renderer.guest_wrote(written(opcode, body));
                 if interrupt {
                     let ident = END_OF_PIPE_EVENT;
                     self.events.push(GraphicsEvent::EndOfPipe { ident });

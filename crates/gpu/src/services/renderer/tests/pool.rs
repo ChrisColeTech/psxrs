@@ -214,3 +214,35 @@ fn a_buffer_is_read_once_in_a_draw_and_again_in_the_next() {
     let next = read(Kind::Buffers, (&memory, &mut pool), 64, 256).expect("read");
     assert_eq!(next[36], bytes[100], "what memory holds now");
 }
+
+#[test]
+fn a_write_lets_go_of_only_the_texture_reads_it_overlaps() {
+    use crate::services::renderer::request::TextureBytes;
+    let mut pool = Pool::default();
+    for address in [0x1000, 0x2000, 0x3000] {
+        pool.cache_texture(address, 0x1000, TextureBytes::New(vec![1; 0x1000]), None);
+    }
+    pool.forget_textures_in((0x2ffc, 8));
+    assert!(
+        pool.cached_texture(0x1000, 0x1000).is_some(),
+        "before the write"
+    );
+    assert!(
+        pool.cached_texture(0x2000, 0x1000).is_none(),
+        "its last word"
+    );
+    assert!(
+        pool.cached_texture(0x3000, 0x1000).is_none(),
+        "its first word"
+    );
+    pool.forget_textures_in((0x2000, 0x1000));
+    assert!(
+        pool.cached_texture(0x1000, 0x1000).is_some(),
+        "ends where the write starts"
+    );
+    pool.forget_textures_in((0x1800, 0));
+    assert!(
+        pool.cached_texture(0x1000, 0x1000).is_some(),
+        "an empty write"
+    );
+}

@@ -41,6 +41,9 @@ pub(super) struct DispatchState {
     pub(super) runner: Option<crate::services::platform::WaveRunner>,
     /// The wave model's sampled images' last reads (`wave_texels.rs`).
     pub(super) texels: super::wave_texels::TexelCache,
+    /// The last dispatch may have written guest memory: any but a wave-model run whose program
+    /// has no memory write and no stored image (`execution.rs` then keeps the texture reads).
+    pub(super) wrote: bool,
 }
 
 pub(super) fn refused(hash: u64, reason: String) -> Error {
@@ -59,6 +62,7 @@ impl DispatchState {
             numbered: HashMap::new(),
             runner: None,
             texels: Default::default(),
+            wrote: true,
         }
     }
 
@@ -77,6 +81,7 @@ impl DispatchState {
             binary.registers.workgroup_size,
             resources,
         );
+        self.wrote = true;
         let waved = match self.wave(&key, binary, groups, (memory, recorder), hash)? {
             None => return Ok(()),
             Some(refusal) => refusal,

@@ -74,6 +74,7 @@ impl DispatchState {
             numbered,
             runner,
             texels,
+            wrote,
             ..
         } = self;
         let compile = |binary: &ShaderBinary| {
@@ -151,6 +152,8 @@ impl DispatchState {
             }
         };
         ran.map_err(|error| refused(hash, format!("the wave model's run: {error}")))?;
+        let stores = module.images.iter().any(|image| image.stored);
+        *wrote = module.writes_memory || stores;
         Ok(None)
     }
 }
