@@ -1,7 +1,12 @@
 //! Guest threads on pthreads, the guest-call and mapping symbols the Rust player resolves, imports
 //! through `LxHost`, and the trace/dynamic-dispatch/lost helpers.
 
-pub const TRANSPORT: &str = r#"typedef struct{uint64_t id;Cpu*cpu;}ThreadContext;
+pub const TRANSPORT: &str = r#"/* The console's gfx-tagged access resolves through the player's committed-range check; a low
+   address it refuses stops the guest by name (class 13), never by dereferencing the tag. */
+static uint64_t lx_gfx_resolve(uint64_t address,uint32_t size,int write){
+  return (lx_host&&lx_host->resolve_gfx)?(uint64_t)lx_host->resolve_gfx(address,size,write):0;
+}
+typedef struct{uint64_t id;Cpu*cpu;}ThreadContext;
 static ThreadContext*thread_context(void){return context_ready?pthread_getspecific(context_key):0;}
 static uint64_t current_thread_id(void){ThreadContext*value=thread_context();return value?value->id:0;}
 /* G43: once the run is ending, a guest thread other than main runs no further. */

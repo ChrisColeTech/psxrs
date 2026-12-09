@@ -31,13 +31,13 @@ static inline lx_f80 lx_x87_value(const uint8_t*q,uint32_t n,int integer){
   if(n==4){int32_t v;memcpy(&v,q,4);return lx_f80_from_u64(v<0,(uint64_t)(v<0?-(int64_t)v:v));}
   int64_t v;memcpy(&v,q,8);return lx_f80_from_u64(v<0,v<0?(uint64_t)(-(v+1))+1:(uint64_t)v);}
 static inline lx_f80 lx_x87_load(Cpu*c,uint64_t a,uint32_t n,int integer){uint8_t q[10]={0};
-  if(!lx_range(c,a,n))return LX_X87_ZERO;lx_guest_read(LX_MEMORY_BASE(c)+a,q,n);return lx_x87_value(q,n,integer);}
+  if(!lx_range(c,a,n))return LX_X87_ZERO;lx_guest_read(LX_RESOLVED(c),q,n);return lx_x87_value(q,n,integer);}
 static inline lx_f80 lx_x87_operand(Cpu*c,uint64_t a,uint32_t n,int integer){return lx_x87_load(c,a,n,integer);}
 static inline void lx_x87_store(Cpu*c,uint64_t a,uint32_t n,int integer,int truncate,int pop){
   lx_f80 v=lx_x87_get(c,0);int rc=lx_x87_rc(c);uint16_t st=0;
   if(integer){uint64_t x=lx_f80_to_int(v,rc,truncate,n*8,&st);c->x87.status|=st&0x3d;lx_store(c,a,n,x);}
   else if(n<=8){uint64_t q=lx_f80_to_ieee(v,rc,&st,n==4?32:64);c->x87.status|=st&0x3d;lx_store(c,a,n,q);}
-  else if(lx_range(c,a,10)){uint8_t q[10];memcpy(q,&v.sig,8);memcpy(q+8,&v.se,2);lx_guest_write(LX_MEMORY_BASE(c)+a,q,10);}
+  else if(lx_range_write(c,a,10)){uint8_t q[10];memcpy(q,&v.sig,8);memcpy(q+8,&v.se,2);lx_guest_write(LX_RESOLVED(c),q,10);}
   if(pop)lx_x87_pop(c);}
 static inline lx_f80 lx_x87_calc(Cpu*c,int op,lx_f80 left,lx_f80 right){int rc=lx_x87_rc(c);uint16_t st=0;lx_f80 r;
   switch(op){case LX_XADD:r=lx_f80_add(left,right,rc,&st);break;case LX_XMUL:r=lx_f80_mul(left,right,rc,&st);break;
@@ -63,19 +63,19 @@ static inline void lx_x87_env_put(Cpu*c,uint8_t*q){
   memcpy(q,&c->x87.control,2);memcpy(q+4,&c->x87.status,2);memcpy(q+8,&c->x87.tag,2);}
 static inline void lx_x87_env_get(Cpu*c,const uint8_t*q){memcpy(&c->x87.control,q,2);
   c->x87.control=lx_x87_control(c->x87.control);memcpy(&c->x87.status,q+4,2);memcpy(&c->x87.tag,q+8,2);}
-static inline void lx_x87_env(Cpu*c,uint64_t a,int load){if(!lx_range(c,a,28))return;uint8_t q[28];uint64_t p=LX_MEMORY_BASE(c)+a;
+static inline void lx_x87_env(Cpu*c,uint64_t a,int load){if(!(load?lx_range(c,a,28):lx_range_write(c,a,28)))return;uint8_t q[28];uint64_t p=LX_RESOLVED(c);
   if(load){lx_guest_read(p,q,28);lx_x87_env_get(c,q);}else{lx_x87_env_put(c,q);lx_guest_write(p,q,28);}}
 static inline void lx_x87_stack(Cpu*c,uint8_t*q,uint32_t step,int load){for(uint32_t i=0;i<8;i++){
   X87Register*r=&c->x87.registers[lx_x87_slot(c,i)];if(load)memcpy(r,q+i*step,10);else memcpy(q+i*step,r,10);}}
-static inline void lx_x87_state(Cpu*c,uint64_t a,int load){if(!lx_range(c,a,108))return;uint8_t q[108];uint64_t p=LX_MEMORY_BASE(c)+a;
+static inline void lx_x87_state(Cpu*c,uint64_t a,int load){if(!(load?lx_range(c,a,108):lx_range_write(c,a,108)))return;uint8_t q[108];uint64_t p=LX_RESOLVED(c);
   if(load){lx_guest_read(p,q,108);lx_x87_env_get(c,q);lx_x87_stack(c,q+28,10,1);}
   else{lx_x87_env_put(c,q);lx_x87_stack(c,q+28,10,0);lx_guest_write(p,q,108);c->x87.control=0x37f;c->x87.status=0;c->x87.tag=0xffff;}}
-static inline void lx_fxstate(Cpu*c,uint64_t a,int load){uint8_t q[512]={0};if(!lx_range(c,a,512))return;
-  if(load){lx_guest_read(LX_MEMORY_BASE(c)+a,q,512);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+2,2);
+static inline void lx_fxstate(Cpu*c,uint64_t a,int load){uint8_t q[512]={0};if(!(load?lx_range(c,a,512):lx_range_write(c,a,512)))return;
+  if(load){lx_guest_read(LX_RESOLVED(c),q,512);memcpy(&c->x87.control,q,2);memcpy(&c->x87.status,q+2,2);
     uint8_t abr=q[4];c->x87.tag=0;for(int i=0;i<8;i++)if(!(abr&(1u<<i)))c->x87.tag|=(uint16_t)(3u<<(i*2));
     memcpy(&c->mxcsr,q+24,4);lx_mxcsr_load(c);lx_x87_stack(c,q+32,16,1);for(int i=0;i<16;i++)memcpy(c->ymm[i].bytes,q+160+i*16,16);}
   else{memcpy(q,&c->x87.control,2);memcpy(q+2,&c->x87.status,2);for(int i=0;i<8;i++)if(((c->x87.tag>>(i*2))&3)!=3)q[4]|=1u<<i;
     lx_mxcsr_fold(c);memcpy(q+24,&c->mxcsr,4);uint32_t mask=0xffff;memcpy(q+28,&mask,4);lx_x87_stack(c,q+32,16,0);
-    for(int i=0;i<16;i++)memcpy(q+160+i*16,c->ymm[i].bytes,16);lx_guest_write(LX_MEMORY_BASE(c)+a,q,416);}}
+    for(int i=0;i<16;i++)memcpy(q+160+i*16,c->ymm[i].bytes,16);lx_guest_write(LX_RESOLVED(c),q,416);}}
 #endif
 "#;

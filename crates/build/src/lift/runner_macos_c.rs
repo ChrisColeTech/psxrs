@@ -57,6 +57,7 @@ typedef struct LxHost{
   int(*host_import)(uint32_t index,uint64_t thread,uint64_t caller,
     const uint64_t integers[6],const uint64_t vector_words[16],const uint64_t stack[4],
     uint64_t fs_base,uint64_t*value,int*integer);
+  int(*resolve_gfx)(uint64_t address,uint32_t size,int write);
 }LxHost;
 typedef struct LxGuestWindow{unsigned char*base;uint64_t size;uint64_t bound;}LxGuestWindow;
 static const LxHost*lx_host;

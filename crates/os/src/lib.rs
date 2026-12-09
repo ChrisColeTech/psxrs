@@ -5,6 +5,7 @@ mod audio_out;
 mod av_player;
 mod console_features;
 mod event_queue_system;
+pub mod gfx;
 mod gnm_compute;
 mod gnm_dispatch;
 mod gnm_draws;
