@@ -18,7 +18,8 @@ jobs:
           components: rustfmt, clippy
       - name: spirv-val for the shader and GPU tests
         run: C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed mingw-w64-ucrt-x86_64-spirv-tools
-      - run: cargo fmt --all --check
+      # Formatting is host-independent and the macos job checks it; on Windows `cargo fmt --all`
+      # passes every target file on one command line, which outgrew the 32 KiB limit.
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --no-fail-fast
 
