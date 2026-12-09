@@ -5,8 +5,14 @@ use crate::model::Error;
 use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 
-/// Checks rectangle counts and answers every counted draw's (token, count), in record order.
+/// Once the batch has ended: tells the write watch the guest ranges its draws stored to,
+/// checks rectangle counts and answers every counted draw's (token, count), in record order.
 pub(super) fn queries(draws: &[DrawObjects]) -> Result<Vec<(u64, Option<u64>)>, Error> {
+    let stored: Vec<(u64, u64)> = draws
+        .iter()
+        .flat_map(|it| it.stored.iter().copied())
+        .collect();
+    os::watch::device_wrote(&stored);
     let mut counts = Vec::new();
     for objects in draws {
         if let Some(count) = &objects.rectangles {

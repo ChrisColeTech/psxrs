@@ -24,6 +24,7 @@ impl WaveRunner {
         // word is 4-byte aligned inside it.
         unsafe { device.cmd_update_buffer(command, buffer, offset, &value.to_le_bytes()) };
         self.transfer_before(command);
+        self.queued_writes.push((address, 4));
         Ok(true)
     }
 
@@ -45,6 +46,7 @@ impl WaveRunner {
         // SAFETY: as in `label`; both ranges are inside their buffers and don't overlap.
         unsafe { (self.context.device).cmd_copy_buffer(command, from.0, to.0, &region) };
         self.transfer_before(command);
+        self.queued_writes.push((target, bytes));
         Ok(true)
     }
 

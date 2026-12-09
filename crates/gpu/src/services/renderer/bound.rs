@@ -31,13 +31,14 @@ pub(super) type Device<'a> = (
 );
 pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
 
-fn guest_range(span: &crate::services::platform::HostSpan) -> GuestRange {
+fn guest_range(span: &crate::services::platform::HostSpan, stored: Option<u64>) -> GuestRange {
     GuestRange {
         base: span.base,
         offset: span.offset,
         bytes: span.bytes,
         import: span.import,
         removals: span.removals,
+        stored,
     }
 }
 
@@ -110,7 +111,10 @@ fn add(
                      no live guest section holds"
                 ))
             })?;
-            bound.push((buffer.binding, Bound::Guest(guest_range(&span))));
+            bound.push((
+                buffer.binding,
+                Bound::Guest(guest_range(&span, Some(address))),
+            ));
             continue;
         }
         // The console's shader reads the live memory when it runs, so the buffer is bound
@@ -123,7 +127,7 @@ fn add(
             && host.binds(&span)
         {
             super::list_trace::live(buffer.binding, (address, count), memory);
-            bound.push((buffer.binding, Bound::Guest(guest_range(&span))));
+            bound.push((buffer.binding, Bound::Guest(guest_range(&span, None))));
             continue;
         }
         let mut bytes = match pool.read_this_draw(address, count) {

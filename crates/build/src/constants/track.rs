@@ -5,15 +5,18 @@
 //! guest, so it may be armed). A page that is not armed was written since its last look, or is
 //! not tracked: either way a look reports it written. The runner's side is
 //! `lift/runner_c/track.rs`; `lift/tests/runner_track.rs` checks the two layouts agree.
-//! Windows-only: the macOS host tracks dirty pages with `mprotect` in-process (docs/13 §3.3), so
-//! only the switch and environment names are shared here.
+//! The block is Windows-only: the macOS host tracks dirty pages with `mprotect` in-process
+//! (docs/13 §3.3, `services/platform/page_guard.rs`), with the switch, the hot-page counts and
+//! its page and stripe sizes here.
 
 /// The switch: tracking by page protection is the default; `watch` keeps the write watch (the
-/// F2 correctness run passed with 0 watch-check disagreements, AUDIT-EXEC.md).
-#[cfg(windows)]
+/// F2 correctness run passed with 0 watch-check disagreements, AUDIT-EXEC.md). On macOS, `off`
+/// runs with no write watch (every look "unknown", as before M7 §28).
 pub const SWITCH_ENV: &str = "PSXRS_LIFT_TRACK";
 #[cfg(windows)]
 pub const SWITCH_WATCH: &str = "watch";
+#[cfg(not(windows))]
+pub const SWITCH_OFF: &str = "off";
 /// Guest memory as shared sections (docs/12 F3) is the default since its check run; `off` keeps
 /// the runner's private reservation. The image reads the same variable from the environment it
 /// inherits.
@@ -81,8 +84,14 @@ pub const LOG_ENTRIES: usize = 0x4_0000;
 pub const BLOCK_BYTES: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
 /// Hot pages: one found written at this many looks in a row is left unarmed (always reported
 /// written, as it would be) for the next `HOT_SKIP` looks of it, so a page rewritten every
-/// frame costs no fault and no re-arm.
-#[cfg(windows)]
+/// frame costs no fault and no re-arm. Both hosts.
 pub const HOT_HARVESTS: u8 = 4;
-#[cfg(windows)]
 pub const HOT_SKIP: u8 = 64;
+/// macOS (docs/13 §3.3, "Dirty pages"): the tracker's page is the host's 16 KiB page, the unit
+/// `mprotect` changes (the guest's 4 KiB `WATCH_PAGE` can't be protected alone), as a shift.
+#[cfg(not(windows))]
+pub const GUARD_PAGE_SHIFT: u32 = 14;
+/// macOS: pages per stripe lock. A page's bits and its protection change only under its
+/// stripe's lock, so it is never armed and writable at once (the Windows block's rule).
+#[cfg(not(windows))]
+pub const GUARD_STRIPE_PAGES: u64 = 512;

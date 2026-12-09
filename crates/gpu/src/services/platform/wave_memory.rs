@@ -94,6 +94,14 @@ impl WaveMemory {
         (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, offset))
     }
 
+    /// Every imported range of guest memory: address and bytes.
+    pub fn ranges(&self) -> Vec<(u64, u64)> {
+        self.pieces
+            .iter()
+            .map(|(at, entry)| (*at, entry.bytes))
+            .collect()
+    }
+
     /// Whether the page table already follows the sections: `sync` then changes nothing.
     pub fn current(&self, sections: &dyn GuestSections) -> bool {
         self.generation == Some(sections.generation())

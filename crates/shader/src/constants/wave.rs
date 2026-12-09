@@ -35,10 +35,19 @@ pub const PAGES_PER_GIB: u32 = 1 << (GIB_SHIFT - PAGE_SHIFT);
 pub const SLOTS: u32 = DIRECTORY_ENTRIES;
 
 /// `STATUS_BINDING` words: the flags ORed in, then the guest address of the first access that
-/// set one (low, high).
+/// set one (low, high); then the log of the 16 KiB guest pages the dispatches wrote, which
+/// the host gives the write watch (`os::watch::device_wrote`): how many were logged (past
+/// `LOG_PAGES`, some were not: every page counts as written), a set of pages already logged
+/// (page + 1 by the page's low bits; a page that loses its place may be logged twice), and
+/// the pages, as guest address >> `PAGE_SHIFT`.
 pub const STATUS_FLAGS: u32 = 0;
 pub const STATUS_ADDRESS: u32 = 1;
-pub const STATUS_WORDS: u32 = 4;
+pub const STATUS_LOGGED: u32 = 3;
+pub const STATUS_SEEN: u32 = 4;
+pub const SEEN_WORDS: u32 = 1024;
+pub const STATUS_LOG: u32 = STATUS_SEEN + SEEN_WORDS;
+pub const LOG_PAGES: u32 = 4096;
+pub const STATUS_WORDS: u32 = STATUS_LOG + LOG_PAGES;
 /// A lane read or wrote guest memory no mapping holds (the console's GPU would fault).
 pub const FLAG_UNMAPPED: u32 = 1;
 /// A lane used a buffer V# whose swizzle bit no rule reads.

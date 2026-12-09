@@ -1,8 +1,7 @@
-//! The system and Vulkan calls behind `guest_imports.rs`: a view of a guest section mapped in
-//! this process, a piece of it imported (`VK_EXT_external_memory_host`) as a buffer read by
-//! address, and a spare dword any lane may load. Proven on the RTX 5090 before use
-//! (docs/waves/RDNA.md batch 12): a pagefile section's view imports at 4 KiB alignment, and
-//! the device sees writes made through the runner's view of the same section.
+//! The system and Vulkan calls behind `guest_imports.rs`: a guest section's view in this
+//! process, a piece of it imported (`VK_EXT_external_memory_host`) as a buffer read by address,
+//! and a spare dword any lane may load. Proven on the RTX 5090 (docs/waves/RDNA.md batch 12): a
+//! pagefile section's view imports at 4 KiB alignment, and the device sees the runner's writes.
 
 use ash::vk;
 use os::sections::GuestSection;
@@ -132,9 +131,11 @@ const USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
         | vk::BufferUsageFlags::TRANSFER_DST.as_raw(),
 );
 
-/// Imports `bytes` of this process's memory at `pointer` (4 KiB aligned, mapped for as long
-/// as the piece lives).
-pub(super) fn import(
+#[path = "guest_import_watch.rs"]
+mod watched;
+pub(super) use watched::import;
+/// Imports this process's memory now (`import` runs it as the write watch allows).
+fn import_now(
     context: &Context,
     host: &ash::ext::external_memory_host::Device,
     pointer: usize,

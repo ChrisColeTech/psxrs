@@ -53,6 +53,8 @@ pub(crate) struct WaveRunner {
     described: HashMap<u64, Described>,
     batch: Batch,
     status: HostBuffer,
+    /// The guest ranges the queued labels and copies write (`wave_queued.rs`), told at settle.
+    queued_writes: Vec<(u64, u64)>,
 }
 
 impl WaveRunner {
@@ -73,6 +75,7 @@ impl WaveRunner {
             described: HashMap::new(),
             batch: Batch::create(&context)?,
             status,
+            queued_writes: Vec::new(),
             context,
         })
     }

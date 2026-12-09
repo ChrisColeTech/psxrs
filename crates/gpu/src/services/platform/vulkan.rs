@@ -38,7 +38,9 @@ pub fn execute_wave(
     };
     let mut texels = TexelCache::default();
     let runners = (&mut runner, &mut texels);
-    run_wave(runners, &run, (guest, sections), Some(&mut device))
+    run_wave(runners, &run, (guest, sections), Some(&mut device))?;
+    // A dispatch without images may be put off (`wave_batch.rs`): it has run once this returns.
+    runner.settle().map(|_| ())
 }
 
 pub fn execute_compute(spirv: &[u32]) -> Result<ExecutionReport, Error> {

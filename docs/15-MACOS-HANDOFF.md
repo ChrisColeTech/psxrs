@@ -80,6 +80,10 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    The level's black picture is the game's own opaque quad under a lore text crawl after the
    therapy cutscene (§27.3; Options pauses, no skip); no file loading runs meanwhile and a
    movie decodes once a frame. Find what ends the crawl (likely frame-paced: speed).
+   On `m7f` (M7.md §28.2) the write watch works on macOS by page protection: texture reads in
+   the level 24.5 GB -> 0.7 MB a 10 s, level frame 485.9 -> 437.8 ms, `PSXRS_WATCH_CHECK`
+   0 disagreements. The next stop is MoltenVK's missing `robustBufferAccess2` (a vertex
+   fetch past a V#'s records), reached at ~274 s now.
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the

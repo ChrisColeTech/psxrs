@@ -16,6 +16,8 @@ use crate::services::platform::{ImportCall, LiftImage};
 
 #[path = "single_process/access.rs"]
 mod access;
+
+pub(super) use access::track_setup::progress_line;
 #[path = "single_process/guest_call.rs"]
 mod guest_call;
 #[path = "single_process/import_args.rs"]
@@ -61,12 +63,14 @@ pub(super) fn execute(
             path.display()
         )
     })?;
+    let track = access::track_setup::tracker(&image)?;
     let access = Arc::new(access::Access {
         image,
         protections: os::Protections::default(),
         closed: super::late_modules::closed(manifest),
         settle: std::sync::OnceLock::new(),
         generation: std::sync::atomic::AtomicU64::new(0),
+        track,
     });
     let graphics = Arc::clone(&devices.graphics);
     let _ = access.settle.set(Box::new(move || graphics.settled()));
