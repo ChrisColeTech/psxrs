@@ -54,4 +54,21 @@ fn other_formats_are_not_integers() {
         assert!(integers(&view(10, number)).is_none(), "{number}");
     }
     assert!(integers(&view(9, 4)).is_none(), "10-10-10-2");
+    assert!(integers(&view(14, 6)).is_none(), "32-bit SnormNz");
+}
+
+/// SnormNz channels are `(2s + 1) / (2^n - 1)`, never 0; a missing one is 0, 0 and 1.0.
+#[test]
+fn snorm_nz_channels_become_floats() {
+    let float = |words: Vec<u32>| words.into_iter().map(f32::from_bits).collect::<Vec<_>>();
+    let wide = float(words(
+        &view(12, 6),
+        &[0, 0, 0xff, 0x7f, 0, 0x80, 0xff, 0xff],
+        8,
+        0,
+    ));
+    let most = 65535.0;
+    assert_eq!(wide, [1.0 / most, 1.0, -1.0, -1.0 / most]);
+    let pair = float(words(&view(3, 6), &[0x7f, 0x80], 2, 0));
+    assert_eq!(pair, [1.0, -1.0, 0.0, 1.0]);
 }

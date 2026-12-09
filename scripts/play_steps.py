@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import play_control
+import play_host
 
 INPUTS = Path(__file__).resolve().parent / 'inputs'
 
@@ -32,8 +33,9 @@ def shot_file(name):
 
 
 class Run:
-    def __init__(self, folder, process, steps, seconds):
+    def __init__(self, folder, process, steps, seconds, sock_dir=None):
         self.folder, self.process, self.steps, self.limit = folder, process, steps, seconds
+        self.sock_dir = sock_dir
         self.started = time.monotonic()
         self.steps_done = 0
         self.current_step = None
@@ -59,7 +61,7 @@ class Run:
             if timeout <= 0:
                 raise TimeoutError('overall run deadline')
         try:
-            reply = play_control.pipe(self.process.pid, line, timeout).strip()
+            reply = play_control.pipe(self.process.pid, line, timeout, self.sock_dir).strip()
             self.note(ctl=line, reply=reply)
             if word == 'release' and reply.startswith('released '):
                 self.pending.discard(inputs)

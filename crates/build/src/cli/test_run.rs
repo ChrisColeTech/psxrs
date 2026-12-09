@@ -47,8 +47,13 @@ fn take(
     let package = std::path::absolute(package).map_err(|error| error.to_string())?;
     // a player keeps its settings and logs beside its package
     let beside = [package.parent().unwrap_or(&package).to_path_buf()];
-    let local = set("LOCALAPPDATA").ok_or(play::NO_LOCAL_DATA)?;
-    let saves = PathBuf::from(local).join(super::lift_run::families::SAVE_FOLDER[0]);
+    // The shared saves, from the user's local application data (`families::local_place`:
+    // `%LOCALAPPDATA%` on Windows, `~/Library/Application Support` on macOS).
+    let (variable, below) = super::lift_run::families::local_place();
+    let local = set(variable).ok_or(play::NO_LOCAL_DATA)?;
+    let saves = PathBuf::from(local)
+        .join(below)
+        .join(super::lift_run::families::SAVE_FOLDER[0]);
     let apart = [package, PathBuf::from(source), saves];
     let shared = Shared {
         beside: &beside,

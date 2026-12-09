@@ -93,6 +93,8 @@ impl PipelineKey {
             blend_constants: _,
             // Filled into a new target before the draw, not part of the pipeline.
             depth_start: _,
+            // The target's layout as the draw is recorded, not part of the pipeline.
+            feedback: _,
         } = request;
         let Viewport {
             x,

@@ -138,6 +138,8 @@ pub(super) fn target(reader: Reader<'_>, slot: usize) -> Result<(TargetSpec, Tar
         format,
         levels,
         level,
+        layers: 1,
+        layer: 0,
     };
     let format = Format::Color {
         data,

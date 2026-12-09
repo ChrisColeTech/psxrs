@@ -38,6 +38,8 @@ fn depth(side: u32) -> TargetSpec {
         format: vk::Format::D32_SFLOAT_S8_UINT,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     }
 }
 
@@ -149,6 +151,8 @@ fn what_a_new_target_costs() {
             format,
             levels: 1,
             level: 0,
+            layers: 1,
+            layer: 0,
         };
         match index % 3 {
             0 => (side(vk::Format::D32_SFLOAT_S8_UINT), true),

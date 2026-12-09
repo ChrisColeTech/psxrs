@@ -10,6 +10,9 @@
 
 use super::Translator;
 use super::built::Descriptor;
+
+#[path = "narrow_load.rs"]
+mod narrow_load;
 use crate::constants::{
     BYTE_TO_DWORD_SHIFT, DATA_FORMAT_WORDS, FIELD_FORMAT, NUMBER_FORMAT_FLOAT, NUMBER_FORMAT_SINT,
     NUMBER_FORMAT_SSCALED, NUMBER_FORMAT_UINT, NUMBER_FORMAT_USCALED,
@@ -56,6 +59,22 @@ impl Translator<'_> {
             Some(format) => (format.data_format(), format.number_format()),
             None => (control.data_format, control.number_format),
         };
+        let (buffer, descriptor) = self.buffer_resource(instruction, instruction.sources[1])?;
+        if untyped.is_some() {
+            self.program.untyped.push(descriptor.clone());
+        }
+        let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
+        // A sub-dword element's channels are fields of a dword: read as integers, in a draw.
+        if self.binary.stage != ShaderStage::Compute && Self::narrow(data_format) {
+            return self.narrow_load(
+                instruction,
+                (data_format, number_format),
+                untyped,
+                count,
+                buffer,
+                bytes,
+            );
+        }
         // Elements made of whole dwords are read as they are; the packed formats need
         // unpacking code that is not written yet. An untyped V# with no data format reads raw
         // dwords.
@@ -64,7 +83,9 @@ impl Translator<'_> {
             Some((_, present)) => *present,
             None if raw => count,
             None => {
-                let reason = format!("data format {data_format} is not translated");
+                let reason = format!(
+                    "data format {data_format} (number format {number_format}) is not translated"
+                );
                 return Err(self.error(instruction, FIELD_FORMAT, reason));
             }
         };
@@ -79,11 +100,6 @@ impl Translator<'_> {
                 return Err(self.error(instruction, FIELD_FORMAT, reason));
             }
         };
-        let (buffer, descriptor) = self.buffer_resource(instruction, instruction.sources[1])?;
-        if untyped.is_some() {
-            self.program.untyped.push(descriptor.clone());
-        }
-        let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
         // In a dispatch, a formatted element's reads are placed at its dwords so the check
         // bounds each by the V#'s record (or its bytes) as a dword access is.
         let record = match self.binary.stage {

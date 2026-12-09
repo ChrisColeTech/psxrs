@@ -61,6 +61,48 @@ pub const UNEVEN_LOOP: [u32; 26] = [
     0xbf81_0000, // s_endpgm
 ];
 
+/// A packed typed load: lane `l` loads the dword at byte `4 * l` through the V# in s[4:7] and
+/// stores its four components at byte `16 * l` through the one in s[0:3]
+/// (docs/waves/M7.md §14).
+pub const PACKED_LOAD: [u32; 7] = [
+    0x3402_0082, // v_lshlrev_b32 v1, 2, v0
+    0xe00c_1000, // buffer_load_format_xyzw v[4:7], v1, s[4:7], 0 offen
+    0x8001_0401,
+    0x3406_0084, // v_lshlrev_b32 v3, 4, v0
+    0xe078_1000, // buffer_store_dwordx4 v[4:7], v3, s[0:3], 0 offen
+    0x8000_0403,
+    0xbf81_0000, // s_endpgm
+];
+/// `COMPUTE_PGM_RSRC2`: eight user SGPRs.
+pub const PACKED_RESOURCES: u32 = 8 << 1;
+
+/// The packed data formats' tests: data format, number format, lane `l`'s dword, and the
+/// four floats the console reads from it. 10_11_11 float: x is 1 + l/64 (exponent 15), y the
+/// denormal `l * 2^-20`, z 0.5 (a 10-bit float of exponent 14), w missing (1). 2_10_10_10
+/// unorm: x is 16l, y 1023 - l, z l (of 1023), w `l & 3` (of 3).
+pub fn packed_case(data: u32, lane: u32) -> (u32, [f32; 4]) {
+    let l = lane & 63;
+    match data {
+        6 => {
+            let word = (15 << 6 | l) | l << 11 | (14 << 5) << 22;
+            let x = 1.0 + l as f32 / 64.0;
+            (word, [x, l as f32 * 2f32.powi(-20), 0.5, 1.0])
+        }
+        _ => {
+            let word = (l * 16) | ((1023 - l) << 10) | (l << 20) | ((l & 3) << 30);
+            let unit = |value: u32, ones: u32| value as f32 / ones as f32;
+            let values = [unit(l * 16, 1023), unit(1023 - l, 1023), unit(l, 1023)];
+            (word, [values[0], values[1], values[2], unit(l & 3, 3)])
+        }
+    }
+}
+
+/// A buffer V# at `base` of `bytes` read as `data` and `number` formats, `dst_sel` xyzw.
+pub fn typed_buffer(base: u64, bytes: u32, (data, number): (u32, u32)) -> Vec<u32> {
+    let word3 = 0xfac | number << 12 | data << 15;
+    vec![base as u32, (base >> 32) as u32 & 0xff, bytes, word3]
+}
+
 /// `COMPUTE_PGM_RSRC2`: four user SGPRs, and for the loop one 512-byte block of LDS.
 pub const STORE_RESOURCES: u32 = 4 << 1;
 pub const LOOP_RESOURCES: u32 = 4 << 1 | 1 << 15;

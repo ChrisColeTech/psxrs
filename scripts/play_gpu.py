@@ -1,13 +1,20 @@
 """Granted runs use the PCI bus the grant names (`--bus`, bus 04 unless given); one game/test
 workload on that card. The other card is another lane's and is not looked at.
 Builds and desktop apps do not count. Availability never substitutes for the lead's grant.
-"""
+
+On macOS there is one GPU (Apple silicon, the display's): there is no bus to name and no
+`nvidia-smi` to read, so `use` names nothing, `start_check` has nothing to find busy and the
+watcher is inert. The Mac's rule is the lead's sequencing of one window run at a time, which
+the harness cannot read from the machine (docs/00 §4)."""
 import ctypes
 import subprocess
+import sys
 import threading
 import time
 from ctypes import wintypes
 from play_gpu_process import BUILD, GAME, LAUNCHER, ancestors, descendants, verdict
+
+MAC = sys.platform == 'darwin'
 
 BUS = '00000000:04:00.0'
 LOG_BUS = 'PCI bus 04'
@@ -19,8 +26,12 @@ ENV = 'PSXRS_GPU_BUS'
 
 def use(bus):
     """Makes `bus` (two hex digits, '02' or '04') the granted card; its name, as the game's
-    environment takes it. Anything else is refused before a run starts."""
+    environment takes it. Anything else is refused before a run starts. On macOS there is no
+    bus: nothing is named and `--bus` means nothing."""
     global BUS, LOG_BUS
+    if MAC:
+        BUS, LOG_BUS = '', 'the Mac\'s one GPU'
+        return ''
     text = str(bus).strip().lower()
     if len(text) != 2 or any(digit not in '0123456789abcdef' for digit in text):
         raise SystemExit('--bus %r is not a PCI bus: two hex digits, such as 02 or 04' % bus)
@@ -43,6 +54,8 @@ def parse(text):
 
 
 def listed():
+    if MAC:
+        return []
     text = subprocess.run(['nvidia-smi', '--query-compute-apps=gpu_bus_id,pid,process_name',
                            '--format=csv,noheader'], capture_output=True, text=True, timeout=10,
                           creationflags=FLAGS, check=True).stdout
@@ -51,6 +64,8 @@ def listed():
 
 def memory():
     """GPU 1's memory and use, for the progress lines."""
+    if MAC:
+        return 'one GPU (Apple silicon)'
     try:
         return subprocess.run(['nvidia-smi', '-i', BUS, '--query-gpu=memory.used,utilization.gpu',
                                '--format=csv,noheader'], capture_output=True, text=True,
@@ -96,6 +111,8 @@ def family():
 
 
 def look():
+    if MAC:
+        return [], {}
     return listed(), family()
 
 
@@ -117,6 +134,9 @@ def busy(rows, processes, ours=()):
 
 def start_check(say, looks=1, gap=LOOK_GAP, reader=look, sleep=time.sleep):
     """Immediate check of the granted card; availability does not confer a lead GPU grant."""
+    if MAC:
+        say('%s: one window run at a time is the lead\'s sequencing; nothing to read here' % LOG_BUS)
+        return None
     for number in range(looks):
         if number:
             sleep(gap)
@@ -135,6 +155,11 @@ def start_check(say, looks=1, gap=LOOK_GAP, reader=look, sleep=time.sleep):
 def landed(rows, processes, player, output):
     """(done, why not): whether our player is on the granted bus by its log's graphics line and by
     nvidia-smi. `done` is set when the answer can no longer change."""
+    if MAC:
+        lines = [line for line in output.splitlines() if line.startswith('graphics:')]
+        if not lines:
+            return False, 'the log has no graphics line'
+        return True, None
     graphics = [line for line in output.splitlines() if line.startswith('graphics:')]
     if graphics and LOG_BUS not in graphics[0]:
         return True, 'the log says: %s' % graphics[0]
@@ -161,6 +186,8 @@ class Watcher(threading.Thread):
         self.stopped, self.found, self.errors = threading.Event(), None, 0
 
     def run(self):
+        if MAC:
+            return
         while not self.stopped.wait(self.every):
             try:
                 rows, processes = self.reader()

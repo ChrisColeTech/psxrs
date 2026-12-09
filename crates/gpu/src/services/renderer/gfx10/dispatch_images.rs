@@ -97,7 +97,11 @@ pub(crate) fn stored_image(texture: &Texture, bytes: u64) -> StoredImage {
 }
 
 /// Every level's texels, as tight rows, slice after slice.
-fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<Vec<u8>>, Error> {
+pub(crate) fn texels(
+    texture: &Texture,
+    bytes: u64,
+    guest: &dyn GuestAccess,
+) -> Result<Vec<Vec<u8>>, Error> {
     let surface = texture.surface()?;
     let layout = surface.layout()?;
     let mut raw = vec![0; usize::try_from(bytes).unwrap_or(usize::MAX)];

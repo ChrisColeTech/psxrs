@@ -24,6 +24,8 @@ fn drawn(device: &mut RenderDevice, color: u64, bias: Option<[f32; 3]>) -> bool 
             format: vk::Format::D32_SFLOAT,
             levels: 1,
             level: 0,
+            layers: 1,
+            layer: 0,
         },
         clear: Some(0.25),
         stencil_clear: None,

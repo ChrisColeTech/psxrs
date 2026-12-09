@@ -111,13 +111,17 @@ fn add_streams(
         let offset = u32::from(attribute.offset);
         let range = reach.checked(Fetch::new(&view, offset, per_instance), robust)?;
         let address = view.address + range.start;
+        let read = stream_bytes((&raw, streams), (memory, pool), address, range.length);
         let mut stream = VertexStream {
             location: u32::from(input.location),
             format: vk::Format::R32G32B32A32_SFLOAT,
             stride: view.stride,
             offset: u32::from(attribute.offset),
             per_instance,
-            bytes: stream_bytes((&raw, streams), (memory, pool), address, range.length)?,
+            bytes: read.map_err(|error| {
+                let what = format!("{error}; attribute {attribute:?}, V# {view:?}, {range:?}");
+                Error::Request(what)
+            })?,
         };
         // Pushed first, so that a refusal of its format still gives its buffer back.
         let format = match attributes::integers(&view) {

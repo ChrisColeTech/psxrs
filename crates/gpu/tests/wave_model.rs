@@ -1,64 +1,25 @@
-//! The wave model on the device (docs/waves/M7.md §12): the two shapes of side finding #11
-//! (`shader`'s `support/wave_programs.rs`) run as one 64-lane wave in two subgroups of 32 over
-//! guest memory imported by address, against what the console gives: the last active lane at
-//! a shared address, and an uneven loop whose lanes read the other half's LDS in lockstep.
-//! Opt-in: `PSXRS_VULKAN=1`.
+//! The wave model on the device (docs/waves/M7.md §12, §14): the two shapes of side finding
+//! #11 (`shader`'s `support/wave_programs.rs`) run as one 64-lane wave in two subgroups of 32
+//! over guest memory imported by address, against what the console gives: the last active
+//! lane at a shared address, and an uneven loop whose lanes read the other half's LDS in
+//! lockstep. And image reads (`support/wave_images.rs`): every lane loads, samples or gathers
+//! a known texture through the T# and S# in its SGPRs, which the dispatch binds as a GNM
+//! dispatch does. Opt-in: `PSXRS_VULKAN=1`.
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
+#[path = "../../shader/tests/support/wave_images.rs"]
+mod wave_images;
 #[path = "../../shader/tests/support/wave_programs.rs"]
 mod wave_programs;
 
-use os::sections::{GuestSection, GuestSections};
+#[path = "support/wave_memory.rs"]
+mod wave_memory;
+
+use wave_memory::{GUEST, Memory, POISON, TEXTURE, enabled};
 use wave_programs::{LOOP_RESOURCES, SAME_ADDRESS, STORE_RESOURCES, UNEVEN_LOOP};
 
-/// Where the buffer is in the guest, and the bytes of guest memory the test holds.
-const GUEST: u64 = 0x1000_0000;
-const BYTES: u64 = 2 << 20;
-const PAGE: usize = 0x4000;
-const POISON: u32 = 0xcccc_cccc;
-
-/// Guest memory in this process: a page-aligned run of a large allocation (the system's own
-/// pages, which the device imports as the runner's window is imported).
-struct Memory {
-    words: Vec<u32>,
-    first: usize,
-}
-
-impl Memory {
-    fn new() -> Self {
-        let words = vec![POISON; (BYTES as usize + PAGE) / 4];
-        let start = words.as_ptr() as usize;
-        let first = (start.next_multiple_of(PAGE) - start) / 4;
-        Self { words, first }
-    }
-
-    fn read(&self, count: usize) -> Vec<u32> {
-        self.words[self.first..self.first + count].to_vec()
-    }
-}
-
-impl GuestSections for Memory {
-    fn generation(&self) -> u64 {
-        0
-    }
-
-    fn live(&self) -> Vec<GuestSection> {
-        vec![GuestSection {
-            address: GUEST,
-            size: BYTES,
-            offset: 0,
-            serial: 0,
-        }]
-    }
-
-    fn open(&self, _section: &GuestSection) -> Result<u64, String> {
-        Ok(self.words[self.first..].as_ptr() as u64)
-    }
-}
-
 fn run(words: &[u32], resources: u32) -> Option<Memory> {
-    if std::env::var("PSXRS_VULKAN").as_deref() != Ok("1") {
-        println!("skipped: set PSXRS_VULKAN=1");
+    if !enabled() {
         return None;
     }
     let memory = Memory::new();
@@ -87,4 +48,127 @@ fn an_uneven_loop_reads_the_other_half_through_lds_in_lockstep() {
     };
     let expected = wave_programs::uneven_loop_expected();
     assert_eq!(memory.read(64), expected);
+}
+
+/// Runs `read` over the texture; answers each lane's four floats.
+fn read_texture(read: &[u32]) -> Option<Vec<[f32; 4]>> {
+    if !enabled() {
+        return None;
+    }
+    let mut memory = Memory::new();
+    let pitch = u64::from(wave_images::PITCH) * 4;
+    for y in 0..wave_images::SIDE {
+        for x in 0..wave_images::SIDE {
+            let at = TEXTURE + u64::from(y) * pitch + u64::from(x) * 4;
+            memory.put(at, u32::from_le_bytes(wave_images::texel(x, y)));
+        }
+    }
+    let mut user = wave_programs::buffer(GUEST, 0x1000);
+    user.extend(wave_images::texture(TEXTURE));
+    user.extend(wave_images::sampler());
+    let binary = wave_programs::program(&wave_images::image_program(read), user);
+    gpu::execute_wave(&binary, wave_images::IMAGE_RESOURCES, [1, 1, 1], &memory)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let words = memory.read(64 * 4);
+    let lanes = words
+        .chunks(4)
+        .map(|it| [0, 1, 2, 3].map(|c| f32::from_bits(it[c])));
+    Some(lanes.collect())
+}
+
+fn check(read: &[u32]) {
+    let Some(found) = read_texture(read) else {
+        return;
+    };
+    let expected = wave_images::expected(read);
+    for (lane, (found, expected)) in found.iter().zip(&expected).enumerate() {
+        let close = (found.iter().zip(expected)).all(|(a, b)| (a - b).abs() < 1e-6);
+        assert!(close, "lane {lane}: {found:?}, expected {expected:?}");
+    }
+}
+
+#[test]
+fn every_lane_loads_its_texel() {
+    check(&wave_images::LOAD);
+}
+
+#[test]
+fn every_lane_loads_its_texel_at_a_level() {
+    check(&wave_images::LOAD_MIP);
+}
+
+#[test]
+fn every_lane_samples_its_texel_at_level_zero() {
+    check(&wave_images::SAMPLE_LZ);
+}
+
+#[test]
+fn every_lane_gathers_the_red_of_four_texels() {
+    check(&wave_images::GATHER4_LZ);
+}
+
+/// An image of integer texels (the T# says UINT) is fetched as its words: each lane's four
+/// registers hold the RGBA8 texel's four bytes, not floats (M7.md §14.3).
+#[test]
+fn an_integer_texel_is_fetched_as_its_words() {
+    if !enabled() {
+        return;
+    }
+    let mut memory = Memory::new();
+    let pitch = u64::from(wave_images::PITCH) * 4;
+    for y in 0..wave_images::SIDE {
+        for x in 0..wave_images::SIDE {
+            let at = TEXTURE + u64::from(y) * pitch + u64::from(x) * 4;
+            memory.put(at, u32::from_le_bytes(wave_images::texel(x, y)));
+        }
+    }
+    let mut user = wave_programs::buffer(GUEST, 0x1000);
+    let mut descriptor = wave_images::texture(TEXTURE);
+    // Number format 4 (UINT), data format 10 (R8G8B8A8): an R8G8B8A8_UINT view.
+    descriptor[1] = descriptor[1] & !(0xf << 26) | 4 << 26;
+    user.extend(descriptor);
+    let mut binary = wave_programs::program(&wave_images::image_program(&wave_images::LOAD), user);
+    binary.registers.texel_numbers = vec![(4, shader::TexelNumber::Unsigned)];
+    gpu::execute_wave(&binary, wave_images::IMAGE_RESOURCES, [1, 1, 1], &memory)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let words = memory.read(64 * 4);
+    for (lane, found) in (0..).zip(words.chunks(4)) {
+        let (x, y) = (lane & 7, lane >> 3);
+        let texel = wave_images::texel(x, y);
+        let expected = [0, 1, 2, 3].map(|c| u32::from(texel[c]));
+        assert_eq!(found, expected, "lane {lane}");
+    }
+}
+
+/// 10_11_11 float (6) and 2_10_10_10 unorm (9) loads read each component's bits.
+#[test]
+fn packed_typed_loads_read_each_component() {
+    for (data, number) in [(6, 7), (9, 0)] {
+        if !enabled() {
+            return;
+        }
+        let mut memory = Memory::new();
+        let input = GUEST + 0x2000;
+        for lane in 0..64 {
+            memory.put(
+                input + u64::from(lane) * 4,
+                wave_programs::packed_case(data, lane).0,
+            );
+        }
+        let mut user = wave_programs::buffer(GUEST, 0x1000);
+        user.extend(wave_programs::typed_buffer(input, 0x100, (data, number)));
+        let binary = wave_programs::program(&wave_programs::PACKED_LOAD, user);
+        gpu::execute_wave(&binary, wave_programs::PACKED_RESOURCES, [1, 1, 1], &memory)
+            .unwrap_or_else(|error| panic!("{error:?}"));
+        let words = memory.read(64 * 4);
+        for (lane, found) in (0..).zip(words.chunks(4)) {
+            let expected = wave_programs::packed_case(data, lane).1;
+            let found = [0, 1, 2, 3].map(|c| f32::from_bits(found[c]));
+            let close = (found.iter().zip(&expected)).all(|(a, b)| (a - b).abs() < 1e-6);
+            assert!(
+                close,
+                "format {data} lane {lane}: {found:?}, not {expected:?}"
+            );
+        }
+    }
 }

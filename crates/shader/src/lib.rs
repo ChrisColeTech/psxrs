@@ -28,7 +28,7 @@ pub use model::{
     TexelNumber, UnaryOp, UntypedFormat, UserReads, UserWord, Value, ValueId, ValueKind, ValueType,
     VertexInput, WordPath, Work, mnemonic,
 };
-pub use wave::{WaveEntry, WaveModule, compile_wave};
+pub use wave::{WaveEntry, WaveImage, WaveModule, compile_wave};
 
 use constants::{
     DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE_SIZE,
@@ -128,6 +128,7 @@ pub fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
 }
 
 fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
+    crate::formats::draw_dump::write(binary);
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
     if ir.block.iter().any(model::writes_memory) {

@@ -18,6 +18,8 @@ pub(super) mod stored_surfaces;
 
 use std::sync::Arc;
 
+use ash::vk;
+
 use super::RenderDevice;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
@@ -26,7 +28,7 @@ use crate::services::platform::compute_images::{BoundImage, ImageArray};
 use crate::services::platform::resources::{Image, ImageView};
 use crate::services::platform::{Binding, Compute};
 use crate::services::renderer::request::{SamplerSpec, StoredKey, TextureView};
-use stored_parts::{upload, view};
+use stored_parts::{Surface, surfaces, upload, view};
 use stored_surfaces::{Owned, shown_target};
 
 /// An image a dispatch binds.
@@ -77,6 +79,11 @@ impl RenderDevice {
             .is_some_and(|it| it.key == *key)
     }
 
+    /// Whether a drawn target is at `address`, for a dispatch's T# to be bound as it.
+    pub fn holds_target(&self, address: u64) -> bool {
+        self.targets.contains_key(&address)
+    }
+
     fn refuse_unsupported(&self, images: &[DispatchImage]) -> Result<(), Error> {
         let supported = &self.context.supported;
         if images.iter().any(|it| it.stored) && !supported.storage_without_format {
@@ -99,6 +106,21 @@ impl RenderDevice {
         run: DispatchRun<'_>,
         images: &[DispatchImage],
     ) -> Result<Vec<Vec<u8>>, Error> {
+        let (spirv, groups, arrays) = (run.spirv, run.groups, run.arrays);
+        let buffers = (run.bindings, run.memories);
+        self.dispatch_with(images, run.samplers, |bound, samplers| {
+            compute.run_images(spirv, buffers, (bound, arrays, samplers), groups)
+        })
+    }
+
+    /// Holds a dispatch's images, and its samplers, while `run` runs it with them (a checked
+    /// dispatch's `run_images`, or the wave model's runner).
+    pub fn dispatch_with<T>(
+        &mut self,
+        images: &[DispatchImage],
+        samplers: &[(u32, SamplerSpec)],
+        run: impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
+    ) -> Ran<T> {
         self.refuse_unsupported(images)?;
         self.finish(Flush::Alone)?;
         let surfaces = surfaces(images)?;
@@ -112,18 +134,20 @@ impl RenderDevice {
                 }
             }
         }
-        let after = self.run_surfaces(compute, run, &surfaces, &mut owned);
+        let after = self.run_surfaces((samplers, run), &surfaces, &mut owned);
         self.put_back(owned, after.is_ok());
         after
     }
 
-    fn run_surfaces(
+    fn run_surfaces<T>(
         &mut self,
-        compute: &mut Compute,
-        run: DispatchRun<'_>,
+        (samplers, run): (
+            &[(u32, SamplerSpec)],
+            impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
+        ),
         surfaces: &[Surface<'_>],
         owned: &mut [Owned],
-    ) -> Result<Vec<Vec<u8>>, Error> {
+    ) -> Ran<T> {
         let mut views: Vec<Arc<ImageView>> = Vec::new();
         let mut bound = Vec::with_capacity(surfaces.len());
         for ((key, bindings), surface) in surfaces.iter().zip(owned.iter_mut()) {
@@ -149,36 +173,15 @@ impl RenderDevice {
             });
         }
         // The cache may let a sampler go; these hold it until the dispatch is done.
-        let held: Vec<_> = (run.samplers.iter())
+        let held: Vec<_> = (samplers.iter())
             .map(|(binding, spec)| Ok((*binding, self.held.samplers.get(spec)?)))
             .collect::<Result<_, Error>>()?;
         let samplers: Vec<_> = held.iter().map(|(at, it)| (*at, it.handle)).collect();
-        let buffers = (run.bindings, run.memories);
-        let images = (&mut bound[..], run.arrays, &samplers[..]);
-        compute.run_images(run.spirv, buffers, images, run.groups)
+        run(&mut bound[..], &samplers[..])
     }
 }
 
-/// A surface the dispatch binds, with its bindings.
-type Surface<'a> = (StoredKey, Vec<&'a DispatchImage>);
-
-/// Each surface once, with its bindings. A drawn target's bindings may show it in several
-/// number types; any other surface is bound as one key.
-fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Error> {
-    let mut surfaces: Vec<Surface<'_>> = Vec::new();
-    for wanted in images {
-        let at = wanted.key.address;
-        match surfaces.iter_mut().find(|it| it.0.address == at) {
-            Some((key, _)) if *key != wanted.key && wanted.target.is_none() => {
-                let other = wanted.key;
-                let text = format!(
-                    "a dispatch that binds the image at {at:#x} as {key:?} and as {other:?}"
-                );
-                return Err(Error::Unsupported(text));
-            }
-            Some((_, bindings)) => bindings.push(wanted),
-            None => surfaces.push((wanted.key, vec![wanted])),
-        }
-    }
-    Ok(surfaces)
-}
+/// What a dispatch's run is given: its images, and its samplers by binding.
+type Bound<'a, 'b> = &'a mut [BoundImage<'b>];
+type Held<'a> = &'a [(u32, vk::Sampler)];
+type Ran<T> = Result<T, Error>;

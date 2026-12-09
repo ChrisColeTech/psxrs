@@ -75,8 +75,11 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
         format: vk::Format::R8G8B8A8_UNORM,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     };
     DrawRequest {
+        feedback: Vec::new(),
         colors: vec![ColorSpec {
             index: 0,
             target,

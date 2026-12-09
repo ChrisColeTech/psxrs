@@ -12,6 +12,7 @@ use ash::vk;
 use shader::{COLOR_IN_ORDER, COLOR_SWAPPED_ORDER};
 
 use super::formats;
+use crate::constants::registers::COLOR_TARGETS;
 use crate::model::draw_state::{self, ColorTarget};
 use crate::model::pipeline_state::{self, Blend};
 use crate::model::{Error, Registers};
@@ -42,14 +43,20 @@ pub(super) fn format(target: &ColorTarget) -> Result<vk::Format, Error> {
     }
 }
 
-/// The order of colour target 0, the PS4's one (`targets.rs`); in order when none is bound.
-pub(super) fn target_order(registers: &Registers) -> [u8; 4] {
-    draw_state::color_target(registers, 0).map_or(COLOR_IN_ORDER, |target| order(&target))
+/// The order of colour target `index`; in order when none is bound there.
+pub(super) fn target_order(registers: &Registers, index: u32) -> [u8; 4] {
+    draw_state::color_target(registers, index).map_or(COLOR_IN_ORDER, |target| order(&target))
 }
 
-/// Target 0's blend equation, its write mask in the device's channel order.
-pub(super) fn blend(registers: &Registers) -> Blend {
-    ordered(pipeline_state::blend(registers, 0), target_order(registers))
+/// Every colour target's order, for the pixel module's exports (one entry per export index).
+pub(super) fn orders(registers: &Registers) -> [[u8; 4]; COLOR_TARGETS as usize] {
+    core::array::from_fn(|index| target_order(registers, index as u32))
+}
+
+/// Colour target `index`'s blend equation, its write mask in the device's channel order.
+pub(super) fn blend(registers: &Registers, index: u32) -> Blend {
+    let order = target_order(registers, index);
+    ordered(pipeline_state::blend(registers, index), order)
 }
 
 /// `blend` with its write mask in the device's channel order.

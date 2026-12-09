@@ -19,12 +19,15 @@ mod emit;
 mod entry;
 mod facts;
 mod facts_uses;
+mod image_paths;
+mod images;
 mod plan;
 
 pub use entry::WaveEntry;
+pub use images::WaveImage;
 
 use crate::formats;
-use crate::model::{Error, Generation, ShaderBinary, ShaderStage};
+use crate::model::{Error, Generation, ShaderBinary, ShaderStage, TexelNumber};
 
 /// A compiled gfx7 compute program and what its dispatch needs.
 #[derive(Clone, Debug)]
@@ -35,6 +38,8 @@ pub struct WaveModule {
     pub uses_gds: bool,
     /// Workgroup memory the module declares: the LDS and the exchange words.
     pub shared_bytes: u32,
+    /// The textures and samplers the dispatch binds, by slot (`wave_layout::PARAM_*`).
+    pub images: Vec<WaveImage>,
 }
 
 impl WaveModule {
@@ -54,12 +59,27 @@ pub fn compile_wave(binary: &ShaderBinary, resources: u32) -> Result<WaveModule,
     let entry = WaveEntry::of(resources, binary.registers.workgroup_size)?;
     let instructions = formats::decode_program(binary)?;
     let facts = facts::Facts::of(&instructions, &binary.code)?;
+    let mut images = images::ImagePlan::of(&instructions, &facts, entry.user_sgprs)?;
+    let registers = &binary.registers;
+    for image in &mut images.images {
+        let numbers = registers.texel_numbers.iter();
+        let mut listed = numbers.filter(|(binding, _)| *binding == image.binding);
+        image.number = listed
+            .next()
+            .map_or(TexelNumber::Float, |(_, number)| *number);
+        let shapes = registers.image_shapes.iter();
+        if let Some((_, shape)) = shapes.into_iter().find(|(at, _)| *at == image.binding) {
+            image.shape = *shape;
+        }
+    }
     let plan = plan::Plan::of(&instructions, &facts)?;
-    let (spirv, uses_gds, shared_bytes) = emit::emit(&instructions, &facts, &plan, &entry)?;
+    let both = (&facts, &images);
+    let (spirv, uses_gds, shared_bytes) = emit::emit(&instructions, both, &plan, &entry)?;
     Ok(WaveModule {
         spirv,
         entry,
         uses_gds,
         shared_bytes,
+        images: images.images,
     })
 }

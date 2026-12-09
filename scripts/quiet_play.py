@@ -24,6 +24,7 @@ from ctypes import wintypes
 from pathlib import Path
 
 import play_control
+import play_host
 import quiet_gpu
 
 AT_HELP = (
@@ -44,6 +45,10 @@ FLAGS = getattr(subprocess, 'CREATE_NO_WINDOW', 0) | getattr(
 
 def foreground():
     """The foreground window and the process it belongs to. Only reads them."""
+    if os.name != 'nt':
+        # macOS has no per-process foreground-window query the harness needs here; window use
+        # stays information only (`window_use`), so nothing is claimed.
+        return (0, 0)
     user = ctypes.WinDLL('user32')
     user.GetForegroundWindow.restype = wintypes.HWND
     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
@@ -56,10 +61,10 @@ def command(arguments):
     return [arguments.exe, 'play', arguments.package, '--test-run', arguments.folder]
 
 
-def fields(pid, timeout=5.0):
+def fields(pid, timeout=5.0, sock_dir=None):
     """The player's status as a dictionary, or None when it does not answer."""
     try:
-        reply = play_control.pipe(pid, 'status', timeout)
+        reply = play_control.pipe(pid, 'status', timeout, sock_dir)
     except (OSError, TimeoutError):
         return None
     return dict(line.split(' ', 1) for line in reply.splitlines() if ' ' in line)
@@ -96,8 +101,8 @@ def window_use(status):
 
 
 class Player:
-    def __init__(self, process):
-        self.process, self.pid = process, process.pid
+    def __init__(self, process, sock_dir=None):
+        self.process, self.pid, self.sock_dir = process, process.pid, sock_dir
 
     def running(self):
         return self.process.poll() is None
@@ -116,12 +121,12 @@ class Player:
         user's keys and mouse, so nobody can be playing it."""
         if not self.running():
             return True
-        status = fields(self.pid)
+        status = fields(self.pid, sock_dir=self.sock_dir)
         if status is None and self.exits():
             print('player %d exited with code %s' % (self.pid, self.process.poll()), flush=True)
             return True
         try:
-            play_control.pipe(self.pid, 'quit', 5.0)
+            play_control.pipe(self.pid, 'quit', 5.0, self.sock_dir)
         except (OSError, TimeoutError) as error:
             print('quit: %s' % error, flush=True)
         try:
@@ -140,7 +145,7 @@ def check_start(player, folder, before, note=print):
     change of the foreground window are only told to `note`."""
     deadline = time.monotonic() + START_LIMIT
     while player.running() and time.monotonic() < deadline:
-        status = fields(player.pid, 1.0)
+        status = fields(player.pid, 1.0, play_host.socket_dir(folder))
         if status is not None:
             if foreground() != before:
                 note('the foreground window changed while the player started '
@@ -173,7 +178,7 @@ def drive(player, arguments, started):
         if foreground()[1] == player.pid and not seen.get('front'):
             seen['front'] = True
             print("%6.1f the player's window is in front (information only)" % now, flush=True)
-        status = fields(player.pid)
+        status = fields(player.pid, sock_dir=player.sock_dir)
         if status is None and player.exits():
             return 'the player ended with exit code %s' % player.process.poll()
         if status is None:
@@ -186,7 +191,7 @@ def drive(player, arguments, started):
             print('%6.1f %s: %s' % (now, line, send(player, line)), flush=True)
         if now >= next_capture:
             captures, next_capture = captures + 1, now + arguments.every
-            line = 'capture captures\\%03d.png' % captures
+            line = 'capture %s' % os.path.join('captures', '%03d.png' % captures)
             print('%6.1f %s' % (now, send(player, line)), flush=True)
         time.sleep(0.25)
     return None
@@ -194,7 +199,7 @@ def drive(player, arguments, started):
 
 def send(player, line):
     try:
-        return play_control.pipe(player.pid, line, 20.0).strip()
+        return play_control.pipe(player.pid, line, 20.0, player.sock_dir).strip()
     except (OSError, TimeoutError) as error:
         return 'error: %s' % error
 
@@ -207,7 +212,7 @@ def play(arguments):
     with output.open('xb') as stream:
         process = subprocess.Popen(command(arguments), stdin=subprocess.DEVNULL, stdout=stream,
                                    stderr=subprocess.STDOUT, creationflags=FLAGS)
-    player, started = Player(process), time.monotonic()
+    player, started = Player(process, play_host.socket_dir(arguments.folder)), time.monotonic()
     print('player %d, output %s, limit %s s' % (player.pid, output, arguments.seconds), flush=True)
     error = None
     try:

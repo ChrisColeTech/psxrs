@@ -83,6 +83,28 @@ fn each_format_and_select_compiles_as_the_v_sharp_says() {
     assert_eq!(missing, ValueKind::Constant(1.0_f32.to_bits()));
 }
 
+/// A 16-bit element (data format 2, uint) is a field of its dword: channel x is its 16 bits,
+/// sign- or zero-extended (M7.md §14.6).
+#[test]
+fn a_narrow_element_is_read_as_a_field_of_its_dword() {
+    let kind = exported(&program(&[word3([4, 4, 0, 0], 4, 2)], false));
+    let ValueKind::Binary { op, .. } = kind else {
+        panic!("a 16-bit uint element is not a field: {kind:?}");
+    };
+    assert_eq!(op, shader::BinaryOp::And);
+    let signed = exported(&program(&[word3([4, 4, 0, 0], 5, 2)], false));
+    assert!(
+        matches!(
+            signed,
+            ValueKind::Binary {
+                op: shader::BinaryOp::ShiftRightArithmetic,
+                ..
+            }
+        ),
+        "{signed:?}"
+    );
+}
+
 #[test]
 fn v_sharps_without_a_rule_are_refused_by_name() {
     let refused = |word: u32, reason: &str| {

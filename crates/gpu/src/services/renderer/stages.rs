@@ -18,9 +18,13 @@ use crate::services::measured;
 mod second;
 #[path = "word_path.rs"]
 mod words;
+pub(super) use second::Second;
 use second::{image_tables, untyped_formats};
 use words::pointer;
 pub(super) use words::{terminal, words_at};
+
+#[path = "pixel_inputs.rs"]
+mod pixel_inputs;
 /// The most one guest read for a draw may ask for.
 const READ_LIMIT: u64 = 1 << 28;
 
@@ -96,16 +100,33 @@ fn stage(
     // The first pass finds where the program's image descriptors and untyped loads' V#s are;
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.
-    let order = match kind {
-        ShaderStage::Pixel => super::color_order::target_order(registers),
-        _ => shader::COLOR_IN_ORDER,
+    let orders = match kind {
+        ShaderStage::Pixel => super::color_order::orders(registers),
+        _ => [shader::COLOR_IN_ORDER; 8],
     };
-    let key = || Key::new(code, modes, &user_data, fetch.as_deref()).with_color_order(order);
+    let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
+    let rates = [
+        registers.get(INSTANCE_STEP_RATE_0),
+        registers.get(INSTANCE_STEP_RATE_0 + 1),
+    ];
+    let key = || {
+        let key = Key::new(code, modes, &user_data, fetch.as_deref())
+            .with_color_orders(orders)
+            .with_step_rates(rates);
+        match kind {
+            ShaderStage::Pixel => key.with_primitive_class(class),
+            _ => key,
+        }
+    };
     let first = modules.module(&key(), program.found.hash)?;
     let (images, untyped) = (
         !first.resources.images.is_empty(),
         !first.resources.untyped.is_empty(),
     );
+    let numbers = match images {
+        true => second::texel_numbers(&first, &user_data, memory)?,
+        false => Vec::new(),
+    };
     let mut module = Arc::clone(&first);
     if images || untyped {
         let tables = match images {
@@ -116,7 +137,7 @@ fn stage(
             true => untyped_formats(&first, modules, &user_data, memory)?,
             false => Vec::new(),
         };
-        let wanted = (tables, formats);
+        let wanted = (tables, formats, numbers);
         // The same words as this module's last second pass: the same key, so its module.
         let held = modules.seconds.get(&(Arc::as_ptr(&first) as usize));
         match held.filter(|(held, words, _)| Arc::ptr_eq(held, &first) && *words == wanted) {
@@ -129,6 +150,7 @@ fn stage(
                 if untyped {
                     second = second.with_untyped(wanted.1.clone());
                 }
+                second = second.with_texel_numbers(wanted.2.clone());
                 module = modules.module(&second, program.found.hash)?;
                 if modules.seconds.len() >= KEPT_MODULES {
                     modules.seconds.clear();
@@ -165,11 +187,7 @@ pub(super) fn load(
     let vertex = load((VERTEX_PROGRAM, ShaderStage::Vertex))?;
     let pixel = load((PIXEL_PROGRAM, ShaderStage::Pixel))?;
     let vertex_words = modules.link(&vertex.module, 0, &Some)?;
-    let route = |input: u32| {
-        let control = registers.get(PIXEL_INPUT_CONTROL_0 + input);
-        // Bit 5 asks for a default value and bit 10 for flat shading: neither is built.
-        (control & (1 << 5 | 1 << 10) == 0).then_some(control & 0x1f)
-    };
+    let route = pixel_inputs::route(registers, &pixel.module)?;
     let pixel_words = modules.link(&pixel.module, 1, &route)?;
     Ok([(vertex, vertex_words), (pixel, pixel_words)])
 }

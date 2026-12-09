@@ -137,6 +137,8 @@ pub const PS_INPUT_PULL_MODEL_REGISTERS: u8 = 3;
 /// `SPI_PS_INPUT_ENA` bit 13: the ancillary word, `layer << 16 | sample << 8 | primitive
 /// class` (reference-matched: rps5e `ps5gpu/src/shader/io.rs` `pack_ancillary`).
 pub const PS_INPUT_ANCILLARY_BIT: u32 = 13;
+/// `SPI_PS_INPUT_ENA` bit 12: the front-facing flag, 1 for a front face.
+pub const PS_INPUT_FRONT_FACE_BIT: u32 = 12;
 pub const ANCILLARY_LAYER_SHIFT: u32 = 16;
 /// The layer field's 13 bits.
 pub const ANCILLARY_LAYER_MASK: u32 = 0x1fff;

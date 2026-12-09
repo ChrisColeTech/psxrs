@@ -140,6 +140,7 @@ pub(super) fn request(
     let htile = depth.as_ref().and_then(|depth| depth.htile);
     let request = DrawRequest {
         colors: colors::specs(&outputs, &starts.color)?,
+        feedback: Vec::new(),
         depth_start: starts.depth,
         depth: depth.as_ref().map(|depth| depth.spec),
         extent: vk::Extent2D {

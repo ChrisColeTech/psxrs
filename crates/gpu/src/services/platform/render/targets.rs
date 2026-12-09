@@ -124,7 +124,7 @@ impl RenderDevice {
         let image = counted(self.targets.contains_key(&spec.address), || {
             let parts = Parts {
                 levels: spec.levels,
-                layers: 1,
+                layers: spec.layers,
                 depth: None,
                 line: false,
                 views,

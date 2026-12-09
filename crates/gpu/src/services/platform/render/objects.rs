@@ -1,5 +1,4 @@
-//! Everything one draw owns or shares on the device besides its targets; released when its
-//! batch has finished.
+//! Everything one draw owns or shares on the device besides its targets, released with its batch.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -37,12 +36,13 @@ pub(super) struct DrawObjects {
     pub attachments: Vec<Option<vk::ImageView>>,
     /// The textures the draw samples, shared with the ones kept between draws.
     pub textures: Vec<Arc<Image>>,
-    /// Render targets this draw samples, by guest address; a read-only depth target among them
-    /// is sampled in its attached layout (`DrawRequest::read_only_depth`).
+    /// Render targets this draw samples, by address; a read-only depth is sampled attached.
     pub sampled_targets: Vec<u64>,
     pub(super) read_depth: Option<u64>,
     /// The parts of render targets that smaller textures show.
     pub parts: Vec<super::parts::Part>,
+    /// The targets this draw samples while it writes them (`parts.rs` copies them first).
+    pub feedback: Vec<u64>,
     /// Parts copied by an earlier draw of the batch, which this one samples (`shared_parts.rs`).
     pub shared_parts: Vec<Arc<Image>>,
     pub vertex_buffers: Vec<Place>,
@@ -55,8 +55,7 @@ pub(super) struct DrawObjects {
     pub samples: Option<super::samples::Samples>,
     /// The token its count is kept under once its batch has finished, when it is counted.
     pub counted: Option<u64>,
-    /// The kept tables whose sets follow the stages' in `sets` (`tables.rs`), and the render
-    /// targets they show, which the draw moves into the feedback-loop layout.
+    /// The kept tables' sets (`tables.rs`) and the targets they show in the feedback-loop layout.
     tables: Vec<Arc<DeviceTable>>,
     pub table_targets: Vec<u64>,
 }
@@ -103,6 +102,7 @@ impl DrawObjects {
             sampled_targets: Vec::new(),
             read_depth: request.read_only_depth(),
             parts: Vec::new(),
+            feedback: request.feedback.clone(),
             shared_parts: Vec::new(),
             vertex_buffers: Vec::new(),
             kept_streams: Vec::new(),

@@ -67,6 +67,9 @@ fn stage(name: &str, stage: &StageRequest) -> String {
         .iter()
         .map(|(binding, bound)| match bound {
             Bound::Storage(bytes) => format!("{binding}: buffer {}", words(bytes)),
+            Bound::Guest(base, offset, bytes) => {
+                format!("{binding}: guest buffer {bytes:#x} bytes at {base:#x}+{offset:#x}")
+            }
             Bound::Words(bytes) => format!("{binding}: draw words {}", words(bytes)),
             Bound::Texture(texture) => {
                 let texels = texture.bytes.bytes().as_chunks::<4>().0;

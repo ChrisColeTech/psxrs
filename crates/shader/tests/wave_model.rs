@@ -7,6 +7,9 @@
 mod support;
 
 use shader::compile_wave;
+use support::wave_images::{
+    GATHER4_LZ, IMAGE_RESOURCES, LOAD, LOAD_MIP, SAMPLE, SAMPLE_LZ, image_program,
+};
 use support::wave_programs::{
     LOOP_RESOURCES, SAME_ADDRESS, STORE_RESOURCES, UNEVEN_LOOP, buffer, program,
 };
@@ -42,10 +45,76 @@ fn the_console_results_the_device_test_checks() {
 
 #[test]
 fn a_program_with_no_rule_is_refused_by_name() {
-    // `image_sample_lz v[0:3], v[0:1], s[0:7], s[8:11] dmask:0xf`, then `s_endpgm`.
-    let words = [0xf09c_0f00, 0x0040_0000, 0xbf81_0000];
-    let refusal = compile_wave(&program(&words, vec![0; 4]), STORE_RESOURCES).err();
+    // `image_sample` takes its level from derivatives, which a compute wave has no rule for.
+    let words = image_program(&SAMPLE);
+    let refusal = compile_wave(&program(&words, vec![0; 16]), IMAGE_RESOURCES).err();
     let text = refusal.map(|error| error.to_string()).unwrap_or_default();
-    assert!(text.contains("image_sample_lz"), "{text}");
+    assert!(text.contains("image_sample at byte"), "{text}");
     assert!(text.contains("wave model"), "{text}");
+}
+
+/// Each read the two titles make compiles, binds the T# in s[4:11] (and the S# in s[12:15]
+/// for a sample or a gather) at binding 4 (and 5), and validates.
+#[test]
+fn image_loads_samples_and_gathers_compile_with_their_bindings() {
+    let user = vec![0; 16];
+    for (read, sampled) in [
+        (&LOAD[..], false),
+        (&LOAD_MIP[..], false),
+        (&SAMPLE_LZ[..], true),
+        (&GATHER4_LZ[..], true),
+    ] {
+        let binary = program(&image_program(read), user.clone());
+        let module = compile_wave(&binary, IMAGE_RESOURCES).expect("compiles");
+        assert_eq!(module.images.len(), 1);
+        let image = &module.images[0];
+        assert_eq!((image.binding, image.texture.register), (4, 4));
+        assert!(image.texture.hops.is_empty());
+        assert_eq!(
+            image.sampler.as_ref().map(|it| it.register),
+            sampled.then_some(12)
+        );
+        support::spirv_val(&module.spirv);
+    }
+}
+
+/// An image whose T# says integer texels, or another shape than the instruction's, compiles
+/// from what the descriptor says: the integer component type (a fetch or a sample of it), and
+/// the cube's six faces as layers with a third coordinate (M7.md §14.2/§14.3).
+#[test]
+fn integer_texels_and_a_cubes_shape_compile_from_their_descriptors() {
+    for read in [&LOAD[..], &SAMPLE_LZ[..], &GATHER4_LZ[..]] {
+        let mut binary = program(&image_program(read), vec![0; 16]);
+        binary.registers.texel_numbers = vec![(4, shader::TexelNumber::Unsigned)];
+        let module = compile_wave(&binary, IMAGE_RESOURCES).expect("compiles");
+        assert_eq!(module.images[0].number, shader::TexelNumber::Unsigned);
+        support::spirv_val(&module.spirv);
+
+        let mut binary = program(&image_program(read), vec![0; 16]);
+        binary.registers.image_shapes = vec![(4, shader::ImageShape::Layers)];
+        let module = compile_wave(&binary, IMAGE_RESOURCES).expect("compiles");
+        assert_eq!(module.images[0].shape, shader::ImageShape::Layers);
+        support::spirv_val(&module.spirv);
+    }
+}
+
+/// A T# the program loads behind a user-data pointer is named by that path; one it computes
+/// is refused by name.
+#[test]
+fn a_loaded_t_sharp_is_named_by_its_path_and_a_computed_one_is_refused() {
+    // `s_load_dwordx8 s[4:11], s[0:1], 0x10`, then a load through it.
+    let mut words = vec![0xc0c2_0110];
+    words.extend(image_program(&LOAD));
+    let module = compile_wave(&program(&words, vec![0; 16]), IMAGE_RESOURCES).expect("compiles");
+    assert_eq!(module.images[0].texture.register, 0);
+    assert_eq!(module.images[0].texture.hops, vec![0x10]);
+    // `s_and_b32 s7, s7, 0x0fffffff` makes the T#'s last word.
+    let mut words = vec![0x8707_ff07, 0x0fff_ffff];
+    words.extend(image_program(&LOAD));
+    let refusal = compile_wave(&program(&words, vec![0; 16]), IMAGE_RESOURCES).err();
+    let text = refusal.map(|error| error.to_string()).unwrap_or_default();
+    assert!(
+        text.contains("image_load at byte") && text.contains("T# or S#"),
+        "{text}"
+    );
 }

@@ -28,8 +28,15 @@ pub(super) struct Key {
     /// The untyped format loads' formats, from their V#s; none, and planning, at first.
     untyped: Vec<UntypedFormat>,
     untyped_planning: bool,
-    /// Colour target 0's channel order, for a pixel program (`color_order.rs`).
-    color_order: [u8; 4],
+    /// Colour targets' channel orders, for a pixel program (`color_order.rs`).
+    color_orders: [[u8; 4]; 8],
+    /// The draw's primitive class, for a pixel program's ancillary input
+    /// (`formats::primitive_class`).
+    primitive_class: Option<u32>,
+    /// A gfx7 vertex program's instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`).
+    vertex_step_rates: [u32; 2],
+    /// The numbers each image's texels hold, from its T# (a second pass, as the tables are).
+    texel_numbers: Vec<(u32, shader::TexelNumber)>,
 }
 
 impl Key {
@@ -64,13 +71,35 @@ impl Key {
             assume_2d_images: true,
             untyped: Vec::new(),
             untyped_planning: true,
-            color_order: shader::COLOR_IN_ORDER,
+            color_orders: [shader::COLOR_IN_ORDER; 8],
+            primitive_class: None,
+            vertex_step_rates: [0; 2],
+            texel_numbers: Vec::new(),
         }
     }
 
-    /// A pixel program's colour target 0 in another channel order (`color_order.rs`).
-    pub fn with_color_order(mut self, order: [u8; 4]) -> Self {
-        self.color_order = order;
+    /// A pixel program's colour targets in their channel orders (`color_order.rs`).
+    pub fn with_color_orders(mut self, orders: [[u8; 4]; 8]) -> Self {
+        self.color_orders = orders;
+        self
+    }
+
+    /// A gfx7 vertex program's step rates, from the draw's registers.
+    pub fn with_step_rates(mut self, rates: [u32; 2]) -> Self {
+        self.vertex_step_rates = rates;
+        self
+    }
+
+    /// The numbers each image's texels hold, from its T# (`stage_second.rs`).
+    pub fn with_texel_numbers(mut self, numbers: Vec<(u32, shader::TexelNumber)>) -> Self {
+        self.texel_numbers = numbers;
+        self
+    }
+
+    /// A pixel program's draw rasterizes primitives of `class`. A gfx7 draw's target has one
+    /// layer and one sample, so the rest of the ancillary input is 0.
+    pub fn with_primitive_class(mut self, class: u32) -> Self {
+        self.primitive_class = Some(class);
         self
     }
 
@@ -99,7 +128,13 @@ impl Key {
         registers.tables = self.tables.clone();
         registers.untyped_formats = self.untyped.clone();
         registers.untyped_planning = self.untyped_planning;
-        registers.color_orders[0] = self.color_order;
+        registers.color_orders = self.color_orders;
+        registers.vertex_step_rates = self.vertex_step_rates;
+        registers.texel_numbers = self.texel_numbers.clone();
+        if let Some(class) = self.primitive_class {
+            registers.primitive_class = Some(class);
+            (registers.target_layers, registers.per_sample) = (Some(1), Some(false));
+        }
         let attribute = |(bytes, table_dword, offset): &([u8; 4], u32, u16)| {
             let [register, components, table_register, index_register] = *bytes;
             FetchAttribute {

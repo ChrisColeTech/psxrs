@@ -76,6 +76,18 @@ impl PartImages {
     }
 }
 
+/// The view kind and layer range an array target a T# shows is sampled through; a 2D target's
+/// one layer stays `REMAINING`.
+pub(super) fn array_view(target: &Target, texture: &Texture) -> (vk::ImageViewType, (u32, u32)) {
+    let layers = target.spec.layers;
+    if layers <= 1 {
+        return (vk::ImageViewType::TYPE_2D, (0, vk::REMAINING_ARRAY_LAYERS));
+    }
+    let first = texture.base_layer.min(layers - 1);
+    let last = texture.last_layer.min(layers - 1);
+    (vk::ImageViewType::TYPE_2D_ARRAY, (first, last - first + 1))
+}
+
 impl DrawObjects {
     /// The image the draw samples for `texture` over `target`: the target's own, or a copy of
     /// the part the texture shows (filled when the draw is recorded) in the `format` it is
@@ -89,11 +101,25 @@ impl DrawObjects {
     ) -> Result<&'a Image, Error> {
         let color = vk::ImageAspectFlags::COLOR;
         let whole = target.image.extent;
-        let part = texture.part_of((whole.width, whole.height));
-        let (Some((width, height)), true) = (part, target.image.aspect == color) else {
+        // An array target is sampled whole: its layers are the picture, not a part of it.
+        if target.spec.layers > 1 {
             return Ok(&target.image);
+        }
+        let part = texture.part_of((whole.width, whole.height));
+        let feedback = self.feedback.contains(&target.spec.address);
+        let extent = match (part, feedback, target.image.aspect == color) {
+            (Some((width, height)), _, true) => vk::Extent2D { width, height },
+            // A draw that samples the target it draws into reads the copy made before it, so
+            // the console's feedback order holds where a whole-target copy is needed.
+            (_, true, true) => {
+                let (width, height) = (
+                    texture.width.min(whole.width),
+                    texture.height.min(whole.height),
+                );
+                vk::Extent2D { width, height }
+            }
+            _ => return Ok(&target.image),
         };
-        let extent = vk::Extent2D { width, height };
         if let Some(shared) = images.shared.find(target, extent, format) {
             self.shared_parts.push(shared);
             let index = self.shared_parts.len() - 1;

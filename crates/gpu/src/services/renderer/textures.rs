@@ -103,7 +103,9 @@ pub(crate) mod integer_formats;
 /// The data format and number type of `32_UINT`, which an image atomic's `R32ui` image takes.
 const UINT32: (u32, u32) = (4, 4);
 
-/// What the texture is and the view the program's `shape` reads it through.
+/// What the texture is and the view the program's `shape` reads it through; the gfx10 test's
+/// own entry (`tests/build.rs`), as the draw path asks `shaped` with the texels it knows.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn texture(
     texture: &Texture,
     shape: ImageShape,

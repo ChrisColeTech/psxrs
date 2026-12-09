@@ -146,7 +146,6 @@ impl RenderDevice {
         self.end_batch(why)
     }
 
-    /// `counted`: the token a counted draw's count is kept under.
     fn add(&mut self, request: &DrawRequest, counted: Option<u64>) -> Result<(), Error> {
         self.commands.check()?;
         self.retention.check()?;

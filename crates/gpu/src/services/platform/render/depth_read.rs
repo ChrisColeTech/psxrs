@@ -40,10 +40,12 @@ impl DrawObjects {
     }
 }
 
-/// Refuses a draw that samples a target it writes.
+/// Refuses a draw that samples a target it writes, unless the recorder has marked it
+/// (`request.feedback`: the draw samples a copy made before it, `parts.rs`).
 pub(super) fn refuse_own(request: &DrawRequest, sampled: &[u64]) -> Result<(), Error> {
     let mut written = request.written_targets();
-    match written.find(|address| sampled.contains(address)) {
+    let feedback = &request.feedback;
+    match written.find(|address| sampled.contains(address) && !feedback.contains(address)) {
         Some(address) => Err(Error::Unsupported(format!(
             "a draw that samples its own target at {address:#x}"
         ))),

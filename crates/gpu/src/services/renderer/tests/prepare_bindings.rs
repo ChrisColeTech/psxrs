@@ -87,7 +87,8 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
             .collect();
         assert_eq!(memory.reads.lock().expect("reads").len(), 64);
         memory.reads.lock().expect("reads").clear();
-        let actual = bound::bound(&stage, &memory, (&|_| false, &|_| None), &mut pool)
+        let host = crate::services::platform::HostSpans::new();
+        let actual = bound::bound(&stage, &memory, (&|_| false, &|_| None, &host), &mut pool)
             .expect("real bindings");
         assert_eq!(
             *memory.reads.lock().expect("reads"),

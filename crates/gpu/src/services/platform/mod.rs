@@ -16,6 +16,7 @@ mod graphics;
 mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
+mod host_spans;
 mod loader;
 mod mesh;
 mod pipeline;
@@ -31,6 +32,7 @@ mod table_limits;
 mod vulkan;
 mod wave_memory;
 mod wave_run;
+mod wave_status;
 
 pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use compute_buffers::run as run_compute_buffers;
@@ -38,6 +40,7 @@ pub(crate) use compute_images::ImageArray;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
+pub(crate) use host_spans::HostSpans;
 pub(crate) use present::Presenter;
 pub(crate) use render::{
     DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,

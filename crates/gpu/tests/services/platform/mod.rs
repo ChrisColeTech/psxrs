@@ -23,6 +23,12 @@ mod device_features;
 mod device_name;
 #[path = "../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../src/services/platform/guest_import_calls.rs"]
+mod guest_import_calls;
+#[path = "../../../src/services/platform/guest_map_buffer.rs"]
+mod guest_map_buffer;
+#[path = "../../../src/services/platform/host_spans.rs"]
+mod host_spans;
 #[path = "../../../src/services/platform/loader.rs"]
 mod loader;
 #[path = "../../../src/services/platform/mesh.rs"]
@@ -45,6 +51,8 @@ mod table_limits;
 #[allow(unused_imports)]
 pub(crate) use compute::{Binding, Compute};
 pub(crate) use context::Context;
+#[allow(unused_imports)]
+pub(crate) use host_spans::HostSpans;
 #[allow(unused_imports)]
 pub(crate) use render::{DispatchImage, DispatchRun, TableImageIndex};
 pub(crate) use render::{KeptTexture, RenderDevice, TableImage};

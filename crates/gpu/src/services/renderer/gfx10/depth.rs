@@ -26,8 +26,6 @@
 //! a surface that keeps stencil in its HTILE is always refused. A new surface that a draw
 //! reads before any clear of ours starts as its HTILE and stencil plane say (`depth_start`).
 
-use ash::vk;
-
 use super::depth_surface::{HTILE, STENCIL_READ_ONLY, Z_READ_ONLY, device_format, surface};
 use super::htile::Use;
 use super::reader::Reader;
@@ -39,10 +37,10 @@ use crate::model::pipeline_state::DepthTest;
 use crate::model::stencil_state;
 use crate::services::renderer::request::{DepthSpec, TargetSpec};
 use crate::services::renderer::stencil;
+use ash::vk;
 
 /// The stencil state of front and back faces.
 type Faces = (vk::StencilOpState, vk::StencilOpState);
-
 const STENCIL_TEST: u32 = 1;
 const DEPTH_TEST: u32 = 2;
 const DEPTH_WRITE: u32 = 4;
@@ -120,6 +118,8 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
                 format: format(&target)?,
                 levels: target.layout.levels,
                 level: target.layout.level,
+                layers: 1,
+                layer: 0,
             },
             clear: None,
             stencil_clear: None,

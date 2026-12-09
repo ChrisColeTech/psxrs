@@ -113,14 +113,20 @@ fn save_root(own: Option<&Path>) -> Result<PathBuf, RegistryError> {
 
 const NOT_SET: &str = "the variable is not set";
 
-/// The user's local application data, where a player keeps saves and a title's storage, or the
-/// variable that should name it: `%LOCALAPPDATA%` on Windows; `~/Library/Application Support` on
-/// macOS (the launcher's `dirs::data_local_dir()` there, docs/13 §4.8).
-fn local_data() -> Result<PathBuf, &'static str> {
+/// The variable that names the user's local application data, and the folder below it:
+/// `%LOCALAPPDATA%` on Windows; `$HOME` + `Library/Application Support` on macOS (docs/13 §4.8).
+pub(crate) fn local_place() -> (&'static str, &'static str) {
     #[cfg(windows)]
     let (variable, below) = ("LOCALAPPDATA", "");
     #[cfg(not(windows))]
     let (variable, below) = ("HOME", "Library/Application Support");
+    (variable, below)
+}
+
+/// The user's local application data, where a player keeps saves and a title's storage, or the
+/// variable that should name it (`local_place`).
+fn local_data() -> Result<PathBuf, &'static str> {
+    let (variable, below) = local_place();
     let named = std::env::var_os(variable).filter(|value| !value.is_empty());
     named
         .map(|value| PathBuf::from(value).join(below))
