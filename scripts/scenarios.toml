@@ -260,6 +260,16 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
          "(wait 30 | shot after) * 16"]
 
+[firstlight-skipmovie]
+extends = "firstlight-stall"
+about = "firstlight-stall's route to the story cutscene (v_int_therapy), then Options and Cross to skip it, then movement"
+seconds = 480
+window = [0, 480]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "wait 60", "shot movie", "(press Options~3 ; 6 | shot options | press Cross~3 ; 8 | shot skip) * 5",
+         "(press LLeft~3 ; 1 | press RRight~3 ; 1 | shot play) * 8"]
+
 [firstlight-long]
 purpose = "play"
 title = "inFAMOUS First Light"
