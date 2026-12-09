@@ -12,8 +12,9 @@ static inline int lx_watched(uint64_t a, uint32_t n) {
     lx_watch_address=v?strtoull(v,0,16):~0ull; lx_watch_ready=1; }
   return lx_watch_address!=~0ull && a<lx_watch_address+8 && lx_watch_address<a+n;
 }
-static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
-  if (lx_range(c,a,n)) {
+/* A tagged guest pointer's writer (`PSXRS_DIAG_TAG`, `c_header.rs` names the value). */
+static inline void lx_store_at(Cpu *c,uint64_t a,uint32_t n,uint64_t v,const char *file,int line) {
+  if (lx_range_at(c,a,n,file,line)) {
     if (lx_watched(a,n)) {
       fprintf(stderr,"lift watch store at=%llx n=%u value=%llx rip=%llx rsp=%llx\n",
         (unsigned long long)a,n,(unsigned long long)v,(unsigned long long)c->rip,
@@ -23,4 +24,5 @@ static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
     lx_guest_put(LX_MEMORY_BASE(c)+a,n,v);
   }
 }
+#define lx_store(c,a,n,v) lx_store_at((c),(a),(n),(v),__FILE__,__LINE__)
 "#;

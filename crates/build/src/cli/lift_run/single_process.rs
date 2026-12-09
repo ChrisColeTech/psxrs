@@ -118,20 +118,21 @@ pub(super) fn refuse_call(
 /// an import that waits for another guest thread's import does not stop that one.
 fn serve(call: &ImportCall<'_>) -> Option<(u64, bool)> {
     let run = RUN.lock().unwrap_or_else(PoisonError::into_inner).clone()?;
-    let args = import_args::ImportArgs {
-        call,
-        access: &run.access,
-    };
     let (thread, caller) = (call.thread, call.caller);
     let answered = match run.bound.get(call.index as usize) {
         Ok(import) => {
+            let (library, nid) = (import.module().to_owned(), import.nid().to_owned());
+            let args = import_args::ImportArgs {
+                call,
+                access: &run.access,
+                import: (&library, &nid),
+            };
             let bound = os::BoundCall {
                 backend: Backend::Lift,
                 thread,
                 caller,
                 args: &args,
             };
-            let (library, nid) = (import.module().to_owned(), import.nid().to_owned());
             let result = run.registry.call_bound(import, bound);
             if let Err(error) = &result
                 && faults::is_fault(error)

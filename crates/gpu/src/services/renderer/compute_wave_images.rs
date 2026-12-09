@@ -54,6 +54,7 @@ fn bound(
     user: &[u32],
     guest: &dyn GuestAccess,
     is_target: &dyn Fn(u64) -> bool,
+    keeps: Option<&RenderDevice>,
 ) -> Result<Bound, Error> {
     let mut params = user.to_vec();
     params.resize(PARAM_USER_WORDS as usize, 0);
@@ -81,7 +82,10 @@ fn bound(
         let integers = image.number != TexelNumber::Float;
         let (key, view) = stored_key(&described, image.shape, (false, integers))?;
         let target = target_read(&described, is_target(at));
-        let texels = match target {
+        // A surface the device already holds (a dispatch stored to it) is bound as it is: its
+        // texels are read again only when it has no image here (docs/waves/M7.md §21).
+        let kept = !target && keeps.is_some_and(|device| device.keeps(&key));
+        let texels = match target || kept {
             true => None,
             false => Some(match read.iter().find(|(it, _)| *it == described) {
                 Some((_, texels)) => Arc::clone(texels),
@@ -175,13 +179,19 @@ pub(crate) fn run_wave(
             let text = "a wave-model program that reads images, with no render device to hold them";
             return refuse(text.into());
         }
-        let found = bound(run.module, run.user, guest, &|_| false)?;
+        let found = bound(run.module, run.user, guest, &|_| false, None)?;
         watch.mark(Phase::Bound);
         let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]));
         watch.finish(Phase::Waited);
         return ran;
     };
-    let found = bound(run.module, run.user, guest, &|at| device.holds_target(at))?;
+    let found = bound(
+        run.module,
+        run.user,
+        guest,
+        &|at| device.holds_target(at),
+        Some(&*device),
+    )?;
     watch.mark(Phase::Bound);
     let params = found.params;
     let ran = device.dispatch_with(&found.images, &found.samplers, |images, samplers| {

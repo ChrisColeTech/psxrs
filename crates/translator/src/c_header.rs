@@ -120,9 +120,27 @@ static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
   if (LX_OUTSIDE(c,a,n)) { c->unsupported_address=a;
     c->unsupported_class=5; c->halted=1; return 0; } return 1;
 }
-static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
+/* The access that left the window, named by the generated C's line (`PSXRS_DIAG_FAULT`): the
+   halt's rip is the last transfer, not the access, so a class-5 halt needs this to be found. */
+static inline int lx_range_at(Cpu *c, uint64_t a, uint32_t n, const char *file, int line) {
+  if (!lx_range(c,a,n)) {
+    static int on=-1;
+    if (on<0) on=getenv("PSXRS_DIAG_FAULT")!=0;
+    if (on) { fprintf(stderr,"lift range fault at=%llx n=%u %s:%d\n",
+      (unsigned long long)a,n,file,line); fflush(stderr); }
+    return 0;
+  }
+  return 1;
+}
+/* A raw guest read for the halt report: the stack it prints may hold a tagged value, and the
+   report must read it as data, never as an address to follow. */
+static inline uint64_t lx_load_raw(Cpu *c,uint64_t a,uint32_t n) {
   return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
 }
+static inline uint64_t lx_load_at(Cpu *c,uint64_t a,uint32_t n,const char *file,int line) {
+  return lx_range_at(c,a,n,file,line) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
+}
+#define lx_load(c,a,n) lx_load_at((c),(a),(n),__FILE__,__LINE__)
 /* Stores `value` if memory still holds `*seen`, in one atomic step; if not, reads what it holds
    into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */
 static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t value) {

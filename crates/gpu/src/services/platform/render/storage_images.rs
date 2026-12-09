@@ -14,22 +14,14 @@ use crate::services::platform::resources::{Image, ViewKey};
 use crate::services::renderer::request::{StoredImageSpec, StoredKey, TextureView};
 use crate::services::renderer::textures::target_views::{target_view, view_family};
 
-/// Prepares a draw before it is recorded (`record.rs`): its Global Data Share append counter
-/// starts at zero, and each render target its pixel program stores to is moved to `GENERAL`.
+/// Prepares a draw before it is recorded (`record.rs`): each render target its pixel program
+/// stores to is moved to `GENERAL`. Its Global Data Share append counter was zeroed by the
+/// host once for the batch (`add.rs`), never by a fill in this recording.
 pub(super) fn prepare(
-    device: &ash::Device,
     buffer: vk::CommandBuffer,
     objects: &DrawObjects,
     targets: &mut HashMap<u64, Target>,
 ) -> Result<(), Error> {
-    // The console's counter is reset before a list is built; one carried across draws runs off
-    // its buffer.
-    if let Some(gds) = objects.gds {
-        // SAFETY: the buffer is the device's GDS, `GDS_BYTES` long, outside any render pass.
-        unsafe {
-            device.cmd_fill_buffer(buffer, gds, 0, crate::constants::GDS_BYTES, 0);
-        }
-    }
     for address in &objects.storage_targets {
         let target = targets
             .get_mut(address)

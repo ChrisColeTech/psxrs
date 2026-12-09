@@ -83,7 +83,14 @@ int lx_host_mem_read(uint64_t address,void*dst,size_t n,uint64_t*fault){
 int lx_host_mem_write(uint64_t address,const void*src,size_t n,uint64_t*fault){
  access_armed=1;access_fault=0;
  if(sigsetjmp(access_guard,1)){access_armed=0;if(fault)*fault=access_fault;return 0;}
- memcpy(guest_base+address,src,n);access_armed=0;return 1;}
+ memcpy(guest_base+address,src,n);access_armed=0;
+ /* A host write of a tagged pointer (`PSXRS_DIAG_TAG`, the guest store's sibling). */
+ static uint64_t tag;static int ready;
+ if(!ready){const char*t=getenv("PSXRS_DIAG_TAG");tag=t?strtoull(t,0,16):0;ready=1;}
+ if(tag)for(size_t at=0;at+8<=n;at+=8){uint64_t v;memcpy(&v,(const unsigned char*)src+at,8);
+  if((v>>40)==(tag>>40))fprintf(stderr,"lift host tag write at=%llx value=%llx bytes=%zu\n",
+   (unsigned long long)(address+at),(unsigned long long)v,n);}
+ return 1;}
 "#;
 
 /// Guest memory: reservation, commit, decommit, protection, and the module/data/TLS loaders whose

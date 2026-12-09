@@ -33,6 +33,7 @@ mod vulkan;
 mod wave_memory;
 mod wave_run;
 mod wave_status;
+mod wave_table;
 
 pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use compute_buffers::run as run_compute_buffers;

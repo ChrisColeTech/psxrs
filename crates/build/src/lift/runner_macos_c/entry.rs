@@ -10,7 +10,7 @@ pub const FAULT: &str = r#"static void report_thread(const char*what,uint64_t id
   (unsigned long long)c->dispatch_source,c->dispatch_kind);
  for(int i=0;i<16;i++)n+=(size_t)snprintf(text+n,sizeof(text)-n," %s=%llx",names[i],(unsigned long long)c->gpr[i]);
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"\nlift thread %s stack (rsp offset:qword; a return sits above its call's frame)",what);
- for(int i=0;i<24;i++){uint64_t word=lx_load(c,c->gpr[4]+(uint64_t)i*8,8);n+=(size_t)snprintf(text+n,sizeof(text)-n," +%x:%llx",i*8,(unsigned long long)word);}
+ for(int i=0;i<24;i++){uint64_t word=lx_load_raw(c,c->gpr[4]+(uint64_t)i*8,8);n+=(size_t)snprintf(text+n,sizeof(text)-n," +%x:%llx",i*8,(unsigned long long)word);}
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"\n");fflush(stderr);write(2,text,n);}
 /* A guest window fault while the host is in `lx_guest_read/write` is the host's named error; any
    other guest-window fault is a genuine guest fault, named and then re-raised (docs/13 §3.3 item 5:
@@ -19,7 +19,9 @@ static void guest_signal(int sig,siginfo_t*info,void*context){(void)sig;(void)co
  uint64_t addr=(uint64_t)(uintptr_t)info->si_addr;
  uint64_t guest=guest_base?addr-(uint64_t)(uintptr_t)guest_base:1;
  if(access_armed&&guest_base&&guest<LX_GUEST_BOUND){access_fault=addr;access_armed=0;siglongjmp(access_guard,1);}
- static const char message[]="lift: guest fault outside a guarded access\n";write(2,message,sizeof(message)-1);
+ char message[96];int n=snprintf(message,sizeof message,
+   "lift: guest fault outside a guarded access at=%llx\n",(unsigned long long)addr);
+  if(n>0)write(2,message,(size_t)n);
  signal(SIGBUS,SIG_DFL);signal(SIGSEGV,SIG_DFL);raise(sig);}
 static void install_signals(void){struct sigaction action;memset(&action,0,sizeof(action));
  action.sa_sigaction=guest_signal;action.sa_flags=SA_SIGINFO;sigemptyset(&action.sa_mask);
