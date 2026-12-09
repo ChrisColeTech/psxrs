@@ -2,7 +2,7 @@
 
 Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, floor at `4809e817`, B-0 at
 `a65b8dd9`, M5c at `2c0d913e`, M6 at `25f40023`, M7 **in progress** (last increment merged
-`8e92bf15` + `3c119e30`, `macos` at `6f07c0ab`; last audited `29378d0a` against docs/13 rev 4,
+`8e92bf15` + `3c119e30`, `macos` at `1f3f2809`; last audited `29378d0a` against docs/13 rev 4,
 2026-12-09). This file tracks the waves
 of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
 Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
@@ -178,7 +178,7 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-Nothing. M7 is paused at `macos` `6f07c0ab`; the `m7b`/`m7c` worktrees are removed and their branches deleted (both merged). The incomplete First Light index-window/blank-depth bisect harness is preserved on branch `m7b-bisect-wip` (`00bbc889`) for the next session — it does not build cleanly (clippy `type_complexity`, a missing `vertex_range::index_ends` path in test builds) and was not merged.
+Nothing. M7 is paused at `macos` `1f3f2809`; the `m7b`/`m7c` worktrees are removed and their branches deleted (both merged). The incomplete First Light index-window/blank-depth bisect harness is preserved on branch `m7b-bisect-wip` (`00bbc889`) for the next session — it does not build cleanly (clippy `type_complexity`, a missing `vertex_range::index_ends` path in test builds) and was not merged.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
  each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

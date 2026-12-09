@@ -8,7 +8,7 @@ the live state of `macos`.
 
 ## 1. Where things stand
 
-Feature branch `macos`, tip **`b3d928f7`** (pushed). Base `2153924d`. Waves merged, in order:
+Feature branch `macos`, tip **`1f3f2809`** (pushed). Base `2153924d`. Waves merged, in order:
 
 | Wave | State |
 |---|---|
@@ -109,7 +109,7 @@ titles.
 ## 5. Repository state
 
 - **Worktrees:** `/Users/chris/Projects/psxrs` (`macos`) only.
-- **Branches:** `macos` (`b3d928f7`), `main`, `m7b-bisect-wip` (`00bbc889`, unmerged diagnostics).
+- **Branches:** `macos` (`1f3f2809`), `main`, `m7b-bisect-wip` (`00bbc889`, unmerged diagnostics).
   The `m7b`/`m7c` branches and worktrees are merged and removed.
 - **No** `psxrs-build` processes running; no GPU grant outstanding.
 - **Dumps (read-only):** `/Users/chris/games/inFAMOUS-First-Light/CUSA00575` (+`-patch`) and
@@ -121,7 +121,7 @@ titles.
 
 ## 6. Next session (in order)
 
-1. From `macos` `b3d928f7`, cut a fresh M7 worktree. **First Light hang:** finish the index-range
+1. From `macos` `1f3f2809`, cut a fresh M7 worktree. **First Light hang:** finish the index-range
    bisect (or rewrite it), isolate the hanging indices, and fix the cause — prove it with **5
    consecutive runs of ≥180 s with zero device loss**, then a play run that reaches the menu and
    gameplay.
