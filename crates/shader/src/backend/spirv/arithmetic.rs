@@ -2,9 +2,23 @@ use rspirv::spirv::{Decoration, GLOp, Op, Word};
 
 use super::{Emitter, backend_error};
 use crate::constants::SHIFT_MASK;
-use crate::model::{BinaryOp, Error, ValueId};
+use crate::model::{BinaryOp, Error, ShaderStage, ValueId};
 
 impl Emitter<'_> {
+    /// Each hardware float instruction rounds on its own, so its result carries
+    /// `NoContraction`, except in a pixel program (D5, `docs/waves/M7.md` §26): MoltenVK keeps
+    /// the decoration by calling an `[[clang::optnone]]` function for every such operation,
+    /// which made First Light's lit pixels about 13 times slower and its batches outlast
+    /// Metal's watchdog. A pixel program's colour may differ in the last bit where a device
+    /// fuses a product into a sum. reference-matched: shadPS4
+    /// `backend/spirv/emit_spirv_floating_point.cpp:9-17` (contraction allowed for fragment
+    /// and compute stages; vertex stages keep it, so positions agree across pipelines).
+    pub(super) fn rounds_alone(&mut self, id: Word) {
+        if self.binary.stage != ShaderStage::Pixel {
+            self.builder.decorate(id, Decoration::NoContraction, []);
+        }
+    }
+
     /// A zero operand makes the product 0.0, whatever the other operand is.
     fn legacy_multiply(&mut self, left: Word, right: Word) -> Result<Word, Error> {
         let float = self.types.float;
@@ -14,8 +28,7 @@ impl Emitter<'_> {
             .builder
             .f_mul(float, None, left, right)
             .map_err(backend_error)?;
-        self.builder
-            .decorate(product, Decoration::NoContraction, []);
+        self.rounds_alone(product);
         let left_zero = self
             .builder
             .f_ord_equal(boolean, None, left, zero)
@@ -33,7 +46,7 @@ impl Emitter<'_> {
             .map_err(backend_error)
     }
 
-    /// Each hardware float instruction rounds on its own, so results carry `NoContraction`.
+    /// A float operation, rounded on its own (`rounds_alone`).
     fn float_binary(
         &mut self,
         index: usize,
@@ -60,7 +73,7 @@ impl Emitter<'_> {
             }
         }
         .map_err(backend_error)?;
-        self.builder.decorate(id, Decoration::NoContraction, []);
+        self.rounds_alone(id);
         self.set_float(index, id)
     }
 

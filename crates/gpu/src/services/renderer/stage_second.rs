@@ -67,7 +67,12 @@ pub(super) fn untyped_formats(
     let reads = &module.untyped_reads;
     reads.with(&mut modules.read_scratch, user_data, memory, |words| {
         let each = module.resources.untyped.iter().map(|_| {
-            let word = words.next()?.get(3).copied().unwrap_or_default();
+            let all = words.next()?;
+            // With the draw trace, each untyped load's V# (`docs/waves/M7.md` §26).
+            if super::super::draw_trace::traced() {
+                eprintln!("draw trace untyped V# {all:08x?}");
+            }
+            let word = all.get(3).copied().unwrap_or_default();
             UntypedFormat::of_gfx7(word).map_err(|error| Error::Shader(error.to_string()))
         });
         each.collect()

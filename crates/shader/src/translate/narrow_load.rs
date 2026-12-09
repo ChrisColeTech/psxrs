@@ -3,12 +3,14 @@
 //! bits are sign- or zero-extended to the register's word; a normalized one becomes a float:
 //! UNORM `u / (2^n - 1)`, SNORM `max(-1, s / (2^(n-1) - 1))`, SNORM_NZ `(2s + 1) / (2^n - 1)`
 //! (the last is reference-matched: shadPS4 `ir/reinterpret.h:81-86` `Sint16ToSnormNz`, and the
-//! renderer's fetch path, `renderer/attributes.rs`).
+//! renderer's fetch path, `renderer/attributes.rs`). A 16-bit FLOAT channel is a half
+//! (reference-matched: shadPS4 `ir/passes/lower_buffer_format_to_raw.cpp:72-77`, `Unpack2x16`
+//! in the V#'s number format).
 
 use super::Translator;
 use crate::constants::{
-    BYTE_TO_DWORD_SHIFT, NUMBER_FORMAT_SINT, NUMBER_FORMAT_SNORM, NUMBER_FORMAT_SNORM_NZ,
-    NUMBER_FORMAT_UINT, NUMBER_FORMAT_UNORM,
+    BYTE_TO_DWORD_SHIFT, NUMBER_FORMAT_FLOAT, NUMBER_FORMAT_SINT, NUMBER_FORMAT_SNORM,
+    NUMBER_FORMAT_SNORM_NZ, NUMBER_FORMAT_UINT, NUMBER_FORMAT_UNORM,
 };
 use crate::model::{
     BinaryOp, ChannelSelect, Error, Instruction, Operand, UnaryOp, UntypedFormat, ValueId,
@@ -35,7 +37,7 @@ fn fields(data_format: u8) -> Option<(u32, u8, u32)> {
 fn floating(number: u8) -> bool {
     matches!(
         number,
-        NUMBER_FORMAT_UNORM | NUMBER_FORMAT_SNORM | NUMBER_FORMAT_SNORM_NZ
+        NUMBER_FORMAT_UNORM | NUMBER_FORMAT_SNORM | NUMBER_FORMAT_SNORM_NZ | NUMBER_FORMAT_FLOAT
     )
 }
 
@@ -65,7 +67,8 @@ impl Translator<'_> {
             NUMBER_FORMAT_UINT,
             NUMBER_FORMAT_SINT,
         ];
-        if !known.contains(&number_format) {
+        let half = number_format == NUMBER_FORMAT_FLOAT && width == 2;
+        if !known.contains(&number_format) && !half {
             let reason = format!(
                 "data format {data_format}, number format {number_format} on a narrow element"
             );
@@ -121,7 +124,7 @@ impl Translator<'_> {
         let within = self.binary(BinaryOp::And, byte, within)?;
         let three = self.constant(3)?;
         let bits = self.binary(BinaryOp::ShiftLeft, within, three)?;
-        let word = self.word(ValueKind::BufferWord { buffer, dword })?;
+        let word = self.guarded_word(ValueKind::BufferWord { buffer, dword })?;
         let shifted = self.binary(BinaryOp::ShiftRightLogical, word, bits)?;
         let mask = self.constant(mask)?;
         let field = self.binary(BinaryOp::And, shifted, mask)?;
@@ -143,6 +146,7 @@ impl Translator<'_> {
         let bits = width * u8::BITS;
         let (dividend, divisor, op) = match number_format {
             NUMBER_FORMAT_UINT | NUMBER_FORMAT_SINT => return Ok(field),
+            NUMBER_FORMAT_FLOAT if width == 2 => return self.unary(UnaryOp::HalfToFloat, field),
             NUMBER_FORMAT_UNORM => (field, ((1u64 << bits) - 1) as f32, UnaryOp::UnsignedToFloat),
             NUMBER_FORMAT_SNORM => {
                 let most = ((1u64 << (bits - 1)) - 1) as f32;

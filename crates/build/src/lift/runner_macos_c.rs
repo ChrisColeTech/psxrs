@@ -167,8 +167,9 @@ static int setup_tls(Cpu*c,uint64_t thread){uint64_t total=0,max=0;for(size_t i=
  *(uint64_t*)(guest_base+tls_slots[i])=gtcb;c->fs_base=gtcb;return 0;}
  /* Defined by the dispatch table (`functions.c`): a nonlocal transfer's return and a listed point. */
 void lx_host_return(Cpu*c,uint64_t slot,uint64_t back);int lx_listed(uint64_t at);
-/* The host's only way into the guest: at c->rip. The portable lane folds MXCSR in its helpers. */
-static void enter_guest(Cpu*c,uint64_t slot,uint64_t back){lx_dispatch(c);lx_host_return(c,slot,back);}
+/* The host's only way into the guest: at c->rip. FPSR's flags are the guest's here (c_mxcsr). */
+static void enter_guest(Cpu*c,uint64_t slot,uint64_t back){lx_mxcsr_load(c);lx_dispatch(c);
+ lx_host_return(c,slot,back);lx_mxcsr_fold(c);}
 static void run_at(Cpu*c,uint64_t a){uint64_t slot=c->gpr[4]-=8;lx_store(c,slot,8,LX_SENTINEL);c->rip=a;
  enter_guest(c,slot,LX_SENTINEL);}
 "#;

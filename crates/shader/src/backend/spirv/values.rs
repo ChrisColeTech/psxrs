@@ -1,3 +1,6 @@
+#[path = "guarded.rs"]
+mod guarded;
+
 use rspirv::spirv::Word;
 
 use super::{Emitter, backend_error};
@@ -81,7 +84,11 @@ impl Emitter<'_> {
                     channel,
                     ..
                 } => self.interpolated(index, *attribute, *channel)?,
-                sample @ ValueKind::Sample { .. } => self.ids[index] = Some(self.sample(sample)?),
+                sample @ ValueKind::Sample { .. } => {
+                    let vec4 = self.types.vec4;
+                    let read = self.guarded(index, vec4, |emitter| emitter.sample(sample))?;
+                    self.ids[index] = Some(read);
+                }
                 ValueKind::Texel {
                     image,
                     coordinates,
@@ -107,7 +114,9 @@ impl Emitter<'_> {
                     self.vertex_input(index, *attribute, *channel)?;
                 }
                 ValueKind::BufferWord { buffer, dword } => {
-                    self.ids[index] = Some(self.buffer_word(*buffer, *dword)?);
+                    let (word, buffer, dword) = (self.types.word, *buffer, *dword);
+                    let read = self.guarded(index, word, |it| it.buffer_word(buffer, dword))?;
+                    self.ids[index] = Some(read);
                 }
                 ValueKind::GuestWord(address) => self.guest_word(index, *address, None)?,
                 ValueKind::GuestBufferWord {

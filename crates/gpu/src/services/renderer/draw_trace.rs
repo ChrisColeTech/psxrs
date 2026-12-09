@@ -123,8 +123,9 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                     .take(DRAW_TRACE_STORAGE_WORDS)
                     .map(|word| format!("{:08x}", u32::from_le_bytes(*word)))
                     .collect();
+                let lists = super::list_trace::lists(bytes);
                 Some(format!(
-                    "{binding}: buf {} [{}]",
+                    "{binding}: buf {} {lists} [{}]",
                     bytes.len(),
                     words.join(" ")
                 ))

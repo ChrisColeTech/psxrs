@@ -14,6 +14,7 @@ use crate::model::Error;
 use crate::services::platform::render::texture_limits::check;
 use crate::services::platform::resources::{HostBuffer, Image, Parts, layers};
 use crate::services::renderer::request::{TextureKey, TextureSpec};
+use crate::services::renderer::textures::biased::unbias;
 
 /// Where a level starts in the staging buffer: a multiple of any element and of four.
 const LEVEL_ALIGNMENT: usize = 16;
@@ -107,7 +108,11 @@ impl Textures {
                         depth: size(surface.depth),
                     }),
             );
+            let start = bytes.len();
             bytes.extend(surface.read_level(source, level, key.swizzle)?);
+            if let Some(width) = key.biased {
+                unbias(&mut bytes[start..], width);
+            }
         }
         let parts = Parts {
             levels: surface.levels,

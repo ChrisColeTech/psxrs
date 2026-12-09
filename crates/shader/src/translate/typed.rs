@@ -118,7 +118,7 @@ impl Translator<'_> {
                     let step = self.constant(component as u32)?;
                     let dword = self.binary(BinaryOp::Add, first, step)?;
                     self.note_record(record, dword, component as u8)?;
-                    let word = self.word(ValueKind::BufferWord { buffer, dword })?;
+                    let word = self.guarded_word(ValueKind::BufferWord { buffer, dword })?;
                     match convert {
                         Some(op) => self.unary(op, word)?,
                         None => word,

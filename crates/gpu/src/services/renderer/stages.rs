@@ -7,8 +7,7 @@ use os::GuestAccess;
 use shader::{FetchShader, ShaderStage, WordPath};
 
 use super::modules::{Key, Module, Modules};
-use crate::constants::KEPT_MODULES;
-use crate::constants::registers::*;
+use crate::constants::{KEPT_MODULES, registers::*};
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
 use crate::services::kept::Shared;
@@ -106,7 +105,6 @@ fn stage(
         ShaderStage::Pixel => super::color_order::orders(registers),
         _ => [shader::COLOR_IN_ORDER; 8],
     };
-    let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
     let rates = [
         registers.get(INSTANCE_STEP_RATE_0),
         registers.get(INSTANCE_STEP_RATE_0 + 1),
@@ -116,7 +114,7 @@ fn stage(
             .with_color_orders(orders)
             .with_step_rates(rates);
         match kind {
-            ShaderStage::Pixel => key.with_primitive_class(class),
+            ShaderStage::Pixel => key.with_pixel(registers),
             _ => key,
         }
     };
@@ -189,9 +187,10 @@ pub(super) fn load(
     let mut load = |place| stage(registers, place, modules, memory);
     let vertex = load((VERTEX_PROGRAM, ShaderStage::Vertex))?;
     let pixel = load((PIXEL_PROGRAM, ShaderStage::Pixel))?;
-    let vertex_words = modules.link(&vertex.module, 0, &Some)?;
+    let vertex_words = modules.link(&vertex.module, (0, false), &Some)?;
     let route = pixel_inputs::route(registers, &pixel.module)?;
-    let pixel_words = modules.link(&pixel.module, 1, &route)?;
+    let set = (1, pixel_inputs::early_tests(registers));
+    let pixel_words = modules.link(&pixel.module, set, &route)?;
     Ok([(vertex, vertex_words), (pixel, pixel_words)])
 }
 

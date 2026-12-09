@@ -190,6 +190,9 @@ impl Submit {
             let GraphicsEvent::EndOfPipe { ident } = event;
             self.driver.raise(ident)?;
         }
+        if let Some(packet) = ring.read_offset_write(next) {
+            self.video.host.execute(&packet, &*self.video.memory)?;
+        }
         Ok(0)
     }
 }

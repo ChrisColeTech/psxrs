@@ -93,6 +93,9 @@ pub struct ShaderRegisters {
     /// A gfx7 vertex program's two instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`): v1 and
     /// v2 read the instance index divided by them, 0 without one.
     pub vertex_step_rates: [u32; 2],
+    /// A pixel program whose MRT0 and MRT1 exports are target 0's two blend sources: both are
+    /// declared at location 0, with indices 0 and 1 (dual-source blending).
+    pub dual_source: bool,
     /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try, when
     /// the wave's view needs a vote in a program that reads other lanes).
     pub lane_scalars: bool,
@@ -135,6 +138,7 @@ impl ShaderRegisters {
             mesh: None,
             lane_scalars: false,
             vertex_step_rates: [0; 2],
+            dual_source: false,
             user_reads: UserReads::default(),
         }
     }

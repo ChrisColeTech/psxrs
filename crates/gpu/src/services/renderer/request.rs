@@ -1,8 +1,7 @@
 //! One draw as the device executes it: everything read out of the registers and guest memory,
 //! in the device's own terms.
 
-use ash::vk;
-use std::sync::Arc;
+use {ash::vk, std::sync::Arc};
 
 use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{DepthTest, Raster, Scissor, Viewport};
@@ -56,8 +55,8 @@ impl From<Vec<u8>> for StreamBytes {
     }
 }
 
-/// What a texture in guest memory is, besides its bytes: two textures with the same key and
-/// the same bytes are one device image.
+/// What a texture in guest memory is, besides its bytes: two textures with the same key and the
+/// same bytes are one device image. `biased`: UBNORM's channel bytes (`textures/biased.rs`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct TextureKey {
     /// Where its bytes start, without the pipe and bank swizzle.
@@ -68,6 +67,7 @@ pub(crate) struct TextureKey {
     /// A 1D image (or array): the device's image is 1D too, for a 1D view.
     pub line: bool,
     pub format: vk::Format,
+    pub biased: Option<u8>,
 }
 
 /// The part of an image a descriptor shows, as the program's image type.

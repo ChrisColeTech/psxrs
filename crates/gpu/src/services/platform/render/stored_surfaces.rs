@@ -15,12 +15,25 @@ use super::super::RenderDevice;
 use super::super::sets::target_key;
 use super::super::targets::Target;
 use super::{DispatchImage, Stored};
+use crate::constants::objects::KEPT_WAVE_SAMPLED;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Image, ImageView, ViewKey};
 use crate::services::renderer::request::StoredKey;
 use crate::services::renderer::textures::target_views::{target_view, view_family};
+
+/// Texels a dispatch uploads (`DispatchImage::texels`).
+type Texels = Arc<Vec<Vec<u8>>>;
+
+/// An image a dispatch only sampled, kept with the texels uploaded to it: the next dispatch
+/// given the same texels (the texel cache's same `Arc`, after it compared every byte) binds it
+/// without an upload.
+pub(in crate::services::platform::render) struct Sampled {
+    key: StoredKey,
+    image: Image,
+    from: Texels,
+}
 
 /// A surface the dispatch holds.
 pub(super) enum Owned {
@@ -30,21 +43,28 @@ pub(super) enum Owned {
     New(StoredKey, Image, bool),
     /// A drawn target, and whether the dispatch stores to it.
     Target(Target, bool),
+    /// Sampled only, with the texels it holds (`Sampled`); whether they are there already.
+    Sampled(StoredKey, Image, Texels, bool),
 }
 
 impl Owned {
     pub fn image(&self) -> &Image {
         match self {
-            Self::Kept(_, image) | Self::New(_, image, _) => image,
+            Self::Kept(_, image) | Self::New(_, image, _) | Self::Sampled(_, image, ..) => image,
             Self::Target(target, _) => &target.image,
         }
     }
 
     pub fn image_mut(&mut self) -> &mut Image {
         match self {
-            Self::Kept(_, image) | Self::New(_, image, _) => image,
+            Self::Kept(_, image) | Self::New(_, image, _) | Self::Sampled(_, image, ..) => image,
             Self::Target(target, _) => &mut target.image,
         }
+    }
+
+    /// Whether the image holds its texels already, so the dispatch uploads none.
+    pub fn holds_texels(&self) -> bool {
+        matches!(self, Self::Sampled(_, _, _, true))
     }
 }
 
@@ -124,10 +144,22 @@ impl RenderDevice {
                 target.ok_or_else(|| Error::Driver(format!("no render target at {at:#x}")));
             return Ok(Owned::Target(target?, stored));
         }
+        let sampled = self.held.sampled.remove(&key.address);
         let kept = self.held.stored.remove(&key.address);
-        Ok(match kept.filter(|it| it.key.covers(key)) {
-            Some(kept) => Owned::Kept(*key, kept.image),
-            None => Owned::New(
+        let texels = bindings.iter().find_map(|it| it.texels.clone());
+        Ok(match (kept.filter(|it| it.key.covers(key)), texels) {
+            (Some(kept), _) => Owned::Kept(*key, kept.image),
+            (None, Some(texels)) if !stored => {
+                let same = |it: &Sampled| it.key == *key && Arc::ptr_eq(&it.from, &texels);
+                match sampled.filter(same) {
+                    Some(it) => Owned::Sampled(*key, it.image, texels, true),
+                    None => {
+                        let image = super::stored_parts::new_image(self, key, false)?;
+                        Owned::Sampled(*key, image, texels, false)
+                    }
+                }
+            }
+            (None, _) => Owned::New(
                 *key,
                 super::stored_parts::new_image(self, key, stored)?,
                 stored,
@@ -146,6 +178,14 @@ impl RenderDevice {
                     self.held.stored.insert(key.address, Stored { key, image });
                 }
                 Owned::New(..) => {}
+                Owned::Sampled(key, image, from, _) if ran => {
+                    if self.held.sampled.len() >= KEPT_WAVE_SAMPLED {
+                        self.held.sampled.clear();
+                    }
+                    let sampled = Sampled { key, image, from };
+                    self.held.sampled.insert(key.address, sampled);
+                }
+                Owned::Sampled(..) => {}
                 Owned::Target(mut target, stored) => {
                     if stored && ran {
                         target.fresh = false;

@@ -192,7 +192,7 @@ impl Translator<'_> {
             let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
             let dword = self.binary(BinaryOp::ShiftRightLogical, byte_offset, shift)?;
             self.note_record(record, dword, index)?;
-            let value = self.word(ValueKind::BufferWord { buffer, dword })?;
+            let value = self.guarded_word(ValueKind::BufferWord { buffer, dword })?;
             self.write(instruction, register, value)?;
         }
         Ok(())

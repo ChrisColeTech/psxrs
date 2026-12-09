@@ -40,6 +40,8 @@ pub struct WaveModule {
     pub shared_bytes: u32,
     /// The textures and samplers the dispatch binds, by slot (`wave_layout::PARAM_*`).
     pub images: Vec<WaveImage>,
+    /// Some instruction writes guest memory by address (`constants::wave::MEMORY_WRITES`).
+    pub writes_memory: bool,
 }
 
 impl WaveModule {
@@ -72,6 +74,9 @@ pub fn compile_wave(binary: &ShaderBinary, resources: u32) -> Result<WaveModule,
             image.shape = *shape;
         }
     }
+    let writes = crate::constants::wave::MEMORY_WRITES;
+    let writes_memory =
+        (facts.names.iter()).any(|name| writes.iter().any(|start| name.starts_with(start)));
     let plan = plan::Plan::of(&instructions, &facts)?;
     let both = (&facts, &images);
     let (spirv, uses_gds, shared_bytes) = emit::emit(&instructions, both, &plan, &entry)?;
@@ -81,5 +86,6 @@ pub fn compile_wave(binary: &ShaderBinary, resources: u32) -> Result<WaveModule,
         uses_gds,
         shared_bytes,
         images: images.images,
+        writes_memory,
     })
 }

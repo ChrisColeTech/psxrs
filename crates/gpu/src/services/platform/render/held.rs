@@ -10,6 +10,7 @@ use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
 use super::sampler_cache::Samplers;
 use super::stored::Stored;
+use super::stored::stored_surfaces::Sampled;
 use super::stream_buffers::StreamBuffers;
 use super::tables::DeviceTables;
 use super::textures::Textures;
@@ -35,6 +36,9 @@ pub(super) struct Held {
     pub(super) parts: PartImages,
     /// The images dispatches stored to, by guest address (`stored.rs`).
     pub(super) stored: HashMap<u64, Stored>,
+    /// The images dispatches sampled, by guest address, with the texels uploaded to them
+    /// (`stored_surfaces.rs`, `renderer/wave_texels.rs`).
+    pub(super) sampled: HashMap<u64, Sampled>,
     /// The kept bindless tables (`tables.rs`).
     pub(super) tables: DeviceTables,
     /// The guest memory a large storage buffer is bound from, imported once per range
@@ -71,6 +75,7 @@ impl Held {
             pipelines: Kept::new(KEPT_PIPELINES),
             parts: PartImages::default(),
             stored: HashMap::new(),
+            sampled: HashMap::new(),
             tables: DeviceTables::default(),
             imports: None,
         })

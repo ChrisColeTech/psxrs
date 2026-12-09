@@ -21,6 +21,7 @@ use super::samplers;
 use super::stages::words_at;
 use super::textures::integer_formats::texel_number;
 use super::textures::stored_key;
+use super::wave_texels::TexelCache;
 use super::wave_time::{Phase, Timeline};
 use crate::model::Error;
 use crate::model::descriptors::{Sampler, Texture};
@@ -53,7 +54,7 @@ fn bound(
     user: &[u32],
     guest: &dyn GuestAccess,
     is_target: &dyn Fn(u64) -> bool,
-    keeps: Option<&RenderDevice>,
+    (keeps, cache): (Option<&RenderDevice>, &mut TexelCache),
 ) -> Result<Bound, Error> {
     let mut params = user.to_vec();
     params.resize(PARAM_USER_WORDS as usize, 0);
@@ -81,7 +82,8 @@ fn bound(
         let integers = image.number != TexelNumber::Float;
         let (key, view) = stored_key(&described, image.shape, (false, integers))?;
         let target = target_read(&described, is_target(at));
-        let texels = kept::texels_for(&described, target, keeps, &key, &mut read, guest)?;
+        let reads = (&mut read, &mut *cache);
+        let texels = kept::texels_for(&described, target, keeps, &key, reads, guest)?;
         if image.stored && !target {
             // One surface may be written through two T#s, one showing more levels: the
             // write-back needs the layout that covers every level the device image holds.
@@ -152,7 +154,7 @@ fn dispatch<'a>(run: &'a WaveRun<'_>, params: &'a [u32]) -> WaveDispatch<'a> {
 /// Runs the dispatch over guest memory; a module that reads images runs with them held by
 /// the render `device`, which only such a module needs.
 pub(crate) fn run_wave(
-    runner: &mut WaveRunner,
+    (runner, cache): (&mut WaveRunner, &mut TexelCache),
     run: &WaveRun<'_>,
     (guest, sections): (&dyn GuestAccess, &dyn GuestSections),
     device: Option<&mut RenderDevice>,
@@ -164,7 +166,7 @@ pub(crate) fn run_wave(
             let text = "a wave-model program that reads images, with no render device to hold them";
             return refuse(text.into());
         }
-        let found = bound(run.module, run.user, guest, &|_| false, None)?;
+        let found = bound(run.module, run.user, guest, &|_| false, (None, cache))?;
         watch.mark(Phase::Bound);
         let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]));
         watch.finish(Phase::Waited);
@@ -175,7 +177,7 @@ pub(crate) fn run_wave(
         run.user,
         guest,
         &|at| device.holds_target(at),
-        Some(&*device),
+        (Some(&*device), cache),
     )?;
     watch.mark(Phase::Bound);
     let params = found.params;

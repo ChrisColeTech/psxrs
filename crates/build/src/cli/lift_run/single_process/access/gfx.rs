@@ -11,10 +11,10 @@ impl Access {
     /// GPU-only range has no CPU bit and is refused. A range no HLE call recorded (the image,
     /// a stack) is accepted when the host pages are committed, which is the same CPU-accessible
     /// memory.
+    ///
+    /// The image asks with the low address it already took from the tag (`c_access.rs`
+    /// `lx_range`); a tagged one is taken to its low address here too.
     pub(crate) fn resolve_gfx(&self, address: u64, size: u32, write: bool) -> bool {
-        if !os::gfx::tagged(address) {
-            return false;
-        }
         let low = os::gfx::low(address);
         let allowed = match self.protections.region(low) {
             Ok(Some((_, _, protection))) => protection & if write { 0x2 } else { 0x1 } != 0,

@@ -124,8 +124,9 @@ pub(super) fn primitive_class(primitive: u32) -> u32 {
 
 pub(super) fn blend_factor(number: u32) -> Result<vk::BlendFactor, Error> {
     use vk::BlendFactor as B;
-    // 15 to 18 read a second colour output: dual-source blending is not enabled.
-    const FACTORS: [(u32, vk::BlendFactor); 15] = [
+    // 15 to 18 read the program's second colour output: its export to MRT1 when target 0
+    // blends with one (`Blend::dual_source`).
+    const FACTORS: [(u32, vk::BlendFactor); 19] = [
         (0, B::ZERO),
         (1, B::ONE),
         (2, B::SRC_COLOR),
@@ -139,6 +140,10 @@ pub(super) fn blend_factor(number: u32) -> Result<vk::BlendFactor, Error> {
         (10, B::SRC_ALPHA_SATURATE),
         (13, B::CONSTANT_COLOR),
         (14, B::ONE_MINUS_CONSTANT_COLOR),
+        (15, B::SRC1_COLOR),
+        (16, B::ONE_MINUS_SRC1_COLOR),
+        (17, B::SRC1_ALPHA),
+        (18, B::ONE_MINUS_SRC1_ALPHA),
         (19, B::CONSTANT_ALPHA),
         (20, B::ONE_MINUS_CONSTANT_ALPHA),
     ];

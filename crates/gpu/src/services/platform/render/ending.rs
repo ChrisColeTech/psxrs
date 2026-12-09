@@ -44,6 +44,7 @@ impl RenderDevice {
         let draws = Retained::new(draws, &self.retention);
         flushes::add(why, draws.len());
         if let Some(timing) = timing {
+            crate::services::renderer::list_trace::batch(&timing);
             batch_times::add(why, timing);
         }
         let (context, buffer) = (&self.context, self.commands.buffer);

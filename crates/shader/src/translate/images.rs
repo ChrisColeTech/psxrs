@@ -12,8 +12,8 @@ use crate::constants::{
     IMAGE_TYPE_SHIFT, SAMPLER_DESCRIPTOR_DWORDS,
 };
 use crate::model::{
-    Control, Error, ImageControl, ImageShape, Instruction, Operand, SampleOp, ValueId, ValueKind,
-    ValueType, WordPath,
+    Control, Error, ImageControl, ImageShape, Instruction, Operand, SampleLevel, SampleOp, ValueId,
+    ValueKind, ValueType, WordPath,
 };
 
 /// A depth compare gives one number, in channel 0.
@@ -179,7 +179,17 @@ impl Translator<'_> {
                 lod,
             }
         };
-        let vector = self.program.add_value(ValueType::Vector4, kind)?;
+        // A read at a given level needs no neighbour's coordinates, so it may run where its
+        // lane does alone (`guarded_read`).
+        let vector = match &kind {
+            ValueKind::Sample { op, level, .. }
+                if *op != SampleOp::Lod
+                    && !matches!(level, SampleLevel::Implicit | SampleLevel::Bias(_)) =>
+            {
+                self.guarded_read(ValueType::Vector4, kind)?
+            }
+            _ => self.program.add_value(ValueType::Vector4, kind)?,
+        };
         let mask = match op {
             SampleOp::Gather(_) => 0b1111,
             _ => control.data_mask,

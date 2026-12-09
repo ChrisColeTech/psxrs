@@ -110,6 +110,7 @@ fn add_streams(
         let per_instance = attribute.index_register != 0;
         let offset = u32::from(attribute.offset);
         let range = reach.checked(Fetch::new(&view, offset, per_instance), robust)?;
+        super::stream_trace::outside(vertex.hash, reach.vertices(), &view, &range);
         let address = view.address + range.start;
         let read = stream_bytes((&raw, streams), (memory, pool), address, range.length);
         let mut stream = VertexStream {
@@ -123,6 +124,8 @@ fn add_streams(
                 Error::Request(what)
             })?,
         };
+        let at = (stream.location, stream.offset);
+        super::stream_trace::described(vertex.hash, at, &view, &stream.bytes);
         // Pushed first, so that a refusal of its format still gives its buffer back.
         let format = match attributes::integers(&view) {
             Some(integers) => {

@@ -20,6 +20,28 @@ impl Translator<'_> {
         self.and(self.active, exec)
     }
 
+    /// A memory read (a buffer dword, an explicit-level sample) that the module performs only
+    /// where its lane runs, as the console's wave skips a block no lane is in
+    /// (`backend/spirv/guarded.rs`): elsewhere it reads 0, which a write under the same
+    /// predicate never keeps.
+    pub(super) fn guarded_read(
+        &mut self,
+        ty: ValueType,
+        kind: ValueKind,
+    ) -> Result<ValueId, Error> {
+        let lane = self.lane()?;
+        let value = self.program.add_value(ty, kind)?;
+        if self.known(lane) != Some(true) {
+            self.program.guarded.push((value, lane));
+        }
+        Ok(value)
+    }
+
+    /// A buffer dword read only where its lane runs (`guarded_read`).
+    pub(super) fn guarded_word(&mut self, kind: ValueKind) -> Result<ValueId, Error> {
+        self.guarded_read(ValueType::U32, kind)
+    }
+
     /// The lane's bit of EXEC as it stands; a lane starts in it.
     pub(super) fn in_exec(&mut self) -> Result<ValueId, Error> {
         match self.registers.exec {

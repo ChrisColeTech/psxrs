@@ -1,6 +1,6 @@
 #![allow(clippy::expect_used)]
 
-use gpu::formats::spirv::relink;
+use gpu::formats::spirv::{early_tests, relink};
 
 fn instruction(opcode: u32, operands: &[u32]) -> Vec<u32> {
     [&[(operands.len() as u32 + 1) << 16 | opcode], operands].concat()
@@ -51,4 +51,30 @@ fn unlinkable_modules_are_refused() {
     let mut zero = source;
     zero[5] = 71;
     assert!(relink(&zero, 0, &Some).is_err(), "a zero word count");
+}
+
+/// Early tests go in beside `OriginUpperLeft` (mode 7) as mode 9; a module that replaces
+/// depth (mode 12), or is not asked, is given back as it is.
+#[test]
+fn early_tests_join_the_origin_mode() {
+    let header = vec![0x0723_0203, 0x0001_0300, 0, 16, 0];
+    let origin = [
+        header.clone(),
+        instruction(16, &[4, 7]),
+        instruction(59, &[3, 7, 1]),
+    ]
+    .concat();
+    let early = early_tests(origin.clone(), true).expect("early");
+    let wanted = [
+        header.clone(),
+        instruction(16, &[4, 7]),
+        instruction(16, &[4, 9]),
+        instruction(59, &[3, 7, 1]),
+    ]
+    .concat();
+    assert_eq!(early, wanted);
+    assert_eq!(early_tests(early.clone(), true).expect("again"), early);
+    assert_eq!(early_tests(origin.clone(), false).expect("off"), origin);
+    let depth = [origin, instruction(16, &[4, 12])].concat();
+    assert_eq!(early_tests(depth.clone(), true).expect("depth"), depth);
 }

@@ -92,6 +92,7 @@ fn texture(entry: u32) -> TextureSpec {
             volume: false,
             line: false,
             format: Format::R8G8B8A8_UNORM,
+            biased: None,
         },
         view: TextureView {
             kind: ImageViewType::TYPE_2D,
