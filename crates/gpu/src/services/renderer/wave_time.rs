@@ -22,6 +22,21 @@ fn millis(time: Duration) -> f64 {
     time.as_secs_f64() * 1e3
 }
 
+/// Names the guest program a module key runs, once per key, so a dispatch's line can be
+/// matched with its dumps (`PSXRS_DIAG_COMPUTE_DUMP`, `PSXRS_DIAG_SHADER_SPIRV`).
+pub(crate) fn named(key: u64, program: u64) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static SEEN: OnceLock<Mutex<HashSet<u64>>> = OnceLock::new();
+    if threshold().is_none() {
+        return;
+    }
+    let seen = SEEN.get_or_init(|| Mutex::new(HashSet::new()));
+    if seen.lock().is_ok_and(|mut seen| seen.insert(key)) {
+        eprintln!("diag wave {key:016x} runs program {program:016x}");
+    }
+}
+
 /// Which phase a `Timeline` marks, in the order a dispatch runs them.
 #[derive(Clone, Copy)]
 pub(crate) enum Phase {

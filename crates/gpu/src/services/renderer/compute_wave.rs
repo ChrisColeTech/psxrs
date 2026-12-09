@@ -132,6 +132,7 @@ impl DispatchState {
             .images
             .iter()
             .for_each(|image| (image.number, image.shape).hash(&mut hasher));
+        super::wave_time::named(hasher.finish(), hash);
         let run = WaveRun {
             module,
             key: hasher.finish(),

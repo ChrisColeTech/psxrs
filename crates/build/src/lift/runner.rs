@@ -85,7 +85,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
          memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
          memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
          c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;\
-         uint64_t top=c.gpr[4],back=lx_load(&c,top,8);enter_guest(&c,top,back);\
+         run_at(&c,c.rip);\
          InterlockedExchange(&lifecycle_fault,1);\
          output(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\

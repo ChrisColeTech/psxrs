@@ -132,6 +132,7 @@ pub(crate) fn create_mutex(
     let address = state.memory.allocate(args, name)?;
     args.write_memory(address + MUTEX_FLAGS, &kind.to_le_bytes())?;
     crate::startup_mutex::image::seal(args, address, kind)?;
+    crate::startup_mutex::image::made(args, address, kind, name);
     values.mutexes.insert(
         address,
         MutexObject {

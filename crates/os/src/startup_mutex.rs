@@ -78,11 +78,13 @@ pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), Regi
 type Answer = Result<Value, RegistryError>;
 
 fn run(args: &dyn Args, state: &State, name: &'static str, call: Call) -> Answer {
-    match call {
+    let answer = match call {
         Call::Lock(patience) => lock(args, state, name, patience),
         Call::Unlock => unlock_mutex(args, state),
         Call::Destroy => image::destroy(args, state),
-    }
+    };
+    image::trace(args, name, &answer);
+    answer
 }
 
 /// The mutex a handle names, creating it from a static initializer; `None` if destroyed.
