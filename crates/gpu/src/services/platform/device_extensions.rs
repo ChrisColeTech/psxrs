@@ -121,6 +121,7 @@ impl Supported {
             .shader_storage_image_write_without_format(self.storage_without_format)
             .shader_storage_image_read_without_format(self.storage_read_without_format)
             .independent_blend(self.independent_blend)
+            .dual_src_blend(self.dual_source_blend)
     }
 }
 

@@ -6,6 +6,8 @@ use shader::{
     UntypedFormat, WordPath,
 };
 
+use crate::constants::registers::PRIMITIVE_TYPE;
+use crate::model::Registers;
 use crate::services::kept::Shared;
 
 /// The bits of a descriptor word that a module can depend on: a T#'s type, in its fourth
@@ -33,6 +35,8 @@ pub(super) struct Key {
     /// The draw's primitive class, for a pixel program's ancillary input
     /// (`formats::primitive_class`).
     primitive_class: Option<u32>,
+    /// Whether target 0 blends with a second source, the pixel program's MRT1 export.
+    dual_source: bool,
     /// A gfx7 vertex program's instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`).
     vertex_step_rates: [u32; 2],
     /// The numbers each image's texels hold, from its T# (a second pass, as the tables are).
@@ -73,6 +77,7 @@ impl Key {
             untyped_planning: true,
             color_orders: [shader::COLOR_IN_ORDER; 8],
             primitive_class: None,
+            dual_source: false,
             vertex_step_rates: [0; 2],
             texel_numbers: Vec::new(),
         }
@@ -96,10 +101,18 @@ impl Key {
         self
     }
 
-    /// A pixel program's draw rasterizes primitives of `class`. A gfx7 draw's target has one
-    /// layer and one sample, so the rest of the ancillary input is 0.
-    pub fn with_primitive_class(mut self, class: u32) -> Self {
+    /// A pixel program's draw rasterizes primitives of the class its registers say. A gfx7
+    /// draw's target has one layer and one sample, so the rest of the ancillary input is 0.
+    /// Its MRT1 export is target 0's second source when that target blends with one
+    /// (reference-matched: shadPS4 `renderer_vulkan/vk_pipeline_cache.cpp:224-236`, the
+    /// enabled equation's color factors and, when separate, its alpha ones).
+    pub fn with_pixel(mut self, registers: &Registers) -> Self {
+        let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
         self.primitive_class = Some(class);
+        let blend = crate::model::pipeline_state::blend(registers, 0);
+        let (color, alpha) = (blend.color, blend.alpha);
+        let factors = [color.0, color.2, alpha.0, alpha.2];
+        self.dual_source = blend.enabled && factors.iter().any(|it| (15..=18).contains(it));
         self
     }
 
@@ -130,6 +143,7 @@ impl Key {
         registers.untyped_planning = self.untyped_planning;
         registers.color_orders = self.color_orders;
         registers.vertex_step_rates = self.vertex_step_rates;
+        registers.dual_source = self.dual_source;
         registers.texel_numbers = self.texel_numbers.clone();
         if let Some(class) = self.primitive_class {
             registers.primitive_class = Some(class);

@@ -12,6 +12,14 @@ use crate::services::platform::context::Context;
 
 type States = (Vec<vk::PipelineColorBlendAttachmentState>, Vec<vk::Format>);
 
+/// The factors that read the program's second colour output (`dualSrcBlend`).
+const SECOND_SOURCE: [vk::BlendFactor; 4] = [
+    vk::BlendFactor::SRC1_COLOR,
+    vk::BlendFactor::ONE_MINUS_SRC1_COLOR,
+    vk::BlendFactor::SRC1_ALPHA,
+    vk::BlendFactor::ONE_MINUS_SRC1_ALPHA,
+];
+
 pub(super) fn attachments(context: &Context, colors: &[Color]) -> Result<States, Error> {
     let count = colors
         .iter()
@@ -42,6 +50,15 @@ pub(super) fn attachments(context: &Context, colors: &[Color]) -> Result<States,
     if !context.supported.independent_blend && !states.iter().all(same) {
         let what = "colour targets blended in different ways, or one with no target among \
                     others, on a device without independentBlend";
+        return Err(Error::Unsupported(what.to_owned()));
+    }
+    let second = |it: &Color| {
+        it.factors
+            .iter()
+            .any(|factor| SECOND_SOURCE.contains(factor))
+    };
+    if !context.supported.dual_source_blend && colors.iter().any(second) {
+        let what = "a blend factor of a second source colour on a device without dualSrcBlend";
         return Err(Error::Unsupported(what.to_owned()));
     }
     Ok((states, formats))
