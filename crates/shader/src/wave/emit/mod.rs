@@ -13,6 +13,7 @@ mod guest;
 mod guest_calls;
 mod image;
 mod image_bind;
+mod image_offset;
 mod lanes;
 mod lds;
 mod lds_wave;

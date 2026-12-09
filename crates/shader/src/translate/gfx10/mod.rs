@@ -34,7 +34,7 @@ mod scalar_math;
 mod scalar_ops;
 mod shared_narrow;
 mod shared_ops;
-mod shared_rows;
+pub(in crate::translate) mod shared_rows;
 mod slot_store;
 mod typed_buffer;
 mod vector;

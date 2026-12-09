@@ -50,6 +50,11 @@ impl Translator<'_> {
                 self.low_lane_bit(instruction, id)
             }
             _ => {
+                // A word a write of another type replaced on the other side of a branch keeps
+                // this lane's mask (`kept_masks.rs`).
+                if let Some(mask) = self.kept_mask(operand, id)? {
+                    return Ok(mask);
+                }
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
             }

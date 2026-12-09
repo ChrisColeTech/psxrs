@@ -12,6 +12,9 @@ pub const CONTEXT_BLOCK_WORDS: usize = 0x400;
 /// `SPI_SHADER_PGM_LO_PS`: then the address's high word, two resource words and user data.
 pub const PIXEL_PROGRAM: u32 = 0x2c08;
 pub const VERTEX_PROGRAM: u32 = 0x2c48;
+/// The shader register block's first word (SH): an indirect draw's base vertex and first
+/// instance go to `SHADER_REGISTER_BASE + base_vtx_loc` (`gnm_draws2.rs` `sgpr`).
+pub const SHADER_REGISTER_BASE: u32 = 0x2c00;
 /// Top-left word, then bottom-right.
 pub const SCREEN_SCISSOR: u32 = 0xa00c;
 /// `DB_Z_INFO`.

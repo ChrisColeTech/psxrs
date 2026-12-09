@@ -18,7 +18,7 @@ use crate::model::{ValueId, ValueKind};
 use crate::translate::Translator;
 
 /// `(factor, offset)` of a value.
-type Line = (i64, i64);
+pub(in crate::translate) type Line = (i64, i64);
 
 /// The group's size when its threads are numbered by `ThreadId(0)` alone and the size is a
 /// power of two, else 0.
@@ -28,12 +28,12 @@ pub(in crate::translate) fn group_threads(binary: &ShaderBinary) -> u32 {
     if fits && x.is_power_of_two() { x } else { 0 }
 }
 
-struct Lines<'a> {
-    program: &'a Program,
-    group: i64,
+pub(in crate::translate) struct Lines<'a> {
+    pub(in crate::translate) program: &'a Program,
+    pub(in crate::translate) group: i64,
     /// The loop variables being looked into, with the line each is taken to have.
-    assumed: HashMap<ValueId, Line>,
-    seen: HashMap<ValueId, Option<Line>>,
+    pub(in crate::translate) assumed: HashMap<ValueId, Line>,
+    pub(in crate::translate) seen: HashMap<ValueId, Option<Line>>,
 }
 
 fn scale((factor, offset): Line, by: i64) -> Option<Line> {
@@ -41,7 +41,7 @@ fn scale((factor, offset): Line, by: i64) -> Option<Line> {
 }
 
 impl Lines<'_> {
-    fn line(&mut self, id: ValueId) -> Option<Line> {
+    pub(in crate::translate) fn line(&mut self, id: ValueId) -> Option<Line> {
         if let Some(line) = self
             .assumed
             .get(&id)
@@ -62,6 +62,9 @@ impl Lines<'_> {
         match kind {
             ValueKind::Constant(word) if i32::try_from(word).is_ok() => Some((0, i64::from(word))),
             ValueKind::Input(Input::ThreadId(0)) => Some((1, 0)),
+            // A pixel program's thread number is its device subgroup lane (`translate/wave.rs`
+            // `lane_place`), which a draw's private array is indexed by.
+            ValueKind::Input(Input::SubgroupLane) => Some((1, 0)),
             ValueKind::Binary { op, left, right } => {
                 let (a, b) = (self.line(left)?, self.line(right)?);
                 self.binary(op, a, b)

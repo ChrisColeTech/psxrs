@@ -47,6 +47,7 @@ impl Emitter<'_> {
             BinaryOp::FloatAdd => self.builder.f_add(float, None, left, right),
             BinaryOp::FloatSubtract => self.builder.f_sub(float, None, left, right),
             BinaryOp::FloatMultiply => self.builder.f_mul(float, None, left, right),
+            BinaryOp::FloatDivide => self.builder.f_div(float, None, left, right),
             // NMin and NMax return the number when the other operand is a NaN.
             BinaryOp::FloatMinimum => return self.float_done(index, GLOp::NMin, left, right),
             BinaryOp::FloatMaximum => return self.float_done(index, GLOp::NMax, left, right),

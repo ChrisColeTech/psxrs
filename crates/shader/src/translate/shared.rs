@@ -29,14 +29,27 @@
 //! loop with a group barrier must turn as often in every thread of the group: its condition
 //! must be the same in the whole group (`same_in_group`), or the loop is refused.
 
+#[path = "draw_shared.rs"]
+pub(super) mod draw_shared;
 #[path = "thread_private.rs"]
 pub(super) mod thread_private;
 
 use super::Translator;
 pub(super) use super::shared_state::{Access, Shared};
-use crate::constants::BYTE_TO_DWORD_SHIFT;
 use crate::constants::gfx10::FIELD_SHARED;
-use crate::model::{BinaryOp, Error, Instruction, Operation, SharedOp, ValueId, ValueKind};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, DRAW_SHARED_DWORDS};
+use crate::model::{
+    BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, SharedOp,
+    ValueId, ValueKind,
+};
+
+/// Whether `binary` is a gfx7 draw, whose data share is one `Private` array per invocation (a
+/// fragment shader has no `Workgroup` storage).
+pub(super) fn draw(binary: &ShaderBinary) -> bool {
+    binary.generation == Generation::Gfx7
+        && binary.stage == ShaderStage::Pixel
+        && binary.registers.dispatch.is_none()
+}
 
 impl Translator<'_> {
     fn refuse_shared(&self, instruction: &Instruction, reason: &str) -> Error {
@@ -49,9 +62,12 @@ impl Translator<'_> {
         instruction: &Instruction,
         access: Access,
     ) -> Result<(), Error> {
-        if self.shared_dwords() == 0 {
+        if self.shared_dwords() == 0 && !self.draw_shared() {
             let reason = "the group has no shared memory (LDS_SIZE 0), so this has no rule";
             return Err(self.refuse_shared(instruction, reason));
+        }
+        if self.draw_shared() && self.shared.draw_first.is_none() {
+            self.shared.draw_first = Some(instruction.offset);
         }
         if self.shared.needs_barrier(access) {
             let group = !self.shared.thread_private();
@@ -94,6 +110,52 @@ impl Translator<'_> {
     pub(super) fn shared_dwords(&self) -> u32 {
         let entry = self.binary.registers.dispatch;
         entry.map_or(0, |entry| entry.shared_dwords)
+    }
+
+    /// Whether this program is a gfx7 draw, whose data share is one `Private` array per
+    /// invocation (a fragment shader has no `Workgroup` storage): every access must be the
+    /// invocation's own, checked once the program is translated (`check_draw_shared`).
+    pub(super) fn draw_shared(&self) -> bool {
+        draw(self.binary)
+    }
+
+    /// A draw's data share: every access must be the invocation's own, and the array is as
+    /// large as those addresses can reach. A program whose access may be another
+    /// invocation's (or reaches past `DRAW_SHARED_DWORDS`) is refused by name.
+    pub(super) fn check_draw_shared(&mut self) -> Result<(), Error> {
+        if !self.draw_shared() {
+            return Ok(());
+        }
+        let mut dwords = Vec::new();
+        for operation in &self.program.block {
+            if let Operation::Shared { dword, .. } = operation {
+                dwords.push(*dword);
+            }
+        }
+        for value in &self.program.values {
+            if let ValueKind::SharedWord { dword } = value.kind {
+                dwords.push(dword);
+            }
+        }
+        if dwords.is_empty() {
+            return Ok(());
+        }
+        let length = draw_shared::draw_array(&self.program, &dwords);
+        let Some(length) = length.filter(|it| *it <= DRAW_SHARED_DWORDS) else {
+            let offset = self.shared.draw_first.unwrap_or(0);
+            let reason = format!(
+                "the LDS access may be another invocation's, or reaches past \
+                 {DRAW_SHARED_DWORDS} dwords; a draw's data share is a private array"
+            );
+            return Err(Error::decode(
+                self.binary.generation,
+                offset,
+                FIELD_SHARED,
+                reason,
+            ));
+        };
+        self.program.draw_shared = Some(length);
+        Ok(())
     }
 
     /// The dword a byte address falls in.

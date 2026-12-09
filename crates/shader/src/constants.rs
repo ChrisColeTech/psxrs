@@ -68,6 +68,10 @@ pub const COMPUTE_ENTRY_BITS: u32 = 0x1bbe;
 pub const COMPUTE_SHARED_SHIFT: u32 = 15;
 pub const COMPUTE_SHARED_MASK: u32 = 0x1ff;
 pub const SHARED_BLOCK_DWORDS: u32 = 128;
+/// A gfx7 draw's per-invocation LDS array: the most dwords an access may reach when each one
+/// is the invocation's own (`translate/thread_private.rs::draw_array`). Past this the access
+/// is refused by name rather than given a private array too large to keep.
+pub const DRAW_SHARED_DWORDS: u32 = 256;
 /// Vulkan's least `maxComputeWorkGroupSize` and `maxComputeWorkGroupInvocations`.
 pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
 pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;

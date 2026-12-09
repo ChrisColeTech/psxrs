@@ -19,7 +19,10 @@ pub(crate) fn translate(
     binary: &ShaderBinary,
     instructions: &[Instruction],
 ) -> Result<Program, Error> {
-    let mut assumed = [shared_loops::lane_private(binary, instructions), true];
+    let mut assumed = [
+        shared::draw(binary) || shared_loops::lane_private(binary, instructions),
+        true,
+    ];
     // The stretches between the program's own barriers that turned out not to be each
     // thread's own (`thread_private.rs`), which only a program with no lane-private memory
     // is asked about.
@@ -79,6 +82,7 @@ fn translate_once(
     translator.run(instructions, 0..instructions.len(), false)?;
     translator.check_quiet()?;
     translator.check_threads();
+    translator.check_draw_shared()?;
     let broken = [translator.shared.broken, translator.memory_written()];
     Ok((translator.program, broken, translator.shared.failed))
 }
