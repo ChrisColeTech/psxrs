@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{Control, ExportControl, FetchShader, Generation, ResourcePlan};
+use shader::{ExportControl, FetchShader, ResourcePlan};
 
 pub(super) use super::module_key::Key;
 use super::read_plan::{Plan, Scratch};
@@ -153,36 +153,6 @@ impl Modules {
         })
     }
 
-    /// The user-data pair that a vertex program calls its fetch shader through, if it does.
-    pub fn fetch_pair(&mut self, program: &Program) -> Result<Option<u8>, Error> {
-        let find = |_: &Shared<u8>| programs::fetch_call(&program.found);
-        let pair = self.calls.get_or(program.code.clone(), find)?;
-        Ok(*pair)
-    }
-
-    /// Every export in a program, in program order.
-    pub fn exports(&mut self, program: &Program) -> Result<Arc<Vec<ExportControl>>, Error> {
-        self.exports.get_or(program.code.clone(), |code| {
-            let decoded = shader::disassemble(Generation::Gfx7, code).map_err(|error| {
-                Error::Shader(format!("program {:016x}: {error}", program.found.hash))
-            })?;
-            let exports = decoded.iter().filter_map(|it| match it.control {
-                Control::Export(export) => Some(export),
-                _ => None,
-            });
-            Ok(exports.collect())
-        })
-    }
-
-    pub fn fetch(
-        &mut self,
-        address: u64,
-        memory: &dyn GuestAccess,
-    ) -> Result<Arc<FetchShader>, Error> {
-        let load = |memory: &dyn GuestAccess| programs::load_fetch(address, memory);
-        self.fetches.get(address, memory, load)
-    }
-
     /// The key's module; `hash` names the program when it doesn't compile.
     pub fn module(&mut self, key: &Key, hash: u64) -> Result<Arc<Module>, Error> {
         if let Some(module) = self.compiled.get(key) {
@@ -212,6 +182,8 @@ impl Modules {
 #[cfg(test)]
 #[path = "tests/prepare_bindings.rs"]
 mod prepare;
+#[path = "modules_programs.rs"]
+mod programs_kept;
 #[cfg(test)]
 #[path = "tests/modules.rs"]
 mod tests;

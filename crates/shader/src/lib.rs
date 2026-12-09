@@ -1,6 +1,7 @@
 mod backend;
 mod census;
 mod constants;
+mod draw_store;
 mod formats;
 mod model;
 mod passes;
@@ -131,31 +132,10 @@ fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
     crate::formats::draw_dump::write(binary);
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
-    if ir.block.iter().any(model::writes_memory) && !draw_store(binary, &ir) {
+    if ir.block.iter().any(model::writes_memory) && !draw_store::draw_store(binary, &ir) {
         return Err(Error::Dispatch(ERROR_UNCHECKED_STORE.into()));
     }
     emit(binary, ir, analysis)
-}
-
-/// Whether this is a gfx7 draw whose pixel program stores texels to an image, or dwords to a
-/// buffer. A draw has no dispatch to check the places, but its stores are one pixel per
-/// invocation to the image or buffer its descriptor names: the module bounds each texel
-/// coordinate, and the draw binds that image (and writes it back) or the buffer's guest
-/// memory itself (`docs/waves/M7.md` §20).
-fn draw_store(binary: &ShaderBinary, program: &model::Program) -> bool {
-    let draw = binary.generation == Generation::Gfx7
-        && binary.stage == ShaderStage::Pixel
-        && binary.registers.dispatch.is_none();
-    let stored = |operation: &model::Operation| {
-        matches!(
-            operation,
-            model::Operation::StoreTexel { .. } | model::Operation::StoreDword { update: None, .. }
-        )
-    };
-    draw && program
-        .block
-        .iter()
-        .all(|operation| stored(operation) || !model::writes_memory(operation))
 }
 
 /// Compiles a compute program that may store to memory. Its words can only be had for a

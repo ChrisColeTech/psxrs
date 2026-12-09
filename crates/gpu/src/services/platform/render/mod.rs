@@ -3,6 +3,7 @@
 //! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
 //! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
 
+mod add;
 mod attachments;
 mod batch;
 mod blend_states;
@@ -20,6 +21,7 @@ mod key_parts;
 mod layouts;
 mod mesh_draw;
 mod objects;
+mod objects_release;
 mod parts;
 mod pipeline;
 mod pipeline_key;
@@ -33,7 +35,9 @@ mod samples;
 mod sets;
 mod shared_parts;
 mod slots;
+mod storage_images;
 mod stored;
+mod stored_images;
 mod stream_buffers;
 mod tables;
 mod targets;
@@ -41,19 +45,15 @@ mod texture_limits;
 mod textures;
 mod vertex_input;
 mod zeros;
-use ash::vk;
-
 use super::{context::Context, resources::Commands};
 use crate::model::Error;
 use crate::services::flushes::Flush;
-use crate::services::phases::{Phase, timed};
-use crate::services::renderer::request::{DrawRequest, TextureBytes, TextureSpec};
+use crate::services::renderer::request::DrawRequest;
 use batch::Batch;
 use held::Held;
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
 use retirement::{Retained, Retention};
-use samples::Samples;
 use std::collections::HashMap;
 use std::sync::Arc;
 pub(crate) use stored::{DispatchImage, DispatchRun};
@@ -160,85 +160,6 @@ impl RenderDevice {
         self.retention.check()?;
         self.held.descriptors.check()?;
         self.end_batch(why)
-    }
-
-    fn add(&mut self, request: &DrawRequest, counted: Option<u64>) -> Result<(), Error> {
-        self.commands.check()?;
-        self.retention.check()?;
-        self.held.descriptors.check()?;
-        self.stored_made.clear();
-        let made = self.stored_images(request)?;
-        let images: Vec<(
-            crate::services::renderer::request::StoredKey,
-            &crate::services::platform::resources::Image,
-        )> = made.iter().map(|(_, key, image)| (*key, image)).collect();
-        let (mut objects, load) = self.objects(request, &images)?;
-        if counted.is_some() {
-            objects.samples = Samples::create(&self.context)?;
-        }
-        objects.counted = counted;
-        record::check(request, &objects, &self.targets)?;
-        let recorded = timed(Phase::Draws, || {
-            let buffer = self.batch.record(&mut self.commands)?;
-            let (device, targets) = (&self.context.device, &mut self.targets);
-            let recorded = record::draw(device, buffer, request, &objects, targets);
-            if recorded.is_ok() {
-                self.held.parts.shared.add(&objects.parts);
-            }
-            // Even after an error, the commands that were recorded use them.
-            self.batch.hold(objects, load);
-            recorded
-        });
-        self.stored_made = made;
-        recorded
-    }
-
-    /// The storage images the request's programs store to, one per surface: made from its
-    /// texels as guest memory holds them, left in `GENERAL` for the draw (`record_stored`).
-    fn stored_images(
-        &mut self,
-        request: &DrawRequest,
-    ) -> Result<
-        Vec<(
-            crate::model::descriptors::Texture,
-            crate::services::renderer::request::StoredKey,
-            crate::services::platform::resources::Image,
-        )>,
-        Error,
-    > {
-        let mut made = Vec::new();
-        for spec in request.stored_images() {
-            if spec.target {
-                // The device's image at the address is the store's target, as a dispatch's
-                // (`ensure_targets` would make the colour target, which writes no colour).
-                self.ensure_from(spec.target_spec(), false, None)?;
-                continue;
-            }
-            let supported = &self.context.supported;
-            if !supported.storage_without_format {
-                let text = "a draw that stores to an image, on a device that can't write one \
-                            without a format";
-                return Err(Error::Unsupported(text.into()));
-            }
-            let format = spec.key.format;
-            if !self
-                .context
-                .format_features(format)
-                .contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
-            {
-                let text = format!("a draw that stores to an image of format {format:?}");
-                return Err(Error::Unsupported(text));
-            }
-            let texture = TextureSpec {
-                key: spec.key,
-                view: spec.view,
-                bytes: TextureBytes::New(spec.bytes.clone()),
-                stamp: None,
-            };
-            let image = self.held.textures.storage(&texture)?;
-            made.push((spec.texture, spec.stored, image));
-        }
-        Ok(made)
     }
 }
 

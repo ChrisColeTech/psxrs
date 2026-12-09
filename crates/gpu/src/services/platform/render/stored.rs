@@ -13,6 +13,8 @@
 mod stored_parts;
 #[path = "stored_read.rs"]
 pub(super) mod stored_read;
+#[path = "stored_record.rs"]
+mod stored_record;
 #[path = "stored_surfaces.rs"]
 pub(super) mod stored_surfaces;
 
@@ -57,30 +59,6 @@ pub(crate) struct DispatchImage {
 pub(super) struct Stored {
     pub key: StoredKey,
     pub image: Image,
-}
-
-impl RenderDevice {
-    /// Draws one request whose pixel program stores texels to an image, and answers the texels
-    /// to write back: the draws before it are done, this one runs to its end, and its storage
-    /// image is read back so the caller can fill guest memory with it
-    /// (`renderer/execution.rs`, `docs/waves/M7.md` §20). No batch holds the image: nothing
-    /// else may sample it before the memory does.
-    pub fn record_stored(
-        &mut self,
-        request: &crate::services::renderer::request::DrawRequest,
-    ) -> Result<Vec<crate::services::renderer::request::StoredBack>, Error> {
-        self.finish(crate::services::flushes::Flush::Alone)?;
-        self.add(request, None)?;
-        let made = std::mem::take(&mut self.stored_made);
-        self.end_batch(crate::services::flushes::Flush::Alone)?;
-        let mut backs = Vec::with_capacity(made.len());
-        for (texture, key, mut image) in made {
-            let texel = u64::from(texture.surface()?.element_bytes);
-            let levels = stored_read::read_levels(self, &mut image, &key, texel)?;
-            backs.push((texture, levels));
-        }
-        Ok(backs)
-    }
 }
 
 /// What `RenderDevice::dispatch` runs, besides its images.

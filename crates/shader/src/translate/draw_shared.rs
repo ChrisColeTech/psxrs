@@ -22,8 +22,10 @@
 use std::collections::HashMap;
 
 use super::thread_private::{Line, Lines};
+use crate::constants::gfx10::FIELD_SHARED;
 use crate::constants::{WAVE_SHARED_DWORDS, WAVE32_LANES};
-use crate::model::{Program, ValueId};
+use crate::model::{Error, Operation, Program, ValueId, ValueKind};
+use crate::translate::Translator;
 
 /// Why a draw's data share is no `Private` array (the refusal's reason).
 pub(in crate::translate) enum Fault {
@@ -93,5 +95,79 @@ pub(in crate::translate) fn draw_array(
     match length > WAVE_SHARED_DWORDS {
         true => Err(Fault::Reach),
         false => Ok(length),
+    }
+}
+
+impl Translator<'_> {
+    /// A draw's data share: every access must be on the wave's mapped lanes, and the array is
+    /// as large as those addresses can reach. A write to another invocation's dword, an
+    /// access another subgroup holds, or a reach past the console's LDS is refused by name.
+    ///
+    /// The Global Data Share is not the data share: `ds_append` and the `ds_*` GDS forms are
+    /// one storage buffer kept on the device (`gds.rs`), and a draw's private array has no
+    /// part in them.
+    pub(in crate::translate) fn check_draw_shared(&mut self) -> Result<(), Error> {
+        if !self.draw_shared() {
+            return Ok(());
+        }
+        let mut accesses = Vec::new();
+        for operation in &self.program.block {
+            if let Operation::Shared {
+                dword, gds: false, ..
+            } = operation
+            {
+                accesses.push(Access {
+                    dword: *dword,
+                    write: true,
+                });
+            }
+        }
+        for value in &self.program.values {
+            if let ValueKind::SharedWord { dword } = value.kind {
+                accesses.push(Access {
+                    dword,
+                    write: false,
+                });
+            }
+        }
+        if accesses.is_empty() {
+            return Ok(());
+        }
+        let length = draw_array(&self.program, &accesses);
+        let length = match length {
+            Ok(length) => length,
+            Err(fault) => {
+                let offset = self.shared.draw_first.unwrap_or(0);
+                return Err(self.refuse_draw_shared(offset, fault));
+            }
+        };
+        self.program.draw_shared = Some(length);
+        Ok(())
+    }
+
+    /// The refusal for a draw's data share that is no private array, named by its cause.
+    fn refuse_draw_shared(&self, offset: usize, fault: Fault) -> Error {
+        let reason = match fault {
+            Fault::Unknown => {
+                "the LDS access is not factor * lane + offset, so it may be another \
+                 invocation's"
+            }
+            Fault::Before => "the LDS access is before the wave's first dword",
+            Fault::WriteOther => {
+                "a draw's LDS write names another invocation's dword, which the private array \
+                 can't store"
+            }
+            Fault::OtherSubgroup => {
+                "the LDS access reaches another subgroup's dwords, so no subgroup shuffle can \
+                 read it"
+            }
+            Fault::Reach => "the LDS access reaches past the console's 64 KiB of data share",
+        };
+        Error::decode(
+            self.binary.generation,
+            offset,
+            FIELD_SHARED,
+            format!("{reason}; a draw's data share is a private array"),
+        )
     }
 }

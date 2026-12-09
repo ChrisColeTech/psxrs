@@ -1,4 +1,18 @@
-use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
+use super::{ImageShape, Program, ShaderRegisters, ValueId, VertexInput, WordPath};
+
+/// `count` descriptor words at `location` when the caller supplied them, zero-extended to `N`.
+pub(crate) fn descriptor<const N: usize>(
+    registers: &ShaderRegisters,
+    location: &WordPath,
+    count: usize,
+) -> Option<[u32; N]> {
+    let words = registers.words(location, count)?;
+    let mut descriptor = [0; N];
+    for (slot, word) in descriptor.iter_mut().zip(words) {
+        *slot = *word;
+    }
+    Some(descriptor)
+}
 
 /// A V#. `descriptor` holds its words when the caller supplied them: inline user data always,
 /// a table only when `ShaderRegisters::tables` covers it. Otherwise the draw reads them at

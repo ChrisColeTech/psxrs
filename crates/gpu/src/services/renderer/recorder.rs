@@ -27,6 +27,8 @@ use crate::services::platform::{HostSpans, KeptIndex, RenderDevice, TableImageIn
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
+#[path = "recorder_stored.rs"]
+mod stored;
 
 /// Draws that may wait to be recorded: about two of Neptunia's frames.
 const QUEUED_DRAWS: usize = 640;
@@ -85,19 +87,6 @@ impl Recorder {
     /// Queues a PS5 draw that neither tests nor clears HTILE (`gfx10.rs`).
     pub fn record_gfx10(&mut self, request: DrawRequest) -> Result<(), Error> {
         self.queue(request, |device, request| device.record(&request))
-    }
-
-    /// Draws a request whose pixel program stores texels to an image, now: the draws queued
-    /// before it are drained, it runs to its end, and its image is read back so the caller can
-    /// write guest memory (`execution.rs`). Its request is not pooled: a stored draw is rare,
-    /// and the answer's texels are the caller's.
-    pub fn record_stored(
-        &mut self,
-        mut request: DrawRequest,
-    ) -> Result<Vec<crate::services::renderer::request::StoredBack>, Error> {
-        request.feedback = own_targets(&request);
-        self.note_targets(&request);
-        self.device()?.record_stored(&request)
     }
 
     fn queue(

@@ -23,6 +23,7 @@ mod c_simd;
 mod c_split;
 mod c_tokens;
 mod c_unwind;
+mod c_watch;
 mod c_x87;
 mod c_x87_math;
 mod c_x87_soft;

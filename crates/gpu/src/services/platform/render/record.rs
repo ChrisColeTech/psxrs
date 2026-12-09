@@ -71,22 +71,8 @@ pub(super) fn draw(
         target.image.transition(buffer, sampled);
     }
     super::parts::record(device, buffer, &objects.parts, targets)?;
-    // A draw's Global Data Share append counter starts at zero: the console's is reset before
-    // a list is built, and a counter carried across draws runs off its buffer.
-    if let Some(gds) = objects.gds {
-        // SAFETY: the buffer is the device's GDS, `GDS_BYTES` long, outside any render pass.
-        unsafe {
-            device.cmd_fill_buffer(buffer, gds, 0, crate::constants::GDS_BYTES, 0);
-        }
-    }
-    // A target the pixel program stores texels to is a storage image for this draw: in
-    // `GENERAL`, written like any store, and not attached (its program writes no colour).
-    for address in &objects.storage_targets {
-        let target = targets.get_mut(address).ok_or_else(|| missing(*address))?;
-        target.image.attach(buffer, vk::ImageLayout::GENERAL);
-        target.fresh = false;
-        target.writes += 1;
-    }
+    // Its Global Data Share counter and its stored-to targets, before anything renders.
+    super::storage_images::prepare(device, buffer, objects, targets)?;
     // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
     let attachment = |view: vk::ImageView, layout: Layout| {
         vk::RenderingAttachmentInfo::default()

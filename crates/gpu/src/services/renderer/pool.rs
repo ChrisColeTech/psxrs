@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 use os::watch::Stamp;
 
 use super::read_plan::{Cursor, Plan, Scratch};
-use super::request::{Bound, DrawRequest, StreamBytes, TableEntry, TextureBytes, VertexStream};
+use super::request::{DrawRequest, StreamBytes, TextureBytes, VertexStream};
 use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
 use crate::model::Error;
 use crate::services::measured::{Span, spent};
@@ -19,6 +19,10 @@ pub(super) use kept_patch::patched;
 #[path = "kept_streams.rs"]
 mod kept_streams;
 pub(super) use kept_streams::{watched_range, watched_stream};
+#[path = "pool_bound.rs"]
+mod bound_keep;
+#[path = "pool_textures.rs"]
+mod textures_cache;
 
 #[derive(Default)]
 pub(super) struct Pool {
@@ -49,37 +53,6 @@ pub(super) struct Pool {
 }
 
 impl Pool {
-    /// The bytes of `count` at `address`, when they were read and nothing has written since.
-    pub fn cached_texture(
-        &self,
-        address: u64,
-        count: u64,
-    ) -> Option<(TextureBytes, Option<Stamp>)> {
-        self.textures.get(&(address, count)).cloned()
-    }
-
-    /// Keeps `bytes` for the rest of the submission, unless a store or a boundary drops them.
-    pub fn cache_texture(
-        &mut self,
-        address: u64,
-        count: u64,
-        bytes: TextureBytes,
-        stamp: Option<Stamp>,
-    ) {
-        let length = bytes.bytes().len();
-        if self.texture_bytes + length > crate::constants::TEXTURE_READ_CACHE_BYTES {
-            self.forget_textures();
-        }
-        self.texture_bytes += length;
-        self.textures.insert((address, count), (bytes, stamp));
-    }
-
-    /// A write may have changed any of them: no cached read is used again.
-    pub fn forget_textures(&mut self) {
-        self.textures.clear();
-        self.texture_bytes = 0;
-    }
-
     /// A draw's reads begin: buffers read, looks made and words read for an earlier draw are
     /// never used again.
     pub fn draw_begins(&mut self) {
@@ -175,37 +148,6 @@ impl Pool {
             Err(error) => {
                 keep(self, values);
                 Err(error)
-            }
-        }
-    }
-
-    pub fn keep_bound(&mut self, bound: Vec<(u32, Bound)>) {
-        for (_, bound) in bound {
-            match bound {
-                Bound::Storage(bytes) | Bound::Words(bytes) => self.keep(bytes),
-                // A kept texture's bytes are the image's, not a read's.
-                Bound::Texture(texture) => match texture.bytes {
-                    TextureBytes::New(bytes) => self.keep(bytes),
-                    TextureBytes::Kept(_) => {}
-                },
-                Bound::Table(used) => {
-                    for change in used.changes {
-                        // Only bytes nothing else shares (`kept_prepared.rs`).
-                        if let TableEntry::New(texture) = change.entry
-                            && let Ok(texture) = std::sync::Arc::try_unwrap(texture)
-                            && let TextureBytes::New(bytes) = texture.bytes
-                        {
-                            self.keep(bytes);
-                        }
-                    }
-                }
-                Bound::Target(..)
-                | Bound::Stored(..)
-                | Bound::Gds
-                | Bound::Sampler(_)
-                | Bound::Guest(..) => {}
-                // The read's bytes are back after the image was made of a copy.
-                Bound::StorageImage(spec) => self.keep(spec.bytes),
             }
         }
     }

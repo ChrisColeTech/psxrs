@@ -3,6 +3,7 @@
 mod attributes;
 mod bindings;
 mod bound;
+mod bound_texture;
 mod color_order;
 mod color_specs;
 mod compute;
@@ -10,6 +11,7 @@ mod compute_dump;
 mod compute_state;
 mod compute_wave;
 pub(crate) mod compute_wave_images;
+mod device;
 mod draw_log;
 mod draw_looks;
 mod draw_words;
@@ -37,11 +39,11 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
+mod watch;
 pub(crate) mod wave_time;
 use super::executor::Renderer;
 use super::measured::{Span, spent};
 use super::phases::{Phase, timed};
-use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{Dispatch, Draw, Error, Registers, pipeline_state};
@@ -51,7 +53,6 @@ use modules::Modules;
 use os::GuestAccess;
 use pool::Pool;
 use request::{ColorSpec, DrawRequest, StageRequest};
-use std::sync::Arc;
 use targets::Targets;
 use vertex_range::Reach;
 pub(crate) struct DeviceRenderer {
@@ -73,59 +74,14 @@ pub(crate) struct DeviceRenderer {
     tables: kept_tables::KeptTables,
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
     compute: compute_state::DispatchState,
-    /// The guest program hash of the last dispatch, for the watch diagnostic.
-    last_dispatch: u64,
-    /// The watched guest qword as it was after the last draw or dispatch
-    /// (`PSXRS_DIAG_WATCH`), so a change names the packet that made it.
-    watch_last: Option<[u8; 8]>,
+    /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
+    watch: watch::Watch,
 }
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
 }
 
 impl DeviceRenderer {
-    pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
-        Ok(Self {
-            recorder: recorder::Recorder::new(RenderDevice::create(context)?)?,
-            modules: Modules::new(context.supported.preserves_special_floats),
-            gfx10_modules: gfx10::modules::Modules::default(),
-            float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
-            rendered: Rendered::default(),
-            cleared: Cleared::default(),
-            preserves_special_floats: context.supported.preserves_special_floats,
-            pool: Pool::default(),
-            tables: kept_tables::KeptTables::default(),
-            compute: compute_state::DispatchState::new(Arc::clone(context)),
-            last_dispatch: 0,
-            watch_last: None,
-        })
-    }
-
-    /// **Diagnostic** (`PSXRS_DIAG_WATCH`): reads the watched guest qword, and says when a
-    /// draw or dispatch changed it — a guest pointer's writer (`docs/waves/M7.md` §20).
-    fn watch_check(&mut self, memory: &dyn GuestAccess, what: &str) {
-        let Some(address) = crate::services::write_watch::watched() else {
-            return;
-        };
-        let mut now = [0u8; 8];
-        if memory.read(address, &mut now).is_err() {
-            return;
-        }
-        match self.watch_last {
-            Some(last) if last != now => {
-                let word = |bytes: [u8; 8]| u64::from_le_bytes(bytes);
-                eprintln!(
-                    "diag watch {address:#x}: {:#x} -> {:#x} after {what} (program {:016x})",
-                    word(last),
-                    word(now),
-                    self.last_dispatch
-                );
-            }
-            _ => {}
-        }
-        self.watch_last = Some(now);
-    }
-
     /// The draw in the device's terms; `None` when it has no target or its scissor is empty.
     fn request(
         &mut self,

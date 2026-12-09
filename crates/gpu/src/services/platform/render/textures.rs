@@ -15,6 +15,8 @@ use super::kept_texture::KeptTexture;
 mod batch;
 #[path = "texture_room.rs"]
 mod room;
+#[path = "texture_storage.rs"]
+mod storage;
 use crate::constants::TEXTURE_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::measured::{self, Compared};

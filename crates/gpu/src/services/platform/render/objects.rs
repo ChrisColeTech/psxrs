@@ -11,7 +11,6 @@ use super::descriptor_capacity::Capacity;
 use super::draw_memory::{Place, lengths};
 use super::key_parts::kind;
 use super::layouts::Pipeline;
-use super::parts::PartImages;
 use super::pipeline_key::PipelineKey;
 use super::sampler_cache::Sampler;
 use super::tables::table_set::DeviceTable;
@@ -162,25 +161,7 @@ impl DrawObjects {
 /// line says which costs what. What is left (leases, places, pipelines) is `releases`. Views go
 /// before the images they show, as in `Drop`. The batch has finished: its parts' images are
 /// kept for later batches.
-pub(super) fn release(mut draws: Vec<DrawObjects>, images: &mut PartImages) {
-    let mut each = |phase, take: &dyn Fn(&mut DrawObjects)| {
-        timed(phase, || draws.iter_mut().for_each(take));
-    };
-    each(Phase::ReleaseViews, &|draw| draw.destroy_views());
-    each(Phase::ReleaseSamplers, &|draw| draw.destroy_samplers());
-    each(Phase::ReleaseTextures, &|draw| draw.textures.clear());
-    each(Phase::ReleaseOthers, &|draw| {
-        draw.kept_streams.clear();
-        // Before the parts: their first holders give them back to the pool.
-        draw.shared_parts.clear();
-        drop((draw.rectangles.take(), draw.samples.take()));
-    });
-    let parts = draws.iter_mut().flat_map(|draw| draw.parts.drain(..));
-    timed(Phase::ReleaseParts, || {
-        parts.for_each(|part| images.give(part))
-    });
-    timed(Phase::Releases, || drop(draws));
-}
+pub(super) use super::objects_release::release;
 
 impl DrawObjects {
     /// The draw's kept tables, held until its batch has finished: their sets are bound after
@@ -191,11 +172,11 @@ impl DrawObjects {
         self.table_targets = targets;
     }
 
-    fn destroy_views(&mut self) {
+    pub(super) fn destroy_views(&mut self) {
         self.views.clear();
     }
 
-    fn destroy_samplers(&mut self) {
+    pub(super) fn destroy_samplers(&mut self) {
         self.samplers.clear();
     }
 }
