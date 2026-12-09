@@ -1,6 +1,5 @@
 //! The device renderer: a draw's registers and guest memory become one draw on the device
 //! (targets, pipeline, vertex data and descriptor sets). Unbuilt state is refused by name.
-
 mod attributes;
 mod bindings;
 mod bound;
@@ -38,6 +37,7 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
+pub(crate) mod wave_time;
 use super::executor::Renderer;
 use super::measured::{Span, spent};
 use super::phases::{Phase, timed};

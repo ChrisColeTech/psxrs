@@ -21,6 +21,7 @@ use super::resources::{Commands, HostBuffer};
 use super::wave_memory::WaveMemory;
 use super::wave_status::status_flags;
 use crate::model::Error;
+use crate::services::renderer::wave_time;
 
 /// One dispatch of a wave-model module.
 pub(crate) struct WaveDispatch<'a> {
@@ -100,7 +101,9 @@ impl WaveRunner {
         (images, samplers): WaveImages<'_, '_>,
     ) -> Result<(), Error> {
         self.fits(run)?;
+        let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
         let (table, table_bytes) = self.memory.sync(sections)?;
+        watch.mark(wave_time::Phase::Synced);
         let mut kinds = vec![(PARAMS_BINDING, STORAGE, 1), (MAP_BINDING, STORAGE, 1)];
         kinds.push((STATUS_BINDING, STORAGE, 1));
         if run.gds.is_some() {
@@ -158,11 +161,12 @@ impl WaveRunner {
             unsafe { device.update_descriptor_sets(&write, &[]) };
         }
         let (pipeline, layout, set) = (objects.pipeline, objects.layout, objects.set);
+        watch.mark(wave_time::Phase::SetUp);
         let [x, y, z] = run.groups;
         let written = [vk::MemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::SHADER_WRITE)
             .dst_access_mask(vk::AccessFlags::HOST_READ)];
-        self.commands.run(None, None, |command| {
+        let ran = self.commands.run(None, None, |command| {
             // SAFETY: the command buffer is recording, and everything it names stays alive
             // until `run` has waited for the device.
             unsafe {
@@ -184,7 +188,11 @@ impl WaveRunner {
                 device.cmd_pipeline_barrier(command, from, to, flags, &written, &[], &[]);
             }
             Ok(())
-        })?;
+        });
+        let timing = self.commands.take_timing();
+        watch.mark(wave_time::Phase::Submitted);
+        watch.runner(timing.and_then(|it| it.gpu));
+        ran?;
         status_flags(self.status.bytes())
     }
 }

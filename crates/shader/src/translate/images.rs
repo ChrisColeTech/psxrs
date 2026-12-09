@@ -1,4 +1,7 @@
-//! MIMG: samples through a T# and an S#, and texel reads through a T#.
+//! MIMG: samples through a T# and an S#, texel reads through a T#, and texel stores.
+
+#[path = "image_store.rs"]
+mod image_store;
 
 use super::Translator;
 use super::image_address::Cursor;
@@ -99,6 +102,7 @@ impl Translator<'_> {
         Ok(())
     }
 
+    /// A texel store (`image_store`, `image_store_mip`): see `image_store.rs`.
     pub(super) fn image(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (Control::Image(control), Operand::Vgpr(address)) =
             (instruction.control, instruction.sources[0])
@@ -108,6 +112,9 @@ impl Translator<'_> {
         let opcode = instruction.opcode;
         if opcode == mimg::IMAGE_GET_RESINFO {
             return self.image_info(instruction, control, address);
+        }
+        if matches!(opcode, mimg::IMAGE_STORE | mimg::IMAGE_STORE_MIP) {
+            return self.store_image(instruction, control, address, opcode);
         }
         let gather = sample_form(opcode)
             .is_none()
