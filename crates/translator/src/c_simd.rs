@@ -128,6 +128,24 @@ static inline int lx_round_mode(uint32_t mxcsr) {
   switch((mxcsr>>13)&3) { case 1:return FE_DOWNWARD; case 2:return FE_UPWARD;
     case 3:return FE_TOWARDZERO; default:return FE_TONEAREST; }
 }
+/* fegetround and fetestexcept(FE_ALL_EXCEPT); on arm64 FPCR's RMode and FPSR's cumulative bits
+   read in place (the FE_ values are those bits), not a libm call: a read does not stall. */
+#if defined(__aarch64__)
+_Static_assert(FE_UPWARD==0x400000&&FE_TOWARDZERO==0xc00000&&FE_INVALID==1&&FE_INEXACT==16,
+  "arm64's FE_ values are FPCR's and FPSR's bits");
+static inline int lx_fe_round(void){uint64_t v;__asm__ volatile("mrs %0, fpcr":"=r"(v)::"memory");
+  return (int)(v&0xc00000);}
+static inline int lx_fe_flags(void){uint64_t v;__asm__ volatile("mrs %0, fpsr":"=r"(v)::"memory");
+  return (int)(v&FE_ALL_EXCEPT);}
+#elif !defined(__wasm__)
+static inline int lx_fe_round(void){return fegetround();}
+static inline int lx_fe_flags(void){return fetestexcept(FE_ALL_EXCEPT);}
+#endif
+/* MXCSR's exception flags as the host's FE_ bits (the denormal flag has none). */
+static inline int lx_fp_flags(uint32_t mxcsr) {
+  return (mxcsr&1?FE_INVALID:0)|(mxcsr&4?FE_DIVBYZERO:0)|(mxcsr&8?FE_OVERFLOW:0)|
+    (mxcsr&16?FE_UNDERFLOW:0)|(mxcsr&32?FE_INEXACT:0);
+}
 static inline void lx_fp_status(Cpu *c,int raised) {
   if(raised&FE_INVALID)c->mxcsr|=1; if(raised&FE_DIVBYZERO)c->mxcsr|=4;
   if(raised&FE_OVERFLOW)c->mxcsr|=8; if(raised&FE_UNDERFLOW)c->mxcsr|=16;
@@ -152,16 +170,21 @@ static inline void lx_vec_fp(Cpu *c,int op,int d,int ar,uint64_t aa,int br,uint6
   uint8_t a[32],b[32],z[32]; lx_vec_get(c,ar,aa,n,a); lx_vec_get(c,br,ba,n,b); memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;
 #if !defined(__wasm__)
-  /* feclearexcept clears the hardware's flags, which may be the guest's not yet folded. */
-  lx_mxcsr_fold(c); int old_round=fegetround(); fesetround(lx_round_mode(c->mxcsr));
-  feclearexcept(FE_ALL_EXCEPT);
+  /* The fold first: the hardware's flags may be the guest's not yet folded. Writing the
+     rounding mode or the flags is the slow part on arm64 (msr fpcr/fpsr), so each is written
+     only when it must be: the mode when the guest's differs from the host's, and the flags
+     when the hardware holds one MXCSR lacks. A flag MXCSR already has may stay raised: it is
+     sticky there, so the test after still adds exactly this operation's. */
+  lx_mxcsr_fold(c); int old_round=lx_fe_round(),round=lx_round_mode(c->mxcsr);
+  if(round!=old_round)fesetround(round);
+  int held=lx_fe_flags(); if(held&~lx_fp_flags(c->mxcsr))feclearexcept(held);
 #endif
   for(uint32_t i=0;i<lanes;i++) { if(ew==4) { float x,y,r; memcpy(&x,a+i*4,4);
     memcpy(&y,b+i*4,4); r=lx_fp32(c,op,x,y); memcpy(z+i*4,&r,4); }
     else { double x,y,r; memcpy(&x,a+i*8,8); memcpy(&y,b+i*8,8);
       r=lx_fp64(c,op,x,y); memcpy(z+i*8,&r,8); } }
 #if !defined(__wasm__)
-  lx_fp_status(c,fetestexcept(FE_ALL_EXCEPT)); fesetround(old_round);
+  lx_fp_status(c,lx_fe_flags()); if(round!=old_round)fesetround(old_round);
 #endif
   lx_vec_put(c,d,0,n,z); if(zero_upper) lx_vec_zero_upper(c,d);
 }
