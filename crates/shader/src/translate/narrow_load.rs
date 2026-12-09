@@ -121,7 +121,7 @@ impl Translator<'_> {
         let within = self.binary(BinaryOp::And, byte, within)?;
         let three = self.constant(3)?;
         let bits = self.binary(BinaryOp::ShiftLeft, within, three)?;
-        let word = self.word(ValueKind::BufferWord { buffer, dword })?;
+        let word = self.guarded_word(ValueKind::BufferWord { buffer, dword })?;
         let shifted = self.binary(BinaryOp::ShiftRightLogical, word, bits)?;
         let mask = self.constant(mask)?;
         let field = self.binary(BinaryOp::And, shifted, mask)?;

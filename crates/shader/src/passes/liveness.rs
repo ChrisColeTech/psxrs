@@ -34,6 +34,12 @@ pub(crate) fn live(program: &Program) -> Vec<bool> {
             }
         }
         let mut changed = false;
+        // A live read that runs only where its lane does needs that lane's bit.
+        for (read, lane) in &program.guarded {
+            if live.get(read.0 as usize) == Some(&true) {
+                changed |= mark(&mut live, *lane);
+            }
+        }
         for carry in program.loops.iter().flat_map(|repeated| &repeated.carried) {
             if live.get(carry.variable.0 as usize) == Some(&true) {
                 changed |= mark(&mut live, carry.initial);

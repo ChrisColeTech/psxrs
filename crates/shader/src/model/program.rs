@@ -182,6 +182,7 @@ pub struct Program {
     /// The `ds_append`/`ds_consume` results: a `v_mbcnt_*` chain over one collapses to it.
     pub appends: Vec<ValueId>,
     pub draw_shared: Option<u32>, // a gfx7 draw's private data share (translate/draw_shared.rs)
+    pub guarded: Vec<(ValueId, ValueId)>, // reads and their lane bits (spirv/guarded.rs)
 }
 
 impl Program {
@@ -193,8 +194,7 @@ impl Program {
     }
 
     pub fn value(&self, id: ValueId) -> Result<&Value, Error> {
-        self.values
-            .get(id.0 as usize)
-            .ok_or_else(|| Error::InvalidIr(format!("value {} is outside the arena", id.0)))
+        let outside = || Error::InvalidIr(format!("value {} is outside the arena", id.0));
+        self.values.get(id.0 as usize).ok_or_else(outside)
     }
 }
