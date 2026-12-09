@@ -235,14 +235,15 @@ title = "inFAMOUS First Light"
 backend = "lift"
 source = 'games/FirstLight/FirstLight_data'
 about = "Options skips the intro, NEW GAME, then minutes of movement and camera"
-seconds = 600
-window = [0, 600]
+seconds = 660
+window = [0, 660]
 frames = true
 sheet_every = 20
 env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
-steps = ["wait 22", "shot intro", "press Options~1 ; 8", "shot menu",
-         "press Cross~4 ; 30", "shot loading", "(press Cross~3 ; 8 | shot start) * 3",
-         "(press LLeft~2 ; 1 | press RRight~2 ; 1 | press Cross~1 ; 2 | shot play) * 60"]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "shot after-cross",
+         "press Options~4 ; 8", "shot menu", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(press LLeft~3 ; 1 | press RRight~3 ; 1 | press Cross~2 ; 2 | shot play) * 40"]
 
 [firstlight-long]
 purpose = "play"

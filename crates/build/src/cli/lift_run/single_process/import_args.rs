@@ -37,8 +37,8 @@ impl<'a> os::Args for ImportArgs<'a> {
         // itself here, before the guest's own store diagnostic can (`lift_image/serve.rs`).
         if let Some(tag) = tag() {
             static SHOWN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-            for (at, qword) in bytes.chunks_exact(8).enumerate() {
-                let value = u64::from_le_bytes(qword.try_into().unwrap_or_default());
+            for (at, qword) in bytes.as_chunks::<8>().0.iter().enumerate() {
+                let value = u64::from_le_bytes(*qword);
                 let prefix = value >> 24 == tag >> 24 && value & 0xff_ffff_ffff < 0x40_0000_0000;
                 if prefix && SHOWN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 200 {
                     let (library, nid) = self.import;

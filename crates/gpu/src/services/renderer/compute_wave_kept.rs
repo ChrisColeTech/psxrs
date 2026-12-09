@@ -1,0 +1,42 @@
+//! A wave-model dispatch's texture read (`compute_wave_images.rs`): a surface the device
+//! already holds (a dispatch stored to it) is bound as it is; any other is read from guest
+//! memory once per T# and shared by the bindings that name the same words
+//! (`docs/waves/M7.md` §21).
+
+use std::sync::Arc;
+
+use os::GuestAccess;
+
+use crate::model::Error;
+use crate::model::descriptors::Texture;
+use crate::services::platform::RenderDevice;
+use crate::services::renderer::gfx10::dispatch_images::{texels, texture_span};
+use crate::services::renderer::request::StoredKey;
+
+/// One texture's levels read for this dispatch, by the T# that described them.
+pub(super) type Read = Vec<(Texture, Arc<Vec<Vec<u8>>>)>;
+
+/// The texels the dispatch uploads for `described`: none for a drawn target or a surface the
+/// device already holds, else the levels, read once per identical T#.
+pub(super) fn texels_for(
+    described: &Texture,
+    target: bool,
+    keeps: Option<&RenderDevice>,
+    key: &StoredKey,
+    read: &mut Read,
+    guest: &dyn GuestAccess,
+) -> Result<Option<Arc<Vec<Vec<u8>>>>, Error> {
+    let kept = !target && keeps.is_some_and(|device| device.keeps(key));
+    match target || kept {
+        true => Ok(None),
+        false => match read.iter().find(|(it, _)| it == described) {
+            Some((_, levels)) => Ok(Some(Arc::clone(levels))),
+            None => {
+                let (texture, bytes, _) = texture_span(*described)?;
+                let levels = Arc::new(texels(&texture, bytes, guest)?);
+                read.push((*described, Arc::clone(&levels)));
+                Ok(Some(levels))
+            }
+        },
+    }
+}
