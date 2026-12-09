@@ -5,7 +5,8 @@ use ash::vk;
 use crate::model::pipeline_state::Blend;
 
 /// A render target: a host image keyed by the guest address the registers give it, of
-/// `width` x `height` at level 0, with `levels` levels, of which a draw draws into `level`.
+/// `width` x `height`, with `levels` levels and `layers` layers: a draw draws into `level` and
+/// `layer` (gfx7's `CB_COLOR0_VIEW` slices).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct TargetSpec {
     pub address: u64,
@@ -14,6 +15,9 @@ pub(crate) struct TargetSpec {
     pub format: vk::Format,
     pub levels: u32,
     pub level: u32,
+    /// The image's layer count, and the layer this draw draws into.
+    pub layers: u32,
+    pub layer: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -86,8 +90,13 @@ impl TargetSpec {
         self.format == vk::Format::D32_SFLOAT_S8_UINT
     }
 
-    /// Whether both are the same image, whatever level each draws into.
+    /// Whether both are the same image, whatever level or layer each draws into.
     pub fn same_image(&self, other: &TargetSpec) -> bool {
-        TargetSpec { level: 0, ..*self } == TargetSpec { level: 0, ..*other }
+        let clear = |spec: TargetSpec| TargetSpec {
+            level: 0,
+            layer: 0,
+            ..spec
+        };
+        clear(*self) == clear(*other)
     }
 }

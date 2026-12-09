@@ -37,6 +37,13 @@ fn colors(registers: &Registers) -> Result<Vec<(u32, TargetSpec)>, Error> {
         let Some(target) = draw_state::color_target(registers, index) else {
             continue;
         };
+        // `CB_COLOR0_VIEW`: slice start (11 bits) and last slice (11 bits). A general linear
+        // target has one layer and uses the start's low bits as its address.
+        let base = COLOR_0_BASE + index * COLOR_TARGET_STRIDE;
+        let (view, info) = (registers.get(base + 3), registers.get(base + 4));
+        let linear = info & 1 << 7 != 0;
+        let layer = if linear { 0 } else { view & 0x7ff };
+        let layers = if linear { 1 } else { (view >> 13 & 0x7ff) + 1 };
         colors.push((
             index,
             TargetSpec {
@@ -46,6 +53,8 @@ fn colors(registers: &Registers) -> Result<Vec<(u32, TargetSpec)>, Error> {
                 format: super::color_order::format(&target)?,
                 levels: 1,
                 level: 0,
+                layers,
+                layer,
             },
         ));
     }
@@ -88,6 +97,8 @@ pub(super) fn targets(registers: &Registers) -> Result<Option<Targets>, Error> {
                     format,
                     levels: 1,
                     level: 0,
+                    layers: 1,
+                    layer: 0,
                 },
                 clear: target.clear,
                 stencil_clear: target.stencil_clear.filter(|_| target.stencil),

@@ -141,6 +141,8 @@ impl Device {
             format: draw.format,
             levels: 1,
             level: 0,
+            layers: 1,
+            layer: 0,
         };
         let blend = Blend {
             enabled: false,

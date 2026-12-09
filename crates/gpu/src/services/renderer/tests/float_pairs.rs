@@ -26,6 +26,8 @@ fn spec(format: vk::Format) -> TargetSpec {
         format,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     }
 }
 

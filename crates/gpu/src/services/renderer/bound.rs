@@ -63,7 +63,7 @@ fn texture(
     reading: (&dyn GuestAccess, &mut Pool),
 ) -> Result<Bound, Error> {
     if target_read(texture, is_target) {
-        if shape != ImageShape::Plane {
+        if !matches!(shape, ImageShape::Plane | ImageShape::Layers) {
             let at = texture.address;
             let what = format!("the render target at {at:#x} read as {shape:?}, T# {texture:?}");
             return Err(Error::Unsupported(what));

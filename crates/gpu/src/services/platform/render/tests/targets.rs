@@ -138,6 +138,8 @@ fn a_stencil_plane_is_read_back_and_the_target_stays() {
         format: vk::Format::D32_SFLOAT_S8_UINT,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     };
     let mut request = draw((AT, SIDE), [1.0, 0.0, 0.0, 1.0], SIDE);
     request.depth = Some(DepthSpec {

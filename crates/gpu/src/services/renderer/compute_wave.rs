@@ -15,7 +15,7 @@ use super::compute_wave_images::{WaveRun, run_wave};
 use super::recorder::Recorder;
 use super::stages::words_at;
 use super::textures::integer_formats::texel_number;
-use crate::constants::tiling::IMAGE_2D_ARRAY;
+use crate::constants::tiling::{IMAGE_1D_ARRAY, IMAGE_2D_ARRAY};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::platform::{Compute, WaveRunner};
@@ -41,6 +41,10 @@ fn texel_numbers(
         let shape = ImageShape::of_type(described.kind).map(|shape| match shape {
             ImageShape::Layers if described.kind == IMAGE_2D_ARRAY => match image.shape {
                 ImageShape::Plane => ImageShape::Plane,
+                _ => shape,
+            },
+            ImageShape::LineLayers if described.kind == IMAGE_1D_ARRAY => match image.shape {
+                ImageShape::Line => ImageShape::Line,
                 _ => shape,
             },
             shape => shape,

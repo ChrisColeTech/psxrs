@@ -159,6 +159,8 @@ pub(super) fn format(target: TargetSpec) -> vk::Format {
         height: _,
         levels: _,
         level: _,
+        layers: _,
+        layer: _,
     } = target;
     format
 }

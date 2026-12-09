@@ -48,7 +48,20 @@ impl Emitter<'_> {
     pub(super) fn declare_images(&mut self) {
         let plan = self.images;
         for image in &plan.images {
-            let arrayed = u32::from(image.shape == ImageShape::Layers);
+            let (dim, arrayed) = match image.shape {
+                ImageShape::Line => (Dim::Dim1D, 0),
+                ImageShape::LineLayers => (Dim::Dim1D, 1),
+                ImageShape::Plane => (Dim::Dim2D, 0),
+                ImageShape::Layers => (Dim::Dim2D, 1),
+                ImageShape::Volume => (Dim::Dim3D, 0),
+            };
+            if dim == Dim::Dim1D {
+                let capability = match image.stored {
+                    true => Capability::Image1D,
+                    false => Capability::Sampled1D,
+                };
+                (self.b).capability(capability);
+            }
             let (f32, unknown) = (self.texel_type(image.number), ImageFormat::Unknown);
             let sampled = match image.stored {
                 true => {
@@ -57,8 +70,7 @@ impl Emitter<'_> {
                 }
                 false => SAMPLED,
             };
-            let image_type =
-                (self.b).type_image(f32, Dim::Dim2D, 0, arrayed, 0, sampled, unknown, None);
+            let image_type = (self.b).type_image(f32, dim, 0, arrayed, 0, sampled, unknown, None);
             let variable = self.bound_variable(image_type, image.binding);
             let sampler = image.sampler.as_ref().map(|_| {
                 let ty = self.b.type_sampler();

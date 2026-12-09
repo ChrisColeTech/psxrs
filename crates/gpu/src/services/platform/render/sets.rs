@@ -1,10 +1,6 @@
 //! A stage's descriptor set: the buffers, textures and samplers behind each binding, and the
 //! writes that join them.
 
-use std::collections::HashMap;
-
-use ash::vk;
-
 use super::descriptor_writes::Writes;
 use super::key_parts::kind;
 use super::objects::DrawObjects;
@@ -21,6 +17,8 @@ use crate::services::renderer::request::{
     Bound, StageRequest, StoredKey, TextureSpec, TextureView,
 };
 use crate::services::renderer::textures::target_views::target_view;
+use ash::vk;
+use std::collections::HashMap;
 
 /// The colour view a descriptor shows, of an image of `format`.
 pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
@@ -36,8 +34,8 @@ pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
 }
 
 impl DrawObjects {
-    /// Fills the stage's newly allocated set before recording. Both stage sets were allocated
-    /// together by DrawObjects::build; a recorded set is never updated or recycled here.
+    /// Fills the stage's newly allocated set before recording (both sets allocated together by
+    /// DrawObjects::build; a recorded set is never updated or recycled here).
     pub(super) fn stage_set(
         &mut self,
         stage: &StageRequest,
@@ -177,7 +175,8 @@ pub(super) fn target_key(
             target.spec.address
         )));
     }
-    // A target of levels shows the levels the T# names (`Image::is` keeps them inside).
+    // A target of levels shows the levels the T# names (`Image::is` keeps them inside), and an
+    // array target the layers it has (`parts::array_view`).
     let levels = match target.spec.levels {
         1 => (0, vk::REMAINING_MIP_LEVELS),
         _ => (
@@ -185,13 +184,14 @@ pub(super) fn target_key(
             texture.last_level - texture.base_level + 1,
         ),
     };
+    let (kind, layers) = super::parts::array_view(target, texture);
     let mut key = ViewKey::new(
-        vk::ImageViewType::TYPE_2D,
+        kind,
         format,
         channels,
         target.image.aspect & !vk::ImageAspectFlags::STENCIL,
         levels,
-        (0, vk::REMAINING_ARRAY_LAYERS),
+        layers,
     );
     if other {
         key = key.sampled_only();
