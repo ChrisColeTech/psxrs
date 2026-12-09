@@ -128,6 +128,7 @@ pub fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
 }
 
 fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
+    crate::formats::draw_dump::write(binary);
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
     if ir.block.iter().any(model::writes_memory) {
