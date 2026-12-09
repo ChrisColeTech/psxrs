@@ -16,6 +16,7 @@ mod graphics;
 mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
+mod host_spans;
 mod loader;
 mod mesh;
 mod pipeline;
@@ -39,6 +40,7 @@ pub(crate) use compute_images::ImageArray;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
+pub(crate) use host_spans::HostSpans;
 pub(crate) use present::Presenter;
 pub(crate) use render::{
     DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,

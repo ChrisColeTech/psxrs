@@ -66,6 +66,8 @@ pub enum BinaryOp {
     Subtract,
     /// The low 32 bits of the product, the same for signed and unsigned operands.
     Multiply,
+    /// `left / right` unsigned. A zero divisor has no fold (`OpUDiv` leaves it undefined).
+    UnsignedDivide,
     /// The high 32 bits of the 64-bit unsigned product.
     MultiplyHighUnsigned,
     /// The high 32 bits of the 64-bit signed product.

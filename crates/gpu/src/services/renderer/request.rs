@@ -129,6 +129,9 @@ pub(crate) struct SamplerSpec {
 pub(crate) enum Bound {
     /// A buffer the program reads dwords from.
     Storage(Vec<u8>),
+    /// A large buffer the program reads from guest memory itself: `0` is the host `base`'s
+    /// address, `1` the offset into it and `2` the length, imported by `guest_import.rs`.
+    Guest(usize, u64, u64),
     /// The block of draw words.
     Words(Vec<u8>),
     Texture(TextureSpec),
@@ -153,6 +156,10 @@ pub(crate) struct DrawRequest {
     /// The colour outputs, by export index, each to its own target; none draws depth and
     /// stencil only.
     pub colors: Vec<ColorSpec>,
+    /// The targets this draw samples while it draws into them: the recorder sets this when
+    /// the device has `VK_EXT_attachment_feedback_loop_layout`, and the device moves them into
+    /// that layout (`render/targets.rs`).
+    pub feedback: Vec<u64>,
     /// What a new depth target holds before its first draw, zeros if `None` (`gfx10/*_start.rs`).
     pub depth_start: Option<(f32, u32)>,
     pub depth: Option<DepthSpec>,

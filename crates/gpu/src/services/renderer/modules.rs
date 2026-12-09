@@ -6,13 +6,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{
-    Control, ExportControl, FetchShader, Generation, ResourcePlan, UntypedFormat, WordPath,
-};
+use shader::{Control, ExportControl, FetchShader, Generation, ResourcePlan};
 
 pub(super) use super::module_key::Key;
 use super::read_plan::{Plan, Scratch};
 use super::sources::Sources;
+use super::stages::Second;
 use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
 use crate::formats::spirv;
 use crate::model::Error;
@@ -36,15 +35,16 @@ pub(super) struct Module {
     pub resources: ResourcePlan,
     spirv: Shared<u32>,
     /// The location of each input, in the order that `spirv::relink` asks for them.
-    inputs: Vec<u32>,
+    pub(super) inputs: Vec<u32>,
 }
 
 impl Module {
     fn compile(key: &Key, hash: u64) -> Result<Self, Error> {
         let binary = key.binary();
         crate::services::phases::module_translated();
+        let stage = if key.vertex { "vertex" } else { "pixel" };
         let compiled = shader::compile(&binary)
-            .map_err(|error| Error::Shader(format!("program {hash:016x}: {error}")))?;
+            .map_err(|error| Error::Shader(format!("program {hash:016x} ({stage}): {error}")))?;
         let mut resources = compiled.resources;
         for buffer in &mut resources.buffers {
             buffer.descriptor = None;
@@ -100,9 +100,6 @@ pub(super) struct Modules {
     /// the module they made. The first module is held, so its address names only it.
     pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
 }
-
-/// What a second pass is given: image tables' words and untyped loads' formats, as read.
-pub(super) type Second = (Vec<(WordPath, Vec<u32>)>, Vec<UntypedFormat>);
 
 impl Modules {
     pub fn new(preserves_special_floats: bool) -> Self {

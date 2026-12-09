@@ -149,6 +149,7 @@ impl Device {
             write_mask: 0xf,
         };
         let request = DrawRequest {
+            feedback: Vec::new(),
             colors: vec![ColorSpec {
                 index: 0,
                 target,

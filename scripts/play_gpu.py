@@ -155,6 +155,11 @@ def start_check(say, looks=1, gap=LOOK_GAP, reader=look, sleep=time.sleep):
 def landed(rows, processes, player, output):
     """(done, why not): whether our player is on the granted bus by its log's graphics line and by
     nvidia-smi. `done` is set when the answer can no longer change."""
+    if MAC:
+        lines = [line for line in output.splitlines() if line.startswith('graphics:')]
+        if not lines:
+            return False, 'the log has no graphics line'
+        return True, None
     graphics = [line for line in output.splitlines() if line.startswith('graphics:')]
     if graphics and LOG_BUS not in graphics[0]:
         return True, 'the log says: %s' % graphics[0]

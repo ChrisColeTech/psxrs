@@ -35,6 +35,8 @@ pub enum Input {
     /// The pixel's window position as floats: x, y, depth, and w (components 0-3). The
     /// hardware supplies w itself, where a fragment coordinate carries 1/w.
     FragmentPosition(u8),
+    /// The front-facing flag: 1 for a front face, 0 for a back one.
+    FrontFace,
     /// Channel `channel` of attribute `index` as vertex `vertex` (0-2) of the primitive wrote
     /// it, not interpolated: its bits (`v_interp_*_f16`, two 16-bit floats).
     VertexWord {

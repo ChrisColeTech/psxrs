@@ -124,8 +124,8 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
         run.reader, run.gpu_text = gpu.look, gpu.memory
         run.watcher = gpu.Watcher(process.pid, lambda found: play_lift_run.quit_now(
             process.pid, run.say))
-        error = quiet_play.check_start(quiet_play.Player(process), str(game), before,
-                                       note=run.say)
+        error = quiet_play.check_start(quiet_play.Player(process, play_host.socket_dir(game)),
+                                      str(game), before, note=run.say)
         if error is None:
             run.say('silent test run (window use is only logged)')
             run.watcher.start()

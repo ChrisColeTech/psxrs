@@ -45,10 +45,7 @@ impl Translator<'_> {
                 }
                 Ok(id)
             }
-            Slot::Undefined => {
-                let reason = format!("reads {operand:?}, which nothing has written");
-                Err(self.error(instruction, FIELD_REGISTER, reason))
-            }
+            Slot::Undefined => self.undefined_read(instruction, operand),
             Slot::Missing(why) => {
                 let reason = format!("reads {operand:?}: {why}");
                 Err(self.error(instruction, FIELD_REGISTER, reason))

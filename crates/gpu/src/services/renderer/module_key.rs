@@ -33,6 +33,10 @@ pub(super) struct Key {
     /// The draw's primitive class, for a pixel program's ancillary input
     /// (`formats::primitive_class`).
     primitive_class: Option<u32>,
+    /// A gfx7 vertex program's instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`).
+    vertex_step_rates: [u32; 2],
+    /// The numbers each image's texels hold, from its T# (a second pass, as the tables are).
+    texel_numbers: Vec<(u32, shader::TexelNumber)>,
 }
 
 impl Key {
@@ -69,12 +73,26 @@ impl Key {
             untyped_planning: true,
             color_orders: [shader::COLOR_IN_ORDER; 8],
             primitive_class: None,
+            vertex_step_rates: [0; 2],
+            texel_numbers: Vec::new(),
         }
     }
 
     /// A pixel program's colour targets in their channel orders (`color_order.rs`).
     pub fn with_color_orders(mut self, orders: [[u8; 4]; 8]) -> Self {
         self.color_orders = orders;
+        self
+    }
+
+    /// A gfx7 vertex program's step rates, from the draw's registers.
+    pub fn with_step_rates(mut self, rates: [u32; 2]) -> Self {
+        self.vertex_step_rates = rates;
+        self
+    }
+
+    /// The numbers each image's texels hold, from its T# (`stage_second.rs`).
+    pub fn with_texel_numbers(mut self, numbers: Vec<(u32, shader::TexelNumber)>) -> Self {
+        self.texel_numbers = numbers;
         self
     }
 
@@ -111,6 +129,8 @@ impl Key {
         registers.untyped_formats = self.untyped.clone();
         registers.untyped_planning = self.untyped_planning;
         registers.color_orders = self.color_orders;
+        registers.vertex_step_rates = self.vertex_step_rates;
+        registers.texel_numbers = self.texel_numbers.clone();
         if let Some(class) = self.primitive_class {
             registers.primitive_class = Some(class);
             (registers.target_layers, registers.per_sample) = (Some(1), Some(false));

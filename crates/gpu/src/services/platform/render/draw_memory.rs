@@ -55,6 +55,7 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let bound = bound.filter_map(|(_, bound)| match bound {
         Bound::Storage(bytes) | Bound::Words(bytes) => Some(bytes.len()),
+        Bound::Guest(..) => None,
         Bound::Texture(_)
         | Bound::Target(..)
         | Bound::Stored(..)

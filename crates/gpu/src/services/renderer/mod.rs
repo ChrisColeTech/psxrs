@@ -95,8 +95,7 @@ impl DeviceRenderer {
         })
     }
 
-    /// The draw in the device's terms; `None` when it has no target or its scissor leaves
-    /// nothing to draw.
+    /// The draw in the device's terms; `None` when it has no target or its scissor is empty.
     fn request(
         &mut self,
         registers: &Registers,
@@ -140,7 +139,7 @@ impl DeviceRenderer {
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         let is_target = |address: u64| self.recorder.has_target(address);
         let kept = |key: &request::TextureKey| self.recorder.kept_texture(key);
-        let device: bound::Device = (&is_target, &kept);
+        let device: bound::Device = (&is_target, &kept, &self.recorder.host_spans);
         timed(Phase::Reads, || {
             self.pool.draw_begins();
             let robust = self.recorder.robust_buffers();
@@ -168,6 +167,7 @@ impl DeviceRenderer {
             })?;
             Ok(Some(DrawRequest {
                 colors,
+                feedback: Vec::new(),
                 depth_start: None,
                 depth,
                 extent,

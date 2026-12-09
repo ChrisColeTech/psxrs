@@ -58,6 +58,9 @@ pub const BLEND_CONSTANTS: u32 = 0xa105;
 /// `regs_shader.h:97-103`), and `SPI_PS_INPUT_ENA`.
 pub const PIXEL_INPUT_CONTROL_0: u32 = 0xa191;
 pub const PIXEL_INPUT_ENABLE: u32 = 0xa1b3;
+/// `VGT_INSTANCE_STEP_RATE_0/1`: the divisors a vertex program's v1 and v2 read the instance
+/// index over (reference-matched: shadPS4 `regs.cpp:116-117`).
+pub const INSTANCE_STEP_RATE_0: u32 = 0xa2a8;
 /// `CB_COLOR_CONTROL`: bits 4-6 the mode (0 no colour output, 1 normal).
 pub const COLOR_CONTROL: u32 = 0xa202;
 /// `CB_SHADER_MASK` and `SPI_SHADER_COL_FORMAT`: four bits a target (reference-matched:

@@ -31,6 +31,7 @@ fn request() -> DrawRequest {
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
     let face = vk::StencilOpState::default();
     DrawRequest {
+        feedback: Vec::new(),
         colors: vec![ColorSpec {
             index: 0,
             target: target(0x1000, vk::Format::B8G8R8A8_UNORM),

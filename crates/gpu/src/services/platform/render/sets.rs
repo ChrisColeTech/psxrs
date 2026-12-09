@@ -51,9 +51,8 @@ impl DrawObjects {
         for (binding, bound) in &stage.bound {
             let reading = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
             let image = |view: vk::ImageView| {
-                vk::DescriptorImageInfo::default()
-                    .image_view(view)
-                    .image_layout(reading)
+                let info = vk::DescriptorImageInfo::default().image_view(view);
+                info.image_layout(reading)
             };
             match bound {
                 Bound::Storage(bytes) | Bound::Words(bytes) => {
@@ -64,14 +63,18 @@ impl DrawObjects {
                         .range(place.size);
                     writes.buffer(*binding, kind(bound), part);
                 }
+                Bound::Guest(base, offset, bytes) => {
+                    let part = held.guest_buffer(&context, (*base, *offset, *bytes))?;
+                    writes.buffer(*binding, kind(bound), part);
+                }
                 Bound::Texture(texture) => {
                     let view = self.texture(texture, &mut held.textures)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
                 Bound::Target(address, texture) => {
-                    let target = targets.get(address).ok_or_else(|| {
-                        Error::Driver(format!("no render target at {address:#x}"))
-                    })?;
+                    let target = targets
+                        .get(address)
+                        .ok_or_else(|| Error::Driver(format!("no target at {address:#x}")))?;
                     self.sampled_targets.push(*address);
                     let (view, layout) = self.target((target, texture), &mut held.parts)?;
                     writes.image(*binding, kind(bound), image(view).image_layout(layout));
@@ -114,7 +117,7 @@ impl DrawObjects {
         Ok(handle)
     }
 
-    /// The image a dispatch stored to, as the device keeps it. The view keeps its memory alive
+    /// The image a dispatch stored to, as the device keeps it; its view keeps its memory alive
     /// while the draw is on the device, even if a later dispatch replaces the image.
     fn stored(
         &mut self,
@@ -137,9 +140,8 @@ impl DrawObjects {
         Ok(handle)
     }
 
-    /// A render target as a texture: its own size of it, in the descriptor's number type
-    /// (`target_view`), with its channels, and the depth plane alone when it has a stencil plane
-    /// too; and the layout it is sampled in (a part's copy is always shader-read).
+    /// A render target as a texture: its own size of it, its channels, the depth plane alone when
+    /// it has a stencil plane; and the layout it is sampled in (a part's copy is shader-read).
     fn target(
         &mut self,
         (target, texture): (&Target, &Texture),
@@ -159,9 +161,8 @@ impl DrawObjects {
     }
 }
 
-/// The view of a render target a T# that is it shows (`DrawObjects::target`, kept tables):
-/// in the descriptor's number type (`target_view`), with its channels and the levels it names,
-/// the depth plane alone when there is a stencil plane too; and the view's format.
+/// The view of a render target a T# that is it shows (`DrawObjects::target`, kept tables): its
+/// channels and the levels it names, the depth plane alone with a stencil plane; its format.
 pub(super) fn target_key(
     context: &Context,
     target: &Target,

@@ -90,6 +90,9 @@ pub struct ShaderRegisters {
     pub store_formats: Vec<(usize, [u32; 2])>,
     /// A mesh program's workgroup and output limits; `Some` exactly for `ShaderStage::Mesh`.
     pub mesh: Option<MeshShape>,
+    /// A gfx7 vertex program's two instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`): v1 and
+    /// v2 read the instance index divided by them, 0 without one.
+    pub vertex_step_rates: [u32; 2],
     /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try, when
     /// the wave's view needs a vote in a program that reads other lanes).
     pub lane_scalars: bool,
@@ -131,6 +134,7 @@ impl ShaderRegisters {
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,
+            vertex_step_rates: [0; 2],
             user_reads: UserReads::default(),
         }
     }

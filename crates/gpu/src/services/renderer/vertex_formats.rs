@@ -18,7 +18,7 @@ pub(in crate::services::renderer) fn element(data_format: u32) -> (u64, u32) {
         3 => (2, 2),
         4 => (4, 1),
         5 => (4, 2),
-        10 => (4, 4),
+        8..=10 => (4, 4),
         11 => (8, 2),
         12 => (8, 4),
         13 => (12, 3),
@@ -50,6 +50,12 @@ pub(in crate::services::renderer) fn vertex(view: &BufferView) -> Result<vk::For
         (5, 1) => Ok(F::R16G16_SNORM),
         (12, 0) => Ok(F::R16G16B16A16_UNORM),
         (12, 1) => Ok(F::R16G16B16A16_SNORM),
+        // 2_10_10_10 stores alpha in the top two bits, R, G, B below it; 10_10_10_2 the
+        // reverse (reference: shadPS4 `liverpool_to_vk.cpp:663-670`).
+        (9, 0) => Ok(F::A2B10G10R10_UNORM_PACK32),
+        (9, 1) => Ok(F::A2B10G10R10_SNORM_PACK32),
+        (8, 0) => Ok(F::A2R10G10B10_UNORM_PACK32),
+        (8, 1) => Ok(F::A2R10G10B10_SNORM_PACK32),
         (data, number) => refuse(format!(
             "a vertex attribute of data format {data}, number format {number} at {:#x}",
             view.address

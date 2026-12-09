@@ -18,6 +18,10 @@ use crate::model::Error;
 use crate::services::kept::Kept;
 use crate::services::platform::context::Context;
 
+#[path = "guest_import.rs"]
+mod guest_import;
+pub(super) use guest_import::GuestImports;
+
 pub(super) struct Held {
     pub(super) samplers: Samplers,
     pub(super) descriptor_updates: u64,
@@ -33,9 +37,29 @@ pub(super) struct Held {
     pub(super) stored: HashMap<u64, Stored>,
     /// The kept bindless tables (`tables.rs`).
     pub(super) tables: DeviceTables,
+    /// The guest memory a large storage buffer is bound from, imported once per range
+    /// (`guest_import.rs`); `None` until a draw needs one.
+    pub(super) imports: Option<GuestImports>,
 }
 
 impl Held {
+    /// The buffer a guest binding reads: the range imported once, `offset` bytes into `base`.
+    pub(super) fn guest_buffer(
+        &mut self,
+        context: &Arc<Context>,
+        (base, offset, bytes): (usize, u64, u64),
+    ) -> Result<ash::vk::DescriptorBufferInfo, Error> {
+        let imports = match &mut self.imports {
+            Some(imports) => imports,
+            empty => empty.insert(GuestImports::create(context)?),
+        };
+        let buffer = imports.buffer(base, offset + bytes)?;
+        Ok(ash::vk::DescriptorBufferInfo::default()
+            .buffer(buffer)
+            .offset(offset)
+            .range(bytes))
+    }
+
     pub(super) fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
             samplers: Samplers::new(context),
@@ -48,6 +72,7 @@ impl Held {
             parts: PartImages::default(),
             stored: HashMap::new(),
             tables: DeviceTables::default(),
+            imports: None,
         })
     }
 }

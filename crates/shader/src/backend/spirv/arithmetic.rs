@@ -144,6 +144,7 @@ impl Emitter<'_> {
             BinaryOp::Add => builder.i_add(word, None, left, right),
             BinaryOp::Subtract => builder.i_sub(word, None, left, right),
             BinaryOp::Multiply => builder.i_mul(word, None, left, right),
+            BinaryOp::UnsignedDivide => builder.u_div(word, None, left, right),
             _ => {
                 let amount = self.shift_amount(right)?;
                 let builder = &mut self.builder;

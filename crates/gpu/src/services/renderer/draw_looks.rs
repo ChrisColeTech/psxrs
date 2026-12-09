@@ -96,7 +96,7 @@ fn streams(
 fn textures(
     stage: &Stage,
     memory: &dyn GuestAccess,
-    (is_target, kept): Device<'_>,
+    (is_target, kept, _): Device<'_>,
     pool: &mut Pool,
     looks: &mut Vec<Look>,
 ) {

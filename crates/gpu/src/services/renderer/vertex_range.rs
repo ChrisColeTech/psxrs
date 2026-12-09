@@ -126,11 +126,12 @@ impl Reach {
         let (stride, records) = (u64::from(view.stride), i64::from(view.records));
         let widest = u64::from(offset) + element(view.data_format).0;
         if stride == 0 {
-            // Every fetch reads the same bytes, checked as bytes.
+            // Every fetch reads the same bytes, checked as bytes: only the attribute's own
+            // bytes at its offset, never the whole (possibly huge) record count.
             let outside = widest > view.bytes();
             return Copied {
                 start: 0,
-                length: view.bytes(),
+                length: widest.min(view.bytes()),
                 outside: outside && self.reads_any(per_instance),
             };
         }

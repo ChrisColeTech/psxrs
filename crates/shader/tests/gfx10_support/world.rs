@@ -124,6 +124,8 @@ impl World {
         match input {
             Input::VertexId => self.vertex,
             Input::InstanceId => self.instance,
+            // The leading face flag: the test interpreter's draws are front faces.
+            Input::FrontFace => 1,
             Input::FragmentPosition(axis) => self.position[usize::from(axis)].to_bits(),
             Input::Barycentric { component, .. } => self.weights[usize::from(component)].to_bits(),
             Input::PrimitiveMask => 0,

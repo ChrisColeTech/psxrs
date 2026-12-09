@@ -169,6 +169,23 @@ impl Emitter<'_> {
                 vertex,
             } => return self.vertex_word(index, (attribute, channel, vertex)),
             Input::MeshWaveInfo => self.mesh_wave_info()?,
+            Input::FrontFace => {
+                // `gl_FrontFacing` is a bool; the hardware's register word is 1 for a front
+                // face. The variable is declared here, once per value read.
+                let class = StorageClass::Input;
+                let boolean = self.builder.type_bool();
+                let variable = self.built_in(class, boolean, BuiltIn::FrontFacing);
+                let facing = self
+                    .builder
+                    .load(boolean, None, variable, None, [])
+                    .map_err(backend_error)?;
+                let word = self.types.word;
+                let one = self.builder.constant_bit32(word, 1);
+                let zero = self.builder.constant_bit32(word, 0);
+                self.builder
+                    .select(word, None, facing, one, zero)
+                    .map_err(backend_error)?
+            }
             Input::PrimitiveMask => {
                 return Err(Error::Spirv(
                     "the primitive mask is used as a value; not emitted".into(),

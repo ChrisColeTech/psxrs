@@ -9,20 +9,30 @@ use super::draw_words::SetUp;
 use super::pool::Pool;
 use super::read_plan::Cursor;
 use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
+use super::samplers;
 use super::stages::Stage;
 use super::texture_reads::texture_bytes;
 use super::texture_reads::texture_patch::texture_bytes_since;
 use super::texture_reads::texture_watch;
-use super::{samplers, textures};
+use super::textures::{self, integer_formats::texel_number};
 use crate::model::Error;
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
 use crate::services::measured::{self, Kind};
+use shader::TexelNumber;
 
 /// What a draw asks the render device, which changes nothing there: whether a render target
 /// is at an address, and a texture's kept image with the bytes it was made from.
-pub(super) type Device<'a> = (&'a dyn Fn(u64) -> bool, Lookup<'a>);
+pub(super) type Device<'a> = (
+    &'a dyn Fn(u64) -> bool,
+    Lookup<'a>,
+    &'a crate::services::platform::HostSpans,
+);
 pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
+
+/// A buffer at least this large is bound from guest memory by import, not copied
+/// (`Bound::Guest`); below it a copy is cheaper than the import.
+const GUEST_BUFFER_MIN: u64 = 64 << 20;
 
 /// Whether the texture is read as the render target at its address (`is_target`). A
 /// block-compressed texture is never a target: its memory was a target's before.
@@ -35,7 +45,9 @@ pub(super) fn target_read(texture: &Texture, is_target: bool) -> bool {
 /// bytes' length.
 pub(super) fn set_up(texture: &Texture, shape: ImageShape) -> Result<SetUp, Error> {
     let set_up = || {
-        let (key, view) = textures::texture(texture, shape)?;
+        // A program compiled for an image of integer texels binds the integer view.
+        let integers = texel_number(texture.number_format) != TexelNumber::Float;
+        let (key, view) = textures::shaped(texture, shape, (false, integers))?;
         key.surface.layout().map(|layout| (key, view, layout.bytes))
     };
     measured::spent(measured::Span::TextureSetup, set_up)
@@ -53,9 +65,8 @@ fn texture(
     if target_read(texture, is_target) {
         if shape != ImageShape::Plane {
             let at = texture.address;
-            return Err(Error::Unsupported(format!(
-                "the render target at {at:#x} read as {shape:?}"
-            )));
+            let what = format!("the render target at {at:#x} read as {shape:?}, T# {texture:?}");
+            return Err(Error::Unsupported(what));
         }
         return Ok(Bound::Target(texture.address, *texture));
     }
@@ -116,7 +127,7 @@ pub(super) fn bound(
 fn add(
     stage: &Stage,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
-    (is_target, kept): Device<'_>,
+    (is_target, kept, host): Device<'_>,
     bound: &mut Vec<(u32, Bound)>,
     words: &mut Cursor<'_>,
 ) -> Result<(), Error> {
@@ -124,6 +135,18 @@ fn add(
     for buffer in &plan.buffers {
         let view = BufferView::from_words(fixed(words.next()?));
         let (address, count) = (view.address, view.bytes());
+        // A V# the console can read by the hundred MiB is the live guest memory, imported;
+        // copying it per draw is neither affordable nor what the console reads.
+        if count > GUEST_BUFFER_MIN
+            && let Some(sections) = memory.sections()
+            && let Some(span) = host.range(sections, address, count)?
+        {
+            bound.push((
+                buffer.binding,
+                Bound::Guest(span.base, span.offset, span.bytes),
+            ));
+            continue;
+        }
         let mut bytes = match pool.read_this_draw(address, count) {
             Some(bytes) => bytes,
             None => {

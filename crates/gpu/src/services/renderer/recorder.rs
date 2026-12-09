@@ -23,7 +23,7 @@ use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
-use crate::services::platform::{KeptIndex, RenderDevice, TableImageIndex};
+use crate::services::platform::{HostSpans, KeptIndex, RenderDevice, TableImageIndex};
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
@@ -37,6 +37,7 @@ pub(crate) struct Recorder {
     thread: Arc<CommandThread>,
     device: Shared<RenderDevice>,
     returned: Shared<Vec<DrawRequest>>,
+    pub host_spans: HostSpans,
     /// The targets of every draw so far, noted before it is recorded.
     targets: HashSet<u64>,
     textures: KeptIndex,
@@ -63,6 +64,7 @@ impl Recorder {
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: HashSet::new(),
+            host_spans: HostSpans::new(),
         })
     }
 
@@ -87,10 +89,11 @@ impl Recorder {
 
     fn queue(
         &mut self,
-        request: DrawRequest,
+        mut request: DrawRequest,
         record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
-        refused(&request)?;
+        let feedback = own_targets(&request);
+        request.feedback = feedback;
         self.note_targets(&request);
         let device = Arc::clone(&self.device);
         self.thread.push_frame(Box::new(move || {
@@ -172,25 +175,17 @@ impl Recorder {
     }
 }
 
-/// The device's refusal of a draw that samples a target it draws into
-/// (`platform/render/record.rs`, `check`), made here before it is queued: a refused draw stops
-/// its submit at the draw, and nothing after it runs.
-fn refused(request: &DrawRequest) -> Result<(), Error> {
-    let written: Vec<_> = request.written_targets().collect();
+/// The targets a draw samples while it draws into them: each is copied before the draw, and
+/// the copy is what it samples (`render/parts.rs`), so the draw reads what was there.
+fn own_targets(request: &DrawRequest) -> Vec<u64> {
+    let written: Vec<u64> = request.written_targets().collect();
     let stages = [Some(&request.vertex), request.pixel.as_ref()];
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let sampled = bound.filter_map(|(_, bound)| match bound {
         Bound::Target(address, _) => Some(*address),
         _ => None,
     });
-    for address in sampled {
-        if written.contains(&address) {
-            return Err(Error::Unsupported(format!(
-                "a draw that samples its own target at {address:#x}"
-            )));
-        }
-    }
-    Ok(())
+    sampled.filter(|at| written.contains(at)).collect()
 }
 
 #[cfg(test)]
