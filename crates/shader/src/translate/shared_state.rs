@@ -43,6 +43,9 @@ pub(super) struct Shared {
     /// For a select a vector write made under the lane's predicate, the EXEC value it was
     /// made under (`gfx10/lanes/wrote.rs`).
     pub exec_writes: HashMap<ValueId, ValueId>,
+    /// A draw's first data-share access, which names the refusal when its LDS isn't each
+    /// invocation's own (`shared.rs`).
+    pub draw_first: Option<usize>,
 }
 
 /// One `s_barrier` of the program: how long the program's values and effects were before it,

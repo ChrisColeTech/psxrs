@@ -25,7 +25,7 @@ impl Translator<'_> {
         }
     }
 
-    pub(super) fn data_share_row(
+    pub(in crate::translate) fn data_share_row(
         &mut self,
         instruction: &Instruction,
         number: u16,

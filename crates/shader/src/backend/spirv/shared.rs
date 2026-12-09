@@ -26,11 +26,19 @@ impl Emitter<'_> {
         if !uses_shared(self) {
             return Ok(());
         }
-        let dwords = self
-            .binary
-            .registers
-            .dispatch
-            .map_or(0, |entry| entry.shared_dwords);
+        // A draw's LDS is a private array per invocation: a fragment shader has no
+        // `Workgroup` storage (`translate/draw_shared.rs`).
+        let (storage, dwords) = match self.program.draw_shared {
+            Some(dwords) => (StorageClass::Private, dwords),
+            None => {
+                let dwords = self
+                    .binary
+                    .registers
+                    .dispatch
+                    .map_or(0, |entry| entry.shared_dwords);
+                (StorageClass::Workgroup, dwords)
+            }
+        };
         if dwords == 0 {
             return Err(Error::Spirv(
                 "shared memory in a group that has none".into(),
@@ -39,15 +47,9 @@ impl Emitter<'_> {
         let word = self.types.word;
         let length = self.builder.constant_bit32(word, dwords);
         let array = self.builder.type_array(word, length);
-        let pointer = self
-            .builder
-            .type_pointer(None, StorageClass::Workgroup, array);
-        let variable = self
-            .builder
-            .variable(pointer, None, StorageClass::Workgroup, None);
-        let element = self
-            .builder
-            .type_pointer(None, StorageClass::Workgroup, word);
+        let pointer = self.builder.type_pointer(None, storage, array);
+        let variable = self.builder.variable(pointer, None, storage, None);
+        let element = self.builder.type_pointer(None, storage, word);
         self.shared = Some((variable, element, dwords));
         Ok(())
     }

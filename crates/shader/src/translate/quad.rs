@@ -31,11 +31,17 @@ fn broadcast_lane(pattern: u16) -> Option<u8> {
 }
 
 impl Translator<'_> {
-    /// The data-share class: the GDS append counter, and the pixel quad swizzle; shared
+    /// The data-share class: the GDS append counter, a draw's per-invocation memory, and the
+    /// pixel quad swizzle. A draw's LDS is each invocation's own (`shared.rs`); other shared
     /// memory is refused by name.
     pub(super) fn data_share(&mut self, instruction: &Instruction) -> Result<(), Error> {
         if instruction.opcode == ds::DS_APPEND {
             return self.gds_append(instruction);
+        }
+        // A gfx7 draw keeps its LDS as one private array per invocation: a draw has no
+        // group's LDS_SIZE, and the rows themselves are the gfx10 ones (`shared_ops.rs`).
+        if self.draw_shared() && super::gfx10::shared_rows::has_rule(instruction.opcode) {
+            return self.data_share_row(instruction, instruction.opcode);
         }
         if !has_translation(instruction.opcode) {
             return Err(self.untranslated(instruction));

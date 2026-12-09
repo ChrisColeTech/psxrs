@@ -177,11 +177,11 @@ pub struct Program {
     pub requires: Vec<UserWord>,
     /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
     pub built_formats: Vec<BuiltFormat>,
-    /// The buffer loads that follow a store through the same V# in their stretch, kept only
-    /// where provably apart (`translate/order.rs`, `model/dispatch_overlaps.rs`).
+    /// Loads after a store through the same V# (`translate/order.rs`, `dispatch_overlaps`).
     pub reordered: Vec<ValueId>,
     /// The `ds_append`/`ds_consume` results: a `v_mbcnt_*` chain over one collapses to it.
     pub appends: Vec<ValueId>,
+    pub draw_shared: Option<u32>, // a gfx7 draw's private data share (translate/draw_shared.rs)
 }
 
 impl Program {

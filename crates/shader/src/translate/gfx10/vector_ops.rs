@@ -4,7 +4,9 @@
 use super::{COMPARE_EQUAL, COMPARE_GREATER};
 use crate::constants::gfx10_opcodes::{vop1, vop3};
 use crate::constants::{COMPARE_LESS, SHIFT_MASK};
-use crate::model::{BinaryOp as Op, Domain, Error, Instruction, UnaryOp, ValueId};
+use crate::model::{
+    BinaryOp as Op, Domain, Error, Instruction, ShaderStage, UnaryOp, ValueId, ValueKind,
+};
 use crate::translate::Translator;
 
 const SIGN_SHIFT: u32 = 31;
@@ -150,6 +152,24 @@ impl Translator<'_> {
         // module's own atomic already counts (`translate/gds.rs`), so the chain collapses.
         if self.program.appends.contains(&add) {
             return Ok(add);
+        }
+        // A graphics program's lane is the device subgroup's (`lane_place`): `v_mbcnt_*` over
+        // an all-ones mask with nothing added is the lane itself in the low form, and 0 in the
+        // high half of a 32-lane subgroup. Keeping it as the lane value lets a draw's private
+        // LDS be proven each invocation's own (`translate/draw_shared.rs`).
+        if !matches!(self.binary.stage, ShaderStage::Compute | ShaderStage::Mesh) {
+            let all_ones = matches!(
+                self.program.value(mask)?.kind,
+                ValueKind::Constant(u32::MAX)
+            );
+            let no_add = matches!(self.program.value(add)?.kind, ValueKind::Constant(0));
+            if all_ones && no_add {
+                return if high {
+                    self.constant(0)
+                } else {
+                    self.lane_place(instruction)
+                };
+            }
         }
         let place = self.lane_place(instruction)?;
         // The lanes this half covers: 0-31 for the low form, 32-63 for the high one.
