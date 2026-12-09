@@ -1,12 +1,10 @@
 #![allow(clippy::unwrap_used)]
 
-//! The portable vector FP lane's MXCSR flags on arm64 (`c_simd.rs` `lx_vec_fp`), compiled and
-//! run with Apple clang: it writes the host's rounding mode and flags only when it must, and the
-//! flags it adds are still exactly the operation's. Runs only where Apple clang is installed.
-//!
-//! Compiled with `-ffp-model=strict`: without it (the image's `-O3 -ffp-contract=off`) clang may
-//! move the arithmetic across the flag reads, and the divide by zero below raises no flag at
-//! all, with this lane's code before this change as after it (recorded in M7.md §26.7).
+//! The portable vector FP lane's MXCSR flags on arm64 (`c_simd.rs` `lx_vec_fp`, `c_mxcsr.rs`),
+//! compiled and run with Apple clang at the image's flags: the flags stay in FPSR between a
+//! load and a fold, as x86's stay in the hardware MXCSR, and what a fold adds is exactly the
+//! operations' since the load. The lane writes the rounding mode only around a guest mode
+//! that is not nearest. Runs only where Apple clang is installed.
 
 use std::path::Path;
 use std::process::Command;
@@ -37,8 +35,8 @@ fn the_portable_lane_adds_exactly_the_operation_s_flags() {
         .args([
             "clang",
             "-std=c11",
-            "-O2",
-            "-ffp-model=strict",
+            "-O3",
+            "-ffp-contract=off",
             "check.c",
             "-o",
             "check",
@@ -64,17 +62,18 @@ const CHECK: &str = r#"#include "psxrs_cpu.h"
 #include <stdio.h>
 static void put(Cpu*c,int r,float v){memcpy(c->ymm[r].bytes,&v,4);}
 static float get(Cpu*c,int r){float v;memcpy(&v,c->ymm[r].bytes,4);return v;}
-static void divide(Cpu*c,float a,float b){put(c,1,a);put(c,2,b);
-  lx_vec_fp(c,LX_VDIV,0,1,0,2,0,16,4,1,0);}
+/* As the runner runs guest code: a load on the way in, a fold on the way out. */
+static void divide(Cpu*c,float a,float b){put(c,1,a);put(c,2,b);lx_mxcsr_load(c);
+  lx_div_ss(c,0,1,0,2,0,0);lx_mxcsr_fold(c);}
 int main(void){static Cpu c;
   c.mxcsr=0x1f80;divide(&c,1,0);if((c.mxcsr&0x3f)!=4){printf("zero %x\n",c.mxcsr);return 1;}
   c.mxcsr=0x1f80;divide(&c,1,2);if(c.mxcsr&0x3f){printf("exact %x\n",c.mxcsr);return 2;}
-  /* A host flag MXCSR lacks must not reach the guest. */
+  /* A host flag raised before the load must not reach the guest. */
   volatile float zero=0;volatile float nan=zero/zero;(void)nan;
   c.mxcsr=0x1f80;divide(&c,1,4);if(c.mxcsr&0x3f){printf("stale %x\n",c.mxcsr);return 3;}
   /* A flag MXCSR has stays, and a new one is added beside it. */
   c.mxcsr=0x1f80|32;divide(&c,1,0);if((c.mxcsr&0x3f)!=(32|4)){printf("both %x\n",c.mxcsr);return 4;}
-  /* Inexact again after it was cleared from MXCSR, while the hardware may still hold it. */
+  /* Inexact again after it was cleared from MXCSR, and the fold of an exact one adds none. */
   c.mxcsr=0x1f80;divide(&c,1,3);if((c.mxcsr&0x3f)!=32){printf("again %x\n",c.mxcsr);return 5;}
   c.mxcsr=0x1f80;divide(&c,1,3);if((c.mxcsr&0x3f)!=32){printf("twice %x\n",c.mxcsr);return 6;}
   /* Round down, then the host's mode is back to nearest. */

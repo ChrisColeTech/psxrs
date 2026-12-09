@@ -43,13 +43,15 @@ void lx_dynamic_dispatch(Cpu*c){unsigned char*p=guest_base+c->rip;if(p[0]==0xff&
   c->dispatch_kind,(unsigned long long)c->gpr[4],(unsigned long long)lx_load(c,c->gpr[4],8));
  lx_unsupported(c,c->rip,6);}
 /* One import: the fast house calls are not here (a later wave); every NID goes to the host. */
-void lx_host_import(Cpu*c,uint32_t x){uint64_t integers[6]={c->gpr[7],c->gpr[6],c->gpr[2],c->gpr[1],c->gpr[8],c->gpr[9]};
+static void host_import_call(Cpu*c,uint32_t x){uint64_t integers[6]={c->gpr[7],c->gpr[6],c->gpr[2],c->gpr[1],c->gpr[8],c->gpr[9]};
  uint64_t vector_words[16]={0},stack[4]={0},value,thread=current_thread_id();
  for(int i=0;i<8;i++)memcpy(vector_words+2*i,c->ymm[i].bytes,16);
  uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8),slot=rsp+8;for(int i=0;i<4;i++){if(!lx_range(c,slot+(uint64_t)i*8,8))return;stack[i]=lx_load(c,slot+(uint64_t)i*8,8);}
  if(lifecycle_fault){lx_ending(c);return;}
  int integer=0;if(lx_host->host_import(x,thread,caller,integers,vector_words,stack,c->fs_base,&value,&integer)){lx_ending(c);return;}
  if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
+/* The guest's flags reach MXCSR before the host answers, and its own are cleared after. */
+void lx_host_import(Cpu*c,uint32_t x){lx_mxcsr_fold(c);host_import_call(c,x);lx_mxcsr_load(c);}
 /* Guest threads, one per pthread. Ids are reused round-robin from 2; main is 1. */
 typedef struct{uint64_t id,entry,arg,more[3],stack,result;int halted,detached,done,live;pthread_t pthread;Cpu*cpu;}GuestThread;
 static GuestThread threads[LX_THREADS];static volatile int64_t thread_exit_hook,next_thread=1;
