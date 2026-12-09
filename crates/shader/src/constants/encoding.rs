@@ -99,6 +99,10 @@ pub const NUMBER_FORMAT_SSCALED: u8 = 3;
 pub const NUMBER_FORMAT_UINT: u8 = 4;
 pub const NUMBER_FORMAT_SINT: u8 = 5;
 pub const NUMBER_FORMAT_FLOAT: u8 = 7;
+/// The normalized number formats: UNORM, SNORM, and the console's SNORM_NZ.
+pub const NUMBER_FORMAT_UNORM: u8 = 0;
+pub const NUMBER_FORMAT_SNORM: u8 = 1;
+pub const NUMBER_FORMAT_SNORM_NZ: u8 = 6;
 
 /// `ds_swizzle_b32` offset field: bit 15 selects the quad permute, whose low byte holds the
 /// lane (two bits each) that lanes 0-3 of every 2x2 pixel quad read.

@@ -103,6 +103,43 @@ fn a_narrow_element_is_read_as_a_field_of_its_dword() {
         ),
         "{signed:?}"
     );
+    // 16_16_16_16 (data format 12) uint: a channel is a 16-bit field of one of its two dwords.
+    let wide = exported(&program(&[word3([4, 4, 0, 0], 4, 12)], false));
+    assert!(
+        matches!(
+            wide,
+            ValueKind::Binary {
+                op: shader::BinaryOp::And,
+                ..
+            }
+        ),
+        "{wide:?}"
+    );
+    // 8_8_8_8 (data format 10) unorm: one channel of its dword, u / 255.
+    let rgba = exported(&program(&[word3([4, 4, 0, 0], 0, 10)], false));
+    assert!(
+        matches!(
+            rgba,
+            ValueKind::Binary {
+                op: shader::BinaryOp::FloatDivide,
+                ..
+            }
+        ),
+        "{rgba:?}"
+    );
+    // The normalized formats read the same field as a float: (2s + 1) / 65535, s / 32767
+    // clamped at -1, and u / 65535.
+    for (number, op) in [
+        (6, shader::BinaryOp::FloatDivide),
+        (1, shader::BinaryOp::FloatMaximum),
+        (0, shader::BinaryOp::FloatDivide),
+    ] {
+        let value = exported(&program(&[word3([4, 4, 0, 0], number, 12)], false));
+        assert!(
+            matches!(value, ValueKind::Binary { op: found, .. } if found == op),
+            "number {number}: {value:?}"
+        );
+    }
 }
 
 #[test]

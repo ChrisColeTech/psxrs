@@ -79,6 +79,8 @@ pub enum BinaryOp {
     FloatAdd,
     FloatSubtract,
     FloatMultiply,
+    /// `left / right` as floats (one rounding, no contraction).
+    FloatDivide,
     /// The smaller operand; a NaN operand loses to a number.
     FloatMinimum,
     FloatMaximum,
@@ -161,6 +163,7 @@ impl BinaryOp {
             Self::FloatAdd
                 | Self::FloatSubtract
                 | Self::FloatMultiply
+                | Self::FloatDivide
                 | Self::FloatMinimum
                 | Self::FloatMaximum
                 | Self::LegacyMultiply
