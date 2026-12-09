@@ -76,7 +76,7 @@ impl RenderDevice {
         self.held
             .stored
             .get(&key.address)
-            .is_some_and(|it| it.key == *key)
+            .is_some_and(|it| it.key.covers(key))
     }
 
     /// Whether a drawn target is at `address`, for a dispatch's T# to be bound as it.
@@ -162,7 +162,12 @@ impl RenderDevice {
                 shown.push((wanted.binding, wanted.element, made.handle, wanted.stored));
                 views.push(made);
             }
-            let texels = bindings.iter().find_map(|it| it.texels.as_deref());
+            // A surface's longest level view has every level the merged image holds; a
+            // shorter one's texels stop at its last level.
+            let texels = bindings
+                .iter()
+                .filter_map(|it| it.texels.as_deref())
+                .max_by_key(|it| it.len());
             bound.push(BoundImage {
                 stored: bindings.iter().any(|it| it.stored),
                 upload: texels

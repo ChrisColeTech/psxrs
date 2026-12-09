@@ -125,7 +125,7 @@ impl RenderDevice {
             return Ok(Owned::Target(target?, stored));
         }
         let kept = self.held.stored.remove(&key.address);
-        Ok(match kept.filter(|it| it.key == *key) {
+        Ok(match kept.filter(|it| it.key.covers(key)) {
             Some(kept) => Owned::Kept(*key, kept.image),
             None => Owned::New(
                 *key,

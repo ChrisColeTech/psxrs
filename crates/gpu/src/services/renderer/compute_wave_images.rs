@@ -22,6 +22,7 @@ use super::samplers;
 use super::stages::words_at;
 use super::textures::integer_formats::texel_number;
 use super::textures::stored_key;
+use super::wave_time::{Phase, Timeline};
 use crate::model::Error;
 use crate::model::descriptors::{Sampler, Texture};
 use crate::services::platform::{DispatchImage, RenderDevice, WaveDispatch, WaveRunner};
@@ -164,6 +165,7 @@ pub(crate) fn run_wave(
     (guest, sections): (&dyn GuestAccess, &dyn GuestSections),
     device: Option<&mut RenderDevice>,
 ) -> Result<(), Error> {
+    let mut watch = Timeline::new(run.key, run.groups, run.module.images.len());
     let dispatch = |params| dispatch(run, params);
     let Some(device) = device.filter(|_| !run.module.images.is_empty()) else {
         if !run.module.images.is_empty() {
@@ -171,15 +173,22 @@ pub(crate) fn run_wave(
             return refuse(text.into());
         }
         let found = bound(run.module, run.user, guest, &|_| false)?;
-        return runner.run(&dispatch(&found.params), sections, (&mut [], &[]));
+        watch.mark(Phase::Bound);
+        let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]));
+        watch.finish(Phase::Waited);
+        return ran;
     };
     let found = bound(run.module, run.user, guest, &|at| device.holds_target(at))?;
+    watch.mark(Phase::Bound);
     let params = found.params;
-    device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
+    let ran = device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
         runner.run(&dispatch(&params), sections, (images, samplers))
-    })?;
+    });
+    watch.mark(Phase::Waited);
+    ran?;
     for texture in &found.written {
         write_back(device, texture, guest)?;
     }
+    watch.finish(Phase::Written);
     Ok(())
 }

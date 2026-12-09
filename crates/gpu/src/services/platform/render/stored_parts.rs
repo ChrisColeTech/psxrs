@@ -22,13 +22,19 @@ const LEVEL_ALIGNMENT: usize = 16;
 pub(super) type Surface<'a> = (StoredKey, Vec<&'a DispatchImage>);
 
 /// Each surface once, with its bindings. A drawn target's bindings may show it in several
-/// number types; any other surface is bound as one key.
+/// number types; any other surface is bound as one key, at the largest level view its T#s
+/// name, so one device image holds every level a dispatch writes (mip 0 and 1 of a surface).
 pub(super) fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Error> {
     let mut surfaces: Vec<Surface<'_>> = Vec::new();
     for wanted in images {
         let at = wanted.key.address;
         match surfaces.iter_mut().find(|it| it.0.address == at) {
-            Some((key, _)) if *key != wanted.key && wanted.target.is_none() => {
+            Some((key, bindings)) if wanted.target.is_none() && !has_target(bindings) => {
+                if key.same_surface(&wanted.key) {
+                    key.levels = key.levels.max(wanted.key.levels);
+                    bindings.push(wanted);
+                    continue;
+                }
                 let other = wanted.key;
                 let text = format!(
                     "a dispatch that binds the image at {at:#x} as {key:?} and as {other:?}"
@@ -40,6 +46,11 @@ pub(super) fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Err
         }
     }
     Ok(surfaces)
+}
+
+/// Whether a binding is a drawn target's (its key is the target's own surface).
+fn has_target(bindings: &[&DispatchImage]) -> bool {
+    bindings.iter().any(|it| it.target.is_some())
 }
 
 pub(super) fn new_image(
@@ -156,3 +167,7 @@ pub(super) fn view(
     };
     image.sampled_view(view)
 }
+
+#[cfg(test)]
+#[path = "tests/stored_levels.rs"]
+mod tests;

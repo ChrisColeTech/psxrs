@@ -28,4 +28,23 @@ impl StoredKey {
                     ..*read
                 } == *self)
     }
+
+    /// Whether `self` and `other` are one surface, which two T#s may describe with different
+    /// level views (one showing mip 0 alone, another mip 0 and 1): every field equal but
+    /// `levels`, which the surface's own largest view holds.
+    pub fn same_surface(&self, other: &Self) -> bool {
+        self.address == other.address
+            && self.format == other.format
+            && self.extent == other.extent
+            && self.volume == other.volume
+            && self.line == other.line
+            && self.layers == other.layers
+    }
+
+    /// Whether an image kept as `self` holds every level `read` binds: the same surface with
+    /// at least its levels. One device image serves each view of the surface (as a texture
+    /// cache's do), so a mip 0 and a mip 0 to 1 binding share it.
+    pub fn covers(&self, read: &Self) -> bool {
+        self.same_surface(read) && self.levels >= read.levels
+    }
 }
