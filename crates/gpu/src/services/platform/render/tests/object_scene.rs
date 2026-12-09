@@ -87,6 +87,7 @@ pub fn sampling(side: u32, swapped: bool, linear: bool) -> DrawRequest {
             .expect("set 1")
             .into(),
         bound,
+        trace: None,
     });
     request
 }

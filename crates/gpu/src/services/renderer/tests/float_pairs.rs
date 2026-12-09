@@ -55,6 +55,7 @@ fn stage(texture: Texture, filters: u32) -> StageRequest {
             (0, Bound::Target(texture.address, texture)),
             (1, Bound::Sampler(sampler)),
         ],
+        trace: None,
     }
 }
 

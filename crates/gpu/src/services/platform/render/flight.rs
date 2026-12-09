@@ -54,14 +54,36 @@ impl RenderDevice {
         &mut self,
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
+        let traced = crate::services::renderer::draw_trace::print(request);
         self.add(request, None)?;
+        // A developer's bisect: every draw alone, waited for, so the trace's last number is
+        // the draw a device hang is in.
+        if crate::services::renderer::draw_trace::alone() {
+            timed(Phase::BatchWaits, || self.finish(Flush::Alone))?;
+            if crate::services::renderer::draw_trace::traced() {
+                eprintln!("draw trace {traced}: finished");
+            }
+            return Ok(());
+        }
         if self.batch.is_full() || self.held.memory.is_full() {
-            self.send(Flush::Full)?;
+            // A developer's switch: the batch is waited for rather than sent ahead, so no
+            // submission runs while the next one records.
+            if crate::services::renderer::draw_trace::batch_sync() {
+                self.finish(Flush::Full)?;
+            } else {
+                self.send(Flush::Full)?;
+            }
         }
         Ok(())
     }
 
     pub fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
+        // A developer's switch: no submission is sent ahead; it is waited for, and the caller
+        // is told so (`PSXRS_DIAG_BATCH_SYNC`, `docs/waves/M7.md` §23).
+        if crate::services::renderer::draw_trace::batch_sync() {
+            self.finish(why)?;
+            return Ok(None);
+        }
         self.retention.check()?;
         self.commands.check()?;
         if !self.batch.is_open() {

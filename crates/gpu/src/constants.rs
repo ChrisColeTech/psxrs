@@ -1,4 +1,5 @@
 pub mod descriptors;
+pub mod draw_trace;
 pub mod gfx10;
 pub mod gfx10_dispatch;
 pub mod gfx10_draw;
@@ -44,6 +45,9 @@ pub const FRAME_DUMP_FLIPS_LIMIT: u64 = 60;
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 /// A developer's switch: every draw is printed as the device is given it.
 pub const DRAW_LOG_ENV: &str = "PSXRS_X6_DRAW_LOG";
+/// A developer's switch: each guest program is written, once per hash, as the bytes read (its
+/// code and its binary-info record), so an ISA listing can be made from it offline.
+pub const PROGRAM_DUMP_ENV: &str = "PSXRS_DIAG_PROGRAM_DUMP";
 /// A developer's switch: what the PS5's queue has done is printed as it goes.
 pub const GFX10_COUNTS_ENV: &str = "PSXRS_GFX10_COUNTS";
 /// An auditor's switch (READS.md (g)): a PS4 texture the write watch calls unchanged is still

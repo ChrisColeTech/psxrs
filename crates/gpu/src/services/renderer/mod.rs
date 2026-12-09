@@ -14,6 +14,8 @@ pub(crate) mod compute_wave_images;
 mod device;
 mod draw_log;
 mod draw_looks;
+#[path = "draw_trace.rs"]
+pub(crate) mod draw_trace;
 mod draw_words;
 mod execution;
 mod float_pairs;

@@ -29,6 +29,7 @@ fn request() -> DrawRequest {
     let stage = |word| StageRequest {
         spirv: vec![word].into(),
         bound: vec![(0, Bound::Storage(vec![0; 4]))],
+        trace: None,
     };
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
     let face = vk::StencilOpState::default();

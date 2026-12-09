@@ -138,7 +138,12 @@ impl DrawObjects {
     ) -> Result<(vk::ImageView, vk::ImageLayout), Error> {
         let (key, format) = target_key(&self.context, target, texture)?;
         let own_depth = self.read_depth == Some(target.spec.address);
-        let shown = self.shown_part(target, texture, format, images)?;
+        // A depth target the draw attaches may not be sampled itself: it is copied instead
+        // (`parts.rs`, docs/waves/M7.md §23). A kept table's element is left as it is: that is
+        // the feedback-loop layout.
+        let copy = (own_depth && !target.in_table)
+            || crate::services::renderer::draw_trace::copy_targets();
+        let shown = self.shown_part(target, texture, format, images, copy)?;
         let layout = match std::ptr::eq(shown, &target.image) {
             true => target.sampled_by(own_depth),
             false => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,

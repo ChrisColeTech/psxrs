@@ -2,6 +2,8 @@
 
 #[path = "../../src/constants/descriptors.rs"]
 pub mod descriptors;
+#[path = "../../src/constants/draw_trace.rs"]
+pub mod draw_trace;
 #[path = "../../src/constants/gfx10_draw.rs"]
 pub mod gfx10_draw;
 #[path = "../../src/constants/objects.rs"]

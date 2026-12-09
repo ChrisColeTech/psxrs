@@ -14,10 +14,14 @@ impl RenderDevice {
     /// image is read back so the caller can fill guest memory with it. No batch holds the
     /// image: nothing else may sample it before the memory does.
     pub fn record_stored(&mut self, request: &DrawRequest) -> Result<Vec<StoredBack>, Error> {
+        let traced = crate::services::renderer::draw_trace::print(request);
         self.finish(Flush::Alone)?;
         self.add(request, None)?;
         let made = std::mem::take(&mut self.stored_made);
         self.end_batch(Flush::Alone)?;
+        if crate::services::renderer::draw_trace::traced() {
+            eprintln!("draw trace {traced}: finished");
+        }
         let mut backs = Vec::with_capacity(made.len());
         for (texture, key, mut image) in made {
             let texel = u64::from(texture.surface()?.element_bytes);

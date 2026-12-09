@@ -89,6 +89,7 @@ impl GuestAccess for Guest {
 fn stage(resources: ResourcePlan, user_data: Vec<u32>) -> Stage {
     Stage {
         module: Arc::new(Module::binding(resources)),
+        hash: 0,
         user_data,
         fetch: None,
     }

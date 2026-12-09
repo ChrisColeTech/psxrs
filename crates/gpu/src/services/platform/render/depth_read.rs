@@ -43,6 +43,17 @@ impl DrawObjects {
 /// Refuses a draw that samples a target it writes, unless the recorder has marked it
 /// (`request.feedback`: the draw samples a copy made before it, `parts.rs`).
 pub(super) fn refuse_own(request: &DrawRequest, sampled: &[u64]) -> Result<(), Error> {
+    // A developer's bisect (`PSXRS_DIAG_REFUSE_OWN_DEPTH`): is sampling the attached
+    // read-only depth the hang's cause?
+    if let Some(address) = request.read_only_depth()
+        && sampled.contains(&address)
+        && crate::services::renderer::draw_trace::refuse_own_depth()
+    {
+        return Err(Error::Unsupported(format!(
+            "a draw that samples its own read-only depth at {address:#x} \
+             (PSXRS_DIAG_REFUSE_OWN_DEPTH)"
+        )));
+    }
     let mut written = request.written_targets();
     let feedback = &request.feedback;
     match written.find(|address| sampled.contains(address) && !feedback.contains(address)) {

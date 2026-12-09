@@ -32,8 +32,7 @@ pub(crate) struct VertexStream {
 }
 
 /// A stream's bytes: read into a buffer of the read pool, or the write watch's kept bytes of
-/// its range (READS.md (g)), shared and never changed in place. A draw that holds kept bytes
-/// holds exactly what its look vouched for, whatever is kept for the range later.
+/// its range (READS.md (g)); a draw holds exactly what its look vouched for.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum StreamBytes {
     Read(Vec<u8>),
@@ -120,7 +119,6 @@ mod stored_request;
 // `tests/services` compiles this file without the renderer that makes changes.
 #[allow(unused_imports)]
 pub(crate) use stored_request::{StoredBack, StoredImageSpec};
-
 /// What a binding of a stage's descriptor set holds.
 pub(crate) enum Bound {
     /// A buffer the program reads dwords from.
@@ -149,10 +147,19 @@ pub(crate) enum Bound {
     Table(TableUse),
 }
 
+/// What `PSXRS_DIAG_DRAW_TRACE` prints of one stage: its program and its leading user words.
+/// Kept only while the switch is on.
+#[derive(Clone, Debug)]
+pub(crate) struct StageTrace {
+    pub hash: u64,
+    pub user: Vec<u32>,
+}
+
 /// A stage's module and its descriptor set, by binding number.
 pub(crate) struct StageRequest {
     pub spirv: Shared<u32>,
     pub bound: Vec<(u32, Bound)>,
+    pub trace: Option<StageTrace>,
 }
 
 pub(crate) struct DrawRequest {

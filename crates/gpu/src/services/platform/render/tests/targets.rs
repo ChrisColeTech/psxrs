@@ -29,6 +29,7 @@ fn each_export_is_drawn_into_its_own_target() {
     request.pixel = Some(StageRequest {
         spirv: pixel,
         bound: Vec::new(),
+        trace: None,
     });
     let other = AT + 0x10_0000;
     let mut second = request.colors[0];
