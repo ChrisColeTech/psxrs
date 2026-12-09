@@ -1,5 +1,5 @@
 use rspirv::dr::Operand;
-use rspirv::spirv::{Capability, Decoration, GLOp, Op, Word};
+use rspirv::spirv::{Capability, GLOp, Op, Word};
 
 use super::{Emitter, backend_error};
 use crate::model::{Error, TernaryOp, UnaryOp, ValueId};
@@ -57,8 +57,7 @@ impl Emitter<'_> {
             UnaryOp::SinTurns | UnaryOp::CosTurns => {
                 let turn = self.float_constant(std::f32::consts::TAU);
                 let radians = self.instruction(Op::FMul, float, &[x, turn])?;
-                self.builder
-                    .decorate(radians, Decoration::NoContraction, []);
+                self.rounds_alone(radians);
                 let function = if op == UnaryOp::SinTurns {
                     GLOp::Sin
                 } else {
