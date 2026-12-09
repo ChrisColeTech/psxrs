@@ -171,6 +171,8 @@ impl RenderDevice {
                 .iter()
                 .filter_map(|it| it.texels.as_deref())
                 .max_by_key(|it| it.len());
+            // A kept sampled image that holds these texels takes no upload.
+            let texels = texels.filter(|_| !surface.holds_texels());
             bound.push(BoundImage {
                 stored: bindings.iter().any(|it| it.stored),
                 upload: texels

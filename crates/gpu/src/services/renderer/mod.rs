@@ -46,6 +46,7 @@ mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
 mod watch;
+pub(crate) mod wave_texels;
 pub(crate) mod wave_time;
 use super::executor::Renderer;
 use crate::model::gfx10::surfaces::Rendered;

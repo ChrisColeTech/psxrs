@@ -73,6 +73,7 @@ impl DispatchState {
             waves,
             numbered,
             runner,
+            texels,
             ..
         } = self;
         let compile = |binary: &ShaderBinary| {
@@ -138,10 +139,15 @@ impl DispatchState {
             gds,
         };
         let ran = match module.images.is_empty() {
-            true => run_wave(runner, &run, (memory, sections), None),
+            true => run_wave((runner, texels), &run, (memory, sections), None),
             false => {
                 let mut device = recorder.device()?;
-                run_wave(runner, &run, (memory, sections), Some(&mut device))
+                run_wave(
+                    (runner, texels),
+                    &run,
+                    (memory, sections),
+                    Some(&mut device),
+                )
             }
         };
         ran.map_err(|error| refused(hash, format!("the wave model's run: {error}")))?;

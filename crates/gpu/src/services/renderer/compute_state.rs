@@ -39,6 +39,8 @@ pub(super) struct DispatchState {
     /// The second compiles of wave modules whose images hold integers or have another shape.
     pub(super) numbered: HashMap<(Key, Numbers), Result<shader::WaveModule, String>>,
     pub(super) runner: Option<crate::services::platform::WaveRunner>,
+    /// The wave model's sampled images' last reads (`wave_texels.rs`).
+    pub(super) texels: super::wave_texels::TexelCache,
 }
 
 pub(super) fn refused(hash: u64, reason: String) -> Error {
@@ -56,6 +58,7 @@ impl DispatchState {
             waves: HashMap::new(),
             numbered: HashMap::new(),
             runner: None,
+            texels: Default::default(),
         }
     }
 

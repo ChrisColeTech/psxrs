@@ -5,6 +5,7 @@ use super::state::State;
 use super::wave_run::WaveRunner;
 use crate::model::{Error, ExecutionReport};
 use crate::services::renderer::compute_wave_images::{WaveRun, run_wave};
+use crate::services::renderer::wave_texels::TexelCache;
 
 /// Compiles a gfx7 compute program in the wave model and runs `groups` of it on the selected
 /// device over guest memory kept as sections (the device tests' entry), binding the images it
@@ -35,7 +36,9 @@ pub fn execute_wave(
         groups,
         gds,
     };
-    run_wave(&mut runner, &run, (guest, sections), Some(&mut device))
+    let mut texels = TexelCache::default();
+    let runners = (&mut runner, &mut texels);
+    run_wave(runners, &run, (guest, sections), Some(&mut device))
 }
 
 pub fn execute_compute(spirv: &[u32]) -> Result<ExecutionReport, Error> {
