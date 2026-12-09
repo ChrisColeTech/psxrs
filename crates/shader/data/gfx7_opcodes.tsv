@@ -220,6 +220,14 @@ vop	439	v_not_b32
 vop	440	v_bfrev_b32
 vop	450	v_movreld_b32
 vop	451	v_movrels_b32
+vop	332	v_fma_f64
+vop	356	v_add_f64
+vop	357	v_mul_f64
+vop	388	v_cvt_f64_i32
+vop	399	v_cvt_f32_f64
+vop	400	v_cvt_f64_f32
+vop	406	v_cvt_f64_u32
+vop	431	v_rcp_f64
 vintrp	0	v_interp_p1_f32
 vintrp	1	v_interp_p2_f32
 vintrp	2	v_interp_mov_f32

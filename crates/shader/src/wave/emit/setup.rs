@@ -18,6 +18,8 @@ use crate::model::Error;
 pub(in crate::wave) struct Types {
     pub void: Word,
     pub u32: Word,
+    pub i32: Word,
+    pub u64: Word,
     pub f32: Word,
     pub bool: Word,
     pub uvec2: Word,
@@ -56,6 +58,8 @@ pub(super) fn types(b: &mut Builder) -> (Types, Word) {
         Capability::GroupNonUniformBallot,
         Capability::GroupNonUniformShuffle,
         Capability::PhysicalStorageBufferAddresses,
+        // Software binary64 over u64 words (`binary64.rs`): the device has no float64.
+        Capability::Int64,
     ] {
         b.capability(capability);
     }
@@ -71,6 +75,8 @@ pub(super) fn types(b: &mut Builder) -> (Types, Word) {
     let types = Types {
         void: b.type_void(),
         u32,
+        i32: b.type_int(32, 1),
+        u64: b.type_int(64, 0),
         f32,
         bool: b.type_bool(),
         uvec2: b.type_vector(u32, 2),
