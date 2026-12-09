@@ -99,8 +99,12 @@ impl Emitter<'_> {
         let gaps = self.uop(Op::BitwiseAnd, run, after)?;
         let contiguous = self.test(Op::IEqual, gaps, zero)?;
         let first = self.test(Op::IEqual, self.lane.sub, lowest)?;
+        let zero_lane = self.test(Op::IEqual, self.lane.sub, zero)?;
         let below = self.uop(Op::ISub, self.lane.sub, one)?;
-        let below = self.select(first, self.lane.sub, below)?;
+        // `below` must be a lane of the subgroup even when this lane is inactive and lane 0 is
+        // not the lowest active one: `0 - 1` is 0xffffffff, and a shuffle by it is undefined and
+        // hangs Metal. Lane 0 reads itself; its value is dropped when it is inactive.
+        let below = self.select(zero_lane, self.lane.sub, below)?;
         let previous = self.shuffle(key, below)?;
         let rising = self.test(Op::ULessThan, previous, key)?;
         let gap = self.uop(Op::ISub, key, previous)?;
