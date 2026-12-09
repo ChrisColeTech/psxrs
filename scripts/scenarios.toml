@@ -245,6 +245,21 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "shot after-cross",
          "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
          "(press LLeft~3 ; 1 | press RRight~3 ; 1 | press Cross~2 ; 2 | shot play) * 40"]
 
+[firstlight-stall]
+purpose = "play"
+title = "inFAMOUS First Light"
+backend = "lift"
+source = 'games/FirstLight/FirstLight_data'
+about = "firstlight-play's route to the story cutscene, then minutes of waiting: does the ~212 s stall end"
+seconds = 600
+window = [0, 600]
+frames = true
+sheet_every = 30
+env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot after) * 16"]
+
 [firstlight-long]
 purpose = "play"
 title = "inFAMOUS First Light"

@@ -70,6 +70,11 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    texture reads kept across writes that miss them; M7.md §26.5). Left: ~83 ms GPU in draw
    batches, ~55 ms for the 120x68 wave dispatch, ~20 ms of small dispatch waits, ~30 ms texture
    compares, ~100 ms CPU waiting on full batches. Target tens of milliseconds per frame.
+   Past the title (M7.md §26.7, `m7d`): the compute ring's read pointer, half-float buffer
+   fields, UBNORM, dual-source blending and least-level T#s fixed; the story level runs with no
+   refusal at ~650 ms a frame (was ~1 s) after the arm64 FP lane (`04e4529d`) and the kept guest
+   sections (`20653364`). Next: the GPU command thread's per-draw guest copies and texture
+   compares, and the GPU completion the main thread polls for.
 3. **Second Son's class-5 halt validation.** The memory HLE is merged but **not validated in a
    run**; run `secondson-play` and follow the halt if it moves. Also unimplemented: direct-memory
    *physical sharing* (two `MapDirectMemory` calls of one range currently get independent pages;
