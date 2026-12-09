@@ -45,6 +45,17 @@ pub(super) fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Err
             None => surfaces.push((wanted.key, vec![wanted])),
         }
     }
+    let diag = std::env::var_os("PSXRS_DIAG_WAVE_IMAGES").is_some();
+    for (key, bindings) in &surfaces {
+        if diag && bindings.len() > 1 {
+            let at = key.address;
+            eprintln!(
+                "diag surface {at:#x} levels {} bindings {}",
+                key.levels,
+                bindings.len()
+            );
+        }
+    }
     Ok(surfaces)
 }
 

@@ -79,8 +79,16 @@ fn bound(
                 Some(texels(&texture, bytes, guest)?)
             }
         };
-        if image.stored && !target && !written.iter().any(|it: &Texture| it.address == at) {
-            written.push(described);
+        if image.stored && !target {
+            // One surface may be written through two T#s, one showing more levels: the
+            // write-back needs the layout that covers every level the device image holds.
+            match written.iter().position(|it: &Texture| it.address == at) {
+                Some(found) if written[found].levels < described.levels => {
+                    written[found] = described;
+                }
+                Some(_) => {}
+                None => written.push(described),
+            }
         }
         images.push(DispatchImage {
             binding: image.binding,
@@ -93,6 +101,14 @@ fn bound(
             target: target.then_some(described),
             texels,
         });
+        if std::env::var_os("PSXRS_DIAG_WAVE_IMAGES").is_some() {
+            let (levels, stored, shape) = (described.levels, image.stored, image.shape);
+            eprintln!(
+                "diag image {at:#x} levels {levels} base {} stored {stored} target {target} \
+                 shape {shape:?}",
+                described.base_level
+            );
+        }
         if let Some(path) = &image.sampler {
             let words = words_at(path, user, guest, 4)?;
             let first = PARAM_SAMPLER_WORD as usize;
