@@ -24,10 +24,11 @@ pub(crate) struct HostSpan {
 }
 
 /// The mapped sections, by their address and serial (a later view at the same address is
-/// another mapping).
+/// another mapping), and the live sections as of a generation.
 #[derive(Default)]
 pub(crate) struct HostSpans {
     mapped: Mutex<BTreeMap<(u64, u64), usize>>,
+    live: Mutex<Option<(u64, Vec<GuestSection>)>>,
 }
 
 impl HostSpans {
@@ -49,7 +50,7 @@ impl HostSpans {
         let holds = |section: &GuestSection| {
             section.address <= address && end <= section.address + section.size
         };
-        let Some(section) = sections.live().into_iter().find(holds) else {
+        let Some(section) = self.holding(sections, holds)? else {
             return Ok(None);
         };
         let view = self.view(sections, &section)?;
@@ -63,6 +64,33 @@ impl HostSpans {
             offset: (pointer - base) as u64,
             bytes,
         }))
+    }
+
+    /// The live section that `holds` the range. The sections are asked again only when their
+    /// generation moved or the ones kept hold none: asking walks the host's regions, a kernel
+    /// call each (macOS `mach_vm_region`), and was 41% of First Light's GPU thread at one per
+    /// bound buffer (M7.md §26.7). Memory the runner commits itself (a thread's stack) moves no
+    /// generation, so a miss asks again before it is a miss.
+    fn holding(
+        &self,
+        sections: &dyn GuestSections,
+        holds: impl Fn(&GuestSection) -> bool,
+    ) -> Result<Option<GuestSection>, Error> {
+        let mut live = self
+            .live
+            .lock()
+            .map_err(|_| Error::Driver("the live sections' lock is poisoned".into()))?;
+        let generation = sections.generation();
+        if let Some((kept, list)) = &*live
+            && *kept == generation
+            && let Some(section) = list.iter().find(|section| holds(section))
+        {
+            return Ok(Some(*section));
+        }
+        let list = sections.live();
+        let found = list.iter().find(|section| holds(section)).copied();
+        *live = Some((generation, list));
+        Ok(found)
     }
 
     fn view(&self, sections: &dyn GuestSections, section: &GuestSection) -> Result<usize, Error> {
@@ -80,3 +108,7 @@ impl HostSpans {
         Ok(view)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/host_spans.rs"]
+mod tests;
