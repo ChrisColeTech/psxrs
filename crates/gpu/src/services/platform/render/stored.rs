@@ -49,8 +49,9 @@ pub(crate) struct DispatchImage {
     /// (`stored_surfaces.rs`), never read from memory.
     pub target: Option<Texture>,
     /// Every level's texels as tight rows, layer after layer: a sampled image's, and a stored
-    /// one's that the device doesn't keep yet (`keeps`).
-    pub texels: Option<Vec<Vec<u8>>>,
+    /// one's that the device doesn't keep yet (`keeps`). A dispatch binding one texture at
+    /// several bindings shares one read.
+    pub texels: Option<Arc<Vec<Vec<u8>>>>,
 }
 
 pub(super) struct Stored {

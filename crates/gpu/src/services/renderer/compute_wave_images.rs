@@ -9,6 +9,8 @@
 //! where draws sample it; any other is written back to its guest memory after the dispatch,
 //! so the memory holds what the console's would.
 
+use std::sync::Arc;
+
 use ash::vk;
 use os::GuestAccess;
 use os::sections::GuestSections;
@@ -26,6 +28,11 @@ use super::wave_time::{Phase, Timeline};
 use crate::model::Error;
 use crate::model::descriptors::{Sampler, Texture};
 use crate::services::platform::{DispatchImage, RenderDevice, WaveDispatch, WaveRunner};
+
+#[path = "compute_wave_written.rs"]
+mod written;
+
+use written::write_back;
 
 /// What a dispatch of a wave module binds: its images, its samplers by binding, and the
 /// params words (the user data, then each slot's T# and S#).
@@ -50,6 +57,7 @@ fn bound(
     let mut params = user.to_vec();
     params.resize(PARAM_USER_WORDS as usize, 0);
     let (mut images, mut samplers, mut written) = (Vec::new(), Vec::new(), Vec::new());
+    let mut read: Vec<(Texture, Arc<Vec<Vec<u8>>>)> = Vec::new();
     for image in &module.images {
         if image.short {
             return refuse(format!(
@@ -74,10 +82,15 @@ fn bound(
         let target = target_read(&described, is_target(at));
         let texels = match target {
             true => None,
-            false => {
-                let (texture, bytes, _) = texture_span(described)?;
-                Some(texels(&texture, bytes, guest)?)
-            }
+            false => Some(match read.iter().find(|(it, _)| *it == described) {
+                Some((_, texels)) => Arc::clone(texels),
+                None => {
+                    let (texture, bytes, _) = texture_span(described)?;
+                    let levels = Arc::new(texels(&texture, bytes, guest)?);
+                    read.push((described, Arc::clone(&levels)));
+                    levels
+                }
+            }),
         };
         if image.stored && !target {
             // One surface may be written through two T#s, one showing more levels: the
@@ -101,14 +114,6 @@ fn bound(
             target: target.then_some(described),
             texels,
         });
-        if std::env::var_os("PSXRS_DIAG_WAVE_IMAGES").is_some() {
-            let (levels, stored, shape) = (described.levels, image.stored, image.shape);
-            eprintln!(
-                "diag image {at:#x} levels {levels} base {} stored {stored} target {target} \
-                 shape {shape:?}",
-                described.base_level
-            );
-        }
         if let Some(path) = &image.sampler {
             let words = words_at(path, user, guest, 4)?;
             let first = PARAM_SAMPLER_WORD as usize;
@@ -132,26 +137,7 @@ fn bound(
     })
 }
 
-/// Puts a stored image's texels in its guest memory, which then holds what the dispatch
-/// stored (as `gfx10/stored_back.rs` reads one back); the device lets the image go.
-fn write_back(device: &mut RenderDevice, texture: &Texture, guest: &dyn GuestAccess) -> Ran {
-    let at = texture.address;
-    let surface = texture.surface()?;
-    let layout = surface.layout()?;
-    let taken = device.take_stored(at, u64::from(surface.element_bytes))?;
-    let levels = taken.ok_or_else(|| Error::Driver(format!("no stored image at {at:#x}")))?;
-    let mut raw = vec![0; usize::try_from(layout.bytes).unwrap_or(usize::MAX)];
-    guest.read(at, &mut raw)?;
-    for (level, texels) in layout.levels.iter().zip(&levels) {
-        surface.write_level(&mut raw, level, 0, texels)?;
-    }
-    guest.write(at, &raw)?;
-    Ok(())
-}
-
-type Ran = Result<(), Error>;
-
-/// One dispatch of a compiled wave module.
+/// Runs the dispatch over guest memory; a module that reads images runs with them held by
 pub(crate) struct WaveRun<'a> {
     pub module: &'a WaveModule,
     /// Names the module's pipeline across dispatches.
