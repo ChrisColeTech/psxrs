@@ -140,6 +140,18 @@ fn a_narrow_element_is_read_as_a_field_of_its_dword() {
             "number {number}: {value:?}"
         );
     }
+    // 16_16_16_16 float (First Light's vertex fetch): a channel is a half, widened.
+    let half = exported(&program(&[word3([4, 4, 0, 0], 7, 12)], false));
+    assert!(
+        matches!(
+            half,
+            ValueKind::Unary {
+                op: shader::UnaryOp::HalfToFloat,
+                ..
+            }
+        ),
+        "{half:?}"
+    );
 }
 
 #[test]
