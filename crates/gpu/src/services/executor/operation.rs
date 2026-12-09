@@ -60,9 +60,20 @@ impl Executor {
                 stored
             }
             DMA_DATA => {
+                let (source, target) = transfers::gds_ranges(body).map_err(stop)?;
+                if let Some(range) = source {
+                    renderer
+                        .gds_read(range.start as u64, &mut self.gds[range])
+                        .map_err(|error| error.to_string())?;
+                }
                 let copied = transfers::dma_data(body, &mut self.registers, &mut self.gds, memory)
                     .map_err(stop);
                 if copied.is_ok() {
+                    if let Some(range) = target {
+                        renderer
+                            .gds_write(range.start as u64, &self.gds[range])
+                            .map_err(|error| error.to_string())?;
+                    }
                     renderer.guest_wrote();
                 }
                 copied
@@ -85,6 +96,11 @@ impl Executor {
             }
             WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
             RELEASE_MEMORY => {
+                if let Some(range) = memory::release_gds_range(body).map_err(stop)? {
+                    renderer
+                        .gds_read(range.start as u64, &mut self.gds[range])
+                        .map_err(|error| error.to_string())?;
+                }
                 let interrupt = memory::release_mem(body, &self.gds, memory).map_err(stop)?;
                 renderer.guest_wrote();
                 if interrupt {

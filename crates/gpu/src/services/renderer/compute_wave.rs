@@ -122,6 +122,7 @@ impl DispatchState {
             }
             false => None,
         };
+        super::shader_dump::dump(hash, "compute", &module.spirv);
         let mut hasher = DefaultHasher::new();
         key.hash(&mut hasher);
         // A second compile's pipeline is its own: its texels' numbers and its images' shapes.

@@ -45,8 +45,6 @@ pub(super) struct DrawObjects {
     /// The render targets the draw's pixel program stores texels to (`Bound::StorageImage`):
     /// `record.rs` moves each to `GENERAL` before the draw.
     pub storage_targets: Vec<u64>,
-    /// The Global Data Share the draw appends to, zeroed before it (`record.rs`).
-    pub gds: Option<vk::Buffer>,
     /// Parts copied by an earlier draw of the batch, which this one samples (`shared_parts.rs`).
     pub shared_parts: Vec<Arc<Image>>,
     pub vertex_buffers: Vec<Place>,
@@ -109,7 +107,6 @@ impl DrawObjects {
             parts: Vec::new(),
             feedback: request.feedback.clone(),
             storage_targets: Vec::new(),
-            gds: None,
             shared_parts: Vec::new(),
             vertex_buffers: Vec::new(),
             kept_streams: Vec::new(),

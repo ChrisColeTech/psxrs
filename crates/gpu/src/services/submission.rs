@@ -80,6 +80,14 @@ impl Renderer for Describing<'_> {
     fn guest_wrote(&mut self) {
         self.0.guest_wrote();
     }
+
+    fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        self.0.gds_write(offset, bytes)
+    }
+
+    fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
+        self.0.gds_read(offset, bytes)
+    }
 }
 
 fn read(buffer: &CommandBuffer, memory: &dyn GuestAccess) -> Result<Vec<u32>, Error> {

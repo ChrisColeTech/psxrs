@@ -126,6 +126,25 @@ impl Emitter<'_> {
             return Ok(());
         };
         let condition = self.id(guard)?;
+        // An update with a value that changes nothing for a lane the guard excludes is one
+        // atomic in uniform control flow, which Metal runs: a `Device`-scope atomic inside a
+        // divergent branch hung the intro draw (docs/waves/M7.md §22). An operation with no
+        // such value (exchange, min, max: the loaded word would be needed) keeps the branch.
+        if let Some(no_op) = no_op_value(self, op)? {
+            let value = self
+                .builder
+                .select(word, None, condition, stored, no_op)
+                .map_err(backend_error)?;
+            let found = self.update(op, pointer, value, Scope::Device)?;
+            if let (Some(result), Some(found)) = (result, found) {
+                let selected = self
+                    .builder
+                    .select(word, None, condition, found, zero)
+                    .map_err(backend_error)?;
+                self.ids[result.0 as usize] = Some(selected);
+            }
+            return Ok(());
+        }
         let (then, merge) = (self.builder.id(), self.builder.id());
         let before = self.current_label()?;
         self.builder
@@ -149,4 +168,18 @@ impl Emitter<'_> {
         }
         Ok(())
     }
+}
+
+/// The value an atomic `op` takes that leaves the word unchanged, when one exists: zero for
+/// add, subtract, or and xor; all ones for and. `None` for exchange, min and max, whose no-op
+/// would need the word the atomic is about to change.
+fn no_op_value(emitter: &mut Emitter<'_>, op: SharedOp) -> Result<Option<Word>, Error> {
+    let value = match op {
+        SharedOp::Add | SharedOp::Subtract | SharedOp::Or | SharedOp::Xor => {
+            emitter.builder.constant_bit32(emitter.types.word, 0)
+        }
+        SharedOp::And => emitter.builder.constant_bit32(emitter.types.word, u32::MAX),
+        _ => return Ok(None),
+    };
+    Ok(Some(value))
 }

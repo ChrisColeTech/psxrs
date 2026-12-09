@@ -81,8 +81,6 @@ pub(crate) struct RenderDevice {
     /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
     dirty: Option<zeros::Fill>,
-    /// The Global Data Share was zeroed for the batch being recorded; cleared by `end_batch`.
-    gds_zeroed: bool,
     context: Arc<Context>,
 }
 
@@ -101,7 +99,6 @@ impl RenderDevice {
             retention,
             #[cfg(test)]
             dirty: None,
-            gds_zeroed: false,
             context: Arc::clone(context),
         })
     }

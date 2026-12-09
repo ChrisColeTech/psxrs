@@ -3,8 +3,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ash::vk;
-
 use super::descriptor_arena::DescriptorArena;
 use super::draw_memory::DrawMemory;
 use super::layouts::Pipeline;
@@ -19,7 +17,6 @@ use crate::constants::KEPT_PIPELINES;
 use crate::model::Error;
 use crate::services::kept::Kept;
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::HostBuffer;
 
 #[path = "guest_import.rs"]
 mod guest_import;
@@ -43,28 +40,9 @@ pub(super) struct Held {
     /// The guest memory a large storage buffer is bound from, imported once per range
     /// (`guest_import.rs`); `None` until a draw needs one.
     pub(super) imports: Option<GuestImports>,
-    /// The Global Data Share a draw appends to (`ds_append`), made once and kept: the
-    /// device's one 64 KiB buffer (`renderer/gds.rs`, `translate/gds.rs`).
-    pub(super) gds: Option<HostBuffer>,
 }
 
 impl Held {
-    /// The Global Data Share's buffer for draws, created and zeroed the first time.
-    pub(super) fn gds_buffer(&mut self, context: &Arc<Context>) -> Result<vk::Buffer, Error> {
-        if self.gds.is_none() {
-            // The host zeroes it once for each batch that appends to it (`add.rs`).
-            let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
-            let size = crate::constants::GDS_BYTES;
-            let mut buffer = HostBuffer::create(context, size, usage)?;
-            buffer.bytes_mut().fill(0);
-            self.gds = Some(buffer);
-        }
-        let buffer = self
-            .gds
-            .as_ref()
-            .ok_or_else(|| Error::Driver("the Global Data Share has no buffer".into()))?;
-        Ok(buffer.buffer)
-    }
     /// The buffer a guest binding reads: the range imported once, `offset` bytes into `base`.
     pub(super) fn guest_buffer(
         &mut self,
@@ -95,7 +73,6 @@ impl Held {
             stored: HashMap::new(),
             tables: DeviceTables::default(),
             imports: None,
-            gds: None,
         })
     }
 }

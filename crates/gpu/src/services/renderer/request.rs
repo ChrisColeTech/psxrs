@@ -139,8 +139,10 @@ pub(crate) enum Bound {
     /// An image this draw's pixel program stores to, bound as a storage image.
     StorageImage(StoredImageSpec),
     /// The Global Data Share: the device's one 64 KiB storage buffer, for a program that
-    /// appends to or consumes it (`ds_append` in a draw, `translate/gds.rs`).
-    Gds,
+    /// appends to or consumes it (`ds_append` in a draw, `translate/gds.rs`). The buffer is
+    /// the one the dispatches use too (`DispatchState::gds_buffer`): the console has one GDS,
+    /// not one for compute and one for draws, and the guest owns its contents.
+    Gds(vk::Buffer),
     Sampler(SamplerSpec),
     /// A bindless table of T#s or S#s, kept on the device in a set of its own
     /// (`table_request.rs`): not a binding of the stage's set.

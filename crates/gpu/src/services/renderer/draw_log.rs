@@ -99,7 +99,7 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 spec.key.format,
                 spec.bytes.len()
             ),
-            Bound::Gds => format!("{binding}: the Global Data Share"),
+            Bound::Gds(_) => format!("{binding}: the Global Data Share"),
             Bound::Sampler(_) => format!("{binding}: sampler"),
             Bound::Table(used) => format!(
                 "{binding}: kept table {:#x} of {} {:?}, step {}, {} changed",

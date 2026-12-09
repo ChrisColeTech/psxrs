@@ -66,8 +66,6 @@ impl RenderDevice {
             },
         )?;
         self.counts.finished(found);
-        // The next batch zeroes the Global Data Share again, before anything it records reads it.
-        self.gds_zeroed = false;
         Ok(())
     }
 }

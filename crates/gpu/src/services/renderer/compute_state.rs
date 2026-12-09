@@ -15,6 +15,9 @@ use shader::{
 use crate::model::Error;
 use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buffers};
 
+#[path = "compute_state_gds.rs"]
+mod gds;
+
 /// What makes two gfx7 dispatches run the same module: the program, the group size and the
 /// entry state (`COMPUTE_PGM_RSRC2`). The user data is a run-time value, not a compile input.
 pub(super) type Key = (Vec<u8>, [u32; 3], u32);
