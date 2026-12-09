@@ -91,6 +91,15 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 "{binding}: stored image {:#x} as {}x{}x{} ({:?})",
                 key.address, key.extent.width, key.extent.height, key.extent.depth, key.format
             ),
+            Bound::StorageImage(spec) => format!(
+                "{binding}: store-to image {:#x} as {}x{} ({:?}), {} bytes",
+                spec.stored.address,
+                spec.stored.extent.width,
+                spec.stored.extent.height,
+                spec.key.format,
+                spec.bytes.len()
+            ),
+            Bound::Gds => format!("{binding}: the Global Data Share"),
             Bound::Sampler(_) => format!("{binding}: sampler"),
             Bound::Table(used) => format!(
                 "{binding}: kept table {:#x} of {} {:?}, step {}, {} changed",

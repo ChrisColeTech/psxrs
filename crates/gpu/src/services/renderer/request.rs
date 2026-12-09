@@ -92,6 +92,7 @@ pub(crate) struct TextureSpec {
 
 /// A texture's bytes: read for this draw, or those of a kept image that every one of them
 /// matched when this draw read and compared them.
+#[derive(Clone)]
 pub(crate) enum TextureBytes {
     New(Vec<u8>),
     Kept(KeptTexture),
@@ -110,20 +111,15 @@ impl TextureBytes {
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct SamplerSpec {
-    pub magnify: vk::Filter,
-    pub minify: vk::Filter,
-    pub mip: vk::SamplerMipmapMode,
-    pub address: [vk::SamplerAddressMode; 3],
-    /// The least and greatest level, and what is added to one.
-    pub levels: [f32; 2],
-    pub bias: f32,
-    /// The most samples along a footprint's longer side, before the device's limit.
-    pub anisotropy: Option<f32>,
-    /// What a border clamp reads outside the image.
-    pub border: vk::BorderColor,
-}
+#[path = "sampler_request.rs"]
+mod sampler_request;
+pub(crate) use sampler_request::SamplerSpec;
+
+#[path = "stored_request.rs"]
+mod stored_request;
+// `tests/services` compiles this file without the renderer that makes changes.
+#[allow(unused_imports)]
+pub(crate) use stored_request::{StoredBack, StoredImageSpec};
 
 /// What a binding of a stage's descriptor set holds.
 pub(crate) enum Bound {
@@ -140,6 +136,11 @@ pub(crate) enum Bound {
     /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
     /// as the descriptor shows it (its channel selects, levels and layers).
     Stored(StoredKey, TextureView),
+    /// An image this draw's pixel program stores to, bound as a storage image.
+    StorageImage(StoredImageSpec),
+    /// The Global Data Share: the device's one 64 KiB storage buffer, for a program that
+    /// appends to or consumes it (`ds_append` in a draw, `translate/gds.rs`).
+    Gds,
     Sampler(SamplerSpec),
     /// A bindless table of T#s or S#s, kept on the device in a set of its own
     /// (`table_request.rs`): not a binding of the stage's set.

@@ -1,12 +1,12 @@
 //! gfx7's draw `image_store` (translate/images.rs): the data is the destination's registers and
-//! the T# is the second source's descriptor. A draw that stores is refused by name at the end of
-//! `shader::compile` (its stores need a dispatch's check), so reaching that refusal is the
-//! translation's own proof.
+//! the T# is the second source's descriptor. A gfx7 draw's pixel program may store: its image
+//! resource is marked `stored`, so the draw binds it as a storage image and writes it back
+//! (`docs/waves/M7.md` §20). A store in any other program is still refused by name.
 #![allow(clippy::expect_used, clippy::panic)]
 
 mod support;
 
-use shader::{Error, Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
+use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, compile};
 use support::{S_ENDPGM, vop1};
 
 const V_MOV_B32: u32 = 385;
@@ -20,7 +20,7 @@ fn tsharp() -> [u32; 8] {
     [0, 10 << 20, width | height << 14, kind, 0, 0, 0, 0]
 }
 
-fn program() -> ShaderBinary {
+fn program(stage: ShaderStage) -> ShaderBinary {
     let mut words = Vec::new();
     for register in [6, 7, 8, 9, 10, 11] {
         words.extend_from_slice(&[
@@ -34,16 +34,24 @@ fn program() -> ShaderBinary {
     user[0..8].copy_from_slice(&tsharp());
     ShaderBinary {
         generation: Generation::Gfx7,
-        stage: ShaderStage::Pixel,
+        stage,
         code: support::bytes(&words),
         registers: ShaderRegisters::graphics(user, 0),
     }
 }
 
 #[test]
-fn an_image_store_translates_and_is_refused_only_for_a_draws_stores() {
-    let error = compile(&program()).expect_err("a draw may not store");
-    let text = error.to_string();
-    assert!(text.contains("stores to memory"), "{text}");
-    assert!(matches!(error, Error::Dispatch(_)), "{text}");
+fn a_draws_image_store_is_a_storage_image() {
+    let compiled = compile(&program(ShaderStage::Pixel)).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(compiled.resources.images.len(), 1);
+    assert!(compiled.resources.images[0].stored);
+    if let Some(Err(message)) = support::validate(&compiled.spirv) {
+        panic!("{message}");
+    }
+}
+
+#[test]
+fn a_vertex_programs_image_store_is_still_refused() {
+    let error = compile(&program(ShaderStage::Vertex)).expect_err("refused");
+    assert!(error.to_string().contains("stores to memory"), "{error}");
 }

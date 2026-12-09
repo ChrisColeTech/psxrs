@@ -3,6 +3,7 @@
 mod attributes;
 mod bindings;
 mod bound;
+mod bound_texture;
 mod color_order;
 mod color_specs;
 mod compute;
@@ -10,6 +11,7 @@ mod compute_dump;
 mod compute_state;
 mod compute_wave;
 pub(crate) mod compute_wave_images;
+mod device;
 mod draw_log;
 mod draw_looks;
 mod draw_words;
@@ -37,11 +39,11 @@ mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
+mod watch;
 pub(crate) mod wave_time;
 use super::executor::Renderer;
 use super::measured::{Span, spent};
 use super::phases::{Phase, timed};
-use super::platform::{Context, RenderDevice};
 use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{Dispatch, Draw, Error, Registers, pipeline_state};
@@ -51,7 +53,6 @@ use modules::Modules;
 use os::GuestAccess;
 use pool::Pool;
 use request::{ColorSpec, DrawRequest, StageRequest};
-use std::sync::Arc;
 use targets::Targets;
 use vertex_range::Reach;
 pub(crate) struct DeviceRenderer {
@@ -73,27 +74,14 @@ pub(crate) struct DeviceRenderer {
     tables: kept_tables::KeptTables,
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
     compute: compute_state::DispatchState,
+    /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
+    watch: watch::Watch,
 }
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
 }
 
 impl DeviceRenderer {
-    pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
-        Ok(Self {
-            recorder: recorder::Recorder::new(RenderDevice::create(context)?)?,
-            modules: Modules::new(context.supported.preserves_special_floats),
-            gfx10_modules: gfx10::modules::Modules::default(),
-            float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
-            rendered: Rendered::default(),
-            cleared: Cleared::default(),
-            preserves_special_floats: context.supported.preserves_special_floats,
-            pool: Pool::default(),
-            tables: kept_tables::KeptTables::default(),
-            compute: compute_state::DispatchState::new(Arc::clone(context)),
-        })
-    }
-
     /// The draw in the device's terms; `None` when it has no target or its scissor is empty.
     fn request(
         &mut self,
@@ -124,19 +112,30 @@ impl DeviceRenderer {
         if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
             return Ok(None);
         }
-        let mut colors = Vec::with_capacity(color_targets.len());
-        for (index, target) in color_targets {
-            // Each target's order moves its own write mask; target 0 may use the float-pair blend.
-            let mut blend = color_order::blend(registers, index);
-            if index == 0 && target.format == float_pairs::FORMAT {
-                blend = float_pairs::blend::equation(registers, target.address)?;
-            }
-            colors.push(ColorSpec::new(index, target, blend)?);
-        }
+        let drawn: Vec<u64> = color_targets
+            .iter()
+            .map(|(_, target)| target.address)
+            .chain(depth.as_ref().map(|depth| depth.target.address))
+            .collect();
         let modules = &mut self.modules;
         let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
-        let is_target = |address: u64| self.recorder.has_target(address);
+        // A pixel program with no render-target export writes no colour: its target is there
+        // for its store, not as an attachment, so the draw has no colour attachments at all.
+        let mut colors = Vec::with_capacity(color_targets.len());
+        if pixel.module.writes_color {
+            for (index, target) in color_targets {
+                // Each target's order moves its own write mask; target 0 may use the
+                // float-pair blend.
+                let mut blend = color_order::blend(registers, index);
+                if index == 0 && target.format == float_pairs::FORMAT {
+                    blend = float_pairs::blend::equation(registers, target.address)?;
+                }
+                colors.push(ColorSpec::new(index, target, blend)?);
+            }
+        }
+        let is_target =
+            |address: u64| drawn.contains(&address) || self.recorder.has_target(address);
         let kept = |key: &request::TextureKey| self.recorder.kept_texture(key);
         let device: bound::Device = (&is_target, &kept, &self.recorder.host_spans);
         timed(Phase::Reads, || {

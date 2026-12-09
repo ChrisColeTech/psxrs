@@ -1,0 +1,110 @@
+//! A draw's sampled and stored-to textures (`bound.rs` gives the rest of a stage's bindings).
+
+use os::GuestAccess;
+use shader::{ImageShape, TexelNumber};
+
+use super::bound::{Lookup, set_up, target_read};
+use super::pool::Pool;
+use super::request::{Bound, StoredImageSpec, TextureSpec};
+use super::texture_reads::texture_bytes;
+use super::texture_reads::texture_patch::texture_bytes_since;
+use super::texture_reads::texture_watch;
+use super::textures::{self, integer_formats::texel_number};
+use crate::model::Error;
+use crate::model::descriptors::Texture;
+use crate::services::measured::{self, Kind};
+
+/// The texture as a program that addresses it as `shape` reads it: the render target at its
+/// address, or its bytes as guest memory holds them now, compared as they are read with those
+/// of the image the device keeps for it (`texture_reads`).
+pub(super) fn texture(
+    texture: &Texture,
+    shape: ImageShape,
+    (is_target, kept): (bool, Lookup<'_>),
+    reading: (&dyn GuestAccess, &mut Pool),
+) -> Result<Bound, Error> {
+    if target_read(texture, is_target) {
+        if !matches!(shape, ImageShape::Plane | ImageShape::Layers) {
+            let at = texture.address;
+            let what = format!("the render target at {at:#x} read as {shape:?}, T# {texture:?}");
+            return Err(Error::Unsupported(what));
+        }
+        return Ok(Bound::Target(texture.address, *texture));
+    }
+    let (memory, pool) = reading;
+    // Set up by the draw's first pass (`draw_looks.rs`), with the kept texture it looked
+    // since; or both now.
+    let ((key, view, count), kept) = match pool.draw_words.take_texture(texture, shape) {
+        Some(found) => found,
+        None => {
+            let set_up = set_up(texture, shape)?;
+            (set_up, kept(&set_up.0))
+        }
+    };
+    let since = texture_watch::since(kept.as_ref(), count);
+    // Read already this submission, with nothing written since: the same bytes, no read and no
+    // compare (`pool.rs`, `docs/waves/M7.md` §21).
+    if let Some((bytes, stamp)) = pool.cached_texture(key.address, count) {
+        return Ok(Bound::Texture(TextureSpec {
+            key,
+            view,
+            bytes,
+            stamp,
+        }));
+    }
+    // The draw's batched answer for exactly this range and stamp, or a look of its own.
+    let watched = pool.looks.look(memory, (key.address, count, since));
+    let read = |kept, since| {
+        let whole = |kept, pool: &mut Pool| {
+            let bytes = || texture_bytes(kept, (memory, pool), key.address, count);
+            measured::read(Kind::Textures, key.address, count, bytes)
+        };
+        texture_bytes_since(kept, since, (memory, pool), (key.address, count), whole)
+    };
+    let (bytes, stamp) = texture_watch::after_look(kept, watched, (key.address, count), read)?;
+    pool.cache_texture(key.address, count, bytes.clone(), stamp);
+    Ok(Bound::Texture(TextureSpec {
+        key,
+        view,
+        bytes,
+        stamp,
+    }))
+}
+
+/// A texture this draw's pixel program stores texels to: its bytes as guest memory holds them,
+/// which the device makes a storage image of, and which are written back after the draw
+/// (`platform/render/textures.rs::storage`, `docs/waves/M7.md` §20). A store to a render
+/// target's address goes to the device's image there, as a dispatch's does
+/// (`stored_surfaces.rs`): the target holds what was stored, and nothing is written back.
+pub(super) fn stored_image(
+    texture: &Texture,
+    shape: ImageShape,
+    is_target: &dyn Fn(u64) -> bool,
+    (memory, pool): (&dyn GuestAccess, &mut Pool),
+) -> Result<Bound, Error> {
+    let (key, view, count) = set_up(texture, shape)?;
+    let integers = texel_number(texture.number_format) != TexelNumber::Float;
+    let (stored, _) = textures::stored_key(texture, shape, (false, integers))?;
+    let target = is_target(texture.address);
+    // The program writes it, so a kept image is never the one to bind: read the bytes now,
+    // once per submission (`pool.rs`).
+    let bytes = match target {
+        true => Vec::new(),
+        false => match pool.cached_texture(key.address, count) {
+            Some((bytes, _)) => bytes.bytes().to_vec(),
+            None => {
+                let bytes = texture_bytes(None, (memory, pool), key.address, count)?;
+                pool.cache_texture(key.address, count, bytes.clone(), None);
+                bytes.bytes().to_vec()
+            }
+        },
+    };
+    Ok(Bound::StorageImage(StoredImageSpec {
+        key,
+        view,
+        stored,
+        texture: *texture,
+        bytes,
+        target,
+    }))
+}

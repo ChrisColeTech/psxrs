@@ -24,9 +24,14 @@ fn one_shot_record(
     device
         .ensure(request.color_target().expect("color"), false)
         .expect("output");
-    let (objects, load) =
-        DrawObjects::build(&device.context, request, &device.targets, &mut device.held)
-            .expect("ordinary pipeline/sets");
+    let (objects, load) = DrawObjects::build(
+        &device.context,
+        request,
+        &device.targets,
+        &mut device.held,
+        &[],
+    )
+    .expect("ordinary pipeline/sets");
     record::check(request, &objects, &device.targets).expect("valid draw");
     assert_eq!((objects.views.len(), objects.samplers.len()), (1, 1));
     let stage = request.pixel.as_ref().expect("pixel");

@@ -1,6 +1,7 @@
 mod backend;
 mod census;
 mod constants;
+mod draw_store;
 mod formats;
 mod model;
 mod passes;
@@ -131,7 +132,7 @@ fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
     crate::formats::draw_dump::write(binary);
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
-    if ir.block.iter().any(model::writes_memory) {
+    if ir.block.iter().any(model::writes_memory) && !draw_store::draw_store(binary, &ir) {
         return Err(Error::Dispatch(ERROR_UNCHECKED_STORE.into()));
     }
     emit(binary, ir, analysis)

@@ -4,6 +4,8 @@ pub const HEADER: &str = r#"
 #else
 #define LX_FMA_FUNCTION
 #endif
+#include <stdio.h>
+#include <stdlib.h>
 
 /* `LX_TAIL return f(c);` replaces this function with f: a jump, after its host stack is given
    back. clang makes it one or reports an error, at any optimisation level. f must have this
@@ -120,9 +122,6 @@ static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
 }
 static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
   return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
-}
-static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
-  if (lx_range(c,a,n)) lx_guest_put(LX_MEMORY_BASE(c)+a,n,v);
 }
 /* Stores `value` if memory still holds `*seen`, in one atomic step; if not, reads what it holds
    into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */

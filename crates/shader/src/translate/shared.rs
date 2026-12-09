@@ -37,7 +37,7 @@ pub(super) mod thread_private;
 use super::Translator;
 pub(super) use super::shared_state::{Access, Shared};
 use crate::constants::gfx10::FIELD_SHARED;
-use crate::constants::{BYTE_TO_DWORD_SHIFT, DRAW_SHARED_DWORDS};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, WAVE32_LANES};
 use crate::model::{
     BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, SharedOp,
     ValueId, ValueKind,
@@ -119,52 +119,36 @@ impl Translator<'_> {
         draw(self.binary)
     }
 
-    /// A draw's data share: every access must be the invocation's own, and the array is as
-    /// large as those addresses can reach. A program whose access may be another
-    /// invocation's (or reaches past `DRAW_SHARED_DWORDS`) is refused by name.
-    pub(super) fn check_draw_shared(&mut self) -> Result<(), Error> {
-        if !self.draw_shared() {
-            return Ok(());
-        }
-        let mut dwords = Vec::new();
-        for operation in &self.program.block {
-            if let Operation::Shared { dword, .. } = operation {
-                dwords.push(*dword);
-            }
-        }
-        for value in &self.program.values {
-            if let ValueKind::SharedWord { dword } = value.kind {
-                dwords.push(dword);
-            }
-        }
-        if dwords.is_empty() {
-            return Ok(());
-        }
-        let length = draw_shared::draw_array(&self.program, &dwords);
-        let Some(length) = length.filter(|it| *it <= DRAW_SHARED_DWORDS) else {
-            let offset = self.shared.draw_first.unwrap_or(0);
-            let reason = format!(
-                "the LDS access may be another invocation's, or reaches past \
-                 {DRAW_SHARED_DWORDS} dwords; a draw's data share is a private array"
-            );
-            return Err(Error::decode(
-                self.binary.generation,
-                offset,
-                FIELD_SHARED,
-                reason,
-            ));
-        };
-        self.program.draw_shared = Some(length);
-        Ok(())
-    }
-
     /// The dword a byte address falls in.
     pub(super) fn shared_dword(&mut self, bytes: ValueId) -> Result<ValueId, Error> {
         self.with(BinaryOp::ShiftRightLogical, bytes, BYTE_TO_DWORD_SHIFT)
     }
 
-    pub(super) fn shared_load(&mut self, dword: ValueId) -> Result<ValueId, Error> {
-        self.word(ValueKind::SharedWord { dword })
+    /// A read of `dword`. A dword in the lane `shift` above this one is read with a subgroup
+    /// shuffle from that lane (`draw_shared.rs`).
+    pub(super) fn shared_load(
+        &mut self,
+        instruction: &Instruction,
+        dword: ValueId,
+    ) -> Result<ValueId, Error> {
+        let word = self.word(ValueKind::SharedWord { dword })?;
+        if !self.draw_shared() {
+            return Ok(word);
+        }
+        let Some((factor, offset)) = draw_shared::line(&self.program, dword) else {
+            return Ok(word);
+        };
+        let shift = (factor > 0 && offset >= 0).then(|| offset / factor);
+        let Some(shift) = shift.filter(|shift| *shift != 0) else {
+            return Ok(word);
+        };
+        if shift.abs() >= i64::from(WAVE32_LANES) {
+            return Ok(word);
+        }
+        let lane = self.lane_place(instruction)?;
+        let lane = self.with(BinaryOp::Add, lane, shift as u32)?;
+        let lane = self.with(BinaryOp::And, lane, WAVE32_LANES - 1)?;
+        self.word(ValueKind::Shuffle { value: word, lane })
     }
 
     /// Stores or updates a dword under the lane's predicate. An update the program reads

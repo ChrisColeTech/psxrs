@@ -27,6 +27,8 @@ use crate::services::platform::{HostSpans, KeptIndex, RenderDevice, TableImageIn
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
+#[path = "recorder_stored.rs"]
+mod stored;
 
 /// Draws that may wait to be recorded: about two of Neptunia's frames.
 const QUEUED_DRAWS: usize = 640;

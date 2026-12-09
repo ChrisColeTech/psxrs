@@ -52,6 +52,9 @@ pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
+/// The texture bytes a submission's read cache keeps before it starts again (a repeat read
+/// with no write since costs nothing; a cache bigger than this is not worth the host memory).
+pub const TEXTURE_READ_CACHE_BYTES: usize = 512 << 20;
 /// The most staging bytes one submit of new textures copies (`texture_batch.rs`).
 pub const TEXTURE_UPLOAD_CHUNK_BYTES: usize = 256 << 20;
 /// Kept tables' new textures are read (and made on the device) at this many bytes a second at

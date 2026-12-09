@@ -20,6 +20,7 @@ pub(super) fn words<const N: usize>(body: &[u32]) -> Result<[u32; N], String> {
 
 pub(super) fn store(memory: &dyn GuestAccess, address: u64, bytes: &[u8]) -> Result<(), String> {
     crate::services::measured::write(address, bytes.len());
+    crate::services::write_watch::note("a driver data write", address, bytes.len());
     memory
         .write(address, bytes)
         .map_err(|error| error.to_string())

@@ -39,6 +39,9 @@ pub trait Renderer {
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
         self.finish(why).map(|()| None)
     }
+
+    /// The executor wrote guest memory: bytes a draw read before must not be used again.
+    fn guest_wrote(&mut self) {}
 }
 
 /// Why the draws before this packet must be done when it runs, if they must: it waits for

@@ -41,7 +41,9 @@ fn reason(result: Result<(), Error>) -> String {
     result.map_or_else(|error| error.to_string(), |()| "accepted".into())
 }
 
-/// No draw may race either, and a draw has no check.
+/// No draw may race either: a vertex program's store is refused, and a gfx7 draw's pixel
+/// program may store (docs/waves/M7.md §20), where a check of the places a dispatch makes
+/// isn't needed.
 #[test]
 fn compile_refuses_a_store_in_every_stage() {
     // v_mov_b32 v0, s0; v_mov_b32 v1, s8.
@@ -51,13 +53,13 @@ fn compile_refuses_a_store_in_every_stage() {
         let error = found.expect_err("a store").to_string();
         assert!(error.contains("compile_dispatch"), "{generation}: {error}");
     }
-    for stage in [ShaderStage::Vertex, ShaderStage::Pixel] {
-        let binary = binary(Generation::Gfx7, stage, &words);
-        let error = compile(&binary).expect_err("a store").to_string();
-        assert!(error.contains("compile_dispatch"), "{stage:?}: {error}");
-        let error = compile_dispatch(&binary).expect_err("a draw").to_string();
-        assert!(error.contains("only a compute program"), "{error}");
-    }
+    let vertex = binary(Generation::Gfx7, ShaderStage::Vertex, &words);
+    let error = compile(&vertex).expect_err("a store").to_string();
+    assert!(error.contains("compile_dispatch"), "vertex: {error}");
+    let pixel = binary(Generation::Gfx7, ShaderStage::Pixel, &words);
+    compile(&pixel).expect("a gfx7 draw's pixel program may store");
+    let error = compile_dispatch(&pixel).expect_err("a draw").to_string();
+    assert!(error.contains("only a compute program"), "{error}");
 }
 
 #[test]

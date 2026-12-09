@@ -1,4 +1,18 @@
-use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
+use super::{ImageShape, Program, ShaderRegisters, ValueId, VertexInput, WordPath};
+
+/// `count` descriptor words at `location` when the caller supplied them, zero-extended to `N`.
+pub(crate) fn descriptor<const N: usize>(
+    registers: &ShaderRegisters,
+    location: &WordPath,
+    count: usize,
+) -> Option<[u32; N]> {
+    let words = registers.words(location, count)?;
+    let mut descriptor = [0; N];
+    for (slot, word) in descriptor.iter_mut().zip(words) {
+        *slot = *word;
+    }
+    Some(descriptor)
+}
 
 /// A V#. `descriptor` holds its words when the caller supplied them: inline user data always,
 /// a table only when `ShaderRegisters::tables` covers it. Otherwise the draw reads them at
@@ -7,6 +21,9 @@ use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
 pub struct BufferResource {
     pub value: ValueId,
     pub location: WordPath,
+    /// The program stores dwords to it (`Operation::StoreDword`), so a draw binds guest
+    /// memory itself instead of a copy (`renderer/bound.rs`).
+    pub stored: bool,
     pub descriptor: Option<[u32; 4]>,
     pub descriptor_set: u32,
     pub binding: u32,
@@ -20,6 +37,9 @@ pub struct ImageResource {
     pub short_descriptor: bool,
     /// The shape the module declares, which is the view the draw binds.
     pub shape: ImageShape,
+    /// The program stores texels to it (`Operation::StoreTexel`), so a draw binds it as a
+    /// storage image and writes it back (`renderer/bound.rs`, `docs/waves/M7.md` §20).
+    pub stored: bool,
     pub descriptor: Option<[u32; 8]>,
     pub descriptor_set: u32,
     pub binding: u32,

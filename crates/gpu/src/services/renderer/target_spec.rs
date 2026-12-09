@@ -45,10 +45,27 @@ pub(crate) struct ColorSpec {
 }
 
 impl super::DrawRequest {
-    /// Every target the draw draws into: its colour targets, then its depth target.
+    /// The images the draw's stages store texels to, which the device binds as storage images
+    /// and writes back after the draw.
+    pub fn stored_images(&self) -> impl Iterator<Item = &super::StoredImageSpec> + '_ {
+        let stages = [Some(&self.vertex), self.pixel.as_ref()];
+        stages
+            .into_iter()
+            .flatten()
+            .flat_map(|stage| stage.stored())
+    }
+
+    /// Every target the draw draws into: its colour targets, then a render target its pixel
+    /// program stores texels to, then its depth target.
     pub fn drawn_into(&self) -> impl Iterator<Item = super::TargetSpec> + '_ {
         let colors = self.colors.iter().map(|color| color.target);
-        colors.chain(self.depth.map(|depth| depth.target))
+        let stored = self
+            .stored_images()
+            .filter(|spec| spec.target)
+            .map(|spec| spec.target_spec());
+        colors
+            .chain(stored)
+            .chain(self.depth.map(|depth| depth.target))
     }
 
     /// The depth target's address when the draw only reads its depth plane (no depth write or

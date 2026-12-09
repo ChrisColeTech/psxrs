@@ -12,7 +12,9 @@
 #[path = "stored_parts.rs"]
 mod stored_parts;
 #[path = "stored_read.rs"]
-mod stored_read;
+pub(super) mod stored_read;
+#[path = "stored_record.rs"]
+mod stored_record;
 #[path = "stored_surfaces.rs"]
 pub(super) mod stored_surfaces;
 

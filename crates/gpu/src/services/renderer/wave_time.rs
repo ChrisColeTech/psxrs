@@ -58,6 +58,9 @@ pub(crate) struct Timeline {
 
 impl Timeline {
     pub(crate) fn new(key: u64, groups: [u32; 3], images: usize) -> Self {
+        if threshold().is_some() {
+            eprintln!("diag wave begin {key:016x} groups {groups:?} images {images}");
+        }
         Self {
             started: Instant::now(),
             key,

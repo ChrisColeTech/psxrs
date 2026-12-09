@@ -76,6 +76,10 @@ impl Renderer for Describing<'_> {
     fn send(&mut self, why: Flush) -> Result<Option<super::completion::Done>, Error> {
         self.0.send(why)
     }
+
+    fn guest_wrote(&mut self) {
+        self.0.guest_wrote();
+    }
 }
 
 fn read(buffer: &CommandBuffer, memory: &dyn GuestAccess) -> Result<Vec<u32>, Error> {

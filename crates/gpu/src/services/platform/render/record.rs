@@ -71,6 +71,8 @@ pub(super) fn draw(
         target.image.transition(buffer, sampled);
     }
     super::parts::record(device, buffer, &objects.parts, targets)?;
+    // Its Global Data Share counter and its stored-to targets, before anything renders.
+    super::storage_images::prepare(device, buffer, objects, targets)?;
     // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
     let attachment = |view: vk::ImageView, layout: Layout| {
         vk::RenderingAttachmentInfo::default()

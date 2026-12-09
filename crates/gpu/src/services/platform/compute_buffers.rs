@@ -33,7 +33,9 @@ fn write_changed(
             index += 1;
         }
         let bytes = after[first..index].as_flattened();
-        memory.write(address + 4 * first as u64, bytes)?;
+        let at = address + 4 * first as u64;
+        crate::services::write_watch::note("a dispatch buffer", at, bytes.len());
+        memory.write(at, bytes)?;
         written += index - first;
     }
     Ok(written)

@@ -2,6 +2,7 @@ use crate::constants::{
     BUFFER_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
     SAMPLER_DESCRIPTOR_DWORDS, STORAGE_DESCRIPTOR_SET,
 };
+use crate::model::descriptor;
 use crate::model::{
     BufferResource, BuiltImageResource, BuiltResource, DrawWord, Error, FetchedResource,
     FetchedWord, ImageResource, Program, ResourcePlan, SamplerResource, ShaderRegisters,
@@ -11,20 +12,6 @@ use crate::model::{
 pub(crate) struct Discovery {
     pub constants: Vec<(ValueId, u32)>,
     pub resources: ResourcePlan,
-}
-
-/// `count` descriptor words at `location` when the caller supplied them, zero-extended to `N`.
-fn descriptor<const N: usize>(
-    registers: &ShaderRegisters,
-    location: &WordPath,
-    count: usize,
-) -> Option<[u32; N]> {
-    let words = registers.words(location, count)?;
-    let mut descriptor = [0; N];
-    for (slot, word) in descriptor.iter_mut().zip(words) {
-        *slot = *word;
-    }
-    Some(descriptor)
 }
 
 fn number<'a>(bindings: impl Iterator<Item = (usize, &'a mut u32)>) -> Result<(), Error> {
@@ -45,6 +32,9 @@ pub(crate) fn discover(
     let mut plan = ResourcePlan::default();
     let mut words = Vec::new();
     let mut sources = Vec::new();
+    // The images the program stores texels to, and the buffers it stores dwords to: a draw binds
+    // each (an image as a storage image, a buffer as its guest memory itself).
+    let (stored, written) = crate::model::stored_values(program);
     let (descriptor_set, binding) = (STORAGE_DESCRIPTOR_SET, 0);
     for (index, value) in program.values.iter().enumerate() {
         if !live.get(index).copied().unwrap_or(false) {
@@ -94,6 +84,7 @@ pub(crate) fn discover(
                 descriptor: location,
             } => plan.buffers.push(BufferResource {
                 value: id,
+                stored: written.contains(&id),
                 descriptor: descriptor(registers, location, BUFFER_DESCRIPTOR_DWORDS),
                 location: location.clone(),
                 descriptor_set,
@@ -110,6 +101,7 @@ pub(crate) fn discover(
                     value: id,
                     short_descriptor: *short_descriptor,
                     shape: *shape,
+                    stored: stored.contains(&id),
                     descriptor: descriptor(registers, location, count),
                     location: location.clone(),
                     descriptor_set,

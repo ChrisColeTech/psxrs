@@ -3,6 +3,7 @@
 //! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
 //! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
 
+mod add;
 mod attachments;
 mod batch;
 mod blend_states;
@@ -20,6 +21,7 @@ mod key_parts;
 mod layouts;
 mod mesh_draw;
 mod objects;
+mod objects_release;
 mod parts;
 mod pipeline;
 mod pipeline_key;
@@ -33,7 +35,9 @@ mod samples;
 mod sets;
 mod shared_parts;
 mod slots;
+mod storage_images;
 mod stored;
+mod stored_images;
 mod stream_buffers;
 mod tables;
 mod targets;
@@ -44,14 +48,12 @@ mod zeros;
 use super::{context::Context, resources::Commands};
 use crate::model::Error;
 use crate::services::flushes::Flush;
-use crate::services::phases::{Phase, timed};
 use crate::services::renderer::request::DrawRequest;
 use batch::Batch;
 use held::Held;
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
 use retirement::{Retained, Retention};
-use samples::Samples;
 use std::collections::HashMap;
 use std::sync::Arc;
 pub(crate) use stored::{DispatchImage, DispatchRun};
@@ -69,6 +71,13 @@ pub(crate) struct RenderDevice {
     fills: Retained<Commands>,
     /// Counted draws' counts, kept until taken (`samples.rs`).
     counts: samples::Counts,
+    /// The storage images the draw just recorded made, to read back once it has run
+    /// (`record_stored`, `docs/waves/M7.md` §20).
+    stored_made: Vec<(
+        crate::model::descriptors::Texture,
+        crate::services::renderer::request::StoredKey,
+        crate::services::platform::resources::Image,
+    )>,
     /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
     dirty: Option<zeros::Fill>,
@@ -86,6 +95,7 @@ impl RenderDevice {
             commands: Retained::new(Commands::create(context)?, &retention),
             fills: Retained::new(Commands::create(context)?, &retention),
             counts: samples::Counts::default(),
+            stored_made: Vec::new(),
             retention,
             #[cfg(test)]
             dirty: None,
@@ -128,8 +138,14 @@ impl RenderDevice {
     }
 
     /// Records one draw after the ones before it. It is done when `finish` returns, at the
-    /// latest. A draw that is refused leaves the ones before it as they were.
+    /// latest. A draw that is refused leaves the ones before it as they were. A draw that
+    /// stores to an image is recorded alone instead (`record_stored`), so its image can be
+    /// read back before anything else samples the memory.
     pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
+        if request.stored_images().next().is_some() {
+            let text = "a draw that stores to an image is recorded by record_stored";
+            return Err(Error::Driver(text.into()));
+        }
         self.add(request, None)?;
         match self.batch.is_full() || self.held.memory.is_full() {
             true => self.finish(Flush::Full),
@@ -144,29 +160,6 @@ impl RenderDevice {
         self.retention.check()?;
         self.held.descriptors.check()?;
         self.end_batch(why)
-    }
-
-    fn add(&mut self, request: &DrawRequest, counted: Option<u64>) -> Result<(), Error> {
-        self.commands.check()?;
-        self.retention.check()?;
-        self.held.descriptors.check()?;
-        let (mut objects, load) = self.objects(request)?;
-        if counted.is_some() {
-            objects.samples = Samples::create(&self.context)?;
-        }
-        objects.counted = counted;
-        record::check(request, &objects, &self.targets)?;
-        timed(Phase::Draws, || {
-            let buffer = self.batch.record(&mut self.commands)?;
-            let (device, targets) = (&self.context.device, &mut self.targets);
-            let recorded = record::draw(device, buffer, request, &objects, targets);
-            if recorded.is_ok() {
-                self.held.parts.shared.add(&objects.parts);
-            }
-            // Even after an error, the commands that were recorded use them.
-            self.batch.hold(objects, load);
-            recorded
-        })
     }
 }
 

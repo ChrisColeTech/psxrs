@@ -173,7 +173,7 @@ impl RenderDevice {
     /// HTILE and one stencil value (`gfx10/depth_start.rs`); zeros without one. With levels,
     /// `start` is the drawn level's, which the renderer gives only for a level nothing drew
     /// into: only that level is filled, after the draws recorded before.
-    fn ensure_from(
+    pub(super) fn ensure_from(
         &mut self,
         spec: TargetSpec,
         depth: bool,

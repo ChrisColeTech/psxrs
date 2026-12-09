@@ -5,14 +5,13 @@ use super::descriptor_writes::Writes;
 use super::key_parts::kind;
 use super::objects::DrawObjects;
 use super::parts::PartImages;
-use super::stored::Stored;
 use super::textures::Textures;
 use super::{Held, Target};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::ViewKey;
+use crate::services::platform::resources::{Image, ViewKey};
 use crate::services::renderer::request::{
     Bound, StageRequest, StoredKey, TextureSpec, TextureView,
 };
@@ -42,6 +41,7 @@ impl DrawObjects {
         set: vk::DescriptorSet,
         targets: &HashMap<u64, Target>,
         held: &mut Held,
+        stored: &[(StoredKey, &Image)],
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
@@ -65,6 +65,15 @@ impl DrawObjects {
                     let part = held.guest_buffer(&context, (*base, *offset, *bytes))?;
                     writes.buffer(*binding, kind(bound), part);
                 }
+                Bound::Gds => {
+                    let buffer = held.gds_buffer(&context)?;
+                    self.gds = Some(buffer);
+                    let part = vk::DescriptorBufferInfo::default()
+                        .buffer(buffer)
+                        .offset(0)
+                        .range(crate::constants::GDS_BYTES);
+                    writes.buffer(*binding, kind(bound), part);
+                }
                 Bound::Texture(texture) => {
                     let view = self.texture(texture, &mut held.textures)?;
                     writes.image(*binding, kind(bound), image(view));
@@ -80,6 +89,11 @@ impl DrawObjects {
                 Bound::Stored(key, shown) => {
                     let view = self.stored(key, shown, &held.stored)?;
                     writes.image(*binding, kind(bound), image(view));
+                }
+                Bound::StorageImage(spec) => {
+                    let view = self.storage_image(spec, stored, targets)?;
+                    let info = image(view).image_layout(vk::ImageLayout::GENERAL);
+                    writes.image(*binding, kind(bound), info);
                 }
                 Bound::Sampler(sampler) => {
                     let sampler = held.samplers.get(sampler)?;
@@ -112,29 +126,6 @@ impl DrawObjects {
         let handle = view.handle;
         self.views.push(view);
         self.textures.push(image);
-        Ok(handle)
-    }
-
-    /// The image a dispatch stored to, as the device keeps it; its view keeps its memory alive
-    /// while the draw is on the device, even if a later dispatch replaces the image.
-    fn stored(
-        &mut self,
-        key: &StoredKey,
-        shown: &TextureView,
-        stored: &HashMap<u64, Stored>,
-    ) -> Result<vk::ImageView, Error> {
-        let kept = stored.get(&key.address).filter(|it| it.key.is_read_as(key));
-        let kept = kept.ok_or_else(|| {
-            Error::Driver(format!("no stored image at {:#x} as {key:?}", key.address))
-        })?;
-        let mut shown = shown_view(shown, key.format);
-        if key.format != kept.key.format {
-            // Another format of its family: sampled only (SRGB can't be stored to).
-            shown = shown.sampled_only();
-        }
-        let view = kept.image.sampled_view(shown)?;
-        let handle = view.handle;
-        self.views.push(view);
         Ok(handle)
     }
 

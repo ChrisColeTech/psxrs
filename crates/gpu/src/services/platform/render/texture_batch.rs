@@ -19,10 +19,10 @@ use crate::services::renderer::request::{TextureKey, TextureSpec};
 const LEVEL_ALIGNMENT: usize = 16;
 
 /// An image waiting for its copy: the texture's index in the call, and its regions.
-struct Staged {
-    index: usize,
-    image: Image,
-    regions: Vec<vk::BufferImageCopy>,
+pub(super) struct Staged {
+    pub(super) index: usize,
+    pub(super) image: Image,
+    pub(super) regions: Vec<vk::BufferImageCopy>,
 }
 
 impl Textures {
@@ -43,7 +43,13 @@ impl Textures {
             if earlier.is_some() {
                 continue;
             }
-            staged.push(self.stage(index, &texture.key, texture.bytes.bytes(), &mut bytes)?);
+            staged.push(self.stage(
+                false,
+                index,
+                &texture.key,
+                texture.bytes.bytes(),
+                &mut bytes,
+            )?);
             if bytes.len() >= TEXTURE_UPLOAD_CHUNK_BYTES {
                 self.send(&mut staged, &mut bytes, textures, &mut found)?;
             }
@@ -66,9 +72,15 @@ impl Textures {
         made.ok_or_else(|| Error::Driver("a texture upload made no image".into()))
     }
 
-    /// Detiles every level of `source` onto `bytes` and makes the image it is copied to.
-    fn stage(
+    /// A storage image of `texture`, made anew every time: a draw's program writes it, so no
+    /// kept copy can be the one to bind, and its texels are not compared. It is left in
+    /// `GENERAL` for the draw, and the caller reads it back and lets it go
+    /// (`docs/waves/M7.md` §20).
+    /// Detiles every level of `source` onto `bytes` and makes the image it is copied to. A
+    /// storage image is made usable for a draw's store and read back (`textures.rs::storage`).
+    pub(super) fn stage(
         &mut self,
+        storage: bool,
         index: usize,
         key: &TextureKey,
         source: &[u8],
@@ -108,7 +120,16 @@ impl Textures {
             width: surface.width,
             height: surface.height,
         };
-        let usage = vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST;
+        let usage = match storage {
+            false => vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST,
+            // A draw's program writes it and the caller reads it back (`textures.rs::storage`).
+            true => {
+                vk::ImageUsageFlags::SAMPLED
+                    | vk::ImageUsageFlags::STORAGE
+                    | vk::ImageUsageFlags::TRANSFER_DST
+                    | vk::ImageUsageFlags::TRANSFER_SRC
+            }
+        };
         let shape = (key.format, extent, parts);
         let blocks = Some(&self.blocks);
         let image = Image::with_parts_in(&self.context, shape, (usage, color), blocks)?;

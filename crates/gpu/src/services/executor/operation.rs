@@ -52,9 +52,20 @@ impl Executor {
                 renderer.dispatch(&self.registers, &dispatch, memory)
             }
             DISPATCH_INDIRECT => Err(stop("DispatchIndirect is not executed yet".to_owned())),
-            WRITE_DATA => memory::write_data(body, memory).map_err(stop),
+            WRITE_DATA => {
+                let stored = memory::write_data(body, memory).map_err(stop);
+                if stored.is_ok() {
+                    renderer.guest_wrote();
+                }
+                stored
+            }
             DMA_DATA => {
-                transfers::dma_data(body, &mut self.registers, &mut self.gds, memory).map_err(stop)
+                let copied = transfers::dma_data(body, &mut self.registers, &mut self.gds, memory)
+                    .map_err(stop);
+                if copied.is_ok() {
+                    renderer.guest_wrote();
+                }
+                copied
             }
             EVENT_WRITE => memory::event(body).map_err(stop),
             EVENT_WRITE_END_OF_PIPE => {
@@ -75,6 +86,7 @@ impl Executor {
             WAIT_REGISTER_OR_MEMORY => memory::wait(body, &self.registers, memory).map_err(stop),
             RELEASE_MEMORY => {
                 let interrupt = memory::release_mem(body, &self.gds, memory).map_err(stop)?;
+                renderer.guest_wrote();
                 if interrupt {
                     let ident = END_OF_PIPE_EVENT;
                     self.events.push(GraphicsEvent::EndOfPipe { ident });
