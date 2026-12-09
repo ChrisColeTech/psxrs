@@ -61,6 +61,17 @@ pub const BLEND_CONSTANTS: u32 = 0xa105;
 /// `regs_shader.h:97-103`), and `SPI_PS_INPUT_ENA`.
 pub const PIXEL_INPUT_CONTROL_0: u32 = 0xa191;
 pub const PIXEL_INPUT_ENABLE: u32 = 0xa1b3;
+/// `SPI_PS_INPUT_ADDR`: which pixel inputs take VGPRs, in bit order; one it has and
+/// `SPI_PS_INPUT_ENA` lacks takes its registers and reads 0 (reference-matched: shadPS4
+/// `vk_pipeline_cache.cpp:173`, `frontend/translate/translate.cpp:25-62,179-250`).
+pub const PIXEL_INPUT_ADDRESS: u32 = 0xa1b4;
+/// `DB_SHADER_CONTROL`: `Z_ORDER` (bits 4-5), `KILL_ENABLE` (6), `DEPTH_BEFORE_SHADER` (12).
+pub const DEPTH_SHADER_CONTROL: u32 = 0xa203;
+/// `Z_ORDER`'s early bit (`EARLY_Z_THEN_LATE_Z`, `EARLY_Z_THEN_RE_Z`), `KILL_ENABLE` and
+/// `DEPTH_BEFORE_SHADER` (reference-matched: shadPS4 `amdgpu/regs_depth.h:14-40`).
+pub const Z_ORDER_EARLY_BIT: u32 = 1 << 4;
+pub const KILL_ENABLE_BIT: u32 = 1 << 6;
+pub const DEPTH_BEFORE_SHADER_BIT: u32 = 1 << 12;
 /// `VGT_INSTANCE_STEP_RATE_0/1`: the divisors a vertex program's v1 and v2 read the instance
 /// index over (reference-matched: shadPS4 `regs.cpp:116-117`).
 pub const INSTANCE_STEP_RATE_0: u32 = 0xa2a8;

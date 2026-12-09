@@ -112,6 +112,8 @@ impl Module {
     }
 }
 
+type LinkKey = (Shared<u32>, (u32, bool), Vec<u32>);
+
 pub(super) struct Modules {
     pub read_scratch: Scratch,
     pub preserves_special_floats: bool,
@@ -120,8 +122,9 @@ pub(super) struct Modules {
     exports: Kept<Shared<u8>, Vec<ExportControl>>,
     fetches: Sources<FetchShader>,
     compiled: Kept<Key, Module>,
-    /// Modules fitted to a pipeline, by module, descriptor set and their inputs' locations.
-    linked: Kept<(Shared<u32>, u32, Vec<u32>), Shared<u32>>,
+    /// Modules fitted to a pipeline, by module, descriptor set, early tests and their inputs'
+    /// locations.
+    linked: Kept<LinkKey, Shared<u32>>,
     /// Each first-pass module's last second pass (`stages.rs`): the words it was given and
     /// the module they made. The first module is held, so its address names only it.
     pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
@@ -162,19 +165,20 @@ impl Modules {
         Ok(self.compiled.add(key.clone(), Module::compile(key, hash)?))
     }
 
-    /// The module in `set`, with each input at the location that `route` gives it.
+    /// The module in `set`, with each input at the location that `route` gives it, and depth
+    /// tested before it runs when `early` (`pixel_inputs::early_tests`).
     pub fn link(
         &mut self,
         module: &Module,
-        set: u32,
+        (set, early): (u32, bool),
         route: &dyn Fn(u32) -> Option<u32>,
     ) -> Result<Shared<u32>, Error> {
-        let link = || spirv::relink(&module.spirv, set, route);
+        let link = || spirv::early_tests(spirv::relink(&module.spirv, set, route)?, early);
         let Some(routes) = module.inputs.iter().map(|it| route(*it)).collect() else {
             // Its error names the input that has no source.
             return link().map(Shared::from);
         };
-        let key = (module.spirv.clone(), set, routes);
+        let key = (module.spirv.clone(), (set, early), routes);
         let linked = self.linked.get_or(key, |_| link().map(Shared::from))?;
         Ok((*linked).clone())
     }

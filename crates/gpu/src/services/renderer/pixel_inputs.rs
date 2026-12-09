@@ -5,8 +5,22 @@
 //! is a constant, a flat default is a passthrough).
 
 use super::super::modules::Module;
-use crate::constants::registers::PIXEL_INPUT_CONTROL_0;
+use crate::constants::registers::{
+    DEPTH_BEFORE_SHADER_BIT, DEPTH_SHADER_CONTROL, KILL_ENABLE_BIT, PIXEL_INPUT_CONTROL_0,
+    Z_ORDER_EARLY_BIT,
+};
 use crate::model::{Error, Registers};
+
+/// Whether the DB tests and writes depth and stencil before the pixel program runs (D6,
+/// `docs/waves/M7.md` §26): `DEPTH_BEFORE_SHADER`, or an early `Z_ORDER` with no
+/// `KILL_ENABLE`, where the hardware does not wait for the program's kills (reference-matched:
+/// shadPS4 `backend/spirv/emit_spirv.cpp:441-444`; AnyPS5 `ShaderInputState.cpp:243-249`, as
+/// `constants/gfx10_draw.rs` `Z_ORDER`). A pixel it kills keeps the depth it wrote, as there.
+pub(super) fn early_tests(registers: &Registers) -> bool {
+    let control = registers.get(DEPTH_SHADER_CONTROL);
+    let early = control & Z_ORDER_EARLY_BIT != 0 && control & KILL_ENABLE_BIT == 0;
+    early || control & DEPTH_BEFORE_SHADER_BIT != 0
+}
 
 /// Where input `input` comes from: the vertex parameter its control names, or none when the
 /// draw asks for a default constant with interpolation (not built; refused by name).
