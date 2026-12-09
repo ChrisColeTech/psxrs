@@ -54,35 +54,52 @@ impl Emitter<'_> {
 
     /// The instruction, when it is one of the binary64 forms; `false` otherwise.
     pub(super) fn binary64(&mut self, name: &str) -> Result<bool, Error> {
+        let (add, mul, fma, rcp) = (
+            self.f64calls.add,
+            self.f64calls.mul,
+            self.f64calls.fma,
+            self.f64calls.rcp,
+        );
+        let (cvt_i32, cvt_u32, cvt_f32, to_f32) = (
+            self.f64calls.cvt_i32,
+            self.f64calls.cvt_u32,
+            self.f64calls.cvt_f32,
+            self.f64calls.to_f32,
+        );
+        let u64_ty = self.ty.u64;
         let value = match name {
             "v_add_f64" => {
                 let (a, b) = (self.f64_source(0)?, self.f64_source(1)?);
-                self.add_f64(a, b)?
+                self.f64_call(u64_ty, add, &[a, b])?
             }
             "v_mul_f64" => {
                 let (a, b) = (self.f64_source(0)?, self.f64_source(1)?);
-                self.mul_f64(a, b)?
+                self.f64_call(u64_ty, mul, &[a, b])?
             }
             "v_fma_f64" => {
                 let (a, b) = (self.f64_source(0)?, self.f64_source(1)?);
                 let c = self.f64_source(2)?;
-                self.fma_f64(a, b, c)?
+                self.f64_call(u64_ty, fma, &[a, b, c])?
             }
             "v_rcp_f64" => {
                 let a = self.f64_source(0)?;
-                self.rcp_f64(a)?
+                self.f64_call(u64_ty, rcp, &[a])?
             }
-            "v_cvt_f64_i32" | "v_cvt_f64_u32" => {
+            "v_cvt_f64_i32" => {
                 let word = self.source(0)?;
-                self.cvt_f64_int(word, name.ends_with("i32"))?
+                self.f64_call(u64_ty, cvt_i32, &[word])?
+            }
+            "v_cvt_f64_u32" => {
+                let word = self.source(0)?;
+                self.f64_call(u64_ty, cvt_u32, &[word])?
             }
             "v_cvt_f64_f32" => {
                 let word = self.source(0)?;
-                self.cvt_f64_f32(word)?
+                self.f64_call(u64_ty, cvt_f32, &[word])?
             }
             "v_cvt_f32_f64" => {
                 let value = self.f64_source(0)?;
-                let word = self.cvt_f32_f64(value)?;
+                let word = self.f64_call(self.ty.u32, to_f32, &[value])?;
                 let active = self.active()?;
                 let destination = self.instruction().destination;
                 return self.write_lane(destination, word, active).map(|()| true);

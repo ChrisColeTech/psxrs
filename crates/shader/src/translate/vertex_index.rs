@@ -50,6 +50,22 @@ impl Translator<'_> {
         if let Some(value) = self.step_register(operand)? {
             return Ok(value);
         }
+        // A pixel program's registers at entry are the hardware's, not a value any
+        // instruction wrote: a program that reads one before writing it runs on the console
+        // (a loaded word used as a mask, for one). The model's registers start at 0, so the
+        // read is 0, and a later write replaces it.
+        if self.binary.generation == Generation::Gfx7 && self.binary.stage == ShaderStage::Pixel {
+            // An interpolation source the input controls did not route, and a sample's
+            // address, have no value to read; those stay refusals. A scalar or a plain VOP
+            // source the program did not write is the hardware's 0 here.
+            let name = instruction.mnemonic();
+            let routed = !name.starts_with("v_interp") && !name.starts_with("image_");
+            if matches!(operand, Operand::Sgpr(_))
+                || (routed && matches!(operand, Operand::Vgpr(_)))
+            {
+                return self.constant(0);
+            }
+        }
         let reason = format!("reads {operand:?}, which nothing has written");
         Err(self.error(instruction, FIELD_REGISTER, reason))
     }

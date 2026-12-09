@@ -3,6 +3,7 @@
 
 mod binary64;
 mod binary64_add;
+mod binary64_calls;
 mod binary64_convert;
 mod binary64_fma;
 mod binary64_mul;
@@ -99,6 +100,7 @@ pub(super) struct Emitter<'a> {
     constants: HashMap<(Word, u32), Word>,
     pub u64_constants: HashMap<u64, Word>,
     pub pre: binary64_pre::Pre,
+    pub f64calls: binary64_calls::Binary64Calls,
     pub instructions: &'a [Instruction],
     pub facts: &'a Facts,
     pub entry: WaveEntry,
@@ -136,6 +138,7 @@ pub(super) fn emit(
         constants: HashMap::new(),
         u64_constants: HashMap::new(),
         pre,
+        f64calls: binary64_calls::Binary64Calls::default(),
         instructions,
         facts,
         entry: *entry,
@@ -149,6 +152,7 @@ pub(super) fn emit(
     let shared = emitter.declare(uses_gds)?;
     emitter.declare_images();
     emitter.guest_functions()?;
+    emitter.binary64_functions()?;
     emitter.main(plan, vgprs)?;
     Ok((emitter.b.module().assemble(), uses_gds, shared))
 }
