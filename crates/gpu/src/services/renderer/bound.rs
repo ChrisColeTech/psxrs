@@ -8,7 +8,7 @@ use super::bindings::{fixed, read};
 use super::draw_words::SetUp;
 use super::pool::Pool;
 use super::read_plan::Cursor;
-use super::request::{Bound, KeptTexture, TextureKey, TextureSpec};
+use super::request::{Bound, KeptTexture, StoredImageSpec, TextureKey, TextureSpec};
 use super::samplers;
 use super::stages::Stage;
 use super::texture_reads::texture_bytes;
@@ -81,6 +81,16 @@ fn texture(
         }
     };
     let since = texture_watch::since(kept.as_ref(), count);
+    // Read already this submission, with nothing written since: the same bytes, no read and no
+    // compare (`pool.rs`, `docs/waves/M7.md` §21).
+    if let Some((bytes, stamp)) = pool.cached_texture(key.address, count) {
+        return Ok(Bound::Texture(TextureSpec {
+            key,
+            view,
+            bytes,
+            stamp,
+        }));
+    }
     // The draw's batched answer for exactly this range and stamp, or a look of its own.
     let watched = pool.looks.look(memory, (key.address, count, since));
     let read = |kept, since| {
@@ -91,6 +101,7 @@ fn texture(
         texture_bytes_since(kept, since, (memory, pool), (key.address, count), whole)
     };
     let (bytes, stamp) = texture_watch::after_look(kept, watched, (key.address, count), read)?;
+    pool.cache_texture(key.address, count, bytes.clone(), stamp);
     Ok(Bound::Texture(TextureSpec {
         key,
         view,
@@ -102,6 +113,44 @@ fn texture(
 #[cfg(test)]
 #[path = "tests/bound_watch.rs"]
 mod tests;
+
+/// A texture this draw's pixel program stores texels to: its bytes as guest memory holds them,
+/// which the device makes a storage image of, and which are written back after the draw
+/// (`platform/render/textures.rs::storage`, `docs/waves/M7.md` §20). A store to a render
+/// target's address goes to the device's image there, as a dispatch's does
+/// (`stored_surfaces.rs`): the target holds what was stored, and nothing is written back.
+fn stored_image(
+    texture: &Texture,
+    shape: ImageShape,
+    is_target: &dyn Fn(u64) -> bool,
+    (memory, pool): (&dyn GuestAccess, &mut Pool),
+) -> Result<Bound, Error> {
+    let (key, view, count) = set_up(texture, shape)?;
+    let integers = texel_number(texture.number_format) != TexelNumber::Float;
+    let (stored, _) = textures::stored_key(texture, shape, (false, integers))?;
+    let target = is_target(texture.address);
+    // The program writes it, so a kept image is never the one to bind: read the bytes now,
+    // once per submission (`pool.rs`).
+    let bytes = match target {
+        true => Vec::new(),
+        false => match pool.cached_texture(key.address, count) {
+            Some((bytes, _)) => bytes.bytes().to_vec(),
+            None => {
+                let bytes = texture_bytes(None, (memory, pool), key.address, count)?;
+                pool.cache_texture(key.address, count, bytes.clone(), None);
+                bytes.bytes().to_vec()
+            }
+        },
+    };
+    Ok(Bound::StorageImage(StoredImageSpec {
+        key,
+        view,
+        stored,
+        texture: *texture,
+        bytes,
+        target,
+    }))
+}
 
 /// The stage's descriptor set by binding, as its resource plan lays it out. After an error,
 /// the buffers read for it so far go back to the pool.
@@ -135,6 +184,26 @@ fn add(
     for buffer in &plan.buffers {
         let view = BufferView::from_words(fixed(words.next()?));
         let (address, count) = (view.address, view.bytes());
+        // A buffer the program stores to must be guest memory itself: a copy would keep the
+        // writes, so the range is imported (`Bound::Guest`) whatever its size.
+        if buffer.stored {
+            let sections = memory.sections().ok_or_else(|| {
+                Error::Request(format!(
+                    "a draw that stores to the buffer at {address:#x}, with no guest sections"
+                ))
+            })?;
+            let span = host.range(sections, address, count)?.ok_or_else(|| {
+                Error::Unsupported(format!(
+                    "a draw that stores to the buffer at {address:#x} ({count:#x} bytes), which \
+                     no live guest section holds"
+                ))
+            })?;
+            bound.push((
+                buffer.binding,
+                Bound::Guest(span.base, span.offset, span.bytes),
+            ));
+            continue;
+        }
         // A V# the console can read by the hundred MiB is the live guest memory, imported;
         // copying it per draw is neither affordable nor what the console reads.
         if count > GUEST_BUFFER_MIN
@@ -164,6 +233,7 @@ fn add(
         // Type 0 names no image: the sample reads zeros (`null_image.rs`).
         let source = match described.kind {
             0 => super::null_image::bound()?,
+            _ if image.stored => stored_image(&described, image.shape, is_target, (memory, pool))?,
             _ => {
                 let is_target = is_target(described.address);
                 texture(&described, image.shape, (is_target, kept), (memory, pool))?
@@ -188,6 +258,9 @@ fn add(
             slot.copy_from_slice(&word.to_le_bytes());
         }
         bound.push((binding, Bound::Words(block)));
+    }
+    if let Some(binding) = stage.module.gds {
+        bound.push((binding, Bound::Gds));
     }
     Ok(())
 }

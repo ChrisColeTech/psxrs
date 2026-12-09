@@ -58,6 +58,8 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
         stream_reads: Plan::default(),
         untyped_reads: Plan::default(),
         resources,
+        gds: None,
+        writes_color: false,
         spirv: Vec::<u32>::new().into(),
         inputs: Vec::new(),
     });

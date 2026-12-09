@@ -9,6 +9,7 @@ use os::watch::Stamp;
 use crate::services::platform::resources::Image;
 use crate::services::renderer::request::TextureKey;
 
+#[derive(Clone)]
 pub(crate) struct KeptTexture {
     pub(super) image: Arc<Image>,
     pub(super) source: Arc<[u8]>,

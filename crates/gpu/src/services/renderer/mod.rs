@@ -124,19 +124,30 @@ impl DeviceRenderer {
         if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
             return Ok(None);
         }
-        let mut colors = Vec::with_capacity(color_targets.len());
-        for (index, target) in color_targets {
-            // Each target's order moves its own write mask; target 0 may use the float-pair blend.
-            let mut blend = color_order::blend(registers, index);
-            if index == 0 && target.format == float_pairs::FORMAT {
-                blend = float_pairs::blend::equation(registers, target.address)?;
-            }
-            colors.push(ColorSpec::new(index, target, blend)?);
-        }
+        let drawn: Vec<u64> = color_targets
+            .iter()
+            .map(|(_, target)| target.address)
+            .chain(depth.as_ref().map(|depth| depth.target.address))
+            .collect();
         let modules = &mut self.modules;
         let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
-        let is_target = |address: u64| self.recorder.has_target(address);
+        // A pixel program with no render-target export writes no colour: its target is there
+        // for its store, not as an attachment, so the draw has no colour attachments at all.
+        let mut colors = Vec::with_capacity(color_targets.len());
+        if pixel.module.writes_color {
+            for (index, target) in color_targets {
+                // Each target's order moves its own write mask; target 0 may use the
+                // float-pair blend.
+                let mut blend = color_order::blend(registers, index);
+                if index == 0 && target.format == float_pairs::FORMAT {
+                    blend = float_pairs::blend::equation(registers, target.address)?;
+                }
+                colors.push(ColorSpec::new(index, target, blend)?);
+            }
+        }
+        let is_target =
+            |address: u64| drawn.contains(&address) || self.recorder.has_target(address);
         let kept = |key: &request::TextureKey| self.recorder.kept_texture(key);
         let device: bound::Device = (&is_target, &kept, &self.recorder.host_spans);
         timed(Phase::Reads, || {

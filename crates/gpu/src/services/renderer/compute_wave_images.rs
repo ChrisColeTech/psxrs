@@ -33,6 +33,7 @@ use crate::services::platform::{DispatchImage, RenderDevice, WaveDispatch, WaveR
 mod written;
 
 use written::write_back;
+pub(crate) use written::write_levels;
 
 /// What a dispatch of a wave module binds: its images, its samplers by binding, and the
 /// params words (the user data, then each slot's T# and S#).

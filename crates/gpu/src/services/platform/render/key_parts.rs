@@ -68,11 +68,12 @@ pub(super) type Face = ([vk::StencilOp; 3], vk::CompareOp, [u32; 3]);
 
 pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
     match bound {
-        Bound::Storage(_) | Bound::Guest(..) => vk::DescriptorType::STORAGE_BUFFER,
+        Bound::Storage(_) | Bound::Guest(..) | Bound::Gds => vk::DescriptorType::STORAGE_BUFFER,
         Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
         Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) => {
             vk::DescriptorType::SAMPLED_IMAGE
         }
+        Bound::StorageImage(_) => vk::DescriptorType::STORAGE_IMAGE,
         Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
         Bound::Table(used) => table_kind(used.key.kind),
     }

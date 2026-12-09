@@ -41,11 +41,13 @@ mod texture_limits;
 mod textures;
 mod vertex_input;
 mod zeros;
+use ash::vk;
+
 use super::{context::Context, resources::Commands};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::phases::{Phase, timed};
-use crate::services::renderer::request::DrawRequest;
+use crate::services::renderer::request::{DrawRequest, TextureBytes, TextureSpec};
 use batch::Batch;
 use held::Held;
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
@@ -69,6 +71,13 @@ pub(crate) struct RenderDevice {
     fills: Retained<Commands>,
     /// Counted draws' counts, kept until taken (`samples.rs`).
     counts: samples::Counts,
+    /// The storage images the draw just recorded made, to read back once it has run
+    /// (`record_stored`, `docs/waves/M7.md` §20).
+    stored_made: Vec<(
+        crate::model::descriptors::Texture,
+        crate::services::renderer::request::StoredKey,
+        crate::services::platform::resources::Image,
+    )>,
     /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
     dirty: Option<zeros::Fill>,
@@ -86,6 +95,7 @@ impl RenderDevice {
             commands: Retained::new(Commands::create(context)?, &retention),
             fills: Retained::new(Commands::create(context)?, &retention),
             counts: samples::Counts::default(),
+            stored_made: Vec::new(),
             retention,
             #[cfg(test)]
             dirty: None,
@@ -128,8 +138,14 @@ impl RenderDevice {
     }
 
     /// Records one draw after the ones before it. It is done when `finish` returns, at the
-    /// latest. A draw that is refused leaves the ones before it as they were.
+    /// latest. A draw that is refused leaves the ones before it as they were. A draw that
+    /// stores to an image is recorded alone instead (`record_stored`), so its image can be
+    /// read back before anything else samples the memory.
     pub fn record(&mut self, request: &DrawRequest) -> Result<(), Error> {
+        if request.stored_images().next().is_some() {
+            let text = "a draw that stores to an image is recorded by record_stored";
+            return Err(Error::Driver(text.into()));
+        }
         self.add(request, None)?;
         match self.batch.is_full() || self.held.memory.is_full() {
             true => self.finish(Flush::Full),
@@ -150,13 +166,19 @@ impl RenderDevice {
         self.commands.check()?;
         self.retention.check()?;
         self.held.descriptors.check()?;
-        let (mut objects, load) = self.objects(request)?;
+        self.stored_made.clear();
+        let made = self.stored_images(request)?;
+        let images: Vec<(
+            crate::services::renderer::request::StoredKey,
+            &crate::services::platform::resources::Image,
+        )> = made.iter().map(|(_, key, image)| (*key, image)).collect();
+        let (mut objects, load) = self.objects(request, &images)?;
         if counted.is_some() {
             objects.samples = Samples::create(&self.context)?;
         }
         objects.counted = counted;
         record::check(request, &objects, &self.targets)?;
-        timed(Phase::Draws, || {
+        let recorded = timed(Phase::Draws, || {
             let buffer = self.batch.record(&mut self.commands)?;
             let (device, targets) = (&self.context.device, &mut self.targets);
             let recorded = record::draw(device, buffer, request, &objects, targets);
@@ -166,7 +188,57 @@ impl RenderDevice {
             // Even after an error, the commands that were recorded use them.
             self.batch.hold(objects, load);
             recorded
-        })
+        });
+        self.stored_made = made;
+        recorded
+    }
+
+    /// The storage images the request's programs store to, one per surface: made from its
+    /// texels as guest memory holds them, left in `GENERAL` for the draw (`record_stored`).
+    fn stored_images(
+        &mut self,
+        request: &DrawRequest,
+    ) -> Result<
+        Vec<(
+            crate::model::descriptors::Texture,
+            crate::services::renderer::request::StoredKey,
+            crate::services::platform::resources::Image,
+        )>,
+        Error,
+    > {
+        let mut made = Vec::new();
+        for spec in request.stored_images() {
+            if spec.target {
+                // The device's image at the address is the store's target, as a dispatch's
+                // (`ensure_targets` would make the colour target, which writes no colour).
+                self.ensure_from(spec.target_spec(), false, None)?;
+                continue;
+            }
+            let supported = &self.context.supported;
+            if !supported.storage_without_format {
+                let text = "a draw that stores to an image, on a device that can't write one \
+                            without a format";
+                return Err(Error::Unsupported(text.into()));
+            }
+            let format = spec.key.format;
+            if !self
+                .context
+                .format_features(format)
+                .contains(vk::FormatFeatureFlags::STORAGE_IMAGE)
+            {
+                let text = format!("a draw that stores to an image of format {format:?}");
+                return Err(Error::Unsupported(text));
+            }
+            let texture = TextureSpec {
+                key: spec.key,
+                view: spec.view,
+                bytes: TextureBytes::New(spec.bytes.clone()),
+                stamp: None,
+            };
+            let image = self.held.textures.storage(&texture)?;
+            made.push((spec.texture, spec.stored, image));
+        }
+        Ok(made)
     }
 }
 

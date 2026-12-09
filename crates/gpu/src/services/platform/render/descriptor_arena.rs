@@ -104,7 +104,7 @@ impl DescriptorArena {
             return Err(Error::Driver(words::LAYOUTS.into()));
         }
         if layouts.is_empty() {
-            if needed.kinds != [0; 4] {
+            if needed.kinds != [0; 5] {
                 return Err(Error::Driver(words::LAYOUTS.into()));
             }
             return Ok(Allocation {

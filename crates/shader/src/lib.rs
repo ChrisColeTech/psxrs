@@ -137,16 +137,21 @@ fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
     emit(binary, ir, analysis)
 }
 
-/// Whether this is a gfx7 draw whose pixel program stores texels to an image. A draw has no
-/// dispatch to check the places, but its stores are one pixel per invocation to the image its
-/// T# names: the module bounds each coordinate, and the draw binds that image and writes it
-/// back (`docs/waves/M7.md` §20).
+/// Whether this is a gfx7 draw whose pixel program stores texels to an image, or dwords to a
+/// buffer. A draw has no dispatch to check the places, but its stores are one pixel per
+/// invocation to the image or buffer its descriptor names: the module bounds each texel
+/// coordinate, and the draw binds that image (and writes it back) or the buffer's guest
+/// memory itself (`docs/waves/M7.md` §20).
 fn draw_store(binary: &ShaderBinary, program: &model::Program) -> bool {
     let draw = binary.generation == Generation::Gfx7
         && binary.stage == ShaderStage::Pixel
         && binary.registers.dispatch.is_none();
-    let stored =
-        |operation: &model::Operation| matches!(operation, model::Operation::StoreTexel { .. });
+    let stored = |operation: &model::Operation| {
+        matches!(
+            operation,
+            model::Operation::StoreTexel { .. } | model::Operation::StoreDword { update: None, .. }
+        )
+    };
     draw && program
         .block
         .iter()

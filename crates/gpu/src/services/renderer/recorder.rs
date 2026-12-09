@@ -87,6 +87,19 @@ impl Recorder {
         self.queue(request, |device, request| device.record(&request))
     }
 
+    /// Draws a request whose pixel program stores texels to an image, now: the draws queued
+    /// before it are drained, it runs to its end, and its image is read back so the caller can
+    /// write guest memory (`execution.rs`). Its request is not pooled: a stored draw is rare,
+    /// and the answer's texels are the caller's.
+    pub fn record_stored(
+        &mut self,
+        mut request: DrawRequest,
+    ) -> Result<Vec<crate::services::renderer::request::StoredBack>, Error> {
+        request.feedback = own_targets(&request);
+        self.note_targets(&request);
+        self.device()?.record_stored(&request)
+    }
+
     fn queue(
         &mut self,
         mut request: DrawRequest,

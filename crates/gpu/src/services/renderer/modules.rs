@@ -33,6 +33,12 @@ pub(super) struct Module {
     /// Where the draw finds what the module binds. It has no descriptor's own words: they
     /// would be the draw's that it was compiled for.
     pub resources: ResourcePlan,
+    /// The Global Data Share's binding, when the program appends to or consumes its counters
+    /// (`ds_append`/`ds_consume`): one storage buffer of its own, as a dispatch's.
+    pub gds: Option<u32>,
+    /// Whether the pixel program exports any render target (`exp` to a target, not `exp null`):
+    /// a draw whose program writes no colour has no colour attachment.
+    pub writes_color: bool,
     spirv: Shared<u32>,
     /// The location of each input, in the order that `spirv::relink` asks for them.
     pub(super) inputs: Vec<u32>,
@@ -45,6 +51,21 @@ impl Module {
         let stage = if key.vertex { "vertex" } else { "pixel" };
         let compiled = shader::compile(&binary)
             .map_err(|error| Error::Shader(format!("program {hash:016x} ({stage}): {error}")))?;
+        let uses_gds = compiled
+            .ir
+            .block
+            .iter()
+            .any(|operation| matches!(operation, shader::Operation::Shared { gds: true, .. }));
+        let gds = compiled.resources.gds_binding(uses_gds);
+        let writes_color = compiled.ir.block.iter().any(|operation| {
+            matches!(
+                operation,
+                shader::Operation::Export {
+                    target: shader::ExportTarget::RenderTarget(_),
+                    ..
+                }
+            )
+        });
         let mut resources = compiled.resources;
         for buffer in &mut resources.buffers {
             buffer.descriptor = None;
@@ -66,6 +87,8 @@ impl Module {
             stream_reads: Plan::streams(&resources, &binary.registers.fetch),
             untyped_reads: Plan::new(resources.untyped.iter().map(|it| (it.clone(), 4))),
             resources,
+            gds,
+            writes_color,
             spirv: compiled.spirv.into(),
             inputs: inputs.into_inner(),
         })
@@ -80,6 +103,8 @@ impl Module {
             stream_reads: Plan::default(),
             untyped_reads: Plan::default(),
             resources,
+            gds: None,
+            writes_color: false,
             spirv: Vec::<u32>::new().into(),
             inputs: Vec::new(),
         }

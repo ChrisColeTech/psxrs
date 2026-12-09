@@ -7,6 +7,9 @@ use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
 pub struct BufferResource {
     pub value: ValueId,
     pub location: WordPath,
+    /// The program stores dwords to it (`Operation::StoreDword`), so a draw binds guest
+    /// memory itself instead of a copy (`renderer/bound.rs`).
+    pub stored: bool,
     pub descriptor: Option<[u32; 4]>,
     pub descriptor_set: u32,
     pub binding: u32,

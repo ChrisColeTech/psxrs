@@ -20,7 +20,7 @@ use crate::model::Error;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Image, ImageView, Piece};
-use crate::services::renderer::request::{Bound, DrawRequest, StreamBytes};
+use crate::services::renderer::request::{Bound, DrawRequest, StoredKey, StreamBytes};
 
 pub(super) struct DrawObjects {
     pub(super) context: Arc<Context>,
@@ -43,6 +43,9 @@ pub(super) struct DrawObjects {
     pub parts: Vec<super::parts::Part>,
     /// The targets this draw samples while it writes them (`parts.rs` copies them first).
     pub feedback: Vec<u64>,
+    /// The render targets the draw's pixel program stores texels to (`Bound::StorageImage`):
+    /// `record.rs` moves each to `GENERAL` before the draw.
+    pub storage_targets: Vec<u64>,
     /// Parts copied by an earlier draw of the batch, which this one samples (`shared_parts.rs`).
     pub shared_parts: Vec<Arc<Image>>,
     pub vertex_buffers: Vec<Place>,
@@ -68,6 +71,7 @@ impl DrawObjects {
         request: &DrawRequest,
         targets: &HashMap<u64, Target>,
         held: &mut Held,
+        stored: &[(StoredKey, &Image)],
     ) -> Result<(Self, Load), Error> {
         let data = held.memory.begin(lengths(request))?;
         let pipeline = timed(Phase::Pipelines, || {
@@ -103,6 +107,7 @@ impl DrawObjects {
             read_depth: request.read_only_depth(),
             parts: Vec::new(),
             feedback: request.feedback.clone(),
+            storage_targets: Vec::new(),
             shared_parts: Vec::new(),
             vertex_buffers: Vec::new(),
             kept_streams: Vec::new(),
@@ -114,7 +119,7 @@ impl DrawObjects {
             table_targets: Vec::new(),
         };
         for (index, stage) in stages.into_iter().flatten().enumerate() {
-            objects.stage_set(stage, objects.sets[index], targets, held)?;
+            objects.stage_set(stage, objects.sets[index], targets, held, stored)?;
         }
         let views = &mut objects.views;
         objects.attachments = super::attachments::level_views(request, targets, views)?;

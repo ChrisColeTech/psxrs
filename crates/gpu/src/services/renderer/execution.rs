@@ -4,7 +4,9 @@ use crate::services::flushes::Flush;
 use os::GuestAccess;
 
 impl Renderer for DeviceRenderer {
-    /// Prepares the draw here and queues it for the recorder (`recorder.rs`).
+    /// Prepares the draw here and queues it for the recorder (`recorder.rs`). A draw whose
+    /// pixel program stores texels to an image is drawn alone and its image written back to
+    /// guest memory before anything else reads it (`docs/waves/M7.md` §20).
     fn draw(
         &mut self,
         registers: &Registers,
@@ -24,15 +26,31 @@ impl Renderer for DeviceRenderer {
             pool.keep_request(request);
             return Err(error);
         }
+        if request.stored_images().next().is_some() {
+            let backs = self.recorder.record_stored(request)?;
+            for (texture, levels) in backs {
+                super::compute_wave_images::write_levels(memory, &texture, &levels)?;
+            }
+            self.pool.forget_textures();
+            return Ok(());
+        }
         self.recorder.record(request)
     }
 
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        // A batch's end is a CPU-visible point: no texture read of the next one is the same.
+        self.pool.forget_textures();
         self.recorder.finish(why)
     }
 
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
+        self.pool.forget_textures();
         self.recorder.send(why)
+    }
+
+    /// The executor wrote guest memory: a texture read before it is stale.
+    fn guest_wrote(&mut self) {
+        self.pool.forget_textures();
     }
 
     /// GNM's compute dispatches (`compute.rs`).
@@ -42,6 +60,9 @@ impl Renderer for DeviceRenderer {
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        self.dispatch_compute(registers, dispatch, memory)
+        let ran = self.dispatch_compute(registers, dispatch, memory);
+        // A dispatch may write guest memory back (`compute_wave_written.rs`).
+        self.pool.forget_textures();
+        ran
     }
 }

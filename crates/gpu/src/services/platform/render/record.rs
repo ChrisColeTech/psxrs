@@ -71,6 +71,14 @@ pub(super) fn draw(
         target.image.transition(buffer, sampled);
     }
     super::parts::record(device, buffer, &objects.parts, targets)?;
+    // A target the pixel program stores texels to is a storage image for this draw: in
+    // `GENERAL`, written like any store, and not attached (its program writes no colour).
+    for address in &objects.storage_targets {
+        let target = targets.get_mut(address).ok_or_else(|| missing(*address))?;
+        target.image.attach(buffer, vk::ImageLayout::GENERAL);
+        target.fresh = false;
+        target.writes += 1;
+    }
     // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
     let attachment = |view: vk::ImageView, layout: Layout| {
         vk::RenderingAttachmentInfo::default()

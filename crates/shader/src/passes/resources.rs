@@ -54,6 +54,15 @@ pub(crate) fn discover(
             _ => None,
         })
         .collect();
+    // The buffers it stores dwords to: a draw binds their guest memory itself.
+    let written: std::collections::HashSet<ValueId> = program
+        .block
+        .iter()
+        .filter_map(|operation| match operation {
+            crate::model::Operation::StoreDword { resource, .. } => Some(*resource),
+            _ => None,
+        })
+        .collect();
     let (descriptor_set, binding) = (STORAGE_DESCRIPTOR_SET, 0);
     for (index, value) in program.values.iter().enumerate() {
         if !live.get(index).copied().unwrap_or(false) {
@@ -103,6 +112,7 @@ pub(crate) fn discover(
                 descriptor: location,
             } => plan.buffers.push(BufferResource {
                 value: id,
+                stored: written.contains(&id),
                 descriptor: descriptor(registers, location, BUFFER_DESCRIPTOR_DWORDS),
                 location: location.clone(),
                 descriptor_set,

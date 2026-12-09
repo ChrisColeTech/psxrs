@@ -3,7 +3,9 @@
 //! used again, never what it held:** a buffer has exactly the read's length, and the read
 //! writes every byte of it before anyone sees it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+
+use os::watch::Stamp;
 
 use super::read_plan::{Cursor, Plan, Scratch};
 use super::request::{Bound, DrawRequest, StreamBytes, TableEntry, TextureBytes, VertexStream};
@@ -37,9 +39,47 @@ pub(super) struct Pool {
     pub(super) looks: super::look_batch::LookBatch,
     /// What this draw's first pass worked out from its descriptors (cut 1).
     pub(super) draw_words: super::draw_words::DrawWords,
+    /// Texture bytes read since the last guest store or submission boundary, by address and
+    /// length: a repeat with no write since is the same bytes with no read and no compare
+    /// (`texture_reads.rs`, `docs/waves/M7.md` §21). No entry crosses a store, a dispatch,
+    /// a write-back, or a batch's end.
+    textures: HashMap<(u64, u64), (TextureBytes, Option<Stamp>)>,
+    /// The bytes those entries hold, so the cache stays inside `TEXTURE_READ_CACHE_BYTES`.
+    texture_bytes: usize,
 }
 
 impl Pool {
+    /// The bytes of `count` at `address`, when they were read and nothing has written since.
+    pub fn cached_texture(
+        &self,
+        address: u64,
+        count: u64,
+    ) -> Option<(TextureBytes, Option<Stamp>)> {
+        self.textures.get(&(address, count)).cloned()
+    }
+
+    /// Keeps `bytes` for the rest of the submission, unless a store or a boundary drops them.
+    pub fn cache_texture(
+        &mut self,
+        address: u64,
+        count: u64,
+        bytes: TextureBytes,
+        stamp: Option<Stamp>,
+    ) {
+        let length = bytes.bytes().len();
+        if self.texture_bytes + length > crate::constants::TEXTURE_READ_CACHE_BYTES {
+            self.forget_textures();
+        }
+        self.texture_bytes += length;
+        self.textures.insert((address, count), (bytes, stamp));
+    }
+
+    /// A write may have changed any of them: no cached read is used again.
+    pub fn forget_textures(&mut self) {
+        self.textures.clear();
+        self.texture_bytes = 0;
+    }
+
     /// A draw's reads begin: buffers read, looks made and words read for an earlier draw are
     /// never used again.
     pub fn draw_begins(&mut self) {
@@ -159,7 +199,13 @@ impl Pool {
                         }
                     }
                 }
-                Bound::Target(..) | Bound::Stored(..) | Bound::Sampler(_) | Bound::Guest(..) => {}
+                Bound::Target(..)
+                | Bound::Stored(..)
+                | Bound::Gds
+                | Bound::Sampler(_)
+                | Bound::Guest(..) => {}
+                // The read's bytes are back after the image was made of a copy.
+                Bound::StorageImage(spec) => self.keep(spec.bytes),
             }
         }
     }

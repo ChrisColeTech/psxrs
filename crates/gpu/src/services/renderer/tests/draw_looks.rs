@@ -102,6 +102,7 @@ fn one_look_before_any_read_and_none_after() {
         location: WordPath::user_data(0).behind(0),
         short_descriptor: false,
         shape: ImageShape::Plane,
+        stored: false,
         descriptor: None,
         descriptor_set: 0,
         binding: 0,
