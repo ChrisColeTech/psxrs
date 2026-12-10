@@ -356,6 +356,14 @@ sheet_every = 30
 steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
          "(press Cross~3 ; 3 | shot menu) * 3", "(wait 30 | shot crawl) * 16"]
 
+[secondson-load]
+extends = "secondson-crawl"
+about = "secondson-crawl's route with no capture until the billboard tutorial (~400 s): host load measured through boot, crawl and tutorial (M7.md, Host load)"
+seconds = 460
+window = [0, 460]
+steps = ["wait 60", "press Cross~3 ; 9", "press Cross~3 ; 4", "press Cross~3 ; 4",
+         "press Cross~3 ; 4", "wait 370", "shot tutorial"]
+
 # After the crawl and the cinematic, the first scene asks to "Hold Wireless Controller
 # Sideways" (M7.md §28.11-28.12): the pad turned a quarter about z by `motion` readings (a still
 # one, the turn in tenths of a second, a still one at the new attitude), which the game takes

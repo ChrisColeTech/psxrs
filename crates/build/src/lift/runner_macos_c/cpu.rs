@@ -5,12 +5,16 @@
 //! - `lx_tsc` is `mach_absolute_time`, the counter `os`'s `read_tsc` reads, at the rate its
 //!   `tsc_frequency` reports (Apple silicon: 24 MHz, Q-M10). One clock everywhere.
 //! - **Host choice, not `reference-matched`** (docs/waves/M7.md, Host load): a thread spinning on
-//!   the counter, the same read site again and again within `LX_TSC_SPIN_GAP` ticks
-//!   (0.5 µs), naps `LX_TSC_NAP_NS` (20 µs) after `LX_TSC_SPIN_READS` (128) such reads. The
-//!   console spins; on the Mac a spinning guest thread pinned a core at 100% for the whole run
-//!   (First Light's `f_14060bb40`, a timed wait of up to 500 µs). The value read is still
-//!   `mach_absolute_time` after the nap, so the clock stays monotonic at the same rate and the
-//!   guest's wait still ends on its own deadline, up to one nap late.
+//!   the counter naps `LX_TSC_NAP_NS` (20 µs) after `LX_TSC_SPIN_READS` (32) spinning reads.
+//!   A spinning read is one at the same site as the read before it, whose site was last read
+//!   under `LX_TSC_SPIN_GAP` ticks (2 µs) ago; a read at either of the thread's two latest sites
+//!   keeps the run, any other read or an older site ends it. So a timed wait entered again and
+//!   again (First Light's `f_14060bb40`: one read to set the deadline, then a loop of reads, at
+//!   a measured 0.7-1.3 µs from one entry's loop to the next) counts across its entries, and
+//!   two sites read in turn never count. The console spins; on the Mac the waiting guest
+//!   thread pinned a core. The value read is still `mach_absolute_time` after the nap, so the
+//!   clock stays monotonic at the same rate and the guest's wait still ends on its own
+//!   deadline, up to one nap late.
 //! - `lx_tsc_aux` is a fixed processor id, 0: arm64 user code has no TSC_AUX. Leaf 1's initial
 //!   APIC id below is the same processor.
 //! - `lx_cpuid` answers the PS4's processor (AMD Jaguar, family 16h, docs/13 §2.2) from a fixed
@@ -21,20 +25,23 @@
 
 pub const CPU: &str = r#"#include <mach/mach_time.h>
 #include <time.h>
-#define LX_TSC_SPIN_GAP 12u
-#define LX_TSC_SPIN_READS 128u
+#define LX_TSC_SPIN_GAP 48u
+#define LX_TSC_SPIN_READS 32u
 #define LX_TSC_NAP_NS 20000l
-/* The spin detector: per thread, the last read's site and value, the run of quick reads at that
-   site and the naps taken (read by the clock test). */
-static __thread const void*lx_tsc_site;static __thread uint64_t lx_tsc_last,lx_tsc_naps;
-static __thread uint32_t lx_tsc_run;
+/* The spin detector: per thread, the two sites read most lately and when each was last read
+   (`lx_tsc_old` is the slot to give a new site), the site read last, the run of spinning reads
+   and the naps taken (read by the clock test). */
+static __thread const void*lx_tsc_sites[2],*lx_tsc_site;
+static __thread uint64_t lx_tsc_at[2],lx_tsc_naps;static __thread uint32_t lx_tsc_run,lx_tsc_old;
 __attribute__((noinline)) uint64_t lx_tsc(void){
  const void*site=__builtin_return_address(0);uint64_t now=mach_absolute_time();
- if(site!=lx_tsc_site||now-lx_tsc_last>=LX_TSC_SPIN_GAP)lx_tsc_run=0;
- else if(++lx_tsc_run>=LX_TSC_SPIN_READS){
+ uint32_t k=site==lx_tsc_sites[0]?0u:site==lx_tsc_sites[1]?1u:2u;
+ if(k==2u){k=lx_tsc_old;lx_tsc_sites[k]=site;lx_tsc_run=0;}
+ else if(now-lx_tsc_at[k]>=LX_TSC_SPIN_GAP)lx_tsc_run=0;
+ else if(site==lx_tsc_site&&++lx_tsc_run>=LX_TSC_SPIN_READS){
   struct timespec nap={0,LX_TSC_NAP_NS};nanosleep(&nap,NULL);
   lx_tsc_run=0;lx_tsc_naps++;now=mach_absolute_time();}
- lx_tsc_site=site;lx_tsc_last=now;return now;}
+ lx_tsc_old=1u-k;lx_tsc_at[k]=now;lx_tsc_site=site;return now;}
 uint64_t lx_tsc_aux(void){return 0;}
 /* leaf, then eax ebx ecx edx. 0: highest standard leaf 0xd, "AuthenticAMD". 1: family 16h
    model 0 stepping 0; 64-byte CLFLUSH, 8 logical processors, APIC id 0; Jaguar's features

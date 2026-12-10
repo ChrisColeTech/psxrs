@@ -170,7 +170,11 @@ step needs a Windows machine, run or recording.
     stand-in's GPU latency unchanged (p99 ~1.5 ms at 84% GPU) and were not kept. Later in a long
     route run the stand-in's p99 rose to 11 ms (0.3% of its frames over 16.7 ms); the options are
     untried there (open: the level is past a 120 s run). GPU resets (`recoveryCount`) freeze the
-    display; a hanging run is the other stutter suspect.
+    display; a hanging run is the other stutter suspect. m7f: past the title that nap never
+    fired (the loading's waits are 16-63 reads, re-entered every 0.7-1.3 µs; the thread was back
+    at 95%). It now counts reads at the thread's two latest sites within 2 µs of the site's last
+    read and naps after 32: `lift-run` 18% / 11% / 2% on First Light's title, loading and level,
+    9-13% on Second Son through the tutorial, pacing unchanged (M7.md, Host load).
 
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
