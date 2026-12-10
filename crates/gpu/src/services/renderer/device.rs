@@ -51,7 +51,7 @@ impl DeviceRenderer {
             pipelines,
             waves,
         };
-        kept.preload();
+        kept.preload(context);
         kept.save_while_made(context);
         Ok(Self {
             recorder: super::recorder::Recorder::new(device)?,
@@ -91,17 +91,20 @@ impl DeviceRenderer {
 
 impl Kept {
     /// On a thread of its own, so the guest boots meanwhile: reads the kept modules in, and
-    /// queues every kept pipeline's build behind the ones draws ask for.
-    fn preload(&self) {
+    /// queues every kept pipeline's build behind the ones draws ask for, once the pipeline
+    /// cache holds its file (so a kept pipeline is found there, not compiled again).
+    fn preload(&self, context: &Arc<Context>) {
         let Some(store) = self.store.clone() else {
             return;
         };
         let (pipelines, waves) = (Arc::clone(&self.pipelines), Arc::clone(&self.waves));
+        let context = Arc::clone(context);
         let started = std::thread::Builder::new()
             .name("module-store-boot".to_owned())
             .spawn(move || {
                 let start = Instant::now();
                 let modules = store.preload(&[KIND_DRAW_MODULE, KIND_WAVE_MODULE]);
+                context.wait_pipeline_cache();
                 let (pipelines, waves) = (pipelines.preload(), waves.preload());
                 eprintln!(
                     "module store {}: {modules} modules read, {pipelines} pipelines and {waves} \

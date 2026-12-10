@@ -137,7 +137,7 @@ impl Objects {
             .layout(self.layout)];
         let cache = self.context.pipeline_cache.handle();
         // SAFETY: the module and the layout are live; the pipeline is released in Drop.
-        let pipelines = unsafe { device.create_compute_pipelines(cache, &info, None) }
+        let pipelines = unsafe { device.create_compute_pipelines(*cache, &info, None) }
             .map_err(|(_, error)| vk_error("compute-pipeline creation", error))?;
         self.pipeline = pipelines
             .first()

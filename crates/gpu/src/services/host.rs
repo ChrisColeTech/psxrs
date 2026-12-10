@@ -54,7 +54,7 @@ impl Host {
     ) -> Result<Self, Error> {
         let presenter = Presenter::create(options.window)?;
         if let Some(path) = &options.pipeline_cache {
-            eprintln!("{}", presenter.context().keep_pipeline_cache(path)?);
+            eprintln!("{}", presenter.context().keep_pipeline_cache(path));
         }
         let renderer = DeviceRenderer::create(presenter.context(), &options.pipeline_cache)?;
         Ok(Self {
