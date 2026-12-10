@@ -125,6 +125,55 @@ fn a_sixteen_bit_store_through_a_table_writes_two_bytes_on_both_paths() {
     assert_eq!(lanes.read(36), expected, "the lane path");
 }
 
+/// `v_mov_b32 v1, 1`; `buffer_atomic_add v1, off, s[0:3], 0 glc`; `v_lshlrev_b32 v2, 2, v0`;
+/// `s_waitcnt vmcnt(0)`; `buffer_store_dword v1, v2, s[0:3], 0 offen offset:256`; `s_endpgm`.
+const WAVE_SLOTS: [u32; 8] = [
+    0x7e02_0281,
+    0xe0c8_4000,
+    0x8000_0100,
+    0x3404_0082,
+    0xbf8c_0f70,
+    0xe070_1100,
+    0x8000_0102,
+    0xbf81_0000,
+];
+
+/// D3 and W-7 (First Light's `df95c20b`, docs/waves/S1.md): a wave's appends take one
+/// contiguous block from the counter, its lanes in lane order, whatever order the waves of
+/// the group take theirs in. A group of four waves of 64 each add 1: each wave's slots are its
+/// base plus its lane, and the bases are the four blocks. The lane path once added every
+/// wave's low half before any high half, and the wave model added lane by lane, so a wave's
+/// two halves took two blocks in the device's order.
+#[test]
+fn a_waves_appends_take_one_block_on_both_paths() {
+    if !enabled() {
+        return;
+    }
+    let binary = binary(
+        &WAVE_SLOTS,
+        buffer(GUEST, 0x1000),
+        STORE_RESOURCES,
+        [256, 1, 1],
+    );
+    let (mut lanes, mut waves) = (Memory::new(), Memory::new());
+    lanes.put(GUEST, 0);
+    waves.put(GUEST, 0);
+    gpu::execute_lane(&binary, [1, 1, 1], &lanes).unwrap_or_else(|error| panic!("{error:?}"));
+    gpu::execute_wave(&binary, STORE_RESOURCES, [1, 1, 1], &waves)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    for (memory, path) in [(&lanes, "the lane path"), (&waves, "the wave model")] {
+        assert_eq!(memory.read(1), vec![256], "{path}: the counter");
+        let slots = memory.read_at(GUEST + 0x100, 256);
+        let mut bases: Vec<u32> = slots.chunks(64).map(|wave| wave[0]).collect();
+        for (wave, found) in slots.chunks(64).enumerate() {
+            let expected: Vec<u32> = (0..64).map(|lane| found[0] + lane).collect();
+            assert_eq!(found, expected, "{path}: wave {wave}'s slots");
+        }
+        bases.sort_unstable();
+        assert_eq!(bases, vec![0, 64, 128, 192], "{path}: the waves' blocks");
+    }
+}
+
 /// W-4: a 16_16_16_16 SNORM_NZ element (number format 6, First Light's `bdb8b51b`) reads
 /// `(2s + 1) / (2^16 - 1)` per field on both paths, bit for bit alike; the wave model read
 /// it as SNORM.

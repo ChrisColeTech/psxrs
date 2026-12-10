@@ -102,6 +102,9 @@ impl Emitter<'_> {
         if name.contains("_format_") || name.contains("byte") || name.contains("short") {
             return self.formatted(&name);
         }
+        if crate::wave::plan::whole_wave_add(&name, self.facts.words[self.at]) {
+            return self.whole_wave_add_push();
+        }
         if let Some(op) = name.strip_prefix("buffer_atomic_") {
             return self.buffer_atomic(op);
         }
