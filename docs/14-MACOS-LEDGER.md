@@ -198,7 +198,7 @@ The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-1
 
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
-| W1 stencil plane | G | `psxrs-w1` / `w1` | game runs of both titles; `crates/gpu` image/T# binding | yes: `play` and `scripts/play.py` on both titles, MoltenVK, 600 s timeout per run, one run at a time; owned PIDs are the players it launches |
+| W1 stencil plane | G | **merged, gate not met** (`d246509f`; lead re-ran fmt, both clippys, workspace 5585/0) | the stencil binding is correct and proven (device test reads 59; kernel reads 0/32/51/59), but faces, scalps and the green calf are unchanged, so docs/16 §5.2's cause is **disproved**. Ruled out: depth EQUAL misses, the forward skin passes, zero textures (watch runs show them filled). `docs/waves/W1.md` §4 | **open issue, carried into W2's gate**: faces re-judged once compute runs on the lane path (W1c found real wave-model bugs). Leads if still wrong: the lighting kernel binds the skin buffer `0x8fd9d0000` from guest memory before the held target; it reads a 1920x1080 R8 mask at `0x908010000` that only a dispatch can write |
 | W1c lane path core (then W2c) | C | `psxrs-w1c` / `w1c` | `crates/shader` translation; the compute-dump test harness | no game runs |
 | W3c module cache | C | **done**, merged `7eeb0b59` (lead re-ran fmt, both clippys, workspace 5514/0) | gate (restated by the lead: in-frame creation, not steady frame cost) met on `w3c-warm2`: 0 translated, 0 made in the frame, 0 frames over 2x median; `docs/waves/W3c.md` §5 | open: the 33 MB pipeline cache load took 56 ms in one run and 48 s in the next (off-thread, but it delays the wave-pipeline preload); four first-seen programs translated in the frame on `w3c-warm3` |
 
