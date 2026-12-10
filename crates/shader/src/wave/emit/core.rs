@@ -2,7 +2,7 @@
 //! bit casts, and structured `if`s (with a value, through an `OpPhi`).
 
 use rspirv::dr::{InsertPoint, Instruction, Operand};
-use rspirv::spirv::{GLOp, Op, SelectionControl, Word};
+use rspirv::spirv::{Decoration, GLOp, Op, SelectionControl, Word};
 
 use super::Emitter;
 use crate::model::Error;
@@ -18,6 +18,11 @@ impl Emitter<'_> {
         let operands = args.iter().map(|it| Operand::IdRef(*it)).collect();
         let instruction = Instruction::new(op, Some(ty), Some(id), operands);
         (self.b.insert_into_block(InsertPoint::End, instruction)).map_err(spirv_error)?;
+        // GCN rounds each VALU result to f32 when it writes the VGPR: a product never fuses
+        // into the next sum (W1c.md §4 W-1; the checked backend's `rounds_alone`).
+        if matches!(op, Op::FMul | Op::FAdd | Op::FSub) {
+            self.b.decorate(id, Decoration::NoContraction, []);
+        }
         Ok(id)
     }
 
