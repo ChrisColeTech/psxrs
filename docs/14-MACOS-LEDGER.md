@@ -160,6 +160,17 @@ step needs a Windows machine, run or recording.
     independent host pages; the console shares one `VmObject` (shadPS4 `kernel/dmem_map.cpp:238-276`).
     The observed hash-map store is one mapping, so this is not the current halt's cause, but a title
     that remaps a physical range would see zeros. Implement before claiming direct-memory parity.
+14. **A running game pinned a core; GPU pressure did not starve the display (host load).**
+    (side lane `host-load`, 2026-12-09; measured, docs/waves/M7.md "Host load".) First Light's
+    main guest thread spun on `rdtsc` in its timed waits (`f_14060bb40`) at 100% for the whole
+    run. `32f75944`: the macOS runner's `lx_tsc` naps 20 µs after 128 quick reads at one site
+    (**host choice**, not `reference-matched`: the console spins); title runs went from 99% to
+    26% on that thread and 161% to 79% for the process, frame median 247 ms either way. Queue
+    global priority LOW, one submission in flight and 4-draw command buffers left a compositor
+    stand-in's GPU latency unchanged (p99 ~1.5 ms at 84% GPU) and were not kept. Later in a long
+    route run the stand-in's p99 rose to 11 ms (0.3% of its frames over 16.7 ms); the options are
+    untried there (open: the level is past a 120 s run). GPU resets (`recoveryCount`) freeze the
+    display; a hanging run is the other stutter suspect.
 
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
