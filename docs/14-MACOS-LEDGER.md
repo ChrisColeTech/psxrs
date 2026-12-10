@@ -193,6 +193,45 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+### Roadmap execution (owner, 2026-12-10)
+
+The owner requested the same audit agent execute docs/18's fixes. Audit roadmap committed
+at `c7ad59a1`. First allocation: **R18-STENCIL**, branch `r18-stencil`, worktree
+`/Users/chris/Projects/psxrs-r18-stencil`, from `c7ad59a1`. Owns lane-path stencil
+resolution and focused regression coverage; copied-buffer aliases follow separately.
+The agent has the sole heavy CPU build/test allocation for this wave, sequential commands.
+GPU fixture grant: sequential commands below in the wave worktree, 120 s each after
+CPU precompilation. Repeat with each ICD filename `MoltenVK_icd.json` and
+`libkosmickrisp_icd.json` under `$HOME/VulkanSDK/macOS/share/vulkan/icd.d/`:
+
+```sh
+VK_DRIVER_FILES=<ICD-path> PSXRS_VULKAN=1 cargo test -p gpu --locked --lib lane_stencil -- --nocapture --test-threads=1
+VK_DRIVER_FILES=<ICD-path> PSXRS_VULKAN=1 cargo test -p gpu --locked --lib stencil_views -- --nocapture --test-threads=1
+VK_DRIVER_FILES=<ICD-path> PSXRS_VULKAN=1 cargo test -p gpu --locked --test lane_path_images -- --nocapture --test-threads=1
+```
+
+Also granted: one original-resolver negative control using the MoltenVK `lane_stencil`
+command, then one restored-fix confirmation with that command. Agent records each owned
+Cargo/test PID in its run log immediately at launch and confirms exit before the next.
+Check agent-workload availability immediately before launch; owner's game may coexist.
+Stop on timeout, hang or device loss, no automatic retry; kill owned PIDs only.
+No game/window runs granted yet. Grant applies to `R18-STENCIL` only.
+Availability check blocked device verification: owner's `NFSMWRecomp` PID 3004 was
+running; no GPU fixture launched and no process killed. Agent GPU allocation paused.
+Lead owns the sequential CPU review gate while paused: GPU-crate tests with Vulkan
+unset, format check, GPU-crate all-target clippy. Device verification remains owed.
+Owner subsequently removed the Mac restriction on running beside their game. The above
+GPU grant is resumed; record concurrent load, keep agent-owned GPU runs sequential.
+Lead CPU review gates passed before resumption. AGENTS.md and docs/00 record the revision.
+R18-STENCIL accepted: source `c105afa5`, device report `1a3a6ddf`. Both ICDs pass
+lane stencil 2/2, stencil views 3/3, lane images 6/6. Original-resolver negative
+control reads guest 17 instead of device 59 and accepts the unsupported store;
+restored fix passes 2/2. Agent workspace 5669/0; Mac/Windows-target clippy clean.
+Lead independently passed GPU-crate CPU tests, fmt and clippy and reviewed the
+source and device report. Live visual impact remains unproven. All owned PIDs exited.
+The lead reviews and independently verifies before merging. Roadmap WP0 measurements
+remain owed; no new speed or graphics-completeness claim is made by this allocation.
+
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):
 

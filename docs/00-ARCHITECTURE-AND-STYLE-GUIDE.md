@@ -129,6 +129,11 @@ and no `PSXRS_GPU_BUS`: one GPU/window run at a time across every wave, so the l
 them. Stop at once on a hang, device loss or a frozen display. The ledger is
 `docs/14-MACOS-LEDGER.md`. Kill with `kill <pid>`, never `killall` or `pkill`.
 
+Owner revision (2026-12-10): the owner's game may run alongside agent GPU tests and game
+runs on the Mac. Its presence does not block launch or require the owner to close it;
+this overrides the general prohibition above. The one-run limit applies to agent-owned
+GPU workloads. Record concurrent load, particularly for performance comparisons.
+
 ## 5. Tests and verification
 
 - The default test run takes seconds: `cargo test`. Synthetic byte fixtures are built in test code; real

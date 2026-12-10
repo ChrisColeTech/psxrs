@@ -136,6 +136,10 @@ The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet m
   timeout and owned PIDs, recorded in docs/14-MACOS-LEDGER.md. Stop at once on a hang, device loss
   or a frozen display; do not retry automatically. CPU-only work may run beside it; one heavy
   build/test gate at a time.
+- Owner revision (2026-12-10): the owner's game may run alongside psxrs GPU tests and game
+  runs on the Mac. Do not block on it or ask the owner to close it. The one-run limit applies
+  to agent-owned GPU workloads; record concurrent load for measurements. This overrides the
+  general prohibition on running beside the owner's game.
 - Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
   `VK_DRIVER_FILES`. MoltenVK is the default and KosmicKrisp the supported fallback (D-M6 as
   revised by M7: KosmicKrisp's Metal compiler dies on large compute modules; docs/13 §0.3);
