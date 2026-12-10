@@ -34,6 +34,8 @@ type Numbered = (Key, LaneFor);
 #[derive(Default)]
 pub(super) struct LaneState {
     modules: HashMap<Numbered, Result<(DispatchModule, u64), String>>,
+    /// What each program last ran compiled for: its next dispatch starts there, not planning.
+    last: HashMap<Key, LaneFor>,
     told: HashSet<u64>,
 }
 
@@ -85,10 +87,11 @@ impl DispatchState {
                 empty.insert(WaveRunner::create(Arc::clone(context), bank, flight)?)
             }
         };
-        let mut wanted = LaneFor::default();
-        // Planning, then compiled for the T#s' words and the untyped loads' formats, then for
-        // the texel numbers (`compute_lane_for.rs`).
-        for _ in 0..COMPILES {
+        // As the program last ran (its descriptors are checked against it), or planning; then
+        // compiled for the T#s' words and the untyped loads' formats, then for the texel
+        // numbers (`compute_lane_for.rs`).
+        let mut wanted = lane.last.get(key).cloned().unwrap_or_default();
+        for _ in 0..=COMPILES {
             let numbered = (key.clone(), wanted.clone());
             let compiled = lane.modules.entry(numbered.clone());
             let compiled = compiled.or_insert_with(|| compile(&numbered, binary));
@@ -130,7 +133,10 @@ impl DispatchState {
             };
             let parts = (&mut *runner, &mut *texels);
             match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
-                Lane::Ran { .. } => return Ok(true),
+                Lane::Ran { .. } => {
+                    lane.last.insert(key.clone(), wanted);
+                    return Ok(true);
+                }
                 Lane::Again(found) => wanted = found,
                 Lane::Refused(text) => {
                     lane.tell(hash, &text);

@@ -157,6 +157,7 @@ pub(crate) fn run_lane(
         }
         Some(device) => {
             // Its texels are read from guest memory a dispatch put off may write.
+            crate::services::platform::because("lane images");
             runner.settle()?;
             let found = lane_images(module, &inputs, (guest, Some(&*device), cache))?;
             let ran =

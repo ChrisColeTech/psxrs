@@ -13,6 +13,7 @@ use std::time::Duration;
 use ash::vk;
 use os::sections::GuestSections;
 
+use super::super::because;
 use super::super::compute_images::image_kinds;
 use super::batch::STORAGE;
 use super::{WaveImages, WaveRunner};
@@ -74,6 +75,7 @@ impl WaveRunner {
         let alone = !defer || !images.is_empty();
         // The pieces may move (nothing in flight may use them), or it runs alone.
         if alone || !self.memory.current(sections) {
+            because(if alone { "lane alone" } else { "memory moved" });
             self.settle()?;
         }
         self.memory.sync(sections)?;
@@ -118,6 +120,7 @@ impl WaveRunner {
             if set.is_some() {
                 break;
             }
+            because("lane parts full");
             self.settle()?;
             self.free_parts()?;
         }
@@ -126,7 +129,10 @@ impl WaveRunner {
         let places = self.places(run);
         let ran = self.record(run, (set, &kinds), &places, (images, samplers))?;
         let gpu = match alone {
-            true => self.settle()?,
+            true => {
+                because("lane alone");
+                self.settle()?
+            }
             false => None,
         };
         Ok(Ok(LaneRan { gpu, ..ran }))

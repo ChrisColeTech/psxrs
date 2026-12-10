@@ -83,6 +83,7 @@ impl WaveRunner {
         let moved = !self.memory.current(sections);
         // The page table changes: nothing may use it.
         if moved {
+            super::because("memory moved");
             self.settle()?;
         }
         let (table, table_bytes) = self.memory.sync(sections)?;
@@ -104,6 +105,7 @@ impl WaveRunner {
         // The set is written again: no run recorded or sent since the last retirement uses it.
         let busy = self.used.get(&run.key) == Some(&self.flight.retired());
         if busy && (!described || !images.is_empty() || !samplers.is_empty()) {
+            super::because("wave set busy");
             self.settle()?;
         }
         let imported = (moved || !described).then(|| self.memory.ranges());
@@ -159,6 +161,7 @@ impl WaveRunner {
         drop(held);
         watch.mark(wave_time::Phase::Submitted);
         if alone || super::wave_stream::checking() {
+            super::because("wave alone");
             let gpu = self.settle()?;
             watch.runner(gpu);
         }

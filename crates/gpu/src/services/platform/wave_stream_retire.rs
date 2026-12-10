@@ -22,6 +22,7 @@ impl WaveStream {
     /// and refuses by name a flag one of them set. Answers the device's time for them.
     pub fn retire(&mut self) -> Result<Option<Duration>, Error> {
         self.send()?;
+        super::super::wave_retire_causes::count(!self.sent.is_empty());
         if self.sent.is_empty() {
             return Ok(None);
         }

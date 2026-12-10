@@ -112,6 +112,7 @@ impl WaveStream {
                     Run { commands, window }
                 }
                 None => {
+                    super::because("runs all in flight");
                     self.retire()?;
                     self.spare
                         .pop()

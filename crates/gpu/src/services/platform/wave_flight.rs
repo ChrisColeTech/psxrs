@@ -51,6 +51,9 @@ impl DeviceWrites for WaveFlight {
             return Ok(());
         };
         if write || stream.writes.touch(address, length) {
+            if length != u64::MAX {
+                super::because(if write { "host write" } else { "host read" });
+            }
             stream.retire()?;
         }
         Ok(())

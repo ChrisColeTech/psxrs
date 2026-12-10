@@ -55,6 +55,7 @@ impl<'a> Ordered<'a> {
     /// Writes one put-off write, and counts its interrupt.
     pub(super) fn land_entry(&self, body: &[u32; 5]) -> Result<(), Error> {
         // The write comes after every dispatch before it: those still in flight end first.
+        crate::services::platform::because("label landing");
         self.device_before(0, u64::MAX, true)
             .map_err(|error| Error::Driver(error.to_string()))?;
         let interrupt =

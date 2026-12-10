@@ -63,6 +63,7 @@ impl Renderer for DeviceRenderer {
     }
 
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        crate::services::platform::because("batch finish");
         self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
         self.pool.forget_textures();
@@ -100,6 +101,7 @@ impl Renderer for DeviceRenderer {
     /// is using the host mapping), then the bytes go into the one device GDS.
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
         self.live_reads = false;
+        crate::services::platform::because("gds");
         self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
         self.compute.gds_write(offset, bytes)
@@ -109,6 +111,7 @@ impl Renderer for DeviceRenderer {
     /// left are read back from the device's one buffer.
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
         self.live_reads = false;
+        crate::services::platform::because("gds");
         self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
         self.compute.gds_read(offset, bytes)
