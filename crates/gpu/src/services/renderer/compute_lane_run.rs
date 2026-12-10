@@ -7,10 +7,10 @@
 use ash::vk;
 use os::GuestAccess;
 use os::sections::GuestSections;
-use shader::{
-    DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, TexelNumber, Work,
-};
+use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, Work};
 
+pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
+use super::compute_lane_for::{image_tables, untyped_formats};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
 use super::wave_texels::TexelCache;
 use crate::model::Error;
@@ -23,6 +23,8 @@ pub(crate) struct LaneRun<'a> {
     pub groups: [u32; 3],
     /// The guest's GDS, for a module that uses it.
     pub gds: Option<vk::Buffer>,
+    /// What the module was compiled for.
+    pub compiled: &'a LaneFor,
 }
 
 /// How a lane dispatch went, when the device had no fault.
@@ -34,8 +36,8 @@ pub(crate) enum Lane {
         copied: u32,
         images: u32,
     },
-    /// The module must be compiled for these texel numbers first.
-    Numbers(Vec<(u32, TexelNumber)>),
+    /// The module must be compiled for these first.
+    Again(LaneFor),
     /// The lane path can't take this dispatch, and why: it goes to the wave model.
     Refused(String),
 }
@@ -56,6 +58,24 @@ pub(crate) fn run_lane(
     device: Option<&mut RenderDevice>,
 ) -> Result<Lane, Error> {
     let module = run.module;
+    let formats = match untyped_formats(module, run.user, guest) {
+        Ok(formats) => formats,
+        Err(text) => return Ok(Lane::Refused(text)),
+    };
+    // A planning module's images are 2D, which the dispatch's check would refuse: compiled
+    // for the T#s first, then for their texel numbers.
+    let tables = match image_tables(module, run.user, guest) {
+        Ok(tables) => Some(tables),
+        Err(text) => return Ok(Lane::Refused(text)),
+    };
+    if (&formats, &tables) != (&run.compiled.formats, &run.compiled.tables) {
+        let numbers = run.compiled.numbers.clone();
+        return Ok(Lane::Again(LaneFor {
+            numbers,
+            formats,
+            tables,
+        }));
+    }
     let mut read = |address: u64| {
         let mut bytes = [0; 4];
         guest.read(address, &mut bytes).ok()?;
@@ -83,8 +103,12 @@ pub(crate) fn run_lane(
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
     let numbers = texel_numbers(module, &inputs);
-    if numbers != module.texel_numbers() {
-        return Ok(Lane::Numbers(numbers));
+    if numbers != run.compiled.numbers {
+        return Ok(Lane::Again(LaneFor {
+            numbers,
+            formats,
+            tables,
+        }));
     }
     let accesses = module.accesses().iter();
     let stored: Vec<u32> = accesses

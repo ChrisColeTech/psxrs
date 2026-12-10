@@ -11,6 +11,10 @@
 //! accepts a V# only where its own range check gives the same (`model/dispatch_updates.rs`).
 //! A scalar offset other than 0 has no rule (check 0 doesn't bound it).
 
+// A shared address's adds in lane order (D2's order); `translate/mod.rs` is full.
+#[path = "atomic_order.rs"]
+mod atomic_order;
+
 use super::built::Descriptor;
 use crate::constants::opcodes::mubuf;
 use crate::constants::{
@@ -20,6 +24,7 @@ use crate::model::{
     BinaryOp, Control, Domain, DwordUpdate, Error, Generation, Instruction, Operand, Operation,
     TexelAtomic, ValueId, ValueKind,
 };
+use atomic_order::Atomic;
 
 const NOT_GREATER: u8 = LESS | EQUAL;
 const NOT_LESS: u8 = EQUAL | COMPARE_GREATER;
@@ -147,17 +152,29 @@ impl super::Translator<'_> {
             true => Some(self.word(ValueKind::UpdateResult)?),
             false => None,
         };
+        let update = DwordUpdate {
+            op,
+            result,
+            inside,
+            indexed: index.is_some(),
+        };
+        let atomic = Atomic {
+            resource: buffer,
+            byte,
+            value,
+            guard,
+            update,
+        };
+        if self.atomic_in_order(&atomic)? {
+            let found = self.ordered_atomic(instruction, atomic)?;
+            return self.write(instruction, Operand::Vgpr(data), found);
+        }
         self.program.block.push(Operation::StoreDword {
             resource: buffer,
             byte_offset: byte,
             value,
             guard: (self.known(guard) != Some(true)).then_some(guard),
-            update: Some(DwordUpdate {
-                op,
-                result,
-                inside,
-                indexed: index.is_some(),
-            }),
+            update: Some(update),
         });
         if let Some(result) = result {
             self.write(instruction, Operand::Vgpr(data), result)?;

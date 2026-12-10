@@ -37,11 +37,14 @@ pub(super) mod thread_private;
 use super::Translator;
 pub(super) use super::shared_state::{Access, Shared};
 use crate::constants::gfx10::FIELD_SHARED;
-use crate::constants::{BYTE_TO_DWORD_SHIFT, WAVE32_LANES};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, WAVE32_LANES, opcodes::sopp};
 use crate::model::{
     BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, SharedOp,
     ValueId, ValueKind,
 };
+
+/// The SOPP operations `signal` takes.
+pub(super) const SIGNALS: [u16; 2] = [sopp::S_SENDMSG, sopp::S_BARRIER];
 
 /// Whether `binary` is a gfx7 draw, whose data share is one `Private` array per invocation (a
 /// fragment shader has no `Workgroup` storage).
@@ -77,6 +80,17 @@ impl Translator<'_> {
         Ok(())
     }
 
+    /// `s_sendmsg` (`mesh_output.rs`), or a gfx7 dispatch's `s_barrier`, numbered as gfx10's
+    /// (`gfx10/mod.rs` routes its own): its group is the Workgroup its waves share.
+    pub(super) fn signal(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let dispatch = self.binary.stage == ShaderStage::Compute;
+        match instruction.opcode {
+            sopp::S_BARRIER if dispatch => self.group_barrier(instruction),
+            sopp::S_SENDMSG => self.message(instruction),
+            _ => Err(self.untranslated(instruction)),
+        }
+    }
+
     /// `s_barrier`.
     pub(super) fn group_barrier(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (values, effects) = (self.program.values.len(), self.program.block.len());
@@ -86,7 +100,7 @@ impl Translator<'_> {
         self.barrier(instruction, true)
     }
 
-    fn barrier(&mut self, instruction: &Instruction, group: bool) -> Result<(), Error> {
+    pub(super) fn barrier(&mut self, instruction: &Instruction, group: bool) -> Result<(), Error> {
         let ends_inside = self.binary.registers.dispatch;
         if group && ends_inside.is_some_and(|entry| entry.ends_inside_group) {
             let reason = "a group barrier in a dispatch that may end inside a group has no rule";

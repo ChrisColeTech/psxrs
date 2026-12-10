@@ -75,7 +75,10 @@ impl Translator<'_> {
         self.read(instruction, operand).map(Some)
     }
 
-    pub(super) fn write_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    pub(in crate::translate) fn write_lane(
+        &mut self,
+        instruction: &Instruction,
+    ) -> Result<(), Error> {
         if !self.frames.is_empty() || self.in_waterfall(instruction.offset) {
             let reason = "a lane written where the wave may not run it once has no rule";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
@@ -83,11 +86,8 @@ impl Translator<'_> {
         let register = self.vgpr_number(instruction, instruction.destination)?;
         let value = self.lane_value(instruction, instruction.sources[0])?;
         let lane = self.lane_number(instruction, instruction.sources[1])?;
-        // Every other lane keeps its value, which this lane can't see: the register now
-        // holds nothing a plain read may take.
-        if let Some(slot) = self.registers.vgpr.get_mut(usize::from(register)) {
-            *slot = Slot::Undefined;
-        }
+        // Every other lane keeps its value (`lane_wave.rs`).
+        self.written_lane(instruction, (register, value), lane)?;
         // The scalar as this block computed it.
         let value = value.map(|id| self.scalar_seen(id));
         let written = self.active;
@@ -152,7 +152,10 @@ impl Translator<'_> {
         Ok(true)
     }
 
-    pub(super) fn read_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    pub(in crate::translate) fn read_lane(
+        &mut self,
+        instruction: &Instruction,
+    ) -> Result<(), Error> {
         // A waterfall loop's read of the first lane that remains: the lane's own value.
         if self.waterfall_start(instruction) {
             let own = self.read(instruction, instruction.sources[0])?;

@@ -2,14 +2,24 @@
 /// bit that holds in any of them, a word's unsigned maximum; and a lane bit that holds in any
 /// invocation of a compute wave of 64, the two subgroups of 32 it runs as (`wave_vote.rs`).
 /// `Lane(n)` is a word as lane `n` of the invocation's wave has it, the same in every lane of
-/// the wave (`v_readlane_b32`, `translate/gfx10/lane_slots.rs`).
+/// the wave (`v_readlane_b32`, `translate/gfx10/lane_slots.rs`). `AnyInGroup` is a lane bit
+/// that holds in any invocation of the workgroup (`group_vote.rs`): what makes a loop turn as
+/// often in every invocation (`translate/shared_loops.rs`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SubgroupOp {
     Or,
     Any,
     UnsignedMaximum,
     AnyInWave,
+    AnyInGroup,
     Lane(u8),
+}
+
+impl SubgroupOp {
+    /// Whether it is a vote: a lane bit from lane bits.
+    pub fn is_vote(self) -> bool {
+        matches!(self, Self::Any | Self::AnyInWave | Self::AnyInGroup)
+    }
 }
 
 /// One-source operations on a 32-bit register word.

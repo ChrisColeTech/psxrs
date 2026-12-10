@@ -64,8 +64,11 @@ impl Translator<'_> {
             self.program.untyped.push(descriptor.clone());
         }
         let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
-        // A sub-dword element's channels are fields of a dword: read as integers, in a draw.
-        if self.binary.stage != ShaderStage::Compute && Self::narrow(data_format) {
+        // A sub-dword element's channels are fields of a dword: read as integers, in a draw
+        // or a gfx7 dispatch (docs/waves/W2c.md §2).
+        let fields = self.binary.stage != ShaderStage::Compute
+            || self.binary.generation == crate::model::Generation::Gfx7;
+        if fields && Self::narrow(data_format) {
             return self.narrow_load(
                 instruction,
                 (data_format, number_format),

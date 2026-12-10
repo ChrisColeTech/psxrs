@@ -1,4 +1,4 @@
-use crate::model::{Error, Operation, Program, SubgroupOp, Value, ValueId, ValueKind, ValueType};
+use crate::model::{Error, Operation, Program, Value, ValueId, ValueKind, ValueType};
 
 fn require(program: &Program, id: ValueId, expected: ValueType) -> Result<(), Error> {
     let actual = program.value(id)?.ty;
@@ -63,7 +63,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::FirstOn { .. } => (WORD, vec![ValueType::Bool]),
         ValueKind::FirstLaneWave(..) => (WORD, vec![WORD, BIT]),
         ValueKind::WaveMask(..) => (WORD, vec![BIT]),
-        ValueKind::Subgroup(SubgroupOp::Any | SubgroupOp::AnyInWave, _) => (BIT, vec![BIT]),
+        ValueKind::Subgroup(op, _) if op.is_vote() => (BIT, vec![BIT]),
         ValueKind::Subgroup(..) => (WORD, vec![WORD]),
         ValueKind::Buffer { .. }
         | ValueKind::FetchedBuffer { .. }

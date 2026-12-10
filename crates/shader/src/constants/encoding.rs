@@ -45,6 +45,9 @@ pub const VOP2_BASE: u16 = 256;
 pub const VOP1_BASE: u16 = 384;
 pub const VOP2_MADMK: u16 = 32;
 pub const VOP2_MADAK: u16 = 33;
+/// `v_readlane_b32` and `v_writelane_b32` in the VOP2 encoding: VSRC1 holds a scalar source.
+pub const VOP2_READLANE: u16 = 1;
+pub const VOP2_WRITELANE: u16 = 2;
 
 /// The vector opcodes below this are the compares. Their number is a group (bits 4 and up)
 /// and an outcome mask (bits 0-3); the integer groups use eight of the sixteen masks.

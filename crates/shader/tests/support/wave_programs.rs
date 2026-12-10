@@ -61,6 +61,24 @@ pub const UNEVEN_LOOP: [u32; 26] = [
     0xbf81_0000, // s_endpgm
 ];
 
+/// The VOP2 lane reads and writes, whose lane select is a scalar source (Sea Islands ISA
+/// §6.4; encodings from llvm-mc `-mcpu=bonaire`): s6 takes lane 37's v0, then only lane 3's v1
+/// is set to it, and every lane stores v1 at byte `4 * l`.
+pub const LANE_SELECT: [u32; 7] = [
+    0x3404_0082, // v_lshlrev_b32 v2, 2, v0
+    0x020d_4b00, // v_readlane_b32 s6, v0, 37
+    0x7e02_0280, // v_mov_b32 v1, 0
+    0x0403_0606, // v_writelane_b32 v1, s6, 3
+    0xe070_1000, // buffer_store_dword v1, v2, s[0:3], 0 offen
+    0x8000_0102,
+    0xbf81_0000, // s_endpgm
+];
+
+/// What GCN leaves after `LANE_SELECT`: 37 at lane 3, 0 elsewhere.
+pub fn lane_select_expected() -> Vec<u32> {
+    (0..64).map(|lane| if lane == 3 { 37 } else { 0 }).collect()
+}
+
 /// A packed typed load: lane `l` loads the dword at byte `4 * l` through the V# in s[4:7] and
 /// stores its four components at byte `16 * l` through the one in s[0:3]
 /// (docs/waves/M7.md §14).

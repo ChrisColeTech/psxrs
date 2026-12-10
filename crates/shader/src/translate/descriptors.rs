@@ -5,7 +5,8 @@ use super::Translator;
 use crate::constants::opcodes::smrd;
 use crate::constants::{BUFFER_DESCRIPTOR_DWORDS, FIELD_OPERAND, FIELD_RESOURCE, POINTER_DWORDS};
 use crate::model::{
-    BinaryOp, Error, Generation, Instruction, Operand, ValueId, ValueKind, ValueType, WordPath,
+    BinaryOp, Class, Error, Generation, Instruction, Operand, ValueId, ValueKind, ValueType,
+    WordPath,
 };
 
 fn table_words(opcode: u16) -> Option<u8> {
@@ -56,6 +57,11 @@ impl Translator<'_> {
         if register(0).is_none() {
             let reason = format!("{operand:?} cannot hold a descriptor");
             return Err(self.error(instruction, FIELD_RESOURCE, reason));
+        }
+        // A T# named by the program's control flow (`wave::image_paths`, gfx7 compute).
+        let image = instruction.class == Class::Mimg && operand == instruction.sources[1];
+        if let Some(path) = self.image_paths.get(&instruction.offset).filter(|_| image) {
+            return Ok(path.clone());
         }
         let follows = |first: &WordPath, index: usize| {
             let expected = first.offset(index as u32);

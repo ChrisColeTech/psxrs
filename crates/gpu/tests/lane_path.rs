@@ -147,11 +147,9 @@ fn a_scalar_load_through_a_table_reads_its_word() {
     assert_eq!(lanes.read(64), [1234; 64]);
 }
 
-/// D2: at a shared address the last active lane in lane order wins, as in the wave model.
-/// Expected to fail until W2c: the lane path stores in device order, [1, 0, ..] not [63, 39,
-/// ..] (L-1, W1c.md §4). Run it with `--ignored`.
+/// D2: at a shared address the last active lane in lane order wins, as in the wave model. The
+/// lane path orders such stores (L-1, W1c.md §4; `translate/store_order.rs`, W2c.md §4).
 #[test]
-#[ignore = "L-1 (W1c.md §4): the lane path breaks D2 until W2c orders same-address stores"]
 fn the_last_active_lane_wins_a_same_address_store() {
     if !enabled() {
         return;

@@ -93,9 +93,12 @@ impl Descriptors {
             };
             if !compiled {
                 return refuse(format!(
-                    "binding {}: the module wasn't compiled for this T#'s type, {}",
+                    "binding {}: the module wasn't compiled for this T#'s type, {} (it was for \
+                     {:?}, {:?})",
                     image.binding,
-                    kind(descriptor)
+                    kind(descriptor),
+                    image.shape,
+                    image.descriptor.map(kind),
                 ));
             }
             found.images.push((image.binding, descriptor));

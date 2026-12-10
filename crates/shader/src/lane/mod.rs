@@ -15,10 +15,21 @@ use crate::model::{DispatchModule, Error, Generation, ShaderBinary, ShaderStage}
 
 /// Compiles a gfx7 compute program for the lane path, or refuses it by name (the byte and the
 /// mnemonic of what has no rule).
+///
+/// An untyped formatted load (`buffer_load_format_*`) reads in its V#'s format, which only the
+/// dispatch knows. Given no formats, the module is compiled with the planning one
+/// (`UntypedFormat::PLANNING`); the dispatch then reads each load's V# where
+/// `Program::untyped` names it and compiles again for what they hold, as a draw does
+/// (docs/waves/W2c.md §2). A module is run only for the formats it was compiled for.
 pub fn compile_lane(binary: &ShaderBinary) -> Result<DispatchModule, Error> {
     if binary.generation != Generation::Gfx7 || binary.stage != ShaderStage::Compute {
         let text = "the lane path takes gfx7 compute programs only";
         return Err(Error::Dispatch(text.into()));
+    }
+    if binary.registers.untyped_formats.is_empty() && !binary.registers.untyped_planning {
+        let mut planning = binary.clone();
+        planning.registers.untyped_planning = true;
+        return crate::compile_dispatch(&planning);
     }
     crate::compile_dispatch(binary)
 }

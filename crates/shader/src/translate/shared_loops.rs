@@ -7,7 +7,8 @@ use super::Translator;
 use crate::constants::gfx10::FIELD_SHARED;
 use crate::constants::gfx10_opcodes::{OPERATIONS, ds};
 use crate::model::{
-    Class, Error, Input, Instruction, ShaderBinary, SubgroupOp, ValueId, ValueKind,
+    Class, Error, Generation, Input, Instruction, ShaderBinary, ShaderStage, SubgroupOp, ValueId,
+    ValueKind, ValueType,
 };
 
 /// The group is one wave and every data-share access is `ds_*_addtid_b32`.
@@ -29,7 +30,7 @@ impl Translator<'_> {
     /// Whether a value is the same in every thread of the group: made of constants, the
     /// dispatch's words, the group's numbers and loop variables whose first and next values
     /// are (a variable is taken to be while its own next value is checked).
-    fn same_in_group(&self, value: ValueId) -> Result<bool, Error> {
+    pub(super) fn same_in_group(&self, value: ValueId) -> Result<bool, Error> {
         let mut open = vec![value];
         let mut seen = HashSet::new();
         while let Some(id) = open.pop() {
@@ -81,9 +82,15 @@ impl Translator<'_> {
     }
 
     /// A loop with a group barrier, or a read of another lane, must turn as often in every
-    /// thread of the group.
+    /// thread of the group. One whose condition may differ between threads is made to: in a
+    /// gfx7 compute program it goes round again while any invocation of the group does
+    /// (`SubgroupOp::AnyInGroup`, docs/waves/W2c.md §2). An invocation that has left keeps
+    /// its predicate false for the turns it would not have run, so it writes nothing and its
+    /// registers keep their values, as a lane whose EXEC bit is clear does on GCN while its
+    /// wave goes on; the lane's own predicate stays the loop variable's next value. Anywhere
+    /// else the loop is refused.
     pub(super) fn check_loop_together(
-        &self,
+        &mut self,
         header: &Instruction,
         again: ValueId,
         reason: &'static str,
@@ -91,6 +98,22 @@ impl Translator<'_> {
         if self.same_in_group(again)? {
             return Ok(());
         }
-        Err(self.error(header, FIELD_SHARED, reason))
+        // gfx7's waves of 64 only (docs/waves/W2c.md §2): gfx10's keep their refusal.
+        let compute =
+            self.binary.stage == ShaderStage::Compute && self.binary.generation == Generation::Gfx7;
+        let ends = self.program.values.len();
+        let last = self.program.loops.last();
+        // The loop just recorded, with no value made after it (`close` made none).
+        let recorded = last.filter(|it| it.again == again && it.values.end as usize == ends);
+        if !compute || recorded.is_none() {
+            return Err(self.error(header, FIELD_SHARED, reason));
+        }
+        let kind = ValueKind::Subgroup(SubgroupOp::AnyInGroup, again);
+        let group = self.program.add_value(ValueType::Bool, kind)?;
+        if let Some(found) = self.program.loops.last_mut() {
+            found.again = group;
+            found.values.end += 1;
+        }
+        Ok(())
     }
 }

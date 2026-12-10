@@ -24,8 +24,8 @@ mod image_paths;
 mod images;
 mod plan;
 
-pub(crate) use descriptor_reads::descriptor_reads;
 pub use descriptor_reads::{DescriptorKind, DescriptorRead};
+pub(crate) use descriptor_reads::{descriptor_reads, image_paths};
 pub use entry::WaveEntry;
 pub use images::WaveImage;
 

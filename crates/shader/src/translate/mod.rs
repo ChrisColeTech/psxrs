@@ -92,9 +92,9 @@ pub(crate) struct Translator<'a> {
     bits: HashMap<ValueKind, ValueId>,
     /// The predicate under which the instruction being translated runs.
     active: ValueId,
-    /// The value of EXEC that some lane of the wave is known to be on in: what the last
-    /// `s_cbranch_execz` that wasn't taken tested, with no join or loop boundary since.
+    /// EXEC (a lane is on) as the last untaken `s_cbranch_execz` saw it, no join or loop since.
     not_empty: Option<ValueId>,
+    image_paths: HashMap<usize, crate::model::WordPath>, // By control flow (`descriptors.rs`).
     /// Branch edges on their way to a target offset.
     pending: BTreeMap<usize, Vec<ValueId>>,
     /// The cube face numbers computed so far (`v_cubeid_f32` results).
@@ -141,7 +141,7 @@ impl Translator<'_> {
                 Ok(())
             }
             Class::Sopp if SOPP_BRANCHES.contains(&opcode) => self.branch(instruction),
-            Class::Sopp if opcode == sopp::S_SENDMSG => self.message(instruction),
+            Class::Sopp if shared::SIGNALS.contains(&opcode) => self.signal(instruction),
             Class::Sop2 if self.added_empty(instruction)? => Ok(()),
             Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => self.scalar(instruction),
             Class::Smrd => self.scalar_memory(instruction),

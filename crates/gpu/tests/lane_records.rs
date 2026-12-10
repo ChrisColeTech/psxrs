@@ -28,10 +28,8 @@ use synthetic_record::{WORDS, record};
 use wave_memory::{GUEST, enabled};
 
 /// Programs whose lane and wave results differ for a cause settled in W1c.md §4, and which.
-const SETTLED: [(&str, &str); 1] = [(
-    "be8d8f81",
-    "L-1: same-address stores in device order, not D2's last lane (W2c)",
-)];
+/// `be8d8f81`'s (L-1) is fixed by W2c (`translate/store_order.rs`).
+const SETTLED: [(&str, &str); 0] = [];
 
 #[test]
 fn the_lane_path_leaves_what_the_wave_model_leaves_on_dumped_dispatches() {

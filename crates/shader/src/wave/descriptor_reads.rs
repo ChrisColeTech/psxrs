@@ -3,6 +3,8 @@
 //! can read (`lane::dispatch_reads`, docs/waves/W1c.md §2). Nothing here changes what the wave
 //! model emits.
 
+use std::collections::HashMap;
+
 use super::entry::WaveEntry;
 use super::facts::Facts;
 use super::image_paths::Paths;
@@ -62,6 +64,32 @@ pub(crate) fn descriptor_reads(
             let seen = |it: &DescriptorRead| it.kind == read.kind && it.path == read.path;
             if read.path.is_none() || !found.iter().any(seen) {
                 found.push(read);
+            }
+        }
+    }
+    Ok(found)
+}
+
+/// Each image instruction's T# path by its byte offset, where every way through the program's
+/// own control flow to it leaves one (`image_paths.rs`). The lane path names a T# by it: its
+/// if-converted registers may hold a write that no wave reaching the instruction ran (First
+/// Light's `a2fcc356` reloads `s[12:13]` on one side of a branch; docs/waves/W2c.md §6).
+pub(crate) fn image_paths(
+    instructions: &[Instruction],
+    code: &[u8],
+    user_sgprs: u32,
+) -> Result<HashMap<usize, WordPath>, Error> {
+    let facts = Facts::of(instructions, code)?;
+    let paths = Paths::of(instructions, &facts, user_sgprs);
+    let mut found = HashMap::new();
+    for (at, instruction) in instructions.iter().enumerate() {
+        for (kind, operand) in operands(instruction, &facts.names[at]) {
+            let image = matches!(kind, DescriptorKind::Image { .. });
+            if let Some(path) = paths
+                .descriptor(operand, kind.dwords(), at)
+                .filter(|_| image)
+            {
+                found.insert(instruction.offset, path);
             }
         }
     }

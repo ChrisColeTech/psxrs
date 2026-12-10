@@ -2,6 +2,7 @@
 //! an SGPR pair and SCC each hold one `Bool` (docs/waves/X7.md, "masks and control flow").
 
 mod halves;
+mod pair_word;
 
 use super::Translator;
 use super::registers::Slot;
@@ -60,7 +61,7 @@ impl Translator<'_> {
         let id = self.fetch(instruction, operand)?;
         let doubts = self.in_doubt(operand);
         self.doubts.read.extend(doubts);
-        let value = self.program.value(id)?;
+        let value = self.program.value(id)?.clone();
         match (value.ty, &value.kind) {
             (ValueType::Bool, _) => Ok(id),
             (_, ValueKind::Constant(0)) => self.flag(false),
@@ -75,6 +76,9 @@ impl Translator<'_> {
                 // A word a write of another type replaced on the other side of a branch keeps
                 // this lane's mask (`kept_masks.rs`).
                 if let Some(mask) = self.kept_mask(operand, id)? {
+                    return Ok(mask);
+                }
+                if let Some(mask) = self.pair_mask(instruction, operand, id)? {
                     return Ok(mask);
                 }
                 // A gfx7 pixel program may load a word and use it as a lane mask (its bits
@@ -114,8 +118,9 @@ impl Translator<'_> {
     }
 
     /// Writes a lane bit to a mask destination. In a wave of 64 the bit lives in the low
-    /// register of an SGPR pair and the high one no longer holds anything readable; in a wave
-    /// of 32 the mask is the one register.
+    /// register of an SGPR pair and the high one no longer holds a word (a gfx7 compute
+    /// program's keeps the bit for lanes 32-63: `pair_word.rs`); in a wave of 32 the mask is
+    /// the one register.
     pub(super) fn write_mask(
         &mut self,
         instruction: &Instruction,
@@ -127,7 +132,7 @@ impl Translator<'_> {
             return Ok(());
         }
         if let Operand::Sgpr(index) = operand {
-            self.forget(Operand::Sgpr(index.saturating_add(1)));
+            self.keep_high(index);
         } else if operand == Operand::VccLo && self.binary.generation == Generation::Gfx10 {
             // gfx10 programs use VCC's halves as two more words.
             self.forget(Operand::VccHi);
