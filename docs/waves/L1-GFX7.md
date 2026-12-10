@@ -106,11 +106,33 @@ whole dispatch, this worktree, `scratchpad/l1/base-fl-times.txt`), and the sourc
 
 ## 5. `reference-matched` approximations
 
-(filled as each lands)
+Each is a place where psxrs now does what shadPS4 does rather than what the console does. The
+wave model (`PSXRS_DIAG_WAVE_MODEL=1`, and the fallback) keeps the console's rule in each case.
+
+| # | What | psxrs | shadPS4 |
+|---|---|---|---|
+| R1 | Two lanes of one wave store the same bytes | each lane's own store in device order: whichever lands last wins, not the last active lane (`translate/store_order.rs`, `buffer_stores.rs`, `narrow_store.rs`) | `frontend/translate/vector_memory.cpp` buffer stores, one `OpStore` per invocation |
+| R2 | LDS stores at one dword | as R1 (`store_order.rs::shared_store`) | `data_share.cpp:228-270` |
+| R3 | Buffer atomics | each lane's own atomic in device order; a wave's returns are no longer one block in lane order (S1's D3 not kept; `buffer_atomic.rs`) | `backend/spirv/emit_spirv_atomic.cpp`, one atomic per invocation |
+| R4 | A loop in a gfx7 dispatch | diverges per invocation: no group vote to make it turn together, except around an `s_barrier` (`translate/shared_loops.rs`, `kept_words/vcc_branches.rs`, `dpp.rs`) | `control_flow_graph.cpp:166-275`, structured loops per invocation |
+| R5 | A cross-half exchange (readfirstlane, ballot word, readlane, VCC vote of a wave of 64) inside such a loop | the subgroup's own answer (32 lanes), no workgroup exchange (`backend/spirv/wave_first.rs`, `wave_vote.rs`, `lanes.rs`) | `lower_wave64_pass.cpp:38-85,118-127`: exchanged only in uniform blocks outside loops, else the 32-lane meaning with a warning (`:124`) |
+| R6 | LDS lockstep barrier inside a gfx7 loop | none (`translate/shared.rs::before_shared`) | `shared_memory_barrier_pass.cpp:101-123` defers barriers out of divergent loops |
+| R7 | Descriptors (V#, T#, S#, the word block) | read by the CPU without waiting for the dispatches put off, unless one of them is known to write a dword read (`WaveRunner::writes_any`) | `vk_rasterizer.cpp:788-889`, descriptors read by the CPU at record time, no wait |
+| R8 | Pipeline permutations from a T# in a table | keyed by its type field only (`compute_lane_for.rs::image_tables`) | `specialization.h:26-60` |
+
+Not taken from shadPS4: a buffer off the storage alignment is not bound aligned down with a
+push-constant adjust (`vk_rasterizer.cpp:874-878`); the device copies it into a scratch slot
+before the dispatch and back after it, in queue order (`platform/wave_lane_copies.rs`). A
+stored copied range is copied back whole, so a direct binding of the same bytes stored by the
+same dispatch loses its write there (the CPU path wrote back only changed dwords).
 
 ## 6. Tests changed knowingly
 
-(filled as each lands)
+| Test | Was | Now |
+|---|---|---|
+| `shader` `lane_lowering::same_address_stores_are_ordered_and_stores_apart_by_proof_are_not` | two group barriers, each same-address store twice | renamed `same_address_stores_are_each_lanes_own_with_no_barrier`: three stores, no barrier (R1) |
+| `gpu` `lane_path::the_last_active_lane_wins_a_same_address_store` | words 63 and 39 | renamed `a_same_address_store_keeps_one_active_lanes_word`: word 0 an odd lane, word 1 a lane below 40, the rest exact (R1) |
+| `gpu` `lane_lowering::a_waves_appends_take_one_block_on_both_paths` (S1) | a block per wave on both paths | renamed `..._in_the_wave_model_and_own_slots_on_the_lane_path`: the lane path's 256 slots are 0..256 in some order (R3) |
 
 ## 7. Results
 

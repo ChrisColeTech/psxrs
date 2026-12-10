@@ -3,9 +3,11 @@
 //! where they are, then for them.
 
 use os::GuestAccess;
-use shader::{DispatchModule, ShaderBinary, TexelNumber, UntypedFormat, WordPath};
+use shader::{DispatchInputs, DispatchModule, FetchedBuffer, ShaderBinary, TexelNumber};
+use shader::{UntypedFormat, WordPath};
 
 use super::stages::words_at;
+use crate::services::platform::LaneRange;
 
 /// The compiles a lane dispatch may need: planning (or, refused, `unassumed`), for its
 /// descriptors, for its T#s' texel numbers (read from a module compiled for the T#s).
@@ -13,6 +15,9 @@ pub(crate) const COMPILES: usize = 3;
 
 /// A T#'s first word's place, and its words.
 type Table = (WordPath, Vec<u32>);
+
+/// A T#'s type field, in its fourth word.
+const TYPE_FIELD: u32 = 0xf << 28;
 
 /// What a lane module is compiled for: its stored images' texel numbers, its untyped loads'
 /// formats (none: the planning one), and the T#s it reaches through tables (`None`: a
@@ -52,7 +57,11 @@ impl LaneFor {
 }
 
 /// The words of each T# the module reaches through a table, from guest memory, or why one
-/// can't be read. A T# reached from user data needs none: the compile reads it there.
+/// can't be read. A T# reached from user data needs none: the compile reads it there. Only
+/// the type field is kept: it is all the compile reads (the image's shape,
+/// `translate/images.rs`), so a T# at another address or of another size needs no new
+/// module, as shadPS4 keys its permutations by the image's type (`specialization.h:26-60`;
+/// docs/waves/L1-GFX7.md H4).
 pub(super) fn image_tables(
     module: &DispatchModule,
     user: &[u32],
@@ -62,8 +71,11 @@ pub(super) fn image_tables(
     let tabled = images.filter(|it| !it.location.hops.is_empty());
     let words = |it: &shader::ImageResource| {
         let count = if it.short_descriptor { 4 } else { 8 };
-        let words = words_at(&it.location, user, guest, count)
+        let mut words = words_at(&it.location, user, guest, count)
             .map_err(|error| format!("the T# at {}: {error:?}", it.location))?;
+        for (index, word) in words.iter_mut().enumerate() {
+            *word &= if index == 3 { TYPE_FIELD } else { 0 };
+        }
         Ok((it.location.clone(), words))
     };
     tabled.map(words).collect()
@@ -83,4 +95,26 @@ pub(super) fn untyped_formats(
         UntypedFormat::of_gfx7(word).map_err(|error| error.to_string())
     };
     paths.map(format).collect()
+}
+
+/// Each buffer binding's guest range for the runner (`platform/wave_lane.rs`): a formatted
+/// load's, or an empty range's, binding is padded as the module expects
+/// (`FetchedBuffer::binding_bytes`), and never written back.
+pub(crate) fn lane_ranges(module: &DispatchModule, inputs: &DispatchInputs<'_>) -> Vec<LaneRange> {
+    let accesses = module.accesses().iter();
+    let stored = |binding: u32| (accesses.clone()).any(|it| it.stores && it.binding == binding);
+    let fetched = |binding: u32| inputs.fetched.iter().any(|it| it.0 == binding);
+    let ranges = inputs.memory.iter().map(|bound| {
+        let (binding, range) = (bound.binding, bound.range);
+        let reach = u32::try_from(range.bytes).unwrap_or(u32::MAX);
+        let padded = fetched(binding) || range.bytes == 0;
+        LaneRange {
+            binding,
+            address: range.address,
+            bytes: range.bytes,
+            stored: stored(binding) && !fetched(binding),
+            padded: padded.then(|| FetchedBuffer::binding_bytes(0, reach).into()),
+        }
+    });
+    ranges.collect()
 }

@@ -1,9 +1,12 @@
-//! **Diagnostic, never for play.** With `PSXRS_DIAG_LANE_PATH` set (to anything but `0`), a
-//! gfx7 dispatch tries the lane path first (docs/16 §6.1, docs/waves/W1c.md): a program it
-//! refuses, or a dispatch it can't bind, goes on to the wave model and then the checked path as
-//! before. Each program's first refusal is printed once, with its hash. Unset, nothing changes.
+//! A gfx7 dispatch runs on the lane path (docs/16 §6.1, docs/waves/W1c.md, L1-GFX7.md): a
+//! program it refuses, or a dispatch it can't bind, goes on to the wave model and then the
+//! checked path. Each program's first refusal is printed once, with its hash and the reason.
+//! **Diagnostic, never for play:** `PSXRS_DIAG_WAVE_MODEL` set (to anything but `0`) sends
+//! every dispatch to the wave model, for an A/B.
 
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
 use os::GuestAccess;
@@ -14,24 +17,23 @@ use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use super::recorder::Recorder;
 use crate::model::Error;
-use crate::services::platform::{Compute, LaneMemory};
+use crate::services::platform::{Compute, WaveRunner};
 
-/// The environment variable that turns the lane path on.
-const SWITCH: &str = "PSXRS_DIAG_LANE_PATH";
+/// The environment variable that sends every dispatch to the wave model.
+const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
 
-/// Whether the lane path is on (read once).
+/// Whether the lane path is on: unless the wave model is forced (read once).
 pub(super) fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| std::env::var(SWITCH).is_ok_and(|it| it != "0"))
+    *ON.get_or_init(|| !std::env::var(SWITCH).is_ok_and(|it| it != "0"))
 }
 
 type Numbered = (Key, LaneFor);
 
-/// The lane modules, by program, state and texel numbers, and the memory they bind from.
+/// The lane modules, by program, state and texel numbers, each with its pipeline's key.
 #[derive(Default)]
 pub(super) struct LaneState {
-    modules: HashMap<Numbered, Result<DispatchModule, String>>,
-    memory: Option<LaneMemory>,
+    modules: HashMap<Numbered, Result<(DispatchModule, u64), String>>,
     told: HashSet<u64>,
 }
 
@@ -43,9 +45,16 @@ impl LaneState {
     }
 }
 
+fn compile(wanted: &Numbered, binary: &ShaderBinary) -> Result<(DispatchModule, u64), String> {
+    let module = compile_lane(&wanted.1.binary(binary)).map_err(|error| error.to_string())?;
+    let mut hasher = DefaultHasher::new();
+    wanted.hash(&mut hasher);
+    Ok((module, hasher.finish()))
+}
+
 impl DispatchState {
-    /// Runs the dispatch on the lane path: true once it has run, false when the lane path
-    /// refuses it (the caller goes on to the wave model).
+    /// Runs the dispatch on the lane path: true once it has run (or is recorded to run),
+    /// false when the lane path refuses it (the caller goes on to the wave model).
     pub(super) fn lane(
         &mut self,
         key: &Key,
@@ -54,8 +63,6 @@ impl DispatchState {
         (memory, recorder): (&dyn GuestAccess, &Recorder),
         hash: u64,
     ) -> Result<bool, Error> {
-        // It reads guest memory a wave-model dispatch put off may write.
-        self.settle()?;
         let Some(sections) = memory.sections() else {
             self.lane
                 .tell(hash, "guest memory isn't kept as sections here");
@@ -66,26 +73,24 @@ impl DispatchState {
             compute,
             texels,
             lane,
+            runner,
+            wave_bank,
             ..
         } = self;
-        let compute = match compute {
-            Some(compute) => compute,
-            empty => empty.insert(Compute::create(Arc::clone(context))?),
-        };
-        let lane_memory = match &mut lane.memory {
-            Some(memory) => memory,
-            empty => empty.insert(LaneMemory::create(Arc::clone(context))?),
+        let runner = match runner {
+            Some(runner) => runner,
+            empty => empty.insert(WaveRunner::create(Arc::clone(context), wave_bank.clone())?),
         };
         let mut wanted = LaneFor::default();
         // Planning, then compiled for the T#s' words and the untyped loads' formats, then for
-        // the texel numbers (`compute_lane_for.rs`).
-        for _ in 0..COMPILES {
-            let compiled = lane.modules.entry((key.clone(), wanted.clone()));
-            let compiled = compiled.or_insert_with(|| {
-                compile_lane(&wanted.binary(binary)).map_err(|error| error.to_string())
-            });
-            let module = match compiled {
-                Ok(module) => &*module,
+        // the texel numbers (`compute_lane_for.rs`); once more if it read what a dispatch put
+        // off writes.
+        for _ in 0..=COMPILES {
+            let numbered = (key.clone(), wanted.clone());
+            let compiled = lane.modules.entry(numbered.clone());
+            let compiled = compiled.or_insert_with(|| compile(&numbered, binary));
+            let (module, module_key) = match compiled {
+                Ok((module, module_key)) => (&*module, *module_key),
                 // A planning compile its 2D images refuse: compiled for no T# assumed instead.
                 Err(_) if wanted.tables.is_none() => {
                     wanted = wanted.unassumed();
@@ -98,11 +103,18 @@ impl DispatchState {
                 }
             };
             let gds = match uses_gds(module) {
-                true => Some(compute.gds_buffer()?),
+                true => {
+                    if compute.is_none() {
+                        *compute = Some(Compute::create(Arc::clone(context))?);
+                    }
+                    let made = || Error::Driver("the compute objects were not made".into());
+                    Some(compute.as_mut().ok_or_else(made)?.gds_buffer()?)
+                }
                 false => None,
             };
             let run = LaneRun {
                 module,
+                key: module_key,
                 user: &binary.registers.user_sgprs,
                 groups,
                 gds,
@@ -113,10 +125,11 @@ impl DispatchState {
                 true => Some(recorder.device()?),
                 false => None,
             };
-            let parts = (&mut *lane_memory, &mut *compute, &mut *texels);
+            let parts = (&mut *runner, &mut *texels);
             match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
                 Lane::Ran { .. } => return Ok(true),
                 Lane::Again(found) => wanted = found,
+                Lane::Settled => {}
                 Lane::Refused(text) => {
                     lane.tell(hash, &text);
                     return Ok(false);

@@ -31,6 +31,8 @@ pub(super) struct Batch {
     stride: u64,
     /// Dispatches recorded and not yet submitted.
     pub queued: u64,
+    /// A wave-model dispatch is among them: what it writes isn't known until the settle.
+    pub unlisted: bool,
 }
 
 impl Batch {
@@ -44,6 +46,7 @@ impl Batch {
             ring,
             stride,
             queued: 0,
+            unlisted: false,
         })
     }
 
@@ -63,6 +66,7 @@ impl Batch {
             slot[at * 4..at * 4 + 4].copy_from_slice(&word.to_le_bytes());
         }
         self.queued += 1;
+        self.unlisted = true;
         Ok(offset)
     }
 }
@@ -123,6 +127,8 @@ impl WaveRunner {
         let sent = self.commands.submit(None, None);
         let timing = self.commands.take_timing();
         sent?;
+        self.batch.unlisted = false;
+        (self.lane.as_mut()).map_or(Ok(()), super::lane_parts::LaneParts::reset)?;
         // What the device wrote, for the write watch: the logged pages (every imported range
         // when the log overflowed), and the labels' and copies' ranges.
         let mut written =

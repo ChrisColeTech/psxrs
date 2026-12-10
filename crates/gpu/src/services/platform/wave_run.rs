@@ -24,10 +24,15 @@ use crate::services::worker_pool::WorkerPool;
 
 #[path = "wave_batch.rs"]
 mod batch;
+#[path = "wave_lane.rs"]
+mod lane;
+#[path = "wave_lane_parts.rs"]
+mod lane_parts;
 #[path = "wave_queued.rs"]
 mod queued;
 
 use batch::{Batch, Described, PARAMS, STORAGE, between, write_buffers};
+pub(crate) use lane::{LaneDispatch, LaneRange};
 
 /// One dispatch of a wave-model module.
 pub(crate) struct WaveDispatch<'a> {
@@ -60,6 +65,8 @@ pub(crate) struct WaveRunner {
     queued_writes: Vec<(u64, u64, Option<u32>)>,
     /// Where a new module's pipeline comes from: built at boot, or made then.
     bank: Arc<WaveBank>,
+    /// The lane-path dispatches' pipelines, sets and rings (`wave_lane.rs`), once one runs.
+    lane: Option<lane_parts::LaneParts>,
 }
 
 impl WaveRunner {
@@ -85,6 +92,7 @@ impl WaveRunner {
             // Without one, no workers and no store: each pipeline is made at its dispatch.
             bank: bank
                 .unwrap_or_else(|| WaveBank::new(&context, Arc::new(WorkerPool::new(0, "")), None)),
+            lane: None,
             context,
         })
     }

@@ -1,0 +1,141 @@
+//! A lane-path dispatch (`shader::compile_lane`) recorded into the wave runner's command buffer
+//! with the wave model's (`wave_batch.rs`) and not waited for, as shadPS4 records a dispatch
+//! into the open command buffer (`vk_rasterizer.cpp:325-357`; docs/waves/L1-GFX7.md H1-H3):
+//! its pipeline kept per module (`wave_lane_parts.rs`), a descriptor set of its own, each V#'s
+//! range bound in place in the imported guest memory (`wave_memory.rs`), or, where the device
+//! can't bind it there (an offset off the storage alignment, a range across two pieces, a
+//! formatted load's padded binding), copied by the device into a scratch slot before it and,
+//! when stored, back after it, in the queue's order. Its word block is a slot of a host ring.
+//! A dispatch with images runs alone, as the wave model's do.
+
+use std::time::Duration;
+
+use ash::vk;
+use os::sections::GuestSections;
+
+use super::super::compute_images::image_kinds;
+use super::batch::STORAGE;
+use super::lane_parts::LaneParts;
+use super::{WaveImages, WaveRunner};
+use crate::model::Error;
+
+#[path = "wave_lane_copies.rs"]
+mod copies;
+#[path = "wave_lane_places.rs"]
+mod places;
+#[path = "wave_lane_record.rs"]
+mod record;
+
+/// One buffer binding of a lane dispatch: its guest range, whether the module stores to it,
+/// and the bytes a formatted load's (or an empty range's) binding is padded to with zeros.
+pub(crate) struct LaneRange {
+    pub binding: u32,
+    pub address: u64,
+    pub bytes: u64,
+    pub stored: bool,
+    pub padded: Option<u64>,
+}
+
+/// One dispatch of a lane module.
+pub(crate) struct LaneDispatch<'a> {
+    /// Names the module's pipeline across dispatches.
+    pub key: u64,
+    pub spirv: &'a [u32],
+    pub groups: [u32; 3],
+    pub ranges: &'a [LaneRange],
+    /// The word block's binding and words.
+    pub words: Option<(u32, &'a [u32])>,
+    /// The GDS's binding and buffer.
+    pub gds: Option<(u32, vk::Buffer)>,
+}
+
+/// How a lane dispatch ran: its bindings in place and copied, and the device's time when it
+/// was waited for.
+#[derive(Debug)]
+pub(crate) struct LaneRan {
+    pub direct: u32,
+    pub copied: u32,
+    pub gpu: Option<Duration>,
+}
+
+impl WaveRunner {
+    /// Records `run` over the guest's memory as `sections` holds it; one with images, or not
+    /// `defer`red, is waited for. `Ok(Err)` names why the runner can't bind it (the dispatch
+    /// goes to the wave model).
+    pub fn run_lane(
+        &mut self,
+        run: &LaneDispatch<'_>,
+        sections: &dyn GuestSections,
+        (images, samplers): WaveImages<'_, '_>,
+        defer: bool,
+    ) -> Result<Result<LaneRan, String>, Error> {
+        let alone = !defer || !images.is_empty();
+        if alone || self.batch.full() || !self.memory.current(sections) {
+            self.settle()?;
+        }
+        self.memory.sync(sections)?;
+        if self.lane.is_none() {
+            self.lane = Some(LaneParts::create(&self.context)?);
+        }
+        let mut kinds: Vec<_> = (run.ranges.iter())
+            .map(|it| (it.binding, STORAGE, 1))
+            .collect();
+        let uniform = vk::DescriptorType::UNIFORM_BUFFER;
+        kinds.extend(run.words.map(|(binding, _)| (binding, uniform, 1)));
+        kinds.extend(run.gds.map(|(binding, _)| (binding, STORAGE, 1)));
+        kinds.extend(image_kinds(images, &[]));
+        let sampler = vk::DescriptorType::SAMPLER;
+        kinds.extend(samplers.iter().map(|it| (it.0, sampler, 1)));
+        let words = run.words.map_or(0, |it| it.1.len());
+        let mut set = None;
+        for _ in 0..2 {
+            let parts = self.parts()?;
+            let (align, room) = (parts.storage_align(), parts.scratch_bytes());
+            let copies = match self.copies(run, align) {
+                Ok(copies) => copies,
+                Err(text) => return Ok(Err(text)),
+            };
+            if copies > room {
+                let text = format!("its copies' {copies} bytes, past the scratch ring's {room}");
+                return Ok(Err(text));
+            }
+            let parts = self.parts()?;
+            let key = (run.key, kinds.clone());
+            if !parts.pipelines.contains_key(&key) {
+                let objects = self.bank.take(run.spirv, &kinds)?;
+                self.parts()?.pipelines.insert(key.clone(), objects);
+            }
+            let parts = self.parts()?;
+            let layout = parts.pipelines.get(&key).map(|it| it.set_layout);
+            let layout = layout.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
+            if parts.fits(copies, words) {
+                set = parts.set(layout);
+            }
+            if set.is_some() {
+                break;
+            }
+            self.settle()?;
+        }
+        let set =
+            set.ok_or_else(|| Error::Driver("no lane descriptor set after a settle".into()))?;
+        let places = self.places(run);
+        let ran = self.record(run, (set, &kinds), &places, (images, samplers))?;
+        let gpu = match alone {
+            true => self.settle()?,
+            false => None,
+        };
+        Ok(Ok(LaneRan { gpu, ..ran }))
+    }
+
+    /// Whether a dispatch put off may write a dword at one of `addresses`: what the CPU read
+    /// there is read again after the settle.
+    pub fn writes_any(&self, addresses: &[u64]) -> bool {
+        let wave = self.batch.unlisted && self.batch.queued > 0;
+        wave || (addresses.iter()).any(|at| self.queued_word(*at).is_some())
+    }
+
+    fn parts(&mut self) -> Result<&mut LaneParts, Error> {
+        let missing = || Error::Driver("the lane parts were not made".into());
+        self.lane.as_mut().ok_or_else(missing)
+    }
+}

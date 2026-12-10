@@ -10,13 +10,28 @@
 //! Every invocation of the group reaches both barriers: the vote is emitted outside any
 //! branch, and the loops around it turn together by this same vote.
 
-use rspirv::spirv::{StorageClass, Word};
+use rspirv::dr::{Instruction, Operand};
+use rspirv::spirv::{Op, StorageClass, Word};
 
 use super::{Emitter, backend_error};
 use crate::constants::WAVE32_LANES;
 use crate::model::Error;
 
 impl Emitter<'_> {
+    /// A variable at the module's level: the function is being built, where `OpVariable`
+    /// would land in it.
+    pub(in crate::backend::spirv) fn global_variable(
+        &mut self,
+        pointer: Word,
+        class: StorageClass,
+    ) -> Word {
+        let id = self.builder.id();
+        let operands = vec![Operand::StorageClass(class)];
+        let variable = Instruction::new(Op::Variable, Some(pointer), Some(id), operands);
+        self.builder.module_mut().types_global_values.push(variable);
+        id
+    }
+
     /// Whether any invocation of the workgroup has `half_vote`'s subgroup answer.
     pub(in crate::backend::spirv) fn group_vote(&mut self, half_vote: Word) -> Result<Word, Error> {
         let (word, boolean) = (self.types.word, self.boolean());

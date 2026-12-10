@@ -94,6 +94,21 @@ impl WaveMemory {
         (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, offset))
     }
 
+    /// The imported pieces that hold `bytes` at `address`, one span each (buffer, offset,
+    /// bytes), in address order; `None` when some byte isn't imported.
+    pub fn spans(&self, address: u64, bytes: u64) -> Option<Vec<(vk::Buffer, u64, u64)>> {
+        let (mut at, end, mut found) = (address, address.checked_add(bytes)?, Vec::new());
+        while at < end {
+            let (start, entry) = self.pieces.range(..=at).next_back()?;
+            let offset = at - start;
+            let taken = entry.bytes.checked_sub(offset).filter(|it| *it > 0)?;
+            let taken = taken.min(end - at);
+            found.push((entry.piece.buffer, offset, taken));
+            at += taken;
+        }
+        Some(found)
+    }
+
     /// Every imported range of guest memory: address and bytes.
     pub fn ranges(&self) -> Vec<(u64, u64)> {
         self.pieces

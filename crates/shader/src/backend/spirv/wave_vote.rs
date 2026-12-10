@@ -12,7 +12,7 @@
 #[path = "group_vote.rs"]
 mod group_vote;
 
-use rspirv::dr::{Instruction, Operand};
+use rspirv::dr::Operand;
 use rspirv::spirv::{BuiltIn, Decoration, Op, Scope, StorageClass, Word};
 
 use super::{Emitter, backend_error};
@@ -41,16 +41,6 @@ impl Emitter<'_> {
             .decorate(variable, Decoration::BuiltIn, built_in);
         self.interface.push(variable);
         variable
-    }
-
-    /// A variable at the module's level: the function is being built, where `OpVariable`
-    /// would land in it.
-    pub(super) fn global_variable(&mut self, pointer: Word, class: StorageClass) -> Word {
-        let id = self.builder.id();
-        let operands = vec![Operand::StorageClass(class)];
-        let variable = Instruction::new(Op::Variable, Some(pointer), Some(id), operands);
-        self.builder.module_mut().types_global_values.push(variable);
-        id
     }
 
     /// `value` as lane `lane` of this invocation's wave has it (`v_readlane_b32`): in a wave of

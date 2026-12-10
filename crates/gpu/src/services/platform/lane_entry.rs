@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use super::context::Context;
-use super::{Compute, LaneMemory, RenderDevice};
+use super::{Compute, RenderDevice, WaveRunner};
 use crate::model::Error;
 use crate::services::renderer::compute_lane_run::{
     COMPILES, Lane, LaneFor, LaneRun, run_lane, uses_gds,
@@ -23,8 +23,8 @@ pub struct LaneBound {
 }
 
 /// Compiles `binary` for the lane path and runs `groups` of it on the selected device over
-/// `guest`. A program or dispatch the lane path refuses is `Error::Unsupported`, prefixed
-/// `the lane path refuses`.
+/// `guest`, waiting for it. A program or dispatch the lane path refuses is
+/// `Error::Unsupported`, prefixed `the lane path refuses`.
 pub fn execute_lane(
     binary: &shader::ShaderBinary,
     groups: [u32; 3],
@@ -35,12 +35,13 @@ pub fn execute_lane(
         .sections()
         .ok_or_else(|| Error::Request("the lane path needs guest memory as sections".into()))?;
     let context = Arc::new(Context::create_selected()?);
-    let mut memory = LaneMemory::create(Arc::clone(&context))?;
+    let mut runner = WaveRunner::create(Arc::clone(&context), None)?;
     let mut device = RenderDevice::create(&context)?;
     let mut compute = Compute::create(context)?;
     let mut cache = TexelCache::default();
     let mut wanted = LaneFor::default();
-    for _ in 0..COMPILES {
+    // Each pass's module is its own, and so is its pipeline's key.
+    for pass in 0..=COMPILES as u64 {
         let module = match shader::compile_lane(&wanted.binary(binary)) {
             Ok(module) => module,
             // A planning compile its 2D images refuse: compiled for no T# assumed instead.
@@ -56,26 +57,30 @@ pub fn execute_lane(
         };
         let run = LaneRun {
             module: &module,
+            key: pass,
             user: &binary.registers.user_sgprs,
             groups,
             gds,
             compiled: &wanted,
         };
-        let parts = (&mut memory, &mut compute, &mut cache);
+        let parts = (&mut runner, &mut cache);
         match run_lane(parts, &run, (guest, sections), Some(&mut device))? {
             Lane::Ran {
                 direct,
                 copied,
                 images,
+                gpu,
             } => {
+                let settled = runner.settle()?;
                 return Ok(LaneBound {
                     direct,
                     copied,
                     images,
-                    gpu: compute.take_gpu_time(),
+                    gpu: gpu.or(settled),
                 });
             }
             Lane::Again(found) => wanted = found,
+            Lane::Settled => {}
             Lane::Refused(text) => return Err(refused(text)),
         }
     }

@@ -141,11 +141,9 @@ const WAVE_SLOTS: [u32; 8] = [
 /// D3 and W-7 (First Light's `df95c20b`, docs/waves/S1.md): a wave's appends take one
 /// contiguous block from the counter, its lanes in lane order, whatever order the waves of
 /// the group take theirs in. A group of four waves of 64 each add 1: each wave's slots are its
-/// base plus its lane, and the bases are the four blocks. The lane path once added every
-/// wave's low half before any high half, and the wave model added lane by lane, so a wave's
-/// two halves took two blocks in the device's order. The lane path now adds each lane's own
-/// atomic in the device's order, as shadPS4 does (docs/waves/L1-GFX7.md §5, §6): every lane
-/// gets a slot of its own, the 256 slots are 0..256 in some order, and only the wave model's
+/// base plus its lane, and the bases are the four blocks. The lane path now adds each lane's
+/// own atomic in the device's order, as shadPS4 does (docs/waves/L1-GFX7.md §5, §6): every
+/// lane gets a slot of its own, the 256 slots 0..256 in some order; only the wave model's
 /// are a block per wave.
 #[test]
 fn a_waves_appends_take_one_block_in_the_wave_model_and_own_slots_on_the_lane_path() {

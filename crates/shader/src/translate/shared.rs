@@ -73,9 +73,8 @@ impl Translator<'_> {
             self.shared.draw_first = Some(instruction.offset);
         }
         if self.shared.needs_barrier(access) {
-            // In a gfx7 dispatch's loop, which diverges per invocation, the lockstep barrier
-            // orders only the thread's own accesses: shadPS4 puts none in a divergent loop
-            // (reference-matched, `ir/passes/shared_memory_barrier_pass.cpp:101-123`).
+            // None in a gfx7 dispatch's loop, which diverges per invocation (reference-matched,
+            // shadPS4 `ir/passes/shared_memory_barrier_pass.cpp:101-123`).
             let looped = self.gfx7_dispatch() && !self.frames.is_empty();
             let group = !self.shared.thread_private() && !looped;
             self.barrier(instruction, group)?;
