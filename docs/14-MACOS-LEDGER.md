@@ -233,7 +233,18 @@ runs and profiles; correctness device tests run without it, beside anything (the
 host freeze was psxrs's own, fixed in `0487ccfe`). The log watch filters `NOT process == "log"`
 and acts on psxrs hits only.
 
-Next: W2 or its replacement, decided by D2; then W4, W5.
+**Owner decision (2026-12-10): gfx7 compute switches to shadPS4's approach.** Each GCN lane is
+one host invocation; scalar state is uniform per-invocation values, not shared memory; cross-lane
+ops are subgroup ops, with wave-64-on-32 handled the way shadPS4 handles it (design studied, no
+code copied: shadPS4 is GPL). This supersedes D1's faithful wave-64 model as the default and the
+lane path's ordering machinery where shadPS4 does not pay for it (D2 store order, atomic order by
+group barrier, mask pairs in shared memory). The wave model stays only as the fallback for
+programs the lane path refuses by name. Wave L1 does it.
+
+D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a frame, compute
+182.1 (`a2fcc356` 53.2, about 210 other dispatches about 128), draws 31.5, blits 5.4.
+
+Next: L1, then W4, W5.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
