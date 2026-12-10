@@ -200,7 +200,7 @@ The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-1
 |---|---|---|---|---|
 | W1 stencil plane | G | `psxrs-w1` / `w1` | game runs of both titles; `crates/gpu` image/T# binding | yes: `play` and `scripts/play.py` on both titles, MoltenVK, 600 s timeout per run, one run at a time; owned PIDs are the players it launches |
 | W1c lane path core (then W2c) | C | `psxrs-w1c` / `w1c` | `crates/shader` translation; the compute-dump test harness | no game runs |
-| W3c module cache | C | `psxrs-w3c` / `w3c` | `crates/gpu` program and pipeline creation and caching | shared with W1 for its warm-run gate only: launch only when `pgrep -fl psxrs-build` shows no player |
+| W3c module cache | C | **done**, merged `7eeb0b59` (lead re-ran fmt, both clippys, workspace 5514/0) | gate (restated by the lead: in-frame creation, not steady frame cost) met on `w3c-warm2`: 0 translated, 0 made in the frame, 0 frames over 2x median; `docs/waves/W3c.md` §5 | open: the 33 MB pipeline cache load took 56 ms in one run and 48 s in the next (off-thread, but it delays the wave-pipeline preload); four first-seen programs translated in the frame on `w3c-warm3` |
 
 Every GPU run polls `/usr/bin/log` for `preparedBytes`/`GPU Restart` and kills its player on a hit
 (the 2026-12-10 host freeze). Builds of the three waves may overlap; timings name the concurrent
