@@ -32,8 +32,9 @@ const MUL_THEN_ADD: [u32; 5] = [
 
 /// `v_mov_b32 v1, s4`; `v_mov_b32 v4, s5`; `v_mad_f32 v2, v1, v1, v4`; `v_add_f32 v2, v2,
 /// v2`: one instruction, and still two roundings (`v_mad_f32` is not `v_fma_f32`), then a
-/// doubling. Both paths write the product and sum as one MSL expression (SPIRV-Cross puts a
-/// value used once in the same block into its user), which Metal's safe math still fuses.
+/// doubling. The wave model's MSL has the product and sum in one expression (SPIRV-Cross puts
+/// a value used once in the same block into its user), which Metal's safe math still fuses;
+/// the lane path's kept the product in its own statement.
 const MAD: [u32; 5] = [
     0x7e02_0204,
     0x7e08_0205,
