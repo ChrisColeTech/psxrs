@@ -3,17 +3,13 @@
 //! them here, where they are recorded, and batches are sent and retired, in order.
 //!
 //! **What the interpreter asks of the device while draws are queued:**
-//! - whether an address is a target, or a depth target's stencil plane. The targets of queued
-//!   draws count at once, so a later draw that samples one reads the image, as it would have.
-//! - the kept textures. A queued draw's upload may not be kept yet; the interpreter then reads
-//!   the texture again, which is slower, not wrong.
+//! - targets and stencil planes, including queued draws, so later draws resolve their images.
+//! - kept textures; an upload not kept yet may be read again, which is slower, not wrong.
 //! - anything that needs the device as it stands (gfx10 draws, present, read-backs): the queue
 //!   is drained first (`device`).
 //!
-//! `finish` waits for its batch. `send` returns at once with a `Done` that waits first for
-//! the queue to reach its batch, then for the batch itself. A recorded request goes back to
-//! the interpreter's pool (`returned`). The first failure is kept and answered by the next
-//! call, as on the command thread.
+//! `send` returns a queue-and-device completion proof; `finish` waits. Recorded requests
+//! return to the interpreter's pool; the first failure is retained for the next call.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -23,6 +19,7 @@ use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
+use crate::services::measured::draw_path::{self, Part};
 use crate::services::platform::{
     HostSpans, KeptIndex, PipelineBank, RenderDevice, TableImageIndex,
 };
@@ -56,7 +53,7 @@ fn poisoned() -> Error {
 }
 
 fn locked<T>(shared: &Mutex<T>) -> Result<MutexGuard<'_, T>, Error> {
-    shared.lock().map_err(|_| poisoned())
+    draw_path::timed(Part::RecorderLock, || shared.lock()).map_err(|_| poisoned())
 }
 
 impl Recorder {
@@ -98,6 +95,7 @@ impl Recorder {
         mut request: DrawRequest,
         record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
+        let _queue = draw_path::scope(Part::RecorderQueue);
         let feedback = own_targets(&request);
         request.feedback = feedback;
         self.note_targets(&request);
@@ -107,7 +105,9 @@ impl Recorder {
             let mut device = locked(&device).map_err(|error| error.into_registry("record"))?;
             record(&mut device, request).map_err(|error| error.into_registry("record"))
         }))?;
-        Ok(self.thread.wait_ahead(QUEUED_DRAWS)?)
+        Ok(draw_path::timed(Part::RecorderAhead, || {
+            self.thread.wait_ahead(QUEUED_DRAWS)
+        })?)
     }
 
     /// The requests recorded since the last call, for the pool to use again.
@@ -177,7 +177,7 @@ impl Recorder {
 
     /// The device as it stands, every queued draw recorded: for what needs it now.
     pub fn device(&self) -> Result<MutexGuard<'_, RenderDevice>, Error> {
-        self.thread.drain()?;
+        draw_path::timed(Part::RecorderDrain, || self.thread.drain())?;
         locked(&self.device)
     }
 }

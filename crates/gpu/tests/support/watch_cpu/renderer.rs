@@ -29,6 +29,15 @@ pub mod pool {
         pub bytes: Vec<u8>,
         pub differ: Vec<(usize, usize)>,
     }
+    impl Patch {
+        pub fn into_bytes(self, kept: &[u8]) -> Vec<u8> {
+            if self.bytes.is_empty() {
+                kept.to_vec()
+            } else {
+                self.bytes
+            }
+        }
+    }
     /// Page-granular re-reads are not part of these cases: memory can't say, so every changed
     /// texture is read whole, as before.
     pub fn patched(

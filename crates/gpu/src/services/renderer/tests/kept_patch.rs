@@ -23,6 +23,7 @@ struct Guest {
     /// What `written_since` answers.
     written: Option<Vec<(u64, u64)>>,
     reads: Mutex<Vec<(u64, usize)>>,
+    refused: Option<u64>,
 }
 
 impl Guest {
@@ -32,6 +33,7 @@ impl Guest {
             bytes,
             written,
             reads: Mutex::new(Vec::new()),
+            refused: None,
         }
     }
 
@@ -46,6 +48,12 @@ impl GuestAccess for Guest {
             .lock()
             .expect("reads")
             .push((address, bytes.len()));
+        if self
+            .refused
+            .is_some_and(|at| (address..address + bytes.len() as u64).contains(&at))
+        {
+            return Err(RegistryError::new("test", "read", format!("{address:#x}")));
+        }
         let at = address as usize;
         bytes.copy_from_slice(&self.bytes[at..at + bytes.len()]);
         Ok(())
@@ -93,6 +101,53 @@ fn only_the_written_ranges_are_read_and_the_result_is_a_full_read() {
 }
 
 #[test]
+fn a_dirty_range_outside_the_copy_is_not_read() {
+    let guest = Guest::new(Some(vec![(0, 0x400), (0x3800, 0x800)]));
+    let at = (0x800, 0x2000);
+    let kept = kept_with_stale(&guest, at, &[]);
+    let mut pool = Pool::default();
+    let patch = patched(&kept, (&guest, &mut pool), at, (STAMP, Kind::Textures))
+        .expect("read")
+        .expect("known ranges");
+    assert!(patch.differ.is_empty());
+    assert!(guest.reads().is_empty());
+}
+
+#[test]
+fn dirty_ranges_straddling_the_copy_read_only_its_intersection() {
+    let at = (0x800, 0x2000);
+    let guest = Guest::new(Some(vec![(0x400, 0x800), (0x2400, 0x800)]));
+    let kept = kept_with_stale(&guest, at, &[0, 0x1fff]);
+    let mut pool = Pool::default();
+    let patch = patched(&kept, (&guest, &mut pool), at, (STAMP, Kind::Textures))
+        .expect("read")
+        .expect("known ranges");
+    assert_eq!(patch.bytes, guest.bytes[0x800..0x2800]);
+    assert_eq!(guest.reads(), vec![(0x800, 0x400), (0x2400, 0x400)]);
+}
+
+#[test]
+fn unchanged_dirty_spans_need_no_replacement_but_are_still_read() {
+    let guest = Guest::new(Some(vec![(0x1000, 0x100), (0x2000, 0x100)]));
+    let kept = kept_with_stale(&guest, (0, 0x4000), &[]);
+    let mut pool = Pool::default();
+    let patch = patched(
+        &kept,
+        (&guest, &mut pool),
+        (0, 0x4000),
+        (STAMP, Kind::Textures),
+    )
+    .expect("read")
+    .expect("known ranges");
+    assert!(
+        patch.bytes.is_empty(),
+        "unchanged spans must not materialize a full copy"
+    );
+    assert!(patch.differ.is_empty());
+    assert_eq!(guest.reads(), vec![(0x1000, 0x100), (0x2000, 0x100)]);
+}
+
+#[test]
 fn memory_that_cannot_say_or_a_kept_copy_of_another_length_reads_whole() {
     let guest = Guest::new(None);
     let mut pool = Pool::default();
@@ -131,3 +186,6 @@ fn checking_reads_in_full_as_well_and_uses_the_full_read() {
     assert_eq!(bytes, guest.bytes[..0x2000], "checking uses the full read");
     assert_eq!(guest.reads(), vec![(0, 0x1000), (0, 0x2000)]);
 }
+
+#[path = "kept_patch_edges.rs"]
+mod edges;

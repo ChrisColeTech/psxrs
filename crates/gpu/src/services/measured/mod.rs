@@ -3,6 +3,7 @@
 //! decides what is drawn. A submit's measurements stay with its thread, and are added to the
 //! shared totals when it ends, so a line has whole submits only. PS5 submits aren't measured.
 
+pub(crate) mod draw_path;
 mod kinds;
 mod lines;
 mod open;
@@ -69,7 +70,11 @@ pub fn start_measuring() {
 /// measured.
 pub fn take_measures() -> Vec<String> {
     match on() {
-        true => std::mem::take(&mut done().0).lines(),
+        true => {
+            let mut lines = std::mem::take(&mut done().0).lines();
+            lines.extend(draw_path::line());
+            lines
+        }
         false => Vec::new(),
     }
 }
