@@ -89,7 +89,10 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    §28.7 merged the render passes of draws sharing attachments (pier 459 -> 379 ms); §28.8
    sends at a buffer's end and lands put-off writes later with their interrupts (374 ms, no
    real gain: the command thread's per-draw CPU, 5.7 s a 10 s, and its label waits, 3.6 s,
-   are the cost). Next: that per-draw cost, and driving the tutorial with the pad.
+   are the cost). The wrapper fix (§28.8) took the buffer-end drain out. §28.9: the pad and the
+   keyboard (`key w~20` over the socket, the window's key path) both walk Delsin at the pier
+   (`firstlight-walk`). Next: the frame (345-560 ms): the command thread now waits mostly on
+   the wave-model compute settles (`dispatches_done` before every non-dispatch packet).
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the
