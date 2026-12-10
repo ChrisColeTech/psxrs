@@ -4,7 +4,9 @@
 /// `Lane(n)` is a word as lane `n` of the invocation's wave has it, the same in every lane of
 /// the wave (`v_readlane_b32`, `translate/gfx10/lane_slots.rs`). `AnyInGroup` is a lane bit
 /// that holds in any invocation of the workgroup (`group_vote.rs`): what makes a loop turn as
-/// often in every invocation (`translate/shared_loops.rs`).
+/// often in every invocation (`translate/shared_loops.rs`). `OtherHalf` is a word as the
+/// invocation at the same subgroup lane in the other half of a compute wave of 64 has it
+/// (`wave_vote.rs` `other_half`; `translate/atomic_order.rs`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SubgroupOp {
     Or,
@@ -13,6 +15,7 @@ pub enum SubgroupOp {
     AnyInWave,
     AnyInGroup,
     Lane(u8),
+    OtherHalf,
 }
 
 impl SubgroupOp {
