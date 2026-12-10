@@ -53,6 +53,11 @@ pub const DEPTH_WRITE_BASE: u32 = 0xa014;
 pub const DEPTH_SIZE: u32 = 0xa016;
 /// `DB_STENCIL_INFO` (bit 0: the depth target has a stencil plane).
 pub const STENCIL_INFO: u32 = 0xa011;
+/// `DB_STENCIL_READ_BASE` and `DB_STENCIL_WRITE_BASE`: the stencil plane's address >> 8
+/// (gfx7: Z read, stencil read, Z write, stencil write at 0xa012..0xa015; reference-matched:
+/// shadPS4 `amdgpu/regs_depth.h:272-282`).
+pub const STENCIL_READ_BASE: u32 = 0xa013;
+pub const STENCIL_WRITE_BASE: u32 = 0xa015;
 /// `DB_STENCIL_CONTROL`, then the front and the back reference words.
 pub const STENCIL_CONTROL: u32 = 0xa10b;
 /// Red, green, blue, alpha blend constants (floats).

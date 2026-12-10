@@ -50,6 +50,12 @@ impl DrawObjects {
             (_, _, _, true) => whole,
             _ => return Ok(&target.image),
         };
+        // A copy holds the depth plane alone: a texture over the stencil plane is not copied.
+        if texture.address != target.spec.address {
+            let at = texture.address;
+            let what = format!("a draw that samples a copy of the stencil plane at {at:#x}");
+            return Err(Error::Unsupported(what));
+        }
         let aspect = target.image.aspect & !vk::ImageAspectFlags::STENCIL;
         if let Some(shared) = images.shared.find(target, extent, format, aspect) {
             self.shared_parts.push(shared);

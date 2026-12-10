@@ -4,5 +4,7 @@ pub mod draw_trace;
 pub mod list_trace;
 #[path = "../../../src/services/renderer/request.rs"]
 pub mod request;
+#[path = "../../../src/services/renderer/stencil_planes.rs"]
+pub mod stencil_planes;
 #[path = "../../../src/services/renderer/textures.rs"]
 pub mod textures;

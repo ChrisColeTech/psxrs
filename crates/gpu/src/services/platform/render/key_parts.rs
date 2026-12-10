@@ -172,6 +172,7 @@ pub(super) fn depth_target(depth: DepthSpec) -> TargetSpec {
         target,
         clear: _,
         stencil_clear: _,
+        stencil_plane: _,
     } = depth;
     target
 }

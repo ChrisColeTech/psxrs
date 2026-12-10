@@ -41,6 +41,7 @@ mod samples;
 mod sets;
 mod shared_parts;
 mod slots;
+mod stencil_views;
 mod storage_images;
 mod stored;
 mod stored_images;

@@ -147,6 +147,7 @@ fn a_stencil_plane_is_read_back_and_the_target_stays() {
         target: depth,
         clear: Some(0.5),
         stencil_clear: Some(7),
+        stencil_plane: None,
     });
     device.draw(&request).expect("drawn");
     let planes = device

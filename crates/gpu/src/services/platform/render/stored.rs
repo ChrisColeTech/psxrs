@@ -82,11 +82,6 @@ impl RenderDevice {
             .is_some_and(|it| it.key.covers(key))
     }
 
-    /// Whether a drawn target is at `address`, for a dispatch's T# to be bound as it.
-    pub fn holds_target(&self, address: u64) -> bool {
-        self.targets.contains_key(&address)
-    }
-
     fn refuse_unsupported(&self, images: &[DispatchImage]) -> Result<(), Error> {
         let supported = &self.context.supported;
         if images.iter().any(|it| it.stored) && !supported.storage_without_format {

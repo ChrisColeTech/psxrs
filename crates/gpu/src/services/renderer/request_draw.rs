@@ -92,8 +92,7 @@ impl DeviceRenderer {
                 colors.push(ColorSpec::new(index, target, blend)?);
             }
         }
-        let is_target =
-            |address: u64| drawn.contains(&address) || self.recorder.has_target(address);
+        let is_target = |address: u64| self.recorder.sampled_target(address, &drawn);
         let kept = |key: &super::request::TextureKey| self.recorder.kept_texture(key);
         let device: bound::Device = (&is_target, &kept, &self.recorder.host_spans, gds);
         timed(Phase::Reads, || {

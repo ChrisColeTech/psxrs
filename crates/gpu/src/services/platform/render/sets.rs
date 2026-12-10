@@ -158,19 +158,19 @@ impl DrawObjects {
 }
 
 /// The view of a render target a T# that is it shows (`DrawObjects::target`, kept tables): its
-/// channels and the levels it names, the depth plane alone with a stencil plane; its format.
+/// channels and the levels it names, the depth plane alone with a stencil plane, or that plane
+/// for a T# at its address (`stencil_views.rs`); its format.
 pub(super) fn target_key(
     context: &Context,
     target: &Target,
     texture: &Texture,
 ) -> Result<(ViewKey, vk::Format), Error> {
     let (format, channels) = target_view(texture, target.spec.format)?;
-    let sampled = vk::FormatFeatureFlags::SAMPLED_IMAGE;
+    let (sampled, at) = (vk::FormatFeatureFlags::SAMPLED_IMAGE, target.spec.address);
     let other = format != target.spec.format;
     if other && !context.format_features(format).contains(sampled) {
         return Err(Error::Unsupported(format!(
-            "the render target at {:#x} sampled as {format:?}, which the device can't sample",
-            target.spec.address
+            "the render target at {at:#x} sampled as {format:?}, which the device can't sample"
         )));
     }
     // A target of levels shows the levels the T# names (`Image::is` keeps them inside), and an
@@ -183,14 +183,8 @@ pub(super) fn target_key(
         ),
     };
     let (kind, layers) = super::parts::array_view(target, texture);
-    let mut key = ViewKey::new(
-        kind,
-        format,
-        channels,
-        target.image.aspect & !vk::ImageAspectFlags::STENCIL,
-        levels,
-        layers,
-    );
+    let aspect = super::stencil_views::shown_aspect(target.image.aspect, at, texture)?;
+    let mut key = ViewKey::new(kind, format, channels, aspect, levels, layers);
     if other {
         key = key.sampled_only();
     }

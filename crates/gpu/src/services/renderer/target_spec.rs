@@ -27,6 +27,20 @@ pub(crate) struct DepthSpec {
     pub clear: Option<f32>,
     /// The value its stencil plane is cleared to before the draw.
     pub stencil_clear: Option<u32>,
+    /// Its stencil plane's guest address: a texture there reads the plane (`StencilPlanes`).
+    pub stencil_plane: Option<u64>,
+}
+
+impl DepthSpec {
+    /// A depth target the draw neither clears nor names a stencil plane of.
+    pub fn new(target: TargetSpec) -> Self {
+        Self {
+            target,
+            clear: None,
+            stencil_clear: None,
+            stencil_plane: None,
+        }
+    }
 }
 
 /// One colour output: the pixel program's export `index` (its output location and the

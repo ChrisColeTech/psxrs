@@ -93,6 +93,9 @@ impl RenderDevice {
         stored: &[(StoredKey, &Image)],
     ) -> Result<(DrawObjects, Load), Error> {
         self.ensure_targets(request)?;
+        if let Some(depth) = &request.depth {
+            self.held.planes.note(depth);
+        }
         let mut shown = HashSet::new();
         let tables = self.kept_tables(request, &mut shown)?;
         if !self.batch.is_open() {

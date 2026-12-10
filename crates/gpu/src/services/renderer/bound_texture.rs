@@ -14,22 +14,23 @@ use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::measured::{self, Kind};
 
-/// The texture as a program that addresses it as `shape` reads it: the render target at its
-/// address, or its bytes as guest memory holds them now, compared as they are read with those
-/// of the image the device keeps for it (`texture_reads`).
+/// The texture as a program that addresses it as `shape` reads it: the render target it reads
+/// (`target`: the one at its address, or the depth target whose stencil plane is there), or
+/// its bytes as guest memory holds them now, compared as they are read with those of the
+/// image the device keeps for it (`texture_reads`).
 pub(super) fn texture(
     texture: &Texture,
     shape: ImageShape,
-    (is_target, kept): (bool, Lookup<'_>),
+    (target, kept): (Option<u64>, Lookup<'_>),
     reading: (&dyn GuestAccess, &mut Pool),
 ) -> Result<Bound, Error> {
-    if target_read(texture, is_target) {
+    if let Some(target) = target.filter(|_| target_read(texture, true)) {
         if !matches!(shape, ImageShape::Plane | ImageShape::Layers) {
-            let at = texture.address;
-            let what = format!("the render target at {at:#x} read as {shape:?}, T# {texture:?}");
+            let what =
+                format!("the render target at {target:#x} read as {shape:?}, T# {texture:?}");
             return Err(Error::Unsupported(what));
         }
-        return Ok(Bound::Target(texture.address, *texture));
+        return Ok(Bound::Target(target, *texture));
     }
     let (memory, pool) = reading;
     // Set up by the draw's first pass (`draw_looks.rs`), with the kept texture it looked
@@ -79,13 +80,20 @@ pub(super) fn texture(
 pub(super) fn stored_image(
     texture: &Texture,
     shape: ImageShape,
-    is_target: &dyn Fn(u64) -> bool,
+    is_target: &dyn Fn(u64) -> Option<u64>,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
 ) -> Result<Bound, Error> {
     let (key, view, count) = set_up(texture, shape)?;
     let integers = texel_number(texture.number_format) != TexelNumber::Float;
     let (stored, _) = textures::stored_key(texture, shape, (false, integers))?;
-    let target = is_target(texture.address);
+    let at = texture.address;
+    let target = match is_target(at) {
+        Some(target) if target != at => {
+            let what = format!("a draw that stores to the stencil plane at {at:#x}");
+            return Err(Error::Unsupported(what));
+        }
+        found => found.is_some(),
+    };
     // The program writes it, so a kept image is never the one to bind: read the bytes now,
     // once per submission (`pool.rs`).
     let bytes = match target {

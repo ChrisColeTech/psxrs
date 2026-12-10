@@ -110,20 +110,18 @@ pub(super) fn depth(reader: Reader<'_>) -> Result<Option<Depth>, Error> {
         }
     };
     let mut depth = Depth {
-        spec: DepthSpec {
-            target: TargetSpec {
-                address: target.address,
-                width: target.layout.width,
-                height: target.layout.height,
-                format: format(&target)?,
-                levels: target.layout.levels,
-                level: target.layout.level,
-                layers: 1,
-                layer: 0,
-            },
-            clear: None,
-            stencil_clear: None,
-        },
+        // The stencil plane is read back into memory when a dispatch reads it
+        // (`gfx10/stencil_back.rs`), so no texture is bound as it.
+        spec: DepthSpec::new(TargetSpec {
+            address: target.address,
+            width: target.layout.width,
+            height: target.layout.height,
+            format: format(&target)?,
+            levels: target.layout.levels,
+            level: target.layout.level,
+            layers: 1,
+            layer: 0,
+        }),
         target,
         test: DepthTest {
             test: control & DEPTH_TEST != 0,

@@ -1,13 +1,12 @@
 //! A wave-model dispatch's images (`shader::WaveImage`, docs/waves/M7.md §14). Each slot's
 //! T# and S# are read where the module's paths name them, as a draw's are (`stages.rs`
-//! `words_at`). The texture is bound as the drawn target's image when one is at its address
-//! (`bound::target_read`, as a draw samples one), else its texels are read from guest memory
-//! for this dispatch, as a PS5 dispatch's sampled image is (`gfx10/dispatch_images.rs`). The
-//! S# becomes the device's sampler as a draw's does (`samplers.rs`). The words bound go to
-//! the module, which checks its registers hold them. An image the dispatch stores to is a
-//! storage binding of the same surface: a drawn target keeps what was stored on the device,
-//! where draws sample it; any other is written back to its guest memory after the dispatch,
-//! so the memory holds what the console's would.
+//! `words_at`). The texture is bound as the drawn target it reads (the one at its address, or
+//! a depth target's stencil aspect, `stencil_planes.rs`), else its texels are read from guest
+//! memory, as a PS5 dispatch's are (`gfx10/dispatch_images.rs`). The S# becomes the device's
+//! sampler as a draw's does (`samplers.rs`). The module checks its registers hold the words.
+//! An image the dispatch stores to is a storage binding of the same surface: a drawn target
+//! keeps what was stored on the device, where draws sample it; any other is written back to
+//! its guest memory after the dispatch, so the memory holds what the console's would.
 
 use ash::vk;
 use os::GuestAccess;
@@ -15,7 +14,6 @@ use os::sections::GuestSections;
 use shader::wave_layout::{PARAM_SAMPLER_WORD, PARAM_SLOT_WORDS, PARAM_USER_WORDS};
 use shader::{TexelNumber, WaveModule};
 
-use super::bound::target_read;
 use super::request::SamplerSpec;
 use super::samplers;
 use super::stages::words_at;
@@ -53,7 +51,7 @@ fn bound(
     module: &WaveModule,
     user: &[u32],
     guest: &dyn GuestAccess,
-    is_target: &dyn Fn(u64) -> bool,
+    is_target: &dyn Fn(u64) -> Option<u64>,
     (keeps, cache): (Option<&RenderDevice>, &mut TexelCache),
 ) -> Result<Bound, Error> {
     let mut params = user.to_vec();
@@ -80,9 +78,11 @@ fn bound(
             ));
         }
         let integers = image.number != TexelNumber::Float;
-        let (key, view) = stored_key(&described, image.shape, (false, integers))?;
-        let target = target_read(&described, is_target(at));
-        super::wave_tsharps::image(image.binding, &described, is_target(at), guest);
+        let (mut key, view) = stored_key(&described, image.shape, (false, integers))?;
+        let sampled = kept::sampled_target(&described, image.stored, is_target)?;
+        let target = sampled.is_some();
+        key.address = sampled.unwrap_or(at);
+        super::wave_tsharps::image(image.binding, &described, sampled, guest);
         let reads = (&mut read, &mut *cache);
         let texels = kept::texels_for(&described, target, keeps, &key, reads, guest)?;
         if image.stored && !target {
@@ -130,7 +130,7 @@ fn bound(
     })
 }
 
-/// Runs the dispatch over guest memory; a module that reads images runs with them held by
+/// A wave-model dispatch: its module, the user data and the groups it runs.
 pub(crate) struct WaveRun<'a> {
     pub module: &'a WaveModule,
     /// Names the module's pipeline across dispatches.
@@ -167,7 +167,7 @@ pub(crate) fn run_wave(
             let text = "a wave-model program that reads images, with no render device to hold them";
             return refuse(text.into());
         }
-        let found = bound(run.module, run.user, guest, &|_| false, (None, cache))?;
+        let found = bound(run.module, run.user, guest, &|_| None, (None, cache))?;
         watch.mark(Phase::Bound);
         // Its params are the user data alone: it may wait for the next one (`wave_batch.rs`).
         let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]), true);
@@ -180,10 +180,11 @@ pub(crate) fn run_wave(
         run.module,
         run.user,
         guest,
-        &|at| device.holds_target(at),
+        &|at| device.sampled_target(at),
         (Some(&*device), cache),
     )?;
     watch.mark(Phase::Bound);
+    super::wave_tsharps::drawn_stencil(device, &found.images);
     let params = found.params;
     let ran = device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
         runner.run(&dispatch(&params), sections, (images, samplers), false)
