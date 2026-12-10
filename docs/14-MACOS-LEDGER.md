@@ -193,7 +193,19 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
-Nothing. M7 is paused at `macos` `1f3f2809`; the `m7b`/`m7c` worktrees are removed and their branches deleted (both merged). The incomplete First Light index-window/blank-depth bisect harness is preserved on branch `m7b-bisect-wip` (`00bbc889`) for the next session — it does not build cleanly (clippy `type_complexity`, a missing `vertex_range::index_ends` path in test builds) and was not merged.
+The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
+`e64a1810`. Three waves at once (lead allocation, 2026-12-10):
+
+| Wave | Lane | Worktree / branch | Owns | GPU grant |
+|---|---|---|---|---|
+| W1 stencil plane | G | `psxrs-w1` / `w1` | game runs of both titles; `crates/gpu` image/T# binding | yes: `play` and `scripts/play.py` on both titles, MoltenVK, 600 s timeout per run, one run at a time; owned PIDs are the players it launches |
+| W1c lane path core (then W2c) | C | `psxrs-w1c` / `w1c` | `crates/shader` translation; the compute-dump test harness | no game runs |
+| W3c module cache | C | `psxrs-w3c` / `w3c` | `crates/gpu` program and pipeline creation and caching | shared with W1 for its warm-run gate only: launch only when `pgrep -fl psxrs-build` shows no player |
+
+Every GPU run polls `/usr/bin/log` for `preparedBytes`/`GPU Restart` and kills its player on a hit
+(the 2026-12-10 host freeze). Builds of the three waves may overlap; timings name the concurrent
+load. Next after merges: W2 (needs W1 + W1c), W3 (needs W1c), W4, W5.
+
+The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
- each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
