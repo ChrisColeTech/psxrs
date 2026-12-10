@@ -244,7 +244,13 @@ programs the lane path refuses by name. Wave L1 does it.
 D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a frame, compute
 182.1 (`a2fcc356` 53.2, about 210 other dispatches about 128), draws 31.5, blits 5.4.
 
-Next: L1, then W4, W5.
+| Wave | Lane | Status | Result | Open |
+|---|---|---|---|---|
+| D3 draw cost | diagnosis | **merged** `f38ee3a6` (lead re-ran gates, workspace 5629/0) | vertex time was NoContraction's `[[clang::optnone]]` helpers (10–111x); CPU drawing ~54 ms a frame; ranked routes in `docs/waves/D3.md` | pass names, the command thread's blocked time |
+| F1 per-op rounding | fix | **merged** `74d1cd43` (lead re-ran gates, workspace 5638/0) | MoltenVK fast math "never" plus `fma(l,r,-0.0)` products instead of NoContraction (KosmicKrisp keeps the decoration). Pier A/B: frame median 314 → 274 ms, GPU 233.6 → 184.2, vertex 29.0 → 11.4, compute 202 → 167; `a2fcc356` wave 87 → 68, lane 86 → 49 ms; bytes equal per-op rounding. `docs/waves/F1.md` | the lane path's 8 words on KosmicKrisp; the wave model fails pipeline creation on KosmicKrisp (before F1 too) |
+| L1-GFX7 shadPS4 approach | G | running, `psxrs-l1` / `l1` | lane path default; W3's stream merged in; in-place binding | a freeze on the last cutscene shot, being bisected |
+
+Next: L1-GFX7, then D3's routes 3–7, then W5.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
