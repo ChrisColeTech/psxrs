@@ -31,6 +31,23 @@ fn run(body: &[u32], user: &[u32], memory: &Memory) -> Option<Vec<u32>> {
     Some(memory.read(64))
 }
 
+/// W-2: `s_buffer_load_dword s8, s[4:7], 0x4`; `s_waitcnt lgkmcnt(0)`; `v_mov_b32 v2, s8`.
+/// The V# has a stride of 16 and 2 records: byte 16 is inside its 32 bytes (`stride *
+/// num_records`), not past its record count.
+#[test]
+fn a_scalar_buffer_load_is_bounded_by_stride_times_records() {
+    let mut memory = Memory::new();
+    let table = GUEST + 0x800;
+    memory.put(table + 16, 0x1234_5678);
+    let mut descriptor = wave_programs::buffer(table, 2);
+    descriptor[1] |= 16 << 16;
+    let body = [0xc204_0504, 0xbf8c_007f, 0x7e04_0208];
+    let Some(found) = run(&body, &descriptor, &memory) else {
+        return;
+    };
+    assert_eq!(found, vec![0x1234_5678; 64]);
+}
+
 /// W-1: `v_mov_b32 v1, s4`; `v_mov_b32 v4, s5`; `v_mad_f32 v2, v1, v1, v4`, with s4 = 1 +
 /// 2^-12 and s5 = -(1 + 2^-11). `v_mad_f32` rounds its product (it is not `v_fma_f32`): 1 +
 /// 2^-11 + 2^-24 rounds (to even) to 1 + 2^-11, so the sum is 0; fused, it would be 2^-24.
