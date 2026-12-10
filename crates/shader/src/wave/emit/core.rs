@@ -20,7 +20,8 @@ impl Emitter<'_> {
         (self.b.insert_into_block(InsertPoint::End, instruction)).map_err(spirv_error)?;
         // GCN rounds each VALU result to f32 when it writes the VGPR: a product never fuses
         // into the next sum (W1c.md §4 W-1; the checked backend's `rounds_alone`).
-        if matches!(op, Op::FMul | Op::FAdd | Op::FSub) {
+        let off = crate::formats::contraction_switch::off();
+        if matches!(op, Op::FMul | Op::FAdd | Op::FSub) && !off {
             self.b.decorate(id, Decoration::NoContraction, []);
         }
         Ok(id)
