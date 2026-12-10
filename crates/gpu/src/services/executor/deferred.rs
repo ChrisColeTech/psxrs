@@ -29,6 +29,8 @@ pub(super) struct Ordered<'a> {
     pending: AtomicBool,
     /// The end-of-pipe interrupts of the writes landed so far, to be raised.
     raised: std::sync::atomic::AtomicUsize,
+    /// The device work in flight the host's own reads and writes wait for (W3).
+    device: Option<std::sync::Arc<dyn super::DeviceWrites>>,
 }
 
 impl Ordered<'_> {
@@ -107,12 +109,19 @@ impl Ordered<'_> {
 
     /// Every deferred write to bytes of this range lands now, so a later write there by the
     /// device itself is not undone by one of them.
+    /// Only the put-off writes: the device work in flight is ordered with the write by the
+    /// queue, which makes it (`operation.rs`).
     pub fn land(&self, address: u64, length: u64) -> Result<(), Error> {
-        self.before(address, length)
+        self.landed(address, length)
             .map_err(|error| Error::Driver(error.to_string()))
     }
 
-    fn before(&self, address: u64, length: u64) -> Result<(), RegistryError> {
+    fn before(&self, address: u64, length: u64, write: bool) -> Result<(), RegistryError> {
+        self.device_before(address, length, write)?;
+        self.landed(address, length)
+    }
+
+    fn landed(&self, address: u64, length: u64) -> Result<(), RegistryError> {
         if !self.pending.load(Ordering::Acquire) {
             return Ok(());
         }
@@ -149,15 +158,15 @@ pub(super) use value::InOrder;
 
 impl GuestAccess for Ordered<'_> {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
-        self.before(address, bytes.len() as u64)?;
+        self.before(address, bytes.len() as u64, false)?;
         self.memory.read(address, bytes)
     }
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError> {
-        self.before(address, bytes.len() as u64)?;
+        self.before(address, bytes.len() as u64, true)?;
         self.memory.write(address, bytes)
     }
     fn watch(&self, address: u64, length: u64, since: Option<watch::Stamp>) -> watch::Watched {
-        match self.before(address, length) {
+        match self.before(address, length, false) {
             Ok(()) => self.memory.watch(address, length, since),
             Err(_) => watch::Watched::unknown(),
         }
@@ -165,14 +174,14 @@ impl GuestAccess for Ordered<'_> {
 
     /// A range this memory refuses can't say: it is read whole, and refused as before.
     fn written_since(&self, address: u64, length: u64, since: watch::Stamp) -> Option<Ranges> {
-        let allowed = self.before(address, length).is_ok();
+        let allowed = self.before(address, length, false).is_ok();
         allowed.then(|| self.memory.written_since(address, length, since))?
     }
 
     /// One report for the looks this memory allows (S7c-1); a refused one is unknown.
     fn watch_many(&self, looks: &[(u64, u64, Option<watch::Stamp>)]) -> Vec<watch::Watched> {
         let allowed = |&(address, length, _): &(u64, u64, Option<watch::Stamp>)| {
-            self.before(address, length).is_ok()
+            self.before(address, length, false).is_ok()
         };
         crate::services::watch_many::forward(looks, allowed, |kept| self.memory.watch_many(kept))
     }

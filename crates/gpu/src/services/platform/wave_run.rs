@@ -1,23 +1,25 @@
 //! Runs a wave-model module (`shader::compile_wave`): its pipeline kept per module, its user
-//! words, the T#s and S#s it binds, and an empty status bound with the page table of the
+//! words, the T#s and S#s it binds, and the stream's status bound with the page table of the
 //! guest's memory (`wave_memory.rs`), the GDS, and its images and samplers (held by the render
-//! device, `render/stored.rs`); a run of dispatches without images is waited for once
-//! (`wave_batch.rs`). The module reads and writes guest memory itself, so nothing is copied
-//! back; a flag the module set in the status words is refused by name (`wave_status.rs`).
+//! device, `render/stored.rs`). Dispatches without images go into the stream's open run and
+//! are sent with no wait (`wave_stream.rs`); one with images runs alone and is waited for. The
+//! module reads and writes guest memory itself, so nothing is copied back; a flag the module
+//! set in the status words is refused by name (`wave_status.rs`) when its run retires.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use ash::vk;
 use os::sections::GuestSections;
-use shader::wave_layout::{GDS_BINDING, MAP_BINDING, PARAMS_BINDING, STATUS_BINDING, STATUS_WORDS};
+use shader::wave_layout::{GDS_BINDING, MAP_BINDING, PARAMS_BINDING, STATUS_BINDING};
 
 use super::compute_images::{BoundImage, image_kinds};
 use super::compute_objects::Objects;
 use super::context::Context;
-use super::resources::{Commands, HostBuffer};
 use super::wave_bank::WaveBank;
+use super::wave_flight::WaveFlight;
 use super::wave_memory::WaveMemory;
+use super::wave_stream::WaveStream;
 use crate::model::Error;
 use crate::services::renderer::wave_time;
 use crate::services::worker_pool::WorkerPool;
@@ -27,7 +29,8 @@ mod batch;
 #[path = "wave_queued.rs"]
 mod queued;
 
-use batch::{Batch, Described, PARAMS, STORAGE, between, write_buffers};
+use batch::{Described, PARAMS, STORAGE, between, write_buffers, write_samplers};
+pub(super) use batch::{stream_barrier, to_host};
 
 /// One dispatch of a wave-model module.
 pub(crate) struct WaveDispatch<'a> {
@@ -39,8 +42,10 @@ pub(crate) struct WaveDispatch<'a> {
     /// The words the params binding holds: the user data, then each image slot's T# and S#.
     pub params: &'a [u32],
     pub groups: [u32; 3],
-    /// The GDS's buffer, for a module that uses it.
+    /// The GDS's buffer, for a module that uses it, and what it may write in guest memory:
+    /// ranges, or `None` for any (`wave_stream_writes.rs`).
     pub gds: Option<vk::Buffer>,
+    pub writes: Option<&'a [(u64, u64)]>,
 }
 
 /// A dispatch's images and its samplers by binding.
@@ -48,16 +53,14 @@ pub(crate) type WaveImages<'a, 'b> = (&'a mut [BoundImage<'b>], &'a [(u32, vk::S
 
 pub(crate) struct WaveRunner {
     context: Arc<Context>,
-    commands: Commands,
     memory: WaveMemory,
     pipelines: HashMap<u64, Objects>,
     /// What each pipeline's set was last written with.
     described: HashMap<u64, Described>,
-    batch: Batch,
-    status: HostBuffer,
-    /// The guest ranges the queued labels and copies write (`wave_queued.rs`), told at settle.
-    /// A label's word with its range; `None` for a copy's.
-    queued_writes: Vec<(u64, u64, Option<u32>)>,
+    /// The retirement each pipeline's set was last recorded after (`WaveStream::retired`).
+    used: HashMap<u64, u64>,
+    /// The runs recorded and sent, shared with the host's reads of guest memory.
+    flight: Arc<WaveFlight>,
     /// Where a new module's pipeline comes from: built at boot, or made then.
     bank: Arc<WaveBank>,
 }
@@ -65,23 +68,29 @@ pub(crate) struct WaveRunner {
 impl WaveRunner {
     /// Refused by name on a device whose subgroups aren't 32 invocations with ballots and
     /// shuffles, or that can't read guest memory by address. New modules' pipelines come from
-    /// `bank` (`wave_bank.rs`).
-    pub fn create(context: Arc<Context>, bank: Option<Arc<WaveBank>>) -> Result<Self, Error> {
+    /// `bank` (`wave_bank.rs`); its runs are kept in `flight`.
+    pub fn create(
+        context: Arc<Context>,
+        bank: Option<Arc<WaveBank>>,
+        flight: Arc<WaveFlight>,
+    ) -> Result<Self, Error> {
         if !context.supported.subgroups_of_32 {
             let text = "the wave model runs a wave as two subgroups of 32, and the device's \
                         subgroups aren't 32 invocations with ballots and shuffles";
             return Err(Error::Unsupported(text.into()));
         }
-        let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
-        let status = HostBuffer::create(&context, u64::from(STATUS_WORDS) * 4, usage)?;
+        {
+            let mut held = flight.lock();
+            if held.is_none() {
+                *held = Some(WaveStream::create(&context)?);
+            }
+        }
         Ok(Self {
-            commands: Commands::create(&context)?,
             memory: WaveMemory::create(Arc::clone(&context))?,
             pipelines: HashMap::new(),
             described: HashMap::new(),
-            batch: Batch::create(&context)?,
-            status,
-            queued_writes: Vec::new(),
+            used: HashMap::new(),
+            flight,
             // Without one, no workers and no store: each pipeline is made at its dispatch.
             bank: bank
                 .unwrap_or_else(|| WaveBank::new(&context, Arc::new(WorkerPool::new(0, "")), None)),
@@ -90,8 +99,7 @@ impl WaveRunner {
     }
 
     /// Runs one dispatch over the guest's memory as `sections` holds it, with its images. One
-    /// with images is waited for; one without (`defer`) may be put off, recorded after the
-    /// ones before it, until `settle` (`wave_batch.rs`).
+    /// with images, or not `defer`red, is waited for; one without goes into the open run.
     pub fn run(
         &mut self,
         run: &WaveDispatch<'_>,
@@ -102,7 +110,9 @@ impl WaveRunner {
         self.fits(run)?;
         let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
         let alone = !defer || !images.is_empty();
-        if alone || self.batch.full() || !self.memory.current(sections) {
+        let moved = !self.memory.current(sections);
+        // The page table changes: nothing may use it.
+        if moved {
             self.settle()?;
         }
         let (table, table_bytes) = self.memory.sync(sections)?;
@@ -113,28 +123,45 @@ impl WaveRunner {
             kinds.push((GDS_BINDING, STORAGE, 1));
         }
         kinds.extend(image_kinds(images, &[]));
-        let sampler = vk::DescriptorType::SAMPLER;
-        kinds.extend(samplers.iter().map(|it| (it.0, sampler, 1)));
+        kinds.extend(
+            samplers
+                .iter()
+                .map(|it| (it.0, vk::DescriptorType::SAMPLER, 1)),
+        );
         if !self.pipelines.contains_key(&run.key) {
             let objects = self.bank.take(run.spirv, &kinds)?;
             self.pipelines.insert(run.key, objects);
         }
         let wanted: Described = (table, table_bytes, run.gds);
         let described = self.described.get(&run.key) == Some(&wanted);
-        if !described {
-            // The set is written again: nothing recorded may still use it.
+        // The set is written again: no run recorded or sent since the last retirement uses it.
+        let busy = self.used.get(&run.key) == Some(&self.flight.retired());
+        if busy && (!described || !images.is_empty() || !samplers.is_empty()) {
             self.settle()?;
         }
-        let offset = self.batch.place(run.params)?;
-        let first = self.batch.queued == 1;
+        let imported = (moved || !described).then(|| self.memory.ranges());
+        let mut held = self.flight.lock();
+        let stream = held.as_mut();
+        let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
+        if let Some(imported) = imported {
+            stream.imported = imported;
+        }
+        if stream.full() {
+            stream.send()?;
+        }
+        let command = stream.command()?;
+        let offset = stream.place(run.params)?;
+        stream.checked.push(run.key);
+        stream.writes.add(run.writes);
+        self.used.insert(run.key, stream.retired);
         let objects = self.pipelines.get(&run.key);
         let objects = objects.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
         let device = &self.context.device;
         if !described {
             let mut buffers = vec![
-                (PARAMS_BINDING, self.batch.ring.buffer, self.batch.ring.size),
+                (PARAMS_BINDING, stream.ring.buffer, stream.ring.size),
                 (MAP_BINDING, table, table_bytes),
-                (STATUS_BINDING, self.status.buffer, self.status.size),
+                (STATUS_BINDING, stream.status.buffer, stream.status.size),
             ];
             buffers.extend(run.gds.map(|gds| (GDS_BINDING, gds, vk::WHOLE_SIZE)));
             write_buffers(device, objects.set, &buffers);
@@ -143,34 +170,16 @@ impl WaveRunner {
         for image in images.iter() {
             image.write(device, objects.set);
         }
-        for &(binding, handle) in samplers {
-            let info = [vk::DescriptorImageInfo::default().sampler(handle)];
-            let write = [vk::WriteDescriptorSet::default()
-                .dst_set(objects.set)
-                .dst_binding(binding)
-                .descriptor_type(sampler)
-                .image_info(&info)];
-            // SAFETY: the set and the sampler are live, and no recorded work uses the set: a
-            // dispatch with images runs alone.
-            unsafe { device.update_descriptor_sets(&write, &[]) };
-        }
+        write_samplers(device, objects.set, samplers);
         let (pipeline, layout, set) = (objects.pipeline, objects.layout, objects.set);
         watch.mark(wave_time::Phase::SetUp);
-        let command = match first {
-            true => {
-                self.status.bytes_mut().fill(0);
-                let begun = self.commands.begin();
-                begun.inspect_err(|_| self.batch.queued = 0)?
-            }
-            false => self.commands.buffer,
-        };
         let [x, y, z] = run.groups;
         for image in images.iter_mut() {
             image.before(device, command);
         }
         let point = vk::PipelineBindPoint::COMPUTE;
         // SAFETY: the command buffer is recording, and everything it names stays alive until
-        // `settle` has waited for the device.
+        // the run retires (pieces and sets change only after `settle`).
         unsafe {
             device.cmd_bind_pipeline(command, point, pipeline);
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[offset]);
@@ -180,8 +189,9 @@ impl WaveRunner {
             image.after(command);
         }
         between(device, command);
+        drop(held);
         watch.mark(wave_time::Phase::Submitted);
-        if alone {
+        if alone || super::wave_stream::checking() {
             let gpu = self.settle()?;
             watch.runner(gpu);
         }

@@ -34,9 +34,11 @@ mod subgroups;
 mod table_limits;
 mod vulkan;
 mod wave_bank;
+mod wave_flight;
 mod wave_memory;
 mod wave_run;
 mod wave_status;
+mod wave_stream;
 mod wave_table;
 
 pub(crate) use compute::{Binding, Compute, Kind};
@@ -55,4 +57,5 @@ pub(crate) use render::{
 };
 pub use vulkan::{execute_compute, execute_wave};
 pub(crate) use wave_bank::WaveBank;
+pub(crate) use wave_flight::WaveFlight;
 pub(crate) use wave_run::{WaveDispatch, WaveRunner};

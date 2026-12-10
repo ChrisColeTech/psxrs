@@ -14,6 +14,7 @@ pub(crate) mod compute_lane_run;
 mod compute_state;
 mod compute_wave;
 pub(crate) mod compute_wave_images;
+mod compute_wave_writes;
 mod device;
 mod draw_log;
 mod draw_looks;

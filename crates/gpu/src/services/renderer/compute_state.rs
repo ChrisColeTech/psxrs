@@ -39,6 +39,9 @@ pub(super) struct DispatchState {
     /// The second compiles of wave modules whose images hold integers or have another shape.
     pub(super) numbered: HashMap<(Key, Numbers), Result<shader::WaveModule, String>>,
     pub(super) runner: Option<crate::services::platform::WaveRunner>,
+    /// The wave-model runs in flight, as the host sees them, and what each program may write.
+    pub(super) flight: Arc<crate::services::platform::WaveFlight>,
+    pub(super) plans: super::compute_wave_writes::WritePlans,
     /// The wave model's sampled images' last reads (`wave_texels.rs`).
     pub(super) texels: super::wave_texels::TexelCache,
     /// The last dispatch may have written guest memory: any but a wave-model run whose program
@@ -66,6 +69,8 @@ impl DispatchState {
             waves: HashMap::new(),
             numbered: HashMap::new(),
             runner: None,
+            flight: Arc::default(),
+            plans: Default::default(),
             texels: Default::default(),
             wrote: true,
             lane: Default::default(),
@@ -84,11 +89,8 @@ impl DispatchState {
         (memory, recorder): (&dyn GuestAccess, &super::recorder::Recorder),
         hash: u64,
     ) -> Result<(), Error> {
-        let key = (
-            binary.code.clone(),
-            binary.registers.workgroup_size,
-            resources,
-        );
+        let key = (binary.code.clone(), binary.registers.workgroup_size);
+        let key = (key.0, key.1, resources);
         self.wrote = true;
         let lane = super::compute_lane::wanted();
         if lane && self.lane(&key, binary, groups, (memory, recorder), hash)? {

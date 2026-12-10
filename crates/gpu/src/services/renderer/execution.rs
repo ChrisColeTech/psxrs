@@ -41,9 +41,17 @@ impl Renderer for DeviceRenderer {
         self.recorder.record(request)
     }
 
-    /// The wave-model dispatches put off (`platform/wave_batch.rs`) run to their end.
+    /// The wave-model dispatches put off (`platform/wave_stream.rs`) are sent, not waited for:
+    /// the queue orders what comes after them, and the host's reads wait for them only where
+    /// they may write (`device_writes`).
     fn dispatches_done(&mut self) -> Result<(), Error> {
-        self.compute.settle()
+        self.compute.send()
+    }
+
+    fn device_writes(&self) -> Option<std::sync::Arc<dyn crate::services::executor::DeviceWrites>> {
+        let flight: std::sync::Arc<dyn crate::services::executor::DeviceWrites> =
+            self.compute.flight.clone();
+        Some(flight)
     }
 
     fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
@@ -73,10 +81,10 @@ impl Renderer for DeviceRenderer {
         self.recorder.send(why)
     }
 
-    /// The buffer's dispatches run to their end and its draws are sent, not waited for. Draws
-    /// that read guest memory live stay marked: a later packet's write still waits for them.
+    /// The buffer's dispatches and draws are sent, not waited for. Draws that read guest memory
+    /// live stay marked: a later packet's write still waits for them.
     fn end_buffer(&mut self) -> Result<(), Error> {
-        self.compute.settle()?;
+        self.compute.send()?;
         self.send(Flush::BufferEnd).map(|_| ())
     }
 
@@ -92,6 +100,7 @@ impl Renderer for DeviceRenderer {
     /// is using the host mapping), then the bytes go into the one device GDS.
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
         self.live_reads = false;
+        self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
         self.compute.gds_write(offset, bytes)
     }
@@ -100,6 +109,7 @@ impl Renderer for DeviceRenderer {
     /// left are read back from the device's one buffer.
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
         self.live_reads = false;
+        self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
         self.compute.gds_read(offset, bytes)
     }

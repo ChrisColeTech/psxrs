@@ -28,7 +28,7 @@ use crate::formats::pm4::{self, Packet};
 use crate::model::{Error, Registers};
 use constant_engine::{ConstantEngine, Frame};
 use deferred::Ordered;
-pub use renderer::{QueuedWrite, Renderer};
+pub use renderer::{DeviceWrites, QueuedWrite, Renderer};
 use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
@@ -55,6 +55,9 @@ pub struct Executor {
     occlusion: u64,
     /// The put-off writes the last run left (`deferred_carry.rs`).
     pending: deferred::Pending,
+    /// The renderer's device work in flight, which the host's reads and the landing of the
+    /// put-off writes wait for (W3); kept from the last run for `land`.
+    device: Option<std::sync::Arc<dyn DeviceWrites>>,
 }
 
 impl Executor {
@@ -72,6 +75,7 @@ impl Executor {
             left: Vec::new(),
             occlusion: 0,
             pending: deferred::Pending::new(),
+            device: None,
         })
     }
 
@@ -94,7 +98,9 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        let memory = Ordered::carrying(memory, std::mem::take(&mut self.pending));
+        self.device = renderer.device_writes();
+        let memory = Ordered::carrying(memory, std::mem::take(&mut self.pending))
+            .waiting_for(self.device.clone());
         let ran = self.run_nested(words, &memory, renderer, 0);
         let result = finished(ran, renderer, &memory);
         self.carry(memory);

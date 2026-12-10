@@ -4,12 +4,12 @@
 //! (`Executor::land`). Each raises its interrupt as it lands, as the console's does when its
 //! end of pipe is reached, not when the packet is read.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use os::{GraphicsEvent, GuestAccess};
 
-use super::super::{Executor, memory};
+use super::super::{DeviceWrites, Executor, memory};
 use super::{Ordered, Pending};
 use crate::constants::opcodes::END_OF_PIPE_EVENT;
 use crate::constants::overlap as words;
@@ -28,11 +28,35 @@ impl<'a> Ordered<'a> {
             pending: AtomicBool::new(!carried.is_empty()),
             queue: Mutex::new(carried),
             raised: AtomicUsize::new(0),
+            device: None,
         }
+    }
+
+    /// With the device work in flight that the host's reads and writes wait for (W3).
+    pub fn waiting_for(mut self, device: Option<Arc<dyn DeviceWrites>>) -> Self {
+        self.device = device;
+        self
+    }
+
+    /// Returns once the device work in flight lets the host read (or write) the range.
+    pub(super) fn device_before(
+        &self,
+        address: u64,
+        length: u64,
+        write: bool,
+    ) -> Result<(), os::RegistryError> {
+        let Some(device) = &self.device else {
+            return Ok(());
+        };
+        let waited = device.before_host(address, length, write);
+        waited.map_err(|error| os::RegistryError::new("gpu", "device write", error.to_string()))
     }
 
     /// Writes one put-off write, and counts its interrupt.
     pub(super) fn land_entry(&self, body: &[u32; 5]) -> Result<(), Error> {
+        // The write comes after every dispatch before it: those still in flight end first.
+        self.device_before(0, u64::MAX, true)
+            .map_err(|error| Error::Driver(error.to_string()))?;
         let interrupt =
             memory::end_of_pipe(body, self.memory).map_err(|reason| Error::command(0, reason))?;
         if interrupt {
@@ -66,7 +90,8 @@ impl Executor {
         if self.pending.is_empty() {
             return Ok(());
         }
-        let ordered = Ordered::carrying(memory, std::mem::take(&mut self.pending));
+        let ordered = Ordered::carrying(memory, std::mem::take(&mut self.pending))
+            .waiting_for(self.device.clone());
         let settled = ordered.settle();
         self.carry(ordered);
         settled
@@ -106,3 +131,7 @@ impl Ordered<'_> {
         self.raised.swap(0, Ordering::Relaxed)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/device_writes.rs"]
+mod tests;
