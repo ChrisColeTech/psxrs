@@ -171,6 +171,7 @@ fn command(window: &Window, state: &mut State<'_>, command: Command) -> String {
         Command::Press { pressed, .. } => presses::press(state, &pressed, true),
         Command::Release(released) => presses::press(state, &released, false),
         Command::Key { key, down, .. } => presses::control_key(state, key, down),
+        Command::Motion(motion) => presses::control_motion(state, motion),
         Command::Touch {
             x,
             y,

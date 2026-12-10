@@ -42,6 +42,8 @@ pub enum Command {
         down: bool,
         duration: Option<std::time::Duration>,
     },
+    /// One reading of the pad's motion sensors (`motion`).
+    Motion(input::Motion),
     Touch {
         x: u32,
         y: u32,

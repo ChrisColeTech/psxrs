@@ -101,6 +101,22 @@ pub fn control_key(state: &mut State<'_>, key: u32, down: bool) -> String {
     reply
 }
 
+/// A control `motion`: one sensor reading, to the host as a pad with sensors sends it.
+pub fn control_motion(state: &mut State<'_>, motion: input::Motion) -> String {
+    state.host.motion_changed(input::constants::CONTROL, motion);
+    state
+        .session
+        .status
+        .input_events
+        .fetch_add(1, Ordering::AcqRel);
+    let reply = crate::services::control::motion::reply(&motion);
+    state
+        .session
+        .logger
+        .line(&format!("input: control {}", reply.trim_end()));
+    reply
+}
+
 /// Holds or releases one keyboard key and sends what changed to the host, as the Win32 path does.
 pub fn keyboard(state: &mut State<'_>, key: u32, down: bool) {
     let snapshot = state.keyboard.key(key, down);

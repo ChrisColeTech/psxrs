@@ -124,6 +124,13 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
                 .line(&format!("input: control {}", reply.trim_end()));
             reply
         }
+        Command::Motion(motion) => {
+            state.host.motion_changed(input::constants::CONTROL, motion);
+            let reply = crate::services::control::motion::reply(&motion);
+            let line = format!("input: control {}", reply.trim_end());
+            state.session.logger.line(&line);
+            reply
+        }
         Command::Touch { x, y, pressed, .. } => {
             state.host.touch_changed(x, y, pressed);
             state

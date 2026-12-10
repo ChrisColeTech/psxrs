@@ -1,4 +1,5 @@
 pub mod key;
+pub mod motion;
 mod press;
 
 use std::path::PathBuf;
@@ -17,6 +18,7 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "release" => press::release(arguments),
         "key" => key::key(arguments, true),
         "unkey" => key::key(arguments, false),
+        "motion" => motion::motion(arguments),
         "touch" => touch(arguments),
         "capture" => capture(arguments),
         "shot" => shot(

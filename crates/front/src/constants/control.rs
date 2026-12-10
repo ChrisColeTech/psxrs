@@ -6,6 +6,7 @@ pub const REPLY_IO: &str = "control pipe reply";
 pub const HELP: &str = "commands: status, focus, press <inputs>[~seconds], release <inputs>, \
      key <key>[~seconds], unkey <key> (the keyboard: a letter or digit, space, return, \
      backspace, up, down, left, right), \
+     motion <ax> <ay> <az> <wx> <wy> <wz> (a sensor reading: G, radians a second), \
      touch <x> <y> [seconds], capture <path>, shot [path] (window), \
      game-shot|fullres [path] (retained game), controls, cap 0|60, fullscreen 0|1, \
      get <fps_limit|fullscreen>, set <fps_limit|fullscreen> <value>, diagnostics, \
@@ -19,6 +20,11 @@ pub const BAD_AXIS: &str = "bad stick or trigger value (L<x>/<y> and R<x>/<y> ta
 pub const AXIS_TWICE: &str = "given twice";
 pub const BAD_PRESS: &str = "usage: press <input[+input...]>[~seconds]";
 pub const BAD_KEY: &str = "usage: key <key>[~seconds] or unkey <key>, a key that drives the pad";
+/// The motion sensors' own ranges: a DualShock 4's accelerometer reads ±4 G, its gyroscope
+/// ±2000°/s (35 radians a second).
+pub const MOST_G: f32 = 4.0;
+pub const MOST_TURN: f32 = 35.0;
+pub const BAD_MOTION: &str = "usage: motion <ax> <ay> <az> <wx> <wy> <wz> (G, radians a second)";
 pub const BAD_RELEASE: &str = "usage: release <input[+input...]>";
 pub const BAD_TOUCH: &str = "usage: touch <x> <y> [seconds]";
 pub const BAD_CAPTURE: &str = "usage: capture <path>";

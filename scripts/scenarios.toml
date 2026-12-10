@@ -340,6 +340,33 @@ sheet_every = 30
 steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
          "(press Cross~3 ; 3 | shot menu) * 3", "(wait 30 | shot crawl) * 16"]
 
+# After the crawl and the cinematic, the first scene asks to "Hold Wireless Controller
+# Sideways" (M7.md §28.11-28.12): the pad turned a quarter about z by `motion` readings (a still
+# one, the turn in tenths of a second, a still one at the new attitude), which the game takes
+# (run `mo1`); then "Rattle Spraypaint Can": shakes along the can's axis (the pad's x), slow
+# enough for ~5 fps (`mo2`); then R2 held while the pad sweeps the stencil in rows (`mo3`-`mo5`).
+# A reading turns the pad by its rate over the time since the last one, so a still reading
+# comes just before every turn.
+[secondson-motion]
+extends = "secondson-play"
+about = "secondson-crawl's route to the billboard scene, the pad turned sideways and rattled with motion readings, then R2"
+seconds = 800
+window = [0, 800]
+sheet_every = 30
+steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
+         "(press Cross~3 ; 3 | shot menu) * 3", "(wait 30 | shot crawl) * 12",
+         "shot billboard", "motion 0 1 0 0 0 0 ; 0.1",
+         "motion 0 1 0 0 0 1.5708 ; 0.1 * 10", "motion 1 0 0 0 0 0 ; 4", "shot sideways",
+         "(motion 3.5 0 0 0 0 0 ; 0.3 | motion -1.5 0 0 0 0 0 ; 0.3) * 15",
+         "motion 1 0 0 0 0 0 ; 20", "shot stencil",
+         "motion 1 0 0 0 0 0 ; 0.5",
+         "motion 1 0 0 -0.6 0 0 ; 0.5 * 3", "motion 1 0 0 0 0 0.6 ; 0.5 * 2",
+         "motion 1 0 0 0 0 0 ; 0.5", "press R2~25",
+         "(motion 1 0 0 0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5 | motion 1 0 0 -0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5) * 2",
+         "motion 1 0 0 0 0 0 ; 0.5", "shot sprayed-top", "motion 1 0 0 0 0 0", "press R2~25",
+         "(motion 1 0 0 0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5 | motion 1 0 0 -0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5) * 2",
+         "motion 1 0 0 0 0 0 ; 3", "shot sprayed", "(wait 15 | shot after) * 8"]
+
 # The intro's device-loss soak (docs/waves/M7.md §26): 200 s of the intro and its scene draws,
 # no input, a picture every 20 s. The hang gate is five of these in a row with no device loss.
 [firstlight-soak]
