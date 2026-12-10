@@ -161,14 +161,20 @@ inventory rather than suppress them or invent a guest-instruction failure.
 
 ## Unproven
 
-First Light pier/movement and synchronized critical path remain unmeasured.
-No profiler overhead exists to quantify because no trace started. Cold pipeline
-work and the capture retry defect are observed; their fixes do not by themselves
-establish 60 fps. Second Son is deferred by owner direction.
+The synchronized CPU/GPU critical path remains unmeasured because the attempted
+trace did not finalize. First Light reaches the pier, but sustained free movement,
+physical controls, audible audio, correct complete graphics and 60 fps are not
+proven. Cold pipeline work and capture recovery are observed; the harness fix
+does not establish a renderer speedup. Second Son is deferred by owner direction.
 
 ## Slips
 
-None.
+The trace reached its 10 s recording limit but did not exit within the granted
+60 s outer timeout. SIGINT was sent at that timeout; the further 10 s cleanup
+wait also expired. A subsequent cleanup check found profiler PID 32858 already
+gone, so no additional signal was sent and its exit status is unavailable.
+This exceeded the intended outer duration during cleanup and yielded an
+unexportable trace. It was not retried. Source/test edits stayed within grants.
 
 ## Questions
 
@@ -228,3 +234,153 @@ Then request one First Light repeat on the same host/image with its now-partly
 warm cache, 780 s outer bound, unchanged scenario and label `wp0-fl-warm`.
 Same PID/fault watcher and capture review; transfer the unused single 10 s pier
 trace grant to that run. A warm run does not erase or pass the failed cold run.
+
+## Warm First Light result (approved repeat completed)
+
+Script fix committed `3d9e42e6`; host/image stayed byte-identical to the cold run.
+Run `build/play/20261210-165257-wp0-fl-warm`: **503.2 s, 49/49 steps, 24 captures**,
+4276 accepted presents, socket quit and player exit 0. Harness verdict remains
+**failed**, on 32 mutex-unlock refusals. No capture error or retry occurred on
+this warm route, so its completion is not proof that the new retry branch fired
+live; the negative/positive fixtures prove that branch. The cold failure stays
+in its separate run folder.
+
+PIDs: harness 28992, player 28996, fault watcher 28991, capture observer 29030.
+All exited. Zero psxrs-only device-fault watcher hits. Owner's NFSMWRecomp
+PID 29152 appeared during the run (initial sample ~602% CPU, then ~143–145%).
+Harness machine load ranged 11–31%. Do not compare this as a controlled speed
+A/B with the cold run or the historical L1 run.
+
+Warmth: 1700 stored modules read; 831 graphics pipelines and 69 wave pipelines
+queued in 437 ms; pipeline payload 29,764,948 bytes loaded in 59 ms (file framing
+accounts for the larger file size recorded above). The route still logged 75
+first-seen module translations and 7 wave pipelines created at dispatch. This is
+a partly warm route, not a guarantee of compile-free play.
+
+Source top-level metadata and eboot/SFO hashes remained unchanged after this run
+(`firstlight-dump-after-warm.json`). Full asset byte hashes were not computed.
+
+### Visual/control evidence
+
+Read both contact sheets and full captures 014, 019 and 024 (also cold 006):
+
+- The therapy/cutscene faces render rather than the old missing-face appearance.
+  This does not identify which historical fix caused that improvement.
+- Capture 011 shows a conspicuous bright green patch on the character near the
+  boat. Pier captures show strong white outlines across rails/boats/buildings,
+  washed-out or ghosted-looking scenery and pink-white hair highlights.
+  These are open graphics defects, not “correct pictures.”
+- Capture 014 shows Fetch at the pier with the minimap; capture 015 includes
+  the right-stick/flashlight prompt. The subsequent right-stick steps visibly
+  change the camera toward the cabinet/boats (019).
+- Keyboard and scripted pad commands were acknowledged and the route finished,
+  but the later shots remain near the cabinet. They do not prove minutes of
+  unrestricted traversal or completion of the next gameplay objective.
+- No physical-pad or audible-audio check occurred: this is the quiet test harness.
+  Its audio counters show extensive underruns/drift, which require investigation
+  rather than being dismissed by the older “audio is fine” observations.
+
+### Frame evidence and profiler contamination
+
+`fl-window-analysis.json` uses the harness's frame reader and whole intervals,
+aligned by `start_unix_ms` and `spawned_unix`. The standing pier is confirmed by
+the adjacent captures, not just a historical timestamp.
+
+| Window (harness s) | Whole frames | Median / p95 ms | FPS | Qualification |
+|---|---:|---:|---:|---|
+| 350–395 | 136 | 303.304 / 499.930 | 3.041 | Before profiler; includes scene/capture variability |
+| **380–395** | **50** | **288.697 / 319.033** | **3.421** | Narrow standing-pier baseline; no capture within 1 s |
+| 398–408 | 22 | 414.068 / 578.899 | 2.308 | Profiler attempt; includes captures near end |
+| 480–500 | 69 | 284.186 / 296.341 | 3.517 | Late scripted route; profiler exit time not known precisely |
+
+Profiler launch was at **396.920 s**, PID 32858, after visually reading capture
+014. The requested recording lasted 10 s according to xctrace's own log, but
+finalization stalled. Its directory contains only `Trace1.run/`; export failed
+with **Document Missing Template Error**. `fl-trace.log`,
+`fl-trace-timing.json` and the incomplete `.trace` are preserved. No retry.
+
+The attempted-trace window's median is about 43% above 380–395 s, but this is
+**not an isolated overhead measurement**: exact recording boundaries were not
+exportable, captures differ, and concurrent scheduling can differ. Treat the
+attempt/finalization interval as contaminated. Profiler absence was confirmed
+only by the later cleanup check at ~505 s; do not label the late route a known
+post-profiler control. There is no same-frame GPU union or thread-state table
+to report, and old D2/L1 GPU times must not fill that hole.
+
+### Current bottleneck evidence: what is actionable without inventing a split
+
+The uncontaminated 380–395 s window's **mean recorded phase timers**:
+
+| Timer | ms/frame | Meaning / limits |
+|---|---:|---|
+| `reads_ms` | 91.445 | Draw-request preparation, not just memory copying |
+| `programs_ms` | 21.542 | Read/hash/lookup and related program work, not translation alone |
+| `pipelines_ms` | 5.916 | Pipeline take/create/wait path |
+| `batches_ms` | 31.423 | Recorder batch work |
+| `batch_waits_ms` | 78.316 | Wait timers, overlapping GPU work and possibly other threads |
+| `read_looks_ms` | 12.615 | Nested watch cost; **do not add to reads** |
+| `read_descriptors_ms` | 10.560 | Nested guest descriptor-read cost |
+| `read_buffers_ms` | 2.621 | Nested guest buffer-read cost |
+
+Do not add these to obtain a CPU frame or subtract them to infer GPU busy.
+`renderer/request_draw.rs:98-196` wraps planning, index/stream/binding resolution
+and request assembly in `Phase::Reads`; its name alone cannot tell whether
+91 ms is CPU execution, locks, hazard retirement or scheduling.
+
+The progress block at `player.out.txt:1276-1298` (35 flips; approximate progress
+end 394 s, not an exact same-frame cut) reports 3760 ms packet runs, 1100 ms wave
+settles, 423 ms watch looks, 653 ms bindings; these are existing nested/exclusive
+timer categories, not stack samples. It also reports 420 kept-stream uploads,
+2.6 MB, **256 ms** including waits (~7.3 ms/flip in that block). Source
+`platform/render/stream_buffers.rs:112-153` synchronously submits and waits for
+each new kept copy. This is a real optimization candidate, but no longer supports
+prioritizing uploads from the much larger cold-load block's cost.
+
+The write-watch lines report zero **checked** comparisons for skipped reads.
+Their “0 disagreements” is not an independent coherency validation in this run.
+The sole observed lane fallback remains `a8b68717` (f64).
+
+## Next First Light allocation recommendation
+
+First Light is not working at the target; this baseline is a handoff to fixes,
+not goal completion. Prioritize **R18-FL-DRAW-PATH**, a bounded diagnostic-to-fix
+wave for the largest current host cost:
+
+1. Attribute the 91 ms draw-preparation phase and command-thread backpressure.
+   Prefer a short, simpler trace that finalizes, or explicit low-volume aggregate
+   timings around recorder queue waits/device drains and host hazard retirement.
+   Proposal must name exact changed files/counters before implementation.
+2. Select and implement the largest *demonstrated* avoidable serialization or
+   repeated preparation cost. Preserve pending writes, label/interrupt ordering,
+   imported-memory visibility, and resource lifetime. Do not begin by increasing
+   `AHEAD` or batch slots blindly.
+3. Re-run a state-matched First Light pier/movement route with unchanged
+   host/image/settings identity apart from the candidate. Compare unprofiled
+   intervals under recorded load, and preserve the bad-picture inventory.
+4. Keep the known copied/direct-buffer alias correctness gap as a separate
+   focused fixture/fix wave, not a claimed cause of the photographed artifacts.
+   Graphics producer/consumer localization and deeper progression remain required.
+
+No new implementation, additional game run or replacement trace is authorized
+by this recommendation. A repeat trace needs a new explicit grant, not reuse
+of the failed attempt. The next fix must retain the goal of both correct graphics
+and 16.7 ms throughput; CPU work alone cannot be credited with meeting the GPU
+budget without a fresh device measurement.
+
+Smallest replacement recording proposal, validated as an installed configuration
+with `--show-recording-options` only:
+
+```sh
+xcrun xctrace record --template 'Metal System Trace' --instrument 'Time Profiler' \
+  --attach "$PLAYER_PID" --time-limit 6s \
+  --output "$PWD/build/r18-baseline/fl-pier-metal.trace" --no-prompt
+```
+
+Request a 180 s outer limit for finalization, recording still only 6 s, in a new
+granted First Light run. This drops the System Trace instrument load; it cannot
+by itself promise full thread-wait states. If blocked attribution remains absent,
+the proposed narrow diagnostic files are `renderer/recorder.rs` (queue/drain),
+`platform/wave_flight.rs` (host hazard retirement) and
+`renderer/request_draw.rs` (preparation sub-boundaries), with a small aggregate
+timing module rather than per-draw logging. The lead chooses that allocation;
+nothing here claims the next speed fix is already proven.
