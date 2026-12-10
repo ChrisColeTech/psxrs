@@ -223,6 +223,13 @@ seconds = 120
 window = [0, 120]
 steps = ["wait 50", "shot title", "wait 65", "shot title"]
 
+[firstlight-bench]
+extends = "firstlight-smoke"
+about = "150 s from boot through the title with no input and no capture, for timing the title's frame and its wave-model dispatches (M7.md §29.3); a first run after a shader change also compiles"
+seconds = 150
+window = [0, 150]
+steps = ["wait 145"]
+
 [secondson-smoke]
 purpose = "smoke"
 title = "inFAMOUS Second Son"
@@ -266,6 +273,15 @@ env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
          "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
          "(wait 30 | shot after) * 16"]
+
+[firstlight-faces]
+extends = "firstlight-stall"
+about = "firstlight-stall's route to the story cutscene, then a shot every 5 s from ~270 s through the pier scenes where faces and skin show (M7.md §29.2)"
+seconds = 420
+window = [0, 420]
+steps = ["wait 22", "press Cross~4 ; 7", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 31", "press Cross~4 ; 9", "press Cross~4 ; 9", "press Cross~4 ; 9",
+         "wait 170", "(wait 5 | shot face) * 22"]
 
 [firstlight-pier]
 extends = "firstlight-stall"
