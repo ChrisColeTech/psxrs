@@ -20,9 +20,10 @@ pub(crate) enum Part {
     RecorderLock,
     HazardLock,
     HazardRetire,
+    ComputeTexels,
 }
 
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 13] = [
     "prepare",
     "first-pass",
     "indices",
@@ -35,11 +36,25 @@ const NAMES: [&str; 12] = [
     "recorder-lock",
     "hazard-lock",
     "hazard-retire",
+    "compute-texels",
 ];
 static TOTALS: [(AtomicU64, AtomicU64); NAMES.len()] =
     [const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()];
 static PATCH_BYTES: [(AtomicU64, AtomicU64); 2] =
     [const { (AtomicU64::new(0), AtomicU64::new(0)) }; 2];
+static TEXELS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+
+pub(crate) fn texels(bytes_read: u64, skipped: bool, checked_reuse: bool) {
+    if super::on() {
+        for (slot, value) in
+            TEXELS
+                .iter()
+                .zip([1, skipped as u64, bytes_read, checked_reuse as u64])
+        {
+            slot.fetch_add(value, Ordering::Relaxed);
+        }
+    }
+}
 
 /// The old patch path copied the whole kept length for every known-range comparison.
 pub(crate) fn patch_compared(bytes: usize) {
@@ -116,6 +131,12 @@ pub(super) fn line() -> Option<String> {
         if calls != 0 {
             values.push(format!("{name} {calls} {bytes} bytes"));
         }
+    }
+    let [uses, skipped, read, checked] = TEXELS.each_ref().map(|it| it.swap(0, Ordering::Relaxed));
+    if uses != 0 {
+        values.push(format!(
+            "texels {uses} uses {skipped} skips {read} bytes-read {checked} checked-reuses"
+        ));
     }
     if values.is_empty() {
         return None;
