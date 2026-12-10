@@ -44,6 +44,9 @@ pub(super) struct DispatchState {
     /// The last dispatch may have written guest memory: any but a wave-model run whose program
     /// has no memory write and no stored image (`execution.rs` then keeps the texture reads).
     pub(super) wrote: bool,
+    /// Where wave modules are kept across runs, and their pipelines built at boot (W3c).
+    pub(super) store: Option<Arc<crate::services::module_store::ModuleStore>>,
+    pub(super) wave_bank: Option<Arc<crate::services::platform::WaveBank>>,
 }
 
 pub(super) fn refused(hash: u64, reason: String) -> Error {
@@ -63,6 +66,8 @@ impl DispatchState {
             runner: None,
             texels: Default::default(),
             wrote: true,
+            store: None,
+            wave_bank: None,
         }
     }
 

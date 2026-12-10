@@ -47,7 +47,7 @@ impl State<'_> {
         // SAFETY: shader and pipeline layout are live; no derivative pipeline is used.
         let pipelines = unsafe {
             self.context.device.create_compute_pipelines(
-                self.context.pipeline_cache.handle(),
+                *self.context.pipeline_cache.handle(),
                 &compute,
                 None,
             )

@@ -16,9 +16,11 @@ use super::compute_images::{BoundImage, image_kinds};
 use super::compute_objects::Objects;
 use super::context::Context;
 use super::resources::{Commands, HostBuffer};
+use super::wave_bank::WaveBank;
 use super::wave_memory::WaveMemory;
 use crate::model::Error;
 use crate::services::renderer::wave_time;
+use crate::services::worker_pool::WorkerPool;
 
 #[path = "wave_batch.rs"]
 mod batch;
@@ -56,12 +58,15 @@ pub(crate) struct WaveRunner {
     /// The guest ranges the queued labels and copies write (`wave_queued.rs`), told at settle.
     /// A label's word with its range; `None` for a copy's.
     queued_writes: Vec<(u64, u64, Option<u32>)>,
+    /// Where a new module's pipeline comes from: built at boot, or made then.
+    bank: Arc<WaveBank>,
 }
 
 impl WaveRunner {
     /// Refused by name on a device whose subgroups aren't 32 invocations with ballots and
-    /// shuffles, or that can't read guest memory by address.
-    pub fn create(context: Arc<Context>) -> Result<Self, Error> {
+    /// shuffles, or that can't read guest memory by address. New modules' pipelines come from
+    /// `bank` (`wave_bank.rs`).
+    pub fn create(context: Arc<Context>, bank: Option<Arc<WaveBank>>) -> Result<Self, Error> {
         if !context.supported.subgroups_of_32 {
             let text = "the wave model runs a wave as two subgroups of 32, and the device's \
                         subgroups aren't 32 invocations with ballots and shuffles";
@@ -77,6 +82,9 @@ impl WaveRunner {
             batch: Batch::create(&context)?,
             status,
             queued_writes: Vec::new(),
+            // Without one, no workers and no store: each pipeline is made at its dispatch.
+            bank: bank
+                .unwrap_or_else(|| WaveBank::new(&context, Arc::new(WorkerPool::new(0, "")), None)),
             context,
         })
     }
@@ -108,7 +116,7 @@ impl WaveRunner {
         let sampler = vk::DescriptorType::SAMPLER;
         kinds.extend(samplers.iter().map(|it| (it.0, sampler, 1)));
         if !self.pipelines.contains_key(&run.key) {
-            let objects = Objects::create(&self.context, run.spirv, &kinds)?;
+            let objects = self.bank.take(run.spirv, &kinds)?;
             self.pipelines.insert(run.key, objects);
         }
         let wanted: Described = (table, table_bytes, run.gds);

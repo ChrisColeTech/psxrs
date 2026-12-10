@@ -22,7 +22,7 @@ pub fn execute_wave(
         .sections()
         .ok_or_else(|| Error::Request("the wave model needs guest memory as sections".into()))?;
     let context = Arc::new(Context::create_selected()?);
-    let mut runner = WaveRunner::create(Arc::clone(&context))?;
+    let mut runner = WaveRunner::create(Arc::clone(&context), None)?;
     let mut device = super::RenderDevice::create(&context)?;
     let mut compute = super::Compute::create(context)?;
     let gds = match module.uses_gds {

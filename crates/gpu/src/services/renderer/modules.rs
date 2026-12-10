@@ -1,7 +1,6 @@
 //! Compiled PS4 programs, kept between draws. **A module is compiled from its key alone**
 //! (`Key::binary`), so nothing that the key leaves out can be in it.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -16,6 +15,7 @@ use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
 use crate::formats::spirv;
 use crate::model::Error;
 use crate::services::kept::{Kept, Shared};
+use crate::services::module_store::ModuleStore;
 use crate::services::programs::{self, GuestProgram};
 
 /// A program as guest memory holds it.
@@ -45,56 +45,6 @@ pub(super) struct Module {
 }
 
 impl Module {
-    fn compile(key: &Key, hash: u64) -> Result<Self, Error> {
-        let binary = key.binary();
-        crate::services::phases::module_translated();
-        let stage = if key.vertex { "vertex" } else { "pixel" };
-        let compiled = shader::compile(&binary)
-            .map_err(|error| Error::Shader(format!("program {hash:016x} ({stage}): {error}")))?;
-        super::shader_dump::dump(hash, stage, &compiled.spirv);
-        let uses_gds = compiled
-            .ir
-            .block
-            .iter()
-            .any(|operation| matches!(operation, shader::Operation::Shared { gds: true, .. }));
-        let gds = compiled.resources.gds_binding(uses_gds);
-        let writes_color = compiled.ir.block.iter().any(|operation| {
-            matches!(
-                operation,
-                shader::Operation::Export {
-                    target: shader::ExportTarget::RenderTarget(_),
-                    ..
-                }
-            )
-        });
-        let mut resources = compiled.resources;
-        for buffer in &mut resources.buffers {
-            buffer.descriptor = None;
-        }
-        for image in &mut resources.images {
-            image.descriptor = None;
-        }
-        for sampler in &mut resources.samplers {
-            sampler.descriptor = None;
-        }
-        let inputs = RefCell::new(Vec::new());
-        spirv::relink(&compiled.spirv, 0, &|input| {
-            inputs.borrow_mut().push(input);
-            Some(input)
-        })?;
-        Ok(Self {
-            reads: Plan::bindings(&resources),
-            image_reads: Plan::images(&resources),
-            stream_reads: Plan::streams(&resources, &binary.registers.fetch),
-            untyped_reads: Plan::new(resources.untyped.iter().map(|it| (it.clone(), 4))),
-            resources,
-            gds,
-            writes_color,
-            spirv: compiled.spirv.into(),
-            inputs: inputs.into_inner(),
-        })
-    }
-
     /// A module that binds `resources` and reads no streams, with no program.
     #[cfg(test)]
     pub fn binding(resources: ResourcePlan) -> Self {
@@ -128,6 +78,8 @@ pub(super) struct Modules {
     /// Each first-pass module's last second pass (`stages.rs`): the words it was given and
     /// the module they made. The first module is held, so its address names only it.
     pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
+    /// Where modules are kept across runs (`modules_compile.rs`); `None` keeps none.
+    pub store: Option<Arc<ModuleStore>>,
 }
 
 impl Modules {
@@ -142,6 +94,7 @@ impl Modules {
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
             seconds: HashMap::new(),
+            store: None,
         }
     }
 
@@ -162,7 +115,8 @@ impl Modules {
         if let Some(module) = self.compiled.get(key) {
             return Ok(module);
         }
-        Ok(self.compiled.add(key.clone(), Module::compile(key, hash)?))
+        let module = Module::kept_or_compiled(key, hash, self.store.as_deref())?;
+        Ok(self.compiled.add(key.clone(), module))
     }
 
     /// The module in `set`, with each input at the location that `route` gives it, and depth
@@ -184,6 +138,8 @@ impl Modules {
     }
 }
 
+#[path = "modules_compile.rs"]
+mod compile;
 #[cfg(test)]
 #[path = "tests/prepare_bindings.rs"]
 mod prepare;
