@@ -1,8 +1,9 @@
 //! The wave-model stream as the host's reads and writes of guest memory see it
 //! (docs/waves/W3.md §3): shared by the runner, which records and sends runs, and the
 //! executor's memory, which asks before the host touches guest memory. A host read waits for
-//! the runs in flight only when they may write what it reads; a host write waits for them
-//! whenever any is in flight, since what they read is not bounded.
+//! the runs in flight only when they may write what it reads; a host write, when they may read
+//! or write what it writes (a wave-model dispatch may read any memory; a lane dispatch reads
+//! its bindings, L1-GFX7).
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -50,7 +51,12 @@ impl DeviceWrites for WaveFlight {
         let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) else {
             return Ok(());
         };
-        if write || stream.writes.touch(address, length) {
+        let writes = &stream.writes;
+        let waits = match write {
+            true => writes.before_write(address, length),
+            false => writes.touch(address, length),
+        };
+        if waits {
             if length != u64::MAX {
                 super::because(if write { "host write" } else { "host read" });
             }

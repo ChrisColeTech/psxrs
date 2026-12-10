@@ -122,6 +122,7 @@ impl WaveRunner {
         let offset = stream.place(run.params)?;
         stream.checked.push(run.key);
         stream.writes.add(run.writes);
+        stream.writes.read(None);
         self.used.insert(run.key, stream.retired);
         let objects = self.pipelines.get(&run.key);
         let objects = objects.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;

@@ -65,6 +65,25 @@ fn ranges_that_meet_or_overlap_are_kept_as_one() {
 }
 
 #[test]
+fn a_host_write_waits_for_the_runs_that_read_or_write_its_bytes() {
+    let mut writes = Writes::default();
+    writes.read(Some((0x1000, 0x100)));
+    writes.stored(0x8000, 0x10);
+    assert!(writes.before_write(0x10fc, 4), "read by a run");
+    assert!(writes.before_write(0x8008, 4), "written by a run");
+    assert!(!writes.before_write(0x1100, 0x100));
+    assert!(
+        !writes.touch(0x1000, 4),
+        "a host read of what runs only read waits for nothing"
+    );
+    writes.read(None);
+    assert!(
+        writes.before_write(0xdead_0000, 4),
+        "a wave-model run may read any memory"
+    );
+}
+
+#[test]
 fn a_lane_dispatchs_stores_are_planned_and_kept_to_be_told() {
     let mut writes = Writes::default();
     writes.stored(0x5000, 0x40);
@@ -73,8 +92,9 @@ fn a_lane_dispatchs_stores_are_planned_and_kept_to_be_told() {
     assert!(writes.touch(0x507c, 4));
     assert_eq!(
         writes.queued_word(0x5000),
-        None,
-        "no label or copy writes it"
+        Some(None),
+        "a dispatch may write it: not readable in order"
     );
+    assert_eq!(writes.queued_word(0x6000), None);
     assert_eq!(writes.lane_ranges().collect::<Vec<_>>(), [(0x5000, 0x80)]);
 }

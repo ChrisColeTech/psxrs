@@ -48,6 +48,10 @@ pub(crate) struct Writes {
     ranges: Spans,
     /// The lane dispatches' stored bindings, told to the write watch at the retirement.
     lane: Spans,
+    /// Some run may read any guest memory (a wave-model dispatch reads it by address).
+    reads_any: bool,
+    /// What the runs read: a lane dispatch's bindings and a queued copy's source.
+    reads: Spans,
     /// The labels and copies queued after the dispatches: a label's word with its range,
     /// `None` for a copy's.
     queued: Vec<(u64, u64, Option<u32>)>,
@@ -86,6 +90,24 @@ impl Writes {
         self.lane.iter()
     }
 
+    /// A range a run reads, or `None` for any memory.
+    pub fn read(&mut self, range: Option<(u64, u64)>) {
+        match range {
+            None => self.reads_any = true,
+            Some((at, bytes)) => self.reads.insert(at, bytes),
+        }
+        if self.reads.0.len() > MOST_RANGES {
+            self.reads_any = true;
+            self.reads = Spans::default();
+        }
+    }
+
+    /// Whether a host write of `length` bytes at `address` must wait for the runs since the
+    /// last retirement: one may read or write them.
+    pub fn before_write(&self, address: u64, length: u64) -> bool {
+        self.reads_any || self.reads.overlaps(address, length) || self.touch(address, length)
+    }
+
     /// A label (`Some(value)`, 4 bytes) or a copy (`None`) the queue makes at `address`.
     pub fn queue(&mut self, address: u64, bytes: u64, value: Option<u32>) {
         self.queued.push((address, bytes, value));
@@ -120,13 +142,17 @@ impl Writes {
         self.ranges.iter().collect()
     }
 
-    /// What the queued labels and copies leave in the dword at `address`: `None` when none
-    /// writes it, `Some(None)` when a copy or a part of a label does.
+    /// What the queued labels and copies leave in the dword at `address`: `None` when nothing
+    /// recorded writes it, `Some(None)` when a copy or a part of a label does, or a dispatch
+    /// may (the word can't be read in order: `executor/wait_order.rs` reads memory as it is).
     pub fn queued_word(&self, address: u64) -> Option<Option<u32>> {
         let covers =
             |&&(at, bytes, _): &&(u64, u64, Option<u32>)| overlaps((at, bytes), address, 4);
-        let (at, _, value) = *self.queued.iter().rfind(covers)?;
-        Some(value.filter(|_| at == address))
+        match self.queued.iter().rfind(covers) {
+            Some(&(at, _, value)) => Some(value.filter(|_| at == address)),
+            None if self.any || self.ranges.overlaps(address, 4) => Some(None),
+            None => None,
+        }
     }
 }
 
