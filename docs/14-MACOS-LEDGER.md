@@ -211,7 +211,7 @@ gate times `a2fcc356` and `ce1675e0` on the lane path, which W2c unblocks, so W2
 
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
-| W3 one stream | G | `psxrs-w3` / `w3` | `crates/gpu` submission, queues, labels, GDS, sync; game runs of both titles | yes: `play` and `scripts/play.py`, MoltenVK, 600 s per run, one at a time |
+| W3 one stream | G | **held, gate not met** (`w3` `8653b512`, kept unmerged; workspace 5633/0 by the wave) | black pier found and fixed (write plans read the V# base as 48 bits, not 40); draw slots and a wave stream land with pictures as base. Pair 1 (load not matched): fence waits 244 vs 242 ms/frame, pier median 312 vs 289 ms. The pier is GPU-bound, so waits can't fall until device cost does. `docs/waves/W3.md` §7 | merge only after a matched-load pair shows it no slower; §4 steps 4–5 not done. Its watchdog killed D2's two players on a false hit (the log matching its own command) |
 | W2c cross-lane lowering + L-1 | C | **merged, gate not met** (`a8c2daf9`; lead re-ran fmt, both clippys, workspace 5617/0) | the hot pair compiles from its dispatch's T#s and runs on the lane path; L-1 fixed; **W-4** (wave model read SNORM_NZ as SNORM) fixed; census FL 69/71, SS 78/80; real records bit-exact FL 58/71, SS 68/80. `docs/waves/W2c.md` §6 | **docs/16's speed premise disproved**: whole-dispatch device time, lane path vs wave model, `a2fcc356` 67 vs 37 ms, `ce1675e0` 67 vs 42 ms (docs/16 measured `a2fcc356` at 132 ms in-frame). 21 real-record mismatches open (§6.4). Records kept at `build/compute/{cdump,crec}-{fl,ss}` in the main tree |
 
 The faces render right on `w3` with base-like waits (`w3-diag-any` capture 013, Fetch's face);
