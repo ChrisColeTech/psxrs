@@ -216,6 +216,13 @@ sheet_every = 10
 env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["(wait 10 | shot boot) * 5"]
 
+[firstlight-title]
+extends = "firstlight-smoke"
+about = "120 s on the title, no input; no capture from 52 to 115 s, the host-load window (M7.md, Host load)"
+seconds = 120
+window = [0, 120]
+steps = ["wait 50", "shot title", "wait 65", "shot title"]
+
 [secondson-smoke]
 purpose = "smoke"
 title = "inFAMOUS Second Son"
