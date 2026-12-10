@@ -5,19 +5,18 @@ use std::sync::Arc;
 
 use super::descriptor_arena::DescriptorArena;
 use super::draw_memory::DrawMemory;
-use super::layouts::Pipeline;
 use super::parts::PartImages;
-use super::pipeline_key::PipelineKey;
+use super::pipeline_bank::PipelineBank;
 use super::sampler_cache::Samplers;
 use super::stored::Stored;
 use super::stored::stored_surfaces::Sampled;
 use super::stream_buffers::StreamBuffers;
 use super::tables::DeviceTables;
 use super::textures::Textures;
-use crate::constants::KEPT_PIPELINES;
+use crate::constants::cache::KEPT_PIPELINES as KEPT;
 use crate::model::Error;
-use crate::services::kept::Kept;
 use crate::services::platform::context::Context;
+use crate::services::worker_pool::WorkerPool;
 
 #[path = "guest_import.rs"]
 mod guest_import;
@@ -36,7 +35,8 @@ pub(super) struct Held {
     pub(super) textures: Textures,
     pub(super) memory: DrawMemory,
     pub(super) streams: StreamBuffers,
-    pub(super) pipelines: Kept<PipelineKey, Pipeline>,
+    /// Shared with the command thread, which asks for a draw's pipeline ahead of it.
+    pub(super) pipelines: Arc<PipelineBank>,
     /// Images for parts of targets whose batches have finished.
     pub(super) parts: PartImages,
     /// The images dispatches stored to, by guest address (`stored.rs`).
@@ -79,12 +79,26 @@ impl Held {
             textures: Textures::create(context)?,
             memory: DrawMemory::create(context),
             streams: StreamBuffers::create(context)?,
-            pipelines: Kept::new(KEPT_PIPELINES),
+            // No workers, no store: each pipeline is built at its draw (`with_pipelines`).
+            pipelines: PipelineBank::new(context, Arc::new(WorkerPool::new(0, "")), None, KEPT),
             parts: PartImages::default(),
             stored: HashMap::new(),
             sampled: HashMap::new(),
             tables: DeviceTables::default(),
             imports: None,
         })
+    }
+}
+
+impl super::RenderDevice {
+    /// The device's draws take their pipelines from `bank` (`pipeline_bank.rs`).
+    pub fn with_pipelines(mut self, bank: Arc<PipelineBank>) -> Self {
+        self.held.pipelines = bank;
+        self
+    }
+
+    /// Where the command thread asks for a queued draw's pipeline.
+    pub fn pipelines(&self) -> Arc<PipelineBank> {
+        Arc::clone(&self.held.pipelines)
     }
 }

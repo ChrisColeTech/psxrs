@@ -25,7 +25,8 @@ pub struct HostOptions {
     pub window: Option<isize>,
     /// A folder that receives the first flips as PNG files.
     pub frame_dump: Option<PathBuf>,
-    /// The file the device's pipeline cache is kept in, per title (docs/12 F9).
+    /// The file the device's pipeline cache is kept in, per title (docs/12 F9). Its folder
+    /// also holds the module store (`module_store.rs`, `docs/waves/W3c.md`).
     pub pipeline_cache: Option<PathBuf>,
 }
 
@@ -55,7 +56,7 @@ impl Host {
         if let Some(path) = &options.pipeline_cache {
             eprintln!("{}", presenter.context().keep_pipeline_cache(path)?);
         }
-        let renderer = DeviceRenderer::create(presenter.context())?;
+        let renderer = DeviceRenderer::create(presenter.context(), &options.pipeline_cache)?;
         Ok(Self {
             pacing,
             shown: presenter.shown.clone(),
@@ -108,6 +109,11 @@ impl Host {
     /// The title's pipeline cache is saved then: a run's process ends after this without
     /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
+        if let Ok(renderer) = self.renderer.try_lock() {
+            for line in renderer.kept_lines() {
+                eprintln!("{line}");
+            }
+        }
         let closed = self.presenter.close(Presenter::detach);
         if let Ok(presenter) = self.presenter.retained() {
             match presenter.context().save_pipeline_cache() {
