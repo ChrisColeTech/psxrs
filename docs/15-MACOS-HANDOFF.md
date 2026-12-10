@@ -93,6 +93,11 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    keyboard (`key w~20` over the socket, the window's key path) both walk Delsin at the pier
    (`firstlight-walk`). Next: the frame (345-560 ms): the command thread now waits mostly on
    the wave-model compute settles (`dispatches_done` before every non-dispatch packet).
+   **Machine safety (M7.md §29.1):** a run froze the owner's Mac (MoltenVK's device-wide
+   residency set held every import, ~10 GB, and argument buffers made every submission fault
+   `preparedBytes != requiredBytes`). Now only GPU-mapped memory is imported, once per 256 MiB
+   cell, and argument buffers are off. Watch `log show` for `preparedBytes` during every GPU
+   run; `lift progress host imports` says what is resident.
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the

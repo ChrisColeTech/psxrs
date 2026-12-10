@@ -13,19 +13,19 @@ use ash::vk;
 use os::sections::GuestSections;
 
 use super::context::Context;
-use super::guest_import_calls::{Piece, import};
+/// The grid pieces are cut on, and the most one piece imports: the draws' grid, so a draw's
+/// cell is a piece imported once for both (`render::shared`).
+use super::host_spans::IMPORT_CHUNK as PIECE;
+use super::render::{GuestChunk, forget_shared, shared};
 use super::wave_table::Table;
 use crate::model::Error;
 
-/// The grid pieces are cut on, and the most one piece imports.
-const PIECE: u64 = 256 << 20;
-
 /// One imported piece: its bytes, the section's host pointer (an address it moved from is
-/// imported again), and the import.
+/// imported again), and the import (freed when neither this nor a draw holds it).
 struct Entry {
     bytes: u64,
     pointer: u64,
-    piece: Piece,
+    piece: Arc<GuestChunk>,
 }
 
 pub(super) struct WaveMemory {
@@ -128,17 +128,20 @@ impl WaveMemory {
             })
             .map(|(at, _)| *at)
             .collect();
+        if !moved.is_empty() {
+            // The memory there may be another mapping now: no import made before is reused.
+            forget_shared();
+        }
         for at in moved {
             if let Some(entry) = self.pieces.remove(&at) {
                 table.unmap(at, entry.bytes)?;
-                entry.piece.free(&self.context);
             }
         }
         for (at, bytes, pointer) in wanted {
             if self.pieces.contains_key(&at) {
                 continue;
             }
-            let piece = import(&self.context, &self.host, pointer as usize, bytes)
+            let piece = shared(&self.context, &self.host, pointer as usize, bytes)
                 .map_err(|error| imported(at, bytes, error))?;
             table.map(at, bytes, piece.address)?;
             self.pieces.insert(
@@ -158,14 +161,4 @@ fn imported(at: u64, bytes: u64, error: Error) -> Error {
     Error::Driver(format!(
         "the wave model's import of guest memory {at:#x}+{bytes:#x}: {error}"
     ))
-}
-
-impl Drop for WaveMemory {
-    fn drop(&mut self) {
-        // Every dispatch was waited for, so nothing on the device uses them.
-        let pieces = std::mem::take(&mut self.pieces);
-        pieces
-            .values()
-            .for_each(|entry| entry.piece.free(&self.context));
-    }
 }

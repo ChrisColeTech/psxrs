@@ -88,10 +88,20 @@ impl Context {
         if portability {
             extensions.push(ash::khr::portability_enumeration::NAME.as_ptr());
         }
-        let create = vk::InstanceCreateInfo::default()
+        let layered = super::driver_settings::offered(&entry);
+        if layered {
+            extensions.push(ash::ext::layer_settings::NAME.as_ptr());
+        }
+        let off = super::driver_settings::ARGUMENT_BUFFERS_OFF;
+        let settings = super::driver_settings::settings(&off);
+        let mut settings = vk::LayerSettingsCreateInfoEXT::default().settings(&settings);
+        let mut create = vk::InstanceCreateInfo::default()
             .application_info(&application)
             .enabled_extension_names(&extensions)
             .flags(instance_flags(portability));
+        if layered {
+            create = create.push_next(&mut settings);
+        }
         // SAFETY: create points to live Rust values and static extension names.
         let instance = unsafe { entry.create_instance(&create, None) }
             .map_err(|error| vk_error("instance creation", error))?;

@@ -21,7 +21,10 @@ use crate::services::platform::context::Context;
 
 #[path = "guest_import.rs"]
 mod guest_import;
-pub(super) use guest_import::{GuestChunk, GuestImports};
+pub(super) use guest_import::GuestImports;
+// The wave model's pieces share these imports; the draw tests' copy of this module has none.
+#[allow(unused_imports)]
+pub(in crate::services::platform) use guest_import::{GuestChunk, forget_shared, shared};
 
 use crate::services::renderer::request::GuestRange;
 

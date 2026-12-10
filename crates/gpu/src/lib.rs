@@ -14,9 +14,10 @@ pub use model::{
 };
 pub use services::{
     BatchTimes, CommandJob, CommandThread, Completion, Done, DrawBuffers, Executor, Flush,
-    FrameParts, Gfx10Counts, Gfx10Queue, Gfx10Spent, Gfx10Textures, Gfx10Times, Host, HostOptions,
-    HostSource, NewTargets, READ_KINDS, Renderer, StreamCopies, WatchChecks, execute_compute,
-    execute_copy, execute_wave, frame_parts, present_split_line, programs, start_measuring,
-    take_batch_times, take_draw_buffers, take_flushes, take_gfx10_textures, take_gfx10_times,
-    take_measures, take_new_targets, take_phases, take_stream_copies, wait_line, watch_check_lines,
+    FrameParts, Gfx10Counts, Gfx10Queue, Gfx10Spent, Gfx10Textures, Gfx10Times, Host, HostImports,
+    HostOptions, HostSource, NewTargets, READ_KINDS, Renderer, StreamCopies, WatchChecks,
+    execute_compute, execute_copy, execute_wave, frame_parts, present_split_line, programs,
+    start_measuring, take_batch_times, take_draw_buffers, take_flushes, take_gfx10_textures,
+    take_gfx10_times, take_host_imports, take_measures, take_new_targets, take_phases,
+    take_stream_copies, wait_line, watch_check_lines,
 };

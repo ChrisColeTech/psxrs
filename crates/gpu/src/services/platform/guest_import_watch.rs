@@ -5,6 +5,12 @@ use super::super::context::Context;
 use super::{Piece, import_now};
 use crate::model::Error;
 
+/// **Diagnostic, opt-in.** `PSXRS_DIAG_IMPORTS`: every host import's bytes and pointer.
+fn diag_imports() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("PSXRS_DIAG_IMPORTS").is_some())
+}
+
 /// Imports `bytes` of this process's memory at `pointer` (4 KiB aligned, mapped while the piece
 /// lives); a failed import is tried once more, and says so.
 pub(in crate::services::platform) fn import(
@@ -22,5 +28,10 @@ pub(in crate::services::platform) fn import(
         })
     };
     let done = os::watch::device_importing(pointer, bytes, attempt);
+    if diag_imports() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map(|it| it.as_secs_f64()).unwrap_or_default();
+        eprintln!("diag import {bytes:#x} at {pointer:#x} (unix {now:.3})");
+    }
     done.ok_or_else(|| Error::Driver("a host import was not run".into()))?
 }

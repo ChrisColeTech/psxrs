@@ -13,7 +13,7 @@ impl GuestMapper for Access {
             let what = format!("placed at {mapped:#x}");
             return Err(failed("amm map", address, size, &what));
         }
-        self.protections.set(address, size, protection)
+        self.recorded(self.protections.set(address, size, protection))
     }
 
     fn unmap(&self, address: u64, size: u64) -> Result<(), RegistryError> {
@@ -62,7 +62,7 @@ impl Access {
     ) -> Result<u64, RegistryError> {
         super::super::refuse_closed(&self.closed, hint, size)?;
         let placed = self.placed(hint, size)?;
-        self.protections.set(placed, size, protection)?;
+        self.recorded(self.protections.set(placed, size, protection))?;
         print_map("map", hint, size, placed);
         Ok(placed)
     }
@@ -93,7 +93,7 @@ impl Access {
         if !self.changing((address, size), || self.image.unmap(address, size)) {
             return Err(failed("unmap", address, size, "could not be unmapped"));
         }
-        self.protections.forget(address, size)
+        self.recorded(self.protections.forget(address, size))
     }
 
     pub(in super::super) fn protected(
@@ -113,7 +113,15 @@ impl Access {
         if access & os::Protections::WRITE != 0 {
             self.now_plain(address, size);
         }
-        self.protections.set(address, size, protection)
+        self.recorded(self.protections.set(address, size, protection))
+    }
+
+    /// After the protections record changed: the device's view of the GPU's memory
+    /// (`GuestSections::live`) is read from it, so the generation moves again once it holds
+    /// the change.
+    fn recorded(&self, done: Result<(), RegistryError>) -> Result<(), RegistryError> {
+        self.moved();
+        done
     }
 
     pub(in super::super) fn is_mapped(&self, address: u64, size: u64) -> bool {

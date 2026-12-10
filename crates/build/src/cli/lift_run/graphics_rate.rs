@@ -6,7 +6,7 @@ mod apr;
 mod audio;
 mod memory;
 
-use memory::{draw_buffers, new_targets, stream_copies};
+use memory::{draw_buffers, host_imports, new_targets, stream_copies};
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -167,6 +167,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&new_targets(&gpu::take_new_targets()));
         line.push_str(&draw_buffers(&gpu::take_draw_buffers()));
         line.push_str(&stream_copies(&gpu::take_stream_copies()));
+        line.push_str(&host_imports(&gpu::take_host_imports()));
         line.push_str(&audio::lines(&os::AudioUse::take()));
         line.push_str(&apr::line(&os::AprUse::take(), &os::ReadOrder::take()));
         for measured in gpu::take_measures() {

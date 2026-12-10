@@ -14,8 +14,11 @@ use crate::model::Error;
 /// The imported host pointer's alignment: both Mac drivers advertise 16 KiB (docs/13 §0.2).
 pub(crate) const IMPORT_ALIGNMENT: u64 = 16 << 10;
 /// The grid a section's imports are cut on: every range in one cell shares one import, so a
-/// frame's thousands of bound buffers make a few imports, not one each.
-pub(crate) const IMPORT_CHUNK: u64 = 4 << 20;
+/// frame's thousands of bound buffers make a few imports, not one each. The wave model cuts
+/// its pieces on the same grid (`wave_memory.rs`), so a draw's cell is the piece the wave
+/// model already imported (`render/guest_import.rs`, `shared`) and the device holds each
+/// byte of the GPU's memory imported once (M7.md §29.1).
+pub(crate) const IMPORT_CHUNK: u64 = 256 << 20;
 
 /// A range of guest memory as this process holds it: the import starts at `base` and covers
 /// `import` bytes (whole grid cells, clipped to the section), and the range is `bytes` long
