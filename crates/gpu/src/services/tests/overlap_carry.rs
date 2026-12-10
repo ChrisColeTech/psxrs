@@ -93,3 +93,14 @@ fn an_end_of_pipe_write_not_done_is_carried_and_lands_with_its_interrupt() {
     assert_eq!(raised.len(), 1);
     assert!(executor.land(&memory).unwrap().is_empty());
 }
+
+/// The host's wrapper hands the buffer's end on: it is sent, not finished.
+#[test]
+fn the_describing_wrapper_sends_at_a_buffers_end() {
+    let memory = Memory::default();
+    let mut sending = Sending::default();
+    let mut executor = Executor::new().unwrap();
+    let mut describing = super::Describing(&mut sending);
+    executor.run(&eop(8, 11), &memory, &mut describing).unwrap();
+    assert_eq!((sending.finished, sending.sent), (0, 2));
+}

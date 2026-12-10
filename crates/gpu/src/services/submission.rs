@@ -88,6 +88,10 @@ impl Renderer for Describing<'_> {
         self.0.send(why)
     }
 
+    fn end_buffer(&mut self) -> Result<(), Error> {
+        self.0.end_buffer()
+    }
+
     fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
         self.0.guest_wrote(written);
     }
