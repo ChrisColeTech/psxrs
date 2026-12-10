@@ -1,19 +1,30 @@
 //! The driver's own settings, given at instance creation through `VK_EXT_layer_settings`
-//! (a host choice, docs/waves/M7.md §29.1). MoltenVK's Metal argument buffers are turned off:
+//! (host choices). MoltenVK's Metal argument buffers are turned off (docs/waves/M7.md §29.1):
 //! with them, a command buffer that binds descriptor sets is prepared with more bytes than its
 //! residency asks for, and the kernel logs `IOGPUCommandDescriptor::prepare ... preparedBytes
 //! != requiredBytes` for it (a device test logged one per process with them, none without).
-//! A driver that isn't MoltenVK ignores a setting for another layer.
+//! MoltenVK's fast math is turned off (docs/waves/F1.md): its default fuses a product into the
+//! next sum across statements and drops the sign of a zero sum (`tests/float_rounding.rs`).
+//! Metal's safe math rounds each statement's operations alone and keeps IEEE zeros; it still
+//! fuses a product and a sum in one expression, so a product is written `fma(l, r, -0.0)`
+//! (`ShaderRegisters::rounds_each_operation`) and modules need no `NoContraction`, which
+//! MoltenVK keeps only by an `[[clang::optnone]]` call per operation. A driver that isn't
+//! MoltenVK ignores a setting for another layer.
 
 use std::ffi::CStr;
+use std::sync::Once;
 
-use ash::{Entry, vk};
+use ash::{Entry, Instance, vk};
 
-/// MoltenVK's layer name and the setting (its environment variable's name), and the value:
-/// 0, never use argument buffers.
+/// MoltenVK's layer name and the settings (their environment variables' names).
 const LAYER: &CStr = c"MoltenVK";
 const ARGUMENT_BUFFERS: &CStr = c"MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS";
-pub(super) const ARGUMENT_BUFFERS_OFF: i32 = 0;
+const FAST_MATH: &CStr = c"MVK_CONFIG_FAST_MATH_ENABLED";
+
+/// The values, in the order of `NAMES`: 0, never use argument buffers; 0
+/// (`MVK_CONFIG_FAST_MATH_NEVER`), compile every Metal shader with safe math.
+pub(super) const VALUES: [i32; 2] = [0, 0];
+const NAMES: [&CStr; 2] = [ARGUMENT_BUFFERS, FAST_MATH];
 
 /// Whether the loader offers `VK_EXT_layer_settings`.
 pub(super) fn offered(entry: &Entry) -> bool {
@@ -28,13 +39,43 @@ pub(super) fn offered(entry: &Entry) -> bool {
     })
 }
 
-/// The settings, reading `off` (`ARGUMENT_BUFFERS_OFF`), which outlives the instance creation.
-pub(super) fn settings(off: &i32) -> [vk::LayerSettingEXT<'_>; 1] {
-    let mut setting = vk::LayerSettingEXT::default()
-        .layer_name(LAYER)
-        .setting_name(ARGUMENT_BUFFERS)
-        .ty(vk::LayerSettingTypeEXT::INT32);
-    setting.value_count = 1;
-    setting.p_values = (off as *const i32).cast();
-    [setting]
+/// The settings, reading `values` (`VALUES`), which outlive the instance creation.
+pub(super) fn settings(values: &[i32; 2]) -> [vk::LayerSettingEXT<'_>; 2] {
+    let setting = |(name, value): (&'static CStr, &i32)| {
+        let mut setting = vk::LayerSettingEXT::default()
+            .layer_name(LAYER)
+            .setting_name(name)
+            .ty(vk::LayerSettingTypeEXT::INT32);
+        setting.value_count = 1;
+        setting.p_values = (value as *const i32).cast();
+        setting
+    };
+    let [first, second] = [0, 1].map(|at| (NAMES[at], &values[at]));
+    [setting(first), setting(second)]
+}
+
+/// Whether the device's compiler rounds each float operation alone: MoltenVK, given the
+/// settings (`layered`). KosmicKrisp fuses an undecorated product into the next sum and has
+/// no setting for it, so it keeps `NoContraction` (F1.md §3), as any other driver does.
+/// The math mode is logged once a process.
+pub(super) fn rounds_each_operation(
+    instance: &Instance,
+    physical: vk::PhysicalDevice,
+    layered: bool,
+) -> bool {
+    let mut driver = vk::PhysicalDeviceDriverProperties::default();
+    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
+    // SAFETY: physical belongs to instance, which is for Vulkan 1.3 (driver properties are
+    // core 1.2), and the chained structure lives through the call.
+    unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+    let rounds = layered && driver.driver_id == vk::DriverId::MOLTENVK;
+    static LOGGED: Once = Once::new();
+    LOGGED.call_once(|| {
+        let mode = match rounds {
+            true => "safe math: each float operation rounds alone, no NoContraction",
+            false => "the driver's: NoContraction on each float operation",
+        };
+        eprintln!("gpu: math mode ({:?}): {mode}", driver.driver_id);
+    });
+    rounds
 }

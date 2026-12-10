@@ -70,7 +70,23 @@ fn all_differ(what: &str, keys: &[Key]) {
 }
 
 pub fn pixel(code: &[u32], enable: u32, user: &[u32]) -> Key {
-    Key::new((false, &bytes(code)), (enable, true), user, None)
+    Key::new((false, &bytes(code)), (enable, (true, false)), user, None)
+}
+
+/// A vertex program's float operations carry `NoContraction` unless the device rounds each
+/// one alone (F1.md), so the two compile to different modules.
+#[test]
+fn the_devices_rounding_changes_a_vertex_module() {
+    // v_cvt_f32_u32 v4, v0; v_mul_f32 v4, v4, v4; exp pos0 v4, v4, v4, v4 done; s_endpgm
+    let code = bytes(&[
+        0x7e08_0d00,
+        0x1008_0904,
+        0xf800_08cf,
+        0x0404_0404,
+        0xbf81_0000,
+    ]);
+    let key = |rounds| Key::new((true, &code), (0, (true, rounds)), &[], None);
+    all_differ("rounding", &[key(false), key(true)]);
 }
 
 /// A T# of this type and a zero S#.
@@ -141,7 +157,7 @@ fn each_fetch_field_is_in_the_key() {
             attributes: attributes.to_vec(),
             ..FetchShader::default()
         };
-        let key = Key::new((true, &code), (0, true), &[0; 4], Some(&fetch));
+        let key = Key::new((true, &code), (0, (true, false)), &[0; 4], Some(&fetch));
         assert_eq!(key.binary().registers.fetch, attributes);
         key
     };

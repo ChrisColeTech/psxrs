@@ -57,6 +57,13 @@ fn run(path: &str, record: &ComputeRecord, binary: &shader::ShaderBinary) -> Rec
             std::hash::Hasher::finish(&hasher)
         );
     }
+    // Every blob after the run, to compare two builds or settings byte for byte (F1).
+    if let Ok(out) = std::env::var("PSXRS_DIAG_D2_DUMP") {
+        std::fs::create_dir_all(&out).expect("dump folder");
+        for (address, bytes) in memory.blobs() {
+            std::fs::write(format!("{out}/{path}-{address:x}.bin"), bytes).expect("write");
+        }
+    }
     memory
 }
 

@@ -35,6 +35,10 @@ pub fn execute_lane(
         .sections()
         .ok_or_else(|| Error::Request("the lane path needs guest memory as sections".into()))?;
     let context = Arc::new(Context::create_selected()?);
+    // Compiled for this device's rounding, as the renderer's dispatch is.
+    let mut binary = binary.clone();
+    binary.registers.rounds_each_operation = context.rounds_each_operation;
+    let binary = &binary;
     let mut memory = LaneMemory::create(Arc::clone(&context))?;
     let mut device = RenderDevice::create(&context)?;
     let mut compute = Compute::create(context)?;

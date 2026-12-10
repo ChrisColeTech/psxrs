@@ -67,6 +67,8 @@ type LinkKey = (Shared<u32>, (u32, bool), Vec<u32>);
 pub(super) struct Modules {
     pub read_scratch: Scratch,
     pub preserves_special_floats: bool,
+    /// The device rounds each float operation alone (`Context::rounds_each_operation`).
+    pub rounds_each_operation: bool,
     programs: Sources<Program>,
     calls: Kept<Shared<u8>, Option<u8>>,
     exports: Kept<Shared<u8>, Vec<ExportControl>>,
@@ -83,10 +85,17 @@ pub(super) struct Modules {
 }
 
 impl Modules {
+    /// The device's float facts every module is told: special floats kept, and each
+    /// operation rounded alone.
+    pub fn floats(&self) -> (bool, bool) {
+        (self.preserves_special_floats, self.rounds_each_operation)
+    }
+
     pub fn new(preserves_special_floats: bool) -> Self {
         Self {
             read_scratch: Scratch::default(),
             preserves_special_floats,
+            rounds_each_operation: false,
             programs: Sources::new(KEPT_PROGRAMS),
             calls: Kept::new(KEPT_PROGRAMS),
             exports: Kept::new(KEPT_PROGRAMS),

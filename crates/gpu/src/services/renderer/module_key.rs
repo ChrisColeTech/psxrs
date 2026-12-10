@@ -21,6 +21,8 @@ pub(super) struct Key {
     code: Shared<u8>,
     input_enable: u32,
     pub preserves_special_floats: bool,
+    /// The device rounds each float operation alone (`Context::rounds_each_operation`).
+    rounds_each_operation: bool,
     user_data: Vec<u32>,
     /// A fetch attribute's registers, components and index register, then its table's dword
     /// and its offset.
@@ -47,7 +49,7 @@ impl Key {
     /// The first compile, which finds where the program's image descriptors are.
     pub fn new(
         (vertex, code): (bool, &Shared<u8>),
-        (input_enable, preserves_special_floats): (u32, bool),
+        (input_enable, (preserves_special_floats, rounds_each_operation)): (u32, (bool, bool)),
         user_data: &[u32],
         fetch: Option<&FetchShader>,
     ) -> Self {
@@ -69,6 +71,7 @@ impl Key {
             code: code.clone(),
             input_enable,
             preserves_special_floats,
+            rounds_each_operation,
             user_data: user_data.iter().map(|word| word & SHAPE_BITS).collect(),
             fetch: attributes.iter().map(fields).collect(),
             tables: Vec::new(),
@@ -137,6 +140,7 @@ impl Key {
     pub fn binary(&self) -> ShaderBinary {
         let mut registers = ShaderRegisters::graphics(self.user_data.clone(), self.input_enable);
         registers.preserves_special_floats = Some(self.preserves_special_floats);
+        registers.rounds_each_operation = self.rounds_each_operation;
         registers.assume_2d_images = self.assume_2d_images;
         registers.tables = self.tables.clone();
         registers.untyped_formats = self.untyped.clone();
