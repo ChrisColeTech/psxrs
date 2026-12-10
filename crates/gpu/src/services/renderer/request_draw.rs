@@ -160,6 +160,8 @@ impl DeviceRenderer {
                     ));
                 }
             }
+            let state = (raster, depth_test, stencil);
+            let (raster, depth_test, stencil) = super::draw_override::overridden(hashes, state);
             Ok(Some(DrawRequest {
                 colors,
                 feedback: Vec::new(),

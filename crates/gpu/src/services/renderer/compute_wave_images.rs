@@ -82,6 +82,7 @@ fn bound(
         let integers = image.number != TexelNumber::Float;
         let (key, view) = stored_key(&described, image.shape, (false, integers))?;
         let target = target_read(&described, is_target(at));
+        super::wave_tsharps::image(image.binding, &described, is_target(at), guest);
         let reads = (&mut read, &mut *cache);
         let texels = kept::texels_for(&described, target, keeps, &key, reads, guest)?;
         if image.stored && !target {

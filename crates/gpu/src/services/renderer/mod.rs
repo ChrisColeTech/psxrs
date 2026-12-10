@@ -14,6 +14,7 @@ pub(crate) mod compute_wave_images;
 mod device;
 mod draw_log;
 mod draw_looks;
+mod draw_override;
 #[path = "draw_trace.rs"]
 pub(crate) mod draw_trace;
 mod draw_words;
@@ -48,6 +49,7 @@ mod vertex_range;
 mod watch;
 pub(crate) mod wave_texels;
 pub(crate) mod wave_time;
+mod wave_tsharps;
 use super::executor::Renderer;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::model::{Dispatch, Draw, Error, Registers};
