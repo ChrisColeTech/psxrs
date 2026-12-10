@@ -20,13 +20,10 @@ pub(super) fn shown_aspect(
 ) -> Result<vk::ImageAspectFlags, Error> {
     let stencil = vk::ImageAspectFlags::STENCIL;
     let at = texture.address;
-    if at == address {
+    // Only a T# at a stencil plane names another address than a depth-stencil target's own
+    // (`stencil_planes.rs`); any other texture shows the target as before.
+    if at == address || !image.contains(stencil) {
         return Ok(image & !stencil);
-    }
-    if !image.contains(stencil) {
-        return Err(Error::Driver(format!(
-            "a texture at {at:#x} bound as the target at {address:#x}, which has no stencil plane"
-        )));
     }
     // The plane holds a byte a texel; a T# of another texel size reads another layout.
     if element(texture.data_format) != Some((1, 1)) {

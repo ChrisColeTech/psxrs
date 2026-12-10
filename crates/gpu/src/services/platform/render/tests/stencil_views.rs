@@ -47,12 +47,15 @@ fn a_t_sharp_at_the_stencil_base_binds_the_stencil_aspect() {
 }
 
 #[test]
-fn a_plane_the_target_cannot_show_is_refused() {
+fn only_a_depth_stencil_target_shows_its_plane() {
+    // A target with no stencil plane shows itself whatever the T#'s address says (kept
+    // tables and tests bind T#s whose address is not the target's).
     let depth = vk::ImageAspectFlags::DEPTH;
-    assert!(
-        shown_aspect(depth, Z, &texture(PLANE, 1)).is_err(),
-        "no stencil plane"
-    );
+    let shown = shown_aspect(depth, Z, &texture(PLANE, 1)).expect("the depth");
+    assert_eq!(shown, depth);
+    let color = vk::ImageAspectFlags::COLOR;
+    let shown = shown_aspect(color, Z, &texture(0, 10)).expect("a colour");
+    assert_eq!(shown, color);
     // A 32-bit T# at the plane would read another layout than a byte a texel.
     assert!(shown_aspect(DEPTH_STENCIL, Z, &texture(PLANE, 4)).is_err());
 }
