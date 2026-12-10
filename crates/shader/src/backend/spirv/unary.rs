@@ -56,8 +56,7 @@ impl Emitter<'_> {
             UnaryOp::Log2 => self.glsl(GLOp::Log2, &[x])?,
             UnaryOp::SinTurns | UnaryOp::CosTurns => {
                 let turn = self.float_constant(std::f32::consts::TAU);
-                let radians = self.instruction(Op::FMul, float, &[x, turn])?;
-                self.rounds_alone(radians);
+                let radians = self.product(x, turn)?;
                 let function = if op == UnaryOp::SinTurns {
                     GLOp::Sin
                 } else {

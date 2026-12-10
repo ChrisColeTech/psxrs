@@ -54,6 +54,9 @@ pub(crate) struct Context {
     /// The greatest anisotropy a sampler may have; `None` when the device has none.
     pub max_anisotropy: Option<f32>,
     pub supported: Supported,
+    /// The device's compiler rounds each float operation alone, so modules compiled for it
+    /// leave `NoContraction` off (`ShaderRegisters::rounds_each_operation`, F1.md).
+    pub rounds_each_operation: bool,
     /// The mesh draw's command, where `supported.mesh` is.
     pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
     pub place: Place,
@@ -92,8 +95,8 @@ impl Context {
         if layered {
             extensions.push(ash::ext::layer_settings::NAME.as_ptr());
         }
-        let off = super::driver_settings::ARGUMENT_BUFFERS_OFF;
-        let settings = super::driver_settings::settings(&off);
+        let values = super::driver_settings::VALUES;
+        let settings = super::driver_settings::settings(&values);
         let mut settings = vk::LayerSettingsCreateInfoEXT::default().settings(&settings);
         let mut create = vk::InstanceCreateInfo::default()
             .application_info(&application)
@@ -107,6 +110,11 @@ impl Context {
             .map_err(|error| vk_error("instance creation", error))?;
         match Self::create_device(&instance, index, presenting) {
             Ok(parts) => Ok(Self {
+                rounds_each_operation: super::driver_settings::rounds_each_operation(
+                    &instance,
+                    parts.physical,
+                    layered,
+                ),
                 mesh_tasks: parts
                     .supported
                     .mesh

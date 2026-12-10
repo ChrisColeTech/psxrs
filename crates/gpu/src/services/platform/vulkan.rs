@@ -17,6 +17,11 @@ pub fn execute_wave(
     groups: [u32; 3],
     guest: &dyn os::GuestAccess,
 ) -> Result<(), Error> {
+    let context = Arc::new(Context::create_selected()?);
+    // Compiled for this device's rounding, as the renderer's dispatch is.
+    let mut binary = binary.clone();
+    binary.registers.rounds_each_operation = context.rounds_each_operation;
+    let binary = &binary;
     let compile = |binary: &shader::ShaderBinary| {
         shader::compile_wave(binary, resources).map_err(|error| Error::Shader(error.to_string()))
     };
@@ -35,7 +40,6 @@ pub fn execute_wave(
     let sections = guest
         .sections()
         .ok_or_else(|| Error::Request("the wave model needs guest memory as sections".into()))?;
-    let context = Arc::new(Context::create_selected()?);
     let mut runner = WaveRunner::create(Arc::clone(&context), None)?;
     let mut device = super::RenderDevice::create(&context)?;
     let mut compute = super::Compute::create(context)?;

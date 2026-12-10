@@ -39,6 +39,7 @@ fn compile(
     modules: &Modules,
 ) -> Result<Arc<super::modules::Module>, Error> {
     binary.registers.preserves_special_floats = Some(preserves);
+    binary.registers.rounds_each_operation = modules.rounds_each_operation;
     modules.compile(binary)
 }
 

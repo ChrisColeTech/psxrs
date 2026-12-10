@@ -68,6 +68,8 @@ pub(crate) struct Modules {
     /// Each program's formatted loads (`shader::fetch_plan`: a function of the program), by the
     /// same inputs.
     plans: Mutex<ByInput<Arc<FetchPlan>>>,
+    /// The device rounds each float operation alone (`Context::rounds_each_operation`).
+    pub rounds_each_operation: bool,
 }
 
 impl Default for Modules {
@@ -82,6 +84,7 @@ impl Modules {
             modules: Mutex::new(ByInput::new(limit)),
             scratch: Mutex::default(),
             plans: Mutex::new(ByInput::new(limit)),
+            rounds_each_operation: false,
         }
     }
 

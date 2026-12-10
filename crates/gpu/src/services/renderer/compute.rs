@@ -44,12 +44,13 @@ impl DeviceRenderer {
         }
         let resources = registers.get(COMPUTE_RESOURCES);
         let program = crate::services::programs::load(address, memory)?;
-        let binary = compute_binary(registers, &program).map_err(|error| {
+        let mut binary = compute_binary(registers, &program).map_err(|error| {
             Error::Unsupported(format!(
                 "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
                 dispatch.groups, program.hash
             ))
         })?;
+        binary.registers.rounds_each_operation = self.rounds_each_operation;
         super::compute_dump::dump(
             program.hash,
             &binary.code,

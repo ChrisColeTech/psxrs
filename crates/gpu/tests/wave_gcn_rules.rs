@@ -135,6 +135,9 @@ fn a_sixteen_bit_element_reads_its_own_two_bytes() {
 /// W-1: `v_mov_b32 v1, s4`; `v_mov_b32 v4, s5`; `v_mad_f32 v2, v1, v1, v4`, with s4 = 1 +
 /// 2^-12 and s5 = -(1 + 2^-11). `v_mad_f32` rounds its product (it is not `v_fma_f32`): 1 +
 /// 2^-11 + 2^-24 rounds (to even) to 1 + 2^-11, so the sum is 0; fused, it would be 2^-24.
+/// Since F1 (docs/waves/F1.md) the module carries `NoContraction` only on a device that
+/// fuses; on MoltenVK the product is `fma(l, r, -0.0)` under Metal's safe math, and this test
+/// is what showed safe math alone is not enough (the product and sum are one MSL expression).
 #[test]
 fn a_product_rounds_before_the_next_sum() {
     let (a, c) = (1.0f32 + 2f32.powi(-12), -(1.0f32 + 2f32.powi(-11)));

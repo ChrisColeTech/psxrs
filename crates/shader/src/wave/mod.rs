@@ -82,7 +82,9 @@ pub fn compile_wave(binary: &ShaderBinary, resources: u32) -> Result<WaveModule,
         (facts.names.iter()).any(|name| writes.iter().any(|start| name.starts_with(start)));
     let plan = plan::Plan::of(&instructions, &facts)?;
     let both = (&facts, &images);
-    let (spirv, uses_gds, shared_bytes) = emit::emit(&instructions, both, &plan, &entry)?;
+    let rounded = registers.rounds_each_operation;
+    let (spirv, uses_gds, shared_bytes) =
+        emit::emit(&instructions, both, &plan, (&entry, rounded))?;
     Ok(WaveModule {
         spirv,
         entry,
