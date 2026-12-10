@@ -50,7 +50,11 @@ shadPS4 and PS4Recomp's fork are GPL, psxrs is MIT — never copy code).
   step 2 trace is invalid because another heavy program (NFSMWRecomp, ~660% CPU plus the GPU)
   ran beside it. It is not merged and does not include `909c2744` (L1). Its numbers, D4's leads
   and next steps are in `docs/waves/R1-DRAW.md` on that branch. Merge only after it is brought up
-  to date with `macos` and an A/B at the pier, on a quiet machine, shows a gain.
+  to date with `macos` and an A/B at the pier, on a quiet machine, shows a gain. Before merging,
+  check its guarded-read change (signal mask no longer saved; the fault handler unblocks its own
+  signal), which has no direct test, and its unchecked device-test failures (`depth_ranges` x2,
+  `barriers::a_draw_samples_its_own_depth_only_read_only`, `stored_srgb`, `batch_timing`) against
+  base. Its idea for copy-split passes: put part copies in a command buffer ahead of the batch.
 - **W3's branch** is folded into L1 and deleted.
 - `m7b-bisect-wip` is an old unmerged bisect harness.
 
