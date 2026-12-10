@@ -48,6 +48,24 @@ impl<T> CloseGate<T> {
             .map_err(|_| Error::Driver(LOCK_POISONED.into()))
     }
 
+    /// As `retained`, but `None` while the value stays in use past `patience`: a capture asked
+    /// for on the window's thread must not wait out a long submission, which holds it.
+    pub fn retained_within(&self, patience: std::time::Duration) -> Option<MutexGuard<'_, T>> {
+        let start = std::time::Instant::now();
+        loop {
+            match self.value.try_lock() {
+                Ok(value) => return Some(value),
+                Err(std::sync::TryLockError::Poisoned(_)) => return None,
+                Err(std::sync::TryLockError::WouldBlock) if start.elapsed() >= patience => {
+                    return None;
+                }
+                Err(std::sync::TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            }
+        }
+    }
+
     pub fn close(&self, detach: impl FnOnce(&mut T) -> Result<(), Error>) -> Result<(), Error> {
         self.closing.store(true, Ordering::Release);
         note("presentation stop: new device access refused; draining the current user");

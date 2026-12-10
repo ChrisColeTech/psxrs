@@ -1,6 +1,9 @@
 //! Host presentation policy, not guest timing or vblank emulation.
 pub const WAIT_NS: u64 = 5_000_000_000;
 pub const ACQUIRE_NS: u64 = 1_000_000_000;
+/// How long a capture of the last frame waits for a submission that holds the presenter; then
+/// it has none, and the window's thread (which answers the control socket too) goes on.
+pub const CAPTURE_PATIENCE: std::time::Duration = std::time::Duration::from_secs(3);
 pub const MAINTENANCE_REQUIRED: &str =
     "window presentation requires VK_EXT_swapchain_maintenance1 and swapchainMaintenance1";
 pub const SURFACE_REQUIRED: &str =

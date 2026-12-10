@@ -331,6 +331,15 @@ steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
          "(press Cross~3 ; 3 | shot menu) * 3",
          "(press LLeft~1 ; 1 | press RRight~0.6 ; 1 | press Cross~0.5 ; 2 | shot play) * 20"]
 
+[secondson-crawl]
+extends = "secondson-play"
+about = "secondson-play's route to the intro's text crawl, then minutes of waiting with no input: does the crawl end on its own, as First Light's does, and what comes after it"
+seconds = 600
+window = [0, 600]
+sheet_every = 30
+steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
+         "(press Cross~3 ; 3 | shot menu) * 3", "(wait 30 | shot crawl) * 16"]
+
 # The intro's device-loss soak (docs/waves/M7.md §26): 200 s of the intro and its scene draws,
 # no input, a picture every 20 s. The hang gate is five of these in a row with no device loss.
 [firstlight-soak]

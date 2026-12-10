@@ -149,3 +149,16 @@ fn running_vulkan_errors_keep_their_operation_and_code_at_the_hle_boundary() {
         assert!(error.detail.contains(&code.to_string()));
     }
 }
+
+/// A capture waits a while for a submission that holds the value, then goes without it.
+#[test]
+fn a_held_value_is_given_up_after_the_patience() {
+    let gate = CloseGate::new(1);
+    let held = gate.enter().unwrap();
+    let patience = Duration::from_millis(20);
+    let start = std::time::Instant::now();
+    assert!(gate.retained_within(patience).is_none());
+    assert!(start.elapsed() >= patience);
+    drop(held);
+    assert_eq!(gate.retained_within(patience).as_deref(), Some(&1));
+}

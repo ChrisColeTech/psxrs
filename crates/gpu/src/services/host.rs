@@ -87,7 +87,8 @@ impl Host {
 
     /// The frame last presented: width, height and its texels as B, G, R, A bytes.
     pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let mut presenter = self.presenter.retained().ok()?;
+        let patience = crate::constants::present::CAPTURE_PATIENCE;
+        let mut presenter = self.presenter.retained_within(patience)?;
         let (shape, bytes) = presenter.last_surface().ok()??;
         drop(presenter);
         Some((shape.width, shape.height, shape.to_bgra(&bytes)))

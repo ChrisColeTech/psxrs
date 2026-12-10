@@ -4,17 +4,25 @@ capture's file came 18 s later, and the run had already ended). Retried once: on
 player still answers its status and its frames still advance, the same capture is asked for
 again and its file waited for, longer than the player's own limit. A file from either request
 counts. A player that has stopped answering or flipping, or a second timeout, ends the run.
+
+The player itself answers "no retained game frame" when its presenter stayed busy past the
+capture's 3 s patience (a long submission holds it, M7.md §28.11), so that its window thread
+keeps answering: that is a capture that ran out of time too, and is retried the same way. The
+frames must advance within the retry's wait; one status alone doesn't decide it, as a loading
+frame can take longer than the patience.
 """
 import time
 
 # How long the retry waits for the capture's file: the player gives up on a reply after 10 s.
 RETRY_WAIT = 30.0
 POLL = 0.5
+BUSY = 'no retained game frame'
 
 
 def timed_out(reply):
-    """Whether a capture's reply says it ran out of time (the player's limit, or our pipe's)."""
-    return reply is None or 'timed out' in reply
+    """Whether a capture's reply says it ran out of time (the player's limit, our pipe's, or the
+    presenter's patience)."""
+    return reply is None or 'timed out' in reply or BUSY in reply
 
 
 def landed(path):
@@ -31,6 +39,9 @@ def retry(run, file, path, frames_before, stop):
     `stop` (the run's Stop) with why not. Every outcome is noted and said."""
     asked = run.now()
     run.check()
+    while not run.mute and run.frames <= frames_before and run.now() - asked < RETRY_WAIT:
+        time.sleep(POLL)
+        run.check()
     if run.mute or run.frames <= frames_before:
         why = 'not answering its status' if run.mute else 'its frames stopped at %d' % run.frames
         run.note(capture_retry=file, outcome='not retried', why=why)
