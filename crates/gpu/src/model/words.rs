@@ -57,6 +57,12 @@ impl WordWriter {
     }
 }
 
+/// Little-endian bytes as words; a part word at the end is left out.
+pub fn words_of(bytes: &[u8]) -> Vec<u32> {
+    let (words, _) = bytes.as_chunks::<4>();
+    words.iter().map(|it| u32::from_le_bytes(*it)).collect()
+}
+
 /// Words being read.
 #[derive(Debug)]
 pub struct WordReader {

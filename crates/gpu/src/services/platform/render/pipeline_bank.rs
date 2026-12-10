@@ -21,7 +21,7 @@ use crate::model::Error;
 use crate::model::cache_record::key_of;
 use crate::services::kept::Shared;
 use crate::services::module_store::ModuleStore;
-use crate::services::phases::pipeline_created;
+use crate::services::phases::{in_frame, pipeline_created};
 use crate::services::platform::context::Context;
 use crate::services::renderer::request::DrawRequest;
 use crate::services::single_flight::Flight;
@@ -101,8 +101,10 @@ impl PipelineBank {
     /// The draw's pipeline: one built at once, one being built when it is, and otherwise the
     /// one built here.
     pub(super) fn take(self: &Arc<Self>, key: PipelineKey) -> Result<Arc<Pipeline>, Error> {
+        let start = std::time::Instant::now();
         let (pipeline, built) = self.flight.get_or_build(&key, |key| self.create(key))?;
         if built {
+            in_frame("pipeline created at its draw", start);
             self.counts[2].fetch_add(1, Ordering::Relaxed);
             let bank = Arc::downgrade(self);
             self.pool.submit(false, move || {
@@ -157,13 +159,7 @@ impl PipelineBank {
             let bytes = store
                 .fetch(KIND_SPIRV, name)
                 .ok_or("a module's words are gone")?;
-            let words: Vec<u32> = bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|it| u32::from_le_bytes(*it))
-                .collect();
-            let words = Shared::from(words);
+            let words = Shared::from(crate::model::words::words_of(&bytes));
             modules.insert(name, words.clone());
             Ok::<_, String>(words)
         };

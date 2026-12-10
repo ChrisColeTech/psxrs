@@ -15,8 +15,9 @@ use super::context::Context;
 use crate::constants::cache::{KIND_SPIRV, KIND_WAVE_PIPELINE};
 use crate::model::Error;
 use crate::model::cache_record::key_of;
-use crate::model::words::{WordReader, WordWriter};
+use crate::model::words::{WordReader, WordWriter, words_of};
 use crate::services::module_store::ModuleStore;
+use crate::services::phases::{in_frame, pipeline_created};
 use crate::services::single_flight::Flight;
 use crate::services::worker_pool::WorkerPool;
 
@@ -85,17 +86,20 @@ impl WaveBank {
     }
 
     fn create(&self, spirv: &[u32], kinds: &Kinds) -> Result<Objects, Error> {
-        crate::services::phases::pipeline_created();
+        pipeline_created();
         Objects::create(&self.context, spirv, kinds)
     }
 
     /// The pipeline and set for a dispatch of `spirv` with `kinds`.
     pub(super) fn take(self: &Arc<Self>, spirv: &[u32], kinds: &Kinds) -> Result<Objects, Error> {
-        let bytes = words_bytes(spirv);
+        let (bytes, start) = (words_bytes(spirv), std::time::Instant::now());
         let key = (key_of(&[&bytes]), kinds.clone());
         if self.flight.holds(&key) {
             let made = |_: &Key| self.create(spirv, kinds).map(|it| Mutex::new(Some(it)));
-            let (held, _) = self.flight.get_or_build(&key, made)?;
+            let (held, built) = self.flight.get_or_build(&key, made)?;
+            if built {
+                in_frame("wave pipeline created at its dispatch", start);
+            }
             self.flight.forget(&key);
             let taken = held.lock().unwrap_or_else(PoisonError::into_inner).take();
             if let Some(objects) = taken {
@@ -105,6 +109,7 @@ impl WaveBank {
         }
         self.count(3);
         let objects = self.create(spirv, kinds)?;
+        in_frame("wave pipeline created at its dispatch", start);
         let bank = Arc::downgrade(self);
         self.pool.submit(false, move || {
             if let Some(bank) = bank.upgrade() {
@@ -161,19 +166,14 @@ impl WaveBank {
         if !self.flight.start(key) {
             return;
         }
-        let words = self
+        let bytes = self
             .store
             .as_ref()
-            .and_then(|store| store.fetch(KIND_SPIRV, key.0));
-        let words: Option<Vec<u32>> = words.map(|bytes| {
-            bytes
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .map(|it| u32::from_le_bytes(*it))
-                .collect()
-        });
-        match words.map(|words| self.create(&words, &key.1)) {
+            .and_then(|it| it.fetch(KIND_SPIRV, key.0));
+        match bytes
+            .map(|bytes| words_of(&bytes))
+            .map(|words| self.create(&words, &key.1))
+        {
             Some(Ok(objects)) => {
                 self.count(1);
                 self.flight.done(key.clone(), Mutex::new(Some(objects)));
