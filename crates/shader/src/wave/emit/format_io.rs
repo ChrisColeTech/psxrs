@@ -175,26 +175,9 @@ impl Emitter<'_> {
             }
         }
         let active = self.active()?;
+        // Written where the element lies in its dwords (`element_bits.rs`).
         self.ordered(place.address.0, components * 4, active, |emitter, keep| {
-            for (word, (value, mask)) in (0..).zip(data.into_iter().zip(masks)) {
-                let inside = emitter.inside(place, word * 4)?;
-                let writes = emitter.test(Op::LogicalAnd, keep, inside)?;
-                let address = emitter.add_bytes(place.address, word * 4)?;
-                let all = emitter.u(u32::MAX);
-                let full = emitter.test(Op::IEqual, mask, all)?;
-                let some = emitter.nonzero(mask)?;
-                let partial = emitter.not(full)?;
-                let partial = emitter.test(Op::LogicalAnd, partial, some)?;
-                let (whole, part) = (
-                    emitter.test(Op::LogicalAnd, writes, full)?,
-                    emitter.test(Op::LogicalAnd, writes, partial)?,
-                );
-                emitter.guest_store(address, value, whole)?;
-                let kept = emitter.op(Op::Not, emitter.ty.u32, &[mask])?;
-                emitter.guest_atomic(Op::AtomicAnd, address, (kept, None), part)?;
-                emitter.guest_atomic(Op::AtomicOr, address, (value, None), part)?;
-            }
-            Ok(())
+            emitter.store_placed(place, (data, masks), keep)
         })
     }
 }
