@@ -8,7 +8,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{ImageShape, ShaderBinary, TexelNumber, WaveModule, compile_wave};
+use shader::{ImageShape, ShaderBinary, TexelNumber, WaveModule};
 
 use super::compute_state::{DispatchState, Key, Numbers, refused};
 use super::compute_wave_images::{WaveRun, run_wave};
@@ -20,6 +20,9 @@ use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::executor::QueuedWrite;
 use crate::services::platform::{Compute, WaveRunner};
+
+#[path = "compute_wave_store.rs"]
+mod store;
 
 /// What each of the module's images of integer texels holds, and each image's shape where
 /// its T#'s type says another than the module's, by binding, from the T#s: none when the
@@ -105,10 +108,12 @@ impl DispatchState {
             runner,
             texels,
             wrote,
+            store,
+            wave_bank,
             ..
         } = self;
         let compile = |binary: &ShaderBinary| {
-            compile_wave(binary, key.2)
+            store::compile(store.as_deref(), binary, key.2)
                 .map_err(|error| format!("the wave model refuses it: {error}"))
         };
         let compiled = waves.entry(key.clone()).or_insert_with(|| compile(binary));
@@ -146,7 +151,7 @@ impl DispatchState {
         })?;
         let runner = match runner {
             Some(runner) => runner,
-            empty => empty.insert(WaveRunner::create(Arc::clone(context))?),
+            empty => empty.insert(WaveRunner::create(Arc::clone(context), wave_bank.clone())?),
         };
         let gds = match module.uses_gds {
             true => {

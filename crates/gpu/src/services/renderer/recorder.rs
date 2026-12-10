@@ -23,7 +23,9 @@ use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
-use crate::services::platform::{HostSpans, KeptIndex, RenderDevice, TableImageIndex};
+use crate::services::platform::{
+    HostSpans, KeptIndex, PipelineBank, RenderDevice, TableImageIndex,
+};
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
@@ -46,6 +48,7 @@ pub(crate) struct Recorder {
     /// The kept tables' images, looked up as `textures` are (`TableImageIndex`).
     table_images: TableImageIndex,
     robust: bool,
+    pipelines: Arc<PipelineBank>, // asked for each queued draw's pipeline (`pipeline_bank.rs`)
 }
 
 fn poisoned() -> Error {
@@ -64,6 +67,7 @@ impl Recorder {
             host_spans: HostSpans::aligned(device.storage_alignment()),
             textures: device.texture_index(),
             table_images: device.table_images(),
+            pipelines: device.pipelines(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: DrawnTargets::default(),
@@ -97,6 +101,7 @@ impl Recorder {
         let feedback = own_targets(&request);
         request.feedback = feedback;
         self.note_targets(&request);
+        self.pipelines.ask_for(&request);
         let device = Arc::clone(&self.device);
         self.thread.push_frame(Box::new(move || {
             let mut device = locked(&device).map_err(|error| error.into_registry("record"))?;

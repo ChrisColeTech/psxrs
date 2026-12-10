@@ -5,8 +5,8 @@
 //! device, and our stored driver version matches too: a stale or foreign file is never handed
 //! to the driver; the cache then starts empty and says why.
 
-use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::path::PathBuf;
+use std::sync::{Condvar, Mutex, PoisonError, RwLock, RwLockReadGuard};
 
 use ash::vk;
 use sha2::{Digest, Sha256};
@@ -101,9 +101,13 @@ pub(crate) fn unwrap<'a>(maker: &Maker, bytes: &'a [u8]) -> Result<&'a [u8], Str
 
 /// The device's cache, and the file it is kept in once one is named.
 pub(crate) struct PipelineCache {
-    handle: vk::PipelineCache,
+    /// Held for reading while a pipeline is made with it, for writing while a loaded file
+    /// takes its place (`pipeline_cache_load.rs`).
+    handle: RwLock<vk::PipelineCache>,
     maker: Maker,
     file: Mutex<Option<PathBuf>>,
+    /// Whether a file is being loaded: until it is, nothing is saved over it.
+    loading: (Mutex<bool>, Condvar),
 }
 
 impl PipelineCache {
@@ -113,56 +117,37 @@ impl PipelineCache {
         let handle = unsafe { device.create_pipeline_cache(&info, None) }
             .map_err(|error| vk_error("pipeline-cache creation", error))?;
         Ok(Self {
-            handle,
+            handle: RwLock::new(handle),
             maker,
             file: Mutex::new(None),
+            loading: Default::default(),
         })
     }
 
-    /// What every pipeline is made with.
-    pub fn handle(&self) -> vk::PipelineCache {
-        self.handle
+    /// What every pipeline is made with; the guard is held until the pipeline is made.
+    pub fn handle(&self) -> RwLockReadGuard<'_, vk::PipelineCache> {
+        self.handle.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Names the file the cache is kept in, and merges what a valid one holds. The line says
-    /// what happened; a refused or unreadable file leaves the cache empty.
-    pub fn load(&self, device: &ash::Device, path: &Path) -> Result<String, Error> {
-        if let Ok(mut file) = self.file.lock() {
-            *file = Some(path.to_path_buf());
-        }
-        let shown = path.display();
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) => return Ok(format!("pipeline cache {shown}: empty ({error})")),
-        };
-        let payload = match unwrap(&self.maker, &bytes) {
-            Ok(payload) => payload,
-            Err(why) => return Ok(format!("pipeline cache {shown}: not used: {why}")),
-        };
-        let info = vk::PipelineCacheCreateInfo::default().initial_data(payload);
-        // SAFETY: payload is live through the call and was checked against this device.
-        let loaded = unsafe { device.create_pipeline_cache(&info, None) }
-            .map_err(|error| vk_error("pipeline-cache load", error))?;
-        // SAFETY: both caches are this device's; nothing uses `handle` yet (load runs when the
-        // host is made, before any pipeline).
-        let merged = unsafe { device.merge_pipeline_caches(self.handle, &[loaded]) };
-        // SAFETY: `loaded` is ours and no longer used.
-        unsafe { device.destroy_pipeline_cache(loaded, None) };
-        merged.map_err(|error| vk_error("pipeline-cache merge", error))?;
-        Ok(format!(
-            "pipeline cache {shown}: {} bytes loaded",
-            payload.len()
-        ))
-    }
-
-    /// Writes the cache to its file (a temporary file, then a rename), when one is named.
+    /// Writes the cache to its file (a temporary file, then a rename), when one is named and
+    /// no file is being loaded into it.
     pub fn save(&self, device: &ash::Device) -> Result<Option<String>, String> {
+        if *self
+            .loading
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+        {
+            return Ok(None);
+        }
         let Some(path) = self.file.lock().ok().and_then(|file| file.clone()) else {
             return Ok(None);
         };
+        let handle = self.handle();
         // SAFETY: the cache is this device's and live.
-        let payload = unsafe { device.get_pipeline_cache_data(self.handle) }
+        let payload = unsafe { device.get_pipeline_cache_data(*handle) }
             .map_err(|error| format!("pipeline cache data: {error}"))?;
+        drop(handle);
         let failed = |error: std::io::Error| format!("{}: {error}", path.display());
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(failed)?;
@@ -183,10 +168,14 @@ impl PipelineCache {
         if let Err(error) = self.save(device) {
             eprintln!("pipeline cache not saved: {error}");
         }
+        let handle = *self.handle.write().unwrap_or_else(PoisonError::into_inner);
         // SAFETY: no pipeline is being made: the device is about to be destroyed.
-        unsafe { device.destroy_pipeline_cache(self.handle, None) };
+        unsafe { device.destroy_pipeline_cache(handle, None) };
     }
 }
+
+#[path = "pipeline_cache_load.rs"]
+mod load;
 
 #[cfg(test)]
 #[path = "tests/pipeline_cache.rs"]
