@@ -165,9 +165,9 @@ and `executor/wait_order.rs` then met a `WAIT_REG_MEM` from memory as it was whi
 flight still wrote the word. `queued_word` now answers that such a word can't be read in order.
 
 **Retirements** (`PSXRS_DIAG_RETIRES=1`, the run's last count): in `l1-lane-1`, before
-the read plans, host writes caused 19929 of 29500 (68%); in `l1-lane-3` none do. What's left: runs all in flight,
-label landing, lane parts full, host read, lane alone (a dispatch with images, before and
-after), wave alone.
+the read plans, host writes caused 19929 of 29500 (68%); in `l1-lane-3` none do. What's
+left: runs all in flight, label landing, lane parts full, host read, lane alone (a dispatch
+with images, before and after), wave alone.
 
 **Second Son** was not run: the lead narrowed this wave to First Light and checks Second Son
 after the merge.
