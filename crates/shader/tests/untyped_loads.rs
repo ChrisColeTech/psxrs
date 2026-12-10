@@ -38,16 +38,19 @@ fn program(formats: &[u32], planning: bool) -> ShaderBinary {
     }
 }
 
-/// What channel x is exported as.
+/// What channel x is exported as; a narrow element's range test (the channel where the
+/// element is inside its V#, else 0) is looked through to the channel.
 fn exported(binary: &ShaderBinary) -> ValueKind {
     let compiled = compile(binary).expect("compiles");
     assert!(support::spirv_val(&compiled.spirv), "spirv-val is required");
     let Some(Operation::Export { values, .. }) = compiled.ir.block.first() else {
         panic!("{:?}", compiled.ir.block);
     };
-    compiled.ir.values[values[0].expect("x").0 as usize]
-        .kind
-        .clone()
+    let kind = |id: shader::ValueId| compiled.ir.values[id.0 as usize].kind.clone();
+    match kind(values[0].expect("x")) {
+        ValueKind::Select { if_true, .. } => kind(if_true),
+        other => other,
+    }
 }
 
 #[test]

@@ -81,6 +81,50 @@ fn vop2_lane_reads_and_writes_match_gcn_and_the_wave_model() {
     assert_eq!(lanes.read(64), lane_select_expected(), "the lane path");
 }
 
+/// `s_load_dwordx4 s[4:7], s[0:1], 0`; `v_lshlrev_b32 v1, 8, v0`; `v_or_b32 v1, 0xab0007,
+/// v1`; `s_waitcnt lgkmcnt(0)`; `buffer_store_format_x v1, v0, s[4:7], 0 idxen`; `s_endpgm`.
+const NARROW_STORE: [u32; 8] = [
+    0xc082_0100,
+    0x3402_0088,
+    0x3802_02ff,
+    0x00ab_0007,
+    0xbf8c_007f,
+    0xe010_2000,
+    0x8001_0100,
+    0xbf81_0000,
+];
+
+/// First Light's `5b1e2375` (docs/waves/S1.md): a formatted store through a V# in a table, of
+/// data format 16 UINT and stride 2, writes each lane's low 16 bits to its own two bytes, so
+/// two lanes share a dword and the words past the 64 elements keep theirs. The lane path once
+/// took the table V#'s format as 0 (raw dwords), leaving each dword one lane's word.
+#[test]
+fn a_sixteen_bit_store_through_a_table_writes_two_bytes_on_both_paths() {
+    if !enabled() {
+        return;
+    }
+    let table = GUEST + 0x800;
+    let descriptor = [GUEST as u32, 2 << 16, 64, 4 | 4 << 12 | 2 << 15];
+    let user = vec![table as u32, (table >> 32) as u32];
+    let binary = binary(&NARROW_STORE, user, 2 << 1, [64, 1, 1]);
+    let (mut lanes, mut waves) = (Memory::new(), Memory::new());
+    for memory in [&mut lanes, &mut waves] {
+        for (i, word) in (0..).zip(descriptor) {
+            memory.put(table + 4 * i, word);
+        }
+    }
+    gpu::execute_lane(&binary, [1, 1, 1], &lanes).unwrap_or_else(|error| panic!("{error:?}"));
+    gpu::execute_wave(&binary, 2 << 1, [1, 1, 1], &waves)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+    let element = |lane: u32| (lane << 8 | 7) & 0xffff;
+    let mut expected: Vec<u32> = (0..32)
+        .map(|i| element(2 * i + 1) << 16 | element(2 * i))
+        .collect();
+    expected.extend([wave_memory::POISON; 4]);
+    assert_eq!(waves.read(36), expected, "the wave model");
+    assert_eq!(lanes.read(36), expected, "the lane path");
+}
+
 /// W-4: a 16_16_16_16 SNORM_NZ element (number format 6, First Light's `bdb8b51b`) reads
 /// `(2s + 1) / (2^16 - 1)` per field on both paths, bit for bit alike; the wave model read
 /// it as SNORM.
@@ -107,6 +151,41 @@ fn a_snorm_nz_element_reads_gcns_fields_on_both_paths() {
                 (is - want).abs() < 1e-6,
                 "lane {lane} channel {channel}: {is}, not {want}"
             );
+        }
+    }
+}
+
+/// GCN's SNORM of a field of `bits` bits: `max(-1, s / (2^(bits-1) - 1))`.
+fn snorm(field: u32, bits: u32) -> f32 {
+    let signed = ((field << (32 - bits)) as i32) >> (32 - bits);
+    (signed as f32 / ((1 << (bits - 1)) - 1) as f32).max(-1.0)
+}
+
+/// A 2_10_10_10 SNORM element (data format 9, number format 1, First Light's `929b8015`)
+/// reads x, y and z from ten bits each from bit 0 and w from bits 30-31 on both paths, bit
+/// for bit alike. The lane path refused it, and read data format 8 as two 8-bit channels.
+#[test]
+fn a_packed_ten_bit_snorm_element_reads_gcns_fields_on_both_paths() {
+    if !enabled() {
+        return;
+    }
+    let mut user = buffer(GUEST, 0x1000);
+    user.extend(typed_buffer(GUEST + 0x1000, 0x200, (9, 1)));
+    let binary = binary(&PACKED_LOAD, user, PACKED_RESOURCES, [64, 1, 1]);
+    let (lanes, waves) = both(&binary, PACKED_RESOURCES);
+    assert_eq!(
+        lanes.read(256),
+        waves.read(256),
+        "the lane path against the wave model"
+    );
+    for (lane, found) in (0..).zip(lanes.read(256).chunks(4)) {
+        let word = snorm_word(lane);
+        let want = [(0, 10), (10, 10), (20, 10), (30, 2)]
+            .map(|(bit, bits)| snorm((word >> bit) & ((1 << bits) - 1), bits));
+        let is = [0, 1, 2, 3].map(|channel| f32::from_bits(found[channel]));
+        for channel in 0..4 {
+            let close = (is[channel] - want[channel]).abs() < 1e-6;
+            assert!(close, "lane {lane} channel {channel}: {is:?}, not {want:?}");
         }
     }
 }

@@ -42,6 +42,15 @@ impl DispatchModule {
             };
             let address = u64::from(high & high_mask) << u32::BITS | u64::from(low);
             let bytes = u64::from(stride.max(1)) * u64::from(records);
+            // A structured buffer is bounded by its element index, not its bytes (Sea Islands
+            // ISA, buffer range checking: with a stride, out of range when the index is at
+            // least the record count): its last element's dword is in range
+            // whole, though the V#'s bytes end inside it (First Light's `d7fe6238` reads a
+            // 16-bit index at byte 244 of 246; a binding of 246 bytes holds 61 dwords).
+            let bytes = match stride > 1 {
+                true => bytes.next_multiple_of(4),
+                false => bytes,
+            };
             found.push(BoundMemory {
                 binding: buffer.binding,
                 range: MemoryRange { address, bytes },

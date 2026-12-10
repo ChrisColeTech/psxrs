@@ -68,19 +68,30 @@ pub(crate) fn run_lane(
         Ok(tables) => Some(tables),
         Err(text) => return Ok(Lane::Refused(text)),
     };
-    if (&formats, &tables) != (&run.compiled.formats, &run.compiled.tables) {
-        let numbers = run.compiled.numbers.clone();
-        return Ok(Lane::Again(LaneFor {
-            numbers,
-            formats,
-            tables,
-        }));
-    }
     let mut read = |address: u64| {
         let mut bytes = [0; 4];
         guest.read(address, &mut bytes).ok()?;
         Some(u32::from_le_bytes(bytes))
     };
+    // A formatted store through a V# in a table: compiled for the words found there.
+    let stores = match module.store_formats(run.user, &mut read) {
+        Ok(stores) => stores,
+        Err(error) => return Ok(Lane::Refused(error.to_string())),
+    };
+    let compiled = (
+        &run.compiled.formats,
+        &run.compiled.tables,
+        &run.compiled.stores,
+    );
+    if (&formats, &tables, &stores) != compiled {
+        let numbers = run.compiled.numbers.clone();
+        return Ok(Lane::Again(LaneFor {
+            numbers,
+            formats,
+            tables,
+            stores,
+        }));
+    }
     let bindings = match module.buffer_memory(run.user, &mut read) {
         Ok(bindings) => bindings,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
@@ -108,6 +119,7 @@ pub(crate) fn run_lane(
             numbers,
             formats,
             tables,
+            stores,
         }));
     }
     let accesses = module.accesses().iter();
