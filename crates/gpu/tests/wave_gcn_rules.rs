@@ -31,6 +31,27 @@ fn run(body: &[u32], user: &[u32], memory: &Memory) -> Option<Vec<u32>> {
     Some(memory.read(64))
 }
 
+/// W-3: `v_and_b32 v1, 1, v0`; `v_cmp_eq_u32_e64 s[18:19], 1, v1`; `s_barrier`;
+/// `v_cndmask_b32_e64 v2, 0, 1, s[18:19]`. The compare writes every lane's bit of s[18:19],
+/// so each lane reads back its own: odd lanes 1. A mask only a vector instruction reads, in
+/// SGPRs a half's lanes share, once kept the last lane's bit alone (seen past the barrier).
+#[test]
+fn a_compare_into_sgprs_keeps_every_lanes_bit() {
+    let body = [
+        0x3602_0081,
+        0xd184_0012,
+        0x0002_0281,
+        0xbf8a_0000,
+        0xd200_0002,
+        0x0049_0280,
+    ];
+    let Some(found) = run(&body, &[], &Memory::new()) else {
+        return;
+    };
+    let expected: Vec<u32> = (0..64).map(|lane| lane & 1).collect();
+    assert_eq!(found, expected);
+}
+
 /// W-2: `s_buffer_load_dword s8, s[4:7], 0x4`; `s_waitcnt lgkmcnt(0)`; `v_mov_b32 v2, s8`.
 /// The V# has a stride of 16 and 2 records: byte 16 is inside its 32 bytes (`stride *
 /// num_records`), not past its record count.
