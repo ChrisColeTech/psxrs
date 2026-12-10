@@ -111,7 +111,11 @@ impl WaveRunner {
         // when the log overflowed), and the labels' and copies' ranges.
         let mut written =
             written_pages(self.status.bytes()).unwrap_or_else(|| self.memory.ranges());
-        written.append(&mut self.queued_writes);
+        written.extend(
+            self.queued_writes
+                .drain(..)
+                .map(|(at, bytes, _)| (at, bytes)),
+        );
         os::watch::device_wrote(&written);
         status_flags(self.status.bytes()).map_err(|error| match queued {
             1 => error,

@@ -160,6 +160,7 @@ pub(super) fn measure_when<T>(
         let repeats = gpu::take_gfx10_textures();
         line.push_str(&super::gfx10_times::line(&times, &repeats));
         line.push_str(&gpu::watch_check_lines());
+        line.push_str(&gpu::wait_line());
         #[cfg(not(windows))]
         line.push_str(&super::single_process::progress_line());
         line.push_str(&gpu::present_split_line());

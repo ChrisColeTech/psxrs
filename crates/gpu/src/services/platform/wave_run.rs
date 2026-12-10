@@ -54,7 +54,8 @@ pub(crate) struct WaveRunner {
     batch: Batch,
     status: HostBuffer,
     /// The guest ranges the queued labels and copies write (`wave_queued.rs`), told at settle.
-    queued_writes: Vec<(u64, u64)>,
+    /// A label's word with its range; `None` for a copy's.
+    queued_writes: Vec<(u64, u64, Option<u32>)>,
 }
 
 impl WaveRunner {

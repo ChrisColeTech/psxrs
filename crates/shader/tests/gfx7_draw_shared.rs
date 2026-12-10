@@ -122,6 +122,21 @@ fn a_read_of_another_subgroups_dword_is_refused() {
     assert!(error.contains("another subgroup's dwords"), "{error}");
 }
 
+/// 64 lanes up is no lane of the console's wave: the lane's own dword in its second slot,
+/// written and read with no shuffle (First Light's pixel program `f157f202`, M7.md §28).
+#[test]
+fn a_slot_a_whole_wave_up_is_the_lanes_own_dword() {
+    let mut words = LANE_SCRATCH;
+    words[6] = 0xd834_0100; // ds_write_b32 v1, v0 offset:256
+    words[8] = 0xd8d8_0100; // ds_read_b32 v0, v1 offset:256
+    let compiled = compile(&pixel(&words)).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(compiled.ir.draw_shared, Some(31 + 64 + 1));
+    assert_eq!(shuffled(&compiled), 0);
+    if let Some(Err(message)) = support::validate(&compiled.spirv) {
+        panic!("{message}");
+    }
+}
+
 #[test]
 fn a_wider_reach_is_sized_from_the_proof_not_a_cap() {
     let mut words = LANE_SCRATCH;

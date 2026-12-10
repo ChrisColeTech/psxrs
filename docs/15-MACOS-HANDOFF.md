@@ -82,8 +82,11 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    movie decodes once a frame. Find what ends the crawl (likely frame-paced: speed).
    On `m7f` (M7.md §28.2) the write watch works on macOS by page protection: texture reads in
    the level 24.5 GB -> 0.7 MB a 10 s, level frame 485.9 -> 437.8 ms, `PSXRS_WATCH_CHECK`
-   0 disagreements. The next stop is MoltenVK's missing `robustBufferAccess2` (a vertex
-   fetch past a V#'s records), reached at ~274 s now.
+   0 disagreements. §28.3–28.6 then took the stops that followed (a zero-padded copy for a
+   fetch past a V#'s records, waits met in queue order, the whole-wave LDS slot, occlusion
+   pixel-pipe events). The crawl ends on its own (~129 s); run `oc1` reaches the first
+   controllable scene at ~375 s (the pier tutorial, "use right stick") at 459 ms a frame.
+   Next: frame cost (the gate wants ~60 fps) and driving the tutorial with the pad.
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the

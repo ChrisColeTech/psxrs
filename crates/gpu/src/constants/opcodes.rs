@@ -44,5 +44,16 @@ pub const CONSTANT_RAM_BYTES: usize = 48 << 10;
 pub const GPU_CORE_CLOCK_HZ: u128 = 800_000_000;
 /// The GraphicsCore event an end-of-pipe interrupt raises.
 pub const END_OF_PIPE_EVENT: u64 = 0x40;
+/// `IT_EVENT_WRITE`'s pixel-pipe statistics events with the zpass-done index (occlusion
+/// queries): control and reset leave memory alone; a dump writes the counters. The base console
+/// has 8 render backends, each a begin and end pair of 64-bit counts; a written count has its
+/// valid bit, and each dump adds the step (reference-matched: shadPS4 `liverpool.cpp:70,
+/// 715-724`, `pm4_cmds.h:406-413`).
+pub const PIXEL_PIPE_STAT_CONTROL: u32 = 56;
+pub const PIXEL_PIPE_STAT_DUMP: u32 = 57;
+pub const PIXEL_PIPE_STAT_RESET: u32 = 58;
+pub const OCCLUSION_PAIRS: u64 = 8;
+pub const OCCLUSION_VALID: u64 = 1 << 63;
+pub const OCCLUSION_STEP: u64 = 0x2ff_ffff;
 /// How long a wait packet may stay unsatisfied before the run stops by name.
 pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);

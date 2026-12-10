@@ -16,7 +16,10 @@ mod pair;
 mod remaining;
 mod renderer;
 mod transfers;
+mod wait_order;
 mod written;
+
+pub use wait_order::wait_line;
 
 use os::{GraphicsEvent, GuestAccess};
 
@@ -48,6 +51,8 @@ pub struct Executor {
     /// (depth, words, first word not run), and the constant stream's, outermost first.
     stopped: Vec<(u32, Vec<u32>, usize)>,
     left: Vec<Frame>,
+    /// The occlusion count the next pixel-pipe dump writes (`memory::event`).
+    occlusion: u64,
 }
 
 impl Executor {
@@ -63,6 +68,7 @@ impl Executor {
             constants: ConstantEngine::new(),
             stopped: Vec::new(),
             left: Vec::new(),
+            occlusion: 0,
         })
     }
 

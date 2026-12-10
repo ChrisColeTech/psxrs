@@ -9,7 +9,10 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use os::GuestAccess;
 
-use crate::constants::opcodes::{GPU_CORE_CLOCK_HZ, WAIT_LIMIT};
+use crate::constants::opcodes::{
+    GPU_CORE_CLOCK_HZ, OCCLUSION_PAIRS, OCCLUSION_STEP, OCCLUSION_VALID, PIXEL_PIPE_STAT_CONTROL,
+    PIXEL_PIPE_STAT_DUMP, PIXEL_PIPE_STAT_RESET, WAIT_LIMIT,
+};
 use crate::model::Registers;
 
 pub(super) fn words<const N: usize>(body: &[u32]) -> Result<[u32; N], String> {
@@ -40,15 +43,31 @@ pub(super) fn write_data(body: &[u32], memory: &dyn GuestAccess) -> Result<(), S
     store(memory, u64::from(low) | u64::from(high) << 32, &bytes)
 }
 
-/// `IT_EVENT_WRITE`: a flush or a state event. The ones that sample counters into memory are
-/// refused by name.
-pub(super) fn event(body: &[u32]) -> Result<(), String> {
+/// `IT_EVENT_WRITE`: a flush or a state event. Of the ones that sample counters into memory,
+/// the occlusion query's pixel-pipe events are done as shadPS4 does them (`OCCLUSION_*`,
+/// `counter` is the running count); the rest are refused by name.
+pub(super) fn event(
+    body: &[u32],
+    counter: &mut u64,
+    memory: &dyn GuestAccess,
+) -> Result<(), String> {
     let [control] = words(body)?;
     let (kind, index) = (control & 0x3f, control >> 8 & 0xf);
-    if matches!(index, 1..=3) {
-        return Err(format!("event {kind} samples counters (index {index})"));
+    match (index, kind) {
+        (1, PIXEL_PIPE_STAT_CONTROL | PIXEL_PIPE_STAT_RESET) => Ok(()),
+        (1, PIXEL_PIPE_STAT_DUMP) => {
+            let [_, low, high] = words(body)?;
+            let address = u64::from(low) | u64::from(high) << 32;
+            let count = (*counter | OCCLUSION_VALID).to_le_bytes();
+            for pair in 0..OCCLUSION_PAIRS {
+                store(memory, address + pair * 16, &count)?;
+            }
+            *counter += OCCLUSION_STEP;
+            Ok(())
+        }
+        (1..=3, _) => Err(format!("event {kind} samples counters (index {index})")),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// `IT_EVENT_WRITE_EOP`: writes the fence value the packet selects; true when it also raises
@@ -102,6 +121,20 @@ mod release;
 pub(crate) use release::{release_gds_range, release_mem};
 
 /// `IT_WAIT_REG_MEM`: blocks until the word at the address (or the register) compares as asked.
+/// Whether a wait's compare function (`control`'s low bits) holds for the masked `value`.
+pub(super) fn compare(control: u32, value: u32, reference: u32) -> Result<bool, String> {
+    Ok(match control & 7 {
+        0 => true,
+        1 => value < reference,
+        2 => value <= reference,
+        3 => value == reference,
+        4 => value != reference,
+        5 => value >= reference,
+        6 => value > reference,
+        other => return Err(format!("a wait with compare function {other}")),
+    })
+}
+
 pub(super) fn wait(
     body: &[u32],
     registers: &Registers,
@@ -120,17 +153,7 @@ pub(super) fn wait(
         } else {
             registers.get(low & 0xffff)
         } & mask;
-        let met = match control & 7 {
-            0 => true,
-            1 => value < reference,
-            2 => value <= reference,
-            3 => value == reference,
-            4 => value != reference,
-            5 => value >= reference,
-            6 => value > reference,
-            other => return Err(format!("a wait with compare function {other}")),
-        };
-        if met {
+        if compare(control, value, reference)? {
             return Ok(());
         }
         if !in_memory || started.elapsed() > WAIT_LIMIT {

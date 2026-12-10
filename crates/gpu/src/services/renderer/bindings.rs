@@ -110,7 +110,12 @@ fn add_streams(
         // The index register is the vertex index (v0) or an instance index.
         let per_instance = attribute.index_register != 0;
         let offset = u32::from(attribute.offset);
-        let range = reach.checked(Fetch::new(&view, offset, per_instance), robust)?;
+        let fetch = Fetch::new(&view, offset, per_instance);
+        let range = reach.checked(fetch, robust)?;
+        // Past the records on a device that doesn't read 0 there: zeros in the copy.
+        let padded = (range.outside && !robust)
+            .then(|| reach.padded(fetch))
+            .flatten();
         super::stream_trace::outside(vertex.hash, reach.vertices(), &view, &range);
         let address = view.address + range.start;
         let read = stream_bytes((&raw, streams), (memory, pool), address, range.length);
@@ -125,6 +130,10 @@ fn add_streams(
                 Error::Request(what)
             })?,
         };
+        if let Some(total) = padded {
+            let read = std::mem::replace(&mut stream.bytes, StreamBytes::Read(Vec::new()));
+            stream.bytes = super::vertex_range::pad(pool, read, total);
+        }
         let at = (stream.location, stream.offset, described[3]);
         super::stream_trace::described(vertex.hash, at, &view, &stream.bytes);
         // Pushed first, so that a refusal of its format still gives its buffer back.
@@ -146,8 +155,10 @@ fn add_streams(
         let place = streams.len();
         streams.push(stream);
         if let (Some(view), Some(stream)) = (format, streams.last_mut()) {
-            // Its bytes are as read: a later stream of this draw may share them.
-            raw.push((address, range.length, place));
+            // Its bytes are as read (unless padded): a later stream of this draw may share them.
+            if padded.is_none() {
+                raw.push((address, range.length, place));
+            }
             stream.format = formats::vertex(&view)?;
         }
     }

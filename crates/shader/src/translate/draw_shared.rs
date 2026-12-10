@@ -13,7 +13,9 @@
 //! the lane `shift` above this one, at the same array place. Its value is read with a subgroup
 //! shuffle from that lane (`translate/shared.rs::shared_load`), which is exact when the lane
 //! stays inside the device's 32-lane subgroup; a shift of 32 lanes or more is another
-//! subgroup's dword and is refused by name. A *write* to another invocation's dword would need
+//! subgroup's dword and is refused by name, except a shift of whole 64-lane waves, which names
+//! no lane of the wave: the invocation's own dword in another slot (a hex scratch of several
+//! slots, `offset = 64 * factor * slot`). A *write* to another invocation's dword would need
 //! the owner lane to store what this one computed, which the model does not do: it is refused.
 //!
 //! **The array's size.** It is the reach the accesses prove, `factor * 31 + high + 1`, as large
@@ -23,7 +25,7 @@ use std::collections::HashMap;
 
 use super::thread_private::{Line, Lines};
 use crate::constants::gfx10::FIELD_SHARED;
-use crate::constants::{WAVE_SHARED_DWORDS, WAVE32_LANES};
+use crate::constants::{WAVE_SHARED_DWORDS, WAVE32_LANES, WAVE64_LANES};
 use crate::model::{Error, Operation, Program, ValueId, ValueKind};
 use crate::translate::Translator;
 
@@ -81,11 +83,15 @@ pub(in crate::translate) fn draw_array(
         if offset < 0 {
             return Err(Fault::Before);
         }
+        // A shift of whole waves names no other lane of the console's 64: it is this
+        // invocation's own dword in another slot (shadPS4 keeps a fragment's LDS per lane by
+        // the offset, `frontend/translate/data_share.cpp:235-239, 285-289`).
         let shift = offset / found;
-        if access.write && shift != 0 {
+        let own = shift % i64::from(WAVE64_LANES) == 0;
+        if access.write && !own {
             return Err(Fault::WriteOther);
         }
-        if shift.abs() >= i64::from(WAVE32_LANES) {
+        if !own && shift.abs() >= i64::from(WAVE32_LANES) {
             return Err(Fault::OtherSubgroup);
         }
         high = high.max(offset);

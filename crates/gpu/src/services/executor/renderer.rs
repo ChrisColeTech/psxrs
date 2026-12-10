@@ -56,6 +56,12 @@ pub trait Renderer {
         Ok(false)
     }
 
+    /// What the writes it made after the dispatches (`after_dispatches`) leave in the dword at
+    /// `address` once they run: `None` when none writes it, `Some(None)` when it can't say.
+    fn queued_word(&self, _address: u64) -> Option<Option<u32>> {
+        None
+    }
+
     /// Returns when every draw so far is done. The executor calls it before a packet that
     /// `needs_draws_done`, and at the end of every command buffer, stopped or not, and says
     /// why.

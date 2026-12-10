@@ -145,6 +145,9 @@ impl<'a> Ordered<'a> {
 #[cfg(test)]
 #[path = "tests/overlap_deferred.rs"]
 mod tests;
+#[path = "deferred_value.rs"]
+mod value;
+pub(super) use value::InOrder;
 
 impl GuestAccess for Ordered<'_> {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {

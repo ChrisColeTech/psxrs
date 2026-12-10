@@ -121,19 +121,21 @@ fn refusal(reach: &Reach, view: &BufferView, robust: bool) -> String {
     error.map(|it| it.to_string()).unwrap_or_default()
 }
 
+/// Without robust buffers: padded to the last record fetched (2..=10), or refused before it.
 #[test]
-fn a_fetch_past_the_records_is_refused_by_name_without_robust_buffers() {
+fn a_fetch_past_the_records_is_padded_or_refused_by_name_without_robust_buffers() {
     let view = view(16, 10, 14);
     let reach = Reach::new(Some(&indices16(&[2, 10])), 2, 0, 1);
-    let ok = reach.checked(vertex(&view, 0), true).ok();
-    assert_eq!(ok, Some(copied(32, 128, true)));
-    let error = refusal(&reach, &view, false);
+    for robust in [true, false] {
+        let ok = reach.checked(vertex(&view, 0), robust).ok();
+        assert_eq!(ok, Some(copied(32, 128, true)));
+    }
+    assert_eq!(reach.padded(vertex(&view, 0)), Some(9 * 16));
+    let before = Reach::new(Some(&indices16(&[2, 10])), 2, -5, 1);
+    let error = refusal(&before, &view, false);
     for part in ["past the 10 records", "0x1000", "robustBufferAccess2"] {
         assert!(error.contains(part), "{part}: {error}");
     }
-    // Inside the records, a device without them draws as before.
-    let inside = Reach::new(Some(&indices16(&[2, 9])), 2, 0, 1);
-    assert!(inside.checked(vertex(&view, 0), false).is_ok());
 }
 
 /// Fewer than four float channels: past the records the device would read w as 1, the console

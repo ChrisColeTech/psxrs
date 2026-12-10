@@ -50,6 +50,10 @@ impl Renderer for DeviceRenderer {
         self.compute.after(write)
     }
 
+    fn queued_word(&self, address: u64) -> Option<Option<u32>> {
+        self.compute.queued_word(address)
+    }
+
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
         self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
