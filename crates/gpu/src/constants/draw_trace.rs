@@ -34,6 +34,9 @@ pub const STREAM_REACH_ENV: &str = "PSXRS_DIAG_STREAM_REACH";
 pub const INDEX_WINDOW_ENV: &str = "PSXRS_DIAG_INDEX";
 /// A developer's bisect: `<hash>` draws that program with a one-pixel scissor.
 pub const POINT_SCISSOR_ENV: &str = "PSXRS_DIAG_POINT_SCISSOR";
+/// A developer's bisect: `<hash>[,<hash>]:<flag>[+<flag>]` changes the listed programs'
+/// draws' cull, stencil and depth state (`draw_override.rs`).
+pub const DRAW_OVERRIDE_ENV: &str = "PSXRS_DIAG_DRAW_OVERRIDE";
 /// The leading user-data words a stage's trace prints: all sixteen, since a V# passed in user
 /// data (its record count a loop's bound) can sit past the sixth (`docs/waves/M7.md` §26).
 pub const DRAW_TRACE_WORDS: usize = 16;

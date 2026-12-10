@@ -67,6 +67,7 @@ pub(super) fn targets(registers: &Registers) -> Result<Option<Targets>, Error> {
     let mut depth_test = pipeline_state::depth_test(registers);
     let mut stencil = stencil_state::stencil(registers);
     let mut depth = None;
+    super::wave_tsharps::planes(registers);
     match depth_target(registers) {
         Some(target)
             if depth_test.test
