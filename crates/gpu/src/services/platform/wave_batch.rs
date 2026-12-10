@@ -88,8 +88,24 @@ impl WaveRunner {
     }
 
     /// Submits the dispatches put off, waits for them, and refuses by name a flag one of them
-    /// set; answers the device's time for them, when it was measured.
+    /// set; answers the device's time for them, when it was measured. Its wait and that time go
+    /// to the batch times (`Flush::WaveDispatches`).
     pub fn settle(&mut self) -> Result<Option<Duration>, Error> {
+        if self.batch.queued == 0 {
+            return Ok(None);
+        }
+        let started = std::time::Instant::now();
+        let span = crate::services::measured::Span::WaveSettles;
+        let gpu = crate::services::measured::spent(span, || self.settle_now())?;
+        let timing = crate::services::batch_times::Timing {
+            gpu,
+            waited: started.elapsed(),
+        };
+        crate::services::batch_times::add(crate::services::flushes::Flush::WaveDispatches, timing);
+        Ok(gpu)
+    }
+
+    fn settle_now(&mut self) -> Result<Option<Duration>, Error> {
         let queued = std::mem::take(&mut self.batch.queued);
         if queued == 0 {
             return Ok(None);

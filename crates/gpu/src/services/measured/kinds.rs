@@ -39,8 +39,7 @@ pub(crate) enum Span {
     ConstantEngine,
     /// Asking the write watch about a texture's or a stream's range (READS.md (g)).
     Looks,
-    /// Handing a stream's kept bytes to a draw, for a use the watch skipped (shared since
-    /// step 3 of (g)'s cost; a copy into a pool buffer before).
+    /// Handing a stream's kept bytes to a draw, for a use the watch skipped (READS.md (g)).
     KeptStreams,
     /// Finding an indexed draw's least and greatest index (`vertex_range`).
     IndexRange,
@@ -79,9 +78,10 @@ pub(crate) enum Span {
     DescriptorWords,
     /// Asking the device for a texture's kept image (`renderer/draw_looks.rs`).
     KeptLookups,
+    WaveSettles, // the wave-model dispatches put off, submitted and waited for (`wave_batch.rs`)
 }
 
-pub(super) const SPANS: [&str; 29] = [
+pub(super) const SPANS: [&str; 30] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -111,6 +111,7 @@ pub(super) const SPANS: [&str; 29] = [
     "bindings",
     "descriptor words",
     "kept lookups",
+    "wave settles",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for
