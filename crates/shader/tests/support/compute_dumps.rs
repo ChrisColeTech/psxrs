@@ -33,6 +33,8 @@ pub fn read(path: &Path) -> Dumped {
             _ => {}
         }
     }
+    // A dump keeps all sixteen words; the waves get `USER_SGPR` of them (`renderer/compute.rs`).
+    user.truncate((resources >> 1 & 0x1f) as usize);
     let mut registers = ShaderRegisters::compute(user);
     registers.workgroup_size = group;
     registers.dispatch = DispatchEntry::of(Generation::Gfx7, resources).ok();

@@ -58,6 +58,39 @@ pub fn cross_lane_expected(x: u32) -> [u32; 2] {
     [kept, u32::from(any)]
 }
 
+/// Lanes 0-3 add 1 at byte 4 of the V# in s[0:3], `glc` returning each lane's old word into
+/// v16, then add that at byte 0.
+pub const ATOMIC_ADD: [u32; 8] = [
+    0x7e20_0281, // v_mov_b32 v16, 1
+    0x7d88_0084, // v_cmp_gt_u32 vcc, 4, v0
+    0xbe84_246a, // s_and_saveexec_b64 s[4:5], vcc
+    0xe0c8_4004, // buffer_atomic_add v16, off, s[0:3], 0 offset:4 glc
+    0x8000_1000,
+    0xe0c8_0000, // buffer_atomic_add v16, off, s[0:3], 0
+    0x8000_1000,
+    0xbf81_0000, // s_endpgm
+];
+
+/// Fourteen user SGPRs and the group's x number after them (`COMPUTE_PGM_RSRC2` of the First
+/// Light programs that read their V#s from a table).
+pub const TABLE_RESOURCES: u32 = 0x9c;
+
+/// The V# at dword 0 of the table s[12:13] points at; `s_buffer_load_dword` of its dword 4,
+/// which every lane stores at byte `4 * v0` through the V# in s[0:3].
+pub const TABLE_LOAD: [u32; 11] = [
+    0xc088_0d00, // s_load_dwordx4 s[16:19], s[12:13], 0x0
+    0x936a_c00e, // s_mul_i32 vcc_lo, s14, 64
+    0xbf8c_007f, // s_waitcnt lgkmcnt(0)
+    0xc207_1104, // s_buffer_load_dword s14, s[16:19], 0x4
+    0x4a04_006a, // v_add_i32 v2, vcc, vcc_lo, v0
+    0xbf8c_007f, // s_waitcnt lgkmcnt(0)
+    0x7e02_020e, // v_mov_b32 v1, s14
+    0x3406_0082, // v_lshlrev_b32 v3, 2, v0
+    0xe070_1000, // buffer_store_dword v1, v3, s[0:3], 0 offen
+    0x8000_0103,
+    0xbf81_0000, // s_endpgm
+];
+
 /// Each lane loads the dword at byte `4 * v0` through the V# in s[4:7], adds `v0`, and stores
 /// it at the same byte through the V# in s[0:3].
 pub const LOAD_ADD: [u32; 8] = [
