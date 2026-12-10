@@ -25,7 +25,7 @@ pub(super) fn copy_in(
                 size,
                 filled,
             } => Some((spans, *slot, filled.then_some(*size))),
-            Place::Direct(..) => None,
+            Place::Direct { .. } => None,
         })
         .collect();
     if copies.is_empty() {

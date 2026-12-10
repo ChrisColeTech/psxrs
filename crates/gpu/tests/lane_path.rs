@@ -76,30 +76,33 @@ fn an_aligned_buffer_is_bound_in_place() {
 }
 
 #[test]
-fn a_buffer_off_the_devices_alignment_is_copied() {
+fn a_buffer_off_the_devices_alignment_is_bound_aligned_down_in_place() {
     if !enabled() {
         return;
     }
     let (lanes, _, bound) = load_add(INPUT + 4, 0x100);
     assert_eq!(lanes.read(64), (0..64).map(|x| 4 * x).collect::<Vec<_>>());
-    assert_eq!((bound.direct, bound.copied), (1, 1));
+    assert_eq!((bound.direct, bound.copied), (2, 0));
 }
 
-/// A raw buffer load past the V#'s `num_records` returns 0 (Sea Islands ISA, 8.1.5).
+/// A raw buffer load past the V#'s `num_records` returns 0 (Sea Islands ISA, 8.1.5), its
+/// binding aligned or not.
 #[test]
 fn a_load_past_the_buffers_range_reads_zero() {
     if !enabled() {
         return;
     }
-    let (lanes, _, _) = load_add(INPUT, 0x80);
-    let expected = (0..64).map(|x| if x < 32 { 4 * x } else { x });
-    assert_eq!(lanes.read(64), expected.collect::<Vec<_>>());
-    assert_eq!(lanes.read(65)[64], POISON);
+    for input in [INPUT, INPUT + 4, INPUT + 12] {
+        let (lanes, _, _) = load_add(input, 0x80);
+        let expected: Vec<_> = (0..64).map(|x| if x < 32 { 4 * x } else { x }).collect();
+        assert_eq!(lanes.read(64), expected, "at {input:#x}");
+        assert_eq!(lanes.read(65)[64], POISON);
+    }
 }
 
-/// Four lanes' atomic adds land in place and through a copy, as in the wave model.
+/// Four lanes' atomic adds land in place, aligned and aligned down, as in the wave model.
 #[test]
-fn atomic_adds_land_in_place_and_through_a_copy() {
+fn atomic_adds_land_in_place_aligned_or_not() {
     if !enabled() {
         return;
     }

@@ -7,10 +7,19 @@ use ash::vk;
 use super::super::WaveRunner;
 use super::{LaneDispatch, LaneParts, LaneRange};
 
-/// Where one range is bound: in place, or a scratch slot the device copies its spans into,
-/// of `size` bytes, filled with zeros first when it is padded.
+/// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
+const MOST_BEFORE: u64 = 256;
+
+/// Where one range is bound: in place (a buffer, the binding's offset and bytes, and how many
+/// of them come before the range), or a scratch slot the device copies its spans into, of
+/// `size` bytes, filled with zeros first when it is padded.
 pub(super) enum Place {
-    Direct(vk::Buffer, u64),
+    Direct {
+        buffer: vk::Buffer,
+        offset: u64,
+        size: u64,
+        before: u64,
+    },
     Copied {
         spans: Vec<(vk::Buffer, u64, u64)>,
         slot: u64,
@@ -36,11 +45,33 @@ impl WaveRunner {
         Ok(bytes)
     }
 
-    fn in_place(&self, range: &LaneRange, align: u64) -> Option<(vk::Buffer, u64)> {
-        let found = (range.padded.is_none() && range.bytes > 0)
-            .then(|| self.memory.locate(range.address, range.bytes))
-            .flatten();
-        found.filter(|(_, offset)| offset.is_multiple_of(align))
+    /// In place when the range is in one piece: aligned down for the device, with the bytes
+    /// moved told to the module by its word, as shadPS4 binds (`ResourcePlan::offsets`). An
+    /// empty range reads zeros, so it is copied.
+    fn in_place(&self, range: &LaneRange, align: u64) -> Option<Place> {
+        if range.bytes == 0 {
+            return None;
+        }
+        let (buffer, offset) = self.memory.locate(range.address, range.bytes)?;
+        let before = offset % align;
+        if before != 0 {
+            let (_, step) = range.before?;
+            if !before.is_multiple_of(step) || before >= MOST_BEFORE {
+                return None;
+            }
+        }
+        let size = match range.padded {
+            Some(_) => (before + range.bytes).next_multiple_of(4),
+            None => before + range.bytes,
+        };
+        // A padded binding's last dword is guest memory too.
+        self.memory.locate(range.address, size - before)?;
+        Some(Place::Direct {
+            buffer,
+            offset: offset - before,
+            size,
+            before,
+        })
     }
 
     /// Each range's place, its scratch slot taken.
@@ -48,8 +79,8 @@ impl WaveRunner {
         let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
         let mut places = Vec::with_capacity(run.ranges.len());
         for range in run.ranges {
-            if let Some((buffer, offset)) = self.in_place(range, align) {
-                places.push(Place::Direct(buffer, offset));
+            if let Some(place) = self.in_place(range, align) {
+                places.push(place);
                 continue;
             }
             let spans = match range.bytes {

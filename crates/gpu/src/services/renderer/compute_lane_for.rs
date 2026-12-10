@@ -4,7 +4,7 @@
 
 use os::GuestAccess;
 use shader::{DispatchInputs, DispatchModule, FetchedBuffer, ShaderBinary, TexelNumber};
-use shader::{UntypedFormat, WordPath};
+use shader::{FetchedWord, UntypedFormat, WordPath};
 
 use super::stages::words_at;
 use crate::services::platform::LaneRange;
@@ -114,7 +114,21 @@ pub(crate) fn lane_ranges(module: &DispatchModule, inputs: &DispatchInputs<'_>) 
             bytes: range.bytes,
             stored: stored(binding) && !fetched(binding),
             padded: padded.then(|| FetchedBuffer::binding_bytes(0, reach).into()),
+            before: before_word(module, binding),
         }
     });
     ranges.collect()
+}
+
+/// The word that tells the module how far before its range `binding` starts, and the step:
+/// a formatted load's start (any byte), or a buffer's offset word (whole dwords).
+fn before_word(module: &DispatchModule, binding: u32) -> Option<(u32, u64)> {
+    let plan = module.resources();
+    let fetched = plan.fetched.iter().find(|it| it.binding == binding);
+    if let Some(fetched) = fetched {
+        return Some((fetched.first_word + FetchedWord::Start as u32, 1));
+    }
+    let position = plan.buffers.iter().position(|it| it.binding == binding)?;
+    let first = plan.offsets?;
+    Some((first + u32::try_from(position).ok()?, 4))
 }

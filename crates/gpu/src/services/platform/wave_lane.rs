@@ -30,13 +30,16 @@ mod places;
 mod record;
 
 /// One buffer binding of a lane dispatch: its guest range, whether the module stores to it,
-/// and the bytes a formatted load's (or an empty range's) binding is padded to with zeros.
+/// the bytes a formatted load's (or an empty range's) binding is padded to with zeros, and
+/// the word that tells the module how far before `address` its binding starts, with the step
+/// those bytes must come in (`ResourcePlan::offsets`, `FetchedWord::Start`).
 pub(crate) struct LaneRange {
     pub binding: u32,
     pub address: u64,
     pub bytes: u64,
     pub stored: bool,
     pub padded: Option<u64>,
+    pub before: Option<(u32, u64)>,
 }
 
 /// One dispatch of a lane module.

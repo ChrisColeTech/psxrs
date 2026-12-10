@@ -79,6 +79,7 @@ fn plan() -> ResourcePlan {
         words_binding: Some(8),
         guest_map: None,
         thread_limits: Some(3),
+        offsets: Some(6),
         vertex_inputs: vec![VertexInput {
             location: 1,
             fetch_index: 2,

@@ -117,14 +117,15 @@ wave model (`PSXRS_DIAG_WAVE_MODEL=1`, and the fallback) keeps the console's rul
 | R4 | A loop in a gfx7 dispatch | diverges per invocation: no group vote to make it turn together, except around an `s_barrier` (`translate/shared_loops.rs`, `kept_words/vcc_branches.rs`, `dpp.rs`) | `control_flow_graph.cpp:166-275`, structured loops per invocation |
 | R5 | A cross-half exchange (readfirstlane, ballot word, readlane, VCC vote of a wave of 64) inside such a loop | the subgroup's own answer (32 lanes), no workgroup exchange (`backend/spirv/wave_first.rs`, `wave_vote.rs`, `lanes.rs`) | `lower_wave64_pass.cpp:38-85,118-127`: exchanged only in uniform blocks outside loops, else the 32-lane meaning with a warning (`:124`) |
 | R6 | LDS lockstep barrier inside a gfx7 loop | none (`translate/shared.rs::before_shared`) | `shared_memory_barrier_pass.cpp:101-123` defers barriers out of divergent loops |
-| R7 | Descriptors (V#, T#, S#, the word block) | read by the CPU without waiting for the dispatches put off, unless one of them is known to write a dword read (`WaveRunner::writes_any`) | `vk_rasterizer.cpp:788-889`, descriptors read by the CPU at record time, no wait |
+| R7 | Descriptors (V#, T#, S#, the word block) | read by the CPU without waiting for the dispatches in flight, except where a run's write plan says it may write (W3's `wave_flight.rs`; the lane path's plan is its stored bindings, `wave_lane_record.rs`) | `vk_rasterizer.cpp:788-889`, descriptors read by the CPU at record time, no wait |
 | R8 | Pipeline permutations from a T# in a table | keyed by its type field only (`compute_lane_for.rs::image_tables`) | `specialization.h:26-60` |
+| R9 | A buffer off the device's storage alignment (16 bytes here) | bound in place aligned down, the bytes moved told to the module by a word per buffer (`ResourcePlan::offsets`, `backend/spirv/draw_offsets.rs`; a formatted load's start word, `wave_lane_places.rs`) | `vk_rasterizer.cpp:872-879` and `spirv_emit_context.cpp:259`, the adjust in push constants |
 
-Not taken from shadPS4: a buffer off the storage alignment is not bound aligned down with a
-push-constant adjust (`vk_rasterizer.cpp:874-878`); the device copies it into a scratch slot
-before the dispatch and back after it, in queue order (`platform/wave_lane_copies.rs`). A
-stored copied range is copied back whole, so a direct binding of the same bytes stored by the
-same dispatch loses its write there (the CPU path wrote back only changed dwords).
+Still copied (`platform/wave_lane_copies.rs`), into a scratch slot before the dispatch and back
+after it in queue order: an empty range (it reads zeros), a raw buffer whose base isn't a whole
+dword past the alignment, and a range across two imported pieces. A stored copied range is
+copied back whole, so a direct binding of the same bytes stored by the same dispatch loses its
+write there (the CPU path wrote back only changed dwords).
 
 ## 6. Tests changed knowingly
 
@@ -133,6 +134,7 @@ same dispatch loses its write there (the CPU path wrote back only changed dwords
 | `shader` `lane_lowering::same_address_stores_are_ordered_and_stores_apart_by_proof_are_not` | two group barriers, each same-address store twice | renamed `same_address_stores_are_each_lanes_own_with_no_barrier`: three stores, no barrier (R1) |
 | `gpu` `lane_path::the_last_active_lane_wins_a_same_address_store` | words 63 and 39 | renamed `a_same_address_store_keeps_one_active_lanes_word`: word 0 an odd lane, word 1 a lane below 40, the rest exact (R1) |
 | `gpu` `lane_lowering::a_waves_appends_take_one_block_on_both_paths` (S1) | a block per wave on both paths | renamed `..._in_the_wave_model_and_own_slots_on_the_lane_path`: the lane path's 256 slots are 0..256 in some order (R3) |
+| `gpu` `lane_path::a_buffer_off_the_devices_alignment_is_copied` | 1 direct, 1 copied | renamed `..._is_bound_aligned_down_in_place`: 2 direct, 0 copied (R9); `a_load_past_the_buffers_range_reads_zero` also at +4 and +12; `atomic_adds_land_in_place_and_through_a_copy` renamed `..._aligned_or_not` |
 
 ## 7. Results
 

@@ -21,7 +21,8 @@ impl Emitter<'_> {
         // have to be sixteen bytes apart.
         let word = self.types.word;
         let limits = plan.thread_limits.map_or(0, |_| THREAD_LIMIT_WORDS);
-        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT + limits;
+        let offsets = plan.offsets.map_or(0, |_| plan.buffers.len());
+        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT + limits + offsets;
         let block = self.builder.type_struct(vec![word; count]);
         self.builder.decorate(block, Decoration::Block, []);
         for index in (0..).take(count) {
@@ -151,22 +152,27 @@ impl Emitter<'_> {
     /// times the stride, or `num_records` bytes without one), so its runtime array's length is
     /// that range in dwords. Metal checks no shader buffer access, so nothing past it may reach
     /// the device. reference-matched: shadPS4 `shader_recompiler/backend/spirv/
-    /// spirv_emit_context.cpp:228-245` (`GetBufferSize`, the same range).
+    /// spirv_emit_context.cpp:228-245` (`GetBufferSize`, the same range). A binding that starts
+    /// before the V#'s base is that much longer, and is addressed past it (`offsets.rs`).
     pub(super) fn bounded(&mut self, buffer: Word, index: Word) -> Result<(Word, Word), Error> {
         let (word, boolean) = (self.types.word, self.boolean());
         let length = self
             .builder
             .array_length(word, None, buffer, 0)
             .map_err(backend_error)?;
+        let (limit, addressed) = self.offset_by_binding(buffer, index, length)?;
         let inside = self
             .builder
-            .u_less_than(boolean, None, index, length)
+            .u_less_than(boolean, None, index, limit)
             .map_err(backend_error)?;
         let zero = self.builder.constant_bit32(word, 0);
         let index = self
             .builder
-            .select(word, None, inside, index, zero)
+            .select(word, None, inside, addressed, zero)
             .map_err(backend_error)?;
         Ok((index, inside))
     }
 }
+
+#[path = "draw_offsets.rs"]
+mod offsets;

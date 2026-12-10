@@ -2,6 +2,7 @@
 //! ranges not bound in place made before it, the dispatch, and the stored copies made back
 //! after it, each step ordered after the one before as the queue orders the console's.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use ash::vk;
@@ -28,11 +29,24 @@ impl WaveRunner {
         let parts = self.parts()?;
         let scratch = parts.scratch.buffer;
         let (mut direct, mut copied) = (0, 0);
+        let mut words = run
+            .words
+            .map(|(binding, words)| (binding, Cow::Borrowed(words)));
         for (range, place) in run.ranges.iter().zip(places) {
             let (buffer, offset, bytes) = match place {
-                Place::Direct(buffer, offset) => {
+                Place::Direct {
+                    buffer,
+                    offset,
+                    size,
+                    before,
+                } => {
                     direct += 1;
-                    (*buffer, *offset, range.bytes)
+                    let word = range.before.map(|it| it.0 as usize);
+                    let slot = (words.as_mut()).zip(word.filter(|_| *before > 0));
+                    if let Some(slot) = slot.and_then(|((_, it), at)| it.to_mut().get_mut(at)) {
+                        *slot = u32::try_from(*before).unwrap_or(0);
+                    }
+                    (*buffer, *offset, *size)
                 }
                 Place::Copied {
                     slot, size, filled, ..
@@ -49,9 +63,9 @@ impl WaveRunner {
                 (buffer, offset, bytes),
             );
         }
-        if let Some((binding, words)) = run.words {
+        if let Some((binding, words)) = words {
             let uniform = vk::DescriptorType::UNIFORM_BUFFER;
-            write_buffer(device, set, (binding, uniform), parts.word_slot(words));
+            write_buffer(device, set, (binding, uniform), parts.word_slot(&words));
         }
         if let Some((binding, gds)) = run.gds {
             write_buffer(device, set, (binding, STORAGE), (gds, 0, vk::WHOLE_SIZE));
