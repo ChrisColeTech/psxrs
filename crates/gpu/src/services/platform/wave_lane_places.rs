@@ -5,8 +5,7 @@
 use ash::vk;
 
 use super::super::WaveRunner;
-use super::super::lane_parts::LaneParts;
-use super::{LaneDispatch, LaneRange};
+use super::{LaneDispatch, LaneParts, LaneRange};
 
 /// Where one range is bound: in place, or a scratch slot the device copies its spans into,
 /// of `size` bytes, filled with zeros first when it is padded.

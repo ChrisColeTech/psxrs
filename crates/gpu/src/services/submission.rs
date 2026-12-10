@@ -84,6 +84,14 @@ impl Renderer for Describing<'_> {
         self.0.after_dispatches(write)
     }
 
+    fn queued_word(&self, address: u64) -> Option<Option<u32>> {
+        self.0.queued_word(address)
+    }
+
+    fn device_writes(&self) -> Option<std::sync::Arc<dyn super::executor::DeviceWrites>> {
+        self.0.device_writes()
+    }
+
     fn send(&mut self, why: Flush) -> Result<Option<super::completion::Done>, Error> {
         self.0.send(why)
     }

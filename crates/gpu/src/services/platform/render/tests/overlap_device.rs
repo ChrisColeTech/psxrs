@@ -42,7 +42,7 @@ fn overlap_device_pixels_barriers_slots_and_reuse() {
             request
         })
         .collect();
-    let mut warmed = None;
+    let mut warmed: Option<(u64, u64, usize)> = None;
     for scene in 0..24 {
         RECORDED.with_borrow_mut(Vec::clear);
         for index in 0..40 {
@@ -82,9 +82,18 @@ fn overlap_device_pixels_barriers_slots_and_reuse() {
             shape(barriers),
             "barriers scene {scene}"
         );
+        // A slot is made only when none is free (W3), so up to `SLOTS` may be made, each once,
+        // and none is freed: after the warmup, at most the slots not made yet are new.
         let counts = overlapped.overlap_counts();
         if let Some(warmed) = warmed {
-            assert_eq!(counts, warmed, "allocation after warmup");
+            let (sets, freed, memory) = counts;
+            let most = crate::constants::overlap::SLOTS as u64;
+            assert_eq!(freed, 0, "a slot freed after warmup");
+            assert!(
+                sets <= most && memory <= most as usize,
+                "allocation after warmup"
+            );
+            assert!(sets >= warmed.0 && memory >= warmed.2);
         } else {
             warmed = Some(counts);
         }

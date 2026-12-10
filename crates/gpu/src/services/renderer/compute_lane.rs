@@ -75,17 +75,20 @@ impl DispatchState {
             lane,
             runner,
             wave_bank,
+            flight,
             ..
         } = self;
         let runner = match runner {
             Some(runner) => runner,
-            empty => empty.insert(WaveRunner::create(Arc::clone(context), wave_bank.clone())?),
+            empty => {
+                let (bank, flight) = (wave_bank.clone(), Arc::clone(flight));
+                empty.insert(WaveRunner::create(Arc::clone(context), bank, flight)?)
+            }
         };
         let mut wanted = LaneFor::default();
         // Planning, then compiled for the T#s' words and the untyped loads' formats, then for
-        // the texel numbers (`compute_lane_for.rs`); once more if it read what a dispatch put
-        // off writes.
-        for _ in 0..=COMPILES {
+        // the texel numbers (`compute_lane_for.rs`).
+        for _ in 0..COMPILES {
             let numbered = (key.clone(), wanted.clone());
             let compiled = lane.modules.entry(numbered.clone());
             let compiled = compiled.or_insert_with(|| compile(&numbered, binary));
@@ -129,7 +132,6 @@ impl DispatchState {
             match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
                 Lane::Ran { .. } => return Ok(true),
                 Lane::Again(found) => wanted = found,
-                Lane::Settled => {}
                 Lane::Refused(text) => {
                     lane.tell(hash, &text);
                     return Ok(false);

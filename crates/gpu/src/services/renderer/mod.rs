@@ -16,6 +16,7 @@ mod compute_record;
 mod compute_state;
 pub(crate) mod compute_wave;
 pub(crate) mod compute_wave_images;
+mod compute_wave_writes;
 mod device;
 mod draw_log;
 mod draw_looks;

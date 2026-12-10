@@ -7,7 +7,7 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::super::super::wave_bank::Kinds;
-use super::super::batch::{STORAGE, between};
+use super::super::batch::{STORAGE, between, write_samplers};
 use super::super::{WaveImages, WaveRunner};
 use super::copies::{copy_back, copy_in};
 use super::places::Place;
@@ -23,7 +23,7 @@ impl WaveRunner {
         places: &[Place],
         (images, samplers): WaveImages<'_, '_>,
     ) -> Result<LaneRan, Error> {
-        let context = Arc::clone(&self.context);
+        let (context, flight) = (Arc::clone(&self.context), Arc::clone(&self.flight));
         let device = &context.device;
         let parts = self.parts()?;
         let scratch = parts.scratch.buffer;
@@ -59,30 +59,19 @@ impl WaveRunner {
         for image in images.iter() {
             image.write(device, set);
         }
-        for &(binding, handle) in samplers {
-            let info = [vk::DescriptorImageInfo::default().sampler(handle)];
-            let write = [vk::WriteDescriptorSet::default()
-                .dst_set(set)
-                .dst_binding(binding)
-                .descriptor_type(vk::DescriptorType::SAMPLER)
-                .image_info(&info)];
-            // SAFETY: the set is this dispatch's alone, and the sampler is live.
-            unsafe { device.update_descriptor_sets(&write, &[]) };
-        }
+        write_samplers(device, set, samplers);
         let key = (run.key, kinds.clone());
         let objects = parts.pipelines.get(&key);
         let objects = objects.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
         let (pipeline, layout) = (objects.pipeline, objects.layout);
-        let first = self.batch.queued == 0;
-        self.batch.queued += 1;
-        let command = match first {
-            true => {
-                self.status.bytes_mut().fill(0);
-                let begun = self.commands.begin();
-                begun.inspect_err(|_| self.batch.queued = 0)?
-            }
-            false => self.commands.buffer,
-        };
+        let mut held = flight.lock();
+        let stream = held.as_mut();
+        let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
+        if stream.full() {
+            stream.send()?;
+        }
+        let command = stream.command()?;
+        stream.count();
         copy_in(device, command, scratch, places);
         for image in images.iter_mut() {
             image.before(device, command);
@@ -90,7 +79,7 @@ impl WaveRunner {
         let point = vk::PipelineBindPoint::COMPUTE;
         let [x, y, z] = run.groups;
         // SAFETY: the command buffer is recording, and everything it names stays alive until
-        // `settle` has waited for the device (the parts' sets and slots are freed only then).
+        // its run retires (the parts' sets and slots are freed only with nothing in flight).
         unsafe {
             device.cmd_bind_pipeline(command, point, pipeline);
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[]);
@@ -103,8 +92,11 @@ impl WaveRunner {
         let back: Vec<&Place> = stored.clone().map(|(_, place)| place).collect();
         copy_back(device, command, scratch, &back);
         between(device, command);
-        let written = stored.map(|(it, _)| (it.address, it.bytes, None));
-        self.queued_writes.extend(written);
+        // Its writes are bounded by its stored bindings: the host's reads there wait for its
+        // run, and the write watch is told of them when it retires (`wave_stream_writes.rs`).
+        for (range, _) in stored {
+            stream.writes.queue(range.address, range.bytes, None);
+        }
         Ok(LaneRan {
             direct,
             copied,

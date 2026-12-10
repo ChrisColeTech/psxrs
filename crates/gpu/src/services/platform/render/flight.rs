@@ -41,7 +41,7 @@ impl RenderDevice {
     pub(super) fn overlap_counts(&self) -> (u64, u64, usize) {
         let first = self.held.descriptors.counts;
         let mut result = (first.created, first.destroyed, self.held.memory.made);
-        if let Some(other) = self.flight.slots.other() {
+        for other in self.flight.slots.others() {
             result.0 += other.descriptors.counts.created;
             result.1 += other.descriptors.counts.destroyed;
             result.2 += other.memory.made;
@@ -111,8 +111,9 @@ impl RenderDevice {
             }
         };
         let done = super::query_completion::checked(done, &self.batch.draws, &self.retention);
-        // Both slots may now be submitted. Retire only the oldest before reusing its storage.
-        self.retire_sent()?;
+        // Slots whose batches are done are retired; the oldest is waited for only when every
+        // slot is in flight (docs/waves/W3.md §3).
+        self.retire_ready()?;
         self.flight.slots.exchange(&self.retention, |spare| {
             std::mem::swap(&mut *self.commands, &mut spare.commands);
             std::mem::swap(&mut self.held.memory, &mut spare.memory);
@@ -125,8 +126,31 @@ impl RenderDevice {
         Ok(Some(done))
     }
 
+    /// Retires every batch in flight, waiting for each.
     pub(super) fn retire_sent(&mut self) -> Result<(), Error> {
-        self.flight.slots.retire(&self.retention, |slot| {
+        let (mut slots, retention) = (
+            std::mem::take(&mut self.flight.slots),
+            self.retention.clone(),
+        );
+        let retired = slots.retire_all(&retention, |slot| self.retire_slot(slot));
+        self.flight.slots = slots;
+        retired
+    }
+
+    /// Retires the batches already done, and the oldest when no slot is free.
+    fn retire_ready(&mut self) -> Result<(), Error> {
+        let (mut slots, retention) = (
+            std::mem::take(&mut self.flight.slots),
+            self.retention.clone(),
+        );
+        let done = |slot: &Slot| slot.commands.sent_done();
+        let retired = slots.retire(&retention, done, |slot| self.retire_slot(slot));
+        self.flight.slots = slots;
+        retired
+    }
+
+    fn retire_slot(&mut self, slot: &mut Slot) -> Result<(), Error> {
+        {
             let finished = timed(Phase::BatchWaits, || slot.commands.wait_sent());
             finished?;
             let timing = slot.commands.take_timing();
@@ -148,6 +172,6 @@ impl RenderDevice {
             queried
                 .map(|found| self.counts.finished(found))
                 .and(recycled)
-        })
+        }
     }
 }

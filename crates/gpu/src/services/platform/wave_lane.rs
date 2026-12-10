@@ -15,12 +15,14 @@ use os::sections::GuestSections;
 
 use super::super::compute_images::image_kinds;
 use super::batch::STORAGE;
-use super::lane_parts::LaneParts;
 use super::{WaveImages, WaveRunner};
 use crate::model::Error;
+pub(super) use parts::LaneParts;
 
 #[path = "wave_lane_copies.rs"]
 mod copies;
+#[path = "wave_lane_parts.rs"]
+mod parts;
 #[path = "wave_lane_places.rs"]
 mod places;
 #[path = "wave_lane_record.rs"]
@@ -70,13 +72,15 @@ impl WaveRunner {
         defer: bool,
     ) -> Result<Result<LaneRan, String>, Error> {
         let alone = !defer || !images.is_empty();
-        if alone || self.batch.full() || !self.memory.current(sections) {
+        // The pieces may move (nothing in flight may use them), or it runs alone.
+        if alone || !self.memory.current(sections) {
             self.settle()?;
         }
         self.memory.sync(sections)?;
         if self.lane.is_none() {
             self.lane = Some(LaneParts::create(&self.context)?);
         }
+        self.free_parts()?;
         let mut kinds: Vec<_> = (run.ranges.iter())
             .map(|it| (it.binding, STORAGE, 1))
             .collect();
@@ -115,6 +119,7 @@ impl WaveRunner {
                 break;
             }
             self.settle()?;
+            self.free_parts()?;
         }
         let set =
             set.ok_or_else(|| Error::Driver("no lane descriptor set after a settle".into()))?;
@@ -127,11 +132,13 @@ impl WaveRunner {
         Ok(Ok(LaneRan { gpu, ..ran }))
     }
 
-    /// Whether a dispatch put off may write a dword at one of `addresses`: what the CPU read
-    /// there is read again after the settle.
-    pub fn writes_any(&self, addresses: &[u64]) -> bool {
-        let wave = self.batch.unlisted && self.batch.queued > 0;
-        wave || (addresses.iter()).any(|at| self.queued_word(*at).is_some())
+    /// Frees the parts' sets and slots once no run that may use them is in flight.
+    fn free_parts(&mut self) -> Result<(), Error> {
+        let idle = !(self.flight.lock().as_ref()).is_some_and(|it| it.in_flight());
+        match (idle, self.lane.as_mut()) {
+            (true, Some(parts)) => parts.reset(),
+            _ => Ok(()),
+        }
     }
 
     fn parts(&mut self) -> Result<&mut LaneParts, Error> {

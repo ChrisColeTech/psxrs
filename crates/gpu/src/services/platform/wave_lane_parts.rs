@@ -8,10 +8,10 @@ use std::sync::Arc;
 
 use ash::vk;
 
-use super::super::compute_objects::Objects;
-use super::super::context::{Context, vk_error};
-use super::super::resources::HostBuffer;
-use super::super::wave_bank::Kinds;
+use super::super::super::compute_objects::Objects;
+use super::super::super::context::{Context, vk_error};
+use super::super::super::resources::HostBuffer;
+use super::super::super::wave_bank::Kinds;
 use crate::model::Error;
 
 /// The sets one pool holds, as many as the batch's dispatches (`wave_batch.rs`).
@@ -23,7 +23,7 @@ const IMAGES: u32 = 512;
 const SCRATCH_BYTES: u64 = 32 << 20;
 const WORD_BYTES: u64 = 1 << 20;
 
-pub(super) struct LaneParts {
+pub(in crate::services::platform) struct LaneParts {
     context: Arc<Context>,
     /// By module key and binding kinds.
     pub pipelines: HashMap<(u64, Kinds), Objects>,
@@ -32,6 +32,8 @@ pub(super) struct LaneParts {
     scratch_used: u64,
     words: HostBuffer,
     words_used: u64,
+    /// Sets taken since the last reset.
+    sets: u32,
     storage_align: u64,
     uniform_align: u64,
 }
@@ -87,6 +89,7 @@ impl LaneParts {
             scratch_used: 0,
             words,
             words_used: 0,
+            sets: 0,
             storage_align: limits.min_storage_buffer_offset_alignment.max(4),
             uniform_align: limits.min_uniform_buffer_offset_alignment.max(4),
         })
@@ -135,12 +138,16 @@ impl LaneParts {
             .set_layouts(&layouts);
         // SAFETY: the pool and the layout are live.
         let sets = unsafe { self.context.device.allocate_descriptor_sets(&info) };
+        self.sets += 1;
         sets.ok().and_then(|it| it.first().copied())
     }
 
     /// Frees every set and slot: the device has finished the dispatches that used them.
     pub fn reset(&mut self) -> Result<(), Error> {
-        (self.scratch_used, self.words_used) = (0, 0);
+        if self.sets == 0 {
+            return Ok(());
+        }
+        (self.scratch_used, self.words_used, self.sets) = (0, 0, 0);
         let flags = vk::DescriptorPoolResetFlags::empty();
         // SAFETY: the settle that calls this waited for every dispatch using the pool's sets.
         unsafe { self.context.device.reset_descriptor_pool(self.pool, flags) }

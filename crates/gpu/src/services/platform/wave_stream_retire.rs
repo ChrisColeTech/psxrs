@@ -1,0 +1,81 @@
+//! A wave-model stretch's retirement (docs/waves/W3.md §3): every run sent is waited for, in
+//! order; then the status they share says what they wrote, which the write watch is told, and
+//! which flag one of them set.
+
+use std::time::{Duration, Instant};
+
+use super::{WaveStream, Writes};
+use crate::model::Error;
+use crate::services::batch_times::{self, Timing};
+use crate::services::flushes::Flush;
+use crate::services::platform::wave_status::{status_flags, written_pages};
+
+/// `PSXRS_DIAG_WRITE_PLANS=1`: each dispatch is retired alone, and the pages it wrote that its
+/// write plan didn't name are logged with its program (docs/waves/W3.md §7.2).
+pub(in crate::services::platform) fn checking() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("PSXRS_DIAG_WRITE_PLANS").is_ok_and(|it| it == "1"))
+}
+
+impl WaveStream {
+    /// Sends the open run and waits for every run sent; tells the write watch what they wrote
+    /// and refuses by name a flag one of them set. Answers the device's time for them.
+    pub fn retire(&mut self) -> Result<Option<Duration>, Error> {
+        self.send()?;
+        if self.sent.is_empty() {
+            return Ok(None);
+        }
+        let span = crate::services::measured::Span::WaveSettles;
+        crate::services::measured::spent(span, || self.retire_now())
+    }
+
+    fn retire_now(&mut self) -> Result<Option<Duration>, Error> {
+        let mut gpu: Option<Duration> = None;
+        // Oldest first; a run whose wait fails stays sent with those after it, never reused.
+        while !self.sent.is_empty() {
+            let run = &mut self.sent[0];
+            let started = Instant::now();
+            let waited = run.commands.wait_sent();
+            let timing = run.commands.take_timing();
+            let waited = waited.map(|()| started.elapsed());
+            if let (Ok(waited), Some(timing)) = (&waited, timing) {
+                let time = Timing {
+                    waited: *waited,
+                    ..timing
+                };
+                batch_times::add(Flush::WaveDispatches, time);
+                gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
+            }
+            waited?;
+            let run = self.sent.remove(0);
+            self.spare.push(run);
+        }
+        self.retired += 1;
+        let bytes = self.status.bytes();
+        let mut written = written_pages(bytes).unwrap_or_else(|| self.imported.clone());
+        if checking() {
+            let missed = self.writes.misses(&written);
+            if !missed.is_empty() {
+                let (keys, first) = (&self.checked, &missed[..missed.len().min(4)]);
+                eprintln!(
+                    "W3 check: {} pages written past the plan of {keys:016x?}: {first:x?}; \
+                     planned {:x?}",
+                    missed.len(),
+                    self.writes.planned()
+                );
+            }
+        }
+        self.checked.clear();
+        written.extend(self.writes.queued_ranges());
+        os::watch::device_wrote(&written);
+        let flags = status_flags(bytes);
+        let runs = std::mem::take(&mut self.runs);
+        self.status.bytes_mut().fill(0);
+        self.writes = Writes::default();
+        flags.map_err(|error| match runs {
+            0 | 1 => error,
+            _ => Error::Unsupported(format!("one of {runs} dispatches run together: {error}")),
+        })?;
+        Ok(gpu)
+    }
+}

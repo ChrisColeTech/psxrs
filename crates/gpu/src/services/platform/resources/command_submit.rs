@@ -1,6 +1,10 @@
 //! Submission and host waiting are separate; only successful waiting permits slot recycling.
 use super::{Commands, Done, Error, Timing, vk, vk_error};
 
+#[path = "command_chain.rs"]
+mod chain;
+use chain::Parts;
+
 impl Commands {
     pub fn send(
         &mut self,
@@ -16,39 +20,57 @@ impl Commands {
         self.pending = Some(done.clone());
         let device = &self.context.device;
         let buffers = [self.buffer];
-        let waits = wait.map(|value| [value]);
-        let signals = signal.map(|value| [value]);
-        let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
-        let main = vk::SubmitInfo::default()
-            .command_buffers(&buffers)
-            .wait_semaphores(waits.as_ref().map_or(&[], |values| values.as_slice()))
-            .wait_dst_stage_mask(if wait.is_some() { &stages } else { &[] })
-            .signal_semaphores(signals.as_ref().map_or(&[], |values| values.as_slice()));
-        // An early recording goes first, in a batch of its own that waits for nothing; the
-        // main batch's barriers order after it (submission order). One fence for both.
+        // An early recording goes first, in a batch of its own; the main batch's barriers
+        // order after it (submission order). One fence for both, and the whole submission
+        // after the stream's last one on the device (`queue.rs`).
         let early = self
             .early
             .filter(|_| std::mem::take(&mut self.early_recorded));
         let early = early.map(|buffer| [buffer]);
-        let first = early
-            .as_ref()
-            .map(|it| vk::SubmitInfo::default().command_buffers(it));
-        let submit: Vec<vk::SubmitInfo<'_>> = first.into_iter().chain([main]).collect();
-        // SAFETY: arrays live through the call, fence is armed and the queue lock covers submit.
-        let submitted = self
-            .context
-            .queue
-            .with(|queue| unsafe { device.queue_submit(queue, &submit, self.fence.handle) });
+        let fence = self.fence.handle;
+        let submitted = self.context.queue.ordered(device, |queue, chain| {
+            let parts = Parts::of(wait, signal, chain, early.is_some());
+            let mut first_values = vk::TimelineSemaphoreSubmitInfo::default()
+                .wait_semaphore_values(&parts.first_values);
+            let mut values = vk::TimelineSemaphoreSubmitInfo::default()
+                .wait_semaphore_values(&parts.wait_values)
+                .signal_semaphore_values(&parts.signal_values);
+            let mut submit = Vec::with_capacity(2);
+            if let Some(early) = &early {
+                let first = vk::SubmitInfo::default()
+                    .command_buffers(early)
+                    .wait_semaphores(&parts.first_waits)
+                    .wait_dst_stage_mask(&parts.first_stages);
+                submit.push(first.push_next(&mut first_values));
+            }
+            let main = vk::SubmitInfo::default()
+                .command_buffers(&buffers)
+                .wait_semaphores(&parts.waits)
+                .wait_dst_stage_mask(&parts.stages)
+                .signal_semaphores(&parts.signals);
+            submit.push(main.push_next(&mut values));
+            // SAFETY: arrays live through the call, the fence is armed and the queue lock
+            // covers the submit.
+            unsafe { device.queue_submit(queue, &submit, fence) }
+        });
+        let submitted =
+            submitted.and_then(|it| it.map_err(|error| vk_error("queue submit", error)));
         if let Err(error) = submitted {
             self.failed = true;
             self.fence.fail();
-            return Err(vk_error("queue submit", error));
+            return Err(error);
         }
         #[cfg(test)]
         {
             self.submissions += 1;
         }
         Ok(done)
+    }
+
+    /// Whether `wait_sent` would return at once: nothing sent, or the device is done with it
+    /// (or failed, which `wait_sent` then reports). Waits for nothing.
+    pub fn sent_done(&self) -> bool {
+        self.pending.as_ref().is_none_or(Done::is_done)
     }
 
     pub fn wait_sent(&mut self) -> Result<(), Error> {

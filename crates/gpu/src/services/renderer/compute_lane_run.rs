@@ -3,9 +3,9 @@
 //! by the wave runner with the dispatches before it and not waited for
 //! (`platform/wave_lane.rs`): its buffers bound in place in imported guest memory or copied by
 //! the device, its images as the draws bind them (`compute_lane_images.rs`). The descriptors
-//! are read by the CPU, as shadPS4 reads them, without waiting for the dispatches put off
-//! unless one of them writes a dword read (`WaveRunner::writes_any`). A dispatch with images
-//! runs alone, and a stored image is then written back to guest memory.
+//! are read by the CPU, as shadPS4 reads them; a read waits for the runs in flight only where
+//! their writes may land (`platform/wave_flight.rs`). A dispatch with images runs alone, and a
+//! stored image is then written back to guest memory.
 
 use std::time::Duration;
 
@@ -47,8 +47,6 @@ pub(crate) enum Lane {
     },
     /// The module must be compiled for these first.
     Again(LaneFor),
-    /// A dispatch put off writes what it read: the runner settled, and it is read again.
-    Settled,
     /// The lane path can't take this dispatch, and why: it goes to the wave model.
     Refused(String),
 }
@@ -79,9 +77,7 @@ pub(crate) fn run_lane(
         Ok(tables) => Some(tables),
         Err(text) => return Ok(Lane::Refused(text)),
     };
-    let mut seen = Vec::new();
     let mut read = |address: u64| {
-        seen.push(address);
         let mut bytes = [0; 4];
         guest.read(address, &mut bytes).ok()?;
         Some(u32::from_le_bytes(bytes))
@@ -126,10 +122,6 @@ pub(crate) fn run_lane(
         Ok(inputs) => inputs,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
-    if runner.writes_any(&seen) {
-        runner.settle()?;
-        return Ok(Lane::Settled);
-    }
     let numbers = texel_numbers(module, &inputs);
     if numbers != run.compiled.numbers {
         return Ok(Lane::Again(LaneFor {

@@ -35,13 +35,14 @@ pub fn execute_lane(
         .sections()
         .ok_or_else(|| Error::Request("the lane path needs guest memory as sections".into()))?;
     let context = Arc::new(Context::create_selected()?);
-    let mut runner = WaveRunner::create(Arc::clone(&context), None)?;
+    let flight = Arc::new(super::WaveFlight::default());
+    let mut runner = WaveRunner::create(Arc::clone(&context), None, flight)?;
     let mut device = RenderDevice::create(&context)?;
     let mut compute = Compute::create(context)?;
     let mut cache = TexelCache::default();
     let mut wanted = LaneFor::default();
     // Each pass's module is its own, and so is its pipeline's key.
-    for pass in 0..=COMPILES as u64 {
+    for pass in 0..COMPILES as u64 {
         let module = match shader::compile_lane(&wanted.binary(binary)) {
             Ok(module) => module,
             // A planning compile its 2D images refuse: compiled for no T# assumed instead.
@@ -80,7 +81,6 @@ pub fn execute_lane(
                 });
             }
             Lane::Again(found) => wanted = found,
-            Lane::Settled => {}
             Lane::Refused(text) => return Err(refused(text)),
         }
     }
