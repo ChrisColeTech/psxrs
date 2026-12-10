@@ -27,6 +27,12 @@ pub(super) fn lane_private(binary: &ShaderBinary, instructions: &[Instruction]) 
 }
 
 impl Translator<'_> {
+    /// Whether this is a gfx7 compute program: its loops diverge per invocation, as shadPS4's
+    /// do, and turn together only around a group barrier (docs/waves/L1-GFX7.md §5).
+    pub(super) fn gfx7_dispatch(&self) -> bool {
+        self.binary.stage == ShaderStage::Compute && self.binary.generation == Generation::Gfx7
+    }
+
     /// Whether a value is the same in every thread of the group: made of constants, the
     /// dispatch's words, the group's numbers and loop variables whose first and next values
     /// are (a variable is taken to be while its own next value is checked).
@@ -52,11 +58,12 @@ impl Translator<'_> {
                 | ValueKind::BuiltSampler { .. }
                 | ValueKind::FetchedBuffer { .. }
                 | ValueKind::FetchedWord { .. } => {}
-                // A vote is one value across its whole scope: `AnyInWave` across a compute
-                // wave of 64, `Any` across a compute wave of 32. A scalar branch on VCC takes
-                // its way by it (`kept_words/vcc_branches.rs`), so a loop around such a branch
-                // turns as often in every thread of the wave.
-                ValueKind::Subgroup(SubgroupOp::Any | SubgroupOp::AnyInWave, _) => {}
+                // A vote is one value across its whole scope: `Any` across a compute wave of 32.
+                // A scalar branch on VCC takes its way by it (`kept_words/vcc_branches.rs`), so
+                // a loop around such a branch turns as often in every thread of the wave. A
+                // wave of 64's vote (`AnyInWave`) is its subgroup's inside a loop
+                // (`backend/spirv/wave_vote.rs`), so it is not counted.
+                ValueKind::Subgroup(SubgroupOp::Any, _) if !self.gfx7_dispatch() => {}
                 ValueKind::Carried => {
                     let carries = self.program.loops.iter().flat_map(|found| &found.carried);
                     let Some(carry) = carries.into_iter().find(|carry| carry.variable == id) else {

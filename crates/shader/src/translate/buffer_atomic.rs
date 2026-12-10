@@ -11,10 +11,6 @@
 //! accepts a V# only where its own range check gives the same (`model/dispatch_updates.rs`).
 //! A scalar offset other than 0 has no rule (check 0 doesn't bound it).
 
-// A shared address's adds in lane order (D2's order); `translate/mod.rs` is full.
-#[path = "atomic_order.rs"]
-mod atomic_order;
-
 use super::built::Descriptor;
 use crate::constants::opcodes::mubuf;
 use crate::constants::{
@@ -24,7 +20,6 @@ use crate::model::{
     BinaryOp, Control, Domain, DwordUpdate, Error, Generation, Instruction, Operand, Operation,
     TexelAtomic, ValueId, ValueKind,
 };
-use atomic_order::Atomic;
 
 const NOT_GREATER: u8 = LESS | EQUAL;
 const NOT_LESS: u8 = EQUAL | COMPARE_GREATER;
@@ -158,17 +153,9 @@ impl super::Translator<'_> {
             inside,
             indexed: index.is_some(),
         };
-        let atomic = Atomic {
-            resource: buffer,
-            byte,
-            value,
-            guard,
-            update,
-        };
-        if self.atomic_in_order(&atomic)? {
-            let found = self.ordered_atomic(instruction, atomic)?;
-            return self.write(instruction, Operand::Vgpr(data), found);
-        }
+        // Each lane's own atomic, in the device's order (reference-matched, shadPS4
+        // `backend/spirv/emit_spirv_atomic.cpp`; docs/waves/L1-GFX7.md §5): the console's
+        // lane order is the wave model's.
         self.program.block.push(Operation::StoreDword {
             resource: buffer,
             byte_offset: byte,

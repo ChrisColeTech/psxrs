@@ -57,8 +57,14 @@ impl Emitter<'_> {
     /// 32 the subgroup's invocation `lane` (`OpGroupNonUniformBroadcast`); in a wave of 64 each
     /// half broadcasts its invocation `lane % 32`, writes it to its subgroup's word of a
     /// `Workgroup` array, and after a barrier the half that has `lane` is read, as
-    /// `wave_vote` does (the same conditions: whole waves, loops that turn together).
-    pub(super) fn wave_lane(&mut self, value: ValueId, lane: u32) -> Result<Word, Error> {
+    /// `wave_vote` does (the same conditions: whole waves, outside loops). In a loop
+    /// (`looped`) it is the subgroup's invocation `lane % 32` (`wave_first.rs`'s doc).
+    pub(super) fn wave_lane(
+        &mut self,
+        value: ValueId,
+        lane: u32,
+        looped: bool,
+    ) -> Result<Word, Error> {
         let word = self.types.word;
         let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
         let place = self.builder.constant_bit32(word, lane % WAVE32_LANES);
@@ -67,7 +73,7 @@ impl Emitter<'_> {
             .builder
             .group_non_uniform_broadcast(word, None, scope, own, place)
             .map_err(backend_error)?;
-        if self.binary.registers.wave_size == WAVE32_LANES {
+        if self.binary.registers.wave_size == WAVE32_LANES || looped {
             return Ok(mine);
         }
         let threads: u32 = self.binary.registers.workgroup_size.iter().product();

@@ -6,6 +6,14 @@
 //! condition a scalar op reads as its 32-bit integer mask: each subgroup ballots its lane bits
 //! and the named half's ballot is read after a barrier (`backend/spirv/wave_vote.rs` has the
 //! machinery and the conditions).
+//!
+//! **In a loop** (`looped`), whose invocations diverge (docs/waves/L1-GFX7.md §5), there is no
+//! exchange: no barrier can be met there. Each subgroup answers for itself as if the wave's
+//! other half were off: `v_readfirstlane_b32` is its own first on invocation's value, and a
+//! mask's half is its own ballot in its own half and 0 in the other. Reference-matched:
+//! shadPS4 lowers wave64 cross-lane reads through workgroup memory only in blocks outside
+//! loops and divergent ifs and leaves the 32-lane read elsewhere
+//! (`ir/passes/lower_wave64_pass.cpp:38-85`, `:118-127`).
 
 use rspirv::spirv::{Capability, Op, Scope, StorageClass, Word};
 
@@ -14,7 +22,35 @@ use crate::constants::WAVE32_LANES;
 use crate::model::{Error, ValueId};
 
 impl Emitter<'_> {
-    pub(super) fn first_lane_wave(&mut self, value: ValueId, on: ValueId) -> Result<Word, Error> {
+    /// Whether value `index` is computed inside a loop of a gfx7 program (gfx10's loops around
+    /// an exchange turn together, `translate/shared_loops.rs`).
+    pub(super) fn looped(&self, index: usize) -> bool {
+        if self.binary.generation != crate::model::Generation::Gfx7 {
+            return false;
+        }
+        let loops = self.program.loops.iter();
+        loops
+            .into_iter()
+            .any(|it| it.values.contains(&(index as u32)))
+    }
+
+    /// The low (0) or high (1) half of the wave this invocation is in.
+    fn own_half(&mut self) -> Result<Word, Error> {
+        let word = self.types.word;
+        let id_variable = self.subgroup_id();
+        let id = self.builder.load(word, None, id_variable, None, []);
+        let id = id.map_err(backend_error)?;
+        let one = self.builder.constant_bit32(word, 1);
+        let half = self.builder.bitwise_and(word, None, id, one);
+        half.map_err(backend_error)
+    }
+
+    pub(super) fn first_lane_wave(
+        &mut self,
+        value: ValueId,
+        on: ValueId,
+        looped: bool,
+    ) -> Result<Word, Error> {
         let word = self.types.word;
         let (boolean, on) = (self.boolean(), self.id(on)?);
         let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
@@ -38,6 +74,9 @@ impl Emitter<'_> {
         let one = self.builder.constant_bit32(word, 1);
         let any_word = self.instruction(Op::Select, word, &[any, one, zero])?;
         let mine_word = self.instruction(Op::Select, word, &[any, mine, zero])?;
+        if looped {
+            return Ok(mine_word);
+        }
         let threads: u32 = self.binary.registers.workgroup_size.iter().product();
         let length = self.builder.constant_bit32(word, threads / WAVE32_LANES);
         let array = self.builder.type_array(word, length);
@@ -92,7 +131,7 @@ impl Emitter<'_> {
     /// The `half` of a wave-64 mask read as one integer: `half` 0 the low 32 lanes, 1 the high.
     /// `on` is each invocation's lane bit, which the subgroup's ballot collects into the word;
     /// it is written to the subgroup's slot and the named half's slot is read after a barrier.
-    pub(super) fn wave_mask(&mut self, on: ValueId, half: u8) -> Result<Word, Error> {
+    pub(super) fn wave_mask(&mut self, on: ValueId, half: u8, looped: bool) -> Result<Word, Error> {
         let word = self.types.word;
         let scope = self.builder.constant_bit32(word, Scope::Subgroup as u32);
         self.capability_once(Capability::GroupNonUniform);
@@ -107,6 +146,16 @@ impl Emitter<'_> {
             .builder
             .composite_extract(word, None, ballot, [0])
             .map_err(backend_error)?;
+        if looped {
+            let boolean = self.boolean();
+            let own = self.own_half()?;
+            let wanted = self.builder.constant_bit32(word, u32::from(half));
+            let here = self.builder.i_equal(boolean, None, own, wanted);
+            let here = here.map_err(backend_error)?;
+            let zero = self.builder.constant_bit32(word, 0);
+            let found = self.builder.select(word, None, here, mine, zero);
+            return found.map_err(backend_error);
+        }
         let threads: u32 = self.binary.registers.workgroup_size.iter().product();
         let length = self.builder.constant_bit32(word, threads / WAVE32_LANES);
         let array = self.builder.type_array(word, length);

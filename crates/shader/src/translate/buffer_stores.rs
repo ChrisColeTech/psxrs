@@ -1,7 +1,7 @@
 //! MUBUF stores of words the translator has made: a dword store's registers, or the dwords of
 //! a formatted store's element (`gfx10/formatted_store.rs`).
 
-// The same-address rule a gfx7 dispatch's stores keep (D2); `translate/mod.rs` is full.
+// Stores in the device's order (L1-GFX7); `translate/mod.rs` is full.
 #[path = "store_order.rs"]
 mod store_order;
 
@@ -38,8 +38,7 @@ impl Translator<'_> {
             self.check_effect(instruction)?;
             dwords.push((step, byte_offset, value));
         }
-        let length = (dwords.len() * DWORD_BYTES) as u64;
-        self.ordered_store(instruction, (bytes, length), |this, lane| {
+        self.lane_store(|this, lane| {
             for &(step, byte_offset, value) in &dwords {
                 let lane = this.slot_guard(&descriptor, (step, byte_offset), lane)?;
                 let guard = (this.known(lane) != Some(true)).then_some(lane);
