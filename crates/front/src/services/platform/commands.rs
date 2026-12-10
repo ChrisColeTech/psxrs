@@ -106,11 +106,24 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
             let focused = unsafe { SetForegroundWindow(hwnd) } != 0;
             format!("focused {}\n", u8::from(focused))
         }
-        Command::Press { .. } | Command::Touch { pressed: true, .. } if state.help => {
+        Command::Press { .. }
+        | Command::Key { down: true, .. }
+        | Command::Touch { pressed: true, .. }
+            if state.help =>
+        {
             crate::constants::actions::MODAL_INPUT.to_owned()
         }
         Command::Press { pressed, .. } => presses::control(state, &pressed, true),
         Command::Release(released) => presses::control(state, &released, false),
+        Command::Key { key, down, .. } => {
+            super::input_events::keyboard(state, key, down);
+            let reply = crate::services::control::key::reply(key, down);
+            state
+                .session
+                .logger
+                .line(&format!("input: control {}", reply.trim_end()));
+            reply
+        }
         Command::Touch { x, y, pressed, .. } => {
             state.host.touch_changed(x, y, pressed);
             state

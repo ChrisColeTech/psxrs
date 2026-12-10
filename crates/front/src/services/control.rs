@@ -1,3 +1,4 @@
+pub mod key;
 mod press;
 
 use std::path::PathBuf;
@@ -14,6 +15,8 @@ pub fn parse(line: &str) -> Result<Command, String> {
         "focus" => Ok(Command::Focus),
         "press" => press::press(arguments),
         "release" => press::release(arguments),
+        "key" => key::key(arguments, true),
+        "unkey" => key::key(arguments, false),
         "touch" => touch(arguments),
         "capture" => capture(arguments),
         "shot" => shot(
@@ -101,6 +104,18 @@ pub fn followup(command: &Command) -> Option<(std::time::Duration, Command)> {
             pressed,
             duration: Some(duration),
         } => Some((*duration, Command::Release(pressed.clone()))),
+        Command::Key {
+            key,
+            down: true,
+            duration: Some(duration),
+        } => Some((
+            *duration,
+            Command::Key {
+                key: *key,
+                down: false,
+                duration: None,
+            },
+        )),
         Command::Touch {
             x,
             y,

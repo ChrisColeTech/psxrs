@@ -58,6 +58,16 @@ pub fn macos(virtual_key: u16) -> Option<u32> {
     })
 }
 
+/// The Apple key code `macos` maps to a canonical key: the key a Mac keyboard presses for it.
+pub fn apple_code(key: u32) -> Option<u16> {
+    (0..=0x7F_u16).find(|code| macos(*code) == Some(key))
+}
+
+/// Whether a canonical key drives a pad input: a button, or a key of the two stick clusters.
+pub fn drives(key: u32) -> bool {
+    button(key).is_some() || b"WASDIJKL".iter().any(|axis| u32::from(*axis) == key)
+}
+
 /// Track physical keys rather than mapped buttons: X and Space may overlap.
 #[derive(Default)]
 pub struct Keyboard {

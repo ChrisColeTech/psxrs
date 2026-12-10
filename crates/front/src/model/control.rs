@@ -35,6 +35,13 @@ pub enum Command {
         duration: Option<std::time::Duration>,
     },
     Release(Pressed),
+    /// One keyboard key, by the canonical key the keyboard grammar reads (`formats/keyboard.rs`),
+    /// pressed or let go as the window's keyboard would send it.
+    Key {
+        key: u32,
+        down: bool,
+        duration: Option<std::time::Duration>,
+    },
     Touch {
         x: u32,
         y: u32,

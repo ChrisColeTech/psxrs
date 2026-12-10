@@ -4,6 +4,8 @@ pub const NO_PIPE: &str = "no control pipe: only the Windows named pipe exists";
 pub const INVALID_REPLY: &str = "error: host produced an empty or invalid control reply";
 pub const REPLY_IO: &str = "control pipe reply";
 pub const HELP: &str = "commands: status, focus, press <inputs>[~seconds], release <inputs>, \
+     key <key>[~seconds], unkey <key> (the keyboard: a letter or digit, space, return, \
+     backspace, up, down, left, right), \
      touch <x> <y> [seconds], capture <path>, shot [path] (window), \
      game-shot|fullres [path] (retained game), controls, cap 0|60, fullscreen 0|1, \
      get <fps_limit|fullscreen>, set <fps_limit|fullscreen> <value>, diagnostics, \
@@ -16,6 +18,7 @@ pub const BAD_AXIS: &str = "bad stick or trigger value (L<x>/<y> and R<x>/<y> ta
      and R2:<n> above 0 and up to 1)";
 pub const AXIS_TWICE: &str = "given twice";
 pub const BAD_PRESS: &str = "usage: press <input[+input...]>[~seconds]";
+pub const BAD_KEY: &str = "usage: key <key>[~seconds] or unkey <key>, a key that drives the pad";
 pub const BAD_RELEASE: &str = "usage: release <input[+input...]>";
 pub const BAD_TOUCH: &str = "usage: touch <x> <y> [seconds]";
 pub const BAD_CAPTURE: &str = "usage: capture <path>";

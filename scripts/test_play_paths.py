@@ -30,7 +30,8 @@ class Scenarios(unittest.TestCase):
             for key in ('route', 'match', 'references', 'controlled', 'checks', 'dialog'):
                 self.assertNotIn(key, scenario, name)
             steps = play_steps.expand(scenario['steps'])
-            self.assertTrue(all(step.split()[0] in ('wait', 'shot', 'press', 'release')
+            drives = ('wait', 'shot', 'press', 'release', 'key', 'unkey')
+            self.assertTrue(all(step.split()[0] in drives
                                 for step, _ in steps), name)
             planned = sum(settle for _, settle in steps) + sum(
                 float(step.split()[1]) for step, _ in steps if step.startswith('wait '))
