@@ -167,8 +167,10 @@ step needs a Windows machine, run or recording.
     (**host choice**, not `reference-matched`: the console spins); title runs went from 99% to
     26% on that thread and 161% to 79% for the process, frame median 247 ms either way. Queue
     global priority LOW, one submission in flight and 4-draw command buffers left a compositor
-    stand-in's GPU latency unchanged (p99 ~1.5 ms at 84% GPU) and were not kept. GPU resets
-    (`recoveryCount`) freeze the display; a hanging run is the next stutter suspect.
+    stand-in's GPU latency unchanged (p99 ~1.5 ms at 84% GPU) and were not kept. Later in a long
+    route run the stand-in's p99 rose to 11 ms (0.3% of its frames over 16.7 ms); the options are
+    untried there (open: the level is past a 120 s run). GPU resets (`recoveryCount`) freeze the
+    display; a hanging run is the other stutter suspect.
 
 ### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
 
