@@ -106,6 +106,44 @@ GPU opt-in unset. Mac and Windows-target workspace clippy passed.
 No CPU runner rebuild needed; release host rebuilt for candidate.
 Candidate route comparison remains pending at this checkpoint.
 
+### Candidate route completed
+
+Checkpoint `ac755899`, host
+`3ca2d8c4995b5d6cd0db083350d575762cda6015663b051d56ad480d153f68ae`,
+unchanged game image. Run `build/play/20261210-174045-r18-fl-draw-fixed`,
+496.9 s, 49/49 steps, clean socket quit; harness/player 55108/55112 and watcher
+exited. Zero device-watch hits. Runtime mutex faults still fail the report.
+Both candidate contact sheets were visually compared with baseline: faces/pier
+remain rendered; green patches, white outlines and washed-out lighting persist.
+Different animation/camera positions prevent pixel-equality claims.
+
+| Unprofiled window | baseline median/p95 ms | candidate median/p95 ms | load |
+|---|---|---|---|
+| 350–380 s, standing pier | 163.503 / 171.605 | 190.881 / 199.596 | baseline 15–17%; candidate 51–54% |
+| 380–390 s, standing pier | 165.170 / 172.972 | 187.845 / 200.244 | baseline 14%; candidate 60% |
+| 450–480 s, scripted walk | 284.994 / 297.231 | 237.904 / 256.699 | baseline 21%; candidate 69–73%; different positions |
+
+**No end-to-end speed gain proven by this unmatched-load pair.** The requested
+91 ms figure from the previous wave was not a stable cost: this diagnostic
+baseline's standing-pier preparation was about 47 ms/frame. Recorder-ahead
+waiting was only about 0.1 ms/frame in its progress blocks, so blindly raising
+queue limits is unsupported.
+
+The candidate's ~10 s steady block ending 364.081 s reports **9,901,767,412
+bytes** of known-range patch comparisons, but only **83,528,436 bytes** of
+actual full materializations (owned stream results included). The old algorithm
+copied the full kept length for each such comparison. This establishes roughly
+99.16% fewer full-copy bytes for that observed work, not a 99% frame speedup.
+Other nearby blocks agree (~9.9 GB compared, 79–83 MB materialized).
+Exact windows/counters are in `base-windows.json`, `fixed-windows.json`,
+`base-boundaries.json` and `fixed-boundaries.json`.
+
+Standing authority permits a bounded interleaved follow-up rather than claiming
+an invalid gain. The next independently measured blocker is compute's full
+texel reread/compare path (11.394 ms/frame sampled), being addressed separately
+in `R18-FL-COMPUTE-TEXELS.md`. Current core fix and fixtures are checkpointed;
+First Light's overall speed/graphics/progression goal remains open.
+
 ## Verified
 
 Baseline `build/play/20261210-171456-r18-fl-draw-base`: 495.4 s, all 49 steps,
