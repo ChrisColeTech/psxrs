@@ -212,9 +212,25 @@ gate times `a2fcc356` and `ce1675e0` on the lane path, which W2c unblocks, so W2
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
 | W3 one stream | G | `psxrs-w3` / `w3` | `crates/gpu` submission, queues, labels, GDS, sync; game runs of both titles | yes: `play` and `scripts/play.py`, MoltenVK, 600 s per run, one at a time |
-| W2c cross-lane lowering + L-1 | C | `psxrs-w2c` / `w2c` | `crates/shader` lane path | device tests only, and only when `pgrep -fl psxrs-build` shows no player |
+| W2c cross-lane lowering + L-1 | C | **merged, gate not met** (`a8c2daf9`; lead re-ran fmt, both clippys, workspace 5617/0) | the hot pair compiles from its dispatch's T#s and runs on the lane path; L-1 fixed; **W-4** (wave model read SNORM_NZ as SNORM) fixed; census FL 69/71, SS 78/80; real records bit-exact FL 58/71, SS 68/80. `docs/waves/W2c.md` §6 | **docs/16's speed premise disproved**: whole-dispatch device time, lane path vs wave model, `a2fcc356` 67 vs 37 ms, `ce1675e0` 67 vs 42 ms (docs/16 measured `a2fcc356` at 132 ms in-frame). 21 real-record mismatches open (§6.4). Records kept at `build/compute/{cdump,crec}-{fl,ss}` in the main tree |
 
-Next: W2 (after W2c), then W4, W5.
+The faces render right on `w3` with base-like waits (`w3-diag-any` capture 013, Fetch's face);
+white edge outlines and pink-white hair streaks remain.
+
+**Round 3** (lead, 2026-12-10). W2 is held: the lane path is not faster, so routing compute to
+it would slow the game. Diagnosis before more fixing:
+
+| Wave | Lane | Worktree / branch | Owns | GPU grant |
+|---|---|---|---|---|
+| D2 compute cost | G (short) | `psxrs-d2` / `d2` | profiling of the hot pair on both paths; no fixes | device runs and profiles under the GPU lock |
+| S1 settle mismatches | C | `psxrs-s1` / `s1` | the 21 real-record mismatches; fixes on whichever path GCN shows wrong | device tests under the GPU lock |
+
+**GPU lock** (from round 3): the GPU belongs to whoever created the directory
+`/Users/chris/Projects/psxrs/build/gpu.lock` (`mkdir`, atomic; it fails if someone else holds it).
+Remove it with `rmdir` when your processes have exited. Hold it as briefly as possible; game runs
+(W3) at most one run at a time, then release.
+
+Next: W2 or its replacement, decided by D2; then W4, W5.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
