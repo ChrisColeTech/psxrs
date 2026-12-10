@@ -199,12 +199,22 @@ The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-1
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
 | W1 stencil plane | G | **merged, gate not met** (`d246509f`; lead re-ran fmt, both clippys, workspace 5585/0) | the stencil binding is correct and proven (device test reads 59; kernel reads 0/32/51/59), but faces, scalps and the green calf are unchanged, so docs/16 §5.2's cause is **disproved**. Ruled out: depth EQUAL misses, the forward skin passes, zero textures (watch runs show them filled). `docs/waves/W1.md` §4 | **open issue, carried into W2's gate**: faces re-judged once compute runs on the lane path (W1c found real wave-model bugs). Leads if still wrong: the lighting kernel binds the skin buffer `0x8fd9d0000` from guest memory before the held target; it reads a 1920x1080 R8 mask at `0x908010000` that only a dispatch can write |
-| W1c lane path core (then W2c) | C | `psxrs-w1c` / `w1c` | `crates/shader` translation; the compute-dump test harness | no game runs |
+| W1c lane path core | C | **done**, merged `d5ad01af` (lead re-ran fmt, both clippys, workspace 5607/0) | lane path behind `PSXRS_DIAG_LANE_PATH`; census FL 43/43, SS 64/64 compile and validate; bit-exact against the wave model FL 42/43, SS 64/64. Wave-model bugs fixed, each with a device test: **W-1** float rounding (no contraction), **W-2** `s_buffer_load` bounded by stride×records (shadPS4 `resource.h:102`), **W-3** lane masks in shared SGPRs kept one lane's bit (a regression from `f2323e1d`, live on `macos` until now). `docs/waves/W1c.md` | **L-1** (to W2c): the lane path breaks D2 on same-address stores (last active lane wins); its device test is `#[ignore]`d with that reason. `a2fcc356`/`ce1675e0` still refused on the lane path until W2c |
 | W3c module cache | C | **done**, merged `7eeb0b59` (lead re-ran fmt, both clippys, workspace 5514/0) | gate (restated by the lead: in-frame creation, not steady frame cost) met on `w3c-warm2`: 0 translated, 0 made in the frame, 0 frames over 2x median; `docs/waves/W3c.md` §5 | open: the 33 MB pipeline cache load took 56 ms in one run and 48 s in the next (off-thread, but it delays the wave-pipeline preload); four first-seen programs translated in the frame on `w3c-warm3` |
 
 Every GPU run polls `/usr/bin/log` for `preparedBytes`/`GPU Restart` and kills its player on a hit
 (the 2026-12-10 host freeze). Builds of the three waves may overlap; timings name the concurrent
-load. Next after merges: W2 (needs W1 + W1c), W3 (needs W1c), W4, W5.
+load.
+
+**Round 2** (lead allocation, 2026-12-10; base `macos` after `d5ad01af`). Order corrected: W2's
+gate times `a2fcc356` and `ce1675e0` on the lane path, which W2c unblocks, so W2 follows W2c.
+
+| Wave | Lane | Worktree / branch | Owns | GPU grant |
+|---|---|---|---|---|
+| W3 one stream | G | `psxrs-w3` / `w3` | `crates/gpu` submission, queues, labels, GDS, sync; game runs of both titles | yes: `play` and `scripts/play.py`, MoltenVK, 600 s per run, one at a time |
+| W2c cross-lane lowering + L-1 | C | `psxrs-w2c` / `w2c` | `crates/shader` lane path | device tests only, and only when `pgrep -fl psxrs-build` shows no player |
+
+Next: W2 (after W2c), then W4, W5.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
