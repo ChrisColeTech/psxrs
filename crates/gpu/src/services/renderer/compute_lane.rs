@@ -133,7 +133,8 @@ impl DispatchState {
             };
             let parts = (&mut *runner, &mut *texels);
             match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
-                Lane::Ran { .. } => {
+                Lane::Ran { gpu, .. } => {
+                    super::compute_lane_times::add(hash, gpu);
                     lane.last.insert(key.clone(), wanted);
                     return Ok(true);
                 }

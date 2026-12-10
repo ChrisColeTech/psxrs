@@ -149,7 +149,8 @@ pub(crate) fn run_lane(
     };
     let (ran, images) = match device {
         None if inputs.images.is_empty() && inputs.samplers.is_empty() => {
-            (runner.run_lane(&lane, sections, (&mut [], &[]), true)?, 0)
+            let defer = !super::compute_lane_times::wanted();
+            (runner.run_lane(&lane, sections, (&mut [], &[]), defer)?, 0)
         }
         None => {
             let text = "a lane-path program that reads images, with no render device to hold them";
