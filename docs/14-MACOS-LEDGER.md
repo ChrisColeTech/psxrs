@@ -228,7 +228,10 @@ it would slow the game. Diagnosis before more fixing:
 **GPU lock** (from round 3): the GPU belongs to whoever created the directory
 `/Users/chris/Projects/psxrs/build/gpu.lock` (`mkdir`, atomic; it fails if someone else holds it).
 Remove it with `rmdir` when your processes have exited. Hold it as briefly as possible; game runs
-(W3) at most one run at a time, then release.
+(W3) at most one run at a time, then release. Revised the same day: the lock covers only timed game
+runs and profiles; correctness device tests run without it, beside anything (they take seconds; the
+host freeze was psxrs's own, fixed in `0487ccfe`). The log watch filters `NOT process == "log"`
+and acts on psxrs hits only.
 
 Next: W2 or its replacement, decided by D2; then W4, W5.
 
