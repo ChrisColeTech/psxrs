@@ -102,7 +102,7 @@ impl DispatchModule {
 
     /// The number of groups. A size in threads needs a module that compares each thread with
     /// its limits, and the other way round.
-    fn groups(&self, dispatch: &DispatchMemory<'_>) -> Result<[u32; 3], Error> {
+    pub(super) fn groups(&self, dispatch: &DispatchMemory<'_>) -> Result<[u32; 3], Error> {
         match (dispatch.size, self.shader.resources.thread_limits) {
             (DispatchSize::Groups(groups), None) => Ok(groups),
             (DispatchSize::Threads(threads), Some(_)) if dispatch.first_group == [0; 3] => {

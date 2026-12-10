@@ -15,6 +15,7 @@
 //! - Memory is the guest's, read and written by address through a page table
 //!   (`constants::wave`), so no address needs proving before a run.
 
+mod descriptor_reads;
 mod emit;
 mod entry;
 mod facts;
@@ -23,6 +24,8 @@ mod image_paths;
 mod images;
 mod plan;
 
+pub(crate) use descriptor_reads::descriptor_reads;
+pub use descriptor_reads::{DescriptorKind, DescriptorRead};
 pub use entry::WaveEntry;
 pub use images::WaveImage;
 
