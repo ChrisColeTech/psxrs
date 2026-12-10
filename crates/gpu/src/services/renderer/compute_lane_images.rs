@@ -1,6 +1,6 @@
 //! A lane-path dispatch's images (docs/waves/W1c.md §1), through the image path the draws and
 //! the wave model use: each T# `DispatchModule::lane_inputs` resolved is bound as the drawn
-//! target at its address when there is one (`bound::target_read`), else as a surface the
+//! target it reads (including a depth target's stencil plane), else as a surface the
 //! device keeps, else with its texels read from guest memory (`wave_texels.rs`); each S# is
 //! the device's sampler (`samplers.rs`), a point sampler for an image of integer texels, as
 //! the wave model and shadPS4 read one. A stored image that isn't a drawn target is written
@@ -100,9 +100,7 @@ pub(crate) fn lane_images(
         let text = "a lane-path dispatch that binds a bindless table of images".to_owned();
         return Err(Error::Unsupported(text));
     }
-    // The target at the T#'s own address; a depth target's stencil plane (W1's
-    // `sampled_target`) is read from guest memory here, as before W1.
-    let is_target = |at| keeps.is_some_and(|device| device.sampled_target(at) == Some(at));
+    let sampled_target = |at| keeps.and_then(|device| device.sampled_target(at));
     let (mut images, mut written, mut integers) = (Vec::new(), Vec::<Texture>::new(), Vec::new());
     let mut read: Vec<(Texture, Arc<Vec<Vec<u8>>>)> = Vec::new();
     for &(binding, words) in &inputs.images {
@@ -114,8 +112,16 @@ pub(crate) fn lane_images(
         if integer && !atomic {
             integers.push(binding);
         }
-        let (key, view) = stored_key(&described, shape, (atomic, integer && !atomic))?;
-        let target = target_read(&described, is_target(described.address));
+        let (mut key, view) = stored_key(&described, shape, (atomic, integer && !atomic))?;
+        let sampled = sampled_target(described.address).filter(|_| target_read(&described, true));
+        if stored && sampled.is_some_and(|at| at != described.address) {
+            let at = described.address;
+            return Err(Error::Unsupported(format!(
+                "a lane-path store to the stencil plane at {at:#x}"
+            )));
+        }
+        let target = sampled.is_some();
+        key.address = sampled.unwrap_or(described.address);
         let kept = !target && keeps.is_some_and(|device| device.keeps(&key));
         let texels = match target || kept {
             true => None,
