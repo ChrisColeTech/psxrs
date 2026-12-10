@@ -21,10 +21,25 @@ pub(super) struct Queue {
     pub ended: u64,
     /// Told of the first failure, outside the lock (`on_failure`).
     pub hook: Option<Told>,
+    /// Run after a job when no other is queued, before that job counts as ended (`on_idle`).
+    pub idle: Option<Idle>,
 }
+
+/// What the thread does when its queue runs dry.
+pub type Idle = std::sync::Arc<dyn Fn() -> Result<(), RegistryError> + Send + Sync>;
 
 /// The run's hook, shared with the call that tells it.
 pub type Told = std::sync::Arc<dyn Fn(&RegistryError) + Send + Sync>;
+
+impl super::CommandThread {
+    /// Sets what the thread does after a job when no other is queued, before that job counts
+    /// as ended, so a drain or a frame wait sees it done. Replaces the one set before.
+    pub fn on_idle(&self, idle: Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>) {
+        if let Ok(mut queue) = self.shared.lock() {
+            queue.idle = Some(std::sync::Arc::from(idle));
+        }
+    }
+}
 
 impl Queue {
     /// Drops every queued job, counting each as ended.

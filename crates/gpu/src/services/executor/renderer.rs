@@ -72,6 +72,13 @@ pub trait Renderer {
         self.finish(why).map(|()| None)
     }
 
+    /// The end of a command buffer that ran whole: the work before it is on the device, done
+    /// or not (the console's command processor goes on to the next buffer). Finishes it unless
+    /// the renderer can send it.
+    fn end_buffer(&mut self) -> Result<(), Error> {
+        self.finish(Flush::BufferEnd)
+    }
+
     /// The executor wrote guest memory, the address and byte count when it knows them: bytes
     /// a draw read before from there (from anywhere, for `None`) must not be used again.
     fn guest_wrote(&mut self, _written: Option<(u64, u64)>) {}
@@ -105,13 +112,20 @@ pub(super) fn needs_draws_done(opcode: u8) -> Option<Flush> {
     }
 }
 
-/// The end of a command buffer, or a stop in it: the draws before it are done. When they can't
-/// be, a stop is reported with both reasons.
+/// The end of a command buffer: one that ran whole is sent (`end_buffer`) and its put-off
+/// writes whose batches are done land; the rest are carried (`deferred_carry.rs`). At a stop
+/// the draws before it are done; when they can't be, it is reported with both reasons.
 pub(super) fn finished(
     ran: Result<(), Error>,
     renderer: &mut dyn Renderer,
     memory: &Ordered<'_>,
 ) -> Result<(), Error> {
+    if ran.is_ok() {
+        let span = crate::services::measured::Span::BufferEndWaits;
+        return renderer
+            .end_buffer()
+            .and_then(|()| crate::services::measured::spent(span, || memory.land_done()));
+    }
     let done = renderer.finish(Flush::BufferEnd).and_then(|()| {
         crate::services::measured::spent(crate::services::measured::Span::BufferEndWaits, || {
             memory.settle()

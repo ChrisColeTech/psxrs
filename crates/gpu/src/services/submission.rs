@@ -31,6 +31,9 @@ fn surveyed(registers: &Registers, memory: &dyn GuestAccess) -> String {
 }
 
 #[cfg(test)]
+#[path = "tests/overlap_carry.rs"]
+mod overlap_carry;
+#[cfg(test)]
 #[path = "tests/overlap_executor.rs"]
 mod overlap_executor;
 
@@ -176,6 +179,8 @@ impl Host {
         let mut executor = self.executor()?;
         let mut renderer = self.renderer()?;
         let _queue = self.lock()?;
-        executor.run(words, memory, &mut Describing(&mut *renderer))
+        executor.run(words, memory, &mut Describing(&mut *renderer))?;
+        // The driver's packets are done at the call; their interrupts go with the next submit.
+        executor.land_keeping(memory)
     }
 }

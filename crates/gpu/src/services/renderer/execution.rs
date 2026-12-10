@@ -73,6 +73,13 @@ impl Renderer for DeviceRenderer {
         self.recorder.send(why)
     }
 
+    /// The buffer's dispatches run to their end and its draws are sent, not waited for. Draws
+    /// that read guest memory live stay marked: a later packet's write still waits for them.
+    fn end_buffer(&mut self) -> Result<(), Error> {
+        self.compute.settle()?;
+        self.send(Flush::BufferEnd).map(|_| ())
+    }
+
     /// The executor wrote guest memory: a texture read before from the bytes it wrote is stale.
     fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
         match written {

@@ -53,6 +53,8 @@ pub struct Executor {
     left: Vec<Frame>,
     /// The occlusion count the next pixel-pipe dump writes (`memory::event`).
     occlusion: u64,
+    /// The put-off writes the last run left (`deferred_carry.rs`).
+    pending: deferred::Pending,
 }
 
 impl Executor {
@@ -69,6 +71,7 @@ impl Executor {
             stopped: Vec::new(),
             left: Vec::new(),
             occlusion: 0,
+            pending: deferred::Pending::new(),
         })
     }
 
@@ -91,9 +94,10 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        let memory = Ordered::new(memory);
+        let memory = Ordered::carrying(memory, std::mem::take(&mut self.pending));
         let ran = self.run_nested(words, &memory, renderer, 0);
         let result = finished(ran, renderer, &memory);
+        self.carry(memory);
         if result.is_err() {
             self.events.clear();
         }

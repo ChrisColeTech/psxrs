@@ -123,12 +123,8 @@ impl Executor {
             EVENT_WRITE_END_OF_PIPE => {
                 let body = Ordered::validate(body)?;
                 let done = renderer.send(crate::services::flushes::Flush::EndOfPipe)?;
-                memory.push(body, done)?;
-                if body[2] >> 24 & 3 != 0 {
-                    let ident = END_OF_PIPE_EVENT;
-                    self.events.push(GraphicsEvent::EndOfPipe { ident });
-                }
-                Ok(())
+                // Its interrupt is raised when it lands (`deferred_carry.rs`).
+                memory.push(body, done)
             }
             EVENT_WRITE_END_OF_SHADER => {
                 let body = memory::end_of_shader(body).map_err(stop)?;

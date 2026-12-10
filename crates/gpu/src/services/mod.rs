@@ -12,6 +12,7 @@ mod gfx10;
 mod gfx10_textures;
 mod gfx10_times;
 mod host;
+mod host_ahead;
 mod kept;
 mod measured;
 mod new_targets;

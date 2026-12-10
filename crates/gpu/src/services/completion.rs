@@ -4,6 +4,12 @@ use std::sync::Arc;
 
 pub trait Completion: Send + Sync {
     fn wait(&self, serial: u64) -> Result<(), Error>;
+
+    /// Whether `wait` would return at once (done, or failed); waits for nothing. A completion
+    /// that can't tell says it is done, so its `wait` decides.
+    fn is_done(&self, _serial: u64) -> bool {
+        true
+    }
 }
 
 #[derive(Clone)]
@@ -18,5 +24,9 @@ impl Done {
     }
     pub fn wait(&self) -> Result<(), Error> {
         self.owner.wait(self.serial)
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.owner.is_done(self.serial)
     }
 }

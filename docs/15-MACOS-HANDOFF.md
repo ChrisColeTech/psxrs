@@ -86,7 +86,10 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    fetch past a V#'s records, waits met in queue order, the whole-wave LDS slot, occlusion
    pixel-pipe events). The crawl ends on its own (~129 s); run `oc1` reaches the first
    controllable scene at ~375 s (the pier tutorial, "use right stick") at 459 ms a frame.
-   Next: frame cost (the gate wants ~60 fps) and driving the tutorial with the pad.
+   §28.7 merged the render passes of draws sharing attachments (pier 459 -> 379 ms); §28.8
+   sends at a buffer's end and lands put-off writes later with their interrupts (374 ms, no
+   real gain: the command thread's per-draw CPU, 5.7 s a 10 s, and its label waits, 3.6 s,
+   are the cost). Next: that per-draw cost, and driving the tutorial with the pad.
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the
