@@ -248,9 +248,10 @@ D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a fr
 |---|---|---|---|---|
 | D3 draw cost | diagnosis | **merged** `f38ee3a6` (lead re-ran gates, workspace 5629/0) | vertex time was NoContraction's `[[clang::optnone]]` helpers (10–111x); CPU drawing ~54 ms a frame; ranked routes in `docs/waves/D3.md` | pass names, the command thread's blocked time |
 | F1 per-op rounding | fix | **merged** `74d1cd43` (lead re-ran gates, workspace 5638/0) | MoltenVK fast math "never" plus `fma(l,r,-0.0)` products instead of NoContraction (KosmicKrisp keeps the decoration). Pier A/B: frame median 314 → 274 ms, GPU 233.6 → 184.2, vertex 29.0 → 11.4, compute 202 → 167; `a2fcc356` wave 87 → 68, lane 86 → 49 ms; bytes equal per-op rounding. `docs/waves/F1.md` | the lane path's 8 words on KosmicKrisp; the wave model fails pipeline creation on KosmicKrisp (before F1 too) |
-| L1-GFX7 shadPS4 approach | G | running, `psxrs-l1` / `l1` | lane path default; W3's stream merged in; in-place binding | a freeze on the last cutscene shot, being bisected |
+| L1-GFX7 shadPS4 approach | G | **merged** `909c2744` (lead re-ran gates, workspace 5667/0; pier captures compared by the lead) | gfx7 compute on the lane path by default; W3's stream; in-place binding. Pier A/B: compute 160.7 → 32.4 ms, frame median 280 → 172 ms, GPU 29% busy. `docs/waves/L1-GFX7.md` | the frame is CPU-bound; Second Son not run on it |
+| R1-DRAW draw-side CPU | C/G | wrapping up, `psxrs-r1` / `r1` | see its report and `docs/waves/R1-DRAW.md` | not merged |
 
-Next: L1-GFX7, then D3's routes 3–7, then W5.
+**Session ended 2026-12-10 by the owner. State, next steps and lessons: `docs/17-MACOS-HANDOFF.md`.**
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
