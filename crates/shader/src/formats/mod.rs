@@ -1,5 +1,6 @@
 pub(crate) mod agc;
 mod container;
+pub(crate) mod contraction_switch;
 mod dialect;
 pub(crate) mod draw_dump;
 mod fetch;

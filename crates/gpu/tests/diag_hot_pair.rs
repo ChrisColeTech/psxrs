@@ -44,6 +44,19 @@ fn run(path: &str, record: &ComputeRecord, binary: &shader::ShaderBinary) -> Rec
     };
     let host = started.elapsed();
     println!("d2 {path} gpu {gpu_time} host {host:?}");
+    // The whole memory after the run, as one digest: two builds or settings that leave the same
+    // digest wrote the same bytes (D3: rounding with and without `NoContraction`).
+    if std::env::var_os("PSXRS_DIAG_D2_DIGEST").is_some() {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for (address, bytes) in memory.blobs() {
+            std::hash::Hash::hash(&address, &mut hasher);
+            std::hash::Hash::hash(&bytes, &mut hasher);
+        }
+        println!(
+            "d2 {path} digest {:016x}",
+            std::hash::Hasher::finish(&hasher)
+        );
+    }
     memory
 }
 

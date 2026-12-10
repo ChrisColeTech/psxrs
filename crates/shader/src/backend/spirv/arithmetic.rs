@@ -14,7 +14,8 @@ impl Emitter<'_> {
     /// `backend/spirv/emit_spirv_floating_point.cpp:9-17` (contraction allowed for fragment
     /// and compute stages; vertex stages keep it, so positions agree across pipelines).
     pub(super) fn rounds_alone(&mut self, id: Word) {
-        if self.binary.stage != ShaderStage::Pixel {
+        let off = crate::formats::contraction_switch::off();
+        if self.binary.stage != ShaderStage::Pixel && !off {
             self.builder.decorate(id, Decoration::NoContraction, []);
         }
     }
