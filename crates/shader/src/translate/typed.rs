@@ -13,6 +13,8 @@ use super::built::Descriptor;
 
 #[path = "narrow_load.rs"]
 mod narrow_load;
+#[path = "narrow_store.rs"]
+mod narrow_store;
 use crate::constants::{
     BYTE_TO_DWORD_SHIFT, DATA_FORMAT_WORDS, FIELD_FORMAT, NUMBER_FORMAT_FLOAT, NUMBER_FORMAT_SINT,
     NUMBER_FORMAT_SSCALED, NUMBER_FORMAT_UINT, NUMBER_FORMAT_USCALED,
@@ -63,7 +65,8 @@ impl Translator<'_> {
         if untyped.is_some() {
             self.program.untyped.push(descriptor.clone());
         }
-        let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
+        let descriptor = Descriptor::Words(descriptor);
+        let bytes = self.address(instruction, control, &descriptor)?;
         // A sub-dword element's channels are fields of a dword: read as integers, in a draw
         // or a gfx7 dispatch (docs/waves/W2c.md §2).
         let fields = self.binary.stage != ShaderStage::Compute
@@ -74,7 +77,7 @@ impl Translator<'_> {
                 (data_format, number_format),
                 untyped,
                 count,
-                buffer,
+                (buffer, &descriptor),
                 bytes,
             );
         }
@@ -140,7 +143,7 @@ impl Translator<'_> {
     }
 
     /// `buffer_store_format_*` in a gfx7 dispatch: one element in the data format its V# names,
-    /// whole dwords only (the packed formats need packing code, as the load's do). The element
+    /// whole dwords, or an element under a dword (`narrow_store.rs`). The element
     /// has the V#'s components (`DATA_FORMAT_WORDS`), each from its channel's register or 0 past
     /// the store's channels, stored as dwords (`translate/buffer_stores.rs`). A data format of 0
     /// stores the raw dwords.
@@ -162,6 +165,9 @@ impl Translator<'_> {
         let (_, control) = self.store_words(instruction, resource)?;
         let format = UntypedFormat::of_gfx7(control)?;
         let data_format = format.data_format();
+        if narrow_store::narrow_store_fields(data_format).is_some() {
+            return self.narrow_store(instruction, (data, channels), format);
+        }
         let present = match DATA_FORMAT_WORDS.iter().find(|row| row.0 == data_format) {
             Some((_, present)) => *present,
             None if data_format == 0 => channels,

@@ -211,7 +211,7 @@ gate times `a2fcc356` and `ce1675e0` on the lane path, which W2c unblocks, so W2
 
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
-| W3 one stream | G | `psxrs-w3` / `w3` | `crates/gpu` submission, queues, labels, GDS, sync; game runs of both titles | yes: `play` and `scripts/play.py`, MoltenVK, 600 s per run, one at a time |
+| W3 one stream | G | **held, gate not met** (`w3` `8653b512`, kept unmerged; workspace 5633/0 by the wave) | black pier found and fixed (write plans read the V# base as 48 bits, not 40); draw slots and a wave stream land with pictures as base. Pair 1 (load not matched): fence waits 244 vs 242 ms/frame, pier median 312 vs 289 ms. The pier is GPU-bound, so waits can't fall until device cost does. `docs/waves/W3.md` §7 | merge only after a matched-load pair shows it no slower; §4 steps 4–5 not done. Its watchdog killed D2's two players on a false hit (the log matching its own command) |
 | W2c cross-lane lowering + L-1 | C | **merged, gate not met** (`a8c2daf9`; lead re-ran fmt, both clippys, workspace 5617/0) | the hot pair compiles from its dispatch's T#s and runs on the lane path; L-1 fixed; **W-4** (wave model read SNORM_NZ as SNORM) fixed; census FL 69/71, SS 78/80; real records bit-exact FL 58/71, SS 68/80. `docs/waves/W2c.md` §6 | **docs/16's speed premise disproved**: whole-dispatch device time, lane path vs wave model, `a2fcc356` 67 vs 37 ms, `ce1675e0` 67 vs 42 ms (docs/16 measured `a2fcc356` at 132 ms in-frame). 21 real-record mismatches open (§6.4). Records kept at `build/compute/{cdump,crec}-{fl,ss}` in the main tree |
 
 The faces render right on `w3` with base-like waits (`w3-diag-any` capture 013, Fetch's face);
@@ -223,14 +223,28 @@ it would slow the game. Diagnosis before more fixing:
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
 | D2 compute cost | G (short) | `psxrs-d2` / `d2` | profiling of the hot pair on both paths; no fixes | device runs and profiles under the GPU lock |
-| S1 settle mismatches | C | `psxrs-s1` / `s1` | the 21 real-record mismatches; fixes on whichever path GCN shows wrong | device tests under the GPU lock |
+| S1 settle mismatches | C | **merged** `983f091c` (lead re-ran fmt, both clippys, workspace 5624/0) | wave model **W-5** (VOP3 abs/neg dropped on `v_mov_b32`/`v_cndmask_b32`), **W-6** (sub-dword element byte offset), **W-7** (a wave's atomic add takes one block; undefined start words); lane-path formats (`5b1e2375`, `929b8015`, `d7fe6238`) and D3; real records FL 66/71, SS 74/80. `docs/waves/S1.md` | stopped by the lead at the owner's switch to the shadPS4 approach; 8 of 19 left open (S1.md) |
 
 **GPU lock** (from round 3): the GPU belongs to whoever created the directory
 `/Users/chris/Projects/psxrs/build/gpu.lock` (`mkdir`, atomic; it fails if someone else holds it).
 Remove it with `rmdir` when your processes have exited. Hold it as briefly as possible; game runs
-(W3) at most one run at a time, then release.
+(W3) at most one run at a time, then release. Revised the same day: the lock covers only timed game
+runs and profiles; correctness device tests run without it, beside anything (they take seconds; the
+host freeze was psxrs's own, fixed in `0487ccfe`). The log watch filters `NOT process == "log"`
+and acts on psxrs hits only.
 
-Next: W2 or its replacement, decided by D2; then W4, W5.
+**Owner decision (2026-12-10): gfx7 compute switches to shadPS4's approach.** Each GCN lane is
+one host invocation; scalar state is uniform per-invocation values, not shared memory; cross-lane
+ops are subgroup ops, with wave-64-on-32 handled the way shadPS4 handles it (design studied, no
+code copied: shadPS4 is GPL). This supersedes D1's faithful wave-64 model as the default and the
+lane path's ordering machinery where shadPS4 does not pay for it (D2 store order, atomic order by
+group barrier, mask pairs in shared memory). The wave model stays only as the fallback for
+programs the lane path refuses by name. Wave L1 does it.
+
+D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a frame, compute
+182.1 (`a2fcc356` 53.2, about 210 other dispatches about 128), draws 31.5, blits 5.4.
+
+Next: L1, then W4, W5.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 

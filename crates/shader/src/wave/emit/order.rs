@@ -20,7 +20,7 @@ impl Emitter<'_> {
         word.map_err(spirv_error)
     }
 
-    fn shuffle(&mut self, value: Word, from: Word) -> Result<Word, Error> {
+    pub(super) fn shuffle(&mut self, value: Word, from: Word) -> Result<Word, Error> {
         let scope = self.u(Scope::Subgroup as u32);
         let shuffled = self
             .b
@@ -28,7 +28,7 @@ impl Emitter<'_> {
         shuffled.map_err(spirv_error)
     }
 
-    fn workgroup_semantics(&mut self, order: MemorySemantics) -> (Word, Word) {
+    pub(super) fn workgroup_semantics(&mut self, order: MemorySemantics) -> (Word, Word) {
         let semantics = order | MemorySemantics::WORKGROUP_MEMORY | MemorySemantics::UNIFORM_MEMORY;
         (self.u(Scope::Workgroup as u32), self.u(semantics.bits()))
     }
@@ -67,7 +67,7 @@ impl Emitter<'_> {
     }
 
     /// Spins until the wave's `order` word reaches `count`.
-    fn wait_for(&mut self, order: Word, count: Word) -> Result<(), Error> {
+    pub(super) fn wait_for(&mut self, order: Word, count: Word) -> Result<(), Error> {
         let [header, body, next, merge] = [(); 4].map(|()| self.b.id());
         self.b.branch(header).map_err(spirv_error)?;
         self.b.begin_block(Some(header)).map_err(spirv_error)?;
