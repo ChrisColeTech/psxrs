@@ -19,7 +19,7 @@ impl Emitter<'_> {
         self.exchange_at(slot, previous)
     }
 
-    fn exchange_at(&mut self, slot: Word, previous: bool) -> Result<Word, Error> {
+    pub(super) fn exchange_at(&mut self, slot: Word, previous: bool) -> Result<Word, Error> {
         let step = self.load(self.var.step)?;
         let step = match previous {
             true => {

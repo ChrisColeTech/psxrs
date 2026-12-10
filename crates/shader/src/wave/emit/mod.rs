@@ -1,6 +1,7 @@
 //! SPIR-V for the wave model: the module's interface (`setup.rs`), its superstep loop
 //! (`skeleton.rs`), and each instruction family's semantics.
 
+mod atomic_wave;
 mod binary64;
 mod binary64_add;
 mod binary64_calls;
@@ -20,6 +21,7 @@ mod buffer;
 mod compare;
 mod core;
 mod cube;
+mod element_bits;
 mod enter;
 mod flow;
 mod format_io;
@@ -33,6 +35,7 @@ mod image_offset;
 mod lanes;
 mod lds;
 mod lds_wave;
+mod modifiers;
 mod operands;
 mod order;
 mod packed;

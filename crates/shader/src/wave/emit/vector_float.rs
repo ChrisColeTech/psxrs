@@ -1,4 +1,4 @@
-//! Float operations of the vector ALU, with VOP3's source modifiers (`abs` then `neg`) and
+//! Float operations of the vector ALU, with VOP3's source modifiers (`modifiers.rs`) and
 //! result modifiers (`omod` then `clamp` to [0, 1]). The legacy multiplies give 0 for 0 times
 //! anything (Sea Islands ISA, `V_MUL_LEGACY_F32`); `v_sin_f32`/`v_cos_f32` take turns, not
 //! radians; `v_rcp_iflag_f32` is `v_rcp_f32`.
@@ -9,21 +9,6 @@ use super::Emitter;
 use crate::model::Error;
 
 impl Emitter<'_> {
-    /// Source `index` as a float, with its VOP3 modifiers.
-    pub fn float_source(&mut self, index: usize) -> Result<Word, Error> {
-        let word = self.source(index)?;
-        let mut value = self.float_of(word)?;
-        let (absolute, negate, _, _) = self.modifiers();
-        let ty = self.ty.f32;
-        if absolute >> index & 1 != 0 {
-            value = self.ext(GLOp::FAbs, ty, &[value])?;
-        }
-        if negate >> index & 1 != 0 {
-            value = self.op(Op::FNegate, ty, &[value])?;
-        }
-        Ok(value)
-    }
-
     /// A float result as a word, after the output modifier and the clamp.
     pub fn float_result(&mut self, value: Word) -> Result<Word, Error> {
         let (_, _, clamp, output) = self.modifiers();

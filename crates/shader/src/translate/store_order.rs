@@ -136,7 +136,7 @@ impl Translator<'_> {
     /// Emits a store of `bytes` bytes at `address` (the instruction's first byte) through
     /// `store`, given the lane's guard: once where no ordering is needed, else ordered (the
     /// module's doc).
-    pub(super) fn ordered_store(
+    pub(in crate::translate) fn ordered_store(
         &mut self,
         instruction: &Instruction,
         (address, bytes): (ValueId, u64),

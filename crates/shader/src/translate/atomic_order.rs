@@ -4,9 +4,13 @@
 //! lane its slot so). The device applies them in its own order, so here, in each subgroup of
 //! 32, a lane sums the values of the lower lanes at its address (its prefix) and of the
 //! higher ones; the lowest lane at the address adds the whole sum, and every lane finds that
-//! lane's result plus its prefix. The low half of the wave adds first, the group meets at a
-//! barrier, then the high half adds. Lanes whose addresses are apart by proof
-//! (`store_order.rs`) need none of it.
+//! lane's result plus its prefix. In a group of whole waves of 64 the halves' sums meet so the
+//! wave adds once per address (`atomic_wave.rs`, D3); otherwise the low half of the wave adds
+//! first, the group meets at a barrier, then the high half adds. Lanes whose addresses are
+//! apart by proof (`store_order.rs`) need none of it.
+
+#[path = "atomic_wave.rs"]
+mod atomic_wave;
 
 use crate::constants::{COMPARE_EQUAL, COMPARE_GREATER, WAVE32_LANES, WAVE64_LANES};
 use crate::model::{
@@ -106,25 +110,44 @@ impl Translator<'_> {
         let key = self.select(on, atomic.byte, none)?;
         let zero = self.constant(0)?;
         let mine = self.select(on, atomic.value, zero)?;
-        let (lower, higher, lowest) = self.shared_key_sums(key, mine)?;
+        let (mut lower, mut higher, lowest) = self.shared_key_sums(key, mine)?;
         let here = self.subgroup_lane()?;
-        let first = self.compare_values(Domain::Unsigned, COMPARE_EQUAL, lowest, here)?;
-        let adds = self.and(on, first)?;
-        let total = self.binary(BinaryOp::Add, mine, higher)?;
         let place = self.lane_place(instruction)?;
         let upper = self.compare_with(NOT_LESS, place, WAVE32_LANES)?;
         let threads: u32 = self.binary.registers.workgroup_size.iter().product();
+        // Whole waves of 64: one add per wave and address (`atomic_wave.rs`).
+        let whole = threads > WAVE32_LANES && threads.is_multiple_of(WAVE64_LANES);
+        let (mut leads, mut other) = (self.flag(true)?, None);
+        if whole {
+            let sums = self.whole_wave_sums((key, mine), (lower, higher), upper)?;
+            (lower, higher, leads, other) = (sums.0, sums.1, sums.2, Some(sums.3));
+        }
+        let first = self.compare_values(Domain::Unsigned, COMPARE_EQUAL, lowest, here)?;
+        let first = self.and(first, leads)?;
+        let adds = self.and(on, first)?;
+        let total = self.binary(BinaryOp::Add, mine, higher)?;
         let mut found = Vec::new();
         for high in [false, true] {
+            if whole && high {
+                let result = found[0];
+                let theirs = self.other_half(result)?;
+                let there = other.as_ref().map_or(zero, |it| it.lowest);
+                let theirs = self.shuffle(theirs, there)?;
+                let own = self.shuffle(result, lowest)?;
+                let before = self.select(leads, own, theirs)?;
+                let before = self.binary(BinaryOp::Add, before, lower)?;
+                return self.select(on, before, zero);
+            }
             if high && threads <= WAVE32_LANES {
                 break;
             }
             if high {
                 self.barrier(instruction, true)?;
             }
-            let half = match high {
-                true => upper,
-                false => self.not(upper)?,
+            let half = match (whole, high) {
+                (true, _) => self.flag(true)?,
+                (false, true) => upper,
+                (false, false) => self.not(upper)?,
             };
             let guard = self.and(adds, half)?;
             let result = self.word(ValueKind::UpdateResult)?;

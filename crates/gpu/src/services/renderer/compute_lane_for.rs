@@ -17,12 +17,15 @@ type Table = (WordPath, Vec<u32>);
 /// What a lane module is compiled for: its stored images' texel numbers, its untyped loads'
 /// formats (none: the planning one), and the T#s it reaches through tables (`None`: a
 /// planning compile that takes every image as 2D, `assume_2d_images`, to learn where they
-/// are; then each image's shape is its T#'s type, as a draw's).
+/// are; then each image's shape is its T#'s type, as a draw's), and the words of each
+/// formatted store's V# in a table (`DispatchModule::store_formats`, as a gfx10 dispatch's;
+/// none until the dispatch has looked).
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub(crate) struct LaneFor {
     pub numbers: Vec<(u32, TexelNumber)>,
     pub formats: Vec<UntypedFormat>,
     pub tables: Option<Vec<Table>>,
+    pub stores: Vec<(usize, [u32; 2])>,
 }
 
 impl LaneFor {
@@ -43,6 +46,7 @@ impl LaneFor {
         binary.registers.untyped_formats = self.formats.clone();
         binary.registers.assume_2d_images = self.tables.is_none();
         binary.registers.tables = self.tables.clone().unwrap_or_default();
+        binary.registers.store_formats = self.stores.clone();
         binary
     }
 }

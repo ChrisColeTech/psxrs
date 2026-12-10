@@ -60,6 +60,9 @@ impl Emitter<'_> {
             let destination = self.scalar_destination();
             return self.write(destination, value);
         }
+        if name == "buffer_atomic_add" {
+            return self.whole_wave_add_pull();
+        }
         if ["ds_append", "ds_consume"].contains(&name.as_str()) {
             let pointer = self.exchange_word(VALUE_SLOT, true)?;
             let value = self.load(pointer)?;
