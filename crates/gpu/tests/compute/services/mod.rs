@@ -12,6 +12,9 @@ pub mod completion;
 #[path = "../../../src/services/flushes.rs"]
 pub mod flushes;
 #[allow(dead_code)]
+#[path = "../../../src/services/host_imports.rs"]
+pub mod host_imports;
+#[allow(dead_code)]
 #[path = "../../../src/services/kept.rs"]
 pub mod kept;
 pub mod platform;

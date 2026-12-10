@@ -13,28 +13,25 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-struct Entry {
+pub(super) struct Entry {
     body: [u32; 5],
     address: u64,
     length: u64,
     done: Option<Done>,
 }
 
+/// The writes a run left put off, carried to the next run (`deferred_carry.rs`).
+pub(super) type Pending = VecDeque<Entry>;
+
 pub(super) struct Ordered<'a> {
     pub memory: &'a dyn GuestAccess,
     queue: Mutex<VecDeque<Entry>>,
     pending: AtomicBool,
+    /// The end-of-pipe interrupts of the writes landed so far, to be raised.
+    raised: std::sync::atomic::AtomicUsize,
 }
 
-impl<'a> Ordered<'a> {
-    pub fn new(memory: &'a dyn GuestAccess) -> Self {
-        Self {
-            memory,
-            queue: Mutex::new(VecDeque::new()),
-            pending: AtomicBool::new(false),
-        }
-    }
-
+impl Ordered<'_> {
     /// Validate before submitting anything or writing bytes, including interrupt-only forms.
     pub fn validate(body: &[u32]) -> Result<[u32; 5], Error> {
         let body = memory::words(body).map_err(|reason| Error::command(0, reason))?;
@@ -101,8 +98,7 @@ impl<'a> Ordered<'a> {
             if let Some(done) = &entry.done {
                 timed_uncounted(Phase::BatchWaits, || done.wait())?;
             }
-            memory::end_of_pipe(&entry.body, self.memory)
-                .map_err(|reason| Error::command(0, reason))?;
+            self.land_entry(&entry.body)?;
             queue.pop_front();
         }
         self.pending.store(!queue.is_empty(), Ordering::Release);
@@ -142,9 +138,14 @@ impl<'a> Ordered<'a> {
     }
 }
 
+#[path = "deferred_carry.rs"]
+mod carry;
 #[cfg(test)]
 #[path = "tests/overlap_deferred.rs"]
 mod tests;
+#[path = "deferred_value.rs"]
+mod value;
+pub(super) use value::InOrder;
 
 impl GuestAccess for Ordered<'_> {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {

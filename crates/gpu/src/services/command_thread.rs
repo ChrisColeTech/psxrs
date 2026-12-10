@@ -67,8 +67,15 @@ impl Shared {
             };
             queue.running = true;
             drop(queue);
-            let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
+            let mut done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
                 .unwrap_or_else(|_| Err(refused("a queued job panicked")));
+            let Ok(queue) = self.lock() else { return };
+            let idle = queue.idle.clone().filter(|_| queue.jobs.is_empty());
+            drop(queue);
+            if let Some(idle) = idle.filter(|_| done.is_ok()) {
+                done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| idle()))
+                    .unwrap_or_else(|_| Err(refused("the idle work panicked")));
+            }
             let Ok(mut queue) = self.lock() else { return };
             queue.running = false;
             queue.ended += 1;

@@ -33,6 +33,12 @@ impl Executor {
                 return Ok(());
             }
         }
+        if opcode == WAIT_REGISTER_OR_MEMORY {
+            let queued = |address| renderer.queued_word(address);
+            if super::wait_order::met_in_order(body, memory, queued)? {
+                return Ok(());
+            }
+        }
         if !matches!(opcode, DISPATCH_DIRECT | NOP) && registers.is_none() {
             renderer.dispatches_done()?;
         }
@@ -40,9 +46,12 @@ impl Executor {
             let flush = || renderer.finish(why).and_then(|()| memory.settle());
             crate::services::measured::spent(crate::services::measured::Span::WaitFlushes, flush)?;
         }
-        if matches!(opcode, WRITE_DATA | DMA_DATA)
-            && written(opcode, body).is_none_or(|(_, count)| count > 0)
-        {
+        let writes = match opcode {
+            WRITE_DATA | DMA_DATA => written(opcode, body).is_none_or(|(_, count)| count > 0),
+            EVENT_WRITE => written(opcode, body).is_some(),
+            _ => false,
+        };
+        if writes {
             renderer.guest_writing()?;
         }
         if let Some((first, values)) = registers {
@@ -104,16 +113,18 @@ impl Executor {
                 }
                 copied
             }
-            EVENT_WRITE => memory::event(body).map_err(stop),
+            EVENT_WRITE => {
+                memory::event(body, &mut self.occlusion, memory).map_err(stop)?;
+                if let Some(range) = written(opcode, body) {
+                    renderer.guest_wrote(Some(range));
+                }
+                Ok(())
+            }
             EVENT_WRITE_END_OF_PIPE => {
                 let body = Ordered::validate(body)?;
                 let done = renderer.send(crate::services::flushes::Flush::EndOfPipe)?;
-                memory.push(body, done)?;
-                if body[2] >> 24 & 3 != 0 {
-                    let ident = END_OF_PIPE_EVENT;
-                    self.events.push(GraphicsEvent::EndOfPipe { ident });
-                }
-                Ok(())
+                // Its interrupt is raised when it lands (`deferred_carry.rs`).
+                memory.push(body, done)
             }
             EVENT_WRITE_END_OF_SHADER => {
                 let body = memory::end_of_shader(body).map_err(stop)?;

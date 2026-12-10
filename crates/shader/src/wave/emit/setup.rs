@@ -9,7 +9,7 @@ use rspirv::spirv::{
 
 use super::Emitter;
 use crate::constants::wave::{
-    EXCHANGE_WORDS, GDS_BINDING, MAP_BINDING, PARAMS_BINDING, STATUS_BINDING,
+    EXCHANGE_WORDS, GDS_BINDING, MAP_BINDING, PARAMS_BINDING, SGPRS, STATUS_BINDING,
 };
 use crate::constants::{PHYSICAL_STORAGE_EXTENSION, SPIRV_MAJOR, SPIRV_MINOR};
 use crate::model::Error;
@@ -47,7 +47,13 @@ pub(in crate::wave) struct Io {
     pub states: Word,
     /// Per wave: the stores its low half has made (`order.rs`).
     pub order: Word,
+    /// Per half of each wave: its SGPRs, when the group's workgroup memory has room.
+    pub sgprs: Option<Word>,
 }
+
+/// The most workgroup memory a module uses with its SGPRs in it: the least
+/// `maxComputeSharedMemorySize` of the devices the wave model runs on (MoltenVK's 32 KiB).
+const SGPR_SHARED_BYTES: u32 = 32 << 10;
 
 /// The types and the GLSL.std.450 import, with the module's header.
 pub(super) fn types(b: &mut Builder) -> (Types, Word) {
@@ -157,7 +163,15 @@ impl Emitter<'_> {
         self.io.exchange = self.shared(exchange_words);
         self.io.states = self.shared(2 * waves);
         self.io.order = self.shared(waves);
-        Ok(4 * (lds_words + exchange_words + 3 * waves))
+        let words = lds_words + exchange_words + 3 * waves;
+        // Each half's SGPRs (`skeleton.rs`), when they fit beside the rest: else they stay
+        // each invocation's own.
+        let sgpr_words = 2 * waves * SGPRS;
+        if 4 * (words + sgpr_words) > SGPR_SHARED_BYTES {
+            return Ok(4 * words);
+        }
+        self.io.sgprs = Some(self.shared(sgpr_words));
+        Ok(4 * (words + sgpr_words))
     }
 
     /// A pointer to word `index` of a storage buffer variable.

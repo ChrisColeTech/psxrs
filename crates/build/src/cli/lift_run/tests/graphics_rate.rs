@@ -1,7 +1,9 @@
 use std::time::{Duration, Instant};
 
 use super::audio::lines as audio;
-use super::{Kind, Rate, batches, draw_buffers, new_targets, phases, spread, stream_copies};
+use super::{
+    Kind, Rate, batches, draw_buffers, host_imports, new_targets, phases, spread, stream_copies,
+};
 
 /// Reasons that ended no batch are left out, and an interval with none says so.
 #[test]
@@ -48,6 +50,15 @@ fn new_targets_and_draw_buffers_are_one_line_each() {
     assert_eq!(
         stream_copies(&copies),
         "lift progress kept stream copies: 4 uploaded, 1.5 MB, 2 ms\n"
+    );
+    let held = gpu::HostImports {
+        live: 3,
+        bytes: 5 << 19,
+        most_bytes: 3 << 20,
+    };
+    assert_eq!(
+        host_imports(&held),
+        "lift progress host imports: 3 live, 2.5 MB; most 3.0 MB\n"
     );
 }
 

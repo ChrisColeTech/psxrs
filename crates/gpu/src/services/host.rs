@@ -87,7 +87,8 @@ impl Host {
 
     /// The frame last presented: width, height and its texels as B, G, R, A bytes.
     pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let mut presenter = self.presenter.retained().ok()?;
+        let patience = crate::constants::present::CAPTURE_PATIENCE;
+        let mut presenter = self.presenter.retained_within(patience)?;
         let (shape, bytes) = presenter.last_surface().ok()??;
         drop(presenter);
         Some((shape.width, shape.height, shape.to_bgra(&bytes)))
@@ -172,8 +173,13 @@ impl GraphicsHost for Host {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        self.run_buffers(buffers, memory)
-            .map_err(|error| refuse("submit", error))
+        // At the call, as the trait says: what the buffers put off lands before it returns.
+        let ran = self.run_buffers(buffers, memory);
+        let landed = ran.and_then(|mut events| {
+            events.extend(self.land(memory)?);
+            Ok(events)
+        });
+        landed.map_err(|error| refuse("submit", error))
     }
 
     fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError> {

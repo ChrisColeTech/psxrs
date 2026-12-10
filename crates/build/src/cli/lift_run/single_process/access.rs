@@ -2,18 +2,26 @@
 //! through the image's guarded copies (a guest-window fault becomes a named error, never a host
 //! crash), the guest mappings behind `Args`'s `map`/`protect`/…, and the window as
 //! `os::GuestSections` so the device reads guest memory by address. There is no second process,
-//! so no mirror and no cross-process watch.
+//! so no mirror; the write watch is page protection in this process (`track.rs`).
 
 #[path = "access/gfx.rs"]
 mod gfx;
+#[path = "access/mapping.rs"]
+mod mapping;
 #[path = "access/sections.rs"]
 mod sections;
+#[path = "access/track.rs"]
+pub(super) mod track;
+#[path = "access/track_pages.rs"]
+mod track_pages;
+#[path = "access/track_setup.rs"]
+pub(super) mod track_setup;
 
-use std::sync::OnceLock;
 use std::sync::atomic::AtomicU64;
+use std::sync::{Arc, OnceLock};
 
 use os::watch::{Stamp, Watched};
-use os::{GuestAccess, GuestMapper, RegistryError};
+use os::{GuestAccess, RegistryError};
 
 use crate::services::platform::LiftImage;
 
@@ -31,6 +39,8 @@ pub(super) struct Access {
     pub(super) settle: OnceLock<Settle>,
     /// Moves on every map, unmap and protect (`GuestSections::generation`).
     pub(super) generation: AtomicU64,
+    /// The write watch, unless the run has none (`PSXRS_LIFT_TRACK=off`).
+    pub(super) track: Option<Arc<track::Tracker>>,
 }
 
 pub(super) type Settle = Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>;
@@ -88,112 +98,19 @@ impl GuestAccess for Access {
         })
     }
 
-    /// The write-watch has no macOS arm yet (docs/waves/M5b.md §4): a look says it does not know.
-    fn watch(&self, _address: u64, _length: u64, _since: Option<Stamp>) -> Watched {
-        Watched::unknown()
+    /// The write watch by page protection (`track.rs`); without it, a look doesn't know.
+    fn watch(&self, address: u64, length: u64, since: Option<Stamp>) -> Watched {
+        match &self.track {
+            Some(track) => track.watch(address, length, since),
+            None => Watched::unknown(),
+        }
     }
 
-    fn written_since(&self, _: u64, _: u64, _: Stamp) -> Option<Vec<(u64, u64)>> {
-        None
+    fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
+        self.track.as_ref()?.written_since(address, length, since)
     }
 
     fn sections(&self) -> Option<&dyn os::sections::GuestSections> {
         Some(self)
-    }
-}
-
-impl GuestMapper for Access {
-    fn map(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
-        let mapped = self.placed(address, size)?;
-        if mapped != address {
-            let what = format!("placed at {mapped:#x}");
-            return Err(failed("amm map", address, size, &what));
-        }
-        self.protections.set(address, size, protection)
-    }
-
-    fn unmap(&self, address: u64, size: u64) -> Result<(), RegistryError> {
-        self.unmapped((address, size))
-    }
-
-    fn protect(&self, address: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
-        self.protected((address, size), protection)
-    }
-}
-
-impl Access {
-    /// A mapping without an address lands at the runner's next free place.
-    fn placed(&self, hint: u64, size: u64) -> Result<u64, RegistryError> {
-        let placed = self.image.map(hint, size, GRANULE);
-        self.moved();
-        placed.ok_or_else(|| failed("map", hint, size, "could not be placed"))
-    }
-
-    /// `Args::map_memory` (hinted, with the guest's protection bits).
-    pub(super) fn map(&self, hint: u64, size: u64, protection: u32) -> Result<u64, RegistryError> {
-        super::refuse_closed(&self.closed, hint, size)?;
-        let placed = self.placed(hint, size)?;
-        self.protections.set(placed, size, protection)?;
-        print_map("map", hint, size, placed);
-        Ok(placed)
-    }
-
-    /// `Args::reserve_memory`: address space only, nothing committed.
-    pub(super) fn reserve(
-        &self,
-        hint: u64,
-        size: u64,
-        align: u64,
-        check: bool,
-    ) -> Result<u64, RegistryError> {
-        super::refuse_closed(&self.closed, hint, size)?;
-        let placed = self.image.reserve(hint, size, align, check);
-        if let Some(placed) = placed {
-            print_map("reserve", hint, size, placed);
-        }
-        placed.ok_or_else(|| failed("reserve", hint, size, "could not be placed"))
-    }
-
-    pub(super) fn unmapped(&self, (address, size): (u64, u64)) -> Result<(), RegistryError> {
-        self.settle()?;
-        self.moved();
-        print_map("unmap", address, size, address);
-        if !self.image.unmap(address, size) {
-            return Err(failed("unmap", address, size, "could not be unmapped"));
-        }
-        self.protections.forget(address, size)
-    }
-
-    pub(super) fn protected(
-        &self,
-        (address, size): (u64, u64),
-        protection: u32,
-    ) -> Result<(), RegistryError> {
-        self.settle()?;
-        self.moved();
-        let access =
-            os::Protections::access(protection) & (os::Protections::READ | os::Protections::WRITE);
-        if !self.image.protect(address, size, access) {
-            let what = format!("to {protection:#x} could not be protected");
-            return Err(failed("protect", address, size, &what));
-        }
-        self.protections.set(address, size, protection)
-    }
-
-    pub(super) fn is_mapped(&self, address: u64, size: u64) -> bool {
-        self.image.query(address, size)
-    }
-
-    fn settle(&self) -> Result<(), RegistryError> {
-        self.settle.get().map_or(Ok(()), |settle| settle())
-    }
-}
-
-/// `PSXRS_DIAG_MAPS`: every placed mapping, so a title's address space can be read (a pointer
-/// above the window is then a mapping that was asked for, or one the caller built itself).
-fn print_map(kind: &str, hint: u64, size: u64, placed: u64) {
-    static ON: OnceLock<bool> = OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("PSXRS_DIAG_MAPS").is_some()) {
-        eprintln!("lift {kind} hint={hint:#x} size={size:#x} at={placed:#x}");
     }
 }

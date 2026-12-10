@@ -3,6 +3,7 @@ pipe. It has no window, reads no input and starts nothing."""
 import argparse
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -13,27 +14,27 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import play_control  # noqa: E402
+import play_host  # noqa: E402
 import quiet_gpu  # noqa: E402
 import quiet_play  # noqa: E402
+import test_play  # noqa: E402  (the stand-in's control endpoints)
 
 
-def host(folder, audio, used_after, ignore_quit, quits_after=10**9):
-    """Answers the pipe until `quit`. From status `used_after` on, the window has been used.
-    After `quits_after` statuses it quits as if somebody else had sent `quit`: it stops
-    answering, and exits a moment later."""
-    import _winapi
-    import os
-    name = r'\\.\pipe\psxrs_ctl_%d' % os.getpid()
+def host(folder, audio, used_after, ignore_quit, quits_after=10**9, told=None):
+    """Answers the control endpoint until `quit` (the named pipe, or on macOS the socket in the
+    folder it was told, `told`, as the real player binds it: `test_play.socket_commands`); its
+    status names `folder`. From status `used_after` on, the window has been used. After
+    `quits_after` statuses it quits as if somebody else had sent `quit`: it stops answering,
+    and exits a moment later."""
     count, deadline = 0, time.monotonic() + 30
-    while time.monotonic() < deadline:
-        if count >= quits_after:
-            time.sleep(1.5)
-            return
-        pipe = _winapi.CreateNamedPipe(name, _winapi.PIPE_ACCESS_DUPLEX, _winapi.PIPE_WAIT,
-                                       _winapi.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, 0)
-        with contextlib.suppress(OSError):
-            _winapi.ConnectNamedPipe(pipe, overlapped=False)
-        line = _winapi.ReadFile(pipe, 4096)[0].decode().strip()
+    if count >= quits_after:
+        time.sleep(1.5)
+        return
+    endpoint = lambda until: (test_play.pipe_commands(until) if os.name == 'nt' else
+                              test_play.socket_commands(play_host.socket_dir(told or folder),
+                                                        until))
+    commands = endpoint(deadline)
+    for line, answer in commands:
         print(line, flush=True)
         reply = 'ok\n'
         if line == 'status':
@@ -41,10 +42,26 @@ def host(folder, audio, used_after, ignore_quit, quits_after=10**9):
             used = int(count >= used_after)
             reply = 'focused 0\ntest_run %s\ntest_run_used %d\ntest_run_audio %s\n' % (
                 folder, used, audio)
-        _winapi.WriteFile(pipe, reply.encode())
-        _winapi.CloseHandle(pipe)
-        if line == 'quit' and not ignore_quit:
+        answer(reply)
+        if count >= quits_after:
+            commands.close()
+            quitting(endpoint)
             return
+        if line == 'quit' and not ignore_quit:
+            commands.close()
+            return
+
+
+def quitting(endpoint):
+    """1.5 s of quitting, then the exit: it stops answering. On macOS its socket still takes a
+    command and drops it with no reply, as a player whose control thread is ending does, so a
+    command already on its way fails at once instead of looking for a socket that is gone. A
+    named pipe can't be waited on for a time here: it is gone for those 1.5 s."""
+    if os.name == 'nt':
+        time.sleep(1.5)
+        return
+    for _ in endpoint(time.monotonic() + 1.5):
+        pass
 
 
 class QuietPlay(unittest.TestCase):
@@ -61,7 +78,7 @@ class QuietPlay(unittest.TestCase):
                                        every=0.5, at=[('0.2', 'press Cross~0.1')])
         shown = folder or wanted
         command = [sys.executable, __file__, 'host', shown, audio, str(used_after),
-                   str(int(ignore_quit)), str(quits_after)]
+                   str(int(ignore_quit)), str(quits_after), wanted]
         started = subprocess.Popen
 
         def start(*values, **options):
@@ -85,7 +102,7 @@ class QuietPlay(unittest.TestCase):
         self.assertIsNotNone(self.process.poll())
         self.assertEqual(commands[0], 'status')
         self.assertIn('press Cross~0.1', commands)
-        self.assertIn(r'capture captures\001.png', commands)
+        self.assertIn('capture ' + play_host.path('captures', '001.png'), commands)
         self.assertIn('quit', commands)
 
     def test_a_used_window_is_only_logged_and_the_run_goes_on(self):
@@ -95,7 +112,7 @@ class QuietPlay(unittest.TestCase):
         self.assertEqual(code, 0, text)
         self.assertIn('window used 1, focused 0 (information only)', text)
         self.assertEqual(text.count('window used 1'), 1)
-        self.assertIn(r'capture captures\002.png', commands)
+        self.assertIn('capture ' + play_host.path('captures', '002.png'), commands)
         self.assertEqual(commands[-2:], ['quit', ''])
         self.assertIsNotNone(self.process.poll(), 'closed: nobody can be playing a test run')
 
@@ -106,7 +123,8 @@ class QuietPlay(unittest.TestCase):
         status = {'test_run': 'D:\\r', 'test_run_audio': 'silent', 'test_run_used': '0',
                   'focused': '1'}
         player = mock.Mock(running=lambda: True, pid=1)
-        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0: status), \
+        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0, sock_dir=None:
+                               status), \
                 mock.patch.object(quiet_play, 'foreground', lambda: (2, 1)):
             self.assertIsNone(quiet_play.check_start(player, 'D:\\r', (1, 1), said.append))
         self.assertEqual(said, ['the foreground window changed while the player started '
@@ -116,7 +134,8 @@ class QuietPlay(unittest.TestCase):
     def test_a_player_that_quits_while_it_is_driven_is_said_to_have_ended(self):
         # Statuses wait only briefly, so the player is still exiting when one goes unanswered.
         answered = quiet_play.fields
-        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0: answered(pid, 0.3)):
+        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0, sock_dir=None:
+                               answered(pid, 0.3, sock_dir)):
             code, text, commands = self.play(quits_after=3, seconds=20)
         self.assertEqual(code, 1, text)
         self.assertIn('STOPPED: the player ended with exit code 0', text)
@@ -127,8 +146,11 @@ class QuietPlay(unittest.TestCase):
         command = [sys.executable, __file__, 'host', str(self.root), 'silent', '1000', '0', '0']
         process = subprocess.Popen(command, stdout=subprocess.DEVNULL)
         self.addCleanup(process.wait, 10)
-        player, answered, text = quiet_play.Player(process), quiet_play.fields, io.StringIO()
-        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0: answered(pid, 0.3)), \
+        # The player's endpoint, as `play` makes it: the folder's socket on macOS.
+        player = quiet_play.Player(process, play_host.socket_dir(str(self.root)))
+        answered, text = quiet_play.fields, io.StringIO()
+        with mock.patch.object(quiet_play, 'fields', lambda pid, timeout=5.0, sock_dir=None:
+                               answered(pid, 0.3, sock_dir)), \
                 contextlib.redirect_stdout(text):
             self.assertTrue(player.close())
         self.assertIn('player %d exited with code 0' % process.pid, text.getvalue())
@@ -164,7 +186,8 @@ class QuietPlay(unittest.TestCase):
     def test_a_stick_command_is_sent_as_it_was_given(self):
         line = 'press LUp+R0.5/-0.25+L2:0.5~0.1'
         with mock.patch.object(play_control, 'pipe', return_value='ok\n') as pipe:
-            self.assertEqual(quiet_play.send(argparse.Namespace(pid=1234), line), 'ok')
+            player = argparse.Namespace(pid=1234, sock_dir=None)
+            self.assertEqual(quiet_play.send(player, line), 'ok')
         self.assertEqual(pipe.call_args.args[1], line)
 
     def test_unknown_use_is_never_taken_for_unused(self):
@@ -211,7 +234,7 @@ class QuietPlay(unittest.TestCase):
         run = 'focused 0\ntest_run D:\\r\ntest_run_used 0\ntest_run_audio silent\n'
         for status, sent in [(run, True), (run.replace('used 0', 'used 1'), False),
                              ('focused 0\n', False), (None, False)]:
-            def pipe(_, line, timeout=10.0):
+            def pipe(_, line, timeout=10.0, sock_dir=None):
                 if status is None:
                     raise TimeoutError('no reply')
                 return status if line == 'status' else 'ok\n'
@@ -225,6 +248,7 @@ class QuietPlay(unittest.TestCase):
 
 if __name__ == '__main__':
     if sys.argv[1:2] == ['host']:
-        host(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5] == '1', int(sys.argv[6]))
+        host(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5] == '1', int(sys.argv[6]),
+             *sys.argv[7:8])
     else:
         unittest.main()

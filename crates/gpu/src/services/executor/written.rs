@@ -3,7 +3,9 @@
 //! not place, and then every read goes.
 
 use super::memory::words;
-use crate::constants::opcodes::{DMA_DATA, RELEASE_MEMORY, WRITE_DATA};
+use crate::constants::opcodes::{
+    DMA_DATA, EVENT_WRITE, OCCLUSION_PAIRS, PIXEL_PIPE_STAT_DUMP, RELEASE_MEMORY, WRITE_DATA,
+};
 
 /// `DMA_DATA`'s memory destinations (`transfers.rs`), and its register-destination bit.
 const DMA_MEMORY: [u32; 2] = [0, 3];
@@ -37,6 +39,12 @@ pub(super) fn written(opcode: u8, body: &[u32]) -> Option<(u64, u64)> {
                 _ => return None,
             };
             Some((address(low, high), count))
+        }
+        // An occlusion dump: the first count of each pair (`memory::event`).
+        EVENT_WRITE => {
+            let [control, low, high] = words(body).ok()?;
+            let dump = control >> 8 & 0xf == 1 && control & 0x3f == PIXEL_PIPE_STAT_DUMP;
+            dump.then(|| (address(low, high), (OCCLUSION_PAIRS - 1) * 16 + 8))
         }
         _ => None,
     }

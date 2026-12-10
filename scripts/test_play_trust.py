@@ -142,7 +142,7 @@ class Trust(unittest.TestCase):
         run = play_steps.Run(self.folder, mock.Mock(pid=1), [], 10)
         run.process.poll.return_value = None
         sent = []
-        def pipe(pid, line, timeout):
+        def pipe(pid, line, timeout, sock_dir=None):
             sent.append(line)
             return ('pressed ' if line.startswith('press ') else 'released ') + line
         try:

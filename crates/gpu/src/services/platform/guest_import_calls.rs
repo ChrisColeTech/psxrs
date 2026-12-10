@@ -1,20 +1,20 @@
-//! The system and Vulkan calls behind `guest_imports.rs`: a view of a guest section mapped in
-//! this process, a piece of it imported (`VK_EXT_external_memory_host`) as a buffer read by
-//! address, and a spare dword any lane may load. Proven on the RTX 5090 before use
-//! (docs/waves/RDNA.md batch 12): a pagefile section's view imports at 4 KiB alignment, and
-//! the device sees writes made through the runner's view of the same section.
+//! The system and Vulkan calls behind `guest_imports.rs`: a guest section's view in this
+//! process, a piece of it imported (`VK_EXT_external_memory_host`) as a buffer read by address,
+//! and a spare dword any lane may load. Proven on the RTX 5090 (docs/waves/RDNA.md batch 12): a
+//! pagefile section's view imports at 4 KiB alignment, and the device sees the runner's writes.
 
 use ash::vk;
-use os::sections::GuestSection;
 
 use super::context::{Context, vk_error};
 use crate::model::Error;
 
-/// A buffer the device reads by address, and its memory.
+/// A buffer the device reads by address, its memory, and the host bytes it imported (none for
+/// a `spare`).
 pub(super) struct Piece {
     pub buffer: vk::Buffer,
     pub memory: vk::DeviceMemory,
     pub address: u64,
+    pub imported: u64,
 }
 
 impl Piece {
@@ -25,71 +25,18 @@ impl Piece {
             context.device.destroy_buffer(self.buffer, None);
             context.device.free_memory(self.memory, None);
         }
+        if self.imported != 0 {
+            crate::services::host_imports::freed(self.imported);
+        }
     }
 }
 
-/// Maps `section` anywhere in this process from `handle` (closed here), answers its address.
-#[cfg(windows)]
-pub(super) fn map_view(handle: u64, section: &GuestSection) -> Result<usize, String> {
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
-    use windows_sys::Win32::System::Memory::{MapViewOfFile3, PAGE_READWRITE};
-    use windows_sys::Win32::System::Threading::GetCurrentProcess;
-    let size = usize::try_from(section.size).map_err(|error| error.to_string())?;
-    let (none, no_parameters) = (std::ptr::null(), std::ptr::null_mut());
-    // SAFETY: a copy of the section's handle in this process, which the view keeps alive; the
-    // handle is closed once, here.
-    let view = unsafe {
-        let handle = handle as usize as HANDLE;
-        let me = GetCurrentProcess();
-        let view = MapViewOfFile3(
-            handle,
-            me,
-            none,
-            section.offset,
-            size,
-            0,
-            PAGE_READWRITE,
-            no_parameters,
-            0,
-        );
-        CloseHandle(handle);
-        view
-    };
-    match view.Value as usize {
-        0 => Err(format!(
-            "MapViewOfFile3: {}",
-            std::io::Error::last_os_error()
-        )),
-        address => Ok(address),
-    }
-}
+#[path = "guest_import_views.rs"]
+mod views;
+// The draw tests' copy of this file maps views but never unmaps one.
+#[allow(unused_imports)]
+pub(super) use views::{map_view, unmap_view};
 
-/// The section is already in this process's address space (the single-process runner's window):
-/// `handle` is the in-process base `GuestSections::open` returned, so the view is that pointer.
-#[cfg(target_os = "macos")]
-pub(super) fn map_view(handle: u64, _section: &GuestSection) -> Result<usize, String> {
-    Ok(handle as usize)
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(super) fn map_view(_handle: u64, _section: &GuestSection) -> Result<usize, String> {
-    Err("guest sections are mapped on Windows only".into())
-}
-
-/// Unmaps a view `map_view` made, once no import is left in it.
-#[cfg(windows)]
-pub(super) fn unmap_view(address: usize) {
-    use windows_sys::Win32::System::Memory::{MEMORY_MAPPED_VIEW_ADDRESS, UnmapViewOfFile};
-    // SAFETY: a view this process mapped, unmapped once, after its imports were freed.
-    unsafe {
-        UnmapViewOfFile(MEMORY_MAPPED_VIEW_ADDRESS {
-            Value: address as _,
-        })
-    };
-}
-
-#[cfg(not(windows))]
-pub(super) fn unmap_view(_address: usize) {}
 fn bound(
     context: &Context,
     info: vk::BufferCreateInfo<'_>,
@@ -113,6 +60,7 @@ fn bound(
         buffer,
         memory,
         address: 0,
+        imported: 0,
     };
     // SAFETY: the memory satisfies the buffer's requirements, and neither is bound yet.
     if let Err(error) = unsafe { device.bind_buffer_memory(buffer, memory, 0) } {
@@ -132,9 +80,11 @@ const USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
         | vk::BufferUsageFlags::TRANSFER_DST.as_raw(),
 );
 
-/// Imports `bytes` of this process's memory at `pointer` (4 KiB aligned, mapped for as long
-/// as the piece lives).
-pub(super) fn import(
+#[path = "guest_import_watch.rs"]
+mod watched;
+pub(super) use watched::import;
+/// Imports this process's memory now (`import` runs it as the write watch allows).
+fn import_now(
     context: &Context,
     host: &ash::ext::external_memory_host::Device,
     pointer: usize,
@@ -160,7 +110,7 @@ pub(super) fn import(
         .size(bytes)
         .usage(USAGE)
         .push_next(&mut external);
-    bound(context, info, |mut requirements| {
+    let piece = bound(context, info, |mut requirements| {
         requirements.memory_type_bits &= found.memory_type_bits;
         let memory_type =
             context.memory_type(requirements, vk::MemoryPropertyFlags::HOST_VISIBLE)?;
@@ -178,6 +128,11 @@ pub(super) fn import(
         // memory lives (`guest_imports.rs` frees it before unmapping).
         unsafe { context.device.allocate_memory(&allocate, None) }
             .map_err(|e| vk_error("host memory import", e))
+    })?;
+    crate::services::host_imports::made(bytes);
+    Ok(Piece {
+        imported: bytes,
+        ..piece
     })
 }
 

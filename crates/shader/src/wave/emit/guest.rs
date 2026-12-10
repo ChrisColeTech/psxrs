@@ -122,7 +122,8 @@ impl Emitter<'_> {
             let access = Some(MemoryAccess::ALIGNED);
             let b = &mut emitter.b;
             b.store(pointer, value, access, aligned)
-                .map_err(spirv_error)
+                .map_err(spirv_error)?;
+            emitter.log_written(address)
         })
     }
 
@@ -140,7 +141,8 @@ impl Emitter<'_> {
         let writes = self.test(Op::LogicalAnd, condition, mapped)?;
         let zero = self.u(0);
         let found = self.when_value(writes, Some(zero), |emitter| {
-            emitter.atomic(op, pointer, value, compare).map(Some)
+            let found = emitter.atomic(op, pointer, value, compare)?;
+            emitter.log_written(address).map(|()| Some(found))
         })?;
         found.ok_or_else(|| self.refusal("a guarded atomic without a value"))
     }

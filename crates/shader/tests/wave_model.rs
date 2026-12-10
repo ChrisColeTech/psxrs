@@ -34,6 +34,22 @@ fn an_uneven_loop_reading_the_other_half_through_lds_compiles() {
 }
 
 #[test]
+fn the_sgprs_are_workgroup_words_only_where_they_fit_beside_the_lds() {
+    // Each half's 104 SGPRs, 832 bytes a wave (M7.md §29.3).
+    let sgpr_bytes = 2 * 104 * 4;
+    let binary = program(&UNEVEN_LOOP, buffer(0x1000_0000, 0x1000));
+    let small = compile_wave(&binary, LOOP_RESOURCES).expect("compiles");
+    assert!(small.shared_bytes >= 512 + sgpr_bytes);
+    // 32 KiB of LDS (64 blocks of 512 bytes) leaves no room: the SGPRs are each
+    // invocation's own, and the module still validates.
+    let whole = LOOP_RESOURCES & !(0x1ff << 15) | 64 << 15;
+    let large = compile_wave(&binary, whole).expect("compiles");
+    assert!(large.shared_bytes >= 32 << 10);
+    assert!(large.shared_bytes - (32 << 10) < small.shared_bytes - 512 - sgpr_bytes + 4);
+    support::spirv_val(&large.spirv);
+}
+
+#[test]
 fn the_console_results_the_device_test_checks() {
     let stores = support::wave_programs::same_address_expected();
     assert_eq!(&stores[..3], &[63, 39, 0]);

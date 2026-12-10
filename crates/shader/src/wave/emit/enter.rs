@@ -6,7 +6,7 @@ use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
 use super::core::spirv_error;
-use crate::constants::wave::{HALF_LANES, PARAM_USER_WORDS, WAVE_LANES};
+use crate::constants::wave::{HALF_LANES, PARAM_USER_WORDS, SGPRS, WAVE_LANES};
 use crate::model::Error;
 
 impl Emitter<'_> {
@@ -35,7 +35,9 @@ impl Emitter<'_> {
             .into_iter()
             .chain([var.step, var.barriers, var.dirty])
             .collect();
-        for variable in cleared {
+        // The SGPRs are workgroup memory, which starts with what an earlier group left.
+        let cleared = cleared.into_iter().chain(self.var.sgpr.clone());
+        for variable in cleared.collect::<Vec<_>>() {
             self.store(variable, zero)?;
         }
         for sgpr in 0..self.entry.user_sgprs.min(PARAM_USER_WORDS) {
@@ -93,6 +95,27 @@ impl Emitter<'_> {
         let high = self.select(wide, high, zero)?;
         self.store(self.var.exec[0], low)?;
         self.store(self.var.exec[1], high)
+    }
+
+    /// The half's SGPRs as workgroup words (`setup.rs` `sgprs`), when the group has room for
+    /// them: each of the half's 32 invocations writes the same value. As Function variables
+    /// they were each invocation's own registers, live across the whole superstep loop, and
+    /// the device ran the hot kernel at a third of its threads (M7.md §29.3). `EXEC`, `VCC`
+    /// and the loop's words stay Function variables: moving them too was slower.
+    pub(super) fn half_sgprs(&mut self) -> Result<Option<Vec<Word>>, Error> {
+        let Some(sgprs) = self.io.sgprs else {
+            return Ok(None);
+        };
+        let subgroup = self.load(self.io.subgroup)?;
+        let count = self.u(SGPRS);
+        let first = self.uop(Op::IMul, subgroup, count)?;
+        let mut sgpr = Vec::new();
+        for number in 0..SGPRS {
+            let number = self.u(number);
+            let at = self.uop(Op::IAdd, first, number)?;
+            sgpr.push(self.shared_word(sgprs, at)?);
+        }
+        Ok(Some(sgpr))
     }
 
     /// The low `count` bits set, all 32 from 32 on (`count` as an unsigned word).

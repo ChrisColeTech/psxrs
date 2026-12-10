@@ -3,7 +3,7 @@
 //! instructions (byte, mnemonic, operands) and what the wave model makes of it with the
 //! dump's group size, `COMPUTE_PGM_RSRC2` and user data: its image bindings and the paths of
 //! their T#s and S#s, or its refusal. `PSXRS_DIAG_WAVE_FROM`/`_TO` limit the listing to a byte
-//! range. Nothing is checked; it passes unless the files can't be read. llvm-mc can't
+//! range; `PSXRS_DIAG_WAVE_SPIRV` names a file the module is written to. Nothing is checked; it passes unless the files can't be read. llvm-mc can't
 //! disassemble gfx7, which is why this exists (docs/waves/M7.md §14).
 #![allow(clippy::expect_used, clippy::panic)]
 
@@ -62,6 +62,14 @@ fn list_a_dumped_compute_program() {
     match compile_wave(&binary, resources) {
         Ok(module) => {
             println!("wave model: {} words", module.spirv.len());
+            if let Ok(out) = std::env::var("PSXRS_DIAG_WAVE_SPIRV") {
+                let bytes: Vec<u8> = module
+                    .spirv
+                    .iter()
+                    .flat_map(|it| it.to_le_bytes())
+                    .collect();
+                std::fs::write(out, bytes).expect("the module written");
+            }
             for image in &module.images {
                 println!("  image {image:?}");
             }

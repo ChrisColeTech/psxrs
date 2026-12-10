@@ -15,6 +15,7 @@ fn reasons_are_counted_apart_and_taken_once() {
         (Flush::TargetCleared, "target cleared"),
         (Flush::TableChanged, "table changed"),
         (Flush::LiveRead, "live read"),
+        (Flush::WaveDispatches, "wave dispatches"),
     ];
     assert_eq!(reasons.len(), NAMES.len());
     let totals = Totals::new();

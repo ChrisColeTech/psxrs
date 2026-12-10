@@ -15,6 +15,8 @@ mod job;
 #[cfg(not(windows))]
 mod lift_image;
 mod memory;
+#[cfg(not(windows))]
+mod page_guard;
 #[cfg(windows)]
 mod process_modules;
 #[cfg(windows)]
@@ -47,6 +49,8 @@ pub(crate) use lift_image::install_gfx;
 #[cfg(not(windows))]
 pub use lift_image::{ImportCall, LiftImage};
 pub use memory::available_bytes;
+#[cfg(not(windows))]
+pub use page_guard::Guard as PageGuard;
 #[cfg(windows)]
 pub use process_modules::modules_of;
 #[cfg(windows)]

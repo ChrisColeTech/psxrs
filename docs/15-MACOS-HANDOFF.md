@@ -80,6 +80,24 @@ picture, no crash, pad + keyboard. **Not met.** Three in-repo blockers, then the
    The level's black picture is the game's own opaque quad under a lore text crawl after the
    therapy cutscene (§27.3; Options pauses, no skip); no file loading runs meanwhile and a
    movie decodes once a frame. Find what ends the crawl (likely frame-paced: speed).
+   On `m7f` (M7.md §28.2) the write watch works on macOS by page protection: texture reads in
+   the level 24.5 GB -> 0.7 MB a 10 s, level frame 485.9 -> 437.8 ms, `PSXRS_WATCH_CHECK`
+   0 disagreements. §28.3–28.6 then took the stops that followed (a zero-padded copy for a
+   fetch past a V#'s records, waits met in queue order, the whole-wave LDS slot, occlusion
+   pixel-pipe events). The crawl ends on its own (~129 s); run `oc1` reaches the first
+   controllable scene at ~375 s (the pier tutorial, "use right stick") at 459 ms a frame.
+   §28.7 merged the render passes of draws sharing attachments (pier 459 -> 379 ms); §28.8
+   sends at a buffer's end and lands put-off writes later with their interrupts (374 ms, no
+   real gain: the command thread's per-draw CPU, 5.7 s a 10 s, and its label waits, 3.6 s,
+   are the cost). The wrapper fix (§28.8) took the buffer-end drain out. §28.9: the pad and the
+   keyboard (`key w~20` over the socket, the window's key path) both walk Delsin at the pier
+   (`firstlight-walk`). Next: the frame (345-560 ms): the command thread now waits mostly on
+   the wave-model compute settles (`dispatches_done` before every non-dispatch packet).
+   **Machine safety (M7.md §29.1):** a run froze the owner's Mac (MoltenVK's device-wide
+   residency set held every import, ~10 GB, and argument buffers made every submission fault
+   `preparedBytes != requiredBytes`). Now only GPU-mapped memory is imported, once per 256 MiB
+   cell, and argument buffers are off. Watch `log show` for `preparedBytes` during every GPU
+   run; `lift progress host imports` says what is resident.
 3. **Second Son — past the SIGBUS (M7.md §27.2, `m7e`).** The class-5 memory HLE holds in-game;
    the `0xc000000` SIGBUS was the main thread entered 16-byte aligned instead of 8 past it
    (the game's `or` on an rbp-relative address split a BVH wrongly). Fixed in both runners; the

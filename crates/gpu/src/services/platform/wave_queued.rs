@@ -24,6 +24,7 @@ impl WaveRunner {
         // word is 4-byte aligned inside it.
         unsafe { device.cmd_update_buffer(command, buffer, offset, &value.to_le_bytes()) };
         self.transfer_before(command);
+        self.queued_writes.push((address, 4, Some(value)));
         Ok(true)
     }
 
@@ -45,7 +46,18 @@ impl WaveRunner {
         // SAFETY: as in `label`; both ranges are inside their buffers and don't overlap.
         unsafe { (self.context.device).cmd_copy_buffer(command, from.0, to.0, &region) };
         self.transfer_before(command);
+        self.queued_writes.push((target, bytes, None));
         Ok(true)
+    }
+
+    /// What the labels and copies queued so far leave in the dword at `address`: `None` when
+    /// none writes it, `Some(None)` when a copy or a part of a label does.
+    pub fn queued_word(&self, address: u64) -> Option<Option<u32>> {
+        let covers = |&&(at, bytes, _): &&(u64, u64, Option<u32>)| {
+            address < at.saturating_add(bytes) && at < address.saturating_add(4)
+        };
+        let (at, _, value) = *self.queued_writes.iter().rfind(covers)?;
+        Some(value.filter(|_| at == address))
     }
 
     /// Orders a transfer after the dispatches recorded so far.

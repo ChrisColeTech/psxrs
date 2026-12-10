@@ -82,6 +82,11 @@ impl DispatchState {
         }
     }
 
+    /// What the writes queued after the dispatches leave at `address` (`WaveRunner`).
+    pub(super) fn queued_word(&self, address: u64) -> Option<Option<u32>> {
+        self.runner.as_ref()?.queued_word(address)
+    }
+
     /// Runs the dispatch in the wave model: `None` once it has run, the refusal when the wave
     /// compiler refuses the program.
     pub(super) fn wave(

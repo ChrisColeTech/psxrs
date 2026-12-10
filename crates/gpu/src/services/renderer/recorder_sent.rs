@@ -31,4 +31,16 @@ impl Completion for Sent {
         };
         done.map_or(Ok(()), |done| done.wait())
     }
+
+    /// Sent by the queue, and done on the device (or failed, or a lock that can't say: then
+    /// `wait` decides).
+    fn is_done(&self, _: u64) -> bool {
+        match self.done.lock() {
+            Ok(held) => match &*held {
+                None => false,
+                Some(done) => done.as_ref().is_none_or(Done::is_done),
+            },
+            Err(_) => true,
+        }
+    }
 }

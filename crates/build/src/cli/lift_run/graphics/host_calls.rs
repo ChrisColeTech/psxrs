@@ -72,8 +72,18 @@ pub(super) fn submit(
     };
     // The descriptors are copied, not the words: the console's GPU reads those later too.
     let (buffers, guest, events) = (buffers.to_vec(), active.memory, active.events);
+    // With nothing queued after it, what the runs put off lands, and raises its interrupts.
+    let (idle_host, idle_guest, idle_events) =
+        (Arc::clone(&host), Arc::clone(&guest), Arc::clone(&events));
+    active.thread.on_idle(Box::new(move || {
+        let landed = idle_host.land(&*idle_guest);
+        for event in landed.map_err(|error| error.into_registry("land"))? {
+            idle_events(event)?;
+        }
+        Ok(())
+    }));
     let job = move || {
-        for event in host.submit(&buffers, &*guest)? {
+        for event in host.submit_ahead(&buffers, &*guest)? {
             events(event)?;
         }
         Ok(())

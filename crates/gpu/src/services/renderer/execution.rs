@@ -50,6 +50,10 @@ impl Renderer for DeviceRenderer {
         self.compute.after(write)
     }
 
+    fn queued_word(&self, address: u64) -> Option<Option<u32>> {
+        self.compute.queued_word(address)
+    }
+
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
         self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
@@ -67,6 +71,13 @@ impl Renderer for DeviceRenderer {
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
         self.pool.forget_textures();
         self.recorder.send(why)
+    }
+
+    /// The buffer's dispatches run to their end and its draws are sent, not waited for. Draws
+    /// that read guest memory live stay marked: a later packet's write still waits for them.
+    fn end_buffer(&mut self) -> Result<(), Error> {
+        self.compute.settle()?;
+        self.send(Flush::BufferEnd).map(|_| ())
     }
 
     /// The executor wrote guest memory: a texture read before from the bytes it wrote is stale.

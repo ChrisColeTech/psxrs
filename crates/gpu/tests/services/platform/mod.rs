@@ -23,6 +23,8 @@ mod device_features;
 mod device_name;
 #[path = "../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../src/services/platform/driver_settings.rs"]
+mod driver_settings;
 #[path = "../../../src/services/platform/guest_import_calls.rs"]
 mod guest_import_calls;
 #[path = "../../../src/services/platform/guest_map_buffer.rs"]

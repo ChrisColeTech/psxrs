@@ -31,6 +31,9 @@ fn surveyed(registers: &Registers, memory: &dyn GuestAccess) -> String {
 }
 
 #[cfg(test)]
+#[path = "tests/overlap_carry.rs"]
+mod overlap_carry;
+#[cfg(test)]
 #[path = "tests/overlap_executor.rs"]
 mod overlap_executor;
 
@@ -83,6 +86,10 @@ impl Renderer for Describing<'_> {
 
     fn send(&mut self, why: Flush) -> Result<Option<super::completion::Done>, Error> {
         self.0.send(why)
+    }
+
+    fn end_buffer(&mut self) -> Result<(), Error> {
+        self.0.end_buffer()
     }
 
     fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
@@ -176,6 +183,8 @@ impl Host {
         let mut executor = self.executor()?;
         let mut renderer = self.renderer()?;
         let _queue = self.lock()?;
-        executor.run(words, memory, &mut Describing(&mut *renderer))
+        executor.run(words, memory, &mut Describing(&mut *renderer))?;
+        // The driver's packets are done at the call; their interrupts go with the next submit.
+        executor.land_keeping(memory)
     }
 }

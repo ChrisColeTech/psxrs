@@ -101,7 +101,8 @@ class Run:
             if failures := self.release_inputs():
                 raise ValueError('release before quit failed: %s' % failures)
         reply = self.control(step)
-        prefix = {'press': 'pressed ', 'release': 'released ', 'touch': 'touch down '}.get(word)
+        prefix = {'press': 'pressed ', 'release': 'released ', 'touch': 'touch down ',
+                  'key': 'key ', 'unkey': 'key ', 'motion': 'motion '}.get(word)
         if prefix and (not reply or not reply.startswith(prefix)):
             raise ValueError('required %s reply missing/rejected: %r' % (word, reply))
         expected = (reply and 'unavailable: runtime is not active in shell backend' in reply

@@ -31,7 +31,8 @@ impl RenderDevice {
         let recorded = timed(Phase::Draws, || {
             let buffer = self.batch.record(&mut self.commands)?;
             let (device, targets) = (&self.context.device, &mut self.targets);
-            let recorded = record::draw(device, buffer, request, &objects, targets);
+            let pass = &mut self.batch.pass;
+            let recorded = record::draw(device, buffer, request, &objects, targets, pass);
             if recorded.is_ok() {
                 self.held.parts.shared.add(&objects.parts);
             }

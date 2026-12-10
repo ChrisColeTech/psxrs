@@ -26,11 +26,13 @@ mod objects_release;
 #[path = "part_shown.rs"]
 mod part_shown;
 mod parts;
+mod pass;
 mod pipeline;
 mod pipeline_key;
 mod queries;
 mod query_completion;
 mod record;
+mod record_draw;
 mod rectangles;
 mod retirement;
 mod sampler_cache;
@@ -55,6 +57,8 @@ use crate::services::flushes::Flush;
 use crate::services::renderer::request::DrawRequest;
 use batch::Batch;
 use held::Held;
+#[allow(unused_imports)]
+pub(in crate::services::platform) use held::{GuestChunk, forget_shared, shared};
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
 use retirement::{Retained, Retention};

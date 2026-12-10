@@ -47,6 +47,13 @@ static mach_timebase_info_data_t base;
 static uint64_t ns(uint64_t ticks){return ticks*base.numer/base.denom;}
 static uint64_t cpu_ns(void){return clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);}
 static uint64_t wall_ns(void){return clock_gettime_nsec_np(CLOCK_UPTIME_RAW);}
+/* First Light's f_14060bb40 entered again and again with a wait of ~1 µs: one read sets the
+   deadline, a loop of reads (16-63 of them in the measured run) waits for it, then the caller's
+   own work (~0.5 µs here) before the next entry; answers the last read. */
+__attribute__((noinline)) static uint64_t short_wait(void){
+ uint64_t end=lx_tsc()+24,t;while((t=lx_tsc())<end){}
+ uint64_t work=mach_absolute_time()+12;while(mach_absolute_time()<work){}
+ return t;}
 static int order(const void*a,const void*b){
  uint64_t x=*(const uint64_t*)a,y=*(const uint64_t*)b;return (x>y)-(x<y);}
 int main(void){
@@ -64,6 +71,11 @@ int main(void){
  uint64_t naps=lx_tsc_naps;
  for(int i=0;i<100000;i++){(void)lx_tsc();(void)lx_tsc();}
  printf("alternate naps %llu\n",(unsigned long long)(lx_tsc_naps-naps));
+ naps=lx_tsc_naps;c0=cpu_ns();w0=wall_ns();uint64_t done=lx_tsc()+100000000ull*base.denom/base.numer;
+ int waits=0;while(short_wait()<done)waits++;
+ c1=cpu_ns();w1=wall_ns();
+ printf("short naps %llu waits %d cpu_us %llu wall_us %llu\n",(unsigned long long)(lx_tsc_naps-naps),
+  waits,(unsigned long long)(c1-c0)/1000,(unsigned long long)(w1-w0)/1000);
  return 0;}
 "#;
 
@@ -163,4 +175,9 @@ fn a_spin_on_the_counter_naps_and_the_clock_keeps_its_direction_and_rate() {
     assert!(numbers(lines[1])[0] < 200, "{out}");
     // reads at two sites in turn are not a spin
     assert_eq!(lines[2], "alternate naps 0", "{out}");
+    // a short wait entered again and again (First Light's loading and level) naps across its
+    // entries, and its thread's CPU falls well below its wall time
+    let short = numbers(lines[3]);
+    let (naps, cpu, wall) = (short[0], short[2], short[3]);
+    assert!(naps > 0 && cpu * 2 < wall, "{out}");
 }

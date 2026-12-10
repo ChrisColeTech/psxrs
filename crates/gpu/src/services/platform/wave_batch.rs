@@ -13,7 +13,7 @@ use shader::wave_layout::{PARAM_WORDS, PARAMS_BINDING};
 
 use super::super::context::Context;
 use super::super::resources::HostBuffer;
-use super::super::wave_status::status_flags;
+use super::super::wave_status::{status_flags, written_pages};
 use super::{WaveDispatch, WaveRunner};
 use crate::model::Error;
 
@@ -88,8 +88,24 @@ impl WaveRunner {
     }
 
     /// Submits the dispatches put off, waits for them, and refuses by name a flag one of them
-    /// set; answers the device's time for them, when it was measured.
+    /// set; answers the device's time for them, when it was measured. Its wait and that time go
+    /// to the batch times (`Flush::WaveDispatches`).
     pub fn settle(&mut self) -> Result<Option<Duration>, Error> {
+        if self.batch.queued == 0 {
+            return Ok(None);
+        }
+        let started = std::time::Instant::now();
+        let span = crate::services::measured::Span::WaveSettles;
+        let gpu = crate::services::measured::spent(span, || self.settle_now())?;
+        let timing = crate::services::batch_times::Timing {
+            gpu,
+            waited: started.elapsed(),
+        };
+        crate::services::batch_times::add(crate::services::flushes::Flush::WaveDispatches, timing);
+        Ok(gpu)
+    }
+
+    fn settle_now(&mut self) -> Result<Option<Duration>, Error> {
         let queued = std::mem::take(&mut self.batch.queued);
         if queued == 0 {
             return Ok(None);
@@ -107,6 +123,16 @@ impl WaveRunner {
         let sent = self.commands.submit(None, None);
         let timing = self.commands.take_timing();
         sent?;
+        // What the device wrote, for the write watch: the logged pages (every imported range
+        // when the log overflowed), and the labels' and copies' ranges.
+        let mut written =
+            written_pages(self.status.bytes()).unwrap_or_else(|| self.memory.ranges());
+        written.extend(
+            self.queued_writes
+                .drain(..)
+                .map(|(at, bytes, _)| (at, bytes)),
+        );
+        os::watch::device_wrote(&written);
         status_flags(self.status.bytes()).map_err(|error| match queued {
             1 => error,
             _ => Error::Unsupported(format!("one of {queued} dispatches run together: {error}")),

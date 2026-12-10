@@ -52,6 +52,8 @@ pub(super) struct DrawObjects {
     pub kept_streams: Vec<Arc<Piece>>,
     /// The guest memory imports its buffers are bound from (`guest_import.rs`).
     pub guest_chunks: Vec<Arc<super::held::GuestChunk>>,
+    /// The guest ranges its program stores to (`GuestRange::stored`), told at its batch's end.
+    pub stored: Vec<(u64, u64)>,
     pub index_buffer: Option<Place>,
     /// What a rectangle list's rectangles are counted with.
     pub rectangles: Option<Arc<super::rectangles::Count>>,
@@ -113,6 +115,7 @@ impl DrawObjects {
             vertex_buffers: Vec::new(),
             kept_streams: Vec::new(),
             guest_chunks: Vec::new(),
+            stored: Vec::new(),
             index_buffer: None,
             rectangles,
             samples: None,

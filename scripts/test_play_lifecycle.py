@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import play_host
 import play_lift
 import play_report
 import play_result
@@ -18,7 +19,7 @@ class Lifecycle(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
-        (self.root / 'lift-image.exe').write_bytes(b'fixture image')
+        (self.root / play_host.image('lift-image')).write_bytes(b'fixture image')
         self.exe = self.root / 'host.exe'
         self.exe.write_bytes(b'fixture host')
         self.folder = self.root / 'run'
@@ -38,7 +39,8 @@ class Lifecycle(unittest.TestCase):
         self.watcher.is_alive.return_value = False
         self.sent, self.presses = [], {}
 
-    def pipe(self, pid, line, timeout):
+    def pipe(self, pid, line, timeout, sock_dir=None):
+        """`play_control.pipe`'s stand-in; `sock_dir` is the run's socket folder on macOS."""
         self.assertEqual(pid, 123)
         self.sent.append(line)
         if line == 'status':

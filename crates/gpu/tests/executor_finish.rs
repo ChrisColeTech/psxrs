@@ -69,8 +69,22 @@ fn run(
 
 const FINE: (usize, bool) = (0, false);
 
-/// A packet that says that the draws are done, or that waits, finishes them **before** it
-/// does anything: the label still has its old value. So does the end of the buffer.
+/// A wait its memory word already meets, as the packets before it leave it, leaves the draws
+/// to run on: the command processor tests memory and goes on (M7.md §28.4; shadPS4
+/// `liverpool.cpp:848-864`).
+#[test]
+fn a_wait_met_in_queue_order_leaves_the_draws() {
+    let write = operation(0x37, &[0x500, LABEL, 0, 7]);
+    let wait = operation(0x3c, &[0x13, LABEL, 0, 7, u32::MAX, 10]);
+    let packets = [write, draw_only(), draw_only(), wait, draw_only()];
+    let (steps, ran, left) = run(&packets, &[], FINE);
+    let end = Step::Finish(Flush::BufferEnd, 7);
+    assert_eq!(steps, [Step::Draw, Step::Draw, Step::Draw, end]);
+    assert_eq!((ran, left), (Ok(()), 7));
+}
+
+/// A packet that says that the draws are done finishes them **before** it does anything: the
+/// label still has its old value. So does the end of the buffer.
 #[test]
 fn draws_are_done_before_anything_says_so() {
     let write = operation(0x37, &[0x500, LABEL, 0, 7]);
@@ -84,11 +98,6 @@ fn draws_are_done_before_anything_says_so() {
             operation(0x48, &[0x2f, LABEL, 2 << 29, 9]),
             Flush::EndOfShader,
             9,
-        ),
-        (
-            operation(0x3c, &[0x13, LABEL, 0, 7, u32::MAX, 10]),
-            Flush::Wait,
-            7,
         ),
     ];
     for (packet, why, label) in says {

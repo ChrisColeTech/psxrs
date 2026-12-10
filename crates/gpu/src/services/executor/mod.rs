@@ -16,7 +16,10 @@ mod pair;
 mod remaining;
 mod renderer;
 mod transfers;
+mod wait_order;
 mod written;
+
+pub use wait_order::wait_line;
 
 use os::{GraphicsEvent, GuestAccess};
 
@@ -48,6 +51,10 @@ pub struct Executor {
     /// (depth, words, first word not run), and the constant stream's, outermost first.
     stopped: Vec<(u32, Vec<u32>, usize)>,
     left: Vec<Frame>,
+    /// The occlusion count the next pixel-pipe dump writes (`memory::event`).
+    occlusion: u64,
+    /// The put-off writes the last run left (`deferred_carry.rs`).
+    pending: deferred::Pending,
 }
 
 impl Executor {
@@ -63,6 +70,8 @@ impl Executor {
             constants: ConstantEngine::new(),
             stopped: Vec::new(),
             left: Vec::new(),
+            occlusion: 0,
+            pending: deferred::Pending::new(),
         })
     }
 
@@ -85,9 +94,10 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        let memory = Ordered::new(memory);
+        let memory = Ordered::carrying(memory, std::mem::take(&mut self.pending));
         let ran = self.run_nested(words, &memory, renderer, 0);
         let result = finished(ran, renderer, &memory);
+        self.carry(memory);
         if result.is_err() {
             self.events.clear();
         }

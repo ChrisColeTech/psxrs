@@ -69,23 +69,25 @@ fn into(color: [f32; 4], depth: bool) -> DrawRequest {
     request
 }
 
-/// Two draws into one colour target: the second waits for the first, in the same layout.
+/// Two draws into one colour target: the first waits for what came before; the second
+/// continues its render pass (`pass.rs`), in raster order after it, with no barrier.
 #[test]
 fn a_colour_target_drawn_twice_in_one_batch() {
     let Some(mut device) = device() else { return };
-    barriers(&mut device, &into(RED, false), AT);
+    let first = barriers(&mut device, &into(RED, false), AT);
+    assert!(first.iter().any(|it| it.layouts[1] == COLOR), "{first:?}");
     let second = barriers(&mut device, &into(GREEN, false), AT);
-    ordered(&second, [COLOR, COLOR], "a second colour draw");
+    assert_eq!(second, [], "a second colour draw in the same pass");
     device.finish(Flush::Wait).expect("finished");
 }
 
-/// Two draws into one depth target: the second waits for the first, in the same layout.
+/// Two draws into one depth target: the second continues the first's pass, with no barrier.
 #[test]
 fn a_depth_target_drawn_twice_in_one_batch() {
     let Some(mut device) = device() else { return };
     barriers(&mut device, &into(RED, true), OTHER);
     let second = barriers(&mut device, &into(GREEN, true), OTHER);
-    ordered(&second, [DEPTH, DEPTH], "a second depth draw");
+    assert_eq!(second, [], "a second depth draw in the same pass");
     device.finish(Flush::Wait).expect("finished");
 }
 

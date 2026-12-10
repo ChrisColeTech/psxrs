@@ -30,8 +30,7 @@ impl Emitter<'_> {
             .variable(ty, None, StorageClass::Function, Some(zero))
     }
 
-    fn declare_registers(&mut self, vgprs: u32) {
-        self.var.sgpr = (0..SGPRS).map(|_| self.function_variable()).collect();
+    fn declare_registers(&mut self, vgprs: u32) -> Result<(), Error> {
         self.var.vgpr = (0..vgprs).map(|_| self.function_variable()).collect();
         self.var.vcc = [self.function_variable(), self.function_variable()];
         self.var.exec = [self.function_variable(), self.function_variable()];
@@ -44,6 +43,12 @@ impl Emitter<'_> {
         self.var.dirty = self.function_variable();
         self.var.stores = self.function_variable();
         self.var.collides = self.function_variable();
+        // After every Function variable, as their pointers are made in the block.
+        self.var.sgpr = match self.half_sgprs()? {
+            Some(sgpr) => sgpr,
+            None => (0..SGPRS).map(|_| self.function_variable()).collect(),
+        };
+        Ok(())
     }
 
     pub fn barrier(&mut self) -> Result<(), Error> {
@@ -66,7 +71,7 @@ impl Emitter<'_> {
             .begin_function(void, None, FunctionControl::NONE, function))
         .map_err(spirv_error)?;
         self.b.begin_block(None).map_err(spirv_error)?;
-        self.declare_registers(vgprs);
+        self.declare_registers(vgprs)?;
         self.enter()?;
         let [
             outer,

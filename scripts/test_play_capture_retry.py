@@ -102,6 +102,21 @@ class CaptureRetry(unittest.TestCase):
         retry = self.retries(run)[0]
         self.assertEqual((retry['outcome'], retry['waited']), ('timed out again', 30.0))
 
+    def test_a_busy_presenter_is_asked_again_once_the_frames_advance(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, 'captured'], lands_on=2, advance=0)
+        statuses = iter([0, 0, 0, 5])
+
+        def check():
+            run.clock += 1.0
+            run.frames += next(statuses, 5)
+
+        run.check = check
+        path = run.capture('crawl')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 2)
+        self.assertEqual(self.retries(run)[0]['outcome'], 'taken')
+
     def test_any_other_capture_error_still_stops_at_once(self):
         run = Run(self.folder, ['error: no frame yet'], lands_on=0)
         with self.assertRaises(play_lift_run.Stop):

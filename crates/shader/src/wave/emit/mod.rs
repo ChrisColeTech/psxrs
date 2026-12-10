@@ -26,6 +26,7 @@ mod format_io;
 mod formats;
 mod guest;
 mod guest_calls;
+mod guest_log;
 mod image;
 mod image_bind;
 mod image_offset;

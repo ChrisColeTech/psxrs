@@ -11,6 +11,8 @@ pub mod completion;
 pub mod draw_buffers;
 #[path = "../../src/services/flushes.rs"]
 pub mod flushes;
+#[path = "../../src/services/host_imports.rs"]
+pub mod host_imports;
 #[path = "../../src/services/kept.rs"]
 pub mod kept;
 #[path = "../../src/services/measured/mod.rs"]

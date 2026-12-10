@@ -144,9 +144,10 @@ class QuietRun(Watch, play_steps.Run):
         return super().execute()
 
 
-def quit_now(pid, note):
-    """The watcher's answer to a busy card: our player is asked to quit at once."""
+def quit_now(pid, note, sock_dir=None):
+    """The watcher's answer to a busy card: our player is asked to quit at once, at its control
+    endpoint (`sock_dir`: the run's socket folder on macOS, `play_host.socket_dir`)."""
     try:
-        note('card busy: quit: %s' % play_control.pipe(pid, 'quit', 5.0).strip())
+        note('card busy: quit: %s' % play_control.pipe(pid, 'quit', 5.0, sock_dir).strip())
     except (OSError, TimeoutError) as error:
         note('card busy: quit: %s' % error)

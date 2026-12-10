@@ -223,6 +223,13 @@ seconds = 120
 window = [0, 120]
 steps = ["wait 50", "shot title", "wait 65", "shot title"]
 
+[firstlight-bench]
+extends = "firstlight-smoke"
+about = "150 s from boot through the title with no input and no capture, for timing the title's frame and its wave-model dispatches (M7.md §29.3); a first run after a shader change also compiles"
+seconds = 150
+window = [0, 150]
+steps = ["wait 145"]
+
 [secondson-smoke]
 purpose = "smoke"
 title = "inFAMOUS Second Son"
@@ -267,6 +274,40 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
          "(wait 30 | shot after) * 16"]
 
+[firstlight-faces]
+extends = "firstlight-stall"
+about = "firstlight-stall's route to the story cutscene, then a shot every 5 s from ~270 s through the pier scenes where faces and skin show (M7.md §29.2)"
+seconds = 420
+window = [0, 420]
+steps = ["wait 22", "press Cross~4 ; 7", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 31", "press Cross~4 ; 9", "press Cross~4 ; 9", "press Cross~4 ; 9",
+         "wait 170", "(wait 5 | shot face) * 22"]
+
+[firstlight-pier]
+extends = "firstlight-stall"
+about = "firstlight-stall's route to the first controllable scene (the pier, ~375 s), then the right stick the prompt asks for, the left stick to walk, and turns"
+seconds = 560
+window = [0, 560]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 10", "shot pier",
+         "(press RRight~2 ; 1 | shot look) * 3", "(press RUp~2 ; 1 | shot look-up) * 2",
+         "(press LUp~4 ; 1 | shot walk) * 6", "(press LLeft~2 ; 1 | shot turn) * 3",
+         "(press Cross~1 ; 2 | shot jump) * 2"]
+
+[firstlight-walk]
+extends = "firstlight-stall"
+about = "firstlight-pier's route to the pier, then the right stick the prompt asks for, then long holds, each waited out before its shot: the pad's left stick walks and turns, then the keyboard's W, A and D (the `key` command, the window keyboard's path) do the same"
+seconds = 660
+window = [0, 660]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 10", "shot pier",
+         "(press RRight~2 ; 3 | shot look) * 2", "shot before-walk",
+         "key w~20 ; 21", "shot key-forward", "press LDown~20 ; 21", "shot pad-back",
+         "key a~12 ; 13", "shot key-left", "press LRight~12 ; 13", "shot pad-right",
+         "key s~12 ; 13", "shot key-back"]
+
 [firstlight-skipmovie]
 extends = "firstlight-stall"
 about = "firstlight-stall's route to the story cutscene (v_int_therapy), then Options and Cross to skip it, then movement"
@@ -305,6 +346,50 @@ env = ["PSXRS_VULKAN=1", "PSXRS_LIFT_PROGRESS=1", "PSXRS_LIFT_WHERE=10"]
 steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
          "(press Cross~3 ; 3 | shot menu) * 3",
          "(press LLeft~1 ; 1 | press RRight~0.6 ; 1 | press Cross~0.5 ; 2 | shot play) * 20"]
+
+[secondson-crawl]
+extends = "secondson-play"
+about = "secondson-play's route to the intro's text crawl, then minutes of waiting with no input: does the crawl end on its own, as First Light's does, and what comes after it"
+seconds = 600
+window = [0, 600]
+sheet_every = 30
+steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
+         "(press Cross~3 ; 3 | shot menu) * 3", "(wait 30 | shot crawl) * 16"]
+
+[secondson-load]
+extends = "secondson-crawl"
+about = "secondson-crawl's route with no capture until the billboard tutorial (~400 s): host load measured through boot, crawl and tutorial (M7.md, Host load)"
+seconds = 460
+window = [0, 460]
+steps = ["wait 60", "press Cross~3 ; 9", "press Cross~3 ; 4", "press Cross~3 ; 4",
+         "press Cross~3 ; 4", "wait 370", "shot tutorial"]
+
+# After the crawl and the cinematic, the first scene asks to "Hold Wireless Controller
+# Sideways" (M7.md §28.11-28.12): the pad turned a quarter about z by `motion` readings (a still
+# one, the turn in tenths of a second, a still one at the new attitude), which the game takes
+# (run `mo1`); then "Rattle Spraypaint Can": shakes along the can's axis (the pad's x), slow
+# enough for ~5 fps (`mo2`); then R2 held while the pad sweeps the stencil in rows (`mo3`-`mo5`).
+# A reading turns the pad by its rate over the time since the last one, so a still reading
+# comes just before every turn.
+[secondson-motion]
+extends = "secondson-play"
+about = "secondson-crawl's route to the billboard scene, the pad turned sideways and rattled with motion readings, then R2"
+seconds = 800
+window = [0, 800]
+sheet_every = 30
+steps = ["(wait 20 | shot boot) * 3", "press Cross~3 ; 8", "shot after-cross",
+         "(press Cross~3 ; 3 | shot menu) * 3", "(wait 30 | shot crawl) * 12",
+         "shot billboard", "motion 0 1 0 0 0 0 ; 0.1",
+         "motion 0 1 0 0 0 1.5708 ; 0.1 * 10", "motion 1 0 0 0 0 0 ; 4", "shot sideways",
+         "(motion 3.5 0 0 0 0 0 ; 0.3 | motion -1.5 0 0 0 0 0 ; 0.3) * 15",
+         "motion 1 0 0 0 0 0 ; 20", "shot stencil",
+         "motion 1 0 0 0 0 0 ; 0.5",
+         "motion 1 0 0 -0.6 0 0 ; 0.5 * 3", "motion 1 0 0 0 0 0.6 ; 0.5 * 2",
+         "motion 1 0 0 0 0 0 ; 0.5", "press R2~25",
+         "(motion 1 0 0 0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5 | motion 1 0 0 -0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5) * 2",
+         "motion 1 0 0 0 0 0 ; 0.5", "shot sprayed-top", "motion 1 0 0 0 0 0", "press R2~25",
+         "(motion 1 0 0 0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5 | motion 1 0 0 -0.3 0 0 ; 0.5 * 12 | motion 1 0 0 0 0 -0.3 ; 0.5) * 2",
+         "motion 1 0 0 0 0 0 ; 3", "shot sprayed", "(wait 15 | shot after) * 8"]
 
 # The intro's device-loss soak (docs/waves/M7.md §26): 200 s of the intro and its scene draws,
 # no input, a picture every 20 s. The hang gate is five of these in a row with no device loss.
