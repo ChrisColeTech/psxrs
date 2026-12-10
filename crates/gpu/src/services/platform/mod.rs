@@ -59,3 +59,7 @@ pub(crate) use wave_bank::WaveBank;
 pub(crate) use wave_flight::WaveFlight;
 pub(crate) use wave_retire_causes::because;
 pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
+
+#[cfg(test)]
+#[path = "render/tests/lane_stencil.rs"]
+mod lane_stencil;
