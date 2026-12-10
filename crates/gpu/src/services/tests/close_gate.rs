@@ -150,6 +150,36 @@ fn running_vulkan_errors_keep_their_operation_and_code_at_the_hle_boundary() {
     }
 }
 
+/// Submissions that take the value back to back (each 5 ms, let go for no time between) still
+/// let a waiting capture in, well inside its patience.
+#[test]
+fn back_to_back_entries_stand_aside_for_a_waiting_capture() {
+    let gate = Arc::new(CloseGate::new(0u64));
+    let stop = Arc::new(AtomicBool::new(false));
+    let busy = {
+        let (gate, stop) = (gate.clone(), stop.clone());
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Acquire) {
+                let mut held = gate.enter().unwrap();
+                *held += 1;
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        })
+    };
+    while *gate.retained().unwrap() == 0 {
+        std::thread::yield_now();
+    }
+    for _ in 0..20 {
+        let start = std::time::Instant::now();
+        let got = gate.retained_within(Duration::from_secs(1));
+        assert!(got.is_some(), "the capture was starved");
+        drop(got);
+        assert!(start.elapsed() < Duration::from_millis(200));
+    }
+    stop.store(true, Ordering::Release);
+    busy.join().unwrap();
+}
+
 /// A capture waits a while for a submission that holds the value, then goes without it.
 #[test]
 fn a_held_value_is_given_up_after_the_patience() {

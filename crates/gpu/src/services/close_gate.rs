@@ -3,11 +3,20 @@ use crate::{
     constants::present::{CLOSE_ORDER, CLOSED, LOCK_POISONED},
     model::Error,
 };
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+/// How long an entry stands aside for a capture that is waiting (see `wanted`).
+const STAND_ASIDE: Duration = Duration::from_millis(50);
 
 pub(super) struct CloseGate<T> {
     closing: AtomicBool,
+    /// Captures waiting in `retained_within`. Submissions take the value back to back and let it
+    /// go for microseconds between, so a capture polling for it every millisecond never got it
+    /// while the game ran (First Light's level, M7.md §29.2): an entry stands aside while one
+    /// waits, up to `STAND_ASIDE`.
+    wanted: AtomicUsize,
     value: Mutex<T>,
 }
 
@@ -15,6 +24,7 @@ impl<T> CloseGate<T> {
     pub fn new(value: T) -> Self {
         Self {
             closing: AtomicBool::new(false),
+            wanted: AtomicUsize::new(0),
             value: Mutex::new(value),
         }
     }
@@ -26,6 +36,10 @@ impl<T> CloseGate<T> {
     fn enter_after_check(&self, before_lock: impl FnOnce()) -> Result<MutexGuard<'_, T>, Error> {
         self.check()?;
         before_lock();
+        let start = Instant::now();
+        while self.wanted.load(Ordering::Acquire) > 0 && start.elapsed() < STAND_ASIDE {
+            std::thread::sleep(Duration::from_millis(1));
+        }
         let value = self.retained()?;
         self.check()?;
         Ok(value)
@@ -50,20 +64,23 @@ impl<T> CloseGate<T> {
 
     /// As `retained`, but `None` while the value stays in use past `patience`: a capture asked
     /// for on the window's thread must not wait out a long submission, which holds it.
-    pub fn retained_within(&self, patience: std::time::Duration) -> Option<MutexGuard<'_, T>> {
-        let start = std::time::Instant::now();
-        loop {
+    pub fn retained_within(&self, patience: Duration) -> Option<MutexGuard<'_, T>> {
+        let start = Instant::now();
+        self.wanted.fetch_add(1, Ordering::AcqRel);
+        let got = loop {
             match self.value.try_lock() {
-                Ok(value) => return Some(value),
-                Err(std::sync::TryLockError::Poisoned(_)) => return None,
+                Ok(value) => break Some(value),
+                Err(std::sync::TryLockError::Poisoned(_)) => break None,
                 Err(std::sync::TryLockError::WouldBlock) if start.elapsed() >= patience => {
-                    return None;
+                    break None;
                 }
                 Err(std::sync::TryLockError::WouldBlock) => {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
+                    std::thread::sleep(Duration::from_millis(1));
                 }
             }
-        }
+        };
+        self.wanted.fetch_sub(1, Ordering::AcqRel);
+        got
     }
 
     pub fn close(&self, detach: impl FnOnce(&mut T) -> Result<(), Error>) -> Result<(), Error> {
