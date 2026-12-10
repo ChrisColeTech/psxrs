@@ -9,6 +9,15 @@ use std::time::{Duration, Instant};
 /// The environment variable.
 const TIME: &str = "PSXRS_DIAG_WAVE_TIME";
 
+/// **Diagnostic** (docs/waves/D2.md): with `PSXRS_DIAG_WAVE_ALONE` set (not `0`), every
+/// wave-model dispatch is sent and waited for alone, never put off into a batch, so its own
+/// device time is measured and printed per program. It costs a host wait per dispatch.
+pub(crate) fn alone() -> bool {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var("PSXRS_DIAG_WAVE_ALONE").is_ok_and(|it| it != "0"))
+}
+
 fn threshold() -> Option<u64> {
     std::env::var(TIME).ok().map(|it| it.parse().unwrap_or(0))
 }

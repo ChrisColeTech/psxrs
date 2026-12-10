@@ -9,6 +9,8 @@
 //! image the dispatch stores to; the dispatch runs to its end before it returns, and leaves
 //! each stored image ready to be sampled.
 
+#[path = "diag_read.rs"]
+mod diag_read;
 #[path = "stored_parts.rs"]
 mod stored_parts;
 #[path = "stored_read.rs"]
