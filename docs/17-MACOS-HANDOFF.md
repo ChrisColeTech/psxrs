@@ -44,9 +44,13 @@ shadPS4 and PS4Recomp's fork are GPL, psxrs is MIT — never copy code).
 
 ## 3. Not merged
 
-- **R1 (`psxrs-r1` / `r1`)**: draw-side CPU (describe and recorder, about 54 ms a frame) and
-  copy-split render passes. It was told to wrap up; read `docs/waves/R1-DRAW.md` on that branch
-  and its report in the ledger before merging. Merge only after the gates and an A/B at the pier.
+- **R1 (`psxrs-r1` / `r1`, local only, ends `ee1cc529`)**: draw-side CPU work (a pass-reason
+  counter, batch timestamps off by default, part copies shared across batches, describe fixes).
+  **No gain proven**: CPU drawing measured 54.5 ms base against 55.8 after step 1 (noise); the
+  step 2 trace is invalid because another heavy program (NFSMWRecomp, ~660% CPU plus the GPU)
+  ran beside it. It is not merged and does not include `909c2744` (L1). Its numbers, D4's leads
+  and next steps are in `docs/waves/R1-DRAW.md` on that branch. Merge only after it is brought up
+  to date with `macos` and an A/B at the pier, on a quiet machine, shows a gain.
 - **W3's branch** is folded into L1 and deleted.
 - `m7b-bisect-wip` is an old unmerged bisect harness.
 
