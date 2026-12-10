@@ -1,9 +1,8 @@
-"""A required capture that timed out while the game was only slow (lane 2's f6-neptunia-regress
-run, 2026-12-04: the tutorial load held the window thread past the player's 10 s reply limit, the
-capture's file came 18 s later, and the run had already ended). Retried once: only while the
-player still answers its status and its frames still advance, the same capture is asked for
-again and its file waited for, longer than the player's own limit. A file from either request
-counts. A player that has stopped answering or flipping, or a second timeout, ends the run.
+"""A required capture that timed out while the game was only slow. An ambiguous transport
+timeout may still produce its file, so it gets one replacement request and passive file waiting.
+A completed explicit-busy response cannot produce a file: after another observed frame advance,
+ask again within the same fixed file deadline (R18-BASELINE). Any request's late file counts.
+A player that stops answering, or exhausts its progress/file deadline, ends the run.
 
 The player itself answers "no retained game frame" when its presenter stayed busy past the
 capture's 3 s patience (a long submission holds it, M7.md §28.11), so that its window thread
@@ -54,13 +53,30 @@ def retry(run, file, path, frames_before, stop):
         run.note(capture_retry=file, outcome='not retried', why=why)
         raise stop('required capture %s timed out, and the player is %s' % (file, why))
     advanced = run.now()
+    requested_frame = run.frames
+    reply = None
+
+    def ask(timeout):
+        reply = run.control('capture %s' % file, timeout)
+        if reply and reply.startswith('error') and not timed_out(reply):
+            raise stop('required capture %s failed: %s' % (file, reply))
+        return reply
+
     if not landed(path):
-        run.control('capture %s' % file, RETRY_WAIT)
+        reply = ask(RETRY_WAIT)
     while not landed(path):
         if run.now() - advanced >= RETRY_WAIT:
             run.note(capture_retry=file, outcome='timed out again', waited=round(RETRY_WAIT, 1))
-            raise stop('required capture %s timed out twice (%.0f s retry)' % (file, RETRY_WAIT))
+            why = 'busy retry deadline exceeded' if reply and BUSY in reply else 'timed out twice'
+            raise stop('required capture %s %s (%.0f s retry)' % (file, why, RETRY_WAIT))
         run.check()
+        if run.mute:
+            raise stop('required capture %s: player is not answering its status' % file)
+        remaining = RETRY_WAIT - (run.now() - advanced)
+        if reply and BUSY in reply and run.frames > requested_frame and remaining > 0:
+            requested_frame = run.frames
+            if not landed(path):
+                reply = ask(remaining)
         time.sleep(POLL)
     waited = round(run.now() - asked, 1)
     run.note(capture_retry=file, outcome='taken', waited=waited)
