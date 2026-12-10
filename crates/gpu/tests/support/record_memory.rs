@@ -73,7 +73,16 @@ impl RecordMemory {
             address >= it.address && address + count as u64 <= it.address + it.bytes
         };
         let found = self.sections.iter().find(inside);
-        let outside = || RegistryError::new("record", "access", format!("{address:#x}"));
+        let outside = || {
+            let holds = |it: &&Section| address >= it.address && address < it.address + it.bytes;
+            let blob = self
+                .sections
+                .iter()
+                .find(holds)
+                .map(|it| (it.address, it.bytes));
+            let text = format!("{address:#x}, {count:#x} bytes (the blob there: {blob:x?})");
+            RegistryError::new("record", "access", text)
+        };
         found
             .map(|it| (it, address - it.address))
             .ok_or_else(outside)

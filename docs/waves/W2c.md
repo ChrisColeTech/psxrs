@@ -148,4 +148,130 @@ The cost on `a2fcc356` is measured with and without (§6).
 
 ## 6. Results
 
-(Filled in as the work lands.)
+### 6.1 Differences settled
+
+Each was settled as W1c settled W-1 to W-3: the GCN rule, a device test, the fix on the
+path that was wrong.
+
+- **W-4, SNORM_NZ in the wave model** (`ef3d6ddd`). The wave model's typed loads read number
+  format 6 (SNORM_NZ, Sea Islands' `SNORM_OGL`) as SNORM, `max(-1, s / (2^(n-1) - 1))`. The
+  rule decided in M7.md (§ of the 16_16_16_16 vertex attribute, the narrow loads) is
+  `(2s + 1) / (2^n - 1)`: reference-matched, shadPS4 `shader_recompiler/ir/reinterpret.h:
+  81-86` (`Sint16ToSnormNz`) and `video_core/amdgpu/pixel_format.h:296-308`; the fetch path
+  (`renderer/attributes.rs`) and the lane path (`translate/narrow_load.rs`) compute it so.
+  Seen in First Light's `bdb8b51b` (16_16_16_16 SNORM_NZ, V# word 3 `0x000663ac`): 192 words
+  differed once the lane path took sub-dword formats in a dispatch. Fixed:
+  `wave/emit/packed.rs` `snorm_nz`, the same integer `2s + 1`, conversion and division as
+  the lane path. Device test: `gpu/tests/lane_lowering.rs`
+  `a_snorm_nz_element_reads_gcns_fields_on_both_paths` (both paths bit for bit alike, and
+  within 1e-6 of `(2s + 1) / 65535` per field). The wave model's typed *stores* still write
+  number format 6 as SNORM; no program of either title stores in it (Unproven).
+- **Atomic adds' order** (`be8d8f81`, `ef3d6ddd`). W1c filed `be8d8f81`'s 28 words under L-1;
+  with stores ordered they remained. They are its appends: `buffer_atomic_add` with `glc`
+  gives each lane a slot, and the wave model applies a wave's lanes in lane order (lane `l`
+  finds the counter plus the lower lanes' adds), the device in its own. The lane path now
+  does the same (`translate/atomic_order.rs`, §4).
+- **The VOP2 lane select** (`a134712c`). `v_readlane_b32`/`v_writelane_b32` in VOP2 form
+  name their lane in VSRC1, a scalar source (Sea Islands ISA; LLVM encodes
+  `v_readlane_b32 s6, v0, 37` as `00 4b 0d 02`, VSRC1 = 0xa5, the inline 37); the gfx7
+  decoder read it as a VGPR number, for both paths. Device test `vop2_lane_reads_and_writes_
+  match_gcn_and_the_wave_model`.
+- **`6b44ae93`, a 1D texture.** Its real T# is type 8 (1D) and `image_sample_lz` reads one
+  coordinate (`v10`). The device entry `execute_wave` compiled once, as a plane; it now
+  compiles again for the T#s' texel numbers and shapes as the renderer's dispatch does
+  (`platform/vulkan.rs`, `compute_wave::texel_numbers`). Bit-exact on its real record.
+
+### 6.2 What the hot pair needed
+
+`a2fcc356` and `ce1675e0` are compiled from the T#s of their own dispatch:
+
+- **T#s from the dispatch** (`renderer/compute_lane_for.rs`). `LaneFor` gains `tables`: a
+  planning compile takes images as 2D (`assume_2d_images`) to learn where the T#s are, the
+  run reads each table T#'s words from guest memory, and the module is compiled for them
+  (`ShaderRegisters::tables`), then for their texel numbers: at most three compiles
+  (`COMPILES`). A planning compile its 2D images refuse falls back to no T# assumed
+  (`unassumed`, for T#s in user data: `6b44ae93`). A T# whose words can't be read is a
+  refusal by name, no longer dropped.
+- **A mask pair whose low word was replaced** (`translate/masks/pair_word.rs`). `a2fcc356`
+  saves M0 in `s18` (0x0a24), then its loop at 0x14f8 reads `s[18:19]` as its exit mask
+  (`s_andn2_b64 s[4:5], s[18:19], exec`). GCN reads bit `l` of the pair: of the M0 word for
+  lanes 0-31, of `s19` for 32-63, and `s19` still holds the high half of the EXEC saved at
+  0x0774, each lane's own bit. In a gfx7 wave-64 compute program a mask written to a pair
+  now keeps its lane bit in the high register too, the read combines the two, and a loop
+  that turns such a pair from word to mask carries it as that mask (`iterate.rs`).
+- **T# paths by control flow** (`wave::image_paths`, `translate/descriptors.rs`). The
+  if-converted register file named the T# at 0x1c94 `s12 -> dword 132 -> dword 136`: the
+  `s_load_dwordx8 s[8:15]` at 0x1c2c is on the other side of the VCC branch at 0x07f4, the
+  only way to 0x1c7c, where `s[12:13]` is still the user pointer. A gfx7 compute program's
+  image T# is now named by the wave model's reaching definitions (`image_paths.rs`) where
+  every way gives one path (`s12 -> dword 136`).
+- **An empty V#** (`platform/lane_buffers.rs`): a V# of no records was read for 0 bytes at
+  its address, which the record (rightly) doesn't hold; nothing is read now.
+
+### 6.3 Census
+
+Offline (`shader/tests/lane_census.rs`, `PSXRS_DIAG_CENSUS_DIR=build/cdump-{fl,ss}`): First
+Light 69 of 71 compile and pass `spirv-val`, Second Son 78 of 80. Named:
+
+- `a2fcc356`, `ce1675e0`: offline the T# at `s12 -> dword 8` isn't supplied; compiled from
+  their dispatch's T#s they compile and run (§6.4). Not run through `spirv-val` offline.
+- `a8b68717` (both titles): f64 arithmetic (`v_cvt_f64_i32`, `v_mul_f64`, `v_fma_f64`,
+  `v_rcp_f64`); stays on the wave model, about 0.77 ms a dispatch, one a frame.
+- `929b8015` (both titles): compiles, but its real V# is data format 9 (2_10_10_10), number
+  format 1, which the lane path's untyped loads don't translate: refused at dispatch.
+
+### 6.4 Comparison on real records
+
+`gpu/tests/lane_real_records.rs`, every group of the recorded dispatch
+(`PSXRS_LANE_GROUPS=all`), records `build/crec-{fl,ss}` (§1), every guest word compared:
+
+| title | records | bit-exact | differ | not run |
+|---|---|---|---|---|
+| First Light | 71 | 58 | 11 | 2 (`929b8015`, `a8b68717`) |
+| Second Son | 80 | 68 | 10 | 2 (`929b8015`, `a8b68717`) |
+
+(First Light's 58 counts `6b44ae93`, run after the sweep with the planning fallback.)
+`be8d8f81` and `bdb8b51b` are bit-exact. **Open, not settled** (words differing):
+
+- First Light: `a2fcc356` (440433), `9c61aa85` (131875), `acc84892` (2235), `df95c20b`
+  (672), `d7fe6238` (62), `5b1e2375` (50), `d083385c` (24), `1418d3f2` (20), `ed937c25`
+  (20), `7b4afea6` (10), `9d7fe9cd` (3).
+- Second Son: `2c6b674a` (110673), `6eb40b6d` (8451), `ce1675e0` (7951), `aa2fefea`
+  (7138), `58652d72` (2997), `9c58aa06` (432), `d7fe6238` (71), `5b1e2375` (32),
+  `3ea96db0` (8), `5f24b523` (8).
+
+All were exact on one group of a synthetic record; they part on real data or on more than
+one wave. What is known so far:
+
+- `a2fcc356`, `ce1675e0`: one group is bit-exact; on the whole dispatch one 16-bit list
+  entry per tile differs (entry 2 of each 0x100-byte tile list: 2 against 3, and 0x17
+  against 0x1f), the same in every tile. The lists are filled from LDS lists built by
+  `ds_add_rtn_u32` appends (0x03e0-0x0620), which the lane path doesn't order (§4 covers
+  buffer atomics only).
+- `df95c20b`: slot indices differ by 32 (`0x00080020` against `0x00080040`): `atomic_order`
+  orders a wave's two halves with a group barrier, so in a group of several waves every
+  wave's low half adds before any high half; the wave model allocates wave by wave. A
+  wave's slots must be contiguous: its low half's leader should add the whole wave's total.
+- `7b4afea6`, `d083385c`, `9d7fe9cd` (and words of `1418d3f2`, `ed937c25`): floats of the
+  opposite sign, magnitude equal. Not yet traced.
+- `5b1e2375`: the lane path leaves the high 16 bits of a word 0. Not yet traced.
+
+### 6.5 Device time of the hot pair
+
+Same record, same device, whole dispatch (120×68 groups), three runs each, the device's
+timestamps (`LaneBound.gpu`, `gpu::take_batch_times`):
+
+| program | lane path | wave model | one group, lane / wave |
+|---|---|---|---|
+| `a2fcc356` | 67.4, 67.6, 69.1 ms | 36.9, 37.5, 38.2 ms | 22.1 / 27.1 ms |
+| `ce1675e0` | 66.5, 67.3, 65.9 ms | 38.9, 44.1, 42.2 ms | 22.2 / 24.5 ms |
+
+W2's 3 ms gate is not met: the lane path is slower than the wave model here. The one-group
+time (about 22 ms) is mostly the dispatch's 18 images; what the ordering (§4: 31 shuffles a
+store not proven apart, a group barrier between halves) costs of the rest isn't measured.
+
+### 6.6 Outcome
+
+The hypothesis is disproved for now: the lane path runs every program but `a8b68717` and
+`929b8015`, the hot pair included, but 21 programs differ on real records and the hot pair
+is about 1.7 times slower than the wave model.

@@ -29,7 +29,7 @@ mod store;
 /// module already has them right. A cube's T# is a 2D array of six faces whatever the
 /// instruction declares (`da`), as shadPS4's `GetViewType` reads it; a 2D array's T# with `da`
 /// clear is one layer of it, a 2D view.
-fn texel_numbers(
+pub(crate) fn texel_numbers(
     module: &WaveModule,
     user: &[u32],
     guest: &dyn GuestAccess,

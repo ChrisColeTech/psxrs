@@ -87,7 +87,9 @@ impl LaneMemory {
             }
             // A V# of no records reads 0 everywhere: one zero dword, never written back.
             let mut bytes = vec![0; range.bytes as usize];
-            guest.read(range.address, &mut bytes)?;
+            if !bytes.is_empty() {
+                guest.read(range.address, &mut bytes)?;
+            }
             if fetched(binding) || bytes.is_empty() {
                 let reach = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
                 bytes.resize(FetchedBuffer::binding_bytes(0, reach) as usize, 0);

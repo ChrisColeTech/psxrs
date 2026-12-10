@@ -74,7 +74,11 @@ fn the_lane_path_leaves_what_the_wave_model_leaves_on_real_records() {
              | {count} words differ",
             record.dispatch, record.groups
         );
-        for (at, a, b) in differ.iter().take(8) {
+        // `PSXRS_LANE_DIFFS=<n>` lists n of them (8 when unset).
+        let listed = std::env::var("PSXRS_LANE_DIFFS")
+            .ok()
+            .and_then(|it| it.parse().ok());
+        for (at, a, b) in differ.iter().take(listed.unwrap_or(8)) {
             println!("    {at:#x}: lane {a:#010x}, wave {b:#010x}");
         }
         match SETTLED.iter().find(|it| name.ends_with(it.0)) {

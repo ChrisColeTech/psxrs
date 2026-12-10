@@ -7,13 +7,11 @@
 use ash::vk;
 use os::GuestAccess;
 use os::sections::GuestSections;
-use shader::{
-    DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, TexelNumber, UntypedFormat,
-    Work,
-};
+use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, Work};
 
+pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
+use super::compute_lane_for::{image_tables, untyped_formats};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
-use super::stages::words_at;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
 use crate::services::platform::{Binding, Compute, DispatchRun, Kind, LaneMemory, RenderDevice};
@@ -25,16 +23,8 @@ pub(crate) struct LaneRun<'a> {
     pub groups: [u32; 3],
     /// The guest's GDS, for a module that uses it.
     pub gds: Option<vk::Buffer>,
-    /// The untyped loads' formats the module was compiled for (none: the planning one).
-    pub formats: &'a [UntypedFormat],
-}
-
-/// What a lane module is compiled for beyond its program: its stored images' texel numbers
-/// and its untyped loads' formats, each read from the dispatch's descriptors.
-#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
-pub(crate) struct LaneFor {
-    pub numbers: Vec<(u32, TexelNumber)>,
-    pub formats: Vec<UntypedFormat>,
+    /// What the module was compiled for.
+    pub compiled: &'a LaneFor,
 }
 
 /// How a lane dispatch went, when the device had no fault.
@@ -50,22 +40,6 @@ pub(crate) enum Lane {
     Again(LaneFor),
     /// The lane path can't take this dispatch, and why: it goes to the wave model.
     Refused(String),
-}
-
-/// Each untyped load's format, from word 3 of its V# (as a draw's, `stage_second.rs`), or why
-/// one has no rule.
-fn untyped_formats(
-    module: &DispatchModule,
-    user: &[u32],
-    guest: &dyn GuestAccess,
-) -> Result<Vec<UntypedFormat>, String> {
-    let paths = module.program().untyped.iter();
-    let format = |path| {
-        let words = words_at(path, user, guest, 4).map_err(|error| format!("{error:?}"))?;
-        let word = words.get(3).copied().unwrap_or_default();
-        UntypedFormat::of_gfx7(word).map_err(|error| error.to_string())
-    };
-    paths.map(format).collect()
 }
 
 /// Whether the module uses the Global Data Share.
@@ -84,6 +58,24 @@ pub(crate) fn run_lane(
     device: Option<&mut RenderDevice>,
 ) -> Result<Lane, Error> {
     let module = run.module;
+    let formats = match untyped_formats(module, run.user, guest) {
+        Ok(formats) => formats,
+        Err(text) => return Ok(Lane::Refused(text)),
+    };
+    // A planning module's images are 2D, which the dispatch's check would refuse: compiled
+    // for the T#s first, then for their texel numbers.
+    let tables = match image_tables(module, run.user, guest) {
+        Ok(tables) => Some(tables),
+        Err(text) => return Ok(Lane::Refused(text)),
+    };
+    if (&formats, &tables) != (&run.compiled.formats, &run.compiled.tables) {
+        let numbers = run.compiled.numbers.clone();
+        return Ok(Lane::Again(LaneFor {
+            numbers,
+            formats,
+            tables,
+        }));
+    }
     let mut read = |address: u64| {
         let mut bytes = [0; 4];
         guest.read(address, &mut bytes).ok()?;
@@ -111,12 +103,12 @@ pub(crate) fn run_lane(
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
     let numbers = texel_numbers(module, &inputs);
-    let formats = match untyped_formats(module, run.user, guest) {
-        Ok(formats) => formats,
-        Err(text) => return Ok(Lane::Refused(text)),
-    };
-    if numbers != module.texel_numbers() || formats != run.formats {
-        return Ok(Lane::Again(LaneFor { numbers, formats }));
+    if numbers != run.compiled.numbers {
+        return Ok(Lane::Again(LaneFor {
+            numbers,
+            formats,
+            tables,
+        }));
     }
     let accesses = module.accesses().iter();
     let stored: Vec<u32> = accesses

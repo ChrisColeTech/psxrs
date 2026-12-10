@@ -10,7 +10,18 @@ use super::registers::{Registers, Slot};
 use super::shared::thread_private::group_threads;
 use super::{Translator, control_graph, doubts, shared, shared_loops};
 use crate::constants::FIELD_BRANCH;
-use crate::model::{Error, Instruction, Program, ShaderBinary, ValueId};
+use crate::model::{
+    Error, Generation, Instruction, Program, ShaderBinary, ShaderStage, ValueId, WordPath,
+};
+
+/// A gfx7 compute program's T# paths by its control flow (`wave::image_paths`): none
+/// elsewhere, or where that analysis has no rule; the register file's naming stands there.
+fn image_paths(binary: &ShaderBinary, instructions: &[Instruction]) -> HashMap<usize, WordPath> {
+    let lane = binary.generation == Generation::Gfx7 && binary.stage == ShaderStage::Compute;
+    let user = u32::try_from(binary.registers.user_sgprs.len()).unwrap_or_default();
+    let paths = lane.then(|| crate::wave::image_paths(instructions, &binary.code, user));
+    paths.and_then(Result::ok).unwrap_or_default()
+}
 
 /// Translates a program. One whose shared memory might be each lane's own is translated so
 /// first, and again without that when a base shows that it isn't (`shared.rs`); likewise
@@ -60,6 +71,7 @@ fn translate_once(
         bits: HashMap::new(),
         active: ValueId(0),
         not_empty: None,
+        image_paths: image_paths(binary, instructions),
         pending: BTreeMap::new(),
         faces: HashSet::new(),
         plan: LoopPlan::default(),

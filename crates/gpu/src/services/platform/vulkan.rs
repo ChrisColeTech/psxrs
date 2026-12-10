@@ -4,6 +4,7 @@ use super::context::Context;
 use super::state::State;
 use super::wave_run::WaveRunner;
 use crate::model::{Error, ExecutionReport};
+use crate::services::renderer::compute_wave::texel_numbers;
 use crate::services::renderer::compute_wave_images::{WaveRun, run_wave};
 use crate::services::renderer::wave_texels::TexelCache;
 
@@ -16,8 +17,21 @@ pub fn execute_wave(
     groups: [u32; 3],
     guest: &dyn os::GuestAccess,
 ) -> Result<(), Error> {
-    let module = shader::compile_wave(binary, resources)
-        .map_err(|error| Error::Shader(error.to_string()))?;
+    let compile = |binary: &shader::ShaderBinary| {
+        shader::compile_wave(binary, resources).map_err(|error| Error::Shader(error.to_string()))
+    };
+    let mut module = compile(binary)?;
+    // Compiled again for its images' texel numbers and shapes, as the renderer's dispatch is.
+    let user = &binary.registers.user_sgprs;
+    let (numbers, shapes) = texel_numbers(&module, user, guest)?;
+    if !numbers.is_empty() || !shapes.is_empty() {
+        let mut binary = binary.clone();
+        (
+            binary.registers.texel_numbers,
+            binary.registers.image_shapes,
+        ) = (numbers, shapes);
+        module = compile(&binary)?;
+    }
     let sections = guest
         .sections()
         .ok_or_else(|| Error::Request("the wave model needs guest memory as sections".into()))?;
