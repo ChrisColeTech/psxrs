@@ -90,7 +90,7 @@ impl Emitter<'_> {
                 (SSCALED, self.word_of(signed_f)?),
                 (UINT, field),
                 (SINT, signed),
-                (SNORM_NZ, self.word_of(snorm)?),
+                (SNORM_NZ, self.snorm_nz(signed, ones_f)?),
             ];
             let value = self.chosen(format.number, &cases, float)?;
             let missing = if index == 3 { one } else { zero };

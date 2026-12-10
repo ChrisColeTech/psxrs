@@ -108,4 +108,18 @@ impl Emitter<'_> {
         let value = self.select(is_all, special, normal)?;
         self.select(is_zero, denormal, value)
     }
+
+    /// SNORM_NZ (number format 6): `(2s + 1) / (2^n - 1)` of the signed field `signed`,
+    /// `ones_f` being `2^n - 1` as a float, as a word. Reference-matched (M7.md: shadPS4
+    /// `ir/reinterpret.h:81-86`), as the lane path's `narrow_load.rs` and the fetch path
+    /// compute it; it was read as SNORM (W-4, docs/waves/W2c.md §6).
+    pub(super) fn snorm_nz(&mut self, signed: Word, ones_f: Word) -> Result<Word, Error> {
+        let (f32_ty, u32_ty) = (self.ty.f32, self.ty.u32);
+        let one = self.u(1);
+        let doubled = self.op(Op::ShiftLeftLogical, u32_ty, &[signed, one])?;
+        let biased = self.op(Op::IAdd, u32_ty, &[doubled, one])?;
+        let float = self.op(Op::ConvertSToF, f32_ty, &[biased])?;
+        let value = self.op(Op::FDiv, f32_ty, &[float, ones_f])?;
+        self.word_of(value)
+    }
 }

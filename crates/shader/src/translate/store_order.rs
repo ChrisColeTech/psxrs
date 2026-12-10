@@ -1,30 +1,27 @@
-//! Same-address stores in a gfx7 dispatch (decision D2, L-1 of docs/waves/W1c.md §4,
-//! docs/waves/W2c.md §4): when two lanes of a wave store at one address, the last active lane
-//! in lane order wins, as on the console and in the wave model (`wave/emit/order.rs`). Here a
-//! wave of 64 is two subgroups of 32, each lane an invocation, and the device stores in its
-//! own order, so a store instruction is ordered when nothing shows its lanes' addresses apart:
-//!
-//! - **Apart by proof.** An address that is the thread's numbers, each times a constant
-//!   factor, plus a part every thread of the group shares, is apart from every other thread's
-//!   when each factor steps over what the smaller ones reach (the checked path's rule,
-//!   `model/thread_address.rs` `apart`). Such a store needs nothing.
-//! - **Ordered.** Otherwise a lane keeps its store only when no higher lane of its subgroup
-//!   that stores has the same first byte (the wave model's key), read lane by lane through
-//!   the subgroup; the low half of the wave stores, the group meets at a barrier, and the high
-//!   half stores. The reads and the barrier make the loops around the store turn together.
+//! Same-address stores in a gfx7 dispatch (D2; L-1, docs/waves/W2c.md §4): the last active
+//! lane of the wave wins, as in the wave model (`wave/emit/order.rs`). A wave of 64 is two
+//! subgroups of 32 here, and the device stores in its own order. **Apart by proof**: an
+//! address that is the thread's numbers times constant factors plus a part the group shares,
+//! each factor stepping over the smaller ones' reach (`thread_address.rs` `apart`), needs
+//! nothing. **Ordered** otherwise: a lane keeps its store only when no higher lane of its
+//! subgroup stores at the same first byte (read through the subgroup); the low half stores,
+//! the group meets at a barrier, the high half stores; the loops around turn together.
 
 use std::collections::HashMap;
 
 use super::Translator;
 use crate::constants::{COMPARE_EQUAL, COMPARE_GREATER, COMPARE_LESS, WAVE32_LANES, WAVE64_LANES};
 use crate::model::{
-    BinaryOp, Domain, Error, Generation, Input, Instruction, ShaderStage, ValueId, ValueKind,
+    BinaryOp, Domain, Error, Generation, Input, Instruction, Operation, ShaderStage, SharedOp,
+    ValueId, ValueKind,
 };
 
 /// How deep a sum is followed.
 const DEPTH: u32 = 64;
-/// The key of a lane that doesn't store: past any binding and any LDS, so a lane with it
-/// stores nothing anyway.
+/// The largest right shift followed, and the reach a sum so shifted is exact in.
+const SHIFT: u32 = 8;
+const REACH: u64 = 1 << (32 - SHIFT);
+/// The key of a lane that doesn't store: past any binding and any LDS.
 const NO_KEY: u32 = u32::MAX;
 
 type Factors = Option<[u32; 3]>;
@@ -78,6 +75,14 @@ impl Translator<'_> {
                     let by = constant(right).map(|k| 1_u32.wrapping_shl(k));
                     scale(self.lane_factors(left, depth - 1, seen)?, by)
                 }
+                // Exact when every factor is a multiple of 2^k: the low k bits are the shared
+                // part's alone, so the sum shifts as its parts do (modulo 2^(32-k)).
+                BinaryOp::ShiftRightLogical if constant(right).is_some_and(|k| k <= SHIFT) => {
+                    let k = constant(right).unwrap_or_default();
+                    let factors = self.lane_factors(left, depth - 1, seen)?;
+                    let whole = |it: &[u32; 3]| it.iter().all(|f| f.trailing_zeros() >= k);
+                    factors.filter(whole).map(|it| it.map(|f| f >> k))
+                }
                 _ => self.same_in_group(value)?.then_some([0; 3]),
             },
             _ => self.same_in_group(value)?.then_some([0; 3]),
@@ -86,9 +91,12 @@ impl Translator<'_> {
         Ok(found)
     }
 
-    /// Whether `bytes` bytes at `address` are apart in every thread of the group, the factors
-    /// stepping over each other with no thread's sum wrapping.
-    fn lanes_apart(&self, address: ValueId, bytes: u64) -> Result<bool, Error> {
+    /// Whether `bytes` bytes at `address` are apart in every thread of the group.
+    pub(in crate::translate) fn lanes_apart(
+        &self,
+        address: ValueId,
+        bytes: u64,
+    ) -> Result<bool, Error> {
         let Some(factors) = self.lane_factors(address, DEPTH, &mut HashMap::new())? else {
             return Ok(false);
         };
@@ -105,7 +113,7 @@ impl Translator<'_> {
             }
             reached = factor.saturating_mul(count - 1).saturating_add(reached);
         }
-        Ok(reached <= 1 << 32)
+        Ok(reached <= REACH)
     }
 
     /// Whether a higher invocation of this subgroup that stores has `key`'s value.
@@ -165,5 +173,28 @@ impl Translator<'_> {
         self.barrier(instruction, true)?;
         let second = self.and(keep, upper)?;
         store(self, second)
+    }
+
+    /// An LDS store of `value` at `dword`, ordered as a buffer store is (the wave model keys
+    /// each LDS dword alike, `wave/emit/lds.rs`).
+    pub(in crate::translate) fn ordered_shared_store(
+        &mut self,
+        instruction: &Instruction,
+        dword: ValueId,
+        value: ValueId,
+    ) -> Result<(), Error> {
+        self.check_effect(instruction)?;
+        self.ordered_store(instruction, (dword, 1), |this, lane| {
+            let guard = (this.known(lane) != Some(true)).then_some(lane);
+            this.program.block.push(Operation::Shared {
+                op: SharedOp::Store,
+                dword,
+                value,
+                guard,
+                result: None,
+                gds: false,
+            });
+            Ok(())
+        })
     }
 }
