@@ -84,6 +84,25 @@ from switches/captures, at the same stationary pier; retain source/load identity
 The separate alias correctness fix is constant across both modes in this run.
 Additional files: `renderer/texel_check.rs` and `constants/objects.rs`.
 
+Within-run A/B completed: `20261210-182914-r18-fl-texels-ab`, 499.1 s,
+49/49 steps, clean socket quit; 8,071 checked reuses, 7,821 skips, zero
+disagreements. Both modes used the same process, host, image, scene and alias
+policy. Capture sheet confirms the stationary pier before the analyzed
+320–400 s window. Whole frame intervals are at least 1 s inside mode boundaries;
+capture-excluded figures are also retained in `within-run-ab.json`.
+
+| Mode | Frames | Median / p95 ms | FPS | CPU load |
+|---|---:|---:|---:|---|
+| Full checking | 191 | 163.633 / 172.972 | 6.109 | 21–26%, mean 23% |
+| Skipping proven-unchanged reads | 198 | 159.985 / 167.938 | 6.257 | 21–27%, mean 24% |
+
+This is a modest ~3.65 ms median difference versus **full checking of this
+cache**, not a claim of the same gain versus an old build or of recovering the
+entire sampled 11.394 ms. Excluding captures gives 163.633 versus 160.244 ms.
+The graphics defects persist and 60 fps remains far away. No copied-alias
+fallback occurred on this route (only `a8b68717`), so that correctness fix did
+not change which compute path these A/B samples used.
+
 Run supervision is the local verification
 helper `build/r18-fl-compute-texels/supervise.py`; it records expanded command,
 ICD, PIDs/load, psxrs-only device watch and clean-exit evidence. No source files

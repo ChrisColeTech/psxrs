@@ -66,6 +66,12 @@ Real lost-write reproduction; corrected first fixture on MoltenVK and
 KosmicKrisp. Live incidence remains unknown and is counted by named fallback
 lines in the next First Light run.
 
+Live check completed in `20261210-182914-r18-fl-texels-ab`: all 49 route steps,
+clean quit, no copied-alias refusal logged; the only named lane fallback was
+the existing f64 program. Thus this route did not expose the alias hazard.
+Do not attribute its remaining graphics faults to this fix or claim a speed
+change from it. Future newly reached dispatches retain the protection.
+
 ## Unproven
 
 Fixture reproduction, correction, live incidence and visual impact.
