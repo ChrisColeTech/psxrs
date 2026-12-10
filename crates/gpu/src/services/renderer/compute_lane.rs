@@ -7,9 +7,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use os::GuestAccess;
-use shader::{DispatchModule, ShaderBinary, TexelNumber, compile_lane};
+use shader::{DispatchModule, ShaderBinary, compile_lane};
 
-use super::compute_lane_run::{Lane, LaneRun, run_lane, uses_gds};
+use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use super::recorder::Recorder;
 use crate::model::Error;
@@ -24,7 +24,7 @@ pub(super) fn wanted() -> bool {
     *ON.get_or_init(|| std::env::var(SWITCH).is_ok_and(|it| it != "0"))
 }
 
-type Numbered = (Key, Vec<(u32, TexelNumber)>);
+type Numbered = (Key, LaneFor);
 
 /// The lane modules, by program, state and texel numbers, and the memory they bind from.
 #[derive(Default)]
@@ -75,13 +75,15 @@ impl DispatchState {
             Some(memory) => memory,
             empty => empty.insert(LaneMemory::create(Arc::clone(context))?),
         };
-        let mut numbers = Vec::new();
-        // At most twice: the second time compiled for the T#s' texel numbers.
+        let mut wanted = LaneFor::default();
+        // At most twice: the second time compiled for the T#s' texel numbers and the untyped
+        // loads' formats.
         for _ in 0..2 {
-            let compiled = lane.modules.entry((key.clone(), numbers.clone()));
+            let compiled = lane.modules.entry((key.clone(), wanted.clone()));
             let compiled = compiled.or_insert_with(|| {
                 let mut binary = binary.clone();
-                binary.registers.texel_numbers = numbers.clone();
+                binary.registers.texel_numbers = wanted.numbers.clone();
+                binary.registers.untyped_formats = wanted.formats.clone();
                 compile_lane(&binary).map_err(|error| error.to_string())
             });
             let module = match compiled {
@@ -101,6 +103,7 @@ impl DispatchState {
                 user: &binary.registers.user_sgprs,
                 groups,
                 gds,
+                formats: &wanted.formats,
             };
             let images = !module.resources().images.is_empty();
             let mut device = match images || !module.resources().built_images.is_empty() {
@@ -110,14 +113,17 @@ impl DispatchState {
             let parts = (&mut *lane_memory, &mut *compute, &mut *texels);
             match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
                 Lane::Ran { .. } => return Ok(true),
-                Lane::Numbers(wanted) => numbers = wanted,
+                Lane::Again(found) => wanted = found,
                 Lane::Refused(text) => {
                     lane.tell(hash, &text);
                     return Ok(false);
                 }
             }
         }
-        lane.tell(hash, "its texel numbers changed after a second compile");
+        lane.tell(
+            hash,
+            "its texel numbers or formats changed after a second compile",
+        );
         Ok(false)
     }
 }

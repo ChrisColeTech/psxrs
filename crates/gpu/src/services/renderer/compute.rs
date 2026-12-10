@@ -58,6 +58,12 @@ impl DeviceRenderer {
             &binary.registers.user_sgprs,
         );
         let (groups, hash) = (dispatch.groups, program.hash);
+        if let Some(count) = super::compute_record::wanted(hash) {
+            // What it reads is what the put-off wave dispatches leave.
+            self.compute.settle()?;
+            let words = (resources, groups);
+            super::compute_record::record((hash, count), &binary, words, memory);
+        }
         self.watch.dispatch(hash);
         (self.compute).dispatch(&binary, resources, groups, (memory, &self.recorder), hash)
     }

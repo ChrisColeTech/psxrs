@@ -1,7 +1,8 @@
 //! What a loop body's translation starts from, so that a pass that found more loop variables
 //! can be undone and the body translated again (`iterate.rs`). Everything a pass adds goes:
 //! its values and effects, and its records in the program's lists (formatted loads, record
-//! and byte accesses, slots, scalar loads, bounded reads, required words, built formats),
+//! and byte accesses, slots, scalar loads, bounded reads, required words, built formats,
+//! appends, guarded reads),
 //! which hold the values' ids. Each list only grows, so its length marks where a pass began.
 
 use std::collections::BTreeMap;
@@ -24,6 +25,8 @@ struct Lengths {
     requires: usize,
     built_formats: usize,
     reordered: usize,
+    appends: usize,
+    guarded: usize,
 }
 
 pub(super) struct Snapshot {
@@ -56,6 +59,8 @@ impl Translator<'_> {
                 requires: program.requires.len(),
                 built_formats: program.built_formats.len(),
                 reordered: program.reordered.len(),
+                appends: program.appends.len(),
+                guarded: program.guarded.len(),
             },
             registers: self.registers.clone(),
             pending: self.pending.clone(),
@@ -81,6 +86,9 @@ impl Translator<'_> {
         program.requires.truncate(lengths.requires);
         program.built_formats.truncate(lengths.built_formats);
         program.reordered.truncate(lengths.reordered);
+        // A guarded read's lane bit is an id of the pass, and may be another value's after it.
+        program.appends.truncate(lengths.appends);
+        program.guarded.truncate(lengths.guarded);
         self.constants.retain(|_, id| kept(id));
         self.resources.retain(|_, id| kept(id));
         self.bits.retain(|_, id| kept(id));

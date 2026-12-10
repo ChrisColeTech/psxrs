@@ -130,10 +130,11 @@ fn refused(words: &[u32]) -> (usize, &'static str, String) {
 
 #[test]
 fn untranslated_and_undefined_fail_by_name() {
-    // v_readlane_b32 reads another lane's register; one-lane translation has nothing for it.
+    // v_readlane_b32 reads the lane an SGPR names (s0 here); one whose number isn't a constant
+    // has no rule (`gfx10/lane_slots.rs`, routed for gfx7 by docs/waves/W2c.md §2).
     let (offset, field, reason) = refused(&[vop2(257, 3, v(0), 0), S_ENDPGM]);
-    assert_eq!((offset, field), (0, "opcode"));
-    assert!(reason.contains("v_readlane_b32"), "{reason}");
+    assert_eq!((offset, field), (0, "register"));
+    assert!(reason.contains("isn't a constant"), "{reason}");
 
     // v9 is not loaded at vertex entry and nothing wrote it.
     let (offset, field, reason) = refused(&[S_NOP_LIKE_MOV, vop2(259, 3, v(9), 0), S_ENDPGM]);

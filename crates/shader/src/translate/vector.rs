@@ -90,8 +90,12 @@ impl Translator<'_> {
         if opcode == vop::V_CNDMASK_B32 {
             return self.conditional_move(instruction);
         }
-        if opcode == vop::V_READFIRSTLANE_B32 {
-            return self.first_lane(&scalar_written(instruction));
+        match opcode {
+            vop::V_READFIRSTLANE_B32 => return self.first_lane(&scalar_written(instruction)),
+            // One lane of a VGPR, as gfx10's (`gfx10/lane_slots.rs`).
+            vop::V_READLANE_B32 => return self.read_lane(&scalar_written(instruction)),
+            vop::V_WRITELANE_B32 => return self.write_lane(instruction),
+            _ => {}
         }
         if opcode == vop::V_MBCNT_LO_U32_B32 || opcode == vop::V_MBCNT_HI_U32_B32 {
             // Over a `ds_append` result, this only adds the lane's place, which the module's

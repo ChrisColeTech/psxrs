@@ -141,7 +141,7 @@ impl Translator<'_> {
                 Ok(())
             }
             Class::Sopp if SOPP_BRANCHES.contains(&opcode) => self.branch(instruction),
-            Class::Sopp if opcode == sopp::S_SENDMSG => self.message(instruction),
+            Class::Sopp if shared::SIGNALS.contains(&opcode) => self.signal(instruction),
             Class::Sop2 if self.added_empty(instruction)? => Ok(()),
             Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => self.scalar(instruction),
             Class::Smrd => self.scalar_memory(instruction),

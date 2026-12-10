@@ -75,7 +75,10 @@ impl Translator<'_> {
         self.read(instruction, operand).map(Some)
     }
 
-    pub(super) fn write_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    pub(in crate::translate) fn write_lane(
+        &mut self,
+        instruction: &Instruction,
+    ) -> Result<(), Error> {
         if !self.frames.is_empty() || self.in_waterfall(instruction.offset) {
             let reason = "a lane written where the wave may not run it once has no rule";
             return Err(self.error(instruction, FIELD_REGISTER, reason));
@@ -152,7 +155,10 @@ impl Translator<'_> {
         Ok(true)
     }
 
-    pub(super) fn read_lane(&mut self, instruction: &Instruction) -> Result<(), Error> {
+    pub(in crate::translate) fn read_lane(
+        &mut self,
+        instruction: &Instruction,
+    ) -> Result<(), Error> {
         // A waterfall loop's read of the first lane that remains: the lane's own value.
         if self.waterfall_start(instruction) {
             let own = self.read(instruction, instruction.sources[0])?;

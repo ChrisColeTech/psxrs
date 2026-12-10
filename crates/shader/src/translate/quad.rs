@@ -39,8 +39,11 @@ impl Translator<'_> {
             return self.gds_append(instruction);
         }
         // A gfx7 draw keeps its LDS as one private array per invocation: a draw has no
-        // group's LDS_SIZE, and the rows themselves are the gfx10 ones (`shared_ops.rs`).
-        if self.draw_shared() && super::gfx10::shared_rows::has_rule(instruction.opcode) {
+        // group's LDS_SIZE, and the rows themselves are the gfx10 ones (`shared_ops.rs`). A
+        // gfx7 dispatch's LDS is its group's `Workgroup` memory, as a gfx10 dispatch's is:
+        // gfx7 numbers these rows as gfx10 does (Sea Islands ISA, DS opcodes).
+        let rows = self.draw_shared() || self.binary.stage == ShaderStage::Compute;
+        if rows && super::gfx10::shared_rows::has_rule(instruction.opcode) {
             return self.data_share_row(instruction, instruction.opcode);
         }
         if !has_translation(instruction.opcode) {

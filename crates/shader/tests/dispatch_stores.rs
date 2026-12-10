@@ -76,9 +76,10 @@ fn only_forms_with_a_bounds_rule_compile_for_a_dispatch() {
     let addr64 = [&[OFFSET][..], &[0xe070_8000, 0x8000_0001][..]].concat();
     let error = reason(dispatched(&addr64));
     assert!(error.contains("has no bounds rule"), "addr64: {error}");
-    // gfx10's `s_barrier` has a rule (`gfx10_shared`); gfx7's doesn't.
+    // `s_barrier` has a rule in gfx10's dispatches (`gfx10_shared`) and gfx7's now
+    // (`translate/shared.rs` `signal`, docs/waves/W2c.md §2).
     let barrier = [OFFSET, 0xbf8a_0000];
-    assert!(compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &barrier)).is_err());
+    assert!(compile_dispatch(&binary(Generation::Gfx7, ShaderStage::Compute, &barrier)).is_ok());
     // gfx7's buffer atomics have a rule now (`translate/buffer_atomic.rs`), as gfx10's do.
     let atomic = [OFFSET, 0xe0c8_1000, 0x8000_0001];
     let binary_of = |generation| binary(generation, ShaderStage::Compute, &atomic);

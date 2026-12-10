@@ -9,6 +9,9 @@
 //! branch, the translator makes a loop around the vote turn as often in every thread of the
 //! group, and refuses the vote where the dispatch may end inside a group.
 
+#[path = "group_vote.rs"]
+mod group_vote;
+
 use rspirv::dr::{Instruction, Operand};
 use rspirv::spirv::{BuiltIn, Decoration, Op, Scope, StorageClass, Word};
 

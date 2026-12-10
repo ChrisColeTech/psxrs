@@ -73,6 +73,11 @@ impl Compute {
         })
     }
 
+    /// The device's time for the last `run` it waited for, once (none without timestamps).
+    pub fn take_gpu_time(&mut self) -> Option<std::time::Duration> {
+        self.commands.take_timing().and_then(|it| it.gpu)
+    }
+
     /// Dispatches `groups` with the memories as they are and returns them as they are after.
     pub fn run(
         &mut self,
