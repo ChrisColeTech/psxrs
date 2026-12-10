@@ -46,6 +46,9 @@ pub(super) struct DispatchState {
     pub(super) wrote: bool,
     /// The lane path's modules and memory (`compute_lane.rs`, `PSXRS_DIAG_LANE_PATH`).
     pub(super) lane: super::compute_lane::LaneState,
+    /// Where wave modules are kept across runs, and their pipelines built at boot (W3c).
+    pub(super) store: Option<Arc<crate::services::module_store::ModuleStore>>,
+    pub(super) wave_bank: Option<Arc<crate::services::platform::WaveBank>>,
 }
 
 pub(super) fn refused(hash: u64, reason: String) -> Error {
@@ -66,6 +69,8 @@ impl DispatchState {
             texels: Default::default(),
             wrote: true,
             lane: Default::default(),
+            store: None,
+            wave_bank: None,
         }
     }
 

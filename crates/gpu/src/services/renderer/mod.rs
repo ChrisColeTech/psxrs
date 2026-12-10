@@ -44,6 +44,7 @@ mod shader_dump;
 mod sources;
 mod stages;
 mod stencil;
+pub(crate) mod stencil_planes;
 mod stream_trace;
 mod targets;
 mod texture_reads;
@@ -84,6 +85,8 @@ pub(crate) struct DeviceRenderer {
     /// A draw not yet finished reads guest memory when it runs (`DrawRequest::reads_live`):
     /// a write of guest memory that would run before it on the device finishes it first.
     live_reads: bool,
+    /// What builds programs and pipelines ahead and keeps them across runs (`device.rs`).
+    kept: device::Kept,
 }
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))

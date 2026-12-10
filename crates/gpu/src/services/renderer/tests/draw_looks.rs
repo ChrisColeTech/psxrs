@@ -121,7 +121,7 @@ fn one_look_before_any_read_and_none_after() {
     };
     let (guest, mut pool) = (Guest::default(), Pool::default());
     let host = crate::services::platform::HostSpans::new();
-    let device: Device = (&|_| false, &|_| None, &host, None);
+    let device: Device = (&|_| None, &|_| None, &host, None);
     pool.draw_begins();
     look_once(&draw, (&vertex, &pixel), &guest, (device, true), &mut pool);
     let first = guest.calls();

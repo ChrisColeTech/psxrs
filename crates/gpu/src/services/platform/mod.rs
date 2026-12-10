@@ -33,6 +33,7 @@ mod state;
 mod subgroups;
 mod table_limits;
 mod vulkan;
+mod wave_bank;
 mod wave_memory;
 mod wave_run;
 mod wave_status;
@@ -49,7 +50,9 @@ pub(crate) use lane_buffers::LaneMemory;
 pub use lane_entry::{LaneBound, execute_lane};
 pub(crate) use present::Presenter;
 pub(crate) use render::{
-    DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,
+    DispatchImage, DispatchRun, KeptIndex, KeptTexture, PipelineBank, RenderDevice, TableImage,
+    TableImageIndex,
 };
 pub use vulkan::{execute_compute, execute_wave};
+pub(crate) use wave_bank::WaveBank;
 pub(crate) use wave_run::{WaveDispatch, WaveRunner};

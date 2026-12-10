@@ -117,6 +117,32 @@ class CaptureRetry(unittest.TestCase):
         self.assertEqual(run.captures, 2)
         self.assertEqual(self.retries(run)[0]['outcome'], 'taken')
 
+    def test_a_long_cold_frame_leaves_the_file_its_whole_wait(self):
+        # firstlight-walk, W1 2026-12-10: the frames advanced 29.9 s into the retry.
+        run = Run(self.folder, [TIMED_OUT, TIMED_OUT], lands_on=0, advance=0)
+        statuses = iter([0] * 40 + [5])
+
+        def check():
+            run.clock += 1.0
+            run.frames += next(statuses, 5)
+            if run.clock >= 165.0:  # the file comes ~24 s after the frames advanced
+                target = run.game / 'captures' / '001-watch.png'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b'png')
+
+        run.check = check
+        path = run.capture('watch')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 2)
+        self.assertEqual(self.retries(run)[0]['outcome'], 'taken')
+
+    def test_frames_stopped_past_their_wait_end_the_run(self):
+        run = Run(self.folder, [TIMED_OUT], lands_on=0, advance=0)
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('watch')
+        self.assertIn('its frames stopped at 100', str(stopped.exception))
+        self.assertGreaterEqual(run.clock - 100.0, play_capture_retry.FRAMES_WAIT)
+
     def test_any_other_capture_error_still_stops_at_once(self):
         run = Run(self.folder, ['error: no frame yet'], lands_on=0)
         with self.assertRaises(play_lift_run.Stop):

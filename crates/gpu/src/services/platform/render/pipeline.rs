@@ -184,8 +184,12 @@ pub(super) fn create(
     let cache = context.pipeline_cache.handle();
     // SAFETY: every pointed-to state struct lives until the call returns; the modules and
     // layout are live; dynamic rendering was enabled at device creation.
-    let created = unsafe { context.device.create_graphics_pipelines(cache, &info, None) }
-        .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
+    let created = unsafe {
+        context
+            .device
+            .create_graphics_pipelines(*cache, &info, None)
+    }
+    .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
     created
         .first()
         .copied()

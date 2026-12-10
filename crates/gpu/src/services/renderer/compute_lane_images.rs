@@ -100,7 +100,9 @@ pub(crate) fn lane_images(
         let text = "a lane-path dispatch that binds a bindless table of images".to_owned();
         return Err(Error::Unsupported(text));
     }
-    let is_target = |at| keeps.is_some_and(|device| device.holds_target(at));
+    // The target at the T#'s own address; a depth target's stencil plane (W1's
+    // `sampled_target`) is read from guest memory here, as before W1.
+    let is_target = |at| keeps.is_some_and(|device| device.sampled_target(at) == Some(at));
     let (mut images, mut written, mut integers) = (Vec::new(), Vec::<Texture>::new(), Vec::new());
     let mut read: Vec<(Texture, Arc<Vec<Vec<u8>>>)> = Vec::new();
     for &(binding, words) in &inputs.images {

@@ -50,20 +50,16 @@ fn ordered(found: &[Recorded], layouts: [vk::ImageLayout; 2], what: &str) {
 fn into(color: [f32; 4], depth: bool) -> DrawRequest {
     let mut request = draw((AT, SIDE), color, SIDE);
     if depth {
-        request.depth = Some(DepthSpec {
-            target: TargetSpec {
-                address: OTHER,
-                width: SIDE,
-                height: SIDE,
-                format: vk::Format::D32_SFLOAT,
-                levels: 1,
-                level: 0,
-                layers: 1,
-                layer: 0,
-            },
-            clear: None,
-            stencil_clear: None,
-        });
+        request.depth = Some(DepthSpec::new(TargetSpec {
+            address: OTHER,
+            width: SIDE,
+            height: SIDE,
+            format: vk::Format::D32_SFLOAT,
+            levels: 1,
+            level: 0,
+            layers: 1,
+            layer: 0,
+        }));
         request.depth_test.write = true;
     }
     request

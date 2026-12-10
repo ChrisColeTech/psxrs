@@ -1,3 +1,4 @@
+pub mod cache;
 pub mod descriptors;
 pub mod draw_trace;
 pub mod gfx10;
@@ -89,9 +90,6 @@ pub const KEPT_PROGRAMS: usize = 1024;
 pub const KEPT_MODULES: usize = 4096;
 /// The most PS5 programs kept compiled, each with its whole compile input.
 pub const KEPT_GFX10_MODULES: usize = 1024;
-
-/// The most pipelines kept, each with its layouts.
-pub const KEPT_PIPELINES: usize = 1024;
 
 /// What measuring keeps of one submit at most: the places it read (and as many textures), and
 /// the ranges that the executor wrote. And the most pixel programs a line lists.

@@ -3,15 +3,17 @@
 //! Opt-in (`PSXRS_VULKAN=1`): what each batch holds and when it ends, on physical device 1.
 //! Run these with the validation layer too: it reports anything destroyed while it's in use.
 
+use std::sync::Arc;
+
 use ash::vk;
 
-use super::RenderDevice;
 use super::requests::{AT, RED, SIDE, device, draw};
+use super::{PipelineBank, RenderDevice};
 use crate::constants::{BATCH_DRAWS, DRAW_CHUNK_BYTES, FULL_DRAW_BYTES};
 use crate::model::descriptors::Texture;
 use crate::services::flushes::Flush;
-use crate::services::kept::Kept;
 use crate::services::renderer::request::{Bound, StreamBytes};
+use crate::services::worker_pool::WorkerPool;
 
 const GREEN: [f32; 4] = [0.0, 1.0, 0.0, 1.0];
 
@@ -66,7 +68,8 @@ fn a_counted_draw_is_alone_in_its_batch() {
 #[test]
 fn full_batches_replaced_targets_and_full_caches() {
     let Some(mut device) = device() else { return };
-    device.held.pipelines = Kept::new(1);
+    let pool = Arc::new(WorkerPool::new(0, ""));
+    device.held.pipelines = PipelineBank::new(&device.context, pool, None, 1);
     let draws = [draw((AT, SIDE), RED, SIDE), draw((AT, SIDE), GREEN, 20)];
     for index in 0..BATCH_DRAWS + 2 {
         device.record(&draws[index % 2]).expect("recorded");

@@ -39,7 +39,10 @@ fn same(key: &Key, whole: Result<shader::CompiledShader, String>) -> bool {
         }
         (whole, kept) => {
             let whole = whole.expect_err("both refused");
-            let kept = kept.err().expect("both refused").to_string();
+            let Err(kept) = kept else {
+                panic!("translated whole, refused as kept");
+            };
+            let kept = kept.to_string();
             assert!(kept.ends_with(&whole), "{kept} is not {whole}");
             false
         }

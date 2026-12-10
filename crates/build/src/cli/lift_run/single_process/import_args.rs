@@ -50,6 +50,7 @@ impl<'a> os::Args for ImportArgs<'a> {
                 }
             }
         }
+        watch("writes", self.import, address, bytes.len() as u64);
         GuestAccess::write(self.access, address, bytes)
     }
 
@@ -62,7 +63,9 @@ impl<'a> os::Args for ImportArgs<'a> {
         _physical: u64,
         _alignment: u64,
     ) -> Result<u64, RegistryError> {
-        self.access.map(hint, size, protection)
+        let mapped = self.access.map(hint, size, protection)?;
+        watch("maps", self.import, mapped, size);
+        Ok(mapped)
     }
 
     fn reserve_memory(
@@ -76,6 +79,7 @@ impl<'a> os::Args for ImportArgs<'a> {
     }
 
     fn unmap_memory(&self, address: u64, size: u64) -> Result<(), RegistryError> {
+        watch("unmaps", self.import, address, size);
         self.access.unmapped((address, size))
     }
 
@@ -106,6 +110,23 @@ impl<'a> os::Args for ImportArgs<'a> {
 
     fn guest_call(&self, call: GuestCall) -> Result<GuestCallResult, RegistryError> {
         self.access.guest_call(self.call.thread, call)
+    }
+}
+
+/// `PSXRS_DIAG_WRITE_WATCH=<hex>`: an import's write, map or unmap that covers the address
+/// names itself (the GPU stack's own writes print from `gpu::services::write_watch`).
+fn watch(what: &str, import: (&str, &str), address: u64, size: u64) {
+    static WATCHED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let watched = WATCHED.get_or_init(|| {
+        let text = std::env::var("PSXRS_DIAG_WRITE_WATCH").ok()?;
+        u64::from_str_radix(text.trim_start_matches("0x"), 16).ok()
+    });
+    if let Some(at) = *watched
+        && address <= at
+        && at < address.saturating_add(size)
+    {
+        let (library, nid) = import;
+        eprintln!("diag write watch {at:#x}: import {library}:{nid} {what} {address:#x}+{size:#x}");
     }
 }
 

@@ -50,11 +50,10 @@ fn request() -> DrawRequest {
         }],
         depth_start: None,
         mesh: None,
-        depth: Some(DepthSpec {
-            target: target(0x2000, vk::Format::D32_SFLOAT_S8_UINT),
-            clear: None,
-            stencil_clear: None,
-        }),
+        depth: Some(DepthSpec::new(target(
+            0x2000,
+            vk::Format::D32_SFLOAT_S8_UINT,
+        ))),
         extent: vk::Extent2D::default(),
         stencil: Some((face, face)),
         vertex: stage(1),

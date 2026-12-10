@@ -10,9 +10,16 @@ capture's 3 s patience (a long submission holds it, M7.md §28.11), so that its 
 keeps answering: that is a capture that ran out of time too, and is retried the same way. The
 frames must advance within the retry's wait; one status alone doesn't decide it, as a loading
 frame can take longer than the patience.
+
+The frames get their own wait, `FRAMES_WAIT`, and the file its own `RETRY_WAIT` from the moment
+they advance: a cold frame that builds hundreds of pipelines can take 30 s by itself
+(firstlight-walk, W1 2026-12-10: frame 2487 took 30.1 s, its frames advanced 29.9 s into the
+retry's old shared 30 s, and the file had no time left).
 """
 import time
 
+# How long the retry waits for the frames to advance: the longest cold frame seen, twice over.
+FRAMES_WAIT = 60.0
 # How long the retry waits for the capture's file: the player gives up on a reply after 10 s.
 RETRY_WAIT = 30.0
 POLL = 0.5
@@ -39,17 +46,18 @@ def retry(run, file, path, frames_before, stop):
     `stop` (the run's Stop) with why not. Every outcome is noted and said."""
     asked = run.now()
     run.check()
-    while not run.mute and run.frames <= frames_before and run.now() - asked < RETRY_WAIT:
+    while not run.mute and run.frames <= frames_before and run.now() - asked < FRAMES_WAIT:
         time.sleep(POLL)
         run.check()
     if run.mute or run.frames <= frames_before:
         why = 'not answering its status' if run.mute else 'its frames stopped at %d' % run.frames
         run.note(capture_retry=file, outcome='not retried', why=why)
         raise stop('required capture %s timed out, and the player is %s' % (file, why))
+    advanced = run.now()
     if not landed(path):
         run.control('capture %s' % file, RETRY_WAIT)
     while not landed(path):
-        if run.now() - asked >= RETRY_WAIT:
+        if run.now() - advanced >= RETRY_WAIT:
             run.note(capture_retry=file, outcome='timed out again', waited=round(RETRY_WAIT, 1))
             raise stop('required capture %s timed out twice (%.0f s retry)' % (file, RETRY_WAIT))
         run.check()

@@ -1,7 +1,6 @@
-//! The device side of a draw: recorded with others and submitted with them (`record`), or
-//! alone (`draw`). Targets, textures, pipelines, the buffers that draws put their data in and
-//! the device's copies of kept vertex streams are kept between batches. A draw's descriptor
-//! sets come from a completion-owned arena; draws lease cached immutable views and samplers.
+//! The device side of a draw, recorded with others (`record`) or alone (`draw`). Targets,
+//! textures, pipelines, draw data buffers and kept vertex-stream copies persist between batches;
+//! descriptor sets come from a completion-owned arena, with cached views and samplers leased.
 
 mod add;
 mod attach;
@@ -28,6 +27,8 @@ mod part_shown;
 mod parts;
 mod pass;
 mod pipeline;
+mod pipeline_bank;
+mod pipeline_codec;
 mod pipeline_key;
 mod queries;
 mod query_completion;
@@ -41,6 +42,7 @@ mod samples;
 mod sets;
 mod shared_parts;
 mod slots;
+mod stencil_views;
 mod storage_images;
 mod stored;
 mod stored_images;
@@ -61,6 +63,7 @@ use held::Held;
 pub(in crate::services::platform) use held::{GuestChunk, forget_shared, shared};
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
+pub(crate) use pipeline_bank::PipelineBank;
 use retirement::{Retained, Retention};
 use std::collections::HashMap;
 use std::sync::Arc;

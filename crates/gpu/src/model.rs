@@ -1,3 +1,4 @@
+pub mod cache_record;
 pub mod color_state;
 pub mod descriptors;
 mod dispatch;
@@ -10,6 +11,7 @@ pub mod stencil_state;
 mod surface;
 pub mod texture_format;
 pub mod tiling;
+pub mod words;
 
 use std::time::Duration;
 
