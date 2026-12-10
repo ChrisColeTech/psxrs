@@ -86,11 +86,8 @@ impl Translator<'_> {
         let register = self.vgpr_number(instruction, instruction.destination)?;
         let value = self.lane_value(instruction, instruction.sources[0])?;
         let lane = self.lane_number(instruction, instruction.sources[1])?;
-        // Every other lane keeps its value, which this lane can't see: the register now
-        // holds nothing a plain read may take.
-        if let Some(slot) = self.registers.vgpr.get_mut(usize::from(register)) {
-            *slot = Slot::Undefined;
-        }
+        // Every other lane keeps its value (`lane_wave.rs`).
+        self.written_lane(instruction, (register, value), lane)?;
         // The scalar as this block computed it.
         let value = value.map(|id| self.scalar_seen(id));
         let written = self.active;

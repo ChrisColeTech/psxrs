@@ -35,6 +35,19 @@ title (`firstlight-pier`-style route for First Light, `secondson-load` for Secon
 `pgrep -fl psxrs-build` shows no player, with the `/usr/bin/log` `preparedBytes`/`GPU Restart`
 watch beside it. The games are built into `games/` of this worktree.
 
+**The dumps, kept for W2** (`build/` of this worktree, not committed):
+
+| title | run | programs (`.bin`/`.txt`) | records (`.rec`) |
+|---|---|---|---|
+| First Light | `firstlight-walk`, 2026-12-10 09:29, 503 s, `build/play/20261210-092937-w2c-fldump` | `build/cdump-fl`: 71 | `build/crec-fl`: 71 (674 MB) |
+| Second Son | `secondson-load`, 2026-12-10 09:38, 455 s, `build/play/20261210-093837-w2c-ssdump` | `build/cdump-ss`: 80 | `build/crec-ss`: 80 (760 MB) |
+
+Both runs also set `PSXRS_DIAG_WAVE_TIME=1` (each run's `player.out.txt`). Neither had a GPU
+fault (the watch saw no `preparedBytes`/`GPU Restart`); both ended by the route's quit, and
+the "failed" verdict of each report is the titles' known runtime faults (First Light's mutex
+unlock refusals). A first First Light launch was killed at 7 s by the watch itself, which
+matched `log show`'s own logged command line; the watch was fixed and the run made again.
+
 ## 2. The five refusals and their lowering
 
 docs/16 §3 names five; reading the translator shows what each really is on gfx7 compute.
@@ -45,7 +58,24 @@ docs/16 §3 names five; reading the translator shows what each really is on gfx7
 | `v_writelane_b32` (and `v_readlane_b32`) | gfx7's VOP table has no rule for either; gfx10's `lane_slots.rs` has both | route gfx7's opcodes to the same rules: a written lane kept beside its register (spills), a read of a kept lane or of a wave-uniform value its own, any other read lane `n` of the wave (`SubgroupOp::Lane`, `wave_lane`: subgroup broadcast in the half, the other half's word through workgroup memory) |
 | a read of another lane in a loop | `check_loop_together`: the loop's condition is not provably the same in the whole group | the loop is made to turn together: its continue condition becomes "any invocation of the group goes round again" (each half's `Any`, met in workgroup memory, D1), and an invocation that left keeps its `active` false for the extra turns, so it writes nothing and its registers keep their values, as an EXEC-cleared lane does on GCN; scalar state follows §2.1 |
 | `ds_write_b64` (`a2fcc356`, `ce1675e0`) | gfx7 compute has no data-share rows at all (only gfx7 draws and gfx10 do); `ds_write_b64` is just the first one met | gfx7 compute takes gfx10's data-share rows (`shared_ops.rs`: gfx7 and gfx10 number these rows alike) over the group's `Workgroup` LDS, with `shared.rs`'s barrier rule |
-| `v_cvt_f64_i32` | no f64 on the lane path | exact where the census shows it only converts: an `i32` is exact in binary64, so `v_cvt_f64_i32` then `v_cvt_f32_f64` is one rounding of the integer to f32 (`OpConvertSToF`, round to nearest even); a pair that feeds anything else stays in the wave model and is named |
+| `v_cvt_f64_i32` | no f64 on the lane path | the census shows no convert-only pair: the one program with f64 (`a8b68717`, both titles) multiplies, fuses and takes reciprocals in binary64 (`v_mul_f64`, `v_fma_f64`, `v_rcp_f64`); it stays on the wave model, named (§6) |
+
+**As built**, beside the table:
+
+- **Formats.** `compile_lane` compiles a program with untyped loads for the planning format;
+  `run_lane` reads each load's V# word 3 (`UntypedFormat::of_gfx7`) and asks for a compile for
+  those formats (`Lane::Again(LaneFor { numbers, formats })`), keyed by them. A gfx7 dispatch
+  now also takes the sub-dword formats (`narrow_load.rs`, 8- and 16-bit fields; First Light's
+  `046e8c53` reads 16_16_16_16 float); the packed ones (10_11_11, 2_10_10_10) still refuse,
+  and such a dispatch runs on the wave model.
+- **Lanes.** The VOP2 forms' lane select is a scalar source (decoded as one on both paths
+  now; it was read as a VGPR number). `v_writelane_b32` in a gfx7 dispatch is also a register
+  write: lane `n` takes the scalar where its wave ran the instruction, the others keep theirs.
+- **`s_barrier`** had no rule in a gfx7 dispatch; it is gfx10's (`shared.rs` `signal`).
+- **Loops turn together** in gfx7 dispatches only; gfx10's keep their refusal.
+- **A loop body translated again** (`iterate/snapshot.rs`) now also cuts back the guarded
+  reads and appends it made: stale guards named reused ids, and the module failed `spirv-val`
+  (a word as a branch condition; First Light `5b1e2375`).
 
 ### 2.1 Scalar state in a loop that turns together
 
@@ -90,6 +120,17 @@ order. Choice by D3 (the console's rule, the wave model's `order.rs`), cheapest 
    published to workgroup memory and a low lane drops its store when an active high lane has
    its key, which needs one exchange (two barriers), so only in uniform flow (outside loops or
    in loops that turn together). A store with no such place goes to the wave model, by name.
+
+**As built** (`translate/store_order.rs`, buffer dword stores through `store_dwords`, which
+the formatted stores use too): a store whose address is the thread's x, y, z numbers times
+constants plus a part the group shares, with each factor stepping over the smaller ones'
+reach, needs nothing. Any other store in a gfx7 dispatch of waves of 64 keys each lane by its
+first byte (a lane that doesn't store: a key past any binding), reads the 31 higher lanes'
+keys of its subgroup by shuffle, and keeps its store only when none matches; then the low half
+stores, the group meets at a barrier (`UniformMemory`), and the high half stores. A group of
+32 or fewer has no barrier. The reads and barrier make the loops around the store turn
+together. LDS stores are not ordered yet (the wave model orders them): §6 says whether any
+program needs it.
 
 The cost on `a2fcc356` is measured with and without (§6).
 
