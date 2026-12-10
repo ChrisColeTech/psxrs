@@ -132,6 +132,13 @@ fn stage(name: &str, stage: &StageRequest) -> String {
             }
             // A render target this stage samples, by address: the dependency a batch shares.
             Bound::Target(address, _) => Some(format!("{binding}: target {address:#x}")),
+            Bound::Texture(it) => Some(format!(
+                "{binding}: texture {:#x} {:?} nonzero {} of {}",
+                it.key.address,
+                it.key.format,
+                it.bytes.bytes().iter().filter(|byte| **byte != 0).count(),
+                it.bytes.bytes().len()
+            )),
             _ => None,
         })
         .collect();

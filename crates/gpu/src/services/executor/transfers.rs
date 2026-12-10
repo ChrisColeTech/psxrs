@@ -70,6 +70,8 @@ pub(super) fn dma_data(
         return match target {
             MEMORY | MEMORY_THROUGH_CACHE => {
                 let address = u64::from(target_low) | u64::from(target_high) << 32;
+                let from = u64::from(source_low) | u64::from(source_high) << 32;
+                crate::services::write_watch::note_copy(from, address, &bytes);
                 store(memory, address, &bytes)
             }
             GDS => {

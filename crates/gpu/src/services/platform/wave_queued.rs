@@ -47,6 +47,10 @@ impl WaveRunner {
         unsafe { (self.context.device).cmd_copy_buffer(command, from.0, to.0, &region) };
         self.transfer_before(command);
         self.queued_writes.push((target, bytes, None));
+        if crate::services::write_watch::watched().is_some() {
+            let what = format!("a device DMA copy from {source:#x}");
+            crate::services::write_watch::note(&what, target, bytes as usize);
+        }
         Ok(true)
     }
 
