@@ -44,12 +44,13 @@ impl DeviceRenderer {
         }
         let resources = registers.get(COMPUTE_RESOURCES);
         let program = crate::services::programs::load(address, memory)?;
-        let binary = compute_binary(registers, &program).map_err(|error| {
+        let mut binary = compute_binary(registers, &program).map_err(|error| {
             Error::Unsupported(format!(
                 "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
                 dispatch.groups, program.hash
             ))
         })?;
+        binary.registers.rounds_each_operation = self.rounds_each_operation;
         super::compute_dump::dump(
             program.hash,
             &binary.code,
@@ -62,7 +63,10 @@ impl DeviceRenderer {
             // What it reads is what the put-off wave dispatches leave.
             self.compute.settle()?;
             let words = (resources, groups);
-            super::compute_record::record((hash, count), &binary, words, memory);
+            let wanted = super::compute_record_device::wanted();
+            let mut device = wanted.then(|| self.recorder.device().ok()).flatten();
+            let device = device.as_deref_mut();
+            super::compute_record::record((hash, count), &binary, words, memory, device);
         }
         self.watch.dispatch(hash);
         (self.compute).dispatch(&binary, resources, groups, (memory, &self.recorder), hash)

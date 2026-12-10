@@ -123,7 +123,7 @@ impl RenderDevice {
 
 /// The top-left `extents[level]` of each level of the target at `address`, one after the
 /// other, `texel` bytes a texel of the `aspect`.
-fn copy_out(
+pub(in crate::services::platform::render) fn copy_out(
     device: &mut RenderDevice,
     address: u64,
     extents: &[vk::Extent2D],

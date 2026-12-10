@@ -14,13 +14,20 @@ pub(super) fn spirv_error(error: impl std::fmt::Debug) -> Error {
 impl Emitter<'_> {
     /// `op` with id operands and a result of type `ty`.
     pub fn op(&mut self, op: Op, ty: Word, args: &[Word]) -> Result<Word, Error> {
+        // GCN rounds each VALU result to f32 when it writes the VGPR: a product never fuses
+        // into the next sum (W1c.md §4 W-1; the checked backend's `rounds_alone`). A device
+        // whose compiler rounds each operation alone needs no decoration, but fuses a product
+        // written in the same expression as a sum: there it is `fma(l, r, -0.0)` (F1.md §2).
+        let rounded = self.rounds_each_operation;
+        if let (true, Op::FMul, [left, right]) = (rounded && ty == self.ty.f32, op, args) {
+            let minus_zero = self.fl(-0.0);
+            return self.ext(GLOp::Fma, ty, &[*left, *right, minus_zero]);
+        }
         let id = self.b.id();
         let operands = args.iter().map(|it| Operand::IdRef(*it)).collect();
         let instruction = Instruction::new(op, Some(ty), Some(id), operands);
         (self.b.insert_into_block(InsertPoint::End, instruction)).map_err(spirv_error)?;
-        // GCN rounds each VALU result to f32 when it writes the VGPR: a product never fuses
-        // into the next sum (W1c.md §4 W-1; the checked backend's `rounds_alone`).
-        if matches!(op, Op::FMul | Op::FAdd | Op::FSub) {
+        if matches!(op, Op::FMul | Op::FAdd | Op::FSub) && !rounded {
             self.b.decorate(id, Decoration::NoContraction, []);
         }
         Ok(id)

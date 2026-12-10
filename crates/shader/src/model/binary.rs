@@ -43,6 +43,11 @@ pub struct ShaderRegisters {
     /// no NaN, infinity or -0.0. A module that declares it is invalid on any other device.
     /// `None` is what the modules did before this was an input: on for gfx10, off for gfx7.
     pub preserves_special_floats: Option<bool>,
+    /// The device's compiler rounds each float operation alone but for a product and sum in
+    /// one expression (MoltenVK with Metal's safe math, docs/waves/F1.md): no float result
+    /// then carries `NoContraction`, which MoltenVK keeps only by an unoptimised call per
+    /// operation, and a product is `fma(l, r, -0.0)`. Without it each result is decorated.
+    pub rounds_each_operation: bool,
     /// `PA_CL_VS_OUT_CNTL`, which says what a gfx10 vertex program's second position export
     /// holds. The draw's own value replaces the program's when they differ.
     pub position_control: u32,
@@ -122,6 +127,7 @@ impl ShaderRegisters {
             color_orders: [COLOR_IN_ORDER; 8],
             depth_export: None,
             preserves_special_floats: None,
+            rounds_each_operation: false,
             position_control: 0,
             target_layers: None,
             primitive_class: None,

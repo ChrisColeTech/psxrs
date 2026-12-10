@@ -118,6 +118,8 @@ pub(super) struct Emitter<'a> {
     /// The program's images (`wave/images.rs`), and each slot's variables (`image.rs`).
     pub images: &'a ImagePlan,
     pub image_vars: Vec<image_bind::SlotVars>,
+    /// The device rounds each float operation alone (`ShaderRegisters::rounds_each_operation`).
+    pub rounds_each_operation: bool,
 }
 
 /// Emits the module: its words, whether it uses the GDS, and its workgroup bytes.
@@ -125,7 +127,7 @@ pub(super) fn emit(
     instructions: &[Instruction],
     (facts, images): (&Facts, &ImagePlan),
     plan: &Plan,
-    entry: &WaveEntry,
+    (entry, rounds_each_operation): (&WaveEntry, bool),
 ) -> Result<(Vec<u32>, bool, u32), Error> {
     let uses_gds = (facts.names.iter()).any(|name| ["ds_append", "ds_consume"].contains(&&**name));
     let vgprs = operands::vgpr_count(instructions);
@@ -152,6 +154,7 @@ pub(super) fn emit(
         active_now: None,
         images,
         image_vars: Vec::new(),
+        rounds_each_operation,
     };
     let shared = emitter.declare(uses_gds)?;
     emitter.declare_images();

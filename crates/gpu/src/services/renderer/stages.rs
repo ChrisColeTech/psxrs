@@ -97,7 +97,7 @@ fn stage(
     }
     let code = (kind == ShaderStage::Vertex, &program.code);
     let input_enable = registers.get(PIXEL_INPUT_ENABLE);
-    let modes = (input_enable, modules.preserves_special_floats);
+    let modes = (input_enable, modules.floats());
     // The first pass finds where the program's image descriptors and untyped loads' V#s are;
     // the second is given their words, so each image has the shape its descriptor says and
     // each untyped load the format its V# says.

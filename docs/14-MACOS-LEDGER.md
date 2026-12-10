@@ -222,7 +222,7 @@ it would slow the game. Diagnosis before more fixing:
 
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
-| D2 compute cost | G (short) | `psxrs-d2` / `d2` | profiling of the hot pair on both paths; no fixes | device runs and profiles under the GPU lock |
+| D2 compute cost | G (short) | **merged** `adfe817f` (lead re-ran fmt, both clippys, workspace 5629/0) | pier frame 346.7 ms, GPU 211.7: compute 182 (`a2fcc356` 53, other waves ~128), draws 31.5, blits 5.4. `a2fcc356` on a device-image record: wave model 62–64 ms, L1 lane path 47–48 ms and bit-exact over 316 MB; all paths latency-bound (occupancy 12–16%). `docs/waves/D2.md`; traces kept at `build/d2/` | the 132 ms of docs/16 not reproduced; draws' cost not analysed; `ce1675e0` and Second Son not re-recorded |
 | S1 settle mismatches | C | **merged** `983f091c` (lead re-ran fmt, both clippys, workspace 5624/0) | wave model **W-5** (VOP3 abs/neg dropped on `v_mov_b32`/`v_cndmask_b32`), **W-6** (sub-dword element byte offset), **W-7** (a wave's atomic add takes one block; undefined start words); lane-path formats (`5b1e2375`, `929b8015`, `d7fe6238`) and D3; real records FL 66/71, SS 74/80. `docs/waves/S1.md` | stopped by the lead at the owner's switch to the shadPS4 approach; 8 of 19 left open (S1.md) |
 
 **GPU lock** (from round 3): the GPU belongs to whoever created the directory
@@ -244,7 +244,13 @@ programs the lane path refuses by name. Wave L1 does it.
 D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a frame, compute
 182.1 (`a2fcc356` 53.2, about 210 other dispatches about 128), draws 31.5, blits 5.4.
 
-Next: L1, then W4, W5.
+| Wave | Lane | Status | Result | Open |
+|---|---|---|---|---|
+| D3 draw cost | diagnosis | **merged** `f38ee3a6` (lead re-ran gates, workspace 5629/0) | vertex time was NoContraction's `[[clang::optnone]]` helpers (10–111x); CPU drawing ~54 ms a frame; ranked routes in `docs/waves/D3.md` | pass names, the command thread's blocked time |
+| F1 per-op rounding | fix | **merged** `74d1cd43` (lead re-ran gates, workspace 5638/0) | MoltenVK fast math "never" plus `fma(l,r,-0.0)` products instead of NoContraction (KosmicKrisp keeps the decoration). Pier A/B: frame median 314 → 274 ms, GPU 233.6 → 184.2, vertex 29.0 → 11.4, compute 202 → 167; `a2fcc356` wave 87 → 68, lane 86 → 49 ms; bytes equal per-op rounding. `docs/waves/F1.md` | the lane path's 8 words on KosmicKrisp; the wave model fails pipeline creation on KosmicKrisp (before F1 too) |
+| L1-GFX7 shadPS4 approach | G | running, `psxrs-l1` / `l1` | lane path default; W3's stream merged in; in-place binding | a freeze on the last cutscene shot, being bisected |
+
+Next: L1-GFX7, then D3's routes 3–7, then W5.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 

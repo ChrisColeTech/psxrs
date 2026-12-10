@@ -43,6 +43,9 @@ impl DeviceRenderer {
         let device = RenderDevice::create(context)?.with_pipelines(Arc::clone(&pipelines));
         let mut modules = Modules::new(context.supported.preserves_special_floats);
         modules.store = store.clone();
+        modules.rounds_each_operation = context.rounds_each_operation;
+        let mut gfx10_modules = gfx10::modules::Modules::default();
+        gfx10_modules.rounds_each_operation = context.rounds_each_operation;
         let mut compute = compute_state::DispatchState::new(Arc::clone(context));
         compute.store = store.clone();
         compute.wave_bank = Some(Arc::clone(&waves));
@@ -56,11 +59,12 @@ impl DeviceRenderer {
         Ok(Self {
             recorder: super::recorder::Recorder::new(device)?,
             modules,
-            gfx10_modules: gfx10::modules::Modules::default(),
+            gfx10_modules,
             float_pairs: float_pairs::FloatPairs::new(context.format_features(float_pairs::FORMAT)),
             rendered: Rendered::default(),
             cleared: gfx10::htile::Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
+            rounds_each_operation: context.rounds_each_operation,
             pool: Pool::default(),
             tables: kept_tables::KeptTables::default(),
             compute,

@@ -14,6 +14,7 @@ pub(crate) mod compute_lane_images;
 pub(crate) mod compute_lane_run;
 mod compute_lane_times;
 mod compute_record;
+mod compute_record_device;
 mod compute_state;
 pub(crate) mod compute_wave;
 pub(crate) mod compute_wave_images;
@@ -78,6 +79,8 @@ pub(crate) struct DeviceRenderer {
     cleared: Cleared,
     /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
     preserves_special_floats: bool,
+    /// The device rounds each float operation alone; every module is told (F1.md).
+    rounds_each_operation: bool,
     /// The buffers that PS4 draws read into, used again.
     pool: Pool,
     /// PS5 draws' bindless tables as the device keeps them (`kept_tables.rs`).

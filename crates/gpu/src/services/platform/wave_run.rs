@@ -79,7 +79,7 @@ impl WaveRunner {
     ) -> Result<(), Error> {
         self.fits(run)?;
         let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
-        let alone = !defer || !images.is_empty();
+        let alone = !defer || !images.is_empty() || wave_time::alone();
         let moved = !self.memory.current(sections);
         // The page table changes: nothing may use it.
         if moved {

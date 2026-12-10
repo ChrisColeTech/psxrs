@@ -1,7 +1,7 @@
 //! Render targets: host images keyed by guest address. Reading one back: `target_read.rs`.
 
 #[path = "target_read.rs"]
-mod target_read;
+pub(super) mod target_read;
 
 use ash::vk;
 
