@@ -134,3 +134,23 @@ fn the_depth_target_comes_from_its_registers() {
     registers.write(0xa00b, &[1.0f32.to_bits()]).expect("clear");
     assert_eq!(depth_target(&registers).expect("a target").clear, Some(1.0));
 }
+
+/// A depth target with a stencil plane names the plane's address from
+/// `DB_STENCIL_WRITE_BASE` (0xa015), as First Light's main target does (docs/16 §5.2: Z at
+/// 0x86b218000, its plane at 0x86bb18000); without the stencil info bit it names none.
+#[test]
+fn a_depth_target_names_its_stencil_plane() {
+    let mut registers = Registers::new().expect("registers");
+    registers.write(0xa010, &[3]).expect("info");
+    registers.write(0xa014, &[0x86b2180]).expect("z write base");
+    registers
+        .write(0xa015, &[0x86bb180])
+        .expect("stencil write base");
+    registers.write(0xa016, &[239 | 134 << 11]).expect("size");
+    let target = depth_target(&registers).expect("a target");
+    assert_eq!((target.stencil, target.stencil_plane), (false, None));
+    registers.write(0xa011, &[1]).expect("stencil info");
+    let target = depth_target(&registers).expect("a target");
+    assert_eq!(target.address, 0x8_6b21_8000);
+    assert_eq!(target.stencil_plane, Some(0x8_6bb1_8000));
+}

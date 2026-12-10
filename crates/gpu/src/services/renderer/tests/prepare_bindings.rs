@@ -94,7 +94,7 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
         let actual = bound::bound(
             &stage,
             &memory,
-            (&|_| false, &|_| None, &host, None),
+            (&|_| None, &|_| None, &host, None),
             &mut pool,
         )
         .expect("real bindings");

@@ -29,6 +29,7 @@ fn drawn(device: &mut RenderDevice, color: u64, bias: Option<[f32; 3]>) -> bool 
         },
         clear: Some(0.25),
         stencil_clear: None,
+        stencil_plane: None,
     });
     (request.depth_test.test, request.depth_test.compare) = (true, 1);
     request.raster.depth_bias = bias.map(|bias| bias.map(f32::to_bits));

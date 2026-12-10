@@ -50,7 +50,9 @@ impl DrawObjects {
             (_, _, _, true) => whole,
             _ => return Ok(&target.image),
         };
-        let aspect = target.image.aspect & !vk::ImageAspectFlags::STENCIL;
+        // A depth target's copy keeps its stencil plane too: a texture over that plane reads
+        // the copy's stencil aspect (`stencil_views.rs`), as one over the target its depth.
+        let aspect = target.image.aspect;
         if let Some(shared) = images.shared.find(target, extent, format, aspect) {
             self.shared_parts.push(shared);
             let index = self.shared_parts.len() - 1;

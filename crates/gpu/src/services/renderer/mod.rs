@@ -41,6 +41,7 @@ mod shader_dump;
 mod sources;
 mod stages;
 mod stencil;
+pub(crate) mod stencil_planes;
 mod stream_trace;
 mod targets;
 mod texture_reads;

@@ -19,10 +19,11 @@ use crate::model::texture_format::element;
 use crate::services::measured::{self, Kind};
 use shader::TexelNumber;
 
-/// What a draw asks the render device, which changes nothing there: whether a render target
-/// is at an address, and a texture's kept image with the bytes it was made from.
+/// What a draw asks the render device, which changes nothing there: the render target a
+/// texture at an address reads (the one there, or the depth target whose stencil plane it is,
+/// `stencil_planes.rs`), and a texture's kept image with the bytes it was made from.
 pub(super) type Device<'a> = (
-    &'a dyn Fn(u64) -> bool,
+    &'a dyn Fn(u64) -> Option<u64>,
     Lookup<'a>,
     &'a crate::services::platform::HostSpans,
     // The one Global Data Share both draws and dispatches bind (`DispatchState::gds_buffer`);
@@ -150,8 +151,8 @@ fn add(
             0 => super::null_image::bound()?,
             _ if image.stored => stored_image(&described, image.shape, is_target, (memory, pool))?,
             _ => {
-                let is_target = is_target(described.address);
-                texture(&described, image.shape, (is_target, kept), (memory, pool))?
+                let target = is_target(described.address);
+                texture(&described, image.shape, (target, kept), (memory, pool))?
             }
         };
         bound.push((image.binding, source));

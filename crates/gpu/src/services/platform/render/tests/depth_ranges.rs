@@ -32,6 +32,7 @@ fn drawn(device: &mut RenderDevice, color: u64, ([least, greatest], clamp): Dept
         },
         clear: Some(0.25),
         stencil_clear: None,
+        stencil_plane: None,
     });
     (request.depth_test.test, request.depth_test.compare) = (true, 1);
     (request.viewport.min_depth, request.viewport.max_depth) = (least, greatest);

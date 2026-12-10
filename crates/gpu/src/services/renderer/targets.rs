@@ -103,6 +103,7 @@ pub(super) fn targets(registers: &Registers) -> Result<Option<Targets>, Error> {
                 },
                 clear: target.clear,
                 stencil_clear: target.stencil_clear.filter(|_| target.stencil),
+                stencil_plane: target.stencil_plane,
             });
         }
         // Without a depth target both tests pass and nothing is written.

@@ -26,6 +26,7 @@ pub(super) use guest_import::GuestImports;
 pub(in crate::services::platform) use guest_import::{GuestChunk, forget_shared, shared};
 
 use crate::services::renderer::request::GuestRange;
+use crate::services::renderer::stencil_planes::StencilPlanes;
 
 pub(super) struct Held {
     pub(super) samplers: Samplers,
@@ -49,6 +50,8 @@ pub(super) struct Held {
     /// The guest memory a storage buffer is bound from, imported once per grid cell and
     /// generation (`guest_import.rs`); `None` until a draw needs one.
     pub(super) imports: Option<GuestImports>,
+    /// The drawn depth targets' stencil planes (`stencil_views.rs`).
+    pub(super) planes: StencilPlanes,
 }
 
 impl Held {
@@ -86,6 +89,7 @@ impl Held {
             sampled: HashMap::new(),
             tables: DeviceTables::default(),
             imports: None,
+            planes: StencilPlanes::default(),
         })
     }
 }

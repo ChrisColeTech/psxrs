@@ -3,8 +3,8 @@
 //! them here, where they are recorded, and batches are sent and retired, in order.
 //!
 //! **What the interpreter asks of the device while draws are queued:**
-//! - whether an address is a target. The targets of queued draws count at once, so a later
-//!   draw that samples one reads the image, as it would have.
+//! - whether an address is a target, or a depth target's stencil plane. The targets of queued
+//!   draws count at once, so a later draw that samples one reads the image, as it would have.
 //! - the kept textures. A queued draw's upload may not be kept yet; the interpreter then reads
 //!   the texture again, which is slower, not wrong.
 //! - anything that needs the device as it stands (gfx10 draws, present, read-backs): the queue
@@ -15,10 +15,10 @@
 //! the interpreter's pool (`returned`). The first failure is kept and answered by the next
 //! call, as on the command thread.
 
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::request::{Bound, DrawRequest, KeptTexture, TextureKey};
+use super::stencil_planes::DrawnTargets;
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
@@ -42,8 +42,8 @@ pub(crate) struct Recorder {
     device: Shared<RenderDevice>,
     returned: Shared<Vec<DrawRequest>>,
     pub host_spans: HostSpans,
-    /// The targets of every draw so far, noted before it is recorded.
-    targets: HashSet<u64>,
+    /// The targets of every draw so far and their stencil planes, noted before it is recorded.
+    targets: DrawnTargets,
     textures: KeptIndex,
     /// The kept tables' images, looked up as `textures` are (`TableImageIndex`).
     table_images: TableImageIndex,
@@ -70,7 +70,7 @@ impl Recorder {
             pipelines: device.pipelines(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
-            targets: HashSet::new(),
+            targets: DrawnTargets::default(),
         })
     }
 
@@ -119,15 +119,15 @@ impl Recorder {
     }
 
     /// Without the device's lock: every target is made by a draw, and every draw's targets
-    /// are noted here before it is recorded (`note_targets`).
-    pub fn has_target(&self, address: u64) -> bool {
-        self.targets.contains(&address)
+    /// are noted here before it is recorded (`note_targets`). The target a texture at
+    /// `address` reads, the draw's own (`drawn`) among them (`DrawnTargets::sampled_target`).
+    pub fn sampled_target(&self, address: u64, drawn: &[u64]) -> Option<u64> {
+        self.targets.sampled_target(address, drawn)
     }
 
     /// The targets a draw recorded outside the queue makes (`gfx10.rs`, HTILE draws).
     pub fn note_targets(&mut self, request: &DrawRequest) {
-        let addresses = request.drawn_into().map(|it| it.address);
-        self.targets.extend(addresses);
+        self.targets.note(request);
     }
 
     /// Without the device's lock: the cache's own (`KeptIndex`).
