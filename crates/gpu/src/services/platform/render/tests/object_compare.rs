@@ -86,6 +86,7 @@ fn one_shot_record(
         request,
         &objects,
         &mut device.targets,
+        &mut device.batch.pass,
     );
     device.batch.hold(objects, load);
     result.expect("recorded");

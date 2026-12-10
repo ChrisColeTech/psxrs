@@ -46,7 +46,7 @@ impl RenderDevice {
         }
         self.held.descriptors.submitted()?;
         // `Commands::submit` times its send and its wait as two phases.
-        let (draws, finished, timing) = self.batch.finish(&mut self.commands);
+        let (draws, finished, timing) = self.batch.finish(&self.context.device, &mut self.commands);
         let draws = Retained::new(draws, &self.retention);
         flushes::add(why, draws.len());
         if let Some(timing) = timing {

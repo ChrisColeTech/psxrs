@@ -45,6 +45,8 @@ pub(super) struct Batch {
     pub draws: Vec<DrawObjects>,
     load: Load,
     open: bool,
+    /// The render pass its last draws are in, open until a draw or the batch's end closes it.
+    pub pass: super::pass::Pass,
     /// How many draws each batch that ended had, and the times of each that was submitted.
     #[cfg(test)]
     pub ended: Vec<usize>,
@@ -61,6 +63,7 @@ impl Batch {
             draws: Vec::new(),
             load: Load::default(),
             open: false,
+            pass: super::pass::Pass::default(),
             #[cfg(test)]
             ended: Vec::new(),
             #[cfg(test)]
@@ -93,7 +96,8 @@ impl Batch {
 
     /// Submits and waits, timed apart. An error is not completion: the caller quarantines the
     /// returned owners.
-    pub fn finish(&mut self, commands: &mut Commands) -> Finished {
+    pub fn finish(&mut self, device: &ash::Device, commands: &mut Commands) -> Finished {
+        self.pass.close(device, commands.buffer);
         let submitted = commands.submit_timed(None, None, |step, work| match step {
             Step::Send => timed(Phase::Batches, work),
             Step::Wait => timed(Phase::BatchWaits, work),
@@ -107,6 +111,8 @@ impl Batch {
     /// Transfer owners only after submission has an owner, or into the synchronous retirement path.
     pub fn end(&mut self) -> Vec<DrawObjects> {
         self.open = false;
+        // Closed before any submit (`finish`, `flight::send`); a discarded buffer's is forgotten.
+        self.pass.forget();
         self.load = Load::default();
         #[cfg(test)]
         self.ended.push(self.draws.len());

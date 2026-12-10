@@ -1,17 +1,18 @@
 //! Recording one draw: target layouts, the render pass over the targets and
-//! the draw call itself.
+//! the draw call itself. A draw may continue the batch's open pass (`pass.rs`).
 
 use std::collections::HashMap;
 
 use ash::vk;
 
 use super::Target;
-use super::attach::attach;
+use super::attach::{attach, attachment};
 use super::objects::DrawObjects;
+use super::pass::{Pass, PassKey, counts};
 use crate::model::Error;
 use crate::services::renderer::request::DrawRequest;
 
-fn missing(address: u64) -> Error {
+pub(super) fn missing(address: u64) -> Error {
     Error::Driver(format!("no render target at {address:#x}"))
 }
 
@@ -34,160 +35,139 @@ pub(super) fn check(
     }
 }
 
-/// Records a draw that `check` allowed.
+/// The depth target the draw samples read-only while it is attached, on a device with an
+/// attachment feedback loop.
+pub(super) fn read_depth(request: &DrawRequest, objects: &DrawObjects) -> Option<u64> {
+    let feedback_loop = objects.context.supported.feedback_loop;
+    objects.sampled_depth(request).filter(|_| feedback_loop)
+}
+
+/// The colour targets at their export indexes, then the depth target: address, drawn level and
+/// usual layout.
+type Attached = Vec<(Option<usize>, (u64, Option<vk::ImageView>), vk::ImageLayout)>;
+
+fn attached(
+    request: &DrawRequest,
+    objects: &DrawObjects,
+    targets: &HashMap<u64, Target>,
+) -> Attached {
+    use vk::ImageLayout as Layout;
+    let levels = &objects.attachments;
+    let mut all: Attached = (request.colors.iter().zip(levels))
+        .map(|(color, level)| {
+            let at = (color.target.address, *level);
+            (
+                Some(color.index as usize),
+                at,
+                Layout::COLOR_ATTACHMENT_OPTIMAL,
+            )
+        })
+        .collect();
+    if let Some(depth) = &request.depth {
+        let usual = match read_depth(request, objects).and_then(|it| targets.get(&it)) {
+            Some(target) => target.depth_read_layout(),
+            None => Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        };
+        let level = levels.get(request.colors.len()).copied().flatten();
+        all.push((None, (depth.target.address, level), usual));
+    }
+    all
+}
+
+/// The pass the draw renders in, changing nothing.
+fn key(
+    request: &DrawRequest,
+    all: &Attached,
+    targets: &HashMap<u64, Target>,
+) -> Result<PassKey, Error> {
+    let places = request.colors.iter().map(|it| it.index as usize + 1).max();
+    let mut key = PassKey {
+        colors: vec![None; places.unwrap_or(0)],
+        depth: None,
+        extent: (request.extent.width, request.extent.height),
+    };
+    for (index, at, usual) in all {
+        let (view, layout) = attachment(targets, *at, *usual)?;
+        match index {
+            Some(index) => key.colors[*index] = Some((view, layout)),
+            None => {
+                let stencil = request
+                    .depth
+                    .as_ref()
+                    .is_some_and(|it| it.target.has_stencil());
+                key.depth = Some((view, layout, stencil));
+            }
+        }
+    }
+    Ok(key)
+}
+
+/// Records a draw that `check` allowed, in the open pass when it continues it.
 pub(super) fn draw(
     device: &ash::Device,
     buffer: vk::CommandBuffer,
     request: &DrawRequest,
     objects: &DrawObjects,
     targets: &mut HashMap<u64, Target>,
+    pass: &mut Pass,
 ) -> Result<(), Error> {
-    use vk::ImageLayout as Layout;
-    // Kept tables' targets too, but those the draw draws into, which are attached below in
-    // the same layout; a barrier only where the layout changes.
-    let drawn: Vec<u64> = request.drawn_into().map(|spec| spec.address).collect();
-    let tables = (objects.table_targets.iter()).filter(|it| !drawn.contains(it));
-    // A depth target the draw samples and doesn't write: attached and sampled read-only when
-    // the device has an attachment feedback loop. Without one the shader samples a **copy**
-    // (`parts.rs`), so the target is attached in the ordinary layout and never put in a
-    // sampled one: reading an attachment is what Metal does not support.
-    let feedback_loop = objects.context.supported.feedback_loop;
-    let read_depth = objects.sampled_depth(request).filter(|_| feedback_loop);
-    // The copy `sets::target` made for a depth target the draw samples itself.
-    let copied_depth = request.read_only_depth().filter(|address| {
-        !feedback_loop && !targets.get(address).is_some_and(|target| target.in_table)
-    });
-    for address in objects.sampled_targets.iter().chain(tables) {
-        if Some(*address) == copied_depth {
-            continue;
-        }
-        let target = targets.get_mut(address).ok_or_else(|| missing(*address))?;
-        let sampled = target.sampled_by(read_depth == Some(*address));
-        target.image.transition(buffer, sampled);
+    let all = attached(request, objects, targets);
+    let key = key(request, &all, targets)?;
+    let continued = pass.continues(&key, request, objects, targets);
+    if !continued {
+        pass.close(device, buffer);
+        super::record_draw::prepare(device, buffer, request, objects, targets)?;
     }
-    super::parts::record(device, buffer, &objects.parts, targets)?;
-    // Its stored-to targets, before anything renders; its Global Data Share was zeroed once for
-    // the batch by the host.
-    super::storage_images::prepare(buffer, objects, targets)?;
     // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
-    let attachment = |view: vk::ImageView, layout: Layout| {
+    let barrier = (!continued).then_some(buffer);
+    for (_, at, usual) in &all {
+        attach(targets, barrier, *at, *usual)?;
+    }
+    let attachment = |(view, layout): (vk::ImageView, vk::ImageLayout)| {
         vk::RenderingAttachmentInfo::default()
             .image_view(view)
             .image_layout(layout)
             .load_op(vk::AttachmentLoadOp::LOAD)
             .store_op(vk::AttachmentStoreOp::STORE)
     };
-    // Each colour target at its export index; a place no output has is no attachment (a null
-    // view), as the pipeline has no format there.
-    let places = request.colors.iter().map(|it| it.index as usize + 1).max();
-    let mut colors = vec![vk::RenderingAttachmentInfo::default(); places.unwrap_or(0)];
-    for (color, level) in request.colors.iter().zip(&objects.attachments) {
-        let usual = Layout::COLOR_ATTACHMENT_OPTIMAL;
-        let (view, layout) = attach(targets, buffer, (color.target.address, *level), usual)?;
-        colors[color.index as usize] = attachment(view, layout);
-    }
+    // A place no output has is no attachment (a null view), as the pipeline has no format there.
+    let colors: Vec<_> = (key.colors.iter())
+        .map(|it| it.map(attachment).unwrap_or_default())
+        .collect();
     let mut rendering = vk::RenderingInfo::default()
         .render_area(vk::Rect2D::default().extent(request.extent))
         .layer_count(1)
         .color_attachments(&colors);
-    let (depth_info, stencil_info);
-    // A draw that clears depth or stencil clears its scissor rectangle before it draws.
-    let mut clears = Vec::new();
-    if let Some(depth) = &request.depth {
-        let usual = match read_depth.and_then(|address| targets.get(&address)) {
-            Some(target) => target.depth_read_layout(),
-            None => Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-        };
-        let level = objects
-            .attachments
-            .get(request.colors.len())
-            .copied()
-            .flatten();
-        let at = (depth.target.address, level);
-        let (view, layout) = attach(targets, buffer, at, usual)?;
-        depth_info = attachment(view, layout);
-        rendering = rendering.depth_attachment(&depth_info);
-        if depth.target.has_stencil() {
-            stencil_info = attachment(view, layout);
-            rendering = rendering.stencil_attachment(&stencil_info);
-        }
-        let planes = [
-            (vk::ImageAspectFlags::DEPTH, depth.clear.is_some()),
-            (vk::ImageAspectFlags::STENCIL, depth.stencil_clear.is_some()),
-        ];
-        let value = vk::ClearDepthStencilValue {
-            depth: depth.clear.unwrap_or(0.0),
-            stencil: depth.stencil_clear.unwrap_or(0),
-        };
-        for (aspect, _) in planes.iter().filter(|(_, cleared)| *cleared) {
-            clears.push(
-                vk::ClearAttachment::default()
-                    .aspect_mask(*aspect)
-                    .clear_value(vk::ClearValue {
-                        depth_stencil: value,
-                    }),
-            );
+    let depth_info = key
+        .depth
+        .map(|(view, layout, _)| attachment((view, layout)));
+    if let (Some(info), Some((_, _, stencil))) = (&depth_info, key.depth) {
+        rendering = rendering.depth_attachment(info);
+        if stencil {
+            rendering = rendering.stencil_attachment(info);
         }
     }
-    let area = &request.scissor;
-    let cleared = [vk::ClearRect::default().layer_count(1).rect(vk::Rect2D {
-        offset: vk::Offset2D {
-            x: area.left,
-            y: area.top,
-        },
-        extent: vk::Extent2D {
-            width: (area.right - area.left) as u32,
-            height: (area.bottom - area.top) as u32,
-        },
-    })];
-    if let Some(count) = &objects.rectangles {
-        count.begin(buffer);
-    }
-    if let Some(samples) = &objects.samples {
-        samples.begin(buffer);
-    }
-    let (graphics, pipeline) = (vk::PipelineBindPoint::GRAPHICS, &objects.pipeline);
-    // Each stream is bound with its own size, so a read past it is out of range (0 on a robust
-    // device), not the next stream's bytes.
-    let streams = objects.vertex_buffers.iter();
-    let (vertex_buffers, places): (Vec<_>, Vec<_>) = streams
-        .map(|place| (place.buffer, (place.offset, place.size)))
-        .unzip();
-    let (offsets, sizes): (Vec<_>, Vec<_>) = places.into_iter().unzip();
-    let mesh = super::mesh_draw::grid(request, &objects.context)?;
-    // SAFETY: the buffer is recording; the pipeline, sets and views are owned by `objects` and
-    // the targets, and the buffer by the draw memory, which all outlive the submission; the
-    // arrays above live through the calls that read them; the targets are in the layouts the
-    // attachments name.
-    unsafe {
-        device.cmd_begin_rendering(buffer, &rendering);
-        if !clears.is_empty() {
-            device.cmd_clear_attachments(buffer, &clears, &cleared);
+    if !continued {
+        if let Some(count) = &objects.rectangles {
+            count.begin(buffer);
         }
-        device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
-        device.cmd_set_scissor(buffer, 0, &[cleared[0].rect]);
-        device.cmd_set_blend_constants(buffer, &request.blend_constants);
-        device.cmd_bind_descriptor_sets(buffer, graphics, pipeline.layout, 0, &objects.sets, &[]);
-        if !vertex_buffers.is_empty() {
-            let sizes = Some(sizes.as_slice());
-            device.cmd_bind_vertex_buffers2(buffer, 0, &vertex_buffers, &offsets, sizes, None);
+        if let Some(samples) = &objects.samples {
+            samples.begin(buffer);
         }
-        let (count, instances) = (request.count, request.instances);
-        match (&objects.index_buffer, &request.indices) {
-            _ if let Some((tasks, grid)) = mesh => super::mesh_draw::record(tasks, buffer, grid),
-            (Some(indices), Some((_, width))) => {
-                device.cmd_bind_index_buffer(buffer, indices.buffer, indices.offset, *width);
-                device.cmd_draw_indexed(buffer, count, instances, 0, request.vertex_offset, 0);
-            }
-            _ => device.cmd_draw(buffer, count, instances, request.vertex_offset as u32, 0),
+        // SAFETY: the buffer is recording outside rendering; the views and the arrays above
+        // outlive the call; the targets are in the layouts the attachments name.
+        unsafe { device.cmd_begin_rendering(buffer, &rendering) };
+    }
+    pass.opened(key, request, objects);
+    super::record_draw::commands(device, buffer, request, objects)?;
+    if counts(objects) {
+        pass.close(device, buffer);
+        if let Some(samples) = &objects.samples {
+            samples.end(buffer);
         }
-        device.cmd_end_rendering(buffer);
-    }
-    if let Some(samples) = &objects.samples {
-        samples.end(buffer);
-    }
-    if let Some(count) = &objects.rectangles {
-        count.end(buffer);
+        if let Some(count) = &objects.rectangles {
+            count.end(buffer);
+        }
     }
     Ok(())
 }

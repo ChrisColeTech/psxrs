@@ -26,11 +26,13 @@ mod objects_release;
 #[path = "part_shown.rs"]
 mod part_shown;
 mod parts;
+mod pass;
 mod pipeline;
 mod pipeline_key;
 mod queries;
 mod query_completion;
 mod record;
+mod record_draw;
 mod rectangles;
 mod retirement;
 mod sampler_cache;

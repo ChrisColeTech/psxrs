@@ -35,36 +35,42 @@ pub(super) fn met_in_order(
     let address = u64::from(low & !3) | u64::from(high) << 32;
     let value = match (memory.in_order(address)?, queued(address)) {
         (InOrder::Value(value), None) | (InOrder::Memory, Some(Some(value))) => value,
-        (InOrder::Unknown, _) | (_, Some(_)) => return Ok(count(false)),
+        (InOrder::Unknown, _) | (_, Some(_)) => return Ok(count(false, &UNREAD)),
         (InOrder::Memory, None) => {
             let mut bytes = [0u8; 4];
             if memory.memory.read(address, &mut bytes).is_err() {
-                return Ok(count(false));
+                return Ok(count(false, &UNREAD));
             }
             u32::from_le_bytes(bytes)
         }
     };
     let met = memory::compare(control, value & mask, reference).unwrap_or(false);
-    Ok(count(met))
+    Ok(count(met, &NOT_YET))
 }
 
-fn count(met: bool) -> bool {
+/// Of the finished: a word a put-off write or a queued copy covers that can't be read in
+/// order, and a word that doesn't meet the wait yet.
+static UNREAD: AtomicU64 = AtomicU64::new(0);
+static NOT_YET: AtomicU64 = AtomicU64::new(0);
+
+fn count(met: bool, why: &AtomicU64) -> bool {
     let counter = if met { &MET } else { &FINISHED };
     counter.fetch_add(1, Ordering::Relaxed);
+    if !met {
+        why.fetch_add(1, Ordering::Relaxed);
+    }
     met
 }
 
 /// `lift progress memory waits: ...`, since the last one.
 pub fn wait_line() -> String {
-    let (met, finished) = (
-        MET.swap(0, Ordering::Relaxed),
-        FINISHED.swap(0, Ordering::Relaxed),
-    );
+    let [met, finished, unread, not_yet] =
+        [&MET, &FINISHED, &UNREAD, &NOT_YET].map(|it| it.swap(0, Ordering::Relaxed));
     match met + finished {
         0 => String::new(),
         _ => format!(
             "lift progress memory waits: {met} met in queue order, {finished} finished the draws \
-             before them\n"
+             before them ({unread} not readable in order, {not_yet} not met yet)\n"
         ),
     }
 }
