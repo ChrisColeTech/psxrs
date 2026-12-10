@@ -62,7 +62,10 @@ impl DeviceRenderer {
             // What it reads is what the put-off wave dispatches leave.
             self.compute.settle()?;
             let words = (resources, groups);
-            super::compute_record::record((hash, count), &binary, words, memory);
+            let wanted = super::compute_record_device::wanted();
+            let mut device = wanted.then(|| self.recorder.device().ok()).flatten();
+            let device = device.as_deref_mut();
+            super::compute_record::record((hash, count), &binary, words, memory, device);
         }
         self.watch.dispatch(hash);
         (self.compute).dispatch(&binary, resources, groups, (memory, &self.recorder), hash)

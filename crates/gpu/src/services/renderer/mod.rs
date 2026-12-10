@@ -13,6 +13,7 @@ mod compute_lane_for;
 pub(crate) mod compute_lane_images;
 pub(crate) mod compute_lane_run;
 mod compute_record;
+mod compute_record_device;
 mod compute_state;
 pub(crate) mod compute_wave;
 pub(crate) mod compute_wave_images;

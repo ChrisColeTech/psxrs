@@ -101,7 +101,7 @@ impl WaveRunner {
     ) -> Result<(), Error> {
         self.fits(run)?;
         let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
-        let alone = !defer || !images.is_empty();
+        let alone = !defer || !images.is_empty() || wave_time::alone();
         if alone || self.batch.full() || !self.memory.current(sections) {
             self.settle()?;
         }

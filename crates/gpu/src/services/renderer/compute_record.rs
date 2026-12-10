@@ -33,11 +33,15 @@ fn folder() -> Option<&'static PathBuf> {
 /// Counts a dispatch of `hash`: its count when this one is recorded.
 pub(super) fn wanted(hash: u64) -> Option<u32> {
     folder()?;
+    if !super::compute_record_device::chosen(hash) {
+        return None;
+    }
     static COUNTS: OnceLock<Mutex<HashMap<u64, u32>>> = OnceLock::new();
     let mut counts = COUNTS.get_or_init(Default::default).lock().ok()?;
     let count = counts.entry(hash).or_insert(0);
     *count += 1;
-    RECORDED_DISPATCHES.contains(count).then_some(*count)
+    let every = super::compute_record_device::every().is_some_and(|it| *count % it == 0);
+    (RECORDED_DISPATCHES.contains(count) || every).then_some(*count)
 }
 
 /// The guest ranges a dispatch of `binary` can read, as (address, bytes).
@@ -130,10 +134,11 @@ pub(super) fn record(
     binary: &ShaderBinary,
     (resources, groups): (u32, [u32; 3]),
     memory: &dyn GuestAccess,
+    device: Option<&mut crate::services::platform::RenderDevice>,
 ) {
     let Some(folder) = folder() else { return };
     let spans = pages(ranges(binary, resources, memory));
-    let record = ComputeRecord {
+    let mut record = ComputeRecord {
         group: binary.registers.workgroup_size,
         resources,
         groups,
@@ -142,6 +147,10 @@ pub(super) fn record(
         code: binary.code.clone(),
         blobs: blobs(&spans, memory),
     };
+    if let Some(device) = device {
+        let words = (binary, resources);
+        super::compute_record_device::patch(&mut record.blobs, words, memory, device);
+    }
     let bytes: usize = record.blobs.iter().map(|it| it.1.len()).sum();
     let _ = std::fs::create_dir_all(folder);
     let path = folder.join(format!("{hash:016x}.{RECORD_EXTENSION}"));
