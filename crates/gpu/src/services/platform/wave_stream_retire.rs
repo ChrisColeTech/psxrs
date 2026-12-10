@@ -68,6 +68,7 @@ impl WaveStream {
         }
         self.checked.clear();
         written.extend(self.writes.queued_ranges());
+        written.extend(self.writes.lane_ranges());
         os::watch::device_wrote(&written);
         let flags = status_flags(bytes);
         let runs = std::mem::take(&mut self.runs);

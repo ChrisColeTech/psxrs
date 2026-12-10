@@ -1,18 +1,53 @@
 //! What the wave-model runs since the last retirement may write in guest memory
 //! (docs/waves/W3.md §3): the ranges their stores' V#s cover, or any memory when one of them
-//! couldn't be bounded, and the labels and copies the queue makes after them.
+//! couldn't be bounded, and the labels and copies the queue makes after them. A lane dispatch's
+//! stored bindings are kept apart too: no status page tells of its writes (`wave_lane.rs`).
 
-/// Guest ranges (address, bytes).
-type Ranges = Vec<(u64, u64)>;
+use std::collections::BTreeMap;
 
-/// The most distinct ranges kept before the runs count as writing any memory.
-const MOST_RANGES: usize = 256;
+/// The most disjoint ranges kept before the runs count as writing any memory.
+const MOST_RANGES: usize = 4096;
+
+/// Disjoint guest ranges, start to end, merged as they are added: a look is logarithmic.
+#[derive(Default)]
+struct Spans(BTreeMap<u64, u64>);
+
+impl Spans {
+    fn insert(&mut self, at: u64, bytes: u64) {
+        if bytes == 0 {
+            return;
+        }
+        let (mut start, mut end) = (at, at.saturating_add(bytes));
+        if let Some((&from, &to)) = self.0.range(..=start).next_back()
+            && to >= start
+        {
+            (start, end) = (from, end.max(to));
+        }
+        let after: Vec<u64> = self.0.range(start..=end).map(|(&from, _)| from).collect();
+        for from in after {
+            end = self.0.remove(&from).map_or(end, |to| end.max(to));
+        }
+        self.0.insert(start, end);
+    }
+
+    fn overlaps(&self, address: u64, length: u64) -> bool {
+        let end = address.saturating_add(length.max(1));
+        let last = self.0.range(..end).next_back();
+        last.is_some_and(|(_, &to)| to > address)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        self.0.iter().map(|(&from, &to)| (from, to - from))
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct Writes {
     /// Some run may write any guest memory.
     any: bool,
-    ranges: Ranges,
+    ranges: Spans,
+    /// The lane dispatches' stored bindings, told to the write watch at the retirement.
+    lane: Spans,
     /// The labels and copies queued after the dispatches: a label's word with its range,
     /// `None` for a copy's.
     queued: Vec<(u64, u64, Option<u32>)>,
@@ -28,19 +63,27 @@ impl Writes {
         match ranges {
             None => self.any = true,
             Some(ranges) => {
-                let kept = ranges.iter().filter(|(_, bytes)| *bytes > 0);
-                for &range in kept {
-                    if !self.ranges.contains(&range) {
-                        self.ranges.push(range);
-                    }
+                for &(at, bytes) in ranges {
+                    self.ranges.insert(at, bytes);
                 }
                 // Past this many a look costs more than the wait it may save.
-                if self.ranges.len() > MOST_RANGES {
+                if self.ranges.0.len() > MOST_RANGES {
                     self.any = true;
-                    self.ranges.clear();
+                    self.ranges = Spans::default();
                 }
             }
         }
+    }
+
+    /// A lane dispatch's stored binding: planned, and told to the write watch at retirement.
+    pub fn stored(&mut self, address: u64, bytes: u64) {
+        self.add(Some(&[(address, bytes)]));
+        self.lane.insert(address, bytes);
+    }
+
+    /// The lane dispatches' stored ranges.
+    pub fn lane_ranges(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
+        self.lane.iter()
     }
 
     /// A label (`Some(value)`, 4 bytes) or a copy (`None`) the queue makes at `address`.
@@ -57,7 +100,7 @@ impl Writes {
     /// `address`.
     pub fn touch(&self, address: u64, length: u64) -> bool {
         self.any
-            || (self.ranges.iter()).any(|&range| overlaps(range, address, length))
+            || self.ranges.overlaps(address, length)
             || self
                 .queued_ranges()
                 .any(|range| overlaps(range, address, length))
@@ -73,8 +116,8 @@ impl Writes {
     }
 
     /// The planned ranges, for `misses`' log.
-    pub fn planned(&self) -> &[(u64, u64)] {
-        &self.ranges
+    pub fn planned(&self) -> Vec<(u64, u64)> {
+        self.ranges.iter().collect()
     }
 
     /// What the queued labels and copies leave in the dword at `address`: `None` when none

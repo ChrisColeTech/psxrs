@@ -46,3 +46,35 @@ fn queued_labels_and_copies_are_read_in_order() {
     let ranges: Vec<_> = writes.queued_ranges().collect();
     assert_eq!(ranges, [(0x2000, 4), (0x1ffc, 8), (0x2000, 4)]);
 }
+
+#[test]
+fn ranges_that_meet_or_overlap_are_kept_as_one() {
+    let mut writes = Writes::default();
+    writes.add(Some(&[
+        (0x3000, 0x100),
+        (0x1000, 0x100),
+        (0x1100, 0x80),
+        (0x10f0, 0x20),
+    ]));
+    writes.add(Some(&[(0x2ff0, 0x20), (0x0f00, 0x2200)]));
+    // 0x0f00 to 0x3100: the last range's end, which the second add's first one reaches.
+    assert_eq!(writes.planned(), [(0x0f00, 0x2200)]);
+    assert!(writes.touch(0x30fc, 4));
+    assert!(!writes.touch(0x3100, 4));
+    assert!(!writes.touch(0x0e00, 0x100));
+}
+
+#[test]
+fn a_lane_dispatchs_stores_are_planned_and_kept_to_be_told() {
+    let mut writes = Writes::default();
+    writes.stored(0x5000, 0x40);
+    writes.stored(0x5040, 0x40);
+    writes.add(Some(&[(0x9000, 4)]));
+    assert!(writes.touch(0x507c, 4));
+    assert_eq!(
+        writes.queued_word(0x5000),
+        None,
+        "no label or copy writes it"
+    );
+    assert_eq!(writes.lane_ranges().collect::<Vec<_>>(), [(0x5000, 0x80)]);
+}

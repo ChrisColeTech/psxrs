@@ -109,7 +109,7 @@ impl WaveRunner {
         // Its writes are bounded by its stored bindings: the host's reads there wait for its
         // run, and the write watch is told of them when it retires (`wave_stream_writes.rs`).
         for (range, _) in stored {
-            stream.writes.queue(range.address, range.bytes, None);
+            stream.writes.stored(range.address, range.bytes);
         }
         Ok(LaneRan {
             direct,
