@@ -138,4 +138,45 @@ write there (the CPU path wrote back only changed dwords).
 
 ## 7. Results
 
-(filled)
+First Light `firstlight-walk`, the lane path (default) against `PSXRS_DIAG_WAVE_MODEL=1`, one
+after the other within one GPU-lock hold (`scratchpad/l1/ab.sh`). Frames from `frames.csv`
+380-400 s in (the pier proper, gameplay); compute from a 6 s Metal System Trace started 385 s in,
+the union of the process's compute intervals (`gpu_busy.py`) times the trace window's median
+frame.
+
+| run | binary | frame median / p95 (ms) | compute (ms/frame) | ALL GPU (ms/frame) | `wave dispatches` GPU per 10 s |
+|---|---|---|---|---|---|
+| `l1-lane-2` | `6b5612a2` (before F1) | 269 / 444 | (trace missed: wrong pid) | | 3.7 s |
+| `l1-wave-2` | `6b5612a2` | 336 / 367 | 191.6 | 223.6 | 5.8 s |
+| `l1-lane-3` | `1f99bf78` (F1 merged) | **172 / 190** | **32.4** | 52.3 | 1.7 s |
+| `l1-wave-3` | `1f99bf78` | 280 / 297 | 160.7 | 179.4 | 5.5 s |
+
+With F1 the lane path's compute is 32.4 ms a frame against the gate's 30, and the device is busy
+29% of the frame (52 of 172 ms), so the frame is now the CPU's: `batch_waits_ms` 81 a frame,
+`reads_ms` 49. The lead accepted 32.4 ms. CPU per dispatch is left to a later wave.
+
+Of the lane run's compute intervals (`gpu_hist.py`, depth 0), ~2.3 a frame take 3-30 ms (11.8
+ms/frame together), and ~680 a frame take under 100 µs (10.2 ms/frame together).
+
+**The freeze.** From `06dc6690` until `6b5612a2`, the lane run stopped on the cutscene's last
+shot. Bisected with game runs: `0e5f3a39` and `1475ddce` reach the pier, `06dc6690` doesn't.
+That commit moved lane stores out of the queued labels and copies into the write plan's ranges,
+and `executor/wait_order.rs` then met a `WAIT_REG_MEM` from memory as it was while a run in
+flight still wrote the word. `queued_word` now answers that such a word can't be read in order.
+
+**Retirements** (`PSXRS_DIAG_RETIRES=1`, the run's last count): in `l1-lane-1`, before
+the read plans, host writes caused 19929 of 29500 (68%); in `l1-lane-3` none do. What's left: runs all in flight,
+label landing, lane parts full, host read, lane alone (a dispatch with images, before and
+after), wave alone.
+
+**Second Son** was not run: the lead narrowed this wave to First Light and checks Second Son
+after the merge.
+
+**Fallback.** The lane path refused, in First Light, only `a8b68717` (`v_cvt_f64_i32`: no
+translation), logged once; it runs in the wave model.
+
+**Pictures.** Every capture of `l1-lane-2`/`-3` was compared with its wave run. Fetch's face
+(lane-3 006 and 010; lane-2 006) is whole. The pier and the walk show no new black or garbage
+regions. The green squares in a cutscene shot are the wave model's too (`l1-wave-1` 012). The
+lane run moves through the cutscenes ~20-40 s sooner, so the same capture number is a later
+moment, and the walk's captures are taken from other places on the pier.
