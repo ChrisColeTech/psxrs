@@ -108,7 +108,51 @@ fn past_the_limit_the_longest_unused_goes() {
     assert!(flight.ready(&1).is_some() && flight.ready(&3).is_some());
     // One being built is never dropped to make room.
     assert!(flight.queue(4) && flight.start(&4));
-    flight.insert(5, 5);
-    flight.insert(6, 6);
+    flight.get_or_build(&5, |key| Ok::<_, ()>(*key)).unwrap();
+    flight.get_or_build(&6, |key| Ok::<_, ()>(*key)).unwrap();
     assert!(!flight.queue(4), "a build in progress was dropped");
+}
+
+/// Equal by `value` alone; `copy` says whose copy it is.
+#[derive(Clone, Debug)]
+struct Named {
+    value: u32,
+    copy: &'static str,
+}
+
+impl PartialEq for Named {
+    fn eq(&self, other: &Self) -> bool {
+        self.value == other.value
+    }
+}
+
+impl Eq for Named {}
+
+impl std::hash::Hash for Named {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.value.hash(state);
+    }
+}
+
+fn held_copy(flight: &Flight<Named, u32>) -> &'static str {
+    let slots = flight.lock();
+    slots.held.keys().map(|it| it.copy).next().unwrap()
+}
+
+#[test]
+fn the_first_asker_to_find_a_key_has_its_copy_held() {
+    let named = |copy| Named { value: 7, copy };
+    let flight = Flight::new(8);
+    // As the boot preload does: the key read back from the store is queued and built.
+    assert!(flight.queue(named("store")));
+    assert!(flight.start(&named("worker")));
+    flight.done(named("worker"), 70);
+    assert_eq!(held_copy(&flight), "store");
+    // The command thread's ask finds it; its copy is held from then on.
+    assert!(!flight.queue(named("draw")));
+    assert_eq!(held_copy(&flight), "draw");
+    let (value, built) = flight
+        .get_or_build(&named("recorder"), |_| Ok::<_, ()>(0))
+        .unwrap();
+    assert_eq!((*value, built, held_copy(&flight)), (70, false, "draw"));
 }

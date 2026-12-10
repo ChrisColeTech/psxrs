@@ -15,8 +15,9 @@ enum Slot<V> {
     Ready(Arc<V>),
 }
 
+/// A slot, when it was last used, and whether its key is an asker's (see `adopt`).
 struct Slots<K, V> {
-    held: HashMap<K, (Slot<V>, u64)>,
+    held: HashMap<K, (Slot<V>, u64, bool)>,
     uses: u64,
 }
 
@@ -50,16 +51,27 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
         self.slots.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// The first asker to find a key has its copy held from then on: a pipeline key read back
+    /// from the store holds its own SPIR-V, compared word by word; a draw's compares by address.
+    fn adopt(slots: &mut Slots<K, V>, key: &K) {
+        if let Some((_, (_, _, false))) = slots.held.get_key_value(key)
+            && let Some((_, (slot, used, _))) = slots.held.remove_entry(key)
+        {
+            slots.held.insert(key.clone(), (slot, used, true));
+        }
+    }
+
     fn found(slots: &mut Slots<K, V>, key: &K) -> Found<V> {
+        Self::adopt(slots, key);
         slots.uses += 1;
         let uses = slots.uses;
         match slots.held.get_mut(key) {
-            Some((Slot::Ready(value), used)) => {
+            Some((Slot::Ready(value), used, _)) => {
                 *used = uses;
                 Found::Ready(Arc::clone(value))
             }
-            Some((Slot::Building, _)) => Found::Building,
-            Some((Slot::Queued, _)) | None => Found::Free,
+            Some((Slot::Building, ..)) => Found::Building,
+            Some((Slot::Queued, ..)) | None => Found::Free,
         }
     }
 
@@ -76,10 +88,11 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
     pub fn queue(&self, key: K) -> bool {
         let mut slots = self.lock();
         if slots.held.contains_key(&key) {
+            Self::adopt(&mut slots, &key);
             return false;
         }
         let uses = slots.uses;
-        slots.held.insert(key, (Slot::Queued, uses));
+        slots.held.insert(key, (Slot::Queued, uses, false));
         true
     }
 
@@ -88,22 +101,12 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
     pub fn start(&self, key: &K) -> bool {
         let mut slots = self.lock();
         match slots.held.get_mut(key) {
-            Some((slot @ Slot::Queued, _)) => {
+            Some((slot @ Slot::Queued, ..)) => {
                 *slot = Slot::Building;
                 true
             }
             _ => false,
         }
-    }
-
-    /// Keeps a value built elsewhere unless one is held.
-    #[cfg(test)]
-    pub fn insert(&self, key: K, value: V) -> Arc<V> {
-        let mut slots = self.lock();
-        if let Some((Slot::Ready(held), _)) = slots.held.get(&key) {
-            return Arc::clone(held);
-        }
-        self.keep(&mut slots, key, value)
     }
 
     /// Ends the caller's build with its value, and wakes those waiting for it.
@@ -131,16 +134,17 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
     fn keep(&self, slots: &mut Slots<K, V>, key: K, value: V) -> Arc<V> {
         slots.uses += 1;
         let value = Arc::new(value);
-        slots
-            .held
-            .insert(key, (Slot::Ready(Arc::clone(&value)), slots.uses));
+        // An existing entry keeps its key (and whether that is an asker's).
+        let adopted = slots.held.get(&key).is_some_and(|it| it.2);
+        let ready = (Slot::Ready(Arc::clone(&value)), slots.uses, adopted);
+        slots.held.insert(key, ready);
         while slots.held.len() > self.limit {
             let ready = slots
                 .held
                 .iter()
-                .filter(|(_, (it, _))| matches!(it, Slot::Ready(_)));
+                .filter(|(_, (it, ..))| matches!(it, Slot::Ready(_)));
             let Some(oldest) = ready
-                .min_by_key(|(_, (_, used))| *used)
+                .min_by_key(|(_, (_, used, _))| *used)
                 .map(|it| it.0.clone())
             else {
                 break;
@@ -172,7 +176,7 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
             }
         }
         let uses = slots.uses;
-        slots.held.insert(key.clone(), (Slot::Building, uses));
+        slots.held.insert(key.clone(), (Slot::Building, uses, true));
         drop(slots);
         match build(key) {
             Ok(value) => Ok((self.done(key.clone(), value), true)),
