@@ -44,6 +44,8 @@ pub(super) struct DispatchState {
     /// The last dispatch may have written guest memory: any but a wave-model run whose program
     /// has no memory write and no stored image (`execution.rs` then keeps the texture reads).
     pub(super) wrote: bool,
+    /// The lane path's modules and memory (`compute_lane.rs`, `PSXRS_DIAG_LANE_PATH`).
+    pub(super) lane: super::compute_lane::LaneState,
     /// Where wave modules are kept across runs, and their pipelines built at boot (W3c).
     pub(super) store: Option<Arc<crate::services::module_store::ModuleStore>>,
     pub(super) wave_bank: Option<Arc<crate::services::platform::WaveBank>>,
@@ -66,6 +68,7 @@ impl DispatchState {
             runner: None,
             texels: Default::default(),
             wrote: true,
+            lane: Default::default(),
             store: None,
             wave_bank: None,
         }
@@ -87,6 +90,10 @@ impl DispatchState {
             resources,
         );
         self.wrote = true;
+        let lane = super::compute_lane::wanted();
+        if lane && self.lane(&key, binary, groups, (memory, recorder), hash)? {
+            return Ok(());
+        }
         let waved = match self.wave(&key, binary, groups, (memory, recorder), hash)? {
             None => return Ok(()),
             Some(refusal) => refusal,

@@ -91,7 +91,7 @@ impl Translator<'_> {
             return self.conditional_move(instruction);
         }
         if opcode == vop::V_READFIRSTLANE_B32 {
-            return self.first_lane(instruction);
+            return self.first_lane(&scalar_written(instruction));
         }
         if opcode == vop::V_MBCNT_LO_U32_B32 || opcode == vop::V_MBCNT_HI_U32_B32 {
             // Over a `ds_append` result, this only adds the lane's place, which the module's
@@ -171,4 +171,24 @@ impl Translator<'_> {
         let result = self.modified(instruction, float, result)?;
         self.write(instruction, instruction.destination, result)
     }
+}
+
+/// `v_readfirstlane_b32` writes a scalar register, which the gfx7 decoder leaves as the VDST
+/// field's number (`Operand::Vgpr`, as the wave model reads it: `wave/emit/lanes.rs`); gfx10's
+/// decoder names the scalar register already.
+fn scalar_written(instruction: &Instruction) -> Instruction {
+    use crate::constants::wave::{REG_EXEC_HI, REG_EXEC_LO, REG_M0, REG_VCC_HI, REG_VCC_LO};
+    use crate::model::Operand;
+    let mut scalar = *instruction;
+    if let Operand::Vgpr(number) = instruction.destination {
+        scalar.destination = match u32::from(number) {
+            REG_VCC_LO => Operand::VccLo,
+            REG_VCC_HI => Operand::VccHi,
+            REG_EXEC_LO => Operand::ExecLo,
+            REG_EXEC_HI => Operand::ExecHi,
+            REG_M0 => Operand::M0,
+            _ => Operand::Sgpr(number),
+        };
+    }
+    scalar
 }

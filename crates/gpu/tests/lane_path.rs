@@ -1,0 +1,166 @@
+//! The lane path on the device (docs/waves/W1c.md): one GCN lane per invocation over guest
+//! memory imported by address, against what GCN gives and against the wave model on the same
+//! dispatch. The cross-lane reads of two waves of 64 (each wave's own subgroups); a load and
+//! store bound in place on the imported piece, and copied where the V#'s base misses the
+//! device's offset alignment, with GCN's zero past the V#'s range; atomics; a V# from a table.
+//! The images are in `lane_path_images.rs`. Opt-in: `PSXRS_VULKAN=1`; run one at a time.
+#![allow(dead_code, clippy::expect_used, clippy::panic)]
+
+#[path = "../../shader/tests/support/lane_programs.rs"]
+mod lane_programs;
+#[path = "../../shader/tests/support/wave_programs.rs"]
+mod wave_programs;
+
+#[path = "support/wave_memory.rs"]
+mod wave_memory;
+
+use gpu::LaneBound;
+use lane_programs::{CROSS_GROUP, CROSS_LANE, LOAD_ADD, RESOURCES, binary, cross_lane_expected};
+use wave_memory::{GUEST, Memory, POISON, enabled};
+use wave_programs::buffer;
+
+const INPUT: u64 = GUEST + 0x2000;
+
+fn lane(binary: &shader::ShaderBinary, memory: &Memory) -> LaneBound {
+    gpu::execute_lane(binary, [1, 1, 1], memory).unwrap_or_else(|error| panic!("{error:?}"))
+}
+
+fn wave(binary: &shader::ShaderBinary, resources: u32, memory: &Memory) {
+    gpu::execute_wave(binary, resources, [1, 1, 1], memory)
+        .unwrap_or_else(|error| panic!("{error:?}"));
+}
+
+#[test]
+fn the_cross_lane_reads_of_two_waves_match_gcn_and_the_wave_model() {
+    if !enabled() {
+        return;
+    }
+    let binary = binary(&CROSS_LANE, buffer(GUEST, 0x800), RESOURCES, CROSS_GROUP);
+    let (lanes, waves) = (Memory::new(), Memory::new());
+    lane(&binary, &lanes);
+    wave(&binary, RESOURCES, &waves);
+    let found = lanes.read(2 * 128);
+    for x in 0..128 {
+        let at = 2 * x as usize;
+        assert_eq!(found[at..at + 2], cross_lane_expected(x), "thread {x}");
+    }
+    assert_eq!(found, waves.read(2 * 128));
+}
+
+/// The load-and-add over 64 input words `3 * x`, its input V# at `input` of `bytes`.
+fn load_add(input: u64, bytes: u32) -> (Memory, Memory, LaneBound) {
+    let mut user = buffer(GUEST, 0x100);
+    user.extend(buffer(input, bytes));
+    let binary = binary(&LOAD_ADD, user, RESOURCES, [64, 1, 1]);
+    let mut memories = [Memory::new(), Memory::new()];
+    for memory in &mut memories {
+        for x in 0..64 {
+            memory.put(input + u64::from(x) * 4, 3 * x);
+        }
+    }
+    let [lanes, waves] = memories;
+    let bound = lane(&binary, &lanes);
+    wave(&binary, RESOURCES, &waves);
+    assert_eq!(lanes.read(64), waves.read(64), "lane and wave");
+    (lanes, waves, bound)
+}
+
+#[test]
+fn an_aligned_buffer_is_bound_in_place() {
+    if !enabled() {
+        return;
+    }
+    let (lanes, _, bound) = load_add(INPUT, 0x100);
+    assert_eq!(lanes.read(64), (0..64).map(|x| 4 * x).collect::<Vec<_>>());
+    assert_eq!((bound.direct, bound.copied), (2, 0));
+}
+
+#[test]
+fn a_buffer_off_the_devices_alignment_is_copied() {
+    if !enabled() {
+        return;
+    }
+    let (lanes, _, bound) = load_add(INPUT + 4, 0x100);
+    assert_eq!(lanes.read(64), (0..64).map(|x| 4 * x).collect::<Vec<_>>());
+    assert_eq!((bound.direct, bound.copied), (1, 1));
+}
+
+/// A raw buffer load past the V#'s `num_records` returns 0 (Sea Islands ISA, 8.1.5).
+#[test]
+fn a_load_past_the_buffers_range_reads_zero() {
+    if !enabled() {
+        return;
+    }
+    let (lanes, _, _) = load_add(INPUT, 0x80);
+    let expected = (0..64).map(|x| if x < 32 { 4 * x } else { x });
+    assert_eq!(lanes.read(64), expected.collect::<Vec<_>>());
+    assert_eq!(lanes.read(65)[64], POISON);
+}
+
+/// Four lanes' atomic adds land in place and through a copy, as in the wave model.
+#[test]
+fn atomic_adds_land_in_place_and_through_a_copy() {
+    if !enabled() {
+        return;
+    }
+    for base in [INPUT, INPUT + 4] {
+        let user = buffer(base, 0x30);
+        let binary = binary(&lane_programs::ATOMIC_ADD, user, RESOURCES, [64, 1, 1]);
+        let mut memories = [Memory::new(), Memory::new()];
+        for memory in &mut memories {
+            memory.put(base, 10);
+            memory.put(base + 4, 20);
+        }
+        let [lanes, waves] = memories;
+        let bound = lane(&binary, &lanes);
+        wave(&binary, RESOURCES, &waves);
+        let found = lanes.read_at(base, 2);
+        // `glc` returns the old words 20-23 into v16, which the second add adds: 10 + 86.
+        assert_eq!(found, [96, 24], "at {base:#x}, {bound:?}");
+        assert_eq!(found, waves.read_at(base, 2));
+    }
+}
+
+/// A scalar load through a V# read from a table in memory reads that V#'s word.
+#[test]
+fn a_scalar_load_through_a_table_reads_its_word() {
+    if !enabled() {
+        return;
+    }
+    let table = GUEST + 0x4000;
+    let mut user = buffer(GUEST, 0x100);
+    user.extend([0; 8]);
+    user.extend([table as u32, (table >> 32) as u32]);
+    let resources = lane_programs::TABLE_RESOURCES;
+    let binary = binary(&lane_programs::TABLE_LOAD, user, resources, [64, 1, 1]);
+    let mut memories = [Memory::new(), Memory::new()];
+    for memory in &mut memories {
+        for (i, word) in (0..).zip(buffer(INPUT, 0x100)) {
+            memory.put(table + 4 * i, word);
+        }
+        memory.put(INPUT + 16, 1234);
+    }
+    let [lanes, waves] = memories;
+    lane(&binary, &lanes);
+    wave(&binary, resources, &waves);
+    assert_eq!(waves.read(64), [1234; 64]);
+    assert_eq!(lanes.read(64), [1234; 64]);
+}
+
+/// D2: at a shared address the last active lane in lane order wins, as in the wave model.
+/// Expected to fail until W2c: the lane path stores in device order, [1, 0, ..] not [63, 39,
+/// ..] (L-1, W1c.md §4). Run it with `--ignored`.
+#[test]
+#[ignore = "L-1 (W1c.md §4): the lane path breaks D2 until W2c orders same-address stores"]
+fn the_last_active_lane_wins_a_same_address_store() {
+    if !enabled() {
+        return;
+    }
+    let user = buffer(GUEST, 0x1000);
+    let resources = wave_programs::STORE_RESOURCES;
+    let binary = binary(&wave_programs::SAME_ADDRESS, user, resources, [64, 1, 1]);
+    let memory = Memory::new();
+    let bound = lane(&binary, &memory);
+    let expected = wave_programs::same_address_expected();
+    assert_eq!(memory.read(expected.len()), expected, "{bound:?}");
+}

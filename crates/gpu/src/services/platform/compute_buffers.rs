@@ -14,7 +14,7 @@ use crate::constants::gfx10_dispatch::BINDING_LIMIT;
 use crate::model::Error;
 
 /// Writes the dwords of `after` that differ from `before`, in runs.
-fn write_changed(
+pub(super) fn write_changed(
     memory: &dyn GuestAccess,
     address: u64,
     before: &[u8],

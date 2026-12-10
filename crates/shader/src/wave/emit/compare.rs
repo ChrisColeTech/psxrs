@@ -2,14 +2,15 @@
 //! carries of `v_add_i32` and its family. An inactive lane's bit is 0 (Sea Islands ISA,
 //! VOPC). A mask a scalar read may see (`facts.rs`) is exchanged: each half's ballot goes to
 //! the workgroup's exchange words and the `Pull` segment reads both halves back
-//! (`lanes.rs`); any other mask keeps only this lane's bit, in its own copy.
+//! (`lanes.rs`); any other mask keeps this lane's bit in its own copy, or the half's word in
+//! SGPRs the half shares.
 
 use rspirv::spirv::{Op, Scope, Word};
 
 use super::Emitter;
 use super::core::spirv_error;
 use crate::constants::wave::EXCHANGE_WORDS;
-use crate::model::Error;
+use crate::model::{Error, Operand};
 
 impl Emitter<'_> {
     /// The exchange word `slot` of this wave in this superstep (`previous`: the last one).
@@ -38,16 +39,18 @@ impl Emitter<'_> {
         self.shared_word(self.io.exchange, at)
     }
 
+    /// This half's word of the mask whose lane bits are `bit`.
+    fn half_ballot(&mut self, bit: Word) -> Result<Word, Error> {
+        let (scope, ty) = (self.u(Scope::Subgroup as u32), self.ty.uvec4);
+        let ballot = self.b.group_non_uniform_ballot(ty, None, scope, bit);
+        let ballot = ballot.map_err(spirv_error)?;
+        (self.b.composite_extract(self.ty.u32, None, ballot, [0])).map_err(spirv_error)
+    }
+
     /// Writes the instruction's lane masks from this lane's bit (already 0 when inactive).
     pub fn write_masks(&mut self, bit: Word) -> Result<(), Error> {
         if self.facts.full[self.at] {
-            let ty = self.ty.uvec4;
-            let scope = self.u(Scope::Subgroup as u32);
-            let ballot = self.b.group_non_uniform_ballot(ty, None, scope, bit);
-            let ballot = ballot.map_err(spirv_error)?;
-            let word_ty = self.ty.u32;
-            let word = self.b.composite_extract(word_ty, None, ballot, [0]);
-            let word = word.map_err(spirv_error)?;
+            let word = self.half_ballot(bit)?;
             let zero = self.u(0);
             let writer = self.test(Op::IEqual, self.lane.sub, zero)?;
             // Slot 0 holds the low half's word, slot 1 the high half's.
@@ -58,10 +61,17 @@ impl Emitter<'_> {
         }
         let zero = self.u(0);
         let own = self.select(bit, self.lane.bit, zero)?;
-        let low = self.select(self.lane.upper, zero, own)?;
-        let high = self.select(self.lane.upper, own, zero)?;
+        // SGPRs in workgroup words are one copy the half's lanes share: each stores the
+        // half's whole word, not its own bit over the others' (W1c.md §4 W-3).
+        let shared = self.io.sgprs.map(|_| self.half_ballot(bit)).transpose()?;
         for first in self.facts.masks[self.at].clone() {
             let operand = mask_operand(first);
+            let word = match (operand, shared) {
+                (Operand::Sgpr(_), Some(word)) => word,
+                _ => own,
+            };
+            let low = self.select(self.lane.upper, zero, word)?;
+            let high = self.select(self.lane.upper, word, zero)?;
             self.write_pair(operand, (low, high))?;
         }
         Ok(())
@@ -108,10 +118,8 @@ impl Emitter<'_> {
             "tru" => return Ok(self.truth(true)),
             "o" | "u" => {
                 let ty = self.ty.bool;
-                let (one, two) = (
-                    self.op(Op::IsNan, ty, &[left])?,
-                    self.op(Op::IsNan, ty, &[right])?,
-                );
+                let one = self.op(Op::IsNan, ty, &[left])?;
+                let two = self.op(Op::IsNan, ty, &[right])?;
                 let unordered = self.test(Op::LogicalOr, one, two)?;
                 return match kind {
                     "u" => Ok(unordered),
@@ -179,9 +187,8 @@ impl Emitter<'_> {
 }
 
 /// The operand whose register word is `first`.
-pub(super) fn mask_operand(first: u32) -> crate::model::Operand {
+pub(super) fn mask_operand(first: u32) -> Operand {
     use crate::constants::wave::{REG_EXEC_HI, REG_EXEC_LO, REG_M0, REG_VCC_HI, REG_VCC_LO};
-    use crate::model::Operand;
     match first {
         REG_VCC_LO => Operand::VccLo,
         REG_VCC_HI => Operand::VccHi,

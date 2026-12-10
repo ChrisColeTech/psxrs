@@ -19,6 +19,9 @@ const COMPUTE_RESOURCES: u32 = 0x2c00 + 0x213;
 /// `COMPUTE_USER_DATA_0`, whose sixteen words carry the shader's buffer descriptors.
 const COMPUTE_USER_DATA: u32 = 0x2c00 + 0x240;
 const USER_DATA_WORDS: usize = 16;
+/// `COMPUTE_PGM_RSRC2.USER_SGPR`: how many of those words the waves get.
+const USER_SHIFT: u32 = 1;
+const USER_MASK: u32 = 0x1f;
 
 impl DeviceRenderer {
     /// Runs one compute dispatch. Its program's address comes from `COMPUTE_PGM_LO`/`HI`, its
@@ -65,9 +68,14 @@ fn compute_binary(
     registers: &Registers,
     program: &crate::services::programs::GuestProgram,
 ) -> Result<ShaderBinary, shader::Error> {
-    let entry = DispatchEntry::of(Generation::Gfx7, registers.get(COMPUTE_RESOURCES))?;
+    let resources = registers.get(COMPUTE_RESOURCES);
+    let entry = DispatchEntry::of(Generation::Gfx7, resources)?;
     let threads = |axis: u32| registers.get(COMPUTE_THREADS + axis);
-    let mut binary = ShaderRegisters::compute(registers.run(COMPUTE_USER_DATA, USER_DATA_WORDS));
+    // Only `USER_SGPR` of the sixteen words are loaded: the group numbers follow them, so a
+    // word past the count is never an SGPR (Sea Islands ISA, "Initial Compute State").
+    let user = (resources >> USER_SHIFT & USER_MASK) as usize;
+    let words = registers.run(COMPUTE_USER_DATA, USER_DATA_WORDS.min(user));
+    let mut binary = ShaderRegisters::compute(words);
     binary.workgroup_size = [threads(0), threads(1), threads(2)];
     binary.dispatch = Some(entry);
     Ok(ShaderBinary {

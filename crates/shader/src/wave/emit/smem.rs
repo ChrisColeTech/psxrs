@@ -1,7 +1,8 @@
 //! SMRD: scalar loads of guest memory. `s_load_dword*` reads at a 64-bit base in an SGPR
-//! pair; `s_buffer_load_dword*` at a buffer V#'s base, and a dword past the V#'s records
-//! reads 0. The immediate offset counts dwords, an SGPR offset bytes (Sea Islands ISA, SMRD).
-//! Every invocation of the wave loads the same words.
+//! pair; `s_buffer_load_dword*` at a buffer V#'s base, and a dword past the buffer's size
+//! (`stride * num_records`, or `num_records` bytes when the stride is 0) reads 0. The
+//! immediate offset counts dwords, an SGPR offset bytes (Sea Islands ISA, SMRD). Every
+//! invocation of the wave loads the same words.
 
 use rspirv::spirv::{Op, Word};
 
@@ -34,7 +35,16 @@ impl Emitter<'_> {
                 let descriptor = self.read_descriptor(base_operand)?;
                 let high = self.u(BASE_HIGH_MASK);
                 let high = self.uop(Op::BitwiseAnd, descriptor[1], high)?;
-                ((descriptor[0], high), Some(descriptor[2]))
+                // The whole buffer, as `buffer.rs` bounds a vector access (W1c.md §4 W-2).
+                let (sixteen, fourteen) = (self.u(16), self.u(14));
+                let ty = self.ty.u32;
+                let fields = [descriptor[1], sixteen, fourteen];
+                let stride = self.op(Op::BitFieldUExtract, ty, &fields)?;
+                let zero = self.u(0);
+                let raw = self.test(Op::IEqual, stride, zero)?;
+                let structured = self.uop(Op::IMul, stride, descriptor[2])?;
+                let size = self.select(raw, descriptor[2], structured)?;
+                ((descriptor[0], high), Some(size))
             }
             false => (self.read_pair(base_operand)?, None),
         };

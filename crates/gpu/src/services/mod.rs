@@ -50,7 +50,7 @@ pub use measured::read_kinds::READ_KINDS;
 pub use measured::{start_measuring, take_measures};
 pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
-pub use platform::{execute_compute, execute_copy, execute_wave};
+pub use platform::{LaneBound, execute_compute, execute_copy, execute_lane, execute_wave};
 pub use present_split::present_split_line;
 pub use stream_copies::{StreamCopies, take_stream_copies};
 pub use watch_check::{WatchChecks, watch_check_lines};
