@@ -2,7 +2,10 @@
 //! every descriptor the program names (`shader::dispatch_reads`) is made again in the test's
 //! 2 MiB of guest memory, each in its own 32 KiB area. A V# in user data keeps its dumped
 //! stride, swizzle and format words, its base moved (every other one 4 bytes off the device's
-//! alignment, so the lane path copies it) and its range capped at the area; a T# is the 8 x 8
+//! alignment, so the lane path copies it) and its range capped at the area, and one behind a
+//! pointer has a stride of 256, past any record a dumped program reads (with none, or a short
+//! one, the lanes of an indexed store write over each other's bytes, and which lands last is
+//! the device's choice, on both paths); a T# is the 8 x 8
 //! RGBA8 texture of `wave_images`; an S# in user data keeps its dumped words. A descriptor
 //! behind a pointer sits in a table area the pointer is made to name. Every other word of
 //! memory is a small integer (0-15), so a loop bound read from memory stays small.
@@ -17,6 +20,8 @@ use super::{wave_images, wave_programs};
 
 pub const AREA: u64 = 0x8000;
 pub const WORDS: usize = (2 << 20) / 4;
+/// The stride of a V# behind a pointer, whose real one the dump does not hold.
+const TABLE_STRIDE: u32 = 256;
 
 /// What a synthetic record writes: the user data, and guest words by address.
 pub struct Record {
@@ -87,6 +92,10 @@ impl Record {
                     words[1] |= old[1] & 0xffff_0000;
                     words[2] = old[2].min((AREA as u32 - 4) / stride.max(1));
                     words[3] = old[3];
+                } else {
+                    // No dumped words: a stride, so an indexed access's lanes part.
+                    words[1] |= TABLE_STRIDE << 16;
+                    words[2] = (AREA as u32 - 4) / TABLE_STRIDE;
                 }
                 words
             }

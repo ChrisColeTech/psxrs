@@ -146,3 +146,21 @@ fn a_scalar_load_through_a_table_reads_its_word() {
     assert_eq!(waves.read(64), [1234; 64]);
     assert_eq!(lanes.read(64), [1234; 64]);
 }
+
+/// D2: at a shared address the last active lane in lane order wins, as in the wave model.
+/// Expected to fail until W2c: the lane path stores in device order, [1, 0, ..] not [63, 39,
+/// ..] (L-1, W1c.md §4). Run it with `--ignored`.
+#[test]
+#[ignore = "L-1 (W1c.md §4): the lane path breaks D2 until W2c orders same-address stores"]
+fn the_last_active_lane_wins_a_same_address_store() {
+    if !enabled() {
+        return;
+    }
+    let user = buffer(GUEST, 0x1000);
+    let resources = wave_programs::STORE_RESOURCES;
+    let binary = binary(&wave_programs::SAME_ADDRESS, user, resources, [64, 1, 1]);
+    let memory = Memory::new();
+    let bound = lane(&binary, &memory);
+    let expected = wave_programs::same_address_expected();
+    assert_eq!(memory.read(expected.len()), expected, "{bound:?}");
+}
