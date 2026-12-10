@@ -61,7 +61,8 @@ impl Emitter<'_> {
             (false, _) => Capability::GroupNonUniformArithmetic,
         });
         if let SubgroupOp::Lane(lane) = op {
-            let id = self.wave_lane(value, u32::from(lane))?;
+            let looped = self.looped(index);
+            let id = self.wave_lane(value, u32::from(lane), looped)?;
             self.ids[index] = Some(id);
             return Ok(());
         }
@@ -94,6 +95,8 @@ impl Emitter<'_> {
         };
         let mut id = id.map_err(backend_error)?;
         match op {
+            // In a loop, the subgroup's own vote (`wave_first.rs`'s doc).
+            SubgroupOp::AnyInWave if self.looped(index) => {}
             SubgroupOp::AnyInWave => id = self.wave_vote(id)?,
             SubgroupOp::AnyInGroup => id = self.group_vote(id)?,
             _ => {}

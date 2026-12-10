@@ -105,6 +105,7 @@ pub(crate) fn put_plan(out: &mut WordWriter, plan: &ResourcePlan) {
         words_binding,
         guest_map,
         thread_limits,
+        offsets,
         vertex_inputs,
         untyped,
     } = plan;
@@ -125,6 +126,7 @@ pub(crate) fn put_plan(out: &mut WordWriter, plan: &ResourcePlan) {
     out.optional(*words_binding);
     out.optional(*guest_map);
     out.optional(*thread_limits);
+    out.optional(*offsets);
     put_list(out, vertex_inputs, |out, input: &VertexInput| {
         let VertexInput {
             location,
@@ -160,6 +162,7 @@ pub(crate) fn take_plan(input: &mut WordReader) -> Read<ResourcePlan> {
         words_binding: input.optional()?,
         guest_map: input.optional()?,
         thread_limits: input.optional()?,
+        offsets: input.optional()?,
         vertex_inputs: take_list(input, |input| {
             let location = byte(input)?;
             let fetch_index = byte(input)?;

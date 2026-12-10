@@ -144,6 +144,9 @@ impl Context {
 impl Drop for Context {
     fn drop(&mut self) {
         self.pipeline_cache.finish(&self.device);
+        // SAFETY: this context owns the device; nothing is left running on it at its drop.
+        let _ = unsafe { self.device.device_wait_idle() };
+        self.queue.destroy(&self.device);
         // SAFETY: this context owns the device and instance, and resources drop before it.
         unsafe {
             self.device.destroy_device(None);

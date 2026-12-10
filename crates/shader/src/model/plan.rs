@@ -145,6 +145,11 @@ pub struct ResourcePlan {
     /// Where the word block holds a dispatch's size in threads, as three words (x, y, z),
     /// when the dispatch may end inside a group. They come after every other word.
     pub thread_limits: Option<u32>,
+    /// Where a dispatch's word block holds one word per buffer in `buffers`, in that order:
+    /// the bytes its binding starts before the V#'s base (a multiple of 4; 0 unless the runner
+    /// binds it aligned down, `gpu` `wave_lane_places.rs`). After every other word.
+    /// reference-matched: shadPS4 `video_core/renderer_vulkan/vk_rasterizer.cpp:872-879`.
+    pub offsets: Option<u32>,
     /// The vertex input locations the compiled module declares.
     pub vertex_inputs: Vec<VertexInput>,
     /// Where each gfx7 untyped load's V# is, in program order: the draw reads word 3 of each

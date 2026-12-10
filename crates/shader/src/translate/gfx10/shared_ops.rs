@@ -121,8 +121,7 @@ impl Translator<'_> {
             }
             let data = register(instruction.sources[source], index);
             let value = self.read(instruction, data)?;
-            // D2 across a wave's lanes at one dword (`store_order.rs`).
-            self.ordered_shared_store(instruction, place, value)?;
+            self.shared_store(instruction, place, value)?;
         }
         for (index, value) in loaded.into_iter().enumerate() {
             let target = register(instruction.destination, step + index as u8);

@@ -18,7 +18,6 @@ mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
 mod host_spans;
-mod lane_buffers;
 mod lane_entry;
 mod loader;
 mod mesh;
@@ -34,9 +33,12 @@ mod subgroups;
 mod table_limits;
 mod vulkan;
 mod wave_bank;
+mod wave_flight;
 mod wave_memory;
+mod wave_retire_causes;
 mod wave_run;
 mod wave_status;
+mod wave_stream;
 mod wave_table;
 
 pub(crate) use compute::{Binding, Compute, Kind};
@@ -46,7 +48,6 @@ pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
 pub(crate) use host_spans::{HostSpan, HostSpans};
-pub(crate) use lane_buffers::LaneMemory;
 pub use lane_entry::{LaneBound, execute_lane};
 pub(crate) use present::Presenter;
 pub(crate) use render::{
@@ -55,4 +56,6 @@ pub(crate) use render::{
 };
 pub use vulkan::{execute_compute, execute_wave};
 pub(crate) use wave_bank::WaveBank;
-pub(crate) use wave_run::{WaveDispatch, WaveRunner};
+pub(crate) use wave_flight::WaveFlight;
+pub(crate) use wave_retire_causes::because;
+pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};

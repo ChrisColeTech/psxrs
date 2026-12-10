@@ -40,7 +40,8 @@ pub fn execute_wave(
     let sections = guest
         .sections()
         .ok_or_else(|| Error::Request("the wave model needs guest memory as sections".into()))?;
-    let mut runner = WaveRunner::create(Arc::clone(&context), None)?;
+    let flight = Arc::new(super::WaveFlight::default());
+    let mut runner = WaveRunner::create(Arc::clone(&context), None, flight)?;
     let mut device = super::RenderDevice::create(&context)?;
     let mut compute = super::Compute::create(context)?;
     let gds = match module.uses_gds {
@@ -53,11 +54,12 @@ pub fn execute_wave(
         user: &binary.registers.user_sgprs,
         groups,
         gds,
+        writes: None,
     };
     let mut texels = TexelCache::default();
     let runners = (&mut runner, &mut texels);
     run_wave(runners, &run, (guest, sections), Some(&mut device))?;
-    // A dispatch without images may be put off (`wave_batch.rs`): it has run once this returns.
+    // A dispatch without images may be put off (`wave_stream.rs`): it has run once this returns.
     runner.settle().map(|_| ())
 }
 

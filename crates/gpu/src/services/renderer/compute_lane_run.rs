@@ -1,8 +1,13 @@
-//! One lane-path dispatch on the device (docs/waves/W1c.md §1): its inputs resolved by
-//! `DispatchModule::lane_inputs` with no dispatch proofs, its buffers bound in place in
-//! imported guest memory (`platform/lane_buffers.rs`), its images as the draws bind them
-//! (`compute_lane_images.rs`), run once and waited for; copied stored ranges and stored images
-//! are then written back to guest memory.
+//! One lane-path dispatch on the device (docs/waves/W1c.md §1, docs/waves/L1-GFX7.md H1-H4):
+//! its inputs resolved by `DispatchModule::lane_inputs` with no dispatch proofs, then recorded
+//! by the wave runner with the dispatches before it and not waited for
+//! (`platform/wave_lane.rs`): its buffers bound in place in imported guest memory or copied by
+//! the device, its images as the draws bind them (`compute_lane_images.rs`). The descriptors
+//! are read by the CPU, as shadPS4 reads them; a read waits for the runs in flight only where
+//! their writes may land (`platform/wave_flight.rs`). A dispatch with images runs alone, and a
+//! stored image is then written back to guest memory.
+
+use std::time::Duration;
 
 use ash::vk;
 use os::GuestAccess;
@@ -10,15 +15,17 @@ use os::sections::GuestSections;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, Work};
 
 pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
-use super::compute_lane_for::{image_tables, untyped_formats};
+use super::compute_lane_for::{image_tables, lane_ranges, untyped_formats};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
 use super::wave_texels::TexelCache;
 use crate::model::Error;
-use crate::services::platform::{Binding, Compute, DispatchRun, Kind, LaneMemory, RenderDevice};
+use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
 
 /// One dispatch of a lane module.
 pub(crate) struct LaneRun<'a> {
     pub module: &'a DispatchModule,
+    /// Names the module's pipeline across dispatches.
+    pub key: u64,
     pub user: &'a [u32],
     pub groups: [u32; 3],
     /// The guest's GDS, for a module that uses it.
@@ -30,11 +37,13 @@ pub(crate) struct LaneRun<'a> {
 /// How a lane dispatch went, when the device had no fault.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Lane {
-    /// It ran: buffers bound in place, buffers copied, images.
+    /// It ran: buffers bound in place, buffers copied, images; and the device's time when it
+    /// was waited for.
     Ran {
         direct: u32,
         copied: u32,
         images: u32,
+        gpu: Option<Duration>,
     },
     /// The module must be compiled for these first.
     Again(LaneFor),
@@ -52,7 +61,7 @@ pub(crate) fn uses_gds(module: &DispatchModule) -> bool {
 
 /// Runs `run` over guest memory. A render `device` is needed only for a module with images.
 pub(crate) fn run_lane(
-    (memory, compute, cache): (&mut LaneMemory, &mut Compute, &mut TexelCache),
+    (runner, cache): (&mut WaveRunner, &mut TexelCache),
     run: &LaneRun<'_>,
     (guest, sections): (&dyn GuestAccess, &dyn GuestSections),
     device: Option<&mut RenderDevice>,
@@ -122,56 +131,53 @@ pub(crate) fn run_lane(
             stores,
         }));
     }
-    let accesses = module.accesses().iter();
-    let stored: Vec<u32> = accesses
-        .filter(|it| it.stores)
-        .map(|it| it.binding)
-        .collect();
-    let mut buffers = memory.buffers(&inputs, &stored, (guest, sections))?;
-    if let Some(binding) = module.resources().gds_binding(uses_gds(module)) {
-        let gds = run
-            .gds
-            .ok_or_else(|| Error::Driver("a GDS module with no GDS".into()))?;
-        buffers.bindings.push(Binding {
-            binding,
-            kind: Kind::Kept(gds),
-            memory: 0,
-            offset: 0,
-            bytes: crate::constants::GDS_BYTES,
-        });
-    }
-    let (spirv, groups) = (inputs.spirv, inputs.groups);
-    let both = (&buffers.bindings[..], &buffers.memories[..]);
-    let (after, images) = match device {
-        None if inputs.images.is_empty() && inputs.samplers.is_empty() => (
-            compute.run_images(spirv, both, (&mut [], &[], &[]), groups)?,
-            0,
-        ),
+    let ranges = lane_ranges(module, &inputs);
+    let gds = match module.resources().gds_binding(uses_gds(module)) {
+        Some(binding) => {
+            let missing = || Error::Driver("a GDS module with no GDS".into());
+            Some((binding, run.gds.ok_or_else(missing)?))
+        }
+        None => None,
+    };
+    let lane = LaneDispatch {
+        key: run.key,
+        spirv: inputs.spirv,
+        groups: inputs.groups,
+        ranges: &ranges,
+        words: (inputs.resources.words_binding).map(|it| (it, &inputs.words[..])),
+        gds,
+    };
+    let (ran, images) = match device {
+        None if inputs.images.is_empty() && inputs.samplers.is_empty() => {
+            let defer = !super::compute_lane_times::wanted();
+            (runner.run_lane(&lane, sections, (&mut [], &[]), defer)?, 0)
+        }
         None => {
             let text = "a lane-path program that reads images, with no render device to hold them";
             return Err(Error::Unsupported(text.into()));
         }
         Some(device) => {
+            // Its texels are read from guest memory a dispatch put off may write.
+            crate::services::platform::because("lane images");
+            runner.settle()?;
             let found = lane_images(module, &inputs, (guest, Some(&*device), cache))?;
-            let run = DispatchRun {
-                spirv,
-                bindings: both.0,
-                memories: both.1,
-                groups,
-                samplers: &found.samplers,
-                arrays: &[],
-            };
-            let after = device.dispatch(compute, run, &found.images)?;
-            for texture in &found.written {
+            let ran =
+                device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
+                    runner.run_lane(&lane, sections, (images, samplers), false)
+                })?;
+            for texture in found.written.iter().filter(|_| ran.is_ok()) {
                 write_back(device, texture, guest)?;
             }
-            (after, found.images.len() as u32)
+            (ran, found.images.len() as u32)
         }
     };
-    buffers.write_back(&after, guest)?;
-    Ok(Lane::Ran {
-        direct: buffers.direct,
-        copied: buffers.copied,
-        images,
+    Ok(match ran {
+        Ok(ran) => Lane::Ran {
+            direct: ran.direct,
+            copied: ran.copied,
+            images,
+            gpu: ran.gpu,
+        },
+        Err(text) => Lane::Refused(text),
     })
 }

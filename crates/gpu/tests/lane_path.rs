@@ -76,30 +76,33 @@ fn an_aligned_buffer_is_bound_in_place() {
 }
 
 #[test]
-fn a_buffer_off_the_devices_alignment_is_copied() {
+fn a_buffer_off_the_devices_alignment_is_bound_aligned_down_in_place() {
     if !enabled() {
         return;
     }
     let (lanes, _, bound) = load_add(INPUT + 4, 0x100);
     assert_eq!(lanes.read(64), (0..64).map(|x| 4 * x).collect::<Vec<_>>());
-    assert_eq!((bound.direct, bound.copied), (1, 1));
+    assert_eq!((bound.direct, bound.copied), (2, 0));
 }
 
-/// A raw buffer load past the V#'s `num_records` returns 0 (Sea Islands ISA, 8.1.5).
+/// A raw buffer load past the V#'s `num_records` returns 0 (Sea Islands ISA, 8.1.5), its
+/// binding aligned or not.
 #[test]
 fn a_load_past_the_buffers_range_reads_zero() {
     if !enabled() {
         return;
     }
-    let (lanes, _, _) = load_add(INPUT, 0x80);
-    let expected = (0..64).map(|x| if x < 32 { 4 * x } else { x });
-    assert_eq!(lanes.read(64), expected.collect::<Vec<_>>());
-    assert_eq!(lanes.read(65)[64], POISON);
+    for input in [INPUT, INPUT + 4, INPUT + 12] {
+        let (lanes, _, _) = load_add(input, 0x80);
+        let expected: Vec<_> = (0..64).map(|x| if x < 32 { 4 * x } else { x }).collect();
+        assert_eq!(lanes.read(64), expected, "at {input:#x}");
+        assert_eq!(lanes.read(65)[64], POISON);
+    }
 }
 
-/// Four lanes' atomic adds land in place and through a copy, as in the wave model.
+/// Four lanes' atomic adds land in place, aligned and aligned down, as in the wave model.
 #[test]
-fn atomic_adds_land_in_place_and_through_a_copy() {
+fn atomic_adds_land_in_place_aligned_or_not() {
     if !enabled() {
         return;
     }
@@ -196,10 +199,12 @@ fn a_structured_buffers_last_element_is_read_whole() {
     assert_eq!(lanes.read(64), expected, "the lane path: {bound:?}");
 }
 
-/// D2: at a shared address the last active lane in lane order wins, as in the wave model. The
-/// lane path orders such stores (L-1, W1c.md §4; `translate/store_order.rs`, W2c.md §4).
+/// At a shared address the lane path keeps whichever active lane the device stored last, as
+/// shadPS4 does (docs/waves/L1-GFX7.md §5, §6; was W2c's L-1, the last active lane in lane
+/// order, which the wave model keeps): word 0 holds an odd lane, word 1 a lane below 40, and
+/// the stores apart (`8 + 4 * lane`) each lane's own.
 #[test]
-fn the_last_active_lane_wins_a_same_address_store() {
+fn a_same_address_store_keeps_one_active_lanes_word() {
     if !enabled() {
         return;
     }
@@ -209,5 +214,8 @@ fn the_last_active_lane_wins_a_same_address_store() {
     let memory = Memory::new();
     let bound = lane(&binary, &memory);
     let expected = wave_programs::same_address_expected();
-    assert_eq!(memory.read(expected.len()), expected, "{bound:?}");
+    let found = memory.read(expected.len());
+    assert!(found[0] % 2 == 1 && found[0] < 64, "{found:?} {bound:?}");
+    assert!(found[1] < 40, "{found:?} {bound:?}");
+    assert_eq!(found[2..], expected[2..], "{bound:?}");
 }

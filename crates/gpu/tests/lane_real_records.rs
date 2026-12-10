@@ -23,8 +23,15 @@ use wave_memory::enabled;
 
 /// Programs whose lane and wave results differ only in the order between waves (D3,
 /// docs/waves/S1.md §3): each blob that differs must hold the same records, of one of the
-/// strides given (its V#s'), in any order.
-const SETTLED: [(&str, &[usize], &str); 0] = [];
+/// strides given (its V#s'), in any order. Since L1-GFX7 R3 (docs/waves/L1-GFX7.md §5) a
+/// wave's appends take each lane's own slot, as shadPS4's do, so an appended list's records
+/// come in another order than the wave model's block per wave.
+const SETTLED: [(&str, &[usize], &str); 4] = [
+    ("9c61aa85", &[256], "L1-GFX7 R3, appends per lane"),
+    ("df95c20b", &[256], "L1-GFX7 R3, appends per lane"),
+    ("58652d72", &[256], "L1-GFX7 R3, appends per lane"),
+    ("aa2fefea", &[256], "L1-GFX7 R3, appends per lane"),
+];
 
 /// Whether every blob that differs holds the same records at one of `strides`; with
 /// `PSXRS_LANE_SETS` set, each such blob's largest stride (to 256) that makes it so.

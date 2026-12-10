@@ -57,6 +57,11 @@ impl Translator<'_> {
         quad: bool,
     ) -> Result<(), Error> {
         self.lanes_laid_out(instruction, quad)?;
+        // A gfx7 dispatch's loops diverge per invocation, as shadPS4's do: a read inside one
+        // is its subgroup's (docs/waves/L1-GFX7.md §5, `backend/spirv/wave_first.rs`).
+        if self.gfx7_dispatch() {
+            return Ok(());
+        }
         let reason = "a read of another lane in a loop that may turn more often in some threads";
         self.frames
             .iter_mut()

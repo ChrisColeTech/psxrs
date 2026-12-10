@@ -135,10 +135,12 @@ impl Emitter<'_> {
                 ValueKind::Shuffle { value, lane } => self.shuffle(index, *value, *lane)?,
                 ValueKind::FirstOn(on) => self.first_on(index, *on)?,
                 ValueKind::FirstLaneWave(value, on) => {
-                    self.ids[index] = Some(self.first_lane_wave(*value, *on)?);
+                    let looped = self.looped(index);
+                    self.ids[index] = Some(self.first_lane_wave(*value, *on, looped)?);
                 }
                 ValueKind::WaveMask(on, half) => {
-                    self.ids[index] = Some(self.wave_mask(*on, *half)?);
+                    let looped = self.looped(index);
+                    self.ids[index] = Some(self.wave_mask(*on, *half, looped)?);
                 }
                 ValueKind::Subgroup(op, value) => self.subgroup(index, *op, *value)?,
                 ValueKind::TableImage {

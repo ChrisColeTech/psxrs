@@ -141,11 +141,12 @@ const WAVE_SLOTS: [u32; 8] = [
 /// D3 and W-7 (First Light's `df95c20b`, docs/waves/S1.md): a wave's appends take one
 /// contiguous block from the counter, its lanes in lane order, whatever order the waves of
 /// the group take theirs in. A group of four waves of 64 each add 1: each wave's slots are its
-/// base plus its lane, and the bases are the four blocks. The lane path once added every
-/// wave's low half before any high half, and the wave model added lane by lane, so a wave's
-/// two halves took two blocks in the device's order.
+/// base plus its lane, and the bases are the four blocks. The lane path now adds each lane's
+/// own atomic in the device's order, as shadPS4 does (docs/waves/L1-GFX7.md §5, §6): every
+/// lane gets a slot of its own, the 256 slots 0..256 in some order; only the wave model's
+/// are a block per wave.
 #[test]
-fn a_waves_appends_take_one_block_on_both_paths() {
+fn a_waves_appends_take_one_block_in_the_wave_model_and_own_slots_on_the_lane_path() {
     if !enabled() {
         return;
     }
@@ -161,7 +162,15 @@ fn a_waves_appends_take_one_block_on_both_paths() {
     gpu::execute_lane(&binary, [1, 1, 1], &lanes).unwrap_or_else(|error| panic!("{error:?}"));
     gpu::execute_wave(&binary, STORE_RESOURCES, [1, 1, 1], &waves)
         .unwrap_or_else(|error| panic!("{error:?}"));
-    for (memory, path) in [(&lanes, "the lane path"), (&waves, "the wave model")] {
+    assert_eq!(lanes.read(1), vec![256], "the lane path: the counter");
+    let mut slots = lanes.read_at(GUEST + 0x100, 256);
+    slots.sort_unstable();
+    assert_eq!(
+        slots,
+        (0..256).collect::<Vec<u32>>(),
+        "the lane path: own slots"
+    );
+    for (memory, path) in [(&waves, "the wave model")] {
         assert_eq!(memory.read(1), vec![256], "{path}: the counter");
         let slots = memory.read_at(GUEST + 0x100, 256);
         let mut bases: Vec<u32> = slots.chunks(64).map(|wave| wave[0]).collect();

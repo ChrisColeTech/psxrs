@@ -21,8 +21,22 @@ pub enum QueuedWrite {
     },
 }
 
+/// The device work in flight as the host's own reads and writes of guest memory see it
+/// (docs/waves/W3.md §3).
+pub trait DeviceWrites: Send + Sync {
+    /// Returns once the host may read (or, with `write`, write) `length` bytes at `address`:
+    /// the device work sent before now that may write them (or, for a write, use them) ended.
+    fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error>;
+}
+
 /// What turns a draw into pixels.
 pub trait Renderer {
+    /// What the host's reads and writes of guest memory wait for, when the renderer leaves
+    /// device work in flight past the packet that made it.
+    fn device_writes(&self) -> Option<std::sync::Arc<dyn DeviceWrites>> {
+        None
+    }
+
     /// Executes one draw with the registers as they stand. It may be put off until `finish`,
     /// so **it must not read guest memory after this returns**: later packets may change it.
     fn draw(

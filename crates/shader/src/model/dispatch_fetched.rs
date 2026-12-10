@@ -129,6 +129,13 @@ impl DispatchModule {
             }
             words.extend(limits);
         }
+        if let Some(first) = plan.offsets {
+            // After the thread limits, whether or not this dispatch's size gives them.
+            if (first as usize) < words.len() {
+                return refuse(format!("the binding offsets are at word {first}"));
+            }
+            words.resize(first as usize + plan.buffers.len(), 0);
+        }
         Ok(words)
     }
 }

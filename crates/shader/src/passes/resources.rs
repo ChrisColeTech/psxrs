@@ -152,9 +152,17 @@ pub(crate) fn discover(
         number(std::iter::once((first, &mut limits)))?;
         plan.thread_limits = Some(limits);
     }
+    if registers.dispatch.is_some() && !plan.buffers.is_empty() {
+        let limits = plan.thread_limits.map_or(0, |_| 3);
+        let first = words.len() + plan.fetched.len() * FetchedWord::COUNT + limits;
+        let mut offsets = 0;
+        number(std::iter::once((first, &mut offsets)))?;
+        plan.offsets = Some(offsets);
+    }
     let next = plan.buffers.len() + plan.images.len() + plan.samplers.len();
     let next = next + plan.fetched.len() + plan.built.len() + plan.built_images.len() + tables;
-    if !words.is_empty() || !plan.fetched.is_empty() || plan.thread_limits.is_some() {
+    let any = !words.is_empty() || !plan.fetched.is_empty() || plan.thread_limits.is_some();
+    if any || plan.offsets.is_some() {
         let mut binding = 0;
         number(std::iter::once((next, &mut binding)))?;
         plan.words_binding = Some(binding);

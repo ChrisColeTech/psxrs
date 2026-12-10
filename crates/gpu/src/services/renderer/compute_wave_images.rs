@@ -9,8 +9,7 @@
 //! its guest memory after the dispatch, so the memory holds what the console's would.
 
 use ash::vk;
-use os::GuestAccess;
-use os::sections::GuestSections;
+use os::{GuestAccess, sections::GuestSections};
 use shader::wave_layout::{PARAM_SAMPLER_WORD, PARAM_SLOT_WORDS, PARAM_USER_WORDS};
 use shader::{TexelNumber, WaveModule};
 
@@ -130,7 +129,7 @@ fn bound(
     })
 }
 
-/// A wave-model dispatch: its module, the user data and the groups it runs.
+/// A wave-model dispatch: its module, user data, groups and writes (`compute_wave_writes.rs`).
 pub(crate) struct WaveRun<'a> {
     pub module: &'a WaveModule,
     /// Names the module's pipeline across dispatches.
@@ -138,6 +137,7 @@ pub(crate) struct WaveRun<'a> {
     pub user: &'a [u32],
     pub groups: [u32; 3],
     pub gds: Option<vk::Buffer>,
+    pub writes: Option<&'a [(u64, u64)]>,
 }
 
 fn dispatch<'a>(run: &'a WaveRun<'_>, params: &'a [u32]) -> WaveDispatch<'a> {
@@ -149,6 +149,7 @@ fn dispatch<'a>(run: &'a WaveRun<'_>, params: &'a [u32]) -> WaveDispatch<'a> {
         params,
         groups: run.groups,
         gds: run.gds,
+        writes: run.writes,
     }
 }
 
@@ -169,13 +170,13 @@ pub(crate) fn run_wave(
         }
         let found = bound(run.module, run.user, guest, &|_| None, (None, cache))?;
         watch.mark(Phase::Bound);
-        // Its params are the user data alone: it may wait for the next one (`wave_batch.rs`).
+        // Its params are the user data alone: it goes into the stream (`wave_stream.rs`).
         let ran = runner.run(&dispatch(&found.params), sections, (&mut [], &[]), true);
         watch.finish(Phase::Waited);
         return ran;
     };
-    // The T#s it binds are read from guest memory a dispatch put off may write.
-    runner.settle()?;
+    // The T#s it binds are read through `guest`, which waits for a dispatch in flight that
+    // may write them (`platform/wave_flight.rs`).
     let found = bound(
         run.module,
         run.user,

@@ -87,12 +87,11 @@ impl Translator<'_> {
             self.binary(BinaryOp::ShiftRightLogical, packed, per_byte)?,
             self.binary(BinaryOp::ShiftRightLogical, ones, per_byte)?,
         ];
-        let length = u64::from(element_bits / BITS_PER_BYTE);
         // Where the update is in its record, as a buffer atomic names it (`buffer_atomic.rs`).
         let place = record.map_or((bytes, false), |(_, inside)| (inside, true));
         // An element past the V#'s range is dropped (`element_range.rs`).
         let element = self.element_inside(&descriptor, bytes)?;
-        self.ordered_store(instruction, (bytes, length), |this, lane| {
+        self.lane_store(|this, lane| {
             let lane = this.and(lane, element)?;
             let lane = this.slot_guard(&descriptor, (record, bytes), lane)?;
             this.masked_dword((buffer, dword, low), lane, place)?;

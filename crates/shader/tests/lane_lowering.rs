@@ -60,27 +60,17 @@ fn a_formatted_load_compiles_for_planning_then_for_its_v_sharp() {
     assert!(refused.to_string().contains("data format 6"), "{refused}");
 }
 
-/// D2 (L-1): the two stores at one address each in all lanes are ordered (a subgroup vote,
-/// the low half, a group barrier, the high half); the store at `8 + 4 * lane` is apart by
-/// proof and needs nothing. A group of 32 is one subgroup: no barrier.
+/// Stores land in the device's order, one per lane, as shadPS4's do (docs/waves/L1-GFX7.md
+/// §5, §6; was W2c's L-1 ordering: two group barriers and each same-address store twice): the
+/// three stores are three effects and no barrier, in a wave of 64 or 32.
 #[test]
-fn same_address_stores_are_ordered_and_stores_apart_by_proof_are_not() {
-    let module = compiles(
-        &SAME_ADDRESS,
-        buffer(AT, 0x1000),
-        STORE_RESOURCES,
-        [64, 1, 1],
-    );
-    assert_eq!(group_barriers(&module), 2);
-    let stores = (module.program().block.iter())
-        .filter(|it| matches!(it, Operation::StoreDword { .. }))
-        .count();
-    assert_eq!(stores, 5, "two stores twice, one once");
-    let module = compiles(
-        &SAME_ADDRESS,
-        buffer(AT, 0x1000),
-        STORE_RESOURCES,
-        [32, 1, 1],
-    );
-    assert_eq!(group_barriers(&module), 0);
+fn same_address_stores_are_each_lanes_own_with_no_barrier() {
+    for group in [[64, 1, 1], [32, 1, 1]] {
+        let module = compiles(&SAME_ADDRESS, buffer(AT, 0x1000), STORE_RESOURCES, group);
+        assert_eq!(group_barriers(&module), 0);
+        let stores = (module.program().block.iter())
+            .filter(|it| matches!(it, Operation::StoreDword { .. }))
+            .count();
+        assert_eq!(stores, 3, "each store once");
+    }
 }

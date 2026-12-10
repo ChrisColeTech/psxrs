@@ -182,8 +182,12 @@ impl Translator<'_> {
                 if ends_early || !threads.is_multiple_of(WAVE64_LANES) {
                     return Ok(None);
                 }
-                for frame in &mut self.frames {
-                    frame.together = Some(BARRIER_LOOP);
+                // A gfx7 dispatch's loops diverge per invocation; a vote inside one is its
+                // subgroup's (`backend/spirv/wave_vote.rs`, docs/waves/L1-GFX7.md §5).
+                if !self.gfx7_dispatch() {
+                    for frame in &mut self.frames {
+                        frame.together = Some(BARRIER_LOOP);
+                    }
                 }
                 Some(SubgroupOp::AnyInWave)
             }
