@@ -3,8 +3,7 @@
 //! target it reads, if any), and each distinct depth target's Z and stencil base addresses,
 //! so a dispatch that reads a stencil plane through its own T# can be told (docs/16 §5). A
 //! dispatch that binds a depth target's stencil aspect for a plane's T# (`stencil_planes.rs`)
-//! has the stencil it reads counted by value, each time the count changes (at most
-//! `STENCIL_COUNTS` times).
+//! has the stencil it reads counted by value now and then (`drawn_stencil`).
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -20,6 +19,7 @@ use crate::services::platform::{DispatchImage, RenderDevice};
 const SWITCH: &str = "PSXRS_DIAG_WAVE_TSHARPS";
 const FILL_SWITCH: &str = "PSXRS_DIAG_STENCIL_FILL";
 const STENCIL_COUNTS: usize = 24;
+const STENCIL_EVERY: usize = 30;
 
 pub(super) fn on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
@@ -95,22 +95,23 @@ pub(super) fn image(binding: u32, texture: &Texture, read: Option<u64>, guest: &
 }
 
 /// The stencil a dispatch is about to read through a plane's T#, counted by value from the
-/// device's image, when the count differs from the last one printed.
+/// device's image: every `STENCIL_EVERY`th such dispatch, `STENCIL_COUNTS` times in all (a
+/// read-back waits for the device), printed when the count differs from those before.
 pub(super) fn drawn_stencil(device: &mut RenderDevice, images: &[DispatchImage]) {
-    static PRINTED: AtomicUsize = AtomicUsize::new(0);
-    if !on() || PRINTED.load(Ordering::Relaxed) >= STENCIL_COUNTS {
-        return;
-    }
+    static SEEN: AtomicUsize = AtomicUsize::new(0);
     let plane = |it: &&DispatchImage| it.target.is_some_and(|t| t.address != it.key.address);
-    let Some(image) = images.iter().find(plane) else {
+    let Some(image) = images.iter().find(plane).filter(|_| on()) else {
         return;
     };
+    let seen = SEEN.fetch_add(1, Ordering::Relaxed);
+    if !seen.is_multiple_of(STENCIL_EVERY) || seen / STENCIL_EVERY >= STENCIL_COUNTS {
+        return;
+    }
     let depth = image.key.address;
     match device.read_stencil(depth) {
         Ok(Some(bytes)) => {
             let line = format!("diag stencil of {depth:#x} read {:?}", counts(&bytes));
             if first(line.clone()) {
-                PRINTED.fetch_add(1, Ordering::Relaxed);
                 eprintln!("{line}");
             }
         }
