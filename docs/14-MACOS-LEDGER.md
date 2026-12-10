@@ -229,6 +229,79 @@ control reads guest 17 instead of device 59 and accepts the unsupported store;
 restored fix passes 2/2. Agent workspace 5669/0; Mac/Windows-target clippy clean.
 Lead independently passed GPU-crate CPU tests, fmt and clippy and reviewed the
 source and device report. Live visual impact remains unproven. All owned PIDs exited.
+
+Next allocation **R18-BASELINE / WP0**, same agent, branch `r18-baseline` and worktree
+`/Users/chris/Projects/psxrs-r18-baseline` from the accepted stencil merge.
+Sole sequential heavy CPU grant: `cargo build --release --locked -p cli --bin
+psxrs-build` (1800 s); each exact game build in `docs/waves/R18-STENCIL.md:175-181`
+(7200 s each, eight jobs, external dumps read-only, worktree-local `games/` output).
+Both exact MoltenVK `play.py` commands at `R18-STENCIL.md:191-198` are granted
+sequentially: First Light 780 s, Second Son 600 s. Record owned harness/player PIDs
+at launch; quit via socket, confirm exit, kill only owned PIDs if needed. Owner's
+game may coexist; record concurrent load. Watch psxrs-only `preparedBytes` and
+`GPU Restart` events excluding the log process; stop on hang/device loss without
+automatic retry. Preserve captures/reports for lead review. No trace attachment
+granted until the agent supplies an installed template and exact command.
+
+WP0 trace grant (installed configuration confirmed by agent): attach only to the
+owned First Light player after an in-process capture confirms pier gameplay.
+One recording, 10 s duration, 60 s outer timeout, alongside the granted FL run:
+
+```sh
+xcrun xctrace record --template 'System Trace' \
+  --instrument 'Metal Application' --instrument 'GPU' --instrument 'Time Profiler' \
+  --attach "$PLAYER_PID" --time-limit 10s \
+  --output "$PWD/build/r18-baseline/fl-pier.trace" --no-prompt
+```
+
+Record profiler PID and load, confirm profiler exit; do not attach to the owner's
+game. Retain an unprofiled comparison window and report profiler overhead.
+
+**Owner priority revision:** fully finish one game at a time. First Light is the
+exclusive active title until controllable gameplay, about 60 fps and correct
+textures/graphics are demonstrated. Second Son work and its run grant are deferred;
+stop its owned build gracefully if still running, preserving game artifacts.
+WP0 now establishes First Light's baseline/critical path, followed by its scoped fixes.
+
+WP0 cold FL run ended at 271.4 s, 20/49 steps: capture retry discarded an explicit
+busy response and waited for a file without issuing another request while frames
+advanced. Socket quit succeeded; no device-fault watcher hits, all owned PIDs exited.
+Scope extension: fix `scripts/play_capture_retry.py` and its focused regression tests
+in the baseline worktree. Preserve the fixed deadline and ambiguous-timeout handling;
+retry completed busy requests only after frame progress. CPU test grant:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts
+-p 'test_play_capture*.py'`.
+Then one warm First Light repeat is granted: same command/source/ICD as WP0,
+label `wp0-fl-warm`, 780 s outer timeout, same PID/watch/quit rules. Carry the
+unused single 10 s pier trace grant forward; no trace ran during the cold attempt.
+
+R18-BASELINE completed: capture fix `3d9e42e6`, report `15ba669d`. Lead reran
+capture tests (21 pass), reviewed diff and pier capture. Warm route 49/49 steps,
+24 captures, clean quit; verdict still fails on 32 mutex-unlock refusals.
+Unprofiled pier 288.7/319.0 ms median/p95, concurrent owner load recorded; no
+controlled regression claim against historical timings. Graphics remain wrong.
+Profiler finalization failed and exceeded its outer limit during cleanup; exited,
+no trustworthy synchronized trace obtained. All owned run PIDs exited.
+
+Next wave **R18-FL-DRAW-PATH**, same agent, fresh branch `r18-fl-draw-path` from
+accepted baseline merge, reusing the baseline worktree's built game assets.
+Own narrow aggregate diagnostics in renderer request/recorder and platform hazard
+retirement, then the largest demonstrated avoidable cost in those boundaries.
+Brief first, preserve semantics; no blind queue-capacity increases.
+Sole sequential heavy CPU build/test allocation. Two First Light route runs granted
+(diagnostic baseline, then candidate), same MoltenVK/source/command as WP0,
+labels `r18-fl-draw-base` and `r18-fl-draw-fixed`, 780 s each, normal PID/watch/quit
+rules. One narrower trace during the baseline only, confirmed pier first:
+
+```sh
+xcrun xctrace record --template 'Metal System Trace' --instrument 'Time Profiler' \
+  --attach "$PLAYER_PID" --time-limit 6s \
+  --output "$PWD/build/r18-fl-draw-path/fl-pier-metal.trace" --no-prompt
+```
+
+180 s outer timeout includes finalization; terminate owned profiler on expiry,
+confirm exit, no retry. Record unprofiled windows separately. If two runs cannot
+establish a load-matched gain, report it unproven and request a bounded follow-up.
 The lead reviews and independently verifies before merging. Roadmap WP0 measurements
 remain owed; no new speed or graphics-completeness claim is made by this allocation.
 
