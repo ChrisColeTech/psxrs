@@ -84,14 +84,17 @@ impl WaveBank {
         self.counts[which].fetch_add(1, Ordering::Relaxed);
     }
 
+    fn create(&self, spirv: &[u32], kinds: &Kinds) -> Result<Objects, Error> {
+        crate::services::phases::pipeline_created();
+        Objects::create(&self.context, spirv, kinds)
+    }
+
     /// The pipeline and set for a dispatch of `spirv` with `kinds`.
     pub(super) fn take(self: &Arc<Self>, spirv: &[u32], kinds: &Kinds) -> Result<Objects, Error> {
         let bytes = words_bytes(spirv);
         let key = (key_of(&[&bytes]), kinds.clone());
         if self.flight.holds(&key) {
-            let made = |_: &Key| {
-                Objects::create(&self.context, spirv, kinds).map(|it| Mutex::new(Some(it)))
-            };
+            let made = |_: &Key| self.create(spirv, kinds).map(|it| Mutex::new(Some(it)));
             let (held, _) = self.flight.get_or_build(&key, made)?;
             self.flight.forget(&key);
             let taken = held.lock().unwrap_or_else(PoisonError::into_inner).take();
@@ -101,7 +104,7 @@ impl WaveBank {
             }
         }
         self.count(3);
-        let objects = Objects::create(&self.context, spirv, kinds)?;
+        let objects = self.create(spirv, kinds)?;
         let bank = Arc::downgrade(self);
         self.pool.submit(false, move || {
             if let Some(bank) = bank.upgrade() {
@@ -170,7 +173,7 @@ impl WaveBank {
                 .map(|it| u32::from_le_bytes(*it))
                 .collect()
         });
-        match words.map(|words| Objects::create(&self.context, &words, &key.1)) {
+        match words.map(|words| self.create(&words, &key.1)) {
             Some(Ok(objects)) => {
                 self.count(1);
                 self.flight.done(key.clone(), Mutex::new(Some(objects)));

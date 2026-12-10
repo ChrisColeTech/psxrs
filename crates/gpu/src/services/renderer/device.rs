@@ -3,7 +3,8 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 use super::DeviceRenderer;
 use super::compute_state;
@@ -14,10 +15,12 @@ use super::modules::Modules;
 use super::pool::Pool;
 use super::watch;
 use crate::constants::cache::KEPT_PIPELINES as KEPT;
-use crate::constants::cache::{KIND_DRAW_MODULE, KIND_WAVE_MODULE, PIPELINE_WORKERS};
+use crate::constants::cache::PIPELINE_WORKERS;
+use crate::constants::cache::{CACHE_SAVE_SECONDS, KIND_DRAW_MODULE, KIND_WAVE_MODULE};
 use crate::model::Error;
 use crate::model::gfx10::surfaces::Rendered;
 use crate::services::module_store::ModuleStore;
+use crate::services::phases::{MADE, TRANSLATING};
 use crate::services::platform::{Context, PipelineBank, RenderDevice, WaveBank};
 use crate::services::worker_pool::WorkerPool;
 
@@ -49,6 +52,7 @@ impl DeviceRenderer {
             waves,
         };
         kept.preload();
+        kept.save_while_made(context);
         Ok(Self {
             recorder: super::recorder::Recorder::new(device)?,
             modules,
@@ -69,7 +73,18 @@ impl DeviceRenderer {
     /// What the store and the banks have done, for the run's log.
     pub fn kept_lines(&self) -> Vec<String> {
         let store = self.kept.store.iter().map(|store| store.line());
-        let banks = [self.kept.pipelines.line(), self.kept.waves.line()];
+        let translating = Duration::from_nanos(TRANSLATING.load(Ordering::Relaxed));
+        let translated = format!(
+            "translation: {} modules translated in {:.0} ms, {} pipelines made",
+            MADE[0].load(Ordering::Relaxed),
+            translating.as_secs_f64() * 1000.0,
+            MADE[1].load(Ordering::Relaxed)
+        );
+        let banks = [
+            translated,
+            self.kept.pipelines.line(),
+            self.kept.waves.line(),
+        ];
         store.chain(banks).collect()
     }
 }
@@ -97,6 +112,38 @@ impl Kept {
             });
         if let Err(error) = started {
             eprintln!("module store: nothing read at boot: {error}");
+        }
+    }
+
+    /// Saves the device's pipeline cache every few seconds while new pipelines are made, so a
+    /// run that ends without a clean close keeps them too (a test run's `quit` ends the
+    /// process while the window closes). Until the device is gone.
+    fn save_while_made(&self, context: &Arc<Context>) {
+        if self.store.is_none() {
+            return;
+        }
+        let context = Arc::downgrade(context);
+        let started = std::thread::Builder::new()
+            .name("pipeline-cache-save".to_owned())
+            .spawn(move || {
+                let mut saved = 0;
+                loop {
+                    std::thread::sleep(Duration::from_secs(CACHE_SAVE_SECONDS));
+                    let Some(context) = context.upgrade() else {
+                        return;
+                    };
+                    let made = MADE[1].load(Ordering::Relaxed);
+                    if made == saved {
+                        continue;
+                    }
+                    match context.save_pipeline_cache() {
+                        Ok(_) => saved = made,
+                        Err(error) => eprintln!("pipeline cache not saved: {error}"),
+                    }
+                }
+            });
+        if let Err(error) = started {
+            eprintln!("pipeline cache: saved only at close: {error}");
         }
     }
 }

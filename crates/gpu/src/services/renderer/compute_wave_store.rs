@@ -11,7 +11,7 @@ use crate::constants::cache::KIND_WAVE_MODULE;
 use crate::formats::module_codec::{decode_wave, encode_wave};
 use crate::model::cache_record::key_of;
 use crate::services::module_store::ModuleStore;
-use crate::services::phases::{Phase, module_translated, timed};
+use crate::services::phases::{Phase, timed, translated};
 
 /// Names a wave module in the store.
 const KIND_TAG: &[u8] = b"gfx7 wave module";
@@ -25,8 +25,7 @@ fn store_key(binary: &ShaderBinary, resources: u32) -> [u8; 32] {
 }
 
 fn compiled(binary: &ShaderBinary, resources: u32) -> Result<WaveModule, shader::Error> {
-    module_translated();
-    compile_wave(binary, resources)
+    translated(|| compile_wave(binary, resources))
 }
 
 /// The store's module when it holds one, else compiled (and kept when the compile succeeds).

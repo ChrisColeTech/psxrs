@@ -57,9 +57,8 @@ impl Module {
         hash: u64,
     ) -> Result<DrawModule, Error> {
         let binary = key.binary();
-        crate::services::phases::module_translated();
         let stage = if key.vertex { "vertex" } else { "pixel" };
-        let compiled = shader::compile(&binary)
+        let compiled = crate::services::phases::translated(|| shader::compile(&binary))
             .map_err(|error| Error::Shader(format!("program {hash:016x} ({stage}): {error}")))?;
         super::super::shader_dump::dump(hash, stage, &compiled.spirv);
         let uses_gds = compiled

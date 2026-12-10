@@ -118,6 +118,18 @@ pub(crate) fn module_translated() {
     MADE[0].fetch_add(1, Ordering::Relaxed);
 }
 
+/// The time psxrs's own translation took, GCN to SPIR-V (PS4 draw and wave modules, W3c).
+pub(crate) static TRANSLATING: AtomicU64 = AtomicU64::new(0);
+
+/// Translates one module, counted and timed.
+pub(crate) fn translated<T>(work: impl FnOnce() -> T) -> T {
+    module_translated();
+    let start = Instant::now();
+    let done = work();
+    TRANSLATING.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    done
+}
+
 /// A Vulkan pipeline was created.
 pub(crate) fn pipeline_created() {
     MADE[1].fetch_add(1, Ordering::Relaxed);

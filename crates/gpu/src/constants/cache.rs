@@ -24,6 +24,8 @@ pub const KIND_WAVE_PIPELINE: u32 = 5;
 /// Threads that build pipelines. Most of a pipeline's time is the driver's shader compiler,
 /// which runs in processes of its own (MoltenVK's `MTLCompilerService`), so these mostly wait.
 pub const PIPELINE_WORKERS: usize = 8;
+/// How often the device's pipeline cache is saved while new pipelines are made.
+pub const CACHE_SAVE_SECONDS: u64 = 5;
 /// The most pipelines kept, each with its layouts: enough for every one an earlier run of a
 /// title made (First Light's pier route: 850, docs/16 §2.1).
 pub const KEPT_PIPELINES: usize = 4096;
