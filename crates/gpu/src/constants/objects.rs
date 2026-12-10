@@ -12,3 +12,5 @@ pub const VIEW_LOCK: &str = "image view cache lock poisoned";
 pub const TRANSFER_VIEW: &str = "a transfer-only image cannot have a sampled view";
 pub const COMPUTE_TEXEL_CHECK_ENV: &str = "PSXRS_DIAG_COMPUTE_TEXEL_CHECK";
 pub const TEXEL_WATCH_DISAGREEMENT: &str = "compute texel write-watch disagreement";
+pub const COMPUTE_TEXEL_AB_ENV: &str = "PSXRS_DIAG_COMPUTE_TEXEL_AB";
+pub const COMPUTE_TEXEL_AB_SECONDS: u64 = 10;

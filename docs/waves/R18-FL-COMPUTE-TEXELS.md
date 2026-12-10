@@ -58,9 +58,33 @@ GPU crate suite and both workspace clippy targets passed. Workspace:
 
 ## Verified
 
-No live cache check yet. Next run uses the same First Light source/image and
-MoltenVK, with only `--env PSXRS_DIAG_COMPUTE_TEXEL_CHECK=1` added, label
-`r18-fl-texels-check`, 780 s outer bound. Run supervision is the local verification
+Full-check run `20261210-175840-r18-fl-texels-check`: 49/49 steps, 496.1 s,
+clean socket quit; 17,172 proposed reuses compared with real guest bytes, zero
+disagreements. Harness/player 62428/62432 exited; no device-watch hits.
+Both contact sheets inspected; known white outlines/hair and washed-out lighting
+remain. Source/image unchanged.
+
+Skip run `20261210-180737-r18-fl-texels-fast`: 49/49 steps, 501.4 s, clean quit,
+15,093 skips, no device-watch hits; harness/player 65690/65694 exited. Captures
+still show the known graphics defects. Both reports fail on existing runtime
+mutex faults. No new draw/shader refusal beyond the known f64 fallback.
+
+The 350–380 s window was 183.591/190.191 ms median/p95 in checking mode
+(70–79% CPU load), versus 338.353/375.154 ms in skipping mode (26–36% load).
+This is not evidence of a gain; lower aggregate CPU load does not mean matched
+GPU load or game/worker scheduling. Owner's game builds/states differed.
+In the late route, compute-texel wall time was ~520 ms/10 s checking versus
+~368 ms/10 s skipping, but even 36 unskipped large surfaces still read ~6.57 GB.
+No universal “all reads eliminated” claim.
+
+Standing-authority follow-up: `PSXRS_DIAG_COMPUTE_TEXEL_AB` alternates check and
+skip every 10 s within one run, logs each mode boundary with Unix ms, and leaves
+the default policy unchanged. Analyze whole frame intervals at least 1 s away
+from switches/captures, at the same stationary pier; retain source/load identity.
+The separate alias correctness fix is constant across both modes in this run.
+Additional files: `renderer/texel_check.rs` and `constants/objects.rs`.
+
+Run supervision is the local verification
 helper `build/r18-fl-compute-texels/supervise.py`; it records expanded command,
 ICD, PIDs/load, psxrs-only device watch and clean-exit evidence. No source files
 are rewritten by this helper.

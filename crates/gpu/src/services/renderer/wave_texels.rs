@@ -3,16 +3,17 @@
 //! GuestAccess orders the watch/read against pending device writes. Checking mode reads even
 //! unchanged entries and refuses a stale hit, rather than hiding an invalidation error.
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use os::{GuestAccess, watch::Stamp};
 
-use crate::constants::objects::{
-    COMPUTE_TEXEL_CHECK_ENV, KEPT_WAVE_TEXEL_BYTES, TEXEL_WATCH_DISAGREEMENT,
-};
+use crate::constants::objects::{KEPT_WAVE_TEXEL_BYTES, TEXEL_WATCH_DISAGREEMENT};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::measured::draw_path::{self, Part};
+
+#[path = "texel_check.rs"]
+mod check;
 
 /// Every level's texels from the surface's guest bytes, as `gfx10::dispatch_images::texels`
 /// gives them.
@@ -51,9 +52,7 @@ impl TexelCache {
         bytes: u64,
         guest: &dyn GuestAccess,
     ) -> Result<Arc<Vec<Vec<u8>>>, Error> {
-        static CHECK: OnceLock<bool> = OnceLock::new();
-        let check = *CHECK.get_or_init(|| std::env::var_os(COMPUTE_TEXEL_CHECK_ENV).is_some());
-        let check = check || crate::services::watch_check::checking();
+        let check = check::checking();
         draw_path::timed(Part::ComputeTexels, || {
             self.levels_checked(texture, bytes, guest, check)
         })
