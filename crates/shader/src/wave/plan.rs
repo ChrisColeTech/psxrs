@@ -6,7 +6,8 @@
 //! - `Goto`/`Branch`: on to another segment in the same superstep (a scalar branch: the
 //!   condition is wave-uniform);
 //! - `Yield`: after an exchange — a lane mask a scalar read may see, `v_readfirstlane_b32`,
-//!   `v_readlane_b32`, `ds_append`/`ds_consume` — whose halves are written to workgroup
+//!   `v_readlane_b32`, `ds_append`/`ds_consume`, a whole-wave `buffer_atomic_add`
+//!   (`whole_wave_add`) — whose halves are written to workgroup
 //!   memory; the `Pull` segment that follows reads them back after the barrier;
 //! - `Wait`: `s_barrier`, until every wave of the group has reached it or ended;
 //! - `End`: `s_endpgm`, or the program running off its end.
@@ -53,10 +54,25 @@ pub(super) struct Plan {
     pub segments: Vec<Segment>,
 }
 
+/// MUBUF's `offen`, `idxen`, `glc` and `addr64` bits in its first dword.
+const MUBUF_OFFEN: u32 = 1 << 12;
+const MUBUF_IDXEN: u32 = 1 << 13;
+const MUBUF_GLC: u32 = 1 << 14;
+const MUBUF_ADDR64: u32 = 1 << 15;
+
+/// Whether the instruction is a `buffer_atomic_add` that returns what it found (`glc`) at an
+/// address every lane shares (no `offen`, `idxen` or `addr64`): the wave adds once and its
+/// lanes find one block in lane order (D3, `emit/atomic_wave.rs`).
+pub(super) fn whole_wave_add(name: &str, word: u32) -> bool {
+    let per_lane = MUBUF_OFFEN | MUBUF_IDXEN | MUBUF_ADDR64;
+    name == "buffer_atomic_add" && word & MUBUF_GLC != 0 && word & per_lane == 0
+}
+
 /// Whether the instruction exchanges words between the wave's halves.
 pub(super) fn exchanges(facts: &Facts, index: usize) -> bool {
     let name = facts.names[index].as_str();
-    (facts.full[index] && !facts.masks[index].is_empty())
+    whole_wave_add(name, facts.words[index])
+        || (facts.full[index] && !facts.masks[index].is_empty())
         || [
             "v_readfirstlane_b32",
             "v_readlane_b32",

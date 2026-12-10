@@ -66,6 +66,10 @@ impl Emitter<'_> {
             self.ids[index] = Some(id);
             return Ok(());
         }
+        if op == SubgroupOp::OtherHalf {
+            self.ids[index] = Some(self.other_half(value)?);
+            return Ok(());
+        }
         let graphics = matches!(self.binary.stage, ShaderStage::Pixel | ShaderStage::Vertex);
         if vote && graphics {
             self.graphics_vote()?;
@@ -85,7 +89,9 @@ impl Emitter<'_> {
             SubgroupOp::UnsignedMaximum => {
                 builder.group_non_uniform_u_max(word, None, scope, reduce, value, None)
             }
-            SubgroupOp::Lane(_) => return Err(Error::Spirv("a lane read is emitted first".into())),
+            SubgroupOp::Lane(_) | SubgroupOp::OtherHalf => {
+                return Err(Error::Spirv("a lane read is emitted first".into()));
+            }
         };
         let mut id = id.map_err(backend_error)?;
         match op {

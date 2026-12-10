@@ -13,14 +13,37 @@
 mod real_records;
 #[path = "support/record_memory.rs"]
 mod record_memory;
+#[path = "support/record_sets.rs"]
+mod record_sets;
 #[path = "support/wave_memory.rs"]
 mod wave_memory;
 
 use record_memory::RecordMemory;
 use wave_memory::enabled;
 
-/// Programs whose lane and wave results differ for a settled cause, and which (W2c.md §6).
-const SETTLED: [(&str, &str); 0] = [];
+/// Programs whose lane and wave results differ only in the order between waves (D3,
+/// docs/waves/S1.md §3): each blob that differs must hold the same records, of one of the
+/// strides given (its V#s'), in any order.
+const SETTLED: [(&str, &[usize], &str); 0] = [];
+
+/// Whether every blob that differs holds the same records at one of `strides`; with
+/// `PSXRS_LANE_SETS` set, each such blob's largest stride (to 256) that makes it so.
+fn as_sets(lanes: &RecordMemory, waves: &RecordMemory, strides: &[usize]) -> bool {
+    let (a, b) = (lanes.blobs(), waves.blobs());
+    if std::env::var("PSXRS_LANE_SETS").is_ok() {
+        for (at, _) in record_sets::blobs_as_sets(&a, &b, 4) {
+            let found = (1..=64).rev().map(|it| it * 4).find(|stride| {
+                let one = record_sets::blobs_as_sets(&a, &b, *stride);
+                one.iter().any(|(it, same)| *it == at && *same)
+            });
+            println!("    blob {at:#x}: the same records at stride {found:?}");
+        }
+    }
+    let each = |stride: &usize| record_sets::blobs_as_sets(&a, &b, *stride);
+    let found: Vec<_> = strides.iter().map(each).collect();
+    let blobs = found.first().map_or(0, Vec::len);
+    (0..blobs).all(|blob| found.iter().any(|it| it[blob].1))
+}
 
 /// The words that differ between two runs' blobs, as (address, lane, wave).
 fn differences(lanes: &RecordMemory, waves: &RecordMemory) -> Vec<(u64, u32, u32)> {
@@ -46,7 +69,7 @@ fn the_lane_path_leaves_what_the_wave_model_leaves_on_real_records() {
     }
     let only = std::env::var("PSXRS_LANE_RECORD").ok();
     let whole = std::env::var("PSXRS_LANE_GROUPS").as_deref() == Ok("all");
-    let (mut failed, mut exact) = (Vec::new(), 0);
+    let (mut failed, mut exact, mut benign) = (Vec::new(), 0, 0);
     for recorded in real_records::all(std::path::Path::new(&folder), only.as_deref()) {
         let (name, record, binary) = (&recorded.name, &recorded.record, &recorded.binary);
         let groups = if whole { record.groups } else { [1, 1, 1] };
@@ -81,12 +104,17 @@ fn the_lane_path_leaves_what_the_wave_model_leaves_on_real_records() {
         for (at, a, b) in differ.iter().take(listed.unwrap_or(8)) {
             println!("    {at:#x}: lane {a:#010x}, wave {b:#010x}");
         }
-        match SETTLED.iter().find(|it| name.ends_with(it.0)) {
-            Some((_, why)) if count > 0 => println!("    settled: {why}"),
+        let settled = SETTLED.iter().find(|it| name.ends_with(it.0));
+        let sets = count > 0 && as_sets(&lanes, &waves, settled.map_or(&[], |it| it.1));
+        match settled {
+            Some((_, _, why)) if sets => {
+                println!("    settled, the same records in another order: {why}");
+                benign += 1;
+            }
             _ if count > 0 => failed.push(name.clone()),
             _ => exact += 1,
         }
     }
-    println!("bit-exact: {exact}; failed: {failed:?}");
+    println!("bit-exact: {exact}; benign order: {benign}; failed: {failed:?}");
     assert!(failed.is_empty(), "lane and wave differ: {failed:?}");
 }

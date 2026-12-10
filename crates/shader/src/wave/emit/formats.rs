@@ -11,6 +11,7 @@ use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
 use super::buffer::Place;
+use super::element_bits::REACH;
 use crate::constants::wave::FORMAT_SIZES as SIZES;
 use crate::constants::wave::{FLAG_FORMAT, FORMAT_COUNTS as COUNTS, FORMAT_PACKED as PACKED};
 use crate::model::Error;
@@ -146,16 +147,19 @@ impl Emitter<'_> {
     /// The element's dwords a format reaches (the rest read 0).
     pub(super) fn element(&mut self, place: &Place, format: &Format) -> Result<[Word; 4], Error> {
         let bits = self.uop(Op::IMul, format.count, format.bits)?;
-        let mut words = [0; 4];
-        for (index, word) in (0..).zip(words.iter_mut()) {
-            let inside = self.inside(place, index * 4)?;
+        // Read where the element lies in its dwords (`element_bits.rs`).
+        let (start, shift) = self.element_start(place)?;
+        let bits = self.uop(Op::IAdd, bits, shift)?;
+        let mut placed = [0; REACH as usize];
+        for (index, word) in (0..).zip(placed.iter_mut()) {
+            let inside = self.inside_from(place, shift, index)?;
             let first = self.u(index * 32);
             let reached = self.test(Op::ULessThan, first, bits)?;
             let reads = self.test(Op::LogicalAnd, inside, reached)?;
-            let address = self.add_bytes(place.address, index * 4)?;
+            let address = self.add_bytes(start, index * 4)?;
             *word = self.guest_load(address, reads)?;
         }
-        Ok(words)
+        self.words_taken(placed, shift)
     }
 
     /// Component `index` of an element: its word, and the bit it starts at.

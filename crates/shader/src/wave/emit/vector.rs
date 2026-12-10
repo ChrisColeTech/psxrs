@@ -35,7 +35,7 @@ impl Emitter<'_> {
             "v_writelane_b32" => return self.lane_write(),
             "v_mbcnt_lo_u32_b32" | "v_mbcnt_hi_u32_b32" => return self.lanes_below(&name),
             "v_cndmask_b32" => {
-                let (no, yes) = (self.source(0)?, self.source(1)?);
+                let (no, yes) = (self.signed_word_source(0)?, self.signed_word_source(1)?);
                 let mask = self.lane_mask_source(2)?;
                 let chosen = self.lane_bit(mask)?;
                 let value = self.select(chosen, yes, no)?;
@@ -82,7 +82,7 @@ impl Emitter<'_> {
 
     fn integer(&mut self, name: &str) -> Result<Option<Word>, Error> {
         let binary = match name {
-            "v_mov_b32" => return self.source(0).map(Some),
+            "v_mov_b32" => return self.signed_word_source(0).map(Some),
             "v_mul_lo_u32" | "v_mul_lo_i32" => Op::IMul,
             "v_lshl_b32" | "v_lshlrev_b32" => Op::ShiftLeftLogical,
             "v_lshr_b32" | "v_lshrrev_b32" => Op::ShiftRightLogical,

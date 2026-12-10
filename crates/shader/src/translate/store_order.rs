@@ -10,7 +10,7 @@ use crate::model::{Error, Instruction, Operation, SharedOp, ValueId};
 
 impl Translator<'_> {
     /// Emits a store through `store`, given the lane's guard.
-    pub(super) fn lane_store(
+    pub(in crate::translate) fn lane_store(
         &mut self,
         mut store: impl FnMut(&mut Self, ValueId) -> Result<(), Error>,
     ) -> Result<(), Error> {

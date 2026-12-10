@@ -223,7 +223,7 @@ it would slow the game. Diagnosis before more fixing:
 | Wave | Lane | Worktree / branch | Owns | GPU grant |
 |---|---|---|---|---|
 | D2 compute cost | G (short) | `psxrs-d2` / `d2` | profiling of the hot pair on both paths; no fixes | device runs and profiles under the GPU lock |
-| S1 settle mismatches | C | `psxrs-s1` / `s1` | the 21 real-record mismatches; fixes on whichever path GCN shows wrong | device tests under the GPU lock |
+| S1 settle mismatches | C | **merged** `983f091c` (lead re-ran fmt, both clippys, workspace 5624/0) | wave model **W-5** (VOP3 abs/neg dropped on `v_mov_b32`/`v_cndmask_b32`), **W-6** (sub-dword element byte offset), **W-7** (a wave's atomic add takes one block; undefined start words); lane-path formats (`5b1e2375`, `929b8015`, `d7fe6238`) and D3; real records FL 66/71, SS 74/80. `docs/waves/S1.md` | stopped by the lead at the owner's switch to the shadPS4 approach; 8 of 19 left open (S1.md) |
 
 **GPU lock** (from round 3): the GPU belongs to whoever created the directory
 `/Users/chris/Projects/psxrs/build/gpu.lock` (`mkdir`, atomic; it fails if someone else holds it).

@@ -147,6 +147,55 @@ fn a_scalar_load_through_a_table_reads_its_word() {
     assert_eq!(lanes.read(64), [1234; 64]);
 }
 
+/// `buffer_load_format_x v4, v0, s[4:7], 0 idxen`; `v_lshlrev_b32 v3, 2, v0`;
+/// `s_waitcnt vmcnt(0)`; `buffer_store_dword v4, v3, s[0:3], 0 offen`; `s_endpgm`.
+const TAIL_LOAD: [u32; 7] = [
+    0xe000_2000,
+    0x8001_0400,
+    0x3406_0082,
+    0xbf8c_0f70,
+    0xe070_1000,
+    0x8000_0403,
+    0xbf81_0000,
+];
+
+/// A structured buffer is bounded by its element index (First Light's `d7fe6238`): 63 16-bit
+/// elements end two bytes into the dword of the last one, which both paths read. The lane
+/// path bound the V#'s 126 bytes as 31 dwords and read the last element as 0.
+#[test]
+fn a_structured_buffers_last_element_is_read_whole() {
+    if !enabled() {
+        return;
+    }
+    let mut user = buffer(GUEST, 0x1000);
+    let word3 = 0xfac | 4 << 12 | 2 << 15;
+    user.extend([
+        INPUT as u32,
+        (INPUT >> 32) as u32 & 0xff | 2 << 16,
+        63,
+        word3,
+    ]);
+    let resources = wave_programs::PACKED_RESOURCES;
+    let binary = binary(&TAIL_LOAD, user, resources, [64, 1, 1]);
+    let mut memories = [Memory::new(), Memory::new()];
+    for memory in &mut memories {
+        for dword in 0..32 {
+            memory.put(
+                INPUT + 4 * dword,
+                (0x100 + 2 * dword as u32 + 1) << 16 | (0x100 + 2 * dword as u32),
+            );
+        }
+    }
+    let [lanes, waves] = memories;
+    let bound = lane(&binary, &lanes);
+    wave(&binary, resources, &waves);
+    let expected: Vec<u32> = (0..64)
+        .map(|it| if it < 63 { 0x100 + it } else { 0 })
+        .collect();
+    assert_eq!(waves.read(64), expected, "the wave model");
+    assert_eq!(lanes.read(64), expected, "the lane path: {bound:?}");
+}
+
 /// At a shared address the lane path keeps whichever active lane the device stored last, as
 /// shadPS4 does (docs/waves/L1-GFX7.md §5, §6; was W2c's L-1, the last active lane in lane
 /// order, which the wave model keeps): word 0 holds an odd lane, word 1 a lane below 40, and

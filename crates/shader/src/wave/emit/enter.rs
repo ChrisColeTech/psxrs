@@ -33,7 +33,7 @@ impl Emitter<'_> {
         let cleared = [var.vcc[0], var.vcc[1], var.m0, var.scc, var.pc, var.state];
         let cleared: Vec<Word> = cleared
             .into_iter()
-            .chain([var.step, var.barriers, var.dirty])
+            .chain([var.step, var.barriers, var.dirty, var.stores])
             .collect();
         // The SGPRs are workgroup memory, which starts with what an earlier group left.
         let cleared = cleared.into_iter().chain(self.var.sgpr.clone());
@@ -64,7 +64,14 @@ impl Emitter<'_> {
             self.store(variable, id)?;
             next += 1;
         }
-        self.enter_threads(wave, lane)
+        self.enter_threads(wave, lane)?;
+        // The wave's count of its low half's stores (`order.rs`, `atomic_wave.rs`) is
+        // workgroup memory too: an earlier group's count would let the high half run ahead.
+        // The barrier keeps a half from reading it before its wave's lane 0 has cleared it.
+        let first = self.test(Op::IEqual, lane, zero)?;
+        let order = self.shared_word(self.io.order, wave)?;
+        self.when(first, |emitter| emitter.store(order, zero))?;
+        self.barrier()
     }
 
     fn enter_threads(&mut self, wave: Word, lane: Word) -> Result<(), Error> {

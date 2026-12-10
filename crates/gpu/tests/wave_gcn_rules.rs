@@ -1,5 +1,5 @@
 //! GCN rules the wave model broke, which the lane path's comparison found (docs/waves/W1c.md
-//! §4, W-1 to W-3). Each program (`llvm-mc -mcpu=bonaire`) runs as one 64-lane wave and every
+//! §4, W-1 to W-3; docs/waves/S1.md, W-5 and W-6). Each program (`llvm-mc -mcpu=bonaire`) runs as one 64-lane wave and every
 //! lane stores one word at `4 * lane`. Opt-in: `PSXRS_VULKAN=1`.
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
@@ -67,6 +67,69 @@ fn a_scalar_buffer_load_is_bounded_by_stride_times_records() {
         return;
     };
     assert_eq!(found, vec![0x1234_5678; 64]);
+}
+
+/// W-5: `v_cvt_f32_u32 v1, v0`; `v_mov_b32_e64 v2, -v1` (`d3020002 20000101`, the form First
+/// Light's `9d7fe9cd` has at 0x4c0; LLVM's assembler takes no modifier on it). VOP3's negate
+/// acts on every source (Sea Islands ISA, VOP3 NEG), so each lane stores `-lane`.
+#[test]
+fn a_long_move_negates_its_source() {
+    let body = [0x7e02_0d00, 0xd302_0002, 0x2000_0101];
+    let Some(found) = run(&body, &[], &Memory::new()) else {
+        return;
+    };
+    let expected: Vec<u32> = (0..64).map(|lane| (-(lane as f32)).to_bits()).collect();
+    assert_eq!(found, expected);
+}
+
+/// W-5: `v_cvt_f32_u32 v1, v0`; `v_and_b32 v3, 1, v0`; `v_cmp_eq_u32_e64 s[18:19], 1, v3`;
+/// `v_sub_f32 v4, 0, v1`; `v_cndmask_b32_e64 v2, -v1, |v4|, s[18:19]`. Even lanes take
+/// `-lane`, odd lanes `|-lane|`: the modifiers act on the selected words.
+#[test]
+fn a_long_conditional_move_applies_its_modifiers() {
+    let body = [
+        0x7e02_0d00,
+        0x3606_0081,
+        0xd184_0012,
+        0x0002_0681,
+        0x0808_0280,
+        0xd200_0202,
+        0x204a_0901,
+    ];
+    let Some(found) = run(&body, &[], &Memory::new()) else {
+        return;
+    };
+    let value = |lane: u32| {
+        if lane & 1 == 1 {
+            lane as f32
+        } else {
+            -(lane as f32)
+        }
+    };
+    let expected: Vec<u32> = (0..64).map(|lane| value(lane).to_bits()).collect();
+    assert_eq!(found, expected);
+}
+
+/// W-6: `buffer_load_format_x v2, v0, s[4:7], 0 idxen`; `s_waitcnt vmcnt(0)`, through a V#
+/// of data format 16 UINT and stride 2: element `l` is bytes `2l` and `2l + 1`, the high half
+/// of its dword for odd `l`. The wave model once read every element from bit 0 of its dword.
+#[test]
+fn a_sixteen_bit_element_reads_its_own_two_bytes() {
+    let mut memory = Memory::new();
+    let table = GUEST + 0x800;
+    let word = |i: u32| (0x8000 + 2 * i + 1) << 16 | (0x4000 + 2 * i);
+    for i in 0..32 {
+        memory.put(table + 4 * u64::from(i), word(i));
+    }
+    let descriptor = [table as u32, 2 << 16, 64, 4 | 4 << 12 | 2 << 15];
+    let body = [0xe000_2000, 0x8001_0200, 0xbf8c_0f70];
+    let Some(found) = run(&body, &descriptor, &memory) else {
+        return;
+    };
+    let expected: Vec<u32> = (0..64)
+        .map(|l| (word(l / 2) >> (16 * (l & 1))) & 0xffff)
+        .collect();
+    assert_eq!(found, expected);
 }
 
 /// W-1: `v_mov_b32 v1, s4`; `v_mov_b32 v4, s5`; `v_mad_f32 v2, v1, v1, v4`, with s4 = 1 +
