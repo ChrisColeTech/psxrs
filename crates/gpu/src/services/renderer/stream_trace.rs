@@ -22,6 +22,10 @@ pub(super) fn described(
     view: &BufferView,
     bytes: &[u8],
 ) {
+    // Every stream of every draw comes here: the variable is read once, not each time.
+    if !on() {
+        return;
+    }
     let asked = std::env::var(STREAM_REACH_ENV).ok();
     let asked = asked.and_then(|it| u64::from_str_radix(it.trim_start_matches("0x"), 16).ok());
     if asked != Some(hash) {

@@ -50,6 +50,10 @@ impl Emitter<'_> {
                 self.builder.decorate(layer, Decoration::Flat, []);
                 self.layer = Some(layer);
             }
+            Input::FrontFace if self.front_face.is_none() => {
+                let boolean = self.builder.type_bool();
+                self.front_face = Some(self.built_in(class, boolean, BuiltIn::FrontFacing));
+            }
             _ => {}
         }
     }
@@ -170,11 +174,9 @@ impl Emitter<'_> {
             } => return self.vertex_word(index, (attribute, channel, vertex)),
             Input::MeshWaveInfo => self.mesh_wave_info()?,
             Input::FrontFace => {
-                // `gl_FrontFacing` is a bool; the hardware's register word is 1 for a front
-                // face. The variable is declared here, once per value read.
-                let class = StorageClass::Input;
+                // `gl_FrontFacing` is a bool; the hardware's register word is 1 for a front face.
                 let boolean = self.builder.type_bool();
-                let variable = self.built_in(class, boolean, BuiltIn::FrontFacing);
+                let variable = self.front_face.ok_or_else(|| Self::missing("the face"))?;
                 let facing = self
                     .builder
                     .load(boolean, None, variable, None, [])

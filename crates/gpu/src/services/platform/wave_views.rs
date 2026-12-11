@@ -28,7 +28,7 @@ impl WaveViews {
             return Ok(*view as u64);
         }
         let handle = sections.open(section).map_err(Error::Driver)?;
-        let view = map_view(handle, section).map_err(Error::Driver)?;
+        let view = map_view(handle, section, None).map_err(Error::Driver)?;
         self.mapped.insert(key, view);
         Ok(view as u64)
     }

@@ -35,7 +35,7 @@ impl Piece {
 mod views;
 // The draw tests' copy of this file maps views but never unmaps one.
 #[allow(unused_imports)]
-pub(super) use views::{map_view, unmap_view};
+pub(super) use views::{Window, map_view, unmap_view};
 
 fn bound(
     context: &Context,

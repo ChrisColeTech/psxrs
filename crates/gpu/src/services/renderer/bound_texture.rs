@@ -62,7 +62,11 @@ pub(super) fn texture(
         };
         texture_bytes_since(kept, since, (memory, pool), (key.address, count), whole)
     };
-    let (bytes, stamp) = texture_watch::after_look(kept, watched, (key.address, count), read)?;
+    let looked = texture_watch::after_look(kept, watched, (key.address, count), read);
+    let (bytes, stamp) = looked.map_err(|error| match error {
+        Error::Guest(why) => Error::Guest(format!("{why}; as {shape:?}, T# {texture:?}")),
+        other => other,
+    })?;
     pool.cache_texture(key.address, count, bytes.clone(), stamp);
     Ok(Bound::Texture(TextureSpec {
         key,

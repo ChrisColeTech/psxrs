@@ -135,7 +135,14 @@ fn add(
         let mut bytes = match pool.read_this_draw(address, count) {
             Some(bytes) => bytes,
             None => {
-                let bytes = read(Kind::Buffers, (memory, pool), address, count)?;
+                let read = read(Kind::Buffers, (memory, pool), address, count);
+                let bytes = read.map_err(|error| match error {
+                    Error::Guest(why) => {
+                        let binding = buffer.binding;
+                        Error::Guest(format!("{why}; binding {binding}, V# {view:?}"))
+                    }
+                    other => other,
+                })?;
                 pool.read_in_this_draw(address, &bytes);
                 bytes
             }

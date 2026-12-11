@@ -65,6 +65,19 @@ fn load_add(input: u64, bytes: u32) -> (Memory, Memory, LaneBound) {
     (lanes, waves, bound)
 }
 
+/// Both ranges fit in place. They are bound there on a device that shares the host's memory,
+/// and on any device with `PSXRS_DIAG_LANE_IN_PLACE=1`; a card with memory of its own copies
+/// ranges this small by choice (`wave_lane_copy_plan.rs`). Run with and without the variable
+/// on such a card, both bindings are tested.
+fn bound_as_the_device_binds(bound: &LaneBound) {
+    let asked = std::env::var("PSXRS_DIAG_LANE_IN_PLACE").is_ok_and(|it| it == "1");
+    let found = (bound.direct, bound.copied);
+    match asked {
+        true => assert_eq!(found, (2, 0)),
+        false => assert!(matches!(found, (2, 0) | (0, 2)), "{found:?}"),
+    }
+}
+
 #[test]
 fn an_aligned_buffer_is_bound_in_place() {
     if !enabled() {
@@ -72,7 +85,7 @@ fn an_aligned_buffer_is_bound_in_place() {
     }
     let (lanes, _, bound) = load_add(INPUT, 0x100);
     assert_eq!(lanes.read(64), (0..64).map(|x| 4 * x).collect::<Vec<_>>());
-    assert_eq!((bound.direct, bound.copied), (2, 0));
+    bound_as_the_device_binds(&bound);
 }
 
 #[test]
@@ -82,7 +95,7 @@ fn a_buffer_off_the_devices_alignment_is_bound_aligned_down_in_place() {
     }
     let (lanes, _, bound) = load_add(INPUT + 4, 0x100);
     assert_eq!(lanes.read(64), (0..64).map(|x| 4 * x).collect::<Vec<_>>());
-    assert_eq!((bound.direct, bound.copied), (2, 0));
+    bound_as_the_device_binds(&bound);
 }
 
 /// A raw buffer load past the V#'s `num_records` returns 0 (Sea Islands ISA, 8.1.5), its

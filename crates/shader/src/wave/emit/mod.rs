@@ -7,6 +7,7 @@ mod binary64_add;
 mod binary64_calls;
 mod binary64_convert;
 mod binary64_fma;
+mod binary64_msb;
 mod binary64_mul;
 mod binary64_ops;
 mod binary64_pre;
