@@ -1,16 +1,25 @@
 //! Opt-in call-site tracing for one thread's synchronization calls, including condition waits.
-use std::sync::LazyLock;
-
 use super::{Call, Entry};
 use crate::{RegistryError, Value};
 
-static THREAD: LazyLock<Option<u64>> =
-    LazyLock::new(|| std::env::var("PSXRS_DIAG_SYNC_THREAD").ok()?.parse().ok());
+/// Snapshot at registry construction; disabled calls never query the environment.
+#[derive(Clone)]
+pub(super) struct Config(Option<u64>);
+
+impl Default for Config {
+    fn default() -> Self {
+        Self(
+            std::env::var("PSXRS_DIAG_SYNC_THREAD")
+                .ok()
+                .and_then(|text| text.parse().ok()),
+        )
+    }
+}
 
 pub(super) struct Trace(String);
 
-pub(super) fn enter(call: &Call<'_>, entry: Option<&Entry>) -> Option<Trace> {
-    if *THREAD != Some(call.thread) {
+pub(super) fn enter(config: &Config, call: &Call<'_>, entry: Option<&Entry>) -> Option<Trace> {
+    if config.0 != Some(call.thread) {
         return None;
     }
     let name = &entry?.name;

@@ -226,6 +226,17 @@ hosted even after multiple attempts." This is not a failed compiler/test gate,
 nor CI proof for the new merge.
 The new pushed revision requires its own CI result; `main` remains untouched.
 
+CI run `48688797046` for `3ab2941e`: Mac root and both launcher jobs passed,
+Windows root failed `os/tests/bound_imports.rs` (one allocation on a bound call).
+R18 sync tracing initialized its environment lookup lazily on the first call;
+that lookup allocates on Windows even with tracing absent. Narrow follow-up
+`R18-CI-SYNC-TRACE` moves diagnostic configuration into registry construction,
+preserving the allocation-free call gate. Actual Windows CI must verify the fix.
+Fix implemented; agent and lead independently passed all 527 OS tests, formatting
+and host/Windows-target OS clippy. The allocation assertion remains cold and strict,
+with a mutex-named fixture covering the tracing name filter. Report:
+`docs/waves/R18-CI-SYNC-TRACE.md`.
+
 ### Roadmap execution history (closed allocations, 2026-12-10)
 
 All allocations and worktree paths below are historical. They do not authorize a
