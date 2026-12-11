@@ -68,9 +68,13 @@ impl Allocation {
                 let allocation = vk::MemoryAllocateInfo::default()
                     .allocation_size(requirements.size)
                     .memory_type_index(created.memory_type);
-                // SAFETY: the selected memory type satisfies this image's requirements.
-                created.memory = unsafe { device.allocate_memory(&allocation, None) }
-                    .map_err(|error| vk_error("image memory allocation", error))?;
+                let kept = (context.image_memory).take(created.memory_type, requirements.size);
+                created.memory = match kept {
+                    Some(memory) => memory,
+                    // SAFETY: the selected memory type satisfies this image's requirements.
+                    None => unsafe { device.allocate_memory(&allocation, None) }
+                        .map_err(|error| vk_error("image memory allocation", error))?,
+                };
                 (created.memory, 0)
             }
         };
@@ -133,12 +137,20 @@ fn needs_view(usage: vk::ImageUsageFlags) -> bool {
 
 impl Drop for Allocation {
     fn drop(&mut self) {
+        // Its own memory is kept for the next image of its size (`memory_pool.rs`), unless
+        // the pool is full.
+        let pool = &self.context.image_memory;
         // SAFETY: all sampled view owners released their parent Arcs; submitted draws retain
         // their owners through completion (or P02 quarantine). Null partial handles are allowed.
+        // The memory is bound to nothing once its image is destroyed.
         unsafe {
             self.context.device.destroy_image_view(self.view, None);
             self.context.device.destroy_image(self.image, None);
-            self.context.device.free_memory(self.memory, None);
+            let own = (self.memory != vk::DeviceMemory::null()).then_some(self.memory);
+            let unkept = own.and_then(|memory| pool.give(self.memory_type, self.bytes, memory));
+            if let Some(memory) = unkept {
+                self.context.device.free_memory(memory, None);
+            }
         }
     }
 }

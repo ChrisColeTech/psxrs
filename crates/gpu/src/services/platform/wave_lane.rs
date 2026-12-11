@@ -28,6 +28,8 @@ mod copies;
 mod parts;
 #[path = "wave_lane_places.rs"]
 mod places;
+#[path = "wave_lane_copy_plan.rs"]
+mod plan;
 #[path = "wave_lane_record.rs"]
 mod record;
 

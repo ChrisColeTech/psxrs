@@ -40,7 +40,11 @@ impl Emitter<'_> {
         self.builder
             .begin_block(Some(then))
             .map_err(backend_error)?;
+        // A float view the read makes of one of its operands is made in this block, which
+        // does not dominate what comes after it: only the views made before stay known.
+        let outside = self.floats.clone();
         let found = read(self)?;
+        self.floats = outside;
         let last = self.current_label()?;
         self.builder.branch(merge).map_err(backend_error)?;
         self.builder

@@ -5,6 +5,7 @@ use ash::{Entry, Instance, vk};
 use super::device_features::Supported;
 use super::device_order::Place;
 use super::pipeline_cache::PipelineCache;
+use super::resources::MemoryPool;
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
@@ -62,6 +63,8 @@ pub(crate) struct Context {
     pub place: Place,
     /// Every pipeline this device makes goes through it; kept per title (docs/12 F9).
     pub pipeline_cache: PipelineCache,
+    /// The memory of images that are gone, for the next ones (`resources/memory_pool.rs`).
+    pub image_memory: MemoryPool,
 }
 
 impl Context {
@@ -131,6 +134,7 @@ impl Context {
                 supported: parts.supported,
                 place: parts.place,
                 pipeline_cache: parts.pipeline_cache,
+                image_memory: MemoryPool::default(),
             }),
             Err(error) => {
                 // SAFETY: instance was created above and no device escaped on failure.
@@ -146,6 +150,10 @@ impl Drop for Context {
         self.pipeline_cache.finish(&self.device);
         // SAFETY: this context owns the device; nothing is left running on it at its drop.
         let _ = unsafe { self.device.device_wait_idle() };
+        for memory in self.image_memory.drain() {
+            // SAFETY: an allocation of this device that its image gave up; bound to nothing.
+            unsafe { self.device.free_memory(memory, None) };
+        }
         self.queue.destroy(&self.device);
         // SAFETY: this context owns the device and instance, and resources drop before it.
         unsafe {

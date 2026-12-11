@@ -1,0 +1,64 @@
+//! Which of a lane dispatch's ranges the device copies into scratch slots
+//! (`wave_lane_copy_plan.rs`).
+
+use super::super::LaneRange;
+use super::{COPIES_MOST, COPY_MOST, copy_plan};
+
+fn range(address: u64, bytes: u64, stored: bool) -> LaneRange {
+    LaneRange {
+        binding: 0,
+        address,
+        bytes,
+        stored,
+        padded: None,
+        before: None,
+    }
+}
+
+/// The shape of First Light's skinning dispatch: three ranges read, one stored.
+fn skinning() -> [LaneRange; 4] {
+    [
+        range(0x8_4815_1700, 0x6ff0, false),
+        range(0x8_da38_5f10, 0x1_8bc0, false),
+        range(0x8_da4a_ef00, 0xc5e0, false),
+        range(0x8_6831_71ec, 0x2_51a0, true),
+    ]
+}
+
+#[test]
+fn a_card_with_its_own_memory_copies_small_ranges_read_or_stored() {
+    assert_eq!(copy_plan(&skinning(), &[true; 4], true), [true; 4]);
+}
+
+#[test]
+fn without_memory_of_its_own_only_what_does_not_fit_is_copied() {
+    let ranges = skinning();
+    assert_eq!(copy_plan(&ranges, &[true; 4], false), [false; 4]);
+    let fits = [true, false, true, false];
+    assert_eq!(copy_plan(&ranges, &fits, false), [false, true, false, true]);
+}
+
+#[test]
+fn ranges_that_share_bytes_one_of_them_stores_stay_in_place() {
+    // The module may read through one binding what it stored through the other.
+    let ranges = [range(0x1000, 0x100, false), range(0x1080, 0x100, true)];
+    assert_eq!(copy_plan(&ranges, &[true; 2], true), [false, false]);
+    let ranges = [range(0x1000, 0x100, true), range(0x1080, 0x100, true)];
+    assert_eq!(copy_plan(&ranges, &[true; 2], true), [false, false]);
+    // Two ranges only read over the same bytes are both copied.
+    let ranges = [range(0x1000, 0x100, false), range(0x1080, 0x100, false)];
+    assert_eq!(copy_plan(&ranges, &[true; 2], true), [true, true]);
+}
+
+#[test]
+fn a_large_range_and_the_ranges_past_the_dispatchs_share_stay_in_place() {
+    // A V# over a pool: hundreds of MiB of which the module reads a few dwords.
+    let pool = range(0x8_4802_2000, 0x21df_e000, false);
+    let small = range(0x1000, 64, false);
+    assert_eq!(copy_plan(&[pool, small], &[true; 2], true), [false, true]);
+    let ranges: Vec<LaneRange> = (0..6).map(|at| range(at << 32, COPY_MOST, false)).collect();
+    let copied = copy_plan(&ranges, &[true; 6], true);
+    let within = (COPIES_MOST / COPY_MOST) as usize;
+    assert_eq!(copied.iter().filter(|it| **it).count(), within);
+    assert!(copied[..within].iter().all(|it| *it));
+}
