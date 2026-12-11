@@ -94,15 +94,16 @@ fn what_a_kept_buffer_saves() {
     }
 }
 
-/// A buffer comes back with exactly the length asked for, whatever it held before, and the
-/// smallest kept one that fits is the one used again.
+/// A buffer comes back with exactly the length asked for, whatever it held before, and a kept
+/// one is used again for any length its size class holds (a power of two, at least 64).
 #[test]
-fn a_kept_buffer_has_the_new_length_and_the_smallest_fits() {
+fn a_kept_buffer_has_the_new_length_and_its_class_holds_it() {
     let mut pool = Pool::default();
-    let (small, large) = (vec![7; 100], vec![9; 1000]);
+    let (small, large) = (vec![7; 100], vec![9; 1024]);
     let (small_at, large_at) = (small.as_ptr(), large.as_ptr());
     pool.keep(large);
     pool.keep(small);
+    // 100 bytes hold every length of class 64.
     let taken = pool.take(60);
     assert_eq!((taken.len(), taken.as_ptr()), (60, small_at));
     let longer = pool.take(900);
@@ -111,11 +112,12 @@ fn a_kept_buffer_has_the_new_length_and_the_smallest_fits() {
         longer.iter().all(|byte| *byte == 9),
         "nothing was zeroed that needn't be"
     );
-    // Nothing kept fits now: a new one, of the length asked for.
-    assert_eq!(pool.take(10).len(), 10);
+    // Nothing of its class is kept now: a new one, with the class's whole room; a kept
+    // buffer too small for its class isn't used.
     pool.keep(taken);
-    let grown = pool.take(150);
-    assert_eq!(grown.len(), 150, "a buffer too small isn't used");
+    let new = pool.take(100);
+    assert_eq!((new.len(), new.capacity()), (100, 128));
+    assert_ne!(new.as_ptr(), small_at);
 }
 
 /// What the pool keeps stays within its bytes, counted by capacity, and buffers given back
@@ -155,16 +157,16 @@ fn the_pool_keeps_no_more_than_its_bytes() {
 fn the_pool_keeps_no_more_than_its_count() {
     let mut pool = Pool::default();
     for _ in 0..READ_POOL_BUFFERS + 10 {
-        pool.keep(vec![9; 16]);
+        pool.keep(vec![9; 64]);
     }
-    let taken: Vec<Vec<u8>> = (0..READ_POOL_BUFFERS + 10).map(|_| pool.take(16)).collect();
+    let taken: Vec<Vec<u8>> = (0..READ_POOL_BUFFERS + 10).map(|_| pool.take(64)).collect();
     let kept = taken
         .iter()
-        .filter(|buffer| buffer.as_slice() == [9; 16])
+        .filter(|buffer| buffer.as_slice() == [9; 64])
         .count();
     let new = taken
         .iter()
-        .filter(|buffer| buffer.as_slice() == [0; 16])
+        .filter(|buffer| buffer.as_slice() == [0; 64])
         .count();
     assert_eq!((kept, new), (READ_POOL_BUFFERS, 10));
 }
