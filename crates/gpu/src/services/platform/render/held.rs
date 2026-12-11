@@ -28,7 +28,14 @@ pub(in crate::services::platform) use guest_import::{GuestChunk, forget_shared, 
 use crate::services::renderer::request::GuestRange;
 use crate::services::renderer::stencil_planes::StencilPlanes;
 
+#[path = "unwaited.rs"]
+pub(super) mod unwaited;
+
 pub(super) struct Held {
+    /// New targets' fills, sent and not waited for.
+    pub(super) unwaited: unwaited::Unwaited,
+    /// Targets another replaced, held until the device has finished what may use them.
+    pub(super) replaced: Vec<super::targets::Target>,
     pub(super) samplers: Samplers,
     pub(super) descriptor_updates: u64,
     /// All sets allocated for this recording slot, retired with its command buffer.
@@ -76,6 +83,8 @@ impl Held {
 
     pub(super) fn create(context: &Arc<Context>) -> Result<Self, Error> {
         Ok(Self {
+            unwaited: unwaited::Unwaited::new(context),
+            replaced: Vec::new(),
             samplers: Samplers::new(context),
             descriptor_updates: 0,
             descriptors: DescriptorArena::new(context),

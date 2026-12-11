@@ -3,6 +3,9 @@
 /// Each holds at least one draw-data chunk (`DRAW_CHUNK_BYTES`).
 pub const SLOTS: usize = 6;
 pub const MAX_DRAW_BYTES: u64 = SLOTS as u64 * (super::FULL_DRAW_BYTES + super::BATCH_BYTES);
+/// The most command buffers sent and not waited for at once before the oldest is waited for
+/// (`render/unwaited.rs`).
+pub const UNWAITED: usize = 8;
 pub const DEFERRED_LIMIT: usize = 128;
 pub const FAILED: &str = "an earlier submission failed";
 pub const BUSY: &str = "completion slot is still pending";

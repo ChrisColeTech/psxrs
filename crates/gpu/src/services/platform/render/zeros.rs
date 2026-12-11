@@ -4,7 +4,9 @@
 use ash::vk;
 
 use super::RenderDevice;
+use super::held::unwaited::Unwaited;
 use crate::model::Error;
+use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 use crate::services::platform::resources::{Commands, Image, range};
 
@@ -25,27 +27,40 @@ pub(super) const ZEROS: Fill = Fill {
 /// Every level of an image.
 pub(super) const ALL_LEVELS: (u32, u32) = (0, vk::REMAINING_MIP_LEVELS);
 
-/// Fills every level, layer and aspect of the image, which nothing uses yet, and waits for
-/// the device. The image is left ready to be sampled.
-pub(super) fn fill(
-    commands: &mut Commands,
-    device: &ash::Device,
-    image: &mut Image,
-    value: Fill,
-) -> Result<(), Error> {
-    let planes = image.aspect;
-    fill_planes(commands, device, image, value, (planes, ALL_LEVELS))
-}
-
-/// `fill`, of only these planes (depth alone, of a depth and stencil image) and levels (the
-/// first and how many) of the image.
+/// Fills these planes (depth alone, of a depth and stencil image) and levels (the first and
+/// how many) of the image, and waits for the device. The image is left ready to be sampled.
 pub(super) fn fill_planes(
     commands: &mut Commands,
     device: &ash::Device,
     image: &mut Image,
     value: Fill,
-    (planes, (first, levels)): (vk::ImageAspectFlags, (u32, u32)),
+    planes: (vk::ImageAspectFlags, (u32, u32)),
 ) -> Result<(), Error> {
+    commands.run(None, None, |buffer| {
+        record(buffer, device, image, value, planes);
+        Ok(())
+    })
+}
+
+/// `fill_planes`, sent and not waited for: the device fills the image before it runs anything
+/// sent later. The image must be held until the answer is done.
+pub(super) fn fill_unwaited(
+    unwaited: &mut Unwaited,
+    device: &ash::Device,
+    image: &mut Image,
+    value: Fill,
+    planes: (vk::ImageAspectFlags, (u32, u32)),
+) -> Result<Done, Error> {
+    unwaited.run(|buffer| record(buffer, device, image, value, planes))
+}
+
+fn record(
+    buffer: vk::CommandBuffer,
+    device: &ash::Device,
+    image: &mut Image,
+    value: Fill,
+    (planes, (first, levels)): (vk::ImageAspectFlags, (u32, u32)),
+) {
     let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
     let whole = [range(planes).base_mip_level(first).level_count(levels)];
     let color = vk::ClearColorValue {
@@ -55,21 +70,18 @@ pub(super) fn fill_planes(
         depth: value.depth,
         stencil: value.stencil,
     };
-    commands.run(None, None, |buffer| {
-        image.transition(buffer, writing);
-        let target = image.image;
-        // SAFETY: the image is live, in the layout named and made to be copied into, the
-        // range is all of it, and the value is of its kind.
-        unsafe {
-            if image.aspect == vk::ImageAspectFlags::COLOR {
-                device.cmd_clear_color_image(buffer, target, writing, &color, &whole);
-            } else {
-                device.cmd_clear_depth_stencil_image(buffer, target, writing, &depth, &whole);
-            }
+    image.transition(buffer, writing);
+    let target = image.image;
+    // SAFETY: the image is live, in the layout named and made to be copied into, the range is
+    // all of it, and the value is of its kind.
+    unsafe {
+        if image.aspect == vk::ImageAspectFlags::COLOR {
+            device.cmd_clear_color_image(buffer, target, writing, &color, &whole);
+        } else {
+            device.cmd_clear_depth_stencil_image(buffer, target, writing, &depth, &whole);
         }
-        image.transition(buffer, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
-        Ok(())
-    })
+    }
+    image.transition(buffer, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
 }
 
 impl RenderDevice {

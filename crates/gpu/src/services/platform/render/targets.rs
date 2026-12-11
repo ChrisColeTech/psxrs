@@ -2,17 +2,19 @@
 
 #[path = "target_read.rs"]
 pub(super) mod target_read;
+#[path = "target_starts.rs"]
+mod target_starts;
 
 use ash::vk;
 
 use super::RenderDevice;
 use super::stored::stored_surfaces::storage_usage;
-use super::zeros::{Fill, ZEROS, fill, fill_planes};
+use super::zeros::{ALL_LEVELS, ZEROS, fill_unwaited};
 use crate::model::Error;
-use crate::services::flushes::Flush;
+use crate::services::completion::Done;
 use crate::services::new_targets::counted;
 use crate::services::platform::resources::{Image, Parts};
-use crate::services::renderer::request::{DrawRequest, TargetSpec};
+use crate::services::renderer::request::TargetSpec;
 use crate::services::renderer::textures::target_views::view_family;
 
 pub(super) struct Target {
@@ -26,6 +28,9 @@ pub(super) struct Target {
     /// A kept table has shown it: from then on it is drawn into and sampled in the
     /// feedback-loop layout (`table_targets.rs`).
     pub in_table: bool,
+    /// What the device must finish before the image goes: its fills sent and not waited for
+    /// (`unwaited.rs`), and the draws sent when it was replaced.
+    pub pending: Vec<Done>,
 }
 
 impl Target {
@@ -79,10 +84,9 @@ impl RenderDevice {
             held.spec = spec;
             return Ok(());
         }
-        if self.targets.contains_key(&spec.address) {
-            // Recorded draws may use the image that this one replaces.
-            self.finish(Flush::TargetReplaced)?;
-        }
+        // Recorded draws may use the image that this one replaces: they are sent, and the
+        // image is held until the device has finished them (`target_starts.rs`).
+        let replaced = self.replace(spec.address)?;
         // A colour target may be sampled through its format's other number types.
         let views = match depth {
             true => &[],
@@ -121,7 +125,7 @@ impl RenderDevice {
             width: spec.width,
             height: spec.height,
         };
-        let image = counted(self.targets.contains_key(&spec.address), || {
+        let image = counted(replaced, || {
             let parts = Parts {
                 levels: spec.levels,
                 layers: spec.layers,
@@ -131,14 +135,15 @@ impl RenderDevice {
             };
             let context = &self.context;
             let mut image = Image::with_parts(context, spec.format, extent, parts, usage, aspect)?;
-            let device = &self.context.device;
+            let (device, all) = (&self.context.device, (aspect, ALL_LEVELS));
             #[cfg(test)]
             if let Some(value) = self.dirty {
-                fill(&mut self.fills, device, &mut image, value)?;
+                fill_unwaited(&mut self.held.unwaited, device, &mut image, value, all)?;
             }
-            fill(&mut self.fills, device, &mut image, ZEROS)?;
-            Ok::<_, Error>(image)
+            let filled = fill_unwaited(&mut self.held.unwaited, device, &mut image, ZEROS, all)?;
+            Ok::<_, Error>((image, filled))
         })?;
+        let (image, filled) = image;
         let fresh = true;
         let target = Target {
             spec,
@@ -146,55 +151,9 @@ impl RenderDevice {
             fresh,
             writes: 0,
             in_table: false,
+            pending: vec![filled],
         };
         self.targets.insert(spec.address, target);
         Ok(())
-    }
-
-    /// The request's targets, each holding what the request says it starts with.
-    pub(super) fn ensure_targets(&mut self, request: &DrawRequest) -> Result<(), Error> {
-        for color in &request.colors {
-            let start = color.start.map(|color| Fill { color, ..ZEROS });
-            self.ensure_from(color.target, false, start)?;
-        }
-        if let Some(spec) = &request.depth {
-            let start = request.depth_start.map(|(depth, stencil)| Fill {
-                depth,
-                stencil,
-                ..ZEROS
-            });
-            self.ensure_from(spec.target, true, start)?;
-        }
-        Ok(())
-    }
-
-    /// `ensure`, and a target that nothing has drawn into yet holds `start`: a colour target's
-    /// DCC fast clear before its first draw (`gfx10/dcc_start.rs`), a depth surface's cleared
-    /// HTILE and one stencil value (`gfx10/depth_start.rs`); zeros without one. With levels,
-    /// `start` is the drawn level's, which the renderer gives only for a level nothing drew
-    /// into: only that level is filled, after the draws recorded before.
-    pub(super) fn ensure_from(
-        &mut self,
-        spec: TargetSpec,
-        depth: bool,
-        start: Option<Fill>,
-    ) -> Result<(), Error> {
-        self.ensure(spec, depth)?;
-        let Some(value) = start else {
-            return Ok(());
-        };
-        let fresh = self.targets.get(&spec.address).is_some_and(|it| it.fresh);
-        if !fresh && spec.levels == 1 {
-            return Ok(());
-        }
-        if !fresh {
-            self.finish(Flush::TargetCleared)?;
-        }
-        let Some(target) = self.targets.get_mut(&spec.address) else {
-            return Ok(());
-        };
-        let planes = (target.image.aspect, (spec.level, 1));
-        let device = &self.context.device;
-        fill_planes(&mut self.fills, device, &mut target.image, value, planes)
     }
 }

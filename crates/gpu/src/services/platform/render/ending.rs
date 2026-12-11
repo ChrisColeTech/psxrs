@@ -84,7 +84,11 @@ impl RenderDevice {
 
 impl Drop for RenderDevice {
     fn drop(&mut self) {
-        if self.retention.check().is_ok() && self.retire_sent().is_err() {
+        let waited = |device: &mut Self| {
+            device.retire_sent()?;
+            device.held.unwaited.wait_all()
+        };
+        if self.retention.check().is_ok() && waited(self).is_err() {
             self.retention.quarantine();
         }
         // A recorded-but-unsubmitted batch must cease being executable before its draws or
