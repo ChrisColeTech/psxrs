@@ -74,7 +74,7 @@ pub(in crate::services::platform::render::stored) fn bind<'a>(
     }
     for (part, views) in parts.iter_mut().zip(cropped) {
         found.push(BoundImage {
-            stored: false,
+            stored: part.stored,
             upload: None,
             image: &mut part.image,
             views,

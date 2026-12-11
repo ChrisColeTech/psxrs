@@ -305,6 +305,35 @@ establish a load-matched gain, report it unproven and request a bounded follow-u
 The lead reviews and independently verifies before merging. Roadmap WP0 measurements
 remain owed; no new speed or graphics-completeness claim is made by this allocation.
 
+Owner's subsequent standing authority extends this branch's related First Light fixes,
+bounded builds/tests/profiling and sequential runs; no routine reapproval or further agents.
+Second Son is deferred. Checkpoints stay local for lead review, with artifacts retained.
+R18 follow-ups: lazy draw patch `ac755899`, watched compute texels `87ef4f2b`,
+copied-buffer alias refusal `e41718b3`, within-run A/B report `60498478`.
+The same-run check/skip comparison is 163.633/159.985 ms median at the stationary
+pier, not a 60 fps result. Reports are in the corresponding `docs/waves/R18-FL-*`.
+
+**R18-FL-TARGET-EXTENTS** (`980f14d0`): both drivers pass color/depth and cropped
+depth/stencil fixtures; workspace 5691/0, both clippy targets passed.
+Current lift/arm64 First Light run command:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+build/r18-fl-compute-texels/supervise.py r18-fl-target-extents
+--root build/r18-fl-target-extents` (780 s outer limit).
+Supervisor PID 85512; harness/player ownership and concurrent load are recorded
+under that output root. One agent GPU workload; no concurrent heavy gate.
+That run was closed through the socket after a named storage-alias refusal at frame
+457; all owned PIDs exited, no device loss. Live visual effect remains unproven.
+Next diagnostic uses the same command with label `r18-fl-target-alias-shape`,
+`--timeout 60`, same output root, to report the refused bindings' exact dimensions.
+The supervisor now closes immediately on a named GPU-submit refusal.
+Diagnostic completed, owned 86200/86204 exited: sampled and stored bindings both
+name 1920x1080 on a 1920x1088 target. Follow-up implements a shared logical image
+with ordered writeback, preserving padding. Sequential 120 s fixture grants:
+`build/device_run.py build/r18-fl-target-extents/<driver>-shared-parts.log <ICD>
+cargo test -p gpu --locked --lib compute_target_parts -- --nocapture --test-threads=1`
+under `/usr/bin/python3` with bytecode disabled, MoltenVK then libkosmickrisp.
+Owned fixture PIDs and concurrent load are in those logs.
+
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):
 

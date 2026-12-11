@@ -1,13 +1,11 @@
 //! The images a dispatch binds, and the ones it stores to, which the device keeps by their
 //! guest address as it keeps render targets: later draws sample the device's image
-//! (`Bound::Stored`), and the guest memory never holds what was stored
-//! (`model::gfx10::surfaces::Rendered`). A sampled image is read for its dispatch alone.
+//! (`Bound::Stored`); guest memory never holds those stored texels.
 //! The device's image is the whole surface, every level and layer (`StoredKey`); each binding
 //! shows its T#'s part of it, so a dispatch may sample one level and store to another.
 //!
 //! **Order.** The draws recorded before a dispatch are finished first, since one may sample an
-//! image the dispatch stores to; the dispatch runs to its end before it returns, and leaves
-//! each stored image ready to be sampled.
+//! image the dispatch stores to; dispatch completes with stored images ready for sampling.
 
 #[path = "diag_read.rs"]
 mod diag_read;
@@ -136,7 +134,11 @@ impl RenderDevice {
                 }
             }
         }
-        let after = self.run_surfaces((samplers, run), &surfaces, &mut owned);
+        let after = self
+            .run_surfaces((samplers, run), &surfaces, &mut owned)
+            .and_then(|value| {
+                target_parts::finish(&self.context, &mut self.fills, &mut owned).map(|()| value)
+            });
         self.put_back(owned, after.is_ok());
         after
     }

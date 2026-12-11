@@ -55,16 +55,25 @@ const SAMPLE: [u32; 10] = [
     0xbf81_0000,
 ];
 
-fn check_target(depth: bool) {
+fn check_target(depth: bool, stored: bool) {
     let mut user = vec![OUTPUT as u32, 0, 16, 0x0002_4fac];
     user.extend(texture(SOURCE, 4, depth));
     user.extend([2 | 2 << 3 | 2 << 6, 0, 0, 0]); // point, clamp-to-edge
     let mut registers = ShaderRegisters::compute(user.clone());
     registers.workgroup_size = [1; 3];
+    if stored {
+        registers.tables.push((
+            shader::WordPath {
+                register: 0,
+                hops: vec![64],
+            },
+            texture(SOURCE, 4, depth).to_vec(),
+        ));
+    }
     let module = shader::compile_lane(&ShaderBinary {
         generation: Generation::Gfx7,
         stage: ShaderStage::Compute,
-        code: SAMPLE.iter().flat_map(|it| it.to_le_bytes()).collect(),
+        code: scene::program(stored),
         registers,
     })
     .expect("lane program");
@@ -77,6 +86,12 @@ fn check_target(depth: bool) {
     let memory = module
         .buffer_memory(&user, &mut |_| None)
         .expect("output binding");
+    let mut descriptor = |address: u64| {
+        let offset = address.checked_sub(OUTPUT + 0x100)?;
+        texture(SOURCE, 4, depth)
+            .get((offset / 4) as usize)
+            .copied()
+    };
     let dispatch = DispatchMemory {
         first_group: [0; 3],
         size: DispatchSize::Groups([1; 3]),
@@ -85,7 +100,7 @@ fn check_target(depth: bool) {
         others: &others,
     };
     let inputs = module
-        .lane_inputs(&dispatch, &mut |_| None)
+        .lane_inputs(&dispatch, &mut descriptor)
         .expect("inputs");
     if std::env::var_os("PSXRS_VULKAN").is_none() {
         return;
@@ -148,7 +163,18 @@ fn check_target(depth: bool) {
             arrays: &[],
         };
         let output = device
-            .dispatch(&mut compute, run, &found.images)
+            .dispatch_with(&found.images, &found.samplers, |images, samplers| {
+                if stored {
+                    assert_eq!(images.len(), 1, "sampled and storage views share one image");
+                    assert_eq!(images[0].views.len(), 2);
+                }
+                compute.run_images(
+                    run.spirv,
+                    (run.bindings, run.memories),
+                    (images, run.arrays, samplers),
+                    run.groups,
+                )
+            })
             .expect("dispatch");
         let pixels: Vec<_> = output[0]
             .as_chunks::<4>()
@@ -157,6 +183,9 @@ fn check_target(depth: bool) {
             .map(|bytes| f32::from_le_bytes(*bytes))
             .collect();
         assert_eq!(pixels, expected, "logical texel 3, not padded texel 6");
+        if stored {
+            scene::stored_pixels(&mut device, expected);
+        }
         assert_eq!(
             device.sampled_target(SOURCE),
             Some(SOURCE),
@@ -198,10 +227,15 @@ fn check_target(depth: bool) {
 
 #[test]
 fn compute_samples_the_logical_part_instead_of_the_whole_padded_target() {
-    check_target(false);
+    check_target(false, false);
 }
 
 #[test]
 fn compute_depth_parts_keep_the_depth_aspect_and_target_owner() {
-    check_target(true);
+    check_target(true, false);
+}
+
+#[test]
+fn compute_target_parts_share_storage_and_preserve_padding_on_writeback() {
+    check_target(false, true);
 }

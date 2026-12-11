@@ -32,15 +32,17 @@ picture is accepted as correct gameplay.
 
 ## Built
 
-Read-only compute target parts now copy their logical rectangles before sampling,
+Compute target parts now copy their logical rectangles before sampling,
 in one ordered transfer submission per dispatch. Multiple T#s of the same extent
 share a copy; different extents can coexist with whole-target views. Views keep
 the original target's format/aspect rules, and original targets return to the
 renderer on success or refusal. Copies and views live through completion.
 
-Storage-write/guest-upload aliases and unsupported partial multi-level/layer
+Matching sampled/storage extents share one image, copied back after dispatch,
+preserving the target's padding and incrementing its write generation. Conflicting
+storage-alias extents, guest-upload aliases and unsupported partial multi-level/layer
 cases refuse by name rather than silently sampling incoherent snapshots.
-Whole targets and storage-only bindings retain their previous path.
+Whole targets retain their previous path.
 Aggregate progress reports part-preparation wall time and allocated image bytes.
 
 ## Tests
@@ -67,13 +69,38 @@ The sampled-coordinate bug is reproduced and corrected in actual lane-resolution
 device fixtures. Real-title incidence and visual impact are next, with unchanged
 CPU image and a newly built host. Existing frame/graphics gates remain open.
 
+### Live refusal and shared-write follow-up
+
+`20261210-190522-r18-fl-target-extents` reached frame 457, then refused a cropped
+storage alias at `0x8fc9e0000`. The player remained responsive to socket quit;
+supervisor/harness/player 85512/85516/85520 exited. No visual verdict is available.
+This exposed a missing supported case in `980f14d0`; that checkpoint alone cannot
+run the route. The supervisor now closes on named GPU-submit refusals.
+
+Bounded diagnostic `20261210-191030-r18-fl-target-alias-shape` identified bindings
+15 (sampled) and 23 (stored), both 1920x1080 level 0, on a 1920x1088 target.
+It quit on the refusal; harness/player 86200/86204 exited.
+
+The follow-up binds matching read/write aliases to the **same** cropped image
+and copies its logical rectangle back after successful dispatch. A new actual
+lane fixture samples the old color, stores green through a separately loaded T#,
+checks the resulting target and untouched padding, and repeats after a draw update.
+Both ICDs passed all three target-part tests. Conflicting extents still refuse
+before dispatch and restore ownership. The final shared-image identity assertion
+passed on both ICDs; each also passed all three lane stencil tests after the transfer
+refactor. Workspace 5692 passed, 0 failed, 30 ignored; both clippy targets and fmt
+passed. Style initially found 202 lines in `stored.rs`; condensed redundant module
+comments to the 200-line limit, then the workspace style gate passed.
+
 ## Unproven
 
-Extent hypothesis, fix and actual title incidence.
+Actual title incidence and visual impact; complete graphics, progression and 60 fps.
 
 ## Slips
 
-None.
+The first live run hit a deliberate refusal rather than completing; matching
+sampled/storage aliases required the follow-up above. No gameplay or graphics
+improvement is claimed from that run.
 
 ## Questions
 
