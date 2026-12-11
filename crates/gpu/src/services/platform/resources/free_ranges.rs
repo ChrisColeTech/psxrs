@@ -17,10 +17,7 @@ impl FreeRanges {
             0 => BTreeMap::new(),
             _ => BTreeMap::from([(0, size)]),
         };
-        Self {
-            free,
-            size,
-        }
+        Self { free, size }
     }
 
     /// Where `length` bytes start, taken from the first free range they fit in; `None` when

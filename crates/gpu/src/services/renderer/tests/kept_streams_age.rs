@@ -32,7 +32,10 @@ fn overlapping_ranges_of_different_sends_stay_until_they_age_out() {
     kept.sent();
     keep(&mut kept, second);
     kept.sent();
-    assert!(kept.since(first).is_some(), "an earlier send's overlap stays");
+    assert!(
+        kept.since(first).is_some(),
+        "an earlier send's overlap stays"
+    );
     assert!(kept.since(second).is_some());
     for _ in 0..2 * STREAM_KEPT_SENDS {
         assert!(kept.share(second, STAMP).is_some());
