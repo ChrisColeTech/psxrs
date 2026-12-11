@@ -2,13 +2,14 @@
 //! waited for. A dispatch that stores an image still waits, so its write-back sees the store
 //! (`lane_path_images`).
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::Ordering;
 
 use os::sections::{GuestSection, GuestSections};
 use os::{GuestAccess, RegistryError};
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 
 use super::render::requests;
+use crate::services::platform::owned_words::OwnedWords;
 use crate::services::platform::{Context, RenderDevice, WaveFlight, WaveRunner};
 use crate::services::renderer::compute_lane_run::{COMPILES, Lane, LaneFor, LaneRun, run_lane};
 use crate::services::renderer::wave_texels::TexelCache;
@@ -17,7 +18,6 @@ const BUFFER: u64 = 0x1000_0000;
 const TARGET: u64 = 0x8000_0000;
 const SIDE: u32 = 8;
 const BYTES: u64 = 2 << 20;
-const PAGE: usize = 0x4000;
 
 /// `image_sample_lz` of the target at (0.75, 0.5), then `buffer_store_dwordx4` of that color.
 const SAMPLE: [u32; 10] = [
@@ -33,23 +33,19 @@ const SAMPLE: [u32; 10] = [
     0xbf81_0000,
 ];
 
+/// One section of this process's own: opened by handle on Windows, by pointer elsewhere.
 struct Memory {
-    words: Vec<AtomicU32>,
-    first: usize,
+    words: OwnedWords,
 }
 
 impl Memory {
     fn new() -> Self {
-        let words: Vec<_> = (0..(BYTES as usize + PAGE) / 4)
-            .map(|_| AtomicU32::new(0))
-            .collect();
-        let start = words.as_ptr() as usize;
-        let first = (start.next_multiple_of(PAGE) - start) / 4;
-        Self { words, first }
+        let words = OwnedWords::new(BYTES, 0).expect("the test's guest memory");
+        Self { words }
     }
 
     fn read4(&self) -> [u32; 4] {
-        let words = &self.words[self.first..self.first + 4];
+        let words = self.words.words();
         [0, 1, 2, 3].map(|index| words[index].load(Ordering::Relaxed))
     }
 }
@@ -69,7 +65,7 @@ impl GuestSections for Memory {
     }
 
     fn open(&self, _section: &GuestSection) -> Result<u64, String> {
-        Ok(self.words[self.first..].as_ptr() as u64)
+        self.words.open()
     }
 }
 
@@ -78,9 +74,8 @@ impl GuestAccess for Memory {
         let outside = || RegistryError::new("test", "access", format!("{address:#x}"));
         let at = address.checked_sub(BUFFER).ok_or_else(outside)? as usize;
         for (index, byte) in bytes.iter_mut().enumerate() {
-            let word = self.words[self.first..]
-                .get((at + index) / 4)
-                .ok_or_else(outside)?;
+            let words = self.words.words();
+            let word = words.get((at + index) / 4).ok_or_else(outside)?;
             *byte = word.load(Ordering::Relaxed).to_le_bytes()[(at + index) % 4];
         }
         Ok(())

@@ -42,6 +42,7 @@ mod wave_run;
 mod wave_status;
 mod wave_stream;
 mod wave_table;
+mod wave_views;
 
 pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use compute_buffers::run as run_compute_buffers;
@@ -61,6 +62,10 @@ pub(crate) use wave_bank::WaveBank;
 pub(crate) use wave_flight::WaveFlight;
 pub(crate) use wave_retire_causes::because;
 pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
+
+// The tests' own guest memory.
+#[cfg(test)]
+mod owned_words;
 
 #[cfg(test)]
 #[path = "render/tests/lane_stencil.rs"]

@@ -1,10 +1,11 @@
 //! Where a lane dispatch's ranges are bound (`wave_lane.rs`): in place in an imported piece of
-//! guest memory when the device can bind them there, else in a scratch slot the device copies
-//! them into.
+//! guest memory when the device can bind them there and reads that memory as fast as its
+//! own, else in a scratch slot the device copies them into (`wave_lane_copy_plan.rs`).
 
 use ash::vk;
 
 use super::super::WaveRunner;
+use super::plan::{copy_plan, in_place_asked};
 use super::{LaneDispatch, LaneParts, LaneRange};
 
 /// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
@@ -32,18 +33,17 @@ impl WaveRunner {
     /// The bytes the copies of the ranges not bound in place take; `Err` names a range not
     /// all in imported memory.
     pub(super) fn copies(&self, run: &LaneDispatch<'_>, align: u64) -> Result<u64, String> {
+        let wraps = |range: &&LaneRange| range.address.checked_add(range.bytes).is_none();
+        if let Some(range) = run.ranges.iter().find(wraps) {
+            return Err(format!(
+                "buffer binding {} wraps its guest range",
+                range.binding
+            ));
+        }
         let mut bytes = 0;
-        let mut copied = Vec::with_capacity(run.ranges.len());
-        for range in run.ranges {
-            if range.address.checked_add(range.bytes).is_none() {
-                return Err(format!(
-                    "buffer binding {} wraps its guest range",
-                    range.binding
-                ));
-            }
-            let copy = self.in_place(range, align).is_none();
-            copied.push(copy);
-            if copy {
+        let copied = self.copied(run, align);
+        for (range, copy) in run.ranges.iter().zip(&copied) {
+            if *copy {
                 if range.bytes > 0 && self.memory.spans(range.address, range.bytes).is_none() {
                     let (at, length) = (range.address, range.bytes);
                     return Err(format!("{length} bytes at {at:#x}, not all imported"));
@@ -96,12 +96,21 @@ impl WaveRunner {
         })
     }
 
+    /// Which of the ranges are copied (`copy_plan`).
+    fn copied(&self, run: &LaneDispatch<'_>, align: u64) -> Vec<bool> {
+        let fits = |it: &LaneRange| self.in_place(it, align).is_some();
+        let fits: Vec<bool> = run.ranges.iter().map(fits).collect();
+        let local = self.context.properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
+        copy_plan(run.ranges, &fits, local && !in_place_asked())
+    }
+
     /// Each range's place, its scratch slot taken.
     pub(super) fn places(&mut self, run: &LaneDispatch<'_>) -> Vec<Place> {
         let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
         let mut places = Vec::with_capacity(run.ranges.len());
-        for range in run.ranges {
-            if let Some(place) = self.in_place(range, align) {
+        let copied = self.copied(run, align);
+        for (range, copy) in run.ranges.iter().zip(copied) {
+            if let Some(place) = self.in_place(range, align).filter(|_| !copy) {
                 places.push(place);
                 continue;
             }
@@ -123,12 +132,13 @@ impl WaveRunner {
 }
 
 /// A copied range's slot: its bytes, or its padded binding's, in whole dwords.
-fn slot_bytes(range: &LaneRange) -> u64 {
+pub(super) fn slot_bytes(range: &LaneRange) -> u64 {
     let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
     bytes.max(4).next_multiple_of(4)
 }
 
-fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) -> bool {
+/// Whether two ranges share bytes that one of them stores, when one of them is `copied`.
+pub(super) fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) -> bool {
     if !copied || !(left.stored || right.stored) || left.bytes == 0 || right.bytes == 0 {
         return false;
     }

@@ -79,10 +79,9 @@ pub(super) struct Emitter<'a> {
     pub words: Option<Word>, // the uniform block of draw words, when the program reads any
     pub fragment_position: Option<Word>,
     pub instance_index: Option<Word>,
-    /// `SubgroupLocalInvocationId`, when a shuffle reads by it.
-    pub subgroup_lane: Option<Word>,
-    /// A fragment's `Layer`, when the ancillary input reads it.
-    pub layer: Option<Word>,
+    pub subgroup_lane: Option<Word>, // `SubgroupLocalInvocationId`, when a shuffle reads by it
+    pub layer: Option<Word>,         // a fragment's `Layer`, when the ancillary input reads it
+    pub front_face: Option<Word>,    // `gl_FrontFacing`, when the program reads the face
     /// The per-vertex arrays by attribute, and the barycentric weights by mode (`vertex_words`).
     pub vertex_words: HashMap<u8, Word>,
     pub barycentrics: HashMap<Interpolation, Word>,
@@ -163,6 +162,7 @@ pub(crate) fn emit(
         instance_index: None,
         subgroup_lane: None,
         layer: None,
+        front_face: None,
         vertex_words: HashMap::new(),
         barycentrics: HashMap::new(),
         vertex_inputs: HashMap::new(),

@@ -17,7 +17,9 @@ fn seen() -> &'static Mutex<HashSet<u64>> {
 
 /// Writes the program the first time `hash` is met, when the variable is set.
 pub(super) fn dump(hash: u64, code: &[u8], group: [u32; 3], resources: u32, user: &[u32]) {
-    let Some(folder) = std::env::var_os(DUMP) else {
+    // Every dispatch comes here: the variable is read once.
+    static FOLDER: OnceLock<Option<std::ffi::OsString>> = OnceLock::new();
+    let Some(folder) = FOLDER.get_or_init(|| std::env::var_os(DUMP)) else {
         return;
     };
     let Ok(mut seen) = seen().lock() else {
@@ -26,7 +28,7 @@ pub(super) fn dump(hash: u64, code: &[u8], group: [u32; 3], resources: u32, user
     if !seen.insert(hash) {
         return;
     }
-    let folder = std::path::Path::new(&folder);
+    let folder = std::path::Path::new(folder);
     let mut text = format!("group {group:?}\nresources {resources:#010x}\nuser");
     for word in user {
         let _ = write!(text, " {word:#010x}");

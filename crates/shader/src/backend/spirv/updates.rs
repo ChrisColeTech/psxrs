@@ -66,7 +66,10 @@ impl Emitter<'_> {
         self.builder
             .begin_block(Some(then))
             .map_err(backend_error)?;
+        // Float views made in the block are not known after it (`guarded.rs`).
+        let outside = self.floats.clone();
         let found = update(self)?;
+        self.floats = outside;
         // The update may have made blocks of its own (`update_loop.rs`).
         let last = self.current_label()?;
         self.builder.branch(merge).map_err(backend_error)?;

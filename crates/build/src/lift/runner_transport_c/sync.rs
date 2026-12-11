@@ -62,13 +62,13 @@ static void sync_slow(const char*what,uint64_t object,uint64_t value,uint64_t se
   (unsigned long long)object,(unsigned long long)value,(unsigned long long)seen,(unsigned long long)m,(unsigned long long)word);WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}
 static volatile uint32_t*sync_depth(uint64_t m){return (volatile uint32_t*)(guest_base+m+LX_SYNC_DEPTH);}
 /* os's lock rules: a free mutex is taken; its owner takes a recursive one again, gets EDEADLK
-   from an errorcheck lock and BUSY from a trylock, and otherwise waits (a timed lock to its
-   deadline, a normal or adaptive lock for ever); another thread's trylock is BUSY. */
+   from an errorcheck or adaptive lock and BUSY from a trylock, and otherwise waits (a timed lock
+   to its deadline, a normal lock for ever); another thread's trylock is BUSY. */
 static uint64_t sync_lock(uint64_t m,uint64_t id,int call,uint64_t deadline){volatile LONG64*w=sync_word(m);
  uint32_t kind=*(volatile uint32_t*)(guest_base+m+LX_SYNC_KIND);int slept=0,told=0;ULONGLONG since=GetTickCount64();
  for(;;){LONG64 old=*w;uint64_t owner=(uint64_t)old&LX_SYNC_OWNER;
   if(!owner){LONG64 next=(LONG64)(id|(slept?LX_SYNC_CONTENDED:0));if(InterlockedCompareExchange64(w,next,old)!=old)continue;*sync_depth(m)=1;return 0;}
-  if(owner==id){if(kind==2){if(*sync_depth(m)<UINT32_MAX)(*sync_depth(m))++;return 0;}if(call==SY_TRY)return SY_BUSY;if(call==SY_LOCK&&kind==1)return SY_DEADLK;}
+  if(owner==id){if(kind==2){if(*sync_depth(m)<UINT32_MAX)(*sync_depth(m))++;return 0;}if(call==SY_TRY)return SY_BUSY;if(call==SY_LOCK&&(kind==1||kind==4))return SY_DEADLK;}
   else if(call==SY_TRY)return SY_BUSY;
   if(!((uint64_t)old&LX_SYNC_CONTENDED)){LONG64 marked=(LONG64)((uint64_t)old|LX_SYNC_CONTENDED);if(InterlockedCompareExchange64(w,marked,old)!=old)continue;old=marked;}
   DWORD ms=sync_left(deadline);if(!ms)return SY_TIMEDOUT;uint64_t t=current_thread_id();if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);

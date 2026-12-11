@@ -14,8 +14,22 @@ use wave_memory::{GUEST, Memory, POISON, enabled};
 
 const HALF: u64 = 1 << 20;
 
-/// Same owned memory, presented as two imports so a crossing V# requires a scratch copy.
+/// Same owned memory, presented as two imports so a crossing V# requires a scratch copy:
+/// two views of the one section, the second from its middle.
 struct Split(Memory);
+
+/// Where a half's view starts in what `open` answers: on Windows that is the section's
+/// handle, so the view names its offset in the section; elsewhere it is the memory's pointer,
+/// which `open` moves to the half instead.
+#[cfg(windows)]
+fn placed(index: u64) -> (u64, u64) {
+    (index * HALF, 0)
+}
+
+#[cfg(not(windows))]
+fn placed(index: u64) -> (u64, u64) {
+    (0, index * HALF)
+}
 
 impl GuestSections for Split {
     fn generation(&self) -> u64 {
@@ -27,16 +41,15 @@ impl GuestSections for Split {
             .map(|index| GuestSection {
                 address: GUEST + index * HALF,
                 size: HALF,
-                offset: 0,
+                offset: placed(index).0,
                 serial: index,
             })
             .collect()
     }
 
     fn open(&self, section: &GuestSection) -> Result<u64, String> {
-        self.0
-            .open(section)
-            .map(|base| base + section.address - GUEST)
+        let moved = placed((section.address - GUEST) / HALF).1;
+        self.0.open(section).map(|opened| opened + moved)
     }
 }
 

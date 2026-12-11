@@ -49,7 +49,9 @@ fn compile(wanted: &Numbered, binary: &ShaderBinary) -> Result<(DispatchModule, 
     let module = compile_lane(&wanted.1.binary(binary)).map_err(|error| error.to_string())?;
     let mut hasher = DefaultHasher::new();
     wanted.hash(&mut hasher);
-    Ok((module, hasher.finish()))
+    let key = hasher.finish();
+    super::shader_dump::dump(key, "lane", module.words_to_validate());
+    Ok((module, key))
 }
 
 impl DispatchState {

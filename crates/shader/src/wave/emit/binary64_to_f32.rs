@@ -1,10 +1,11 @@
 //! `v_cvt_f32_f64`: the 53-bit significand rounded to the nearest f32, ties to even, with the
 //! subnormal range rounded from the exact significand at 2^-149.
 
-use rspirv::spirv::{GLOp, Op, Word};
+use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
 use super::binary64::unpack;
+use super::binary64_msb::msb64 as msb;
 use crate::model::Error;
 
 fn add32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
@@ -15,11 +16,6 @@ fn add32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
 fn sub32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
     let ty = emitter.ty.i32;
     emitter.op(Op::ISub, ty, &[a, b])
-}
-
-fn msb(emitter: &mut Emitter<'_>, value: Word) -> Result<Word, Error> {
-    let ty = emitter.ty.u32;
-    emitter.ext(GLOp::FindUMsb, ty, &[value])
 }
 
 impl Emitter<'_> {
