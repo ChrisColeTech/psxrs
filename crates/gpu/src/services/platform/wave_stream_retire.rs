@@ -31,6 +31,27 @@ impl WaveStream {
         crate::services::measured::spent(span, || self.retire_now())
     }
 
+    /// The oldest run sent, waited for alone and taken back to record into again. The runs
+    /// after it stay in flight, and what they all wrote is told at the next retirement: the
+    /// stream is still in flight until then, so a host read still waits for it.
+    pub(super) fn oldest(&mut self) -> Result<super::Run, Error> {
+        if self.sent.len() < 2 {
+            self.retire()?;
+            let spare = self.spare.pop();
+            return spare.ok_or_else(|| Error::Driver("no wave run".into()));
+        }
+        let span = crate::services::measured::Span::WaveSettles;
+        crate::services::measured::spent(span, || {
+            let started = Instant::now();
+            self.sent[0].commands.wait_sent()?;
+            if let Some(timing) = self.sent[0].commands.take_timing() {
+                let waited = started.elapsed();
+                batch_times::add(Flush::WaveDispatches, Timing { waited, ..timing });
+            }
+            Ok(self.sent.remove(0))
+        })
+    }
+
     fn retire_now(&mut self) -> Result<Option<Duration>, Error> {
         let mut gpu: Option<Duration> = None;
         // Oldest first; a run whose wait fails stays sent with those after it, never reused.

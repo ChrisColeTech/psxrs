@@ -39,11 +39,14 @@ pub(crate) fn batch_sync() -> bool {
 /// The most draws one batch records: `PSXRS_DIAG_BATCH_DRAWS` when it names a positive count,
 /// else the device's own limit.
 pub(crate) fn batch_draws() -> usize {
-    let asked = std::env::var(BATCH_DRAWS_ENV).ok();
-    let asked = asked.and_then(|count| count.parse::<usize>().ok());
-    asked
-        .filter(|count| *count > 0)
-        .unwrap_or(crate::constants::BATCH_DRAWS)
+    static MOST: OnceLock<usize> = OnceLock::new();
+    *MOST.get_or_init(|| {
+        let asked = std::env::var(BATCH_DRAWS_ENV).ok();
+        let asked = asked.and_then(|count| count.parse::<usize>().ok());
+        asked
+            .filter(|count| *count > 0)
+            .unwrap_or(crate::constants::BATCH_DRAWS)
+    })
 }
 
 /// Whether a draw that samples its own read-only depth target is refused
@@ -56,18 +59,20 @@ pub(crate) fn refuse_own_depth() -> bool {
 /// Whether a draw with these program hashes is refused by name (`PSXRS_DIAG_SKIP_VERTEX` /
 /// `PSXRS_DIAG_SKIP_PIXEL`): a comma-separated list of hex hashes.
 pub(crate) fn skipped((vertex, pixel): (u64, u64)) -> bool {
-    fn listed(name: &str, hash: u64) -> bool {
-        let Ok(list) = std::env::var(name) else {
-            return false;
-        };
+    fn listed(name: &str) -> Vec<u64> {
+        let list = std::env::var(name).unwrap_or_default();
         list.split(',')
             .filter_map(|it| {
                 let it = it.trim();
                 u64::from_str_radix(it.trim_start_matches("0x"), 16).ok()
             })
-            .any(|it| it == hash)
+            .collect()
     }
-    listed(SKIP_VERTEX_ENV, vertex) || listed(SKIP_PIXEL_ENV, pixel)
+    // Read once, not at every draw.
+    static LISTS: OnceLock<(Vec<u64>, Vec<u64>)> = OnceLock::new();
+    let (vertices, pixels) =
+        LISTS.get_or_init(|| (listed(SKIP_VERTEX_ENV), listed(SKIP_PIXEL_ENV)));
+    vertices.contains(&vertex) || pixels.contains(&pixel)
 }
 
 /// Whether every render target a draw samples is sampled from a copy

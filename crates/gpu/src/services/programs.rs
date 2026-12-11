@@ -81,7 +81,10 @@ pub fn load(address: u64, memory: &dyn GuestAccess) -> Result<GuestProgram, Erro
 /// (`crates/shader/tests/inspect_dumps.rs`).
 fn dump(hash: u64, address: u64, bytes: &[u8]) {
     use std::sync::{Mutex, OnceLock};
-    let Some(folder) = std::env::var_os(crate::constants::PROGRAM_DUMP_ENV) else {
+    // Read once, not at every load.
+    static FOLDER: OnceLock<Option<std::ffi::OsString>> = OnceLock::new();
+    let folder = FOLDER.get_or_init(|| std::env::var_os(crate::constants::PROGRAM_DUMP_ENV));
+    let Some(folder) = folder else {
         return;
     };
     static SEEN: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();

@@ -128,10 +128,7 @@ impl WaveStream {
                 }
                 None => {
                     super::because("runs all in flight");
-                    self.retire()?;
-                    self.spare
-                        .pop()
-                        .ok_or_else(|| Error::Driver("no wave run".into()))?
+                    self.oldest()?
                 }
             };
             self.open = Some((run, false));
