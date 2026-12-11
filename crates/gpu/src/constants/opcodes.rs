@@ -2,8 +2,13 @@
 //! `data/pm4_opcodes.tsv`).
 
 pub const NOP: u8 = 0x10;
+pub const SET_BASE: u8 = 0x11;
 pub const CLEAR_STATE: u8 = 0x12;
 pub const INDEX_BUFFER_SIZE: u8 = 0x13;
+pub const DISPATCH_DIRECT: u8 = 0x15;
+pub const DISPATCH_INDIRECT: u8 = 0x16;
+pub const DRAW_INDIRECT: u8 = 0x24;
+pub const DRAW_INDEX_INDIRECT: u8 = 0x25;
 pub const INDEX_BASE: u8 = 0x26;
 pub const DRAW_INDEX_2: u8 = 0x27;
 pub const CONTEXT_CONTROL: u8 = 0x28;
@@ -19,6 +24,7 @@ pub const PFP_SYNC_ME: u8 = 0x42;
 pub const EVENT_WRITE: u8 = 0x46;
 pub const EVENT_WRITE_END_OF_PIPE: u8 = 0x47;
 pub const EVENT_WRITE_END_OF_SHADER: u8 = 0x48;
+pub const RELEASE_MEMORY: u8 = 0x49;
 pub const DMA_DATA: u8 = 0x50;
 pub const ACQUIRE_MEMORY: u8 = 0x58;
 pub const LOAD_CONSTANT_RAM: u8 = 0x80;
@@ -38,5 +44,16 @@ pub const CONSTANT_RAM_BYTES: usize = 48 << 10;
 pub const GPU_CORE_CLOCK_HZ: u128 = 800_000_000;
 /// The GraphicsCore event an end-of-pipe interrupt raises.
 pub const END_OF_PIPE_EVENT: u64 = 0x40;
+/// `IT_EVENT_WRITE`'s pixel-pipe statistics events with the zpass-done index (occlusion
+/// queries): control and reset leave memory alone; a dump writes the counters. The base console
+/// has 8 render backends, each a begin and end pair of 64-bit counts; a written count has its
+/// valid bit, and each dump adds the step (reference-matched: shadPS4 `liverpool.cpp:70,
+/// 715-724`, `pm4_cmds.h:406-413`).
+pub const PIXEL_PIPE_STAT_CONTROL: u32 = 56;
+pub const PIXEL_PIPE_STAT_DUMP: u32 = 57;
+pub const PIXEL_PIPE_STAT_RESET: u32 = 58;
+pub const OCCLUSION_PAIRS: u64 = 8;
+pub const OCCLUSION_VALID: u64 = 1 << 63;
+pub const OCCLUSION_STEP: u64 = 0x2ff_ffff;
 /// How long a wait packet may stay unsatisfied before the run stops by name.
 pub const WAIT_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);

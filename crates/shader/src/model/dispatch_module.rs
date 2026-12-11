@@ -18,6 +18,7 @@ use std::collections::BTreeMap;
 use super::dispatch_approval::{CheckedDispatch, DispatchInputs};
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, DispatchSize};
+use super::dispatch_own_dwords::robust_used;
 use super::draw_values::{DrawValues, ReadDword};
 use super::memory_access::MemoryAccess;
 use super::thread_address::AXES;
@@ -101,7 +102,7 @@ impl DispatchModule {
 
     /// The number of groups. A size in threads needs a module that compares each thread with
     /// its limits, and the other way round.
-    fn groups(&self, dispatch: &DispatchMemory<'_>) -> Result<[u32; 3], Error> {
+    pub(super) fn groups(&self, dispatch: &DispatchMemory<'_>) -> Result<[u32; 3], Error> {
         match (dispatch.size, self.shader.resources.thread_limits) {
             (DispatchSize::Groups(groups), None) => Ok(groups),
             (DispatchSize::Threads(threads), Some(_)) if dispatch.first_group == [0; 3] => {
@@ -152,26 +153,29 @@ impl DispatchModule {
         let threads = self.threads(dispatch, groups)?;
         let mut tables = BTreeMap::new();
         let mut once = |address| *tables.entry(address).or_insert_with(|| read(address));
-        let mut values = DrawValues::new(&self.shader.ir, dispatch.user_data, &mut once);
+        let mut values = DrawValues::new(
+            &self.shader.ir,
+            dispatch.user_data,
+            &mut once,
+            self.generation,
+        );
         let fetched = self.fetched_for(dispatch, &mut values)?;
         let words = self.words(dispatch, &mut values, &fetched)?;
         let descriptors = Descriptors::read(self, dispatch, &mut values)?;
         let stores = self.places(dispatch, &descriptors, &mut values, &threads)?;
         drop(values);
         let tables: Vec<u64> = tables.into_keys().collect();
-        let one_group = threads.counts[3..].iter().all(|count| *count == 1);
         self.check_overlaps(
             dispatch,
             &others,
             (&tables, &stores, &descriptors),
-            one_group,
+            threads.counts,
         )?;
         let unordered_stores = Self::check_stores(&stores, &threads, &descriptors)?;
+        let raw = robust_used(&stores);
         let mut memory = Vec::new();
-        for binding in descriptors
-            .memory_bindings()
-            .chain(fetched.iter().map(|it| it.0))
-        {
+        let fetched_bindings = fetched.iter().map(|it| it.0);
+        for binding in descriptors.memory_bindings().chain(fetched_bindings) {
             let range = dispatch.bound(binding)?;
             memory.push(super::BoundMemory { binding, range });
         }
@@ -190,6 +194,6 @@ impl DispatchModule {
             fetched,
             unordered_stores,
         };
-        Ok(CheckedDispatch::new(inputs, dispatch.others))
+        Ok(CheckedDispatch::new(inputs, dispatch.others, raw))
     }
 }

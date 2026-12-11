@@ -3,7 +3,7 @@
 
 use super::draw_values::{DrawValues, ReadDword};
 use super::fetch_plan::needed;
-use super::{CompiledShader, Error, Program, ValueId};
+use super::{CompiledShader, Error, Generation, Program, ValueId};
 
 /// Each descriptor's words, with the values `draw` reads. A word that is not the same for
 /// the whole draw is refused.
@@ -42,7 +42,7 @@ fn evaluate<const N: usize>(
     user_data: &[u32],
     read: ReadDword<'_>,
 ) -> Result<Vec<[u32; N]>, Error> {
-    let mut draw = DrawValues::new(&shader.ir, user_data, read);
+    let mut draw = DrawValues::new(&shader.ir, user_data, read, Generation::Gfx10);
     built_words(&shader.ir, descriptors, &mut draw)
 }
 

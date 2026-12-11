@@ -41,19 +41,25 @@ fn query(memory: &DirectMemory, args: &dyn Args) -> Result<u64, RegistryError> {
     if info == 0 || size != INFO_BYTES || flags > FIND_NEXT {
         return Ok(ERROR_INVALID_ARGUMENT);
     }
+    // A gfx-tagged address names the same pages at the tag; query the CPU range and report it at
+    // the address the guest asked about (`crate::gfx`).
+    let (probe, shift) = match crate::gfx::resolve(args, address, 1, false)? {
+        Some(low) => (low, crate::gfx::TAG),
+        None => (address, 0),
+    };
     let poisoned = || RegistryError::new(NAME, "state", "lock poisoned");
     let found = {
         let mappings = memory.mappings.lock().map_err(|_| poisoned())?;
-        let mut held = mappings.range(..=address).next_back();
-        held = held.filter(|(start, (length, _))| address < *start + length);
+        let mut held = mappings.range(..=probe).next_back();
+        held = held.filter(|(start, (length, _))| probe < *start + length);
         held.map(|(&start, &(length, physical))| (start, length, physical))
     };
     let Some((start, length, physical)) = found else {
-        let mapped = args.memory_protection(address)?.is_some();
+        let mapped = args.memory_protection(probe)?.is_some();
         if flags == FIND_NEXT || mapped {
             let detail = format!(
-                "{address:#x} (flags {flags}) is not a direct mapping psxrs records; flexible \
-                 memory, the image and stacks are not described yet"
+                "{probe:#x} (flags {flags}, query {address:#x}) is not a direct mapping psxrs \
+                 records; flexible memory, the image and stacks are not described yet"
             );
             return Err(RegistryError::new("Unimplemented", NAME, detail));
         }
@@ -65,10 +71,10 @@ fn query(memory: &DirectMemory, args: &dyn Args) -> Result<u64, RegistryError> {
         held.filter(|(at, (bytes, _))| physical < *at + bytes)
             .map_or(0, |(_, &(_, kind))| kind)
     };
-    let protection = args.memory_protection(start)?.unwrap_or(0);
+    let protection = args.memory_protection(probe)?.unwrap_or(0);
     let mut bytes = [0u8; INFO_BYTES as usize];
-    bytes[..8].copy_from_slice(&start.to_le_bytes());
-    bytes[8..16].copy_from_slice(&(start + length).to_le_bytes());
+    bytes[..8].copy_from_slice(&(start + shift).to_le_bytes());
+    bytes[8..16].copy_from_slice(&(start + length + shift).to_le_bytes());
     bytes[16..24].copy_from_slice(&physical.to_le_bytes());
     bytes[24..28].copy_from_slice(&protection.to_le_bytes());
     bytes[28..32].copy_from_slice(&memory_type.to_le_bytes());

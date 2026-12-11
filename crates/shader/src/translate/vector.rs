@@ -90,6 +90,25 @@ impl Translator<'_> {
         if opcode == vop::V_CNDMASK_B32 {
             return self.conditional_move(instruction);
         }
+        match opcode {
+            vop::V_READFIRSTLANE_B32 => return self.first_lane(&scalar_written(instruction)),
+            // One lane of a VGPR, as gfx10's (`gfx10/lane_slots.rs`).
+            vop::V_READLANE_B32 => return self.read_lane(&scalar_written(instruction)),
+            vop::V_WRITELANE_B32 => return self.write_lane(instruction),
+            _ => {}
+        }
+        if opcode == vop::V_MBCNT_LO_U32_B32 || opcode == vop::V_MBCNT_HI_U32_B32 {
+            // Over a `ds_append` result, this only adds the lane's place, which the module's
+            // own atomic already counts (`translate/gds.rs`): the mask is not read.
+            let add = self.source(instruction, 1, false)?;
+            if self.program.appends.contains(&add) {
+                return self.write(instruction, instruction.destination, add);
+            }
+            let mask = self.source(instruction, 0, false)?;
+            let high = opcode == vop::V_MBCNT_HI_U32_B32;
+            let result = self.lanes_below(instruction, high, mask, add)?;
+            return self.write(instruction, instruction.destination, result);
+        }
         if let Some(float) = vector_composite::result_is_float(opcode) {
             let result = self.composite(instruction)?;
             let result = self.modified(instruction, float, result)?;
@@ -156,4 +175,24 @@ impl Translator<'_> {
         let result = self.modified(instruction, float, result)?;
         self.write(instruction, instruction.destination, result)
     }
+}
+
+/// `v_readfirstlane_b32` writes a scalar register, which the gfx7 decoder leaves as the VDST
+/// field's number (`Operand::Vgpr`, as the wave model reads it: `wave/emit/lanes.rs`); gfx10's
+/// decoder names the scalar register already.
+fn scalar_written(instruction: &Instruction) -> Instruction {
+    use crate::constants::wave::{REG_EXEC_HI, REG_EXEC_LO, REG_M0, REG_VCC_HI, REG_VCC_LO};
+    use crate::model::Operand;
+    let mut scalar = *instruction;
+    if let Operand::Vgpr(number) = instruction.destination {
+        scalar.destination = match u32::from(number) {
+            REG_VCC_LO => Operand::VccLo,
+            REG_VCC_HI => Operand::VccHi,
+            REG_EXEC_LO => Operand::ExecLo,
+            REG_EXEC_HI => Operand::ExecHi,
+            REG_M0 => Operand::M0,
+            _ => Operand::Sgpr(number),
+        };
+    }
+    scalar
 }

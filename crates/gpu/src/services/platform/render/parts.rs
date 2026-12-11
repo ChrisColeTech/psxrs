@@ -3,7 +3,7 @@
 //! samples its 1920 x 1088 targets as 1920 x 1080 textures); bound whole, the picture was
 //! stretched by the padding and its last rows read the padding instead. The part the texture
 //! shows is copied into an image of the texture's size for the draw, and that is what is
-//! bound. Colour targets only: a sampled depth target is still bound whole.
+//! bound (`part_shown.rs`, which also copies a depth target a draw attaches and samples).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,18 +11,20 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::Target;
-use super::objects::DrawObjects;
 use super::shared_parts::SharedParts;
 use crate::constants::KEPT_PART_BYTES;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::platform::resources::{Image, layers, transition};
 
-/// The copy of a target's top-left part, its format, the target's guest address, and the
-/// target's draws recorded when it was copied. Later draws of the batch may share the image.
+/// The copy of a target's top-left part, its format, the planes copied, the target's guest
+/// address, and the target's draws recorded when it was copied. Later draws of the batch may
+/// share the image.
 pub(super) struct Part {
     pub image: Arc<Image>,
     pub format: vk::Format,
+    /// `COLOR` for a colour target, `DEPTH` for a depth one (the stencil plane is never shown).
+    pub aspect: vk::ImageAspectFlags,
     pub source: u64,
     pub writes: u64,
 }
@@ -54,7 +56,7 @@ impl Default for PartImages {
 
 impl PartImages {
     /// A free image of the format and size, or a new one.
-    fn take(&mut self, format: vk::Format, extent: vk::Extent2D) -> Option<Image> {
+    pub(super) fn take(&mut self, format: vk::Format, extent: vk::Extent2D) -> Option<Image> {
         let same = |(kept, image): &(vk::Format, Image)| *kept == format && image.extent == extent;
         let index = self.free.iter().position(same)?;
         let (_, image) = self.free.swap_remove(index);
@@ -76,49 +78,16 @@ impl PartImages {
     }
 }
 
-impl DrawObjects {
-    /// The image the draw samples for `texture` over `target`: the target's own, or a copy of
-    /// the part the texture shows (filled when the draw is recorded) in the `format` it is
-    /// viewed in, which has the target's texel size (`target_view`): the copy keeps the bits.
-    pub(super) fn shown_part<'a>(
-        &'a mut self,
-        target: &'a Target,
-        texture: &Texture,
-        format: vk::Format,
-        images: &mut PartImages,
-    ) -> Result<&'a Image, Error> {
-        let color = vk::ImageAspectFlags::COLOR;
-        let whole = target.image.extent;
-        let part = texture.part_of((whole.width, whole.height));
-        let (Some((width, height)), true) = (part, target.image.aspect == color) else {
-            return Ok(&target.image);
-        };
-        let extent = vk::Extent2D { width, height };
-        if let Some(shared) = images.shared.find(target, extent, format) {
-            self.shared_parts.push(shared);
-            let index = self.shared_parts.len() - 1;
-            return Ok(&*self.shared_parts[index]);
-        }
-        let image = match images.take(format, extent) {
-            Some(image) => image,
-            None => {
-                // Transfer source too, so a test can read a kept one back.
-                let usage = vk::ImageUsageFlags::SAMPLED
-                    | vk::ImageUsageFlags::TRANSFER_DST
-                    | vk::ImageUsageFlags::TRANSFER_SRC;
-                Image::create(&self.context, format, extent, usage, color)?
-            }
-        };
-        let index = self.parts.len();
-        let source = target.spec.address;
-        self.parts.push(Part {
-            image: Arc::new(image),
-            format,
-            source,
-            writes: target.writes,
-        });
-        Ok(&*self.parts[index].image)
+/// The view kind and layer range an array target a T# shows is sampled through; a 2D target's
+/// one layer stays `REMAINING`.
+pub(super) fn array_view(target: &Target, texture: &Texture) -> (vk::ImageViewType, (u32, u32)) {
+    let layers = target.spec.layers;
+    if layers <= 1 {
+        return (vk::ImageViewType::TYPE_2D, (0, vk::REMAINING_ARRAY_LAYERS));
     }
+    let first = texture.base_layer.min(layers - 1);
+    let last = texture.last_layer.min(layers - 1);
+    (vk::ImageViewType::TYPE_2D_ARRAY, (first, last - first + 1))
 }
 
 /// Fills the draw's parts from their targets, before the draw samples them.
@@ -129,7 +98,6 @@ pub(super) fn record(
     targets: &mut HashMap<u64, Target>,
 ) -> Result<(), Error> {
     use vk::ImageLayout as Layout;
-    let color = vk::ImageAspectFlags::COLOR;
     let (reading, writing) = (Layout::TRANSFER_SRC_OPTIMAL, Layout::TRANSFER_DST_OPTIMAL);
     for part in parts {
         let target = targets
@@ -137,10 +105,17 @@ pub(super) fn record(
             .ok_or_else(|| Error::Driver(format!("no render target at {:#x}", part.source)))?;
         target.image.transition(buffer, reading);
         let copy = part.image.image;
-        transition(device, buffer, copy, color, Layout::UNDEFINED, writing);
+        transition(
+            device,
+            buffer,
+            copy,
+            part.aspect,
+            Layout::UNDEFINED,
+            writing,
+        );
         let region = [vk::ImageCopy::default()
-            .src_subresource(layers(color))
-            .dst_subresource(layers(color))
+            .src_subresource(layers(part.aspect))
+            .dst_subresource(layers(part.aspect))
             .extent(part.image.extent.into())];
         // SAFETY: both images are live and in the layouts named; the region is the whole
         // copy and lies inside the target, whose texel size the copy's format shares.
@@ -148,7 +123,7 @@ pub(super) fn record(
             device.cmd_copy_image(buffer, target.image.image, reading, copy, writing, &region)
         };
         let sampled = Layout::SHADER_READ_ONLY_OPTIMAL;
-        transition(device, buffer, copy, color, writing, sampled);
+        transition(device, buffer, copy, part.aspect, writing, sampled);
     }
     Ok(())
 }

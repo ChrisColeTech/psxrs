@@ -12,6 +12,31 @@ const GROUPS: usize = 8;
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     registry.register(
         "libSceNet",
+        "Nlev7Lg8k3A",
+        "sceNetInit",
+        Arc::new(|_args| {
+            // The console's library takes no parameters here and returns 0 once its pools and
+            // syncs exist; a disconnected run has those already, so its work is the state change.
+            Ok(Value::Integer(0))
+        }),
+    )?;
+    registry.register(
+        "libSceNet",
+        "cTGkc6-TBlI",
+        "sceNetTerm",
+        Arc::new(|_args| Ok(Value::Integer(0))),
+    )?;
+    registry.register(
+        "libSceNet",
+        "Rbvt+5Y2iEw",
+        "sceNetNtohs",
+        Arc::new(|args| {
+            let host = args.integer(0).unwrap_or(0);
+            Ok(Value::Integer(u64::from((host as u16).swap_bytes())))
+        }),
+    )?;
+    registry.register(
+        "libSceNet",
         "9vA2aW+CHuA",
         "sceNetInetNtop",
         Arc::new(|args| {

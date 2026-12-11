@@ -18,7 +18,8 @@ jobs:
           components: rustfmt, clippy
       - name: spirv-val for the shader and GPU tests
         run: C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed mingw-w64-ucrt-x86_64-spirv-tools
-      - run: cargo fmt --all --check
+      # Formatting is host-independent and the macos job checks it; on Windows `cargo fmt --all`
+      # passes every target file on one command line, which outgrew the 32 KiB limit.
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test --no-fail-fast
 
@@ -27,6 +28,39 @@ jobs:
   # --screenshot round trip opens a real window.
   launcher:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: launcher
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked --no-fail-fast
+
+  # The macOS job (docs/13 §7): the same three gates on Apple silicon, plus the SPIR-V validator
+  # the shader and GPU tests find only through PSXRS_SPIRV_VAL or a Windows path.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: spirv-val for the shader and GPU tests
+        run: brew install spirv-tools
+      - name: point the shader tests at spirv-val
+        run: echo "PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val" >> "$GITHUB_ENV"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --no-fail-fast
+
+  # The launcher on macOS (docs/13 §7): the same three gates as the Windows `launcher` job, with
+  # `--locked` (the launcher is its own workspace with its own lock file).
+  launcher-macos:
+    runs-on: macos-latest
     defaults:
       run:
         working-directory: launcher

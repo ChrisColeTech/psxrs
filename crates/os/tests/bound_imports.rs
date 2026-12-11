@@ -62,8 +62,14 @@ fn registry() -> Registry {
     for index in 0..600 {
         let function = Arc::new(|args: &dyn Args| Ok(Value::Integer(args.integer(0).unwrap_or(0))));
         let nid = format!("nid{index:04}");
+        // The measured cold call must also cover the synchronization diagnostic's name filter.
+        let name = if index == 300 {
+            "scePthreadMutexLock"
+        } else {
+            "fixture"
+        };
         registry
-            .register("libkernel", &nid, "fixture", function)
+            .register("libkernel", &nid, name, function)
             .expect("register");
     }
     registry.forget_calls().expect("forget");

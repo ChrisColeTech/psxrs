@@ -12,7 +12,7 @@ use crate::translate::registers::Slot;
 impl Translator<'_> {
     /// Notes that a mask is being written to the pair whose high register is `high`: the word
     /// it holds, or held before a mask over it, is kept under this block's predicate.
-    pub(in crate::translate) fn keep_high(&mut self, high: Operand) -> Result<(), Error> {
+    pub(in crate::translate) fn keep_high_word(&mut self, high: Operand) -> Result<(), Error> {
         if self.binary.generation != Generation::Gfx10 {
             return Ok(());
         }

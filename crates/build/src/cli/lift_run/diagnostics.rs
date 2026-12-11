@@ -24,6 +24,7 @@ pub(crate) fn enable() {
     LIVE.get_or_init(Diagnostics::new);
 }
 
+#[cfg(windows)]
 pub(crate) fn enter(thread: u64, import: usize, caller: u64) -> Option<Call<'static>> {
     LIVE.get()?.enter(thread, import, caller)
 }
@@ -32,6 +33,7 @@ pub(crate) fn snapshot() -> String {
     LIVE.get().map(Diagnostics::snapshot).unwrap_or_default()
 }
 
+#[cfg(windows)]
 pub(crate) struct Call<'a> {
     owner: &'a Diagnostics,
     thread: &'a Thread,
@@ -45,6 +47,7 @@ impl Diagnostics {
         }
     }
 
+    #[cfg(windows)]
     fn enter(&self, thread: u64, import: usize, caller: u64) -> Option<Call<'_>> {
         let thread = self.threads.get(usize::try_from(thread).ok()?)?;
         thread.import.store(import as u64, Ordering::Relaxed);
@@ -80,6 +83,7 @@ impl Diagnostics {
     }
 }
 
+#[cfg(windows)]
 impl Call<'_> {
     pub(crate) fn error(&self, error: &os::RegistryError) {
         if let Ok(mut latest) = self.owner.last_error.lock() {
@@ -88,6 +92,7 @@ impl Call<'_> {
     }
 }
 
+#[cfg(windows)]
 impl Drop for Call<'_> {
     fn drop(&mut self) {
         self.thread.active.fetch_sub(1, Ordering::Release);
@@ -95,6 +100,7 @@ impl Drop for Call<'_> {
 }
 
 #[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     #[test]

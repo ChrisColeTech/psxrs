@@ -152,6 +152,61 @@ fn fences_and_writes_reach_guest_memory() {
     assert!(executor.take_events().is_empty());
 }
 
+/// `SET_BASE` and the indirect draws: the arguments come from guest memory, the base vertex
+/// and first instance go to the stage's user-data SGPRs, and the draw reaches the renderer.
+#[test]
+fn indirect_draws_read_their_arguments_and_write_the_base_vertex() {
+    let memory = Memory::new();
+    let mut executor = Executor::new().expect("executor");
+    memory.write(0x1000, &words(&[6, 2, 5, 3])).expect("args");
+    let packets = [
+        operation(0x11, &[1, 0x1000, 0]),
+        operation(0x24, &[0, 0x4c, 0x4d, 0]),
+    ];
+    let recorder = run(&mut executor, &packets, &memory).expect("run");
+    let generated = Draw {
+        indices: Indices::Generated,
+        count: 6,
+        instances: 2,
+    };
+    assert_eq!(recorder.0, [(generated, 0)]);
+    assert_eq!(executor.registers().get(0x2c4c), 5, "the base vertex");
+    assert_eq!(executor.registers().get(0x2c4d), 3, "the first instance");
+
+    // An indexed draw's arguments name its first index and base vertex.
+    memory
+        .write(0x1000, &words(&[9, 1, 4, 7, 0]))
+        .expect("args");
+    let packets = [
+        operation(0x2a, &[0]),
+        operation(0x26, &[0x3000, 0x2]),
+        operation(0x11, &[1, 0x1000, 0]),
+        operation(0x25, &[0, 0x4c, 0x4d, 0]),
+    ];
+    let recorder = run(&mut executor, &packets, &memory).expect("run");
+    let buffer = Indices::Buffer {
+        address: 0x2_0000_3000,
+        wide: false,
+        first: 4,
+    };
+    let indexed = Draw {
+        indices: buffer,
+        count: 9,
+        instances: 1,
+    };
+    assert_eq!(recorder.0, [(indexed, 0)]);
+    assert_eq!(executor.registers().get(0x2c4c), 7, "the base vertex");
+
+    // No instances draws nothing.
+    memory.write(0x1000, &words(&[0, 3, 0, 0])).expect("args");
+    let packets = [
+        operation(0x11, &[1, 0x1000, 0]),
+        operation(0x24, &[0, 0, 0, 0]),
+    ];
+    let recorder = run(&mut executor, &packets, &memory).expect("run");
+    assert!(recorder.0.is_empty());
+}
+
 fn words(words: &[u32]) -> Vec<u8> {
     words.iter().flat_map(|word| word.to_le_bytes()).collect()
 }
@@ -171,7 +226,7 @@ fn unexecuted_packets_stop_by_name_and_offset() {
     let text = stop(&mut executor, operation(0x15, &[1, 1, 1, 1]));
     assert_eq!(
         text,
-        "PM4 packet at word 3: DispatchDirect (0x15) is not executed yet"
+        "PM4 packet at word 3: not supported yet: a compute dispatch"
     );
     let text = stop(&mut executor, operation(0x46, &[0x15 | 1 << 8, 0x1000, 0]));
     assert!(text.contains("word 3: event 21 samples counters"), "{text}");

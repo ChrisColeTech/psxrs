@@ -57,6 +57,20 @@ pub fn confine_children(below_normal: bool) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn confine_children(_below_normal: bool) -> Result<(), String> {
-    Err("compiler confinement is implemented for Windows only".to_owned())
+pub fn confine_children(below_normal: bool) -> Result<(), String> {
+    // A process group is the macOS analogue of the Windows job: every compiler psxrs-build starts
+    // stays in this group, so a stop kills them together by the group, never by name (docs/13
+    // §4.6). The group leader is this process (`setpgid(0, 0)`), so the terminal's SIGINT reaches
+    // the whole group while a foreground build runs.
+    // SAFETY: `setpgid(0, 0)` makes this process its own group leader; a non-zero result is checked.
+    if unsafe { libc::setpgid(0, 0) } != 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    if below_normal {
+        // SAFETY: lowering this process's nice value is always permitted; children inherit it.
+        if unsafe { libc::setpriority(libc::PRIO_PROCESS, 0, 10) } != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+    }
+    Ok(())
 }

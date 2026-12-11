@@ -54,18 +54,20 @@ impl Emitter<'_> {
         value: ValueId,
     ) -> Result<(), Error> {
         self.capability_once(Capability::GroupNonUniform);
-        let vote = matches!(
-            op,
-            SubgroupOp::Any | SubgroupOp::AnyInWave | SubgroupOp::AnyInGroup
-        );
+        let vote = op.is_vote();
         self.capability_once(match (vote, op) {
             (_, SubgroupOp::Lane(_)) => Capability::GroupNonUniformBallot,
             (true, _) => Capability::GroupNonUniformVote,
             (false, _) => Capability::GroupNonUniformArithmetic,
         });
         if let SubgroupOp::Lane(lane) = op {
-            let id = self.wave_lane(value, u32::from(lane))?;
+            let looped = self.looped(index);
+            let id = self.wave_lane(value, u32::from(lane), looped)?;
             self.ids[index] = Some(id);
+            return Ok(());
+        }
+        if op == SubgroupOp::OtherHalf {
+            self.ids[index] = Some(self.other_half(value)?);
             return Ok(());
         }
         let graphics = matches!(self.binary.stage, ShaderStage::Pixel | ShaderStage::Vertex);
@@ -87,14 +89,17 @@ impl Emitter<'_> {
             SubgroupOp::UnsignedMaximum => {
                 builder.group_non_uniform_u_max(word, None, scope, reduce, value, None)
             }
-            SubgroupOp::Lane(_) => return Err(Error::Spirv("a lane read is emitted first".into())),
+            SubgroupOp::Lane(_) | SubgroupOp::OtherHalf => {
+                return Err(Error::Spirv("a lane read is emitted first".into()));
+            }
         };
         let mut id = id.map_err(backend_error)?;
-        if op == SubgroupOp::AnyInWave {
-            id = self.wave_vote(id)?;
-        }
-        if op == SubgroupOp::AnyInGroup {
-            id = self.group_vote(id)?;
+        match op {
+            // In a loop, the subgroup's own vote (`wave_first.rs`'s doc).
+            SubgroupOp::AnyInWave if self.looped(index) => {}
+            SubgroupOp::AnyInWave => id = self.wave_vote(id)?,
+            SubgroupOp::AnyInGroup => id = self.group_vote(id)?,
+            _ => {}
         }
         self.ids[index] = Some(id);
         Ok(())
@@ -144,7 +149,9 @@ impl Emitter<'_> {
         let (program, compute) = (self.program, self.binary.stage == ShaderStage::Compute);
         let needs = |value: &crate::model::Value| match value.kind {
             ValueKind::Subgroup(..) => true,
-            ValueKind::FirstOn(_) => compute,
+            ValueKind::FirstOn(_) | ValueKind::FirstLaneWave(..) | ValueKind::WaveMask { .. } => {
+                compute
+            }
             _ => false,
         };
         if !program.values.iter().any(needs) {

@@ -4,6 +4,7 @@
 
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(windows)]
 use crate::constants::sample as words;
 
 /// An import call: the host's index of the import, and its guest call site.
@@ -16,6 +17,7 @@ pub(crate) struct Mark {
 static MARKS: OnceLock<Vec<Mutex<Option<Mark>>>> = OnceLock::new();
 
 /// Starts keeping marks.
+#[cfg(windows)]
 pub(crate) fn enable() {
     MARKS.get_or_init(|| {
         (0..words::GUEST_THREADS)
@@ -44,6 +46,7 @@ pub(crate) fn leave(thread: u64) {
     set(thread, None);
 }
 
+#[cfg(windows)]
 pub(crate) fn current(thread: u64) -> Option<Mark> {
     slot(thread)?.lock().ok().and_then(|held| *held)
 }

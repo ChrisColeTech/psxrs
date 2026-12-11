@@ -1,24 +1,13 @@
 use super::user_reads::UserReads;
 use super::{
-    BufferShape, DispatchEntry, FetchAttribute, MeshShape, TexelNumber, UntypedFormat, WordPath,
+    BufferShape, DispatchEntry, FetchAttribute, ImageShape, MeshShape, TexelNumber, UntypedFormat,
+    WordPath,
 };
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Generation {
-    Gfx7,
-    Gfx10,
-}
-
-impl std::fmt::Display for Generation {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Gfx7 => formatter.write_str("gfx7"),
-            Self::Gfx10 => formatter.write_str("gfx10"),
-        }
-    }
-}
+pub use super::generation::Generation;
+use crate::constants::COLOR_IN_ORDER;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ShaderStage {
@@ -42,6 +31,10 @@ pub struct ShaderRegisters {
     /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
     /// does not use it.
     pub color_formats: u32,
+    /// For each gfx7 colour target, which program channel each of the device format's
+    /// channels takes: a target whose component swap the device has no format for is drawn in
+    /// the plain order with the channels moved (`[2, 1, 0, 3]` for B, G, R, A in memory).
+    pub color_orders: [[u8; 4]; 8],
     /// `SPI_SHADER_Z_FORMAT` and `DB_SHADER_CONTROL`, which a gfx10 depth export (`exp mrtz`)
     /// is read by. A program that exports depth is refused without them.
     pub depth_export: Option<(u32, u32)>,
@@ -50,6 +43,11 @@ pub struct ShaderRegisters {
     /// no NaN, infinity or -0.0. A module that declares it is invalid on any other device.
     /// `None` is what the modules did before this was an input: on for gfx10, off for gfx7.
     pub preserves_special_floats: Option<bool>,
+    /// The device's compiler rounds each float operation alone but for a product and sum in
+    /// one expression (MoltenVK with Metal's safe math, docs/waves/F1.md): no float result
+    /// then carries `NoContraction`, which MoltenVK keeps only by an unoptimised call per
+    /// operation, and a product is `fma(l, r, -0.0)`. Without it each result is decorated.
+    pub rounds_each_operation: bool,
     /// `PA_CL_VS_OUT_CNTL`, which says what a gfx10 vertex program's second position export
     /// holds. The draw's own value replaces the program's when they differ.
     pub position_control: u32,
@@ -86,6 +84,10 @@ pub struct ShaderRegisters {
     /// binding; a binding not listed holds floats. The dispatch reads them from its T#s and
     /// compiles again when they differ.
     pub texel_numbers: Vec<(u32, TexelNumber)>,
+    /// A wave-model image's shape by binding, from its T#'s type, where it isn't the one its
+    /// instructions say (`da`): a cube is addressed as layers without it. Supplied with the
+    /// second compile, as `texel_numbers` are.
+    pub image_shapes: Vec<(u32, ImageShape)>,
     /// What each formatted store through a V# in a table stores for, by the store's
     /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
@@ -93,6 +95,12 @@ pub struct ShaderRegisters {
     pub store_formats: Vec<(usize, [u32; 2])>,
     /// A mesh program's workgroup and output limits; `Some` exactly for `ShaderStage::Mesh`.
     pub mesh: Option<MeshShape>,
+    /// A gfx7 vertex program's two instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`): v1 and
+    /// v2 read the instance index divided by them, 0 without one.
+    pub vertex_step_rates: [u32; 2],
+    /// A pixel program whose MRT0 and MRT1 exports are target 0's two blend sources: both are
+    /// declared at location 0, with indices 0 and 1 (dual-source blending).
+    pub dual_source: bool,
     /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try, when
     /// the wave's view needs a vote in a program that reads other lanes).
     pub lane_scalars: bool,
@@ -116,8 +124,10 @@ impl ShaderRegisters {
             wave_size: SLICE_WAVE_SIZE,
             ps_input_enable: 0,
             color_formats: 0,
+            color_orders: [COLOR_IN_ORDER; 8],
             depth_export: None,
             preserves_special_floats: None,
+            rounds_each_operation: false,
             position_control: 0,
             target_layers: None,
             primitive_class: None,
@@ -129,9 +139,12 @@ impl ShaderRegisters {
             untyped_formats: Vec::new(),
             untyped_planning: false,
             texel_numbers: Vec::new(),
+            image_shapes: Vec::new(),
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,
+            vertex_step_rates: [0; 2],
+            dual_source: false,
             user_reads: UserReads::default(),
         }
     }

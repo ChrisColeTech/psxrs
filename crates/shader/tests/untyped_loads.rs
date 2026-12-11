@@ -38,16 +38,19 @@ fn program(formats: &[u32], planning: bool) -> ShaderBinary {
     }
 }
 
-/// What channel x is exported as.
+/// What channel x is exported as; a narrow element's range test (the channel where the
+/// element is inside its V#, else 0) is looked through to the channel.
 fn exported(binary: &ShaderBinary) -> ValueKind {
     let compiled = compile(binary).expect("compiles");
     assert!(support::spirv_val(&compiled.spirv), "spirv-val is required");
     let Some(Operation::Export { values, .. }) = compiled.ir.block.first() else {
         panic!("{:?}", compiled.ir.block);
     };
-    compiled.ir.values[values[0].expect("x").0 as usize]
-        .kind
-        .clone()
+    let kind = |id: shader::ValueId| compiled.ir.values[id.0 as usize].kind.clone();
+    match kind(values[0].expect("x")) {
+        ValueKind::Select { if_true, .. } => kind(if_true),
+        other => other,
+    }
 }
 
 #[test]
@@ -81,6 +84,77 @@ fn each_format_and_select_compiles_as_the_v_sharp_says() {
     // Channel x selects w of a one-component format: w isn't there, so it is 1.0.
     let missing = exported(&program(&[word3([7, 5, 6, 7], 7, 4)], false));
     assert_eq!(missing, ValueKind::Constant(1.0_f32.to_bits()));
+}
+
+/// A 16-bit element (data format 2, uint) is a field of its dword: channel x is its 16 bits,
+/// sign- or zero-extended (M7.md §14.6).
+#[test]
+fn a_narrow_element_is_read_as_a_field_of_its_dword() {
+    let kind = exported(&program(&[word3([4, 4, 0, 0], 4, 2)], false));
+    let ValueKind::Binary { op, .. } = kind else {
+        panic!("a 16-bit uint element is not a field: {kind:?}");
+    };
+    assert_eq!(op, shader::BinaryOp::And);
+    let signed = exported(&program(&[word3([4, 4, 0, 0], 5, 2)], false));
+    assert!(
+        matches!(
+            signed,
+            ValueKind::Binary {
+                op: shader::BinaryOp::ShiftRightArithmetic,
+                ..
+            }
+        ),
+        "{signed:?}"
+    );
+    // 16_16_16_16 (data format 12) uint: a channel is a 16-bit field of one of its two dwords.
+    let wide = exported(&program(&[word3([4, 4, 0, 0], 4, 12)], false));
+    assert!(
+        matches!(
+            wide,
+            ValueKind::Binary {
+                op: shader::BinaryOp::And,
+                ..
+            }
+        ),
+        "{wide:?}"
+    );
+    // 8_8_8_8 (data format 10) unorm: one channel of its dword, u / 255.
+    let rgba = exported(&program(&[word3([4, 4, 0, 0], 0, 10)], false));
+    assert!(
+        matches!(
+            rgba,
+            ValueKind::Binary {
+                op: shader::BinaryOp::FloatDivide,
+                ..
+            }
+        ),
+        "{rgba:?}"
+    );
+    // The normalized formats read the same field as a float: (2s + 1) / 65535, s / 32767
+    // clamped at -1, and u / 65535.
+    for (number, op) in [
+        (6, shader::BinaryOp::FloatDivide),
+        (1, shader::BinaryOp::FloatMaximum),
+        (0, shader::BinaryOp::FloatDivide),
+    ] {
+        let value = exported(&program(&[word3([4, 4, 0, 0], number, 12)], false));
+        assert!(
+            matches!(value, ValueKind::Binary { op: found, .. } if found == op),
+            "number {number}: {value:?}"
+        );
+    }
+    // 16_16_16_16 float (First Light's vertex fetch): a channel is a half, widened.
+    let half = exported(&program(&[word3([4, 4, 0, 0], 7, 12)], false));
+    assert!(
+        matches!(
+            half,
+            ValueKind::Unary {
+                op: shader::UnaryOp::HalfToFloat,
+                ..
+            }
+        ),
+        "{half:?}"
+    );
 }
 
 #[test]

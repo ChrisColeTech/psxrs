@@ -66,6 +66,7 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
     let stage = |spirv| StageRequest {
         spirv,
         bound: Vec::new(),
+        trace: None,
     };
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
     let target = TargetSpec {
@@ -75,8 +76,11 @@ pub fn draw((address, side): (u64, u32), color: [f32; 4], right: u32) -> DrawReq
         format: vk::Format::R8G8B8A8_UNORM,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     };
     DrawRequest {
+        feedback: Vec::new(),
         colors: vec![ColorSpec {
             index: 0,
             target,

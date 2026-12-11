@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::fmt::Write;
 
+#[cfg(windows)]
 use super::model::LiftError;
 use relinker::{ImportResolution, NativeManifest};
 use translator::DecodedFunction;
@@ -42,6 +43,7 @@ pub fn function_table(
     out.push_str("default:LX_TAIL return lx_dynamic_dispatch(c);}}\n");
     out + &translator::emit_unwind(&translator::resume_owners(functions, points))
 }
+#[cfg(windows)]
 pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
     let hosts = host_imports(manifest);
     let mut out = String::from(super::runner_c::HEADER);
@@ -60,7 +62,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     write_modules(&mut out, manifest);
     write_tls(&mut out, manifest);
     write_imports(&mut out, manifest, &hosts);
-    write_hosts(&mut out, &hosts);
+    super::runner_c::write_hosts(&mut out, &hosts);
     super::runner_data_c::write_host_data(&mut out)?;
     let boundary = manifest.runtime.boundary.as_ref();
     let address = boundary.map_or(0, |value| value.address);
@@ -83,7 +85,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
          memcpy(guest_base+params,\"eboot.bin\",10);uint64_t argv[4]={{1,params,0,0}};\
          memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;\
          c.gpr[6]=LX_SENTINEL;c.rip=0x{entry:x}ull;\
-         uint64_t top=c.gpr[4],back=lx_load(&c,top,8);enter_guest(&c,top,back);\
+         run_at(&c,c.rip);\
          InterlockedExchange(&lifecycle_fault,1);\
          output(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
@@ -99,14 +101,18 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
     );
     Ok(out)
 }
-fn write_modules(out: &mut String, manifest: &NativeManifest) {
+
+#[cfg(not(windows))]
+pub use super::runner_macos::source;
+
+pub(super) fn write_modules(out: &mut String, manifest: &NativeManifest) {
     out.push_str("static const char*modules[]={");
     for module in &manifest.modules {
         let _ = write!(out, "\"{}\",", module.output.replace('\\', "/"));
     }
     out.push_str("0};\n");
 }
-fn write_tls(out: &mut String, manifest: &NativeManifest) {
+pub(super) fn write_tls(out: &mut String, manifest: &NativeManifest) {
     out.push_str("static const Tls tls[]={");
     for tls in manifest
         .modules
@@ -131,7 +137,7 @@ fn write_tls(out: &mut String, manifest: &NativeManifest) {
     }
     out.push_str("0};\n");
 }
-fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &str)]) {
+pub(super) fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &str)]) {
     out.push_str("static const Import imports[]={");
     // A late module's data is left as the build made its slot, until the module is loaded.
     let data = |import: &&relinker::ImportPlan| {
@@ -160,19 +166,13 @@ fn write_imports(out: &mut String, manifest: &NativeManifest, hosts: &[(&str, &s
     }
     out.push_str("{0}};\n");
 }
-fn write_hosts(out: &mut String, hosts: &[(&str, &str)]) {
-    out.push_str("static const Host hosts[]={");
-    for (library, nid) in hosts {
-        let _ = write!(out, "{{\"{library}\",\"{nid}\"}},");
-    }
-    out.push_str("{0}};\n");
-}
 
 #[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/runner.rs"]
 mod tests;
 
-fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
+pub(super) fn host_imports(manifest: &NativeManifest) -> Vec<(&str, &str)> {
     let mut values: Vec<_> = manifest
         .imports
         .iter()

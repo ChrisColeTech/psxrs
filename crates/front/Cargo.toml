@@ -33,3 +33,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# The non-Windows process metrics: `getrusage` reads the process CPU time and resident memory.
+[target.'cfg(not(windows))'.dependencies]
+libc = "0.2"

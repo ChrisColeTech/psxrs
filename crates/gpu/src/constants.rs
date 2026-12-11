@@ -1,4 +1,7 @@
+pub mod cache;
+pub mod compute_record;
 pub mod descriptors;
+pub mod draw_trace;
 pub mod gfx10;
 pub mod gfx10_dispatch;
 pub mod gfx10_draw;
@@ -15,7 +18,11 @@ pub mod tiling;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
 /// A run's GPU by PCI bus, in hex as `nvidia-smi` writes it ("02", "04"); bus 04 when unset.
+/// Windows-only: the Mac has no PCI buses and selects its single integrated GPU instead
+/// (docs/13 §4.2).
+#[cfg(not(target_os = "macos"))]
 pub const GPU_BUS_ENV: &str = "PSXRS_GPU_BUS";
+#[cfg(not(target_os = "macos"))]
 pub const DEFAULT_GPU_BUS: u32 = 0x04;
 pub const OUTPUT_DWORDS: usize = 64;
 pub const OUTPUT_BYTES: u64 = (OUTPUT_DWORDS * size_of::<u32>()) as u64;
@@ -36,10 +43,16 @@ pub const FRAME_DUMP_LIMIT: u64 = 8;
 /// counted from the run's start. And the most it then writes.
 pub const FRAME_DUMP_FLIPS_ENV: &str = "PSXRS_X6_FRAME_DUMP_FLIPS";
 pub const FRAME_DUMP_FLIPS_LIMIT: u64 = 60;
+/// A developer's setting: the first submission whose drawn targets are written (as
+/// `submit-<n>-<address>.png`), instead of the run's first; `FRAME_DUMP_LIMIT` of them.
+pub const FRAME_DUMP_SUBMITS_ENV: &str = "PSXRS_X6_FRAME_DUMP_SUBMITS";
 /// A developer's switch: a draw the renderer refuses is printed and left out, not a stop.
 pub const DRAW_SURVEY_ENV: &str = "PSXRS_X6_DRAW_SURVEY";
 /// A developer's switch: every draw is printed as the device is given it.
 pub const DRAW_LOG_ENV: &str = "PSXRS_X6_DRAW_LOG";
+/// A developer's switch: each guest program is written, once per hash, as the bytes read (its
+/// code and its binary-info record), so an ISA listing can be made from it offline.
+pub const PROGRAM_DUMP_ENV: &str = "PSXRS_DIAG_PROGRAM_DUMP";
 /// A developer's switch: what the PS5's queue has done is printed as it goes.
 pub const GFX10_COUNTS_ENV: &str = "PSXRS_GFX10_COUNTS";
 /// An auditor's switch (READS.md (g)): a PS4 texture the write watch calls unchanged is still
@@ -48,6 +61,9 @@ pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 
 /// The most guest bytes the textures kept between draws may have been made from.
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
+/// The texture bytes a submission's read cache keeps before it starts again (a repeat read
+/// with no write since costs nothing; a cache bigger than this is not worth the host memory).
+pub const TEXTURE_READ_CACHE_BYTES: usize = 512 << 20;
 /// The most staging bytes one submit of new textures copies (`texture_batch.rs`).
 pub const TEXTURE_UPLOAD_CHUNK_BYTES: usize = 256 << 20;
 /// Kept tables' new textures are read (and made on the device) at this many bytes a second at
@@ -75,9 +91,6 @@ pub const KEPT_PROGRAMS: usize = 1024;
 pub const KEPT_MODULES: usize = 4096;
 /// The most PS5 programs kept compiled, each with its whole compile input.
 pub const KEPT_GFX10_MODULES: usize = 1024;
-
-/// The most pipelines kept, each with its layouts.
-pub const KEPT_PIPELINES: usize = 1024;
 
 /// What measuring keeps of one submit at most: the places it read (and as many textures), and
 /// the ranges that the executor wrote. And the most pixel programs a line lists.
@@ -119,3 +132,7 @@ pub const READ_POOL_BUFFERS: usize = 256;
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;
 pub const COPY_TEXEL_BYTES: u64 = 4;
 pub const COPY_VERTICES: u32 = 3;
+
+/// The GDS, the compute units' shared data share: 64 KiB (shadPS4 `buffer_cache.cpp:26`,
+/// `GDS_BUFFER_SIZE`). One storage buffer, kept on the device across dispatches.
+pub const GDS_BYTES: u64 = 64 * 1024;

@@ -4,17 +4,20 @@ pub const SIMD_HEADER: &str = r#"
 #endif
 enum { LX_VADD, LX_VSUB, LX_VMUL, LX_VDIV, LX_VMIN, LX_VMAX, LX_VSQRT };
 enum { LX_VAND, LX_VANDN, LX_VOR, LX_VXOR };
+#if defined(__aarch64__)
+static inline int lx_normal_ps(Cpu*,int,const uint8_t*,const uint8_t*,uint8_t*,uint32_t);
+#endif
 
 static inline void lx_vec_get(Cpu *c,int r,uint64_t a,uint32_t n,uint8_t *v) {
   if (r>=16) memcpy(v,&c->x87.registers[r-16].significand,n);
   else if (r>=0) memcpy(v,c->ymm[r].bytes,n);
-  else if (lx_range(c,a,n)) lx_guest_read(LX_MEMORY_BASE(c)+a,v,n);
+  else if (lx_range(c,a,n)) lx_guest_read(LX_RESOLVED(c),v,n);
   else memset(v,0,n);
 }
 static inline void lx_vec_put(Cpu *c,int r,uint64_t a,uint32_t n,const uint8_t *v) {
   if (r>=16) { memcpy(&c->x87.registers[r-16].significand,v,n);c->x87.mmx_active=1;c->x87.tag=0; }
   else if (r>=0) memcpy(c->ymm[r].bytes,v,n);
-  else if (lx_range(c,a,n)) lx_guest_write(LX_MEMORY_BASE(c)+a,v,n);
+  else if (lx_range_write(c,a,n)) lx_guest_write(LX_RESOLVED(c),v,n);
 }
 static inline void lx_vec_zero_upper(Cpu *c,int r) {
   if (r>=0&&r<16) memset(c->ymm[r].bytes+16,0,16);
@@ -90,6 +93,8 @@ static inline void lx_insertq(Cpu *c,int d,int s,uint32_t length,uint32_t index)
   if(!length)length=64; uint64_t bits=length==64?UINT64_MAX:((1ull<<length)-1);
   uint64_t mask=bits<<index; a=(a&~mask)|((b<<index)&mask); memcpy(c->ymm[d].bytes,&a,8);
 }
+/* The lane's arithmetic stays between its rounding-mode writes, inlined or not. */
+#pragma STDC FENV_ACCESS ON
 static inline uint32_t lx_f32_bits(float v) { uint32_t q; memcpy(&q,&v,4); return q; }
 static inline float lx_bits_f32(uint32_t v) { float q; memcpy(&q,&v,4); return q; }
 static inline uint64_t lx_f64_bits(double v) { uint64_t q; memcpy(&q,&v,8); return q; }
@@ -128,6 +133,11 @@ static inline int lx_round_mode(uint32_t mxcsr) {
   switch((mxcsr>>13)&3) { case 1:return FE_DOWNWARD; case 2:return FE_UPWARD;
     case 3:return FE_TOWARDZERO; default:return FE_TONEAREST; }
 }
+/* MXCSR's exception flags as the host's FE_ bits (the denormal flag has none). */
+static inline int lx_fp_flags(uint32_t mxcsr) {
+  return (mxcsr&1?FE_INVALID:0)|(mxcsr&4?FE_DIVBYZERO:0)|(mxcsr&8?FE_OVERFLOW:0)|
+    (mxcsr&16?FE_UNDERFLOW:0)|(mxcsr&32?FE_INEXACT:0);
+}
 static inline void lx_fp_status(Cpu *c,int raised) {
   if(raised&FE_INVALID)c->mxcsr|=1; if(raised&FE_DIVBYZERO)c->mxcsr|=4;
   if(raised&FE_OVERFLOW)c->mxcsr|=8; if(raised&FE_UNDERFLOW)c->mxcsr|=16;
@@ -136,33 +146,46 @@ static inline void lx_fp_status(Cpu *c,int raised) {
 static inline float lx_fp32(Cpu *c,int op,float a,float b) {
   a=lx_daz32(c,a); b=lx_daz32(c,b); float r;
   if (op==LX_VADD) r=a+b; else if(op==LX_VSUB) r=a-b; else if(op==LX_VMUL) r=a*b;
-  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrtf(a);
+  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrtf(b);
   else if(op==LX_VMIN) r=(isnan(a)||isnan(b)||a==b)?b:(a<b?a:b);
   else r=(isnan(a)||isnan(b)||a==b)?b:(a>b?a:b); return lx_ftz32(c,lx_nan32(r));
 }
 static inline double lx_fp64(Cpu *c,int op,double a,double b) {
   a=lx_daz64(c,a); b=lx_daz64(c,b); double r;
   if (op==LX_VADD) r=a+b; else if(op==LX_VSUB) r=a-b; else if(op==LX_VMUL) r=a*b;
-  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrt(a);
+  else if(op==LX_VDIV) r=a/b; else if(op==LX_VSQRT) r=sqrt(b);
   else if(op==LX_VMIN) r=(isnan(a)||isnan(b)||a==b)?b:(a<b?a:b);
   else r=(isnan(a)||isnan(b)||a==b)?b:(a>b?a:b); return lx_ftz64(c,lx_nan64(r));
 }
-static inline void lx_vec_fp(Cpu *c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,
-                             uint32_t n,uint32_t ew,uint32_t scalar,int zero_upper) {
+#define LX_ALWAYS_INLINE __attribute__((always_inline))
+static inline LX_ALWAYS_INLINE void lx_vec_fp(Cpu *c,int op,int d,int ar,
+    uint64_t aa,int br,uint64_t ba,uint32_t n,uint32_t ew,uint32_t scalar,int zero_upper) {
   uint8_t a[32],b[32],z[32]; lx_vec_get(c,ar,aa,n,a); lx_vec_get(c,br,ba,n,b); memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;
-#if !defined(__wasm__)
-  /* feclearexcept clears the hardware's flags, which may be the guest's not yet folded. */
-  lx_mxcsr_fold(c); int old_round=fegetround(); fesetround(lx_round_mode(c->mxcsr));
-  feclearexcept(FE_ALL_EXCEPT);
+#if defined(__aarch64__)
+  /* FPSR holds guest flags until a fold (`c_mxcsr.rs`); reading it waits for FP completion.
+     Only non-nearest rounding is written around the lanes (M7.md §26.7). */
+  int round=lx_round_mode(c->mxcsr); if(round!=FE_TONEAREST)fesetround(round);
+#elif !defined(__wasm__)
+  /* The fold first: the hardware's flags may be the guest's not yet folded. */
+  lx_mxcsr_fold(c); int old_round=fegetround(),round=lx_round_mode(c->mxcsr);
+  if(round!=old_round)fesetround(round);
+  int held=fetestexcept(FE_ALL_EXCEPT); if(held&~lx_fp_flags(c->mxcsr))feclearexcept(held);
+#endif
+#if defined(__aarch64__)
+  int packed=!scalar&&ew==4&&lx_normal_ps(c,op,a,b,z,n);
+  if(!packed)
 #endif
   for(uint32_t i=0;i<lanes;i++) { if(ew==4) { float x,y,r; memcpy(&x,a+i*4,4);
     memcpy(&y,b+i*4,4); r=lx_fp32(c,op,x,y); memcpy(z+i*4,&r,4); }
     else { double x,y,r; memcpy(&x,a+i*8,8); memcpy(&y,b+i*8,8);
       r=lx_fp64(c,op,x,y); memcpy(z+i*8,&r,8); } }
-#if !defined(__wasm__)
-  lx_fp_status(c,fetestexcept(FE_ALL_EXCEPT)); fesetround(old_round);
+#if defined(__aarch64__)
+  if(round!=FE_TONEAREST)fesetround(FE_TONEAREST);
+#elif !defined(__wasm__)
+  lx_fp_status(c,fetestexcept(FE_ALL_EXCEPT)); if(round!=old_round)fesetround(old_round);
 #endif
   lx_vec_put(c,d,0,n,z); if(zero_upper) lx_vec_zero_upper(c,d);
 }
+#pragma STDC FENV_ACCESS OFF
 "#;

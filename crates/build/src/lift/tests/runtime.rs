@@ -34,7 +34,11 @@ fn the_guest_space_is_the_manifests() {
     );
     let values = "const uint64_t lx_guest_base=0x10000000000ull,lx_guest_bound=0x88000000000ull;";
     assert!(ps5.contains(values));
+    // Windows reserves the span past the window apart; macOS reserves window and span in one.
+    #[cfg(windows)]
     let reserved = "LX_GUEST_BOUND>LX_GUEST_SIZE&&!VirtualAlloc(guest_base+LX_GUEST_SIZE";
+    #[cfg(not(windows))]
+    let reserved = "guest_base=vm_reserve((uint64_t)(uintptr_t)LX_GUEST_AT,LX_GUEST_BOUND);";
     assert!(
         ps5.contains(reserved),
         "the rest of the span is held reserved"

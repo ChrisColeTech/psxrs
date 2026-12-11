@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::formats::{folder, param_json, sfo};
+use crate::formats::{folder, overlay::Identity, param_json, sfo};
 use crate::model::error::{Error, Reason};
 use crate::model::game::{Console, Game, Layout, SourceKind, SourcePath};
 
@@ -106,4 +106,36 @@ fn game(
 fn read(path: &PathBuf, field: &str) -> Result<Vec<u8>, Error> {
     std::fs::read(path)
         .map_err(|_| Error::new(path.display().to_string(), 0, field, Reason::NotASource))
+}
+
+/// The folder's overlay identity (title id, category, version) from its own `param.sfo` (PS4,
+/// which carries CATEGORY) or `param.json` (PS5, which does not — so a PS5 folder has no patch
+/// half). `None` when the folder holds neither (not a recognized source). A source's own bytes
+/// decide, never its name.
+pub fn identity(path: &Path) -> Result<Option<Identity>, Error> {
+    let sys = path.join(SCE_SYS);
+    let sfo = sys.join(PARAM_SFO);
+    if sfo.is_file() {
+        let bytes = read(&sfo, "param.sfo")?;
+        let parsed = sfo::parse(&sfo.display().to_string(), 0, &bytes)?;
+        if parsed.title_id.is_empty() {
+            return Ok(None);
+        }
+        return Ok(Some(Identity {
+            title_id: parsed.title_id,
+            category: parsed.category,
+            version: parsed.app_ver,
+        }));
+    }
+    let json = sys.join(PARAM_JSON);
+    if json.is_file() {
+        let bytes = read(&json, "param.json")?;
+        let parsed = param_json::parse(&json.display().to_string(), 0, &bytes)?;
+        return Ok(Some(Identity {
+            title_id: parsed.title_id,
+            category: String::new(),
+            version: parsed.version,
+        }));
+    }
+    Ok(None)
 }

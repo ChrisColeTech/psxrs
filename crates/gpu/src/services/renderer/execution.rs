@@ -1,10 +1,13 @@
-use super::{DeviceRenderer, Draw, Error, Registers, Renderer, draw_log};
+use super::{DeviceRenderer, Dispatch, Draw, Error, Registers, Renderer, draw_log};
 use crate::services::completion::Done;
+use crate::services::executor::QueuedWrite;
 use crate::services::flushes::Flush;
 use os::GuestAccess;
 
 impl Renderer for DeviceRenderer {
-    /// Prepares the draw here and queues it for the recorder (`recorder.rs`).
+    /// Prepares the draw here and queues it for the recorder (`recorder.rs`). A draw whose
+    /// pixel program stores texels to an image is drawn alone and its image written back to
+    /// guest memory before anything else reads it (`docs/waves/M7.md` §20).
     fn draw(
         &mut self,
         registers: &Registers,
@@ -24,14 +27,123 @@ impl Renderer for DeviceRenderer {
             pool.keep_request(request);
             return Err(error);
         }
+        if request.stored_images().next().is_some() {
+            let backs = self.recorder.record_stored(request)?;
+            for (texture, levels) in backs {
+                super::compute_wave_images::write_levels(memory, &texture, &levels)?;
+            }
+            self.pool.forget_textures();
+            self.watch.check(memory, "a stored draw's write-back");
+            return Ok(());
+        }
+        self.watch.check(memory, "a draw");
+        self.live_reads |= request.reads_live();
         self.recorder.record(request)
     }
 
+    /// The wave-model dispatches put off (`platform/wave_stream.rs`) are sent, not waited for:
+    /// the queue orders what comes after them, and the host's reads wait for them only where
+    /// they may write (`device_writes`).
+    fn dispatches_done(&mut self) -> Result<(), Error> {
+        self.compute.send()
+    }
+
+    fn device_writes(&self) -> Option<std::sync::Arc<dyn crate::services::executor::DeviceWrites>> {
+        let flight: std::sync::Arc<dyn crate::services::executor::DeviceWrites> =
+            self.compute.flight.clone();
+        Some(flight)
+    }
+
+    fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
+        self.compute.after(write)
+    }
+
+    fn queued_word(&self, address: u64) -> Option<Option<u32>> {
+        self.compute.queued_word(address)
+    }
+
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        crate::services::platform::because("batch finish");
+        self.compute.settle()?;
+        // A batch's end is a CPU-visible point: no texture read of the next one is the same.
+        self.pool.forget_textures();
+        self.live_reads = false;
         self.recorder.finish(why)
     }
 
+    /// A packet is about to write guest memory: the draws that read it when they run go first,
+    /// as they come first on the console.
+    fn guest_writing(&mut self) -> Result<(), Error> {
+        self.finish_live_reads()
+    }
+
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
+        self.pool.forget_textures();
         self.recorder.send(why)
+    }
+
+    /// The buffer's dispatches and draws are sent, not waited for. Draws that read guest memory
+    /// live stay marked: a later packet's write still waits for them.
+    fn end_buffer(&mut self) -> Result<(), Error> {
+        self.compute.send()?;
+        self.send(Flush::BufferEnd).map(|_| ())
+    }
+
+    /// The executor wrote guest memory: a texture read before from the bytes it wrote is stale.
+    fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
+        match written {
+            Some(written) => self.pool.forget_textures_in(written),
+            None => self.pool.forget_textures(),
+        }
+    }
+
+    /// A DMA packet's write to the Global Data Share: every draw before it is done (so nothing
+    /// is using the host mapping), then the bytes go into the one device GDS.
+    fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
+        self.live_reads = false;
+        crate::services::platform::because("gds");
+        self.compute.settle()?;
+        self.recorder.finish(Flush::Wait)?;
+        self.compute.gds_write(offset, bytes)
+    }
+
+    /// A packet that consumes the GDS: every draw before it is done, then the bytes the shaders
+    /// left are read back from the device's one buffer.
+    fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
+        self.live_reads = false;
+        crate::services::platform::because("gds");
+        self.compute.settle()?;
+        self.recorder.finish(Flush::Wait)?;
+        self.compute.gds_read(offset, bytes)
+    }
+
+    /// GNM's compute dispatches (`compute.rs`).
+    fn dispatch(
+        &mut self,
+        registers: &Registers,
+        dispatch: &Dispatch,
+        memory: &dyn GuestAccess,
+    ) -> Result<(), Error> {
+        // A dispatch runs to its end now, and may write any guest memory.
+        self.finish_live_reads()?;
+        let ran = self.dispatch_compute(registers, dispatch, memory);
+        // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
+        // with no memory write and no stored image leaves every texture read good.
+        if ran.is_err() || self.compute.wrote {
+            self.pool.forget_textures();
+        }
+        self.watch.check(memory, "a compute dispatch");
+        ran
+    }
+}
+
+impl DeviceRenderer {
+    /// Finishes the draws so far when one of them reads guest memory as it runs.
+    fn finish_live_reads(&mut self) -> Result<(), Error> {
+        if !self.live_reads {
+            return Ok(());
+        }
+        self.live_reads = false;
+        self.recorder.finish(Flush::LiveRead)
     }
 }

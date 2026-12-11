@@ -9,7 +9,6 @@ use ash::vk;
 
 use super::float_pairs;
 use crate::model::Error;
-use crate::model::descriptors::BufferView;
 use crate::model::draw_state::ColorTarget;
 
 const FORMAT_8_8_8_8: u32 = 10;
@@ -63,6 +62,8 @@ pub(super) fn color(target: &ColorTarget) -> Result<vk::Format, Error> {
         (FORMAT_8_8_8_8, SRGB, 1) => Some(F::B8G8R8A8_SRGB),
         // Two 32-bit floats, red then green. `float_pairs` checks a PS4 draw.
         (11, FLOAT, 0) => Some(float_pairs::FORMAT),
+        // The alternate order (1) of these has no device format: a gfx7 draw moves the
+        // program's channels and asks for order 0 (`color_order.rs`).
         (12, UNORM, 0) => Some(F::R16G16B16A16_UNORM),
         (12, SNORM, 0) => Some(F::R16G16B16A16_SNORM),
         (12, FLOAT, 0) => Some(F::R16G16B16A16_SFLOAT),
@@ -90,44 +91,9 @@ pub(super) fn depth(format: u32) -> Result<vk::Format, Error> {
     }
 }
 
-/// The bytes one element of a buffer data format takes, and its channels; 16 bytes of four, the
-/// most, for a format psxrs doesn't draw (its draw is refused by name in `vertex`).
-pub(super) fn element(data_format: u32) -> (u64, u32) {
-    match data_format {
-        1 => (1, 1),
-        2 => (2, 1),
-        3 => (2, 2),
-        4 => (4, 1),
-        5 => (4, 2),
-        10 => (4, 4),
-        11 => (8, 2),
-        12 => (8, 4),
-        13 => (12, 3),
-        _ => (16, 4),
-    }
-}
-
-/// A vertex attribute's format, when it is no integer (`attributes`): the modules read floats.
-pub(super) fn vertex(view: &BufferView) -> Result<vk::Format, Error> {
-    use vk::Format as F;
-    match (view.data_format, view.number_format) {
-        (4, 7) => Ok(F::R32_SFLOAT),
-        (11, 7) => Ok(F::R32G32_SFLOAT),
-        (13, 7) => Ok(F::R32G32B32_SFLOAT),
-        (14, 7) => Ok(F::R32G32B32A32_SFLOAT),
-        (10, 0) => Ok(F::R8G8B8A8_UNORM),
-        (10, 1) => Ok(F::R8G8B8A8_SNORM),
-        (10, 2) => Ok(F::R8G8B8A8_USCALED),
-        (5, 0) => Ok(F::R16G16_UNORM),
-        (5, 1) => Ok(F::R16G16_SNORM),
-        (12, 0) => Ok(F::R16G16B16A16_UNORM),
-        (12, 1) => Ok(F::R16G16B16A16_SNORM),
-        (data, number) => refuse(format!(
-            "a vertex attribute of data format {data}, number format {number} at {:#x}",
-            view.address
-        )),
-    }
-}
+#[path = "vertex_formats.rs"]
+mod vertex_formats;
+pub(super) use vertex_formats::{element, vertex};
 
 pub(super) fn topology(primitive: u32) -> Result<vk::PrimitiveTopology, Error> {
     use vk::PrimitiveTopology as T;
@@ -139,15 +105,28 @@ pub(super) fn topology(primitive: u32) -> Result<vk::PrimitiveTopology, Error> {
         5 => Ok(T::TRIANGLE_FAN),
         6 => Ok(T::TRIANGLE_STRIP),
         17 => refuse("a rectangle list".to_owned()),
-        19 => refuse("a quad list".to_owned()),
+        19 => Ok(T::TRIANGLE_LIST),
         other => refuse(format!("primitive type {other}")),
+    }
+}
+
+/// The class of the primitives a primitive type rasterizes, as the pixel ancillary input
+/// reports it: 0 points, 1 lines, 2 triangles, 3 rectangles (`shader/translate/ancillary.rs`).
+/// A type `topology` refuses is taken as triangles; its draw is refused there.
+pub(super) fn primitive_class(primitive: u32) -> u32 {
+    match primitive {
+        1 => 0,
+        2 | 3 => 1,
+        17 => 3,
+        _ => 2,
     }
 }
 
 pub(super) fn blend_factor(number: u32) -> Result<vk::BlendFactor, Error> {
     use vk::BlendFactor as B;
-    // 15 to 18 read a second colour output: dual-source blending is not enabled.
-    const FACTORS: [(u32, vk::BlendFactor); 15] = [
+    // 15 to 18 read the program's second colour output: its export to MRT1 when target 0
+    // blends with one (`Blend::dual_source`).
+    const FACTORS: [(u32, vk::BlendFactor); 19] = [
         (0, B::ZERO),
         (1, B::ONE),
         (2, B::SRC_COLOR),
@@ -161,6 +140,10 @@ pub(super) fn blend_factor(number: u32) -> Result<vk::BlendFactor, Error> {
         (10, B::SRC_ALPHA_SATURATE),
         (13, B::CONSTANT_COLOR),
         (14, B::ONE_MINUS_CONSTANT_COLOR),
+        (15, B::SRC1_COLOR),
+        (16, B::ONE_MINUS_SRC1_COLOR),
+        (17, B::SRC1_ALPHA),
+        (18, B::ONE_MINUS_SRC1_ALPHA),
         (19, B::CONSTANT_ALPHA),
         (20, B::ONE_MINUS_CONSTANT_ALPHA),
     ];

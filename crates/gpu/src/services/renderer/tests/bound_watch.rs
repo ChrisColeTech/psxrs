@@ -65,7 +65,7 @@ fn used(guest: &Guest) -> (Option<Stamp>, Vec<(&'static str, u64, u64)>) {
     let bound = texture(
         &linear(),
         ImageShape::Plane,
-        (false, &nothing_kept),
+        (None, &nothing_kept),
         (guest, &mut pool),
     );
     let Bound::Texture(spec) = bound.expect("a texture") else {

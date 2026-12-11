@@ -5,6 +5,8 @@
 //! any use of it is refused by name, and the draws that sample it read the device's image.
 //! A drawn colour target is bound as the device's target image (`dispatch_targets.rs`).
 
+use std::sync::Arc;
+
 use os::GuestAccess;
 use shader::ImageShape;
 
@@ -98,7 +100,11 @@ pub(crate) fn stored_image(texture: &Texture, bytes: u64) -> StoredImage {
 }
 
 /// Every level's texels, as tight rows, slice after slice.
-fn texels(texture: &Texture, bytes: u64, guest: &dyn GuestAccess) -> Result<Vec<Vec<u8>>, Error> {
+pub(crate) fn texels(
+    texture: &Texture,
+    bytes: u64,
+    guest: &dyn GuestAccess,
+) -> Result<Vec<Vec<u8>>, Error> {
     let surface = texture.surface()?;
     let layout = surface.layout()?;
     let mut raw = vec![0; usize::try_from(bytes).unwrap_or(usize::MAX)];
@@ -171,7 +177,7 @@ impl DeviceRenderer {
                 // An image stored there before, as other texels, is put in the memory first.
                 let address = texture.address;
                 (self.use_memory(address, *bytes, guest)).map_err(Error::Unsupported)?;
-                image.texels = Some(texels(texture, *bytes, guest)?);
+                image.texels = Some(Arc::new(texels(texture, *bytes, guest)?));
             }
         }
         let mut device = self.recorder.device()?;

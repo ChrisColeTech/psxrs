@@ -15,6 +15,8 @@ fn run(arguments: &[&str]) -> (Option<i32>, String) {
     (output.status.code(), text)
 }
 
+// Windows-only until M5b: it runs the two-process lift runner (docs/13 §5.1).
+#[cfg(windows)]
 #[test]
 fn a_silent_run_says_so_first_and_a_normal_one_does_not() {
     let (code, text) = run(&["lift-run", "--silent-audio"]);

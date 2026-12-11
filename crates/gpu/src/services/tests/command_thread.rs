@@ -215,3 +215,33 @@ fn stop_drops_queued_jobs() {
         Err(os::LIFECYCLE_STOP)
     );
 }
+
+/// The idle work runs after the last queued job, before a drain sees that job ended.
+#[test]
+fn the_idle_work_runs_when_the_queue_runs_dry_before_the_drain_returns() {
+    let thread = CommandThread::new().expect("thread");
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let idle_seen = Arc::clone(&seen);
+    thread.on_idle(Box::new(move || {
+        idle_seen.lock().expect("seen").push("idle");
+        Ok(())
+    }));
+    let (release, gate) = mpsc::channel::<()>();
+    let first = Arc::clone(&seen);
+    thread
+        .push(job(move || {
+            gate.recv().expect("gate");
+            first.lock().expect("seen").push("first");
+            Ok(())
+        }))
+        .expect("queued");
+    let second = Arc::clone(&seen);
+    let push = move || {
+        second.lock().expect("seen").push("second");
+        Ok(())
+    };
+    thread.push(job(push)).expect("queued");
+    release.send(()).expect("released");
+    thread.drain().expect("drained");
+    assert_eq!(*seen.lock().expect("seen"), ["first", "second", "idle"]);
+}

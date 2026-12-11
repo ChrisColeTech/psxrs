@@ -1,22 +1,26 @@
-//! MIMG: samples through a T# and an S#, and texel reads through a T#.
+//! MIMG: samples through a T# and an S#, texel reads through a T#, and texel stores.
+
+#[path = "image_store.rs"]
+mod image_store;
+#[path = "resource_values.rs"]
+mod resource_values;
 
 use super::Translator;
 use super::image_address::Cursor;
-use super::image_forms::{load_has_level, sample_form};
+use super::image_forms::{gather_form, load_has_level, sample_form};
 use crate::constants::opcodes::mimg;
 use crate::constants::{
     FIELD_FLAGS, FIELD_RESOURCE, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
-    IMAGE_TYPE_2D, IMAGE_TYPE_2D_ARRAY, IMAGE_TYPE_3D, IMAGE_TYPE_CUBE, IMAGE_TYPE_SHIFT,
-    SAMPLER_DESCRIPTOR_DWORDS,
+    IMAGE_TYPE_SHIFT, SAMPLER_DESCRIPTOR_DWORDS,
 };
 use crate::model::{
-    Control, Error, ImageControl, ImageShape, Instruction, Operand, SampleOp, ValueId, ValueKind,
-    ValueType, WordPath,
+    Control, Error, ImageControl, ImageShape, Instruction, Operand, SampleLevel, SampleOp, ValueId,
+    ValueKind, ValueType, WordPath,
 };
 
 /// A depth compare gives one number, in channel 0.
 const COMPARE_CHANNELS: u8 = 0b0001;
-/// A layer is the third coordinate.
+/// A layer is the third coordinate (`image_store.rs` too).
 const LAYER_COORDINATE: u8 = 2;
 
 impl Translator<'_> {
@@ -31,22 +35,23 @@ impl Translator<'_> {
         layered: bool,
     ) -> Result<ImageShape, Error> {
         let registers = &self.binary.registers;
-        let kind = registers
-            .words(location, IMAGE_DESCRIPTOR_SHORT_DWORDS)
-            .map(|words| words[3] >> IMAGE_TYPE_SHIFT);
+        let supplied = registers.words(location, IMAGE_DESCRIPTOR_SHORT_DWORDS);
+        let kind = supplied.map(|words| words[3] >> IMAGE_TYPE_SHIFT);
+        if registers.assume_2d_images {
+            return Ok([ImageShape::Plane, ImageShape::Layers][usize::from(layered)]);
+        }
         let reason = match kind {
-            _ if registers.assume_2d_images && layered => return Ok(ImageShape::Layers),
-            _ if registers.assume_2d_images => return Ok(ImageShape::Plane),
-            Some(IMAGE_TYPE_2D) => return Ok(ImageShape::Plane),
-            Some(IMAGE_TYPE_3D) => return Ok(ImageShape::Volume),
-            Some(IMAGE_TYPE_CUBE | IMAGE_TYPE_2D_ARRAY) => return Ok(ImageShape::Layers),
-            Some(kind) => format!(
-                "the T# at {location} has type {kind}; translated are 2D (9), 3D (10), cube \
-                 (11) and 2D array (13)"
-            ),
-            None => {
-                format!("the T# at {location} was not supplied, so its image type is unknown")
-            }
+            // Type 0 is no image: the T# names a null resource, which the console's image
+            // unit reads as zeros. The draw still runs; its sample returns 0.
+            Some(0) => return Ok(ImageShape::Plane),
+            Some(kind) => match ImageShape::of_type(kind) {
+                Some(shape) => return Ok(shape),
+                None => format!(
+                    "the T# at {location} has type {kind}; translated are 1D (8), 2D (9), 3D \
+                     (10), cube (11), 1D array (12) and 2D array (13)"
+                ),
+            },
+            None => format!("the T# at {location} was not supplied, so its image type is unknown"),
         };
         Err(self.error(instruction, FIELD_RESOURCE, reason))
     }
@@ -95,6 +100,7 @@ impl Translator<'_> {
         Ok(())
     }
 
+    /// A texel store (`image_store`, `image_store_mip`): see `image_store.rs`.
     pub(super) fn image(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (Control::Image(control), Operand::Vgpr(address)) =
             (instruction.control, instruction.sources[0])
@@ -105,7 +111,14 @@ impl Translator<'_> {
         if opcode == mimg::IMAGE_GET_RESINFO {
             return self.image_info(instruction, control, address);
         }
-        let (form, level) = (sample_form(opcode), load_has_level(opcode));
+        if matches!(opcode, mimg::IMAGE_STORE | mimg::IMAGE_STORE_MIP) {
+            return self.store_image(instruction, control, address, opcode);
+        }
+        let gather = sample_form(opcode)
+            .is_none()
+            .then(|| gather_form(opcode))
+            .flatten();
+        let (form, level) = (sample_form(opcode).or(gather), load_has_level(opcode));
         if form.is_none() && level.is_none() {
             return Err(self.untranslated(instruction));
         }
@@ -126,8 +139,12 @@ impl Translator<'_> {
         let layered = control.declare_array || self.holds_face(face);
         let (image, shape) = self.image_resource(instruction, control, layered)?;
         let mut cursor = Cursor::at(address);
+        let op = match gather {
+            Some(form) => self.gather_op(instruction, form, shape, control.data_mask)?,
+            None => SampleOp::Filter,
+        };
         let kind = if let Some(form) = form {
-            if form.compare && control.data_mask != COMPARE_CHANNELS {
+            if form.compare && op == SampleOp::Filter && control.data_mask != COMPARE_CHANNELS {
                 let reason = "a depth compare gives channel 0 only, and dmask asks for others";
                 return Err(self.error(instruction, FIELD_FLAGS, reason));
             }
@@ -139,7 +156,7 @@ impl Translator<'_> {
             let sampler = self.resource(ValueType::Sampler, ValueKind::Sampler { descriptor })?;
             let address = self.sample_address(instruction, &mut cursor, form, shape)?;
             ValueKind::Sample {
-                op: SampleOp::Filter,
+                op,
                 image,
                 sampler,
                 coordinates: address.coordinates,
@@ -160,17 +177,21 @@ impl Translator<'_> {
                 lod,
             }
         };
-        let vector = self.program.add_value(ValueType::Vector4, kind)?;
-        self.write_channels(instruction, control.data_mask, vector)
-    }
-
-    /// One IR value per distinct resource, however many instructions use it.
-    pub(super) fn resource(&mut self, ty: ValueType, kind: ValueKind) -> Result<ValueId, Error> {
-        if let Some(id) = self.resources.get(&kind) {
-            return Ok(*id);
-        }
-        let id = self.program.add_value(ty, kind.clone())?;
-        self.resources.insert(kind, id);
-        Ok(id)
+        // A read at a given level needs no neighbour's coordinates, so it may run where its
+        // lane does alone (`guarded_read`).
+        let vector = match &kind {
+            ValueKind::Sample { op, level, .. }
+                if *op != SampleOp::Lod
+                    && !matches!(level, SampleLevel::Implicit | SampleLevel::Bias(_)) =>
+            {
+                self.guarded_read(ValueType::Vector4, kind)?
+            }
+            _ => self.program.add_value(ValueType::Vector4, kind)?,
+        };
+        let mask = match op {
+            SampleOp::Gather(_) => 0b1111,
+            _ => control.data_mask,
+        };
+        self.write_channels(instruction, mask, vector)
     }
 }

@@ -95,10 +95,23 @@ fn shared_places_are_refused_whatever_their_spelling() {
         apart: &saves,
     };
     let open = |folder: PathBuf| TestRun::open(&folder, true, shared);
-    let spellings = ["build", "BUILD", "x\\..\\Build", "."];
-    for name in spellings {
-        let error = refusal(open(scratch.join(name)));
-        assert!(error.contains("other runs use"), "{name}: {error}");
+    // A traversal spelling: the `x` step exists, so the shared check follows `x/..` and recovers
+    // `Build` as written; a `..` over a part that does not exist stays as written (docs, `real`).
+    let walk = scratch.join("x");
+    std::fs::create_dir(&walk).expect("x for a traversal spelling");
+    let spellings = [
+        scratch.join("build"),
+        scratch.join("BUILD"),
+        walk.join("..").join("Build"),
+        scratch.join("."),
+    ];
+    for folder in spellings {
+        let error = refusal(open(folder.clone()));
+        assert!(
+            error.contains("other runs use"),
+            "{}: {error}",
+            folder.display()
+        );
     }
     let inside = scratch.join("local").join("PSXRS").join("savedata");
     assert!(refusal(open(inside)).contains("is inside a place"));
@@ -123,7 +136,7 @@ fn everything_is_inside_the_folder_and_said_so() {
     assert!(run.places().iter().all(|(_, at)| at.starts_with(&folder)));
     run.check(&folder.join("captures").join("1.png"))
         .expect("inside");
-    for outside in [scratch.join("1.png"), folder.join("..\\1.png")] {
+    for outside in [scratch.join("1.png"), folder.join("..").join("1.png")] {
         assert!(run.check(&outside).is_err(), "{}", outside.display());
     }
 }

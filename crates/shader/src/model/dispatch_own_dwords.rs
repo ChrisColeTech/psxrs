@@ -4,15 +4,20 @@
 //!
 //! Every dword load through the binding must be at a byte the same thread stores, by its
 //! address as the dispatch's words and the thread's numbers make it (`thread_address.rs`):
-//! the same base and the same factor of each number, so the same byte in every thread. The
-//! check of the stores (`check_stores`) shows that no two threads store to the same byte, so
-//! no other thread writes a dword this one loads. A thread's own load and store run in its
-//! program order (a load after a store in one stretch is refused when translating).
+//! the same base and the same factor of each number, so the same byte in every thread; or it
+//! must be provably apart from every store's place (a histogram's load of a different dword
+//! after its atomics). The check of the stores (`check_stores`) shows that no two threads
+//! store to the same byte, so no other thread writes a dword this one loads. A thread's own
+//! load and store run in its program order: one that follows the store in its stretch is
+//! refused unless it is apart from the store (`translate/order.rs`, `dwords_allowed`).
 
 use super::dispatch_memory::MemoryRange;
 use super::dispatch_races::{Store, StorePlace};
-use super::thread_address::ThreadAddress;
+use super::thread_address::{AXES, ThreadAddress};
 use super::{MemoryAccess, Program};
+use crate::constants::DWORD_BYTES;
+
+const DWORD: u64 = DWORD_BYTES as u64;
 
 /// An address in steps of `unit` bytes as one in bytes.
 fn in_bytes(address: ThreadAddress, unit: u64) -> ThreadAddress {
@@ -30,6 +35,7 @@ pub(super) fn dword_place(
     address: ThreadAddress,
     (unit, whole_dword): (u64, bool),
     stores: bool,
+    reordered: bool,
 ) -> Option<Store> {
     (stores || whole_dword).then(|| Store {
         binding,
@@ -37,6 +43,8 @@ pub(super) fn dword_place(
         place: StorePlace::Bytes(in_bytes(address, unit)),
         stores,
         single: false,
+        reordered,
+        robust: false,
     })
 }
 
@@ -59,17 +67,64 @@ pub(super) fn checks_itself(
     access.scalar && !access.stores && bounded && !stored
 }
 
-/// Whether every dword load kept for `binding` is at a byte the same thread stores.
-pub(super) fn own_dwords(found: &[Store], binding: u32) -> bool {
-    let of = |stores: bool| {
-        (found.iter())
-            .filter(move |it| it.binding == binding && it.stores == stores)
-            .filter_map(|it| match it.place {
-                StorePlace::Bytes(address) => Some(address),
-                _ => None,
-            })
+/// Whether a check kept an access the device's robust buffer access bounds: a raw,
+/// runtime-indexed load (`StorePlace::Raw`), or a whole-dword load whose address may step past
+/// its binding (`Store::robust`). Either reads 0 past the binding, so the caller may run the
+/// dispatch only where `Supported::robust_buffers` holds.
+pub(super) fn robust_used(stores: &[Store]) -> bool {
+    stores
+        .iter()
+        .any(|store| matches!(store.place, StorePlace::Raw) || store.robust)
+}
+
+/// Whether every dword load kept for `binding` is one the check can keep: its dword is at a
+/// byte the same thread stores and it doesn't follow that store in its stretch (so program
+/// order holds, `translate/order.rs`), or it is provably apart from every store's place (a
+/// histogram's load of a different dword after its atomics). The places in `found`: a load's
+/// and a store's `StorePlace::Bytes`, and a buffer atomic's `StorePlace::Atomic(Some)`. A
+/// store whose place isn't known may touch any dword, so nothing proves a load apart.
+pub(super) fn dwords_allowed(found: &[Store], binding: u32, counts: [u32; AXES]) -> bool {
+    let placed = |it: &Store| match it.place {
+        StorePlace::Bytes(address) => Some(address),
+        StorePlace::Atomic(Some(address)) => Some(address),
+        _ => None,
     };
-    let stored: Vec<ThreadAddress> = of(true).collect();
-    let mut loads = of(false).peekable();
-    loads.peek().is_some() && loads.all(|load| stored.contains(&load))
+    let stores: Vec<&Store> = found
+        .iter()
+        .filter(|it| it.binding == binding && it.stores)
+        .collect();
+    if stores.iter().any(|it| placed(it).is_none()) {
+        return false;
+    }
+    let stored: Vec<ThreadAddress> = stores.iter().filter_map(|it| placed(it)).collect();
+    let mut loads = (found.iter())
+        .filter(|it| it.binding == binding && !it.stores)
+        .peekable();
+    loads.peek().is_some()
+        && loads.all(|load| {
+            let address = match load.place {
+                StorePlace::Bytes(address) => address,
+                _ => return false,
+            };
+            let own = !load.reordered && stored.contains(&address);
+            let apart = stored
+                .iter()
+                .all(|store| dwords_apart(address, *store, counts));
+            own || apart
+        })
+}
+
+/// Whether two dword accesses can touch the same byte in any pair of threads. Apart when they
+/// are constant and differ, or have the same factors and their step is at least the gap
+/// between their bases plus a dword (`ThreadAddress::apart`). Nothing else proves it.
+fn dwords_apart(left: ThreadAddress, right: ThreadAddress, counts: [u32; AXES]) -> bool {
+    if left == right || left.factors != right.factors {
+        return false;
+    }
+    if left.factors == [0; AXES] {
+        return true;
+    }
+    let base = left.base.min(right.base);
+    let end = u64::from(left.base.max(right.base)) + DWORD;
+    left.apart(counts, end - u64::from(base))
 }

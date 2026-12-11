@@ -57,6 +57,7 @@ pub fn register_video_out(
         }),
     )?;
     crate::video_out_buffers::register(registry, &state)?;
+    crate::video_out_color::register(registry, &state)?;
     crate::ps5_hle::register_display_buffers(registry, &state)?;
     crate::video_out_flip::register(registry, &state)?;
     crate::video_out_status::register(registry, &state)?;

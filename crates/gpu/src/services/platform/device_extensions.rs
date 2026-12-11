@@ -55,7 +55,9 @@ impl Chained {
             alpha: vk::PhysicalDeviceMaintenance5FeaturesKHR::default().maintenance5(true),
             barycentric: vk::PhysicalDeviceFragmentShaderBarycentricFeaturesKHR::default()
                 .fragment_shader_barycentric(true),
-            addresses: vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true),
+            addresses: vk::PhysicalDeviceVulkan12Features::default()
+                .buffer_device_address(true)
+                .timeline_semaphore(true),
             mesh: vk::PhysicalDeviceMeshShaderFeaturesEXT::default().mesh_shader(true),
             feedback: vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT::default()
                 .attachment_feedback_loop_layout(true),
@@ -95,9 +97,9 @@ impl Chained {
         self.addresses
             .descriptor_binding_sampled_image_update_after_bind = on(kept);
         self.addresses.descriptor_binding_partially_bound = on(kept);
-        if supported.guest_addresses || supported.image_tables || kept {
-            info = info.push_next(&mut self.addresses);
-        }
+        // Always: the timeline the stream's submissions are chained on is a Vulkan 1.2 core
+        // feature every device has (`queue.rs`).
+        info = info.push_next(&mut self.addresses);
         if supported.mesh.is_some() {
             info = info.push_next(&mut self.mesh);
         }
@@ -147,6 +149,7 @@ impl Supported {
             .shader_storage_image_write_without_format(self.storage_without_format)
             .shader_storage_image_read_without_format(self.storage_read_without_format)
             .independent_blend(self.independent_blend)
+            .dual_src_blend(self.dual_source_blend)
     }
 }
 

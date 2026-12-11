@@ -11,10 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn runtime_header() -> String {
     format!(
-        "{}{HEADER}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{}{HEADER}{}{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         crate::c_memory::MEMORY_HEADER,
+        crate::c_access::ACCESS_HEADER,
+        crate::c_watch::WATCH_HEADER,
         crate::c_mxcsr::MXCSR_HEADER,
         crate::c_simd::SIMD_HEADER,
+        crate::c_arm64_fp::ARM64_FP_HEADER,
         crate::c_fp_fast::FP_FAST_HEADER,
         crate::c_permute::PERMUTE_HEADER,
         crate::c_convert::CONVERT_HEADER,
@@ -23,8 +26,14 @@ pub fn runtime_header() -> String {
         crate::c_lane_ext::LANE_EXT_HEADER,
         crate::c_remaining::REMAINING_HEADER,
         crate::c_crypto::header(),
+        crate::c_f80::F80_HEADER,
+        crate::c_f80_convert::F80_CONVERT_HEADER,
+        crate::c_f80_mul::F80_MUL_HEADER,
+        crate::c_f80_math::F80_MATH_HEADER,
         crate::c_x87::X87_HEADER,
-        crate::c_x87_math::X87_MATH_HEADER
+        crate::c_x87_math::X87_MATH_HEADER,
+        crate::c_x87_soft::X87_SOFT_HEADER,
+        crate::c_x87_soft_math::X87_SOFT_MATH_HEADER
     )
 }
 

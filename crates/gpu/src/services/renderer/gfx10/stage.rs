@@ -39,6 +39,7 @@ fn compile(
     modules: &Modules,
 ) -> Result<Arc<super::modules::Module>, Error> {
     binary.registers.preserves_special_floats = Some(preserves);
+    binary.registers.rounds_each_operation = modules.rounds_each_operation;
     modules.compile(binary)
 }
 
@@ -97,6 +98,7 @@ pub(super) fn vertex(
     let stage = StageRequest {
         bound,
         spirv: timed(Part::VertexRelink, || program.in_set_zero())?,
+        trace: None,
     };
     let planned = program.resources.fetched.iter();
     let fetched = planned.filter_map(|planned| {
@@ -149,6 +151,7 @@ pub(super) fn pixel(
     let stage = StageRequest {
         spirv: spirv::relink(&program.spirv, 1, &route)?.into(),
         bound: resources::bound(&program, sources, None)?,
+        trace: None,
     };
     Ok(Some((stage, exports)))
 }

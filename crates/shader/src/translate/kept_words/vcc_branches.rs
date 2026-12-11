@@ -47,7 +47,13 @@ impl Translator<'_> {
         instruction: &Instruction,
         bit: ValueId,
     ) -> Result<ValueId, Error> {
-        if self.binary.generation != Generation::Gfx10 {
+        // VCC is a scalar register — the wave's two 32-bit mask words — so a scalar branch on
+        // it is the wave's, never one lane's. The same rule as gfx10 applies to a gfx7 wave-64
+        // compute program (the module's doc); other gfx7 programs are left as they are.
+        let gfx7_wave64 = self.binary.generation == Generation::Gfx7
+            && self.binary.stage == ShaderStage::Compute
+            && self.binary.registers.wave_size == WAVE64_LANES;
+        if self.binary.generation != Generation::Gfx10 && !gfx7_wave64 {
             return Ok(bit);
         }
         let lane = self.lane()?;
@@ -176,8 +182,12 @@ impl Translator<'_> {
                 if ends_early || !threads.is_multiple_of(WAVE64_LANES) {
                     return Ok(None);
                 }
-                for frame in &mut self.frames {
-                    frame.together = Some(BARRIER_LOOP);
+                // A gfx7 dispatch's loops diverge per invocation; a vote inside one is its
+                // subgroup's (`backend/spirv/wave_vote.rs`, docs/waves/L1-GFX7.md §5).
+                if !self.gfx7_dispatch() {
+                    for frame in &mut self.frames {
+                        frame.together = Some(BARRIER_LOOP);
+                    }
                 }
                 Some(SubgroupOp::AnyInWave)
             }

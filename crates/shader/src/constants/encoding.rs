@@ -45,6 +45,9 @@ pub const VOP2_BASE: u16 = 256;
 pub const VOP1_BASE: u16 = 384;
 pub const VOP2_MADMK: u16 = 32;
 pub const VOP2_MADAK: u16 = 33;
+/// `v_readlane_b32` and `v_writelane_b32` in the VOP2 encoding: VSRC1 holds a scalar source.
+pub const VOP2_READLANE: u16 = 1;
+pub const VOP2_WRITELANE: u16 = 2;
 
 /// The vector opcodes below this are the compares. Their number is a group (bits 4 and up)
 /// and an outcome mask (bits 0-3); the integer groups use eight of the sixteen masks.
@@ -54,6 +57,8 @@ pub const COMPARE_MASK_BITS: u16 = 0xf;
 pub const COMPARE_INTEGER_MASKS: u8 = 8;
 /// Outcome masks: bit 0 less, bit 1 equal, bit 2 greater, bit 3 unordered.
 pub const COMPARE_LESS: u8 = 0b001;
+pub const COMPARE_EQUAL: u8 = 0b010;
+pub const COMPARE_GREATER: u8 = 0b100;
 pub const COMPARE_NOT_EQUAL: u8 = 0b101;
 pub const COMPARE_UNORDERED_BIT: u8 = 0b1000;
 /// A 64-bit mask constant with every lane set, as its low word.
@@ -62,8 +67,15 @@ pub const MASK_ALL_LANES: u32 = u32::MAX;
 /// SOPP opcodes that branch: `s_branch` and the six conditional forms.
 pub const SOPP_BRANCHES: [u16; 7] = [2, 4, 5, 6, 7, 8, 9];
 pub const EXPORT_DEPTH: u8 = 8;
+/// An export that writes no target: it still carries its flags (the ISA's `exp null`).
+pub const EXPORT_NULL: u8 = 9;
 
 pub const EXPORT_RENDER_TARGET_LAST: u8 = 7;
+/// A colour target's channels as the program exports them (`ShaderRegisters::color_orders`).
+pub const COLOR_IN_ORDER: [u8; 4] = [0, 1, 2, 3];
+/// The channels of a four-channel colour target in the alternate component swap: blue, green,
+/// red, alpha in memory, so the device's first channel takes the program's third.
+pub const COLOR_SWAPPED_ORDER: [u8; 4] = [2, 1, 0, 3];
 pub const EXPORT_POSITION_FIRST: u8 = 12;
 pub const EXPORT_POSITION_LAST: u8 = 15;
 pub const EXPORT_PARAMETER_FIRST: u8 = 32;
@@ -92,6 +104,10 @@ pub const NUMBER_FORMAT_SSCALED: u8 = 3;
 pub const NUMBER_FORMAT_UINT: u8 = 4;
 pub const NUMBER_FORMAT_SINT: u8 = 5;
 pub const NUMBER_FORMAT_FLOAT: u8 = 7;
+/// The normalized number formats: UNORM, SNORM, and the console's SNORM_NZ.
+pub const NUMBER_FORMAT_UNORM: u8 = 0;
+pub const NUMBER_FORMAT_SNORM: u8 = 1;
+pub const NUMBER_FORMAT_SNORM_NZ: u8 = 6;
 
 /// `ds_swizzle_b32` offset field: bit 15 selects the quad permute, whose low byte holds the
 /// lane (two bits each) that lanes 0-3 of every 2x2 pixel quad read.
@@ -130,6 +146,8 @@ pub const PS_INPUT_PULL_MODEL_REGISTERS: u8 = 3;
 /// `SPI_PS_INPUT_ENA` bit 13: the ancillary word, `layer << 16 | sample << 8 | primitive
 /// class` (reference-matched: rps5e `ps5gpu/src/shader/io.rs` `pack_ancillary`).
 pub const PS_INPUT_ANCILLARY_BIT: u32 = 13;
+/// `SPI_PS_INPUT_ENA` bit 12: the front-facing flag, 1 for a front face.
+pub const PS_INPUT_FRONT_FACE_BIT: u32 = 12;
 pub const ANCILLARY_LAYER_SHIFT: u32 = 16;
 /// The layer field's 13 bits.
 pub const ANCILLARY_LAYER_MASK: u32 = 0x1fff;

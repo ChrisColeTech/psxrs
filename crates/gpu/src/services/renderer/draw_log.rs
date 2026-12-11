@@ -67,6 +67,10 @@ fn stage(name: &str, stage: &StageRequest) -> String {
         .iter()
         .map(|(binding, bound)| match bound {
             Bound::Storage(bytes) => format!("{binding}: buffer {}", words(bytes)),
+            Bound::Guest(range) => {
+                let (base, offset, bytes) = (range.base, range.offset, range.bytes);
+                format!("{binding}: guest buffer {bytes:#x} bytes at {base:#x}+{offset:#x}")
+            }
             Bound::Words(bytes) => format!("{binding}: draw words {}", words(bytes)),
             Bound::Texture(texture) => {
                 let texels = texture.bytes.bytes().as_chunks::<4>().0;
@@ -88,6 +92,15 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                 "{binding}: stored image {:#x} as {}x{}x{} ({:?})",
                 key.address, key.extent.width, key.extent.height, key.extent.depth, key.format
             ),
+            Bound::StorageImage(spec) => format!(
+                "{binding}: store-to image {:#x} as {}x{} ({:?}), {} bytes",
+                spec.stored.address,
+                spec.stored.extent.width,
+                spec.stored.extent.height,
+                spec.key.format,
+                spec.bytes.len()
+            ),
+            Bound::Gds(_) => format!("{binding}: the Global Data Share"),
             Bound::Sampler(_) => format!("{binding}: sampler"),
             Bound::Table(used) => format!(
                 "{binding}: kept table {:#x} of {} {:?}, step {}, {} changed",

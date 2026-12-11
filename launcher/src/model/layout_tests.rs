@@ -1,14 +1,32 @@
-//! Where builds go: `<source folder>\psxrs\<name>`, or under the Build location; a built game
-//! plays with its source gone.
+//! Where builds go: on macOS into the `games/` root (docs/13 §6), elsewhere `<source
+//! folder>\psxrs\<name>`, or under the Build location; a built game plays with its source gone.
 
 use super::build_layout::build_dir_for;
+#[cfg(target_os = "macos")]
+use super::build_layout::games_root;
 use super::card_state::{card_state, status_for};
 use super::facts::Facts;
 
-// Windows drive paths ("P:/…") are absolute only on Windows.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 #[test]
-fn new_builds_go_to_the_psxrs_folder_beside_the_source_unix() {
+fn new_builds_go_into_the_games_root_on_macos() {
+    let got = build_dir_for(
+        "/Users/chris/games/inFAMOUS-First-Light/CUSA00575",
+        "",
+        "First Light",
+    );
+    // Exactly `<games root>/<name>`: no `psxrs` level (a checkout path may itself say `psxrs`).
+    assert_eq!(got, format!("{}/First Light", games_root()));
+    // a chosen Build location is the base, with no `psxrs` level
+    assert_eq!(
+        build_dir_for("/dumps/Tetris.pkg", "/Builds", "Tetris"),
+        "/Builds/Tetris"
+    );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn new_builds_go_to_the_psxrs_folder_beside_the_source_linux() {
     assert_eq!(
         build_dir_for("/dumps/Tetris [v1]/Tetris.pkg", "", "Tetris"),
         "/dumps/Tetris [v1]/psxrs/Tetris"

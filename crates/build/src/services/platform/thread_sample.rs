@@ -156,6 +156,7 @@ mod windows {
 }
 
 /// The time-stamp counter, the clock that lifted code's `rdtsc` reads too.
+#[cfg(target_arch = "x86_64")]
 pub fn ticks() -> u64 {
     // SAFETY: `rdtsc` reads a counter; every x86-64 processor has it.
     #[allow(unused_unsafe)]
@@ -164,11 +165,25 @@ pub fn ticks() -> u64 {
     }
 }
 
+/// The same clock on Apple silicon: `mach_absolute_time`, the monotonic counter the lifted
+/// `rdtsc` and `os`'s `read_tsc` read too (docs/13 §2.2 item 1).
+#[cfg(not(target_arch = "x86_64"))]
+pub fn ticks() -> u64 {
+    // SAFETY: `mach_absolute_time` takes no arguments and returns the monotonic counter.
+    unsafe { mach_absolute_time() }
+}
+
+#[cfg(not(target_arch = "x86_64"))]
+unsafe extern "C" {
+    fn mach_absolute_time() -> u64;
+}
+
 #[cfg(all(test, windows))]
 pub use windows::current_thread_id;
 #[cfg(windows)]
 pub use windows::{SampledThread, threads_of};
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/thread_sample.rs"]
 mod tests;

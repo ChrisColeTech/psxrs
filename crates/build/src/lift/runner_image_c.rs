@@ -1,10 +1,13 @@
+#[cfg(windows)]
 #[path = "runner_c/track.rs"]
 #[macro_use]
 mod track;
+#[cfg(windows)]
 #[path = "runner_c/views.rs"]
 #[macro_use]
 mod views;
 
+#[cfg(windows)]
 pub const IMAGE: &str = concat!(
     track!(),
     views!(),

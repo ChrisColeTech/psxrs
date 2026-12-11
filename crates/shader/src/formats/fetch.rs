@@ -27,16 +27,16 @@ pub(crate) fn typed_load_components(class: Class, opcode: u16) -> Option<u8> {
 }
 
 /// Whether a dispatch's bounds rule covers an instruction (`model/dispatch_descriptors.rs`).
-/// For a vector buffer access, that means dwords with no record index and no `addr64`. It
-/// covers every other instruction: those that use memory have their own rules.
-/// Whether a dispatch's check has a bounds rule for the instruction: anything but a formatted
-/// access or `addr64`. A dword access with `idxen` is checked by its record (`RecordAccess`).
+/// A buffer access has one unless it is `addr64`: a dword one is checked by its record
+/// (`RecordAccess`) or its V#'s bytes, a formatted one is placed at the dwords its elements
+/// read (`translate/typed.rs`), and an atomic's own rule is `dispatch_updates.rs`. Everything
+/// else that uses memory has its own rule.
 pub(crate) fn has_dispatch_rule(instruction: &Instruction) -> bool {
     match (instruction.class, instruction.control) {
-        (Class::Mubuf, Control::Buffer(control)) => {
-            typed_load_components(instruction.class, instruction.opcode).is_none()
-                && !control.address64
-        }
+        // A dword load, store, formatted load and atomic alike: the check bounds each by its
+        // V#'s record (or its bytes), and the translation places a formatted element's reads at
+        // whole dwords (`translate/typed.rs`). `addr64` has no such rule.
+        (Class::Mubuf | Class::Mtbuf, Control::Buffer(control)) => !control.address64,
         (Class::Mubuf | Class::Mtbuf, _) => false,
         _ => true,
     }

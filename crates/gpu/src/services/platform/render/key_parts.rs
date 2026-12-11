@@ -68,11 +68,12 @@ pub(super) type Face = ([vk::StencilOp; 3], vk::CompareOp, [u32; 3]);
 
 pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
     match bound {
-        Bound::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
+        Bound::Storage(_) | Bound::Guest(..) | Bound::Gds(_) => vk::DescriptorType::STORAGE_BUFFER,
         Bound::Words(_) => vk::DescriptorType::UNIFORM_BUFFER,
         Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) => {
             vk::DescriptorType::SAMPLED_IMAGE
         }
+        Bound::StorageImage(_) => vk::DescriptorType::STORAGE_IMAGE,
         Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
         Bound::Table(used) => table_kind(used.key.kind),
     }
@@ -93,7 +94,7 @@ pub(super) type TableSlot = (u8, u32, vk::DescriptorType, u32);
 
 /// A stage's set, without its kept tables, which have sets of their own.
 pub(super) fn stage(stage: &StageRequest) -> (Shared<u32>, Bindings) {
-    let StageRequest { spirv, bound } = stage;
+    let StageRequest { spirv, bound, .. } = stage;
     let own = bound
         .iter()
         .filter(|(_, bound)| !matches!(bound, Bound::Table(_)));
@@ -159,6 +160,8 @@ pub(super) fn format(target: TargetSpec) -> vk::Format {
         height: _,
         levels: _,
         level: _,
+        layers: _,
+        layer: _,
     } = target;
     format
 }
@@ -169,6 +172,22 @@ pub(super) fn depth_target(depth: DepthSpec) -> TargetSpec {
         target,
         clear: _,
         stencil_clear: _,
+        stencil_plane: _,
     } = depth;
     target
+}
+
+/// A stencil face of the key as Vulkan's state (`pipeline.rs`).
+pub(super) fn stencil_state((operations, compare, numbers): &Face) -> vk::StencilOpState {
+    let [fail_op, pass_op, depth_fail_op] = *operations;
+    let [compare_mask, write_mask, reference] = *numbers;
+    vk::StencilOpState {
+        fail_op,
+        pass_op,
+        depth_fail_op,
+        compare_op: *compare,
+        compare_mask,
+        write_mask,
+        reference,
+    }
 }

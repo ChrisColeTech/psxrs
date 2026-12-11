@@ -58,11 +58,14 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
         stream_reads: Plan::default(),
         untyped_reads: Plan::default(),
         resources,
+        gds: None,
+        writes_color: false,
         spirv: Vec::<u32>::new().into(),
         inputs: Vec::new(),
     });
     let mut stage = Stage {
         module,
+        hash: 0,
         user_data: vec![0x1000, 0],
         fetch: None,
     };
@@ -87,8 +90,14 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
             .collect();
         assert_eq!(memory.reads.lock().expect("reads").len(), 64);
         memory.reads.lock().expect("reads").clear();
-        let actual = bound::bound(&stage, &memory, (&|_| false, &|_| None), &mut pool)
-            .expect("real bindings");
+        let host = crate::services::platform::HostSpans::new();
+        let actual = bound::bound(
+            &stage,
+            &memory,
+            (&|_| None, &|_| None, &host, None),
+            &mut pool,
+        )
+        .expect("real bindings");
         assert_eq!(
             *memory.reads.lock().expect("reads"),
             [(u64::from(base), 1024)],

@@ -10,11 +10,13 @@ mod generation;
 mod panel;
 mod signals;
 mod submission;
+#[cfg(any(windows, target_os = "macos"))]
 mod surface_choice;
 mod swapchain;
 mod sync_device;
 
 #[cfg(test)]
+#[cfg(windows)]
 #[path = "tests/lifecycle.rs"]
 mod lifecycle;
 
@@ -49,10 +51,11 @@ pub(crate) struct Presenter {
 }
 
 impl Presenter {
-    /// `window` is the player's window handle; `None` runs without a window.
+    /// `window` is the player's window handle (or, on Metal, the `CAMetalLayer*`); `None` runs
+    /// without a window.
     pub fn create(window: Option<isize>) -> Result<Self, Error> {
-        // The card `PSXRS_GPU_BUS` names (bus 04 unless set); the graphics line says its bus.
-        let index = super::device_order::index_of_bus(super::device_order::requested_bus()?)?;
+        // The device `PSXRS_GPU_BUS` names (bus 04 unless set), or the Mac's integrated GPU.
+        let index = super::device_order::selected_index()?;
         let context = Arc::new(Context::create_for(index, window.is_some())?);
         let swapchain = window
             .map(|window| Swapchain::create(&context, window))
@@ -122,7 +125,8 @@ impl Presenter {
             return Err(Error::Driver("the upload image was not created".into()));
         };
         let mut fill = Some(fill);
-        if let (false, Some(swapchain)) = (self.panel, self.swapchain.as_mut()) {
+        let show = !crate::services::renderer::draw_trace::no_present();
+        if let (false, Some(swapchain), true) = (self.panel, self.swapchain.as_mut(), show) {
             let image = Some(&mut upload.image);
             let presented = swapchain.present(
                 &mut self.commands,

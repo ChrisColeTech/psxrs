@@ -41,12 +41,15 @@ pub(super) struct KeptWords {
     words: Vec<KeptWord>,
     /// The words the high registers of mask pairs held (`high_words.rs`).
     highs: Vec<KeptWord>,
+    /// The masks a word replaced (`kept_masks.rs`).
+    pub masks: Vec<kept_masks::KeptMask>,
     pub scc_branches: Vec<ValueId>,
     /// Scalar words the wave may hold another value of (`wave_words.rs`).
     pub wave: wave_state::WaveWords,
 }
 
 mod high_words;
+mod kept_masks;
 mod vcc_branches;
 mod wave_follow;
 mod wave_state;
@@ -68,6 +71,11 @@ impl Translator<'_> {
             for part in quiet {
                 self.note_quiet(part, instruction.offset);
             }
+            return Ok(word);
+        }
+        // A gfx7 wave-64 compute program's scalar op reads VCC as the 32-bit integer mask the
+        // register holds on the console, collected from each lane's bit (`vcc_word.rs`).
+        if let Some(word) = self.vcc_word(instruction, operand, id)? {
             return Ok(word);
         }
         // A compute program's mask is the wave's ballot (`gfx10/lanes/ballot.rs`).

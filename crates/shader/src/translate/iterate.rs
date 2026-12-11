@@ -17,10 +17,8 @@ use std::ops::Range;
 use super::Translator;
 use super::access::transient;
 use super::registers::Slot;
-use crate::constants::{
-    FIELD_BRANCH, LOOP_MANY_EXITS, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP,
-};
-use crate::model::{Error, Instruction, Loop, Operand, SubgroupOp, ValueId, ValueKind};
+use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
+use crate::model::{Error, Instruction, Loop, Operand, ValueId};
 
 /// A loop being translated: its header's byte offset and the predicate under which the lane
 /// goes round again, the OR of the backward branches met so far.
@@ -115,19 +113,17 @@ impl Translator<'_> {
                     return Err(self.error(header, FIELD_BRANCH, QUAD_DOUBT_LOOP));
                 }
                 let one_way_out = self.join_single_exit(arrived, &edges_before);
-                // A thread that is done goes on turning, so the predicate its exits make at the
-                // last turn is not its own: only the one exit's `arrived` is.
-                let grouped = self.program.loops.last().is_some_and(|last| {
-                    let kind = self.kind_of(last.again);
-                    matches!(kind, Some(ValueKind::Subgroup(SubgroupOp::AnyInGroup, _)))
-                });
-                if grouped && !one_way_out {
-                    return Err(self.error(header, FIELD_BRANCH, LOOP_MANY_EXITS));
-                }
-                return Ok(());
+                return self.check_group_exits(header, one_way_out);
             }
+            // A pair the body turns from word to mask may start as the mask it reads as.
+            let to_mask: Vec<Operand> = (changed.iter())
+                .filter(|(key, retyped)| *retyped && self.slot_is_mask(*key))
+                .map(|(key, _)| *key)
+                .collect();
             self.restore(snapshot);
             for (key, retyped) in changed {
+                let retyped =
+                    retyped && !(to_mask.contains(&key) && self.pair_to_mask(header, key)?);
                 let keeps = match self.registers.slot(key).cloned() {
                     Some(Slot::Value(id)) => !transient(&self.program.value(id)?.kind),
                     Some(Slot::Entry(kind)) => !transient(&kind),

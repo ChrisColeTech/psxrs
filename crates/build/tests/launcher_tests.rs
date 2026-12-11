@@ -66,7 +66,9 @@ fn doctor_answers_in_check_lines() {
     let output = binary().arg("doctor").output().expect("spawn");
     let stdout = String::from_utf8(output.stdout).expect("stdout");
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines.len(), 2, "{stdout}");
+    // The Vulkan driver check exists only where MoltenVK is the driver (docs/13 §4.6).
+    let expected = if cfg!(windows) { 2 } else { 3 };
+    assert_eq!(lines.len(), expected, "{stdout}");
     assert!(
         lines
             .iter()
@@ -76,6 +78,8 @@ fn doctor_answers_in_check_lines() {
     assert_eq!(output.status.code(), Some(i32::from(failed)));
 }
 
+// Windows-only until M5a: `build` ties to the Windows toolchain (docs/13 §4.6).
+#[cfg(windows)]
 #[test]
 fn build_takes_the_contract_form_and_ends_with_a_result_line() {
     let root = scratch("build");

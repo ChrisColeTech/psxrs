@@ -110,5 +110,41 @@ static inline void lx_sqrt_##SCALAR_NAME(Cpu*c,int d,int ar,uint64_t aa,int br,u
 LX_DEFINE_SQRT(ps,lx_ps,LX_PS_SQRT,LX_SSQRT,ss)
 LX_DEFINE_SQRT(pd,lx_pd,LX_PD_SQRT,LX_DSQRT,sd)
 #undef LX_DEFINE_SQRT
+#else
+/* The portable lane (docs/13 §2.2 item 6): the same packed and scalar names over `lx_vec_fp`,
+   which folds MXCSR, honours the rounding mode and reads a scalar's destination bytes from `a`
+   and its operand's lane from `b`. A scalar's memory operand over-reads to the 16-byte granule
+   the guest memory is read in; the range check fills past the bound with zero, so guests compare
+   on the same NAME but the FP semantics are the portable lane's (M5c checks them).
+   Each form is one function of its own with `lx_vec_fp` inlined into it: the operation, the
+   width and the lane count are constants there, so the lanes are straight-line code and the
+   copies fixed-size loads (First Light's story level spent most of a worker in the generic
+   call, M7.md §26.7); the call sites stay calls, so the image does not grow by a body each. */
+#define LX_LANE static inline __attribute__((noinline))
+#define LX_DEFINE_BIN(TAG,OP,SUFFIX,EW,SCALAR_NAME) \
+LX_LANE void lx_##TAG##_##SUFFIX##128(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){lx_vec_fp(c,OP,d,ar,aa,br,ba,16,EW,0,zu);} \
+LX_LANE void lx_##TAG##_##SUFFIX##256(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){lx_vec_fp(c,OP,d,ar,aa,br,ba,32,EW,0,zu);} \
+LX_LANE void lx_##TAG##_##SCALAR_NAME(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){lx_vec_fp(c,OP,d,ar,aa,br,ba,16,EW,1,zu);}
+LX_DEFINE_BIN(add,LX_VADD,ps,4,ss)
+LX_DEFINE_BIN(sub,LX_VSUB,ps,4,ss)
+LX_DEFINE_BIN(mul,LX_VMUL,ps,4,ss)
+LX_DEFINE_BIN(div,LX_VDIV,ps,4,ss)
+LX_DEFINE_BIN(min,LX_VMIN,ps,4,ss)
+LX_DEFINE_BIN(max,LX_VMAX,ps,4,ss)
+LX_DEFINE_BIN(add,LX_VADD,pd,8,sd)
+LX_DEFINE_BIN(sub,LX_VSUB,pd,8,sd)
+LX_DEFINE_BIN(mul,LX_VMUL,pd,8,sd)
+LX_DEFINE_BIN(div,LX_VDIV,pd,8,sd)
+LX_DEFINE_BIN(min,LX_VMIN,pd,8,sd)
+LX_DEFINE_BIN(max,LX_VMAX,pd,8,sd)
+#undef LX_DEFINE_BIN
+#define LX_DEFINE_SQRT(SUFFIX,EW,SCALAR_NAME) \
+LX_LANE void lx_sqrt_##SUFFIX##128(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){lx_vec_fp(c,LX_VSQRT,d,ar,aa,br,ba,16,EW,0,zu);} \
+LX_LANE void lx_sqrt_##SUFFIX##256(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){lx_vec_fp(c,LX_VSQRT,d,ar,aa,br,ba,32,EW,0,zu);} \
+LX_LANE void lx_sqrt_##SCALAR_NAME(Cpu*c,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu){lx_vec_fp(c,LX_VSQRT,d,ar,aa,br,ba,16,EW,1,zu);}
+LX_DEFINE_SQRT(ps,4,ss)
+LX_DEFINE_SQRT(pd,8,sd)
+#undef LX_DEFINE_SQRT
+#undef LX_LANE
 #endif
 "#;

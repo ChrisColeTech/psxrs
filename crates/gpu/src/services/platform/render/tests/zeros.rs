@@ -38,17 +38,15 @@ fn depth(side: u32) -> TargetSpec {
         format: vk::Format::D32_SFLOAT_S8_UINT,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     }
 }
 
 /// A draw over the first columns of the area that a colour and a depth target share.
 fn first(color_side: u32, depth_side: u32) -> DrawRequest {
     let mut request = draw((AT, color_side), GREEN, DRAWN);
-    request.depth = Some(DepthSpec {
-        target: depth(depth_side),
-        clear: None,
-        stencil_clear: None,
-    });
+    request.depth = Some(DepthSpec::new(depth(depth_side)));
     let side = color_side.min(depth_side);
     (request.extent.width, request.extent.height) = (side, side);
     request.scissor.bottom = side as i32;
@@ -149,6 +147,8 @@ fn what_a_new_target_costs() {
             format,
             levels: 1,
             level: 0,
+            layers: 1,
+            layer: 0,
         };
         match index % 3 {
             0 => (side(vk::Format::D32_SFLOAT_S8_UINT), true),

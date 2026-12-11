@@ -5,10 +5,11 @@ use super::built_buffers::built_words;
 use super::dispatch_module::{DispatchModule, refuse};
 use super::dispatch_tables::{TableImages, table_images};
 use super::draw_values::{DrawValues, ReadDword};
-use super::{BoundMemory, Error, MemoryRange};
+use super::{BoundMemory, Error, Generation, MemoryRange};
 use crate::constants::gfx10::ADDRESS_HIGH_MASK;
 use crate::constants::{
-    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, IMAGE_DESCRIPTOR_DWORDS, IMAGE_DESCRIPTOR_SHORT_DWORDS,
+    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, GFX7_ADDRESS_HIGH_MASK, IMAGE_DESCRIPTOR_DWORDS,
+    IMAGE_DESCRIPTOR_SHORT_DWORDS,
 };
 
 impl DispatchModule {
@@ -23,7 +24,7 @@ impl DispatchModule {
         read: ReadDword<'_>,
     ) -> Result<Vec<BoundMemory>, Error> {
         let plan = &self.shader.resources;
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         let mut found = Vec::new();
         for buffer in &plan.buffers {
             let mut words = [0; 3];
@@ -35,8 +36,21 @@ impl DispatchModule {
             }
             let [low, high, records] = words;
             let stride = high >> BUFFER_STRIDE_SHIFT & BUFFER_STRIDE_MASK;
-            let address = u64::from(high & ADDRESS_HIGH_MASK) << u32::BITS | u64::from(low);
+            let high_mask = match self.generation {
+                Generation::Gfx7 => GFX7_ADDRESS_HIGH_MASK,
+                Generation::Gfx10 => ADDRESS_HIGH_MASK,
+            };
+            let address = u64::from(high & high_mask) << u32::BITS | u64::from(low);
             let bytes = u64::from(stride.max(1)) * u64::from(records);
+            // A structured buffer is bounded by its element index, not its bytes (Sea Islands
+            // ISA, buffer range checking: with a stride, out of range when the index is at
+            // least the record count): its last element's dword is in range
+            // whole, though the V#'s bytes end inside it (First Light's `d7fe6238` reads a
+            // 16-bit index at byte 244 of 246; a binding of 246 bytes holds 61 dwords).
+            let bytes = match stride > 1 {
+                true => bytes.next_multiple_of(4),
+                false => bytes,
+            };
             found.push(BoundMemory {
                 binding: buffer.binding,
                 range: MemoryRange { address, bytes },
@@ -57,7 +71,7 @@ impl DispatchModule {
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<(u32, [u32; 8])>, Error> {
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         let mut found = Vec::new();
         for image in &self.shader.resources.images {
             let count = match image.short_descriptor {
@@ -88,7 +102,7 @@ impl DispatchModule {
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<TableImages, Error> {
-        let mut values = DrawValues::new(&self.shader.ir, user_data, read);
+        let mut values = DrawValues::new(&self.shader.ir, user_data, read, self.generation);
         table_images(self, &mut values)
     }
 }

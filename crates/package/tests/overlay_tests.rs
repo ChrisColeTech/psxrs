@@ -131,3 +131,88 @@ fn a_missing_base_reads_as_its_own_reason() {
          in the same folder"
     );
 }
+
+/// The folder form (docs/13 §6.3): a sibling `-patch` folder is layered by its own `param.sfo`
+/// CATEGORY and title id — never by name — and the merged executables are the patch's `eboot.bin`
+/// over the base's modules, the same shape as a package patch.
+#[test]
+fn a_folder_patch_layers_over_its_application_folder() {
+    let root = std::env::temp_dir().join(format!("psxrs-folder-patch-{}", std::process::id()));
+    let base = root.join("CUSA00001");
+    let patch = root.join("CUSA00001-patch");
+    let build = |path: &Path, category: &str, version: &str, eboot: &[u8], module: bool| {
+        std::fs::create_dir_all(path.join("sce_sys")).expect("sce_sys");
+        if module {
+            std::fs::create_dir_all(path.join("sce_module")).expect("sce_module");
+        }
+        std::fs::write(path.join("eboot.bin"), eboot).expect("eboot");
+        std::fs::write(path.join("sce_sys/icon0.png"), b"png").expect("icon");
+        std::fs::write(
+            path.join("sce_sys/param.sfo"),
+            sfo(&[
+                ("TITLE", "Fixture"),
+                ("TITLE_ID", "CUSA00001"),
+                ("CATEGORY", category),
+                ("APP_VER", version),
+                ("CONTENT_ID", "UP0000-CUSA00001_00-0000000000000000"),
+            ]),
+        )
+        .expect("sfo");
+        if module {
+            std::fs::write(path.join("sce_module/owned.prx"), b"\x7fELFmodule").expect("module");
+        }
+    };
+    build(&base, "gd", "01.00", b"\x7fELFbase", true);
+    build(&patch, "gp", "01.04", b"\x7fELFpatch", false);
+
+    let layers = package::services::layers(&base).expect("base layers");
+    assert_eq!(layers, [patch.clone(), base.clone()]);
+    assert_eq!(
+        package::services::layers(&patch).expect("patch layers"),
+        layers
+    );
+
+    let merged = package::open_executables(&base).expect("merged");
+    let paths: Vec<&str> = merged.files.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(paths, ["eboot.bin", "sce_module/owned.prx"]);
+    assert!(merged.files[0].is_main);
+    assert_eq!(
+        merged.files[0].bytes, b"\x7fELFpatch",
+        "the patch's eboot wins"
+    );
+    assert_eq!(
+        merged.files[1].bytes, b"\x7fELFmodule",
+        "the base's modules merge"
+    );
+
+    std::fs::remove_dir_all(root).expect("remove");
+}
+
+fn sfo(entries: &[(&str, &str)]) -> Vec<u8> {
+    let mut keys = Vec::new();
+    let mut values = Vec::new();
+    let mut rows = Vec::new();
+    for (key, value) in entries {
+        let mut row = [0u8; 16];
+        row[..2].copy_from_slice(&(keys.len() as u16).to_le_bytes());
+        row[2..4].copy_from_slice(&0x0404u16.to_le_bytes());
+        row[4..8].copy_from_slice(&(value.len() as u32 + 1).to_le_bytes());
+        row[8..12].copy_from_slice(&(value.len() as u32 + 1).to_le_bytes());
+        row[12..].copy_from_slice(&(values.len() as u32).to_le_bytes());
+        rows.extend_from_slice(&row);
+        keys.extend_from_slice(key.as_bytes());
+        keys.push(0);
+        values.extend_from_slice(value.as_bytes());
+        values.push(0);
+    }
+    let key_at = 0x14 + rows.len() as u32;
+    let data_at = key_at + keys.len() as u32;
+    let mut output = b"\0PSF\x01\x01\0\0".to_vec();
+    output.extend_from_slice(&key_at.to_le_bytes());
+    output.extend_from_slice(&data_at.to_le_bytes());
+    output.extend_from_slice(&(entries.len() as u32).to_le_bytes());
+    output.extend_from_slice(&rows);
+    output.extend_from_slice(&keys);
+    output.extend_from_slice(&values);
+    output
+}

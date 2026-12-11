@@ -118,6 +118,35 @@ pub(crate) fn module_translated() {
     MADE[0].fetch_add(1, Ordering::Relaxed);
 }
 
+/// The time psxrs's own translation took, GCN to SPIR-V (PS4 draw and wave modules, W3c).
+pub(crate) static TRANSLATING: AtomicU64 = AtomicU64::new(0);
+
+/// Translates one module, counted and timed. It is always in the frame: on the GPU command
+/// thread, at the draw or dispatch that needs it.
+pub(crate) fn translated<T>(work: impl FnOnce() -> T) -> T {
+    module_translated();
+    let start = Instant::now();
+    let done = work();
+    TRANSLATING.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+    in_frame("module translated", start);
+    done
+}
+
+/// Modules translated and pipelines created in the frame, not ahead on a worker (W3c).
+pub(crate) static IN_FRAME: AtomicU64 = AtomicU64::new(0);
+
+/// Work done in the frame since `start`, counted and logged with its wall-clock time, so a
+/// run's frames (`frames.csv`, stamped the same way) show which of them it fell in.
+pub(crate) fn in_frame(what: &str, start: Instant) {
+    IN_FRAME.fetch_add(1, Ordering::Relaxed);
+    let unix = std::time::UNIX_EPOCH
+        .elapsed()
+        .unwrap_or_default()
+        .as_millis();
+    let took = start.elapsed().as_secs_f64() * 1000.0;
+    eprintln!("in the frame: {what} at unix ms {unix}, {took:.1} ms");
+}
+
 /// A Vulkan pipeline was created.
 pub(crate) fn pipeline_created() {
     MADE[1].fetch_add(1, Ordering::Relaxed);

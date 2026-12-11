@@ -13,6 +13,8 @@ mod context;
 mod context_memory;
 #[path = "../../../src/services/platform/depth_clamp.rs"]
 mod depth_clamp;
+#[path = "../../../src/services/platform/device.rs"]
+mod device;
 #[path = "../../../src/services/platform/device_extensions.rs"]
 mod device_extensions;
 #[path = "../../../src/services/platform/device_features.rs"]
@@ -21,8 +23,18 @@ mod device_features;
 mod device_name;
 #[path = "../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../src/services/platform/driver_settings.rs"]
+mod driver_settings;
 #[path = "../../../src/services/platform/extras.rs"]
 mod extras;
+#[path = "../../../src/services/platform/guest_import_calls.rs"]
+mod guest_import_calls;
+#[path = "../../../src/services/platform/guest_map_buffer.rs"]
+mod guest_map_buffer;
+#[path = "../../../src/services/platform/host_spans.rs"]
+mod host_spans;
+#[path = "../../../src/services/platform/loader.rs"]
+mod loader;
 #[path = "../../../src/services/platform/mesh.rs"]
 mod mesh;
 #[path = "../../../src/services/platform/pipeline_cache.rs"]
@@ -43,6 +55,8 @@ mod table_limits;
 #[allow(unused_imports)]
 pub(crate) use compute::{Binding, Compute};
 pub(crate) use context::Context;
+#[allow(unused_imports)]
+pub(crate) use host_spans::HostSpans;
 #[allow(unused_imports)]
 pub(crate) use render::{DispatchImage, DispatchRun, TableImageIndex};
 pub(crate) use render::{KeptTexture, RenderDevice, TableImage};

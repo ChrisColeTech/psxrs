@@ -1,4 +1,6 @@
-use crate::{NativeRuntime, RunMetrics, RunReport, RuntimeError};
+#[cfg(windows)]
+use crate::RunMetrics;
+use crate::{NativeRuntime, RunReport, RuntimeError};
 
 #[cfg(windows)]
 pub(crate) fn run(runtime: &NativeRuntime) -> Result<RunReport, RuntimeError> {

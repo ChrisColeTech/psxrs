@@ -6,8 +6,8 @@ mod support;
 
 use std::sync::{Arc, Mutex};
 
-use os::{AudioHost, AudioSink, Backend, Call, Registry, RegistryError};
-use support::{QueryArgs, fixture_memory, fixture_registry, query};
+use os::{AudioHost, AudioSink, Registry, RegistryError};
+use support::{fixture_memory, fixture_registry, query};
 
 /// The startup registration carries the five functions the titles import. Nothing is opened
 /// on the host until a title opens a port.
@@ -100,22 +100,12 @@ fn open_checks_its_arguments_in_the_reference_order() {
         assert_eq!(open(&registry, 1, 256, 48_000, S16_STEREO), handle);
     }
     assert_eq!(open(&registry, 1, 256, 48_000, S16_STEREO), 0x8026_0005);
-    // An eight-channel format is valid on the console and not carried here: it fails by name.
-    let args = QueryArgs {
-        integers: vec![0, 0, 0, 256, 48_000, 2],
-        memory: fixture_memory(16),
-    };
-    let error = registry
-        .call(Call {
-            backend: Backend::Native,
-            thread: 1,
-            module: LIBRARY,
-            nid: OPEN,
-            caller: 0x4000,
-            args: &args,
-        })
-        .expect_err("eight channels");
-    assert!(error.to_string().contains("sceAudioOutOpen"), "{error}");
+    // An eight-channel format is valid: the host opens the port with eight channels.
+    let (eight, recorder) = fixture();
+    assert_eq!(query(&eight, LIBRARY, INIT, vec![], &fixture_memory(16)), 0);
+    assert_eq!(open(&eight, 0, 256, 48_000, 2), 1);
+    let streams = recorder.streams.lock().expect("streams").clone();
+    assert_eq!(streams, [(48_000, 8)]);
 }
 
 #[test]

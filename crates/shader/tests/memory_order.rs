@@ -1,6 +1,9 @@
 //! A load after a store. Between two loop boundaries a module computes every value before its
-//! first effect, so such a load would come first. `llvm-mc` assembled the words
-//! (`-mcpu=bonaire`, and `-mcpu=gfx1013` for gfx10).
+//! first effect, so such a load would come first. For a buffer load through the V# the store
+//! used, a dispatch's check decides whether the dword it reads is provably apart from every
+//! store's place (`model/dispatch_overlaps.rs`); a formatted or scalar load of a stored
+//! binding, and an image read of a stored image, are refused here. `llvm-mc` assembled the
+//! words (`-mcpu=bonaire`, and `-mcpu=gfx1013` for gfx10).
 #![allow(clippy::expect_used, clippy::panic)]
 
 use shader::{Generation, ShaderBinary, ShaderRegisters, ShaderStage, decode};
@@ -45,30 +48,21 @@ fn repeated(body: &[&[u32]]) -> Vec<u32> {
     [&[0xb010_0000][..], &body, &end].concat()
 }
 
-fn refused(generation: Generation, cases: &[(&str, &[&[u32]])]) {
-    let found = cases.iter().filter_map(|(name, parts)| {
-        let outcome = result(generation, parts);
-        let by_name = matches!(&outcome, Err(error) if error.contains("load after a store"));
-        (!by_name).then(|| format!("{name}: {outcome:?}"))
-    });
-    let found: Vec<String> = found.collect();
-    assert!(found.is_empty(), "not refused by name: {found:#?}");
-}
-
+/// A compute buffer load through the V# the store used is left to the dispatch's check: it
+/// keeps it only where the dword it reads is apart from every store's place, or at a store's
+/// own place in an earlier stretch (`model/dispatch_overlaps.rs`, `translate/order.rs`).
 #[test]
-fn every_kind_of_load_after_a_store_is_refused() {
-    let kinds: [(&str, &[u32]); 3] = [
-        ("buffer_load_dword", LOAD),
-        // tbuffer_load_format_x v0, v1, s[0:3], 0 offen, as one 32-bit float
-        ("tbuffer_load_format_x", &[0xeba0_1000, 0x8000_0001]),
-        // s_buffer_load_dword s20, s[0:3], 0
-        ("s_buffer_load_dword", &[0xc20a_0100]),
-    ];
-    for (name, load) in kinds {
-        let before = result(Generation::Gfx7, &[load, STORE]);
-        assert_eq!(before, Ok(()), "{name} before the store");
-        refused(Generation::Gfx7, &[(name, &[STORE, load])]);
+fn a_buffer_load_after_a_store_is_left_to_the_dispatchs_check() {
+    for generation in [Generation::Gfx7, Generation::Gfx10] {
+        assert_eq!(result(generation, &[STORE, LOAD]), Ok(()), "{generation}");
+        assert_eq!(result(generation, &[LOAD, STORE]), Ok(()), "{generation}");
     }
+    // tbuffer_load_format_x v0, v1, s[0:3], 0 offen, as one 32-bit float
+    let formatted: &[u32] = &[0xeba0_1000, 0x8000_0001];
+    assert_eq!(result(Generation::Gfx7, &[STORE, formatted]), Ok(()));
+    // s_buffer_load_dword s20, s[0:3], 0
+    let scalar: &[u32] = &[0xc20a_0100];
+    assert_eq!(result(Generation::Gfx7, &[STORE, scalar]), Ok(()));
 }
 
 /// A compute program's read of an image it doesn't store to may follow a store: its
@@ -91,8 +85,10 @@ fn a_dispatchs_buffer_load_may_follow_a_store_elsewhere() {
     }
 }
 
+/// Branches become predicates, so the store and the load may be in different blocks, even two
+/// no lane runs both of. The dispatch's check sees the same load and store.
 #[test]
-fn a_branch_or_a_join_between_them_changes_nothing() {
+fn a_branch_or_a_join_between_them_leaves_it_to_the_check() {
     let cases: [(&str, &[&[u32]]); 4] = [
         ("the store is in a block", &[IF, STORE, END_IF, LOAD]),
         ("the load is in a block", &[STORE, IF, LOAD, END_IF]),
@@ -100,10 +96,11 @@ fn a_branch_or_a_join_between_them_changes_nothing() {
             "each is in its own block",
             &[IF, STORE, END_IF, IF, LOAD, END_IF],
         ),
-        // No lane runs both, but another lane's load can read what this one's store wrote.
         ("if and else", &[IF, STORE, ELSE, LOAD, END_IF]),
     ];
-    refused(Generation::Gfx7, &cases);
+    for (name, parts) in cases {
+        assert_eq!(result(Generation::Gfx7, parts), Ok(()), "{name}");
+    }
 }
 
 #[test]
@@ -115,20 +112,17 @@ fn the_start_and_the_end_of_a_loop_separate_them() {
         ("a load after the store's loop", &[&store, LOAD]),
         ("a loop for each", &[&store, &load]),
         ("a loop between them", &[STORE, &load, LOAD]),
-        // The store has run by the next turn's load.
         ("the next turn", &[&repeated(&[LOAD, STORE])]),
     ];
     for (name, parts) in cases {
         assert_eq!(result(Generation::Gfx7, parts), Ok(()), "{name}");
     }
-    let (inside, after) = (repeated(&[STORE, LOAD]), repeated(&[LOAD]));
-    let cases: [(&str, &[&[u32]]); 2] = [
-        ("both in one turn", &[&inside]),
-        ("both after a loop", &[&after, STORE, LOAD]),
-    ];
-    refused(Generation::Gfx7, &cases);
+    // A load and a store in one turn still translate; the check decides their order.
+    let inside = repeated(&[STORE, LOAD]);
+    assert_eq!(result(Generation::Gfx7, &[&inside]), Ok(()));
 }
 
+/// A gfx10 load through the V# the store used: a scalar one isn't ordered, a vector one is.
 #[test]
 fn gfx10_orders_a_load_after_a_store_instead_of_refusing_it() {
     // s_buffer_load_dword s16, s[0:3], 0: the V# the store writes through. A scalar load isn't
@@ -138,6 +132,6 @@ fn gfx10_orders_a_load_after_a_store_instead_of_refusing_it() {
     assert_eq!(result(Generation::Gfx10, &[STORE, scalar]), Ok(()));
     // A vector load of the same V# is ordered after the store by a barrier of the thread's own
     // accesses (assumption, ours: a thread reads its own store); the dispatch's check refuses
-    // another thread's. gfx7 still refuses both (`every_kind_of_load_after_a_store_is_refused`).
+    // another thread's.
     assert_eq!(result(Generation::Gfx10, &[STORE, LOAD]), Ok(()));
 }

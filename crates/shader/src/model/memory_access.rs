@@ -1,30 +1,13 @@
 //! The memory a compute module loads and stores while it runs. Its words and descriptors
 //! aren't here: they are copied before it starts (`DispatchEntry`).
 
+mod access;
+
 pub use super::memory_place::Place;
 use super::memory_place::texel;
 pub(crate) use super::memory_place::writes_memory;
 use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct MemoryAccess {
-    /// The buffer's or the image's binding in `ResourcePlan`.
-    pub binding: u32,
-    pub stores: bool,
-    pub place: Place,
-    /// With `idxen`: the record's index and the dword's first byte inside it.
-    pub record: Option<(ValueId, ValueId)>,
-    /// An `s_buffer_load`'s dword (`Program::scalar`): no record rule.
-    pub scalar: bool,
-    /// A texel load's own value (`ValueKind::Texel`), for `masked_loads.rs`.
-    pub value: Option<ValueId>,
-    /// A dword store's guard: where it runs (`dispatch_single.rs`).
-    pub guard: Option<ValueId>,
-    /// The module checks the access against its V#'s range itself (`Program::guarded`): its
-    /// address is more than the dispatch's words and the thread's numbers make, and the check
-    /// places it no more than that.
-    pub guarded: bool,
-}
+pub use access::MemoryAccess;
 
 /// Every access of a module. `live` marks the values it emits. An access with no rule is
 /// refused.
@@ -119,7 +102,8 @@ pub(crate) fn accesses(
             guard: None,
             guarded: place
                 .value()
-                .is_some_and(|id| program.guarded.contains(&id)),
+                .is_some_and(|id| program.range_checked.contains(&id)),
+            reordered: program.reordered.contains(&ValueId(at as u32)),
         });
     }
     for operation in program.block.iter().filter(|effect| writes_memory(effect)) {
@@ -147,6 +131,7 @@ pub(crate) fn accesses(
                 value: None,
                 guard: None,
                 guarded: false,
+                reordered: false,
             });
             continue;
         }
@@ -188,7 +173,8 @@ pub(crate) fn accesses(
             scalar: false,
             value: None,
             guard: *guard,
-            guarded: program.guarded.contains(&byte),
+            guarded: program.range_checked.contains(&byte),
+            reordered: false,
         });
     }
     Ok(found)

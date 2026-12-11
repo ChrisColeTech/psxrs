@@ -1,3 +1,4 @@
+pub mod gamecontroller;
 pub mod keyboard;
 pub mod layout;
 pub mod rumble;

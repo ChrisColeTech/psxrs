@@ -62,22 +62,6 @@ impl Translator<'_> {
         self.status(instruction, rule, [left, right, result])
     }
 
-    /// `s_addc_u32`: left + right + SCC, and SCC becomes the carry out.
-    fn add_with_carry(&mut self, instruction: &Instruction) -> Result<(), Error> {
-        let left = self.read(instruction, instruction.sources[0])?;
-        let right = self.read(instruction, instruction.sources[1])?;
-        let carry_in = self.mask(instruction, Operand::Scc)?;
-        let (one, zero) = (self.constant(1)?, self.constant(0)?);
-        let carry_word = self.select(carry_in, one, zero)?;
-        let sum = self.binary(BinaryOp::Add, left, right)?;
-        let result = self.binary(BinaryOp::Add, sum, carry_word)?;
-        let first = self.compare_values(Domain::Unsigned, COMPARE_LESS, sum, left)?;
-        let second = self.compare_values(Domain::Unsigned, COMPARE_LESS, result, sum)?;
-        let carry_out = self.or(first, second)?;
-        self.write(instruction, instruction.destination, result)?;
-        self.set_scc(instruction, carry_out)
-    }
-
     fn two_source(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (opcode, sources) = (instruction.opcode, instruction.sources);
         // A wave of 32 uses the 32-bit forms on its masks.
@@ -121,6 +105,11 @@ impl Translator<'_> {
                 self.write(instruction, instruction.destination, value)
             }
             sop2::S_ADDC_U32 => self.add_with_carry(instruction),
+            sop2::S_SUBB_U32 => self.subtract_with_borrow(instruction),
+            sop2::S_MIN_I32 => self.min_max(instruction, BinaryOp::SignedMinimum),
+            sop2::S_MAX_I32 => self.min_max(instruction, BinaryOp::SignedMaximum),
+            sop2::S_MIN_U32 => self.min_max(instruction, BinaryOp::UnsignedMinimum),
+            sop2::S_MAX_U32 => self.min_max(instruction, BinaryOp::UnsignedMaximum),
             _ => Err(self.untranslated(instruction)),
         }
     }

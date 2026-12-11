@@ -1,6 +1,7 @@
 mod bound;
 mod history;
 pub(crate) mod lifecycle;
+mod sync_trace;
 mod wrap;
 
 use std::collections::BTreeMap;
@@ -41,6 +42,7 @@ pub struct Registry {
     history: Arc<History>,
     stop: Arc<Mutex<Option<LifecycleStop>>>,
     lifecycle: Arc<lifecycle::Lifecycle>,
+    sync_trace: sync_trace::Config,
 }
 
 impl Registry {
@@ -166,6 +168,7 @@ impl Registry {
 
     /// The one answer for a looked-up call and a bound one (`bound.rs`).
     fn answer(&self, call: &Call<'_>, entry: Option<&Entry>) -> Result<Value, RegistryError> {
+        let trace = sync_trace::enter(&self.sync_trace, call, entry);
         let result = entry.map_or_else(
             || {
                 Err(RegistryError::new(
@@ -177,6 +180,9 @@ impl Registry {
             |entry| (entry.function)(call.args),
         );
         self.history.record(call, entry, &result);
+        if let Some(trace) = trace {
+            trace.leave(&result);
+        }
         result
     }
 }

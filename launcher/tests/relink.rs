@@ -53,7 +53,11 @@ fn game(dir: &str) -> Game {
 }
 
 fn image(g: &Game) -> String {
-    format!("{}/lift-image.exe", g.data_dir())
+    format!(
+        "{}/{}",
+        g.data_dir(),
+        psxrs_launcher::constants::engine::PSXRS_IMAGE
+    )
 }
 
 fn shown(app: &App) -> String {

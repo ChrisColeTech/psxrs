@@ -90,7 +90,10 @@ fn a_source_is_imported_with_its_card_and_built() {
     assert!(app.import_source(&source, false, ""));
     let g = app.lib.games[0].clone();
     assert!(g.title == "CUSA00001 (fake)" && g.title_id == "CUSA00001");
+    #[cfg(not(target_os = "macos"))]
     assert_eq!(g.build_dir, format!("{dir}/out/psxrs/CUSA00001 fake"));
+    #[cfg(target_os = "macos")]
+    assert_eq!(g.build_dir, format!("{dir}/out/CUSA00001 fake"));
     assert!(!g.cover.is_empty(), "the icon became the card's cover");
     assert!(app.card_of(&g).action == "Build" && app.card_of(&g).action_enabled);
     app.start_build();

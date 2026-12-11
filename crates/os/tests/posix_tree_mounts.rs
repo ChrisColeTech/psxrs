@@ -1,3 +1,4 @@
+#![cfg(windows)]
 #![allow(clippy::expect_used)]
 
 //! `mkdir`, `rename` and `rmdir`, in both forms, never leave a mount that takes writes: a path

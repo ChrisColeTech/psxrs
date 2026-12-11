@@ -223,13 +223,10 @@ fn a_wave_of_64_copies_a_mask_a_half_at_a_time() {
 fn a_word_as_a_mask_needs_the_lanes_place() {
     // s_mov_b32 s8, 1; v_cndmask_b32_e64 v3, v0, v2, s8
     let words = [0xbe88_0381, 0xd501_0003, 0x0022_0500];
-    let error = compile(&pixel(&words, 32))
-        .expect_err("refused")
-        .to_string();
-    assert!(
-        error.contains("only known in a compute or mesh program"),
-        "{error}"
-    );
+    // A pixel program's lane is the device subgroup's (shadPS4 lowers the mask with
+    // `SubgroupLtMask`), so the module compiles.
+    let compiled = compile(&pixel(&words, 32)).expect("compiles");
+    support::spirv_val(&compiled.spirv);
     let error = compile(&pixel(&words, 64))
         .expect_err("refused")
         .to_string();

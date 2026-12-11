@@ -22,7 +22,15 @@ fn addresses(args: &dyn Args, table: u64, count: usize) -> Result<Vec<u64>, Regi
 
 /// The (draw, constant) buffer pairs of a submit call, or the error code it answers.
 pub(crate) fn pairs(args: &dyn Args) -> Result<Result<Pairs, u64>, RegistryError> {
-    let integer = |index| args.integer(index).unwrap_or(0);
+    pairs_from(args, 0)
+}
+
+/// The same, for the `...ForWorkload` form whose `workload` argument shifts every field by one.
+pub(crate) fn pairs_from(
+    args: &dyn Args,
+    base: usize,
+) -> Result<Result<Pairs, u64>, RegistryError> {
+    let integer = |index| args.integer(base + index).unwrap_or(0);
     let count = integer(0) as u32 as usize;
     let (draws, draw_sizes, constants, constant_sizes) =
         (integer(1), integer(2), integer(3), integer(4));

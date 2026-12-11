@@ -1,19 +1,26 @@
 mod compute;
+mod compute_buffers;
 mod compute_images;
 mod compute_objects;
 mod context;
 mod context_memory;
 mod depth_clamp;
+mod device;
 mod device_extensions;
 mod device_features;
 mod device_name;
 mod device_order;
 mod dispatch;
+mod driver_settings;
 mod extras;
+mod gds;
 mod graphics;
 mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
+mod host_spans;
+mod lane_entry;
+mod loader;
 mod mesh;
 mod pipeline;
 mod pipeline_cache;
@@ -26,14 +33,38 @@ mod state;
 mod subgroups;
 mod table_limits;
 mod vulkan;
+mod wave_bank;
+mod wave_flight;
+mod wave_memory;
+mod wave_retire_causes;
+mod wave_run;
+mod wave_status;
+mod wave_stream;
+mod wave_table;
 
 pub(crate) use compute::{Binding, Compute, Kind};
+pub(crate) use compute_buffers::run as run_compute_buffers;
 pub(crate) use compute_images::ImageArray;
 pub(crate) use context::Context;
 pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
+pub(crate) use host_spans::{HostSpan, HostSpans};
+pub use lane_entry::{LaneBound, execute_lane};
 pub(crate) use present::Presenter;
 pub(crate) use render::{
-    DispatchImage, DispatchRun, KeptIndex, KeptTexture, RenderDevice, TableImage, TableImageIndex,
+    DispatchImage, DispatchRun, KeptIndex, KeptTexture, PipelineBank, RenderDevice, TableImage,
+    TableImageIndex,
 };
-pub use vulkan::execute_compute;
+pub use vulkan::{execute_compute, execute_wave};
+pub(crate) use wave_bank::WaveBank;
+pub(crate) use wave_flight::WaveFlight;
+pub(crate) use wave_retire_causes::because;
+pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
+
+#[cfg(test)]
+#[path = "render/tests/lane_stencil.rs"]
+mod lane_stencil;
+
+#[cfg(test)]
+#[path = "render/tests/compute_target_parts.rs"]
+mod compute_target_parts;

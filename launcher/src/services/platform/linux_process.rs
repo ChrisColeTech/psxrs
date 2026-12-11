@@ -1,4 +1,4 @@
-//! Linux: processes by `/proc/<pid>/exe`, SIGTERM through a pidfd, process groups for builds.
+//! Linux: processes by `/proc/<pid>/exe`, SIGTERM through a pidfd.
 
 use crate::model::game::Game;
 use crate::model::path_text as paths;
@@ -9,6 +9,23 @@ pub fn process_path(pid: u32) -> String {
     std::fs::read_link(format!("/proc/{pid}/exe"))
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+/// The absolute executable path of every process running now, empty ones dropped.
+pub fn running_process_paths() -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|e| {
+            let Ok(pid) = e.file_name().to_string_lossy().parse::<u32>() else {
+                return None;
+            };
+            let path = process_path(pid);
+            (!path.is_empty()).then_some(path)
+        })
+        .collect()
 }
 
 pub fn find_running_games(games: &[Game]) -> BTreeMap<String, u32> {
@@ -37,6 +54,8 @@ pub fn request_close(pid: u32, executable: &str) -> bool {
     if pid == 0 {
         return false;
     }
+    // SAFETY: opens a pidfd for `pid` and closes it before returning; `pidfd_send_signal` below
+    // takes only that descriptor and an integer signal.
     unsafe {
         let fd = libc::syscall(libc::SYS_pidfd_open, pid as libc::c_long, 0) as i32;
         if fd < 0 {
@@ -60,32 +79,4 @@ pub fn request_close(pid: u32, executable: &str) -> bool {
 pub fn detach(cmd: &mut Command) {
     use std::os::unix::process::CommandExt;
     cmd.process_group(0);
-}
-
-pub fn prepare_tree(cmd: &mut Command) {
-    use std::os::unix::process::CommandExt;
-    cmd.process_group(0);
-}
-
-pub struct Tree {
-    pgid: i32,
-}
-impl Tree {
-    pub fn adopt(child: &std::process::Child) -> Tree {
-        Tree {
-            pgid: child.id() as i32,
-        }
-    }
-    pub fn terminate(&self, grace: std::time::Duration) {
-        let pgid = self.pgid;
-        unsafe {
-            libc::kill(-pgid, libc::SIGTERM);
-        }
-        std::thread::spawn(move || {
-            std::thread::sleep(grace);
-            unsafe {
-                libc::kill(-pgid, libc::SIGKILL);
-            }
-        });
-    }
 }

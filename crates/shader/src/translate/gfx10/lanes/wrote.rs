@@ -28,7 +28,12 @@ impl Translator<'_> {
         };
         let fresh = stored.0 as usize >= before;
         let select = matches!(self.kind_of(stored), Some(ValueKind::Select { .. }));
-        if matches!(operand, Operand::Vgpr(_)) && fresh && select {
+        // A scalar write runs for the whole wave when any lane is on, so its select's old
+        // value can be dropped wherever the current EXEC made the write too, as a vector
+        // write's can. gfx10's wave-following scalars are kept by `wave_words.rs` instead.
+        let trackable = matches!(operand, Operand::Vgpr(_))
+            || self.binary.generation == crate::model::Generation::Gfx7;
+        if trackable && fresh && select {
             self.shared.exec_writes.insert(stored, exec);
         }
     }

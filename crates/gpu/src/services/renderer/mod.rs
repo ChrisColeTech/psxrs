@@ -1,53 +1,71 @@
 //! The device renderer: a draw's registers and guest memory become one draw on the device
 //! (targets, pipeline, vertex data and descriptor sets). Unbuilt state is refused by name.
-
 mod attributes;
 mod bindings;
 mod bound;
+mod bound_texture;
+mod color_order;
 mod color_specs;
+mod compute;
+mod compute_dump;
+mod compute_lane;
+mod compute_lane_for;
+pub(crate) mod compute_lane_images;
+pub(crate) mod compute_lane_run;
+mod compute_lane_times;
+mod compute_record;
+mod compute_record_device;
+mod compute_state;
+pub(crate) mod compute_wave;
+pub(crate) mod compute_wave_images;
+mod compute_wave_writes;
+mod device;
 mod draw_log;
 mod draw_looks;
+mod draw_override;
+#[path = "draw_trace.rs"]
+pub(crate) mod draw_trace;
 mod draw_words;
 mod execution;
 mod float_pairs;
 mod formats;
 pub(crate) mod gfx10;
+mod index_window;
 mod kept_budget;
 mod kept_tables;
+pub(crate) mod list_trace;
 mod look_batch;
 mod module_key;
 mod modules;
+mod null_image;
 mod pictures;
 mod pool;
+mod quad_list;
 mod read_plan;
 mod recorder;
 pub(crate) mod request;
 mod samplers;
+mod shader_dump;
 mod sources;
 mod stages;
 mod stencil;
+pub(crate) mod stencil_planes;
+mod stream_trace;
 mod targets;
 mod texture_reads;
 pub(crate) mod textures;
 mod vertex_range;
-use os::GuestAccess;
-use std::sync::Arc;
-
+mod watch;
+pub(crate) mod wave_texels;
+pub(crate) mod wave_time;
+mod wave_tsharps;
 use super::executor::Renderer;
-use super::measured::{Span, spent};
-use super::phases::{Phase, timed};
-use super::platform::{Context, RenderDevice};
-use crate::constants::registers::*;
 use crate::model::gfx10::surfaces::Rendered;
-use crate::model::{Draw, Error, Registers, pipeline_state};
+use crate::model::{Dispatch, Draw, Error, Registers};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
 use pool::Pool;
-use request::{ColorSpec, DrawRequest, StageRequest};
-use targets::Targets;
-use vertex_range::Reach;
-
 pub(crate) struct DeviceRenderer {
     /// The device, on the recorder's thread (`recorder.rs`).
     recorder: recorder::Recorder,
@@ -61,129 +79,25 @@ pub(crate) struct DeviceRenderer {
     cleared: Cleared,
     /// Whether the device has the property. Every module is told, the PS4's and the PS5's.
     preserves_special_floats: bool,
+    /// The device rounds each float operation alone; every module is told (F1.md).
+    rounds_each_operation: bool,
     /// The buffers that PS4 draws read into, used again.
     pool: Pool,
     /// PS5 draws' bindless tables as the device keeps them (`kept_tables.rs`).
     tables: kept_tables::KeptTables,
+    /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
+    compute: compute_state::DispatchState,
+    /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
+    watch: watch::Watch,
+    /// A draw not yet finished reads guest memory when it runs (`DrawRequest::reads_live`):
+    /// a write of guest memory that would run before it on the device finishes it first.
+    live_reads: bool,
+    /// What builds programs and pipelines ahead and keeps them across runs (`device.rs`).
+    kept: device::Kept,
 }
-
 fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
 }
 
-impl DeviceRenderer {
-    pub fn create(context: &Arc<Context>) -> Result<Self, Error> {
-        Ok(Self {
-            recorder: recorder::Recorder::new(RenderDevice::create(context)?)?,
-            modules: Modules::new(context.supported.preserves_special_floats),
-            gfx10_modules: gfx10::modules::Modules::default(),
-            float_pairs: FloatPairs::new(context.format_features(float_pairs::FORMAT)),
-            rendered: Rendered::default(),
-            cleared: Cleared::default(),
-            preserves_special_floats: context.supported.preserves_special_floats,
-            pool: Pool::default(),
-            tables: kept_tables::KeptTables::default(),
-        })
-    }
-
-    /// The draw in the device's terms; `None` when it has no target or its scissor leaves
-    /// nothing to draw.
-    fn request(
-        &mut self,
-        registers: &Registers,
-        draw: &Draw,
-        memory: &dyn GuestAccess,
-    ) -> Result<Option<DrawRequest>, Error> {
-        let Some(targets) = targets::targets(registers)? else {
-            return Ok(None);
-        };
-        let Targets {
-            color,
-            depth,
-            extent,
-            depth_test,
-            stencil,
-        } = targets;
-        let Some(viewport) = pipeline_state::viewport(registers) else {
-            return refuse("a draw before any viewport was set");
-        };
-        let raster = pipeline_state::raster(registers);
-        if raster.polygon_mode != 2 {
-            return refuse(format!("polygon mode {} (not filled)", raster.polygon_mode));
-        }
-        let mut scissor = pipeline_state::scissor(registers);
-        scissor.right = scissor.right.min(extent.width as i32);
-        scissor.bottom = scissor.bottom.min(extent.height as i32);
-        if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
-            return Ok(None);
-        }
-        let mut blend = pipeline_state::blend(registers, 0);
-        if let Some(target) = color.filter(|it| it.format == float_pairs::FORMAT) {
-            blend = float_pairs::blend::equation(registers, target.address)?;
-        }
-        // The PS4's one colour target is export 0's.
-        let colors = color.map(|target| ColorSpec::new(0, target, blend));
-        let modules = &mut self.modules;
-        let programs = timed(Phase::Programs, || stages::load(registers, modules, memory));
-        let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
-        let is_target = |address: u64| self.recorder.has_target(address);
-        let kept = |key: &request::TextureKey| self.recorder.kept_texture(key);
-        let device: bound::Device = (&is_target, &kept);
-        timed(Phase::Reads, || {
-            self.pool.draw_begins();
-            let robust = self.recorder.robust_buffers();
-            // One look for every range the draw will read, before any is read (cut 1).
-            let (stages, pool) = ((&vertex, &pixel), &mut self.pool);
-            spent(Span::FirstPasses, || {
-                draw_looks::look_once(draw, stages, memory, (device, robust), pool)
-            });
-            let indices = || bindings::indices(draw, memory, &mut self.pool);
-            let (indices, ends) = spent(Span::Indices, indices)?;
-            let offset = bindings::vertex_offset(&vertex)?;
-            let reach = Reach::indexed(ends, offset, draw.instances);
-            let pool = &mut self.pool;
-            let streams = spent(Span::Streams, || {
-                bindings::streams(&vertex, (memory, &mut *pool), &reach, robust)
-            })?;
-            // In the order the request's fields were refused before they were timed apart.
-            let topology = formats::topology(registers.get(PRIMITIVE_TYPE))?;
-            let vertex_offset = reach.lowered(offset)?;
-            let colors = colors.transpose()?.into_iter().collect();
-            let vertex_bound = spent(Span::Bindings, || {
-                bindings::bound(&vertex, memory, device, &mut *pool)
-            })?;
-            let pixel_bound = spent(Span::Bindings, || {
-                bindings::bound(&pixel, memory, device, pool)
-            })?;
-            Ok(Some(DrawRequest {
-                colors,
-                depth_start: None,
-                depth,
-                extent,
-                stencil,
-                streams,
-                indices,
-                topology,
-                count: draw.count,
-                instances: draw.instances,
-                vertex_offset,
-                viewport,
-                scissor,
-                raster,
-                blend_constants: [0, 1, 2, 3]
-                    .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
-                depth_test,
-                vertex: StageRequest {
-                    bound: vertex_bound,
-                    spirv: vertex_words,
-                },
-                mesh: None,
-                geometry: None,
-                pixel: Some(StageRequest {
-                    bound: pixel_bound,
-                    spirv: pixel_words,
-                }),
-            }))
-        })
-    }
-}
+#[path = "request_draw.rs"]
+mod request_draw;

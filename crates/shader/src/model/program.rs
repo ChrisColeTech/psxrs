@@ -57,6 +57,8 @@ pub enum Operation {
     /// One dword of the group's shared memory (LDS); past its end nothing happens. An update
     /// returns the word it found in `result`, a `ValueKind::UpdateResult`, when one is read.
     /// A `CompareSwap` stores `value` only where the word it found is `compare`.
+    /// With `gds` it is the Global Data Share instead: the console's own memory, kept on the
+    /// device across dispatches (`translate/shared.rs`, `backend/spirv/gds.rs`).
     Shared {
         op: SharedOp,
         dword: ValueId,
@@ -64,6 +66,7 @@ pub enum Operation {
         compare: Option<ValueId>,
         guard: Option<ValueId>,
         result: Option<ValueId>,
+        gds: bool,
     },
     /// Every thread of the group gets here before any goes on, when `group`; otherwise only
     /// this thread's own shared-memory accesses are ordered. The values from `after` on are
@@ -73,67 +76,6 @@ pub enum Operation {
         group: bool,
     },
     End,
-}
-
-impl Operation {
-    pub fn operands(&self) -> Vec<ValueId> {
-        match self {
-            Self::StoreDword {
-                resource,
-                byte_offset,
-                value,
-                guard,
-                update,
-            } => [Some(*resource), Some(*byte_offset), Some(*value), *guard]
-                .into_iter()
-                .chain(update.map(|update| Some(update.inside)))
-                .chain(update.map(|update| update.op.compare()))
-                .flatten()
-                .collect(),
-            Self::StoreTexel {
-                image,
-                coordinates,
-                level,
-                values,
-                guard,
-            } => [*image]
-                .into_iter()
-                .chain(coordinates.iter().copied())
-                .chain(*level)
-                .chain(values.iter().copied())
-                .chain(*guard)
-                .collect(),
-            Self::AtomicTexel {
-                image,
-                coordinates,
-                op,
-                value,
-                guard,
-                ..
-            } => [*image]
-                .into_iter()
-                .chain(coordinates.iter().copied())
-                .chain([*value])
-                .chain(op.compare())
-                .chain(*guard)
-                .collect(),
-            Self::Export { values, guard, .. } => {
-                values.iter().chain([guard]).flatten().copied().collect()
-            }
-            Self::Discard { unless } => vec![*unless],
-            Self::Shared {
-                dword,
-                value,
-                compare,
-                guard,
-                ..
-            } => [Some(*dword), Some(*value), *compare, *guard]
-                .into_iter()
-                .flatten()
-                .collect(),
-            Self::Barrier { .. } | Self::End => Vec::new(),
-        }
-    }
 }
 
 /// A loop variable: `variable` (a `ValueKind::Carried`) holds `initial` in the first
@@ -176,12 +118,18 @@ pub struct Program {
     pub scalar: Vec<ValueId>,
     pub bounded: Vec<(ValueId, ValueId)>,
     /// Accesses the module range-checks itself: a load's read dword, a store's byte.
-    pub guarded: Vec<ValueId>,
+    pub range_checked: Vec<ValueId>,
     /// What the module was compiled for: user-data word `index`, masked, is `value` (a
     /// formatted store's V#); a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,
     /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
     pub built_formats: Vec<BuiltFormat>,
+    /// Loads after a store through the same V# (`translate/order.rs`, `dispatch_overlaps`).
+    pub reordered: Vec<ValueId>,
+    /// The `ds_append`/`ds_consume` results: a `v_mbcnt_*` chain over one collapses to it.
+    pub appends: Vec<ValueId>,
+    pub draw_shared: Option<u32>, // a gfx7 draw's private data share (translate/draw_shared.rs)
+    pub guarded: Vec<(ValueId, ValueId)>, // reads and their lane bits (spirv/guarded.rs)
 }
 
 impl Program {
@@ -193,8 +141,7 @@ impl Program {
     }
 
     pub fn value(&self, id: ValueId) -> Result<&Value, Error> {
-        self.values
-            .get(id.0 as usize)
-            .ok_or_else(|| Error::InvalidIr(format!("value {} is outside the arena", id.0)))
+        let outside = || Error::InvalidIr(format!("value {} is outside the arena", id.0));
+        self.values.get(id.0 as usize).ok_or_else(outside)
     }
 }

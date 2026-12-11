@@ -27,9 +27,12 @@ fn drawn(device: &mut RenderDevice, color: u64, ([least, greatest], clamp): Dept
             format: vk::Format::D32_SFLOAT,
             levels: 1,
             level: 0,
+            layers: 1,
+            layer: 0,
         },
         clear: Some(0.25),
         stencil_clear: None,
+        stencil_plane: None,
     });
     (request.depth_test.test, request.depth_test.compare) = (true, 1);
     (request.viewport.min_depth, request.viewport.max_depth) = (least, greatest);

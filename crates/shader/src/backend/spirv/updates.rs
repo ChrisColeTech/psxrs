@@ -105,6 +105,12 @@ impl Emitter<'_> {
             .builder
             .shift_right_logical(word, None, byte_offset, shift))
         .map_err(backend_error)?;
+        // An update past the buffer is dropped and returns 0, as a load there reads (D4).
+        let (index, inside) = self.bounded(buffer, index)?;
+        let boolean = self.boolean();
+        let condition = (self.builder)
+            .logical_and(boolean, None, condition, inside)
+            .map_err(backend_error)?;
         self.guarded_update(condition, update.result, |emitter| {
             let pointer = (emitter.builder)
                 .access_chain(element_pointer, None, buffer, [zero, index])

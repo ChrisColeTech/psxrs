@@ -50,40 +50,40 @@ fn ordered(found: &[Recorded], layouts: [vk::ImageLayout; 2], what: &str) {
 fn into(color: [f32; 4], depth: bool) -> DrawRequest {
     let mut request = draw((AT, SIDE), color, SIDE);
     if depth {
-        request.depth = Some(DepthSpec {
-            target: TargetSpec {
-                address: OTHER,
-                width: SIDE,
-                height: SIDE,
-                format: vk::Format::D32_SFLOAT,
-                levels: 1,
-                level: 0,
-            },
-            clear: None,
-            stencil_clear: None,
-        });
+        request.depth = Some(DepthSpec::new(TargetSpec {
+            address: OTHER,
+            width: SIDE,
+            height: SIDE,
+            format: vk::Format::D32_SFLOAT,
+            levels: 1,
+            level: 0,
+            layers: 1,
+            layer: 0,
+        }));
         request.depth_test.write = true;
     }
     request
 }
 
-/// Two draws into one colour target: the second waits for the first, in the same layout.
+/// Two draws into one colour target: the first waits for what came before; the second
+/// continues its render pass (`pass.rs`), in raster order after it, with no barrier.
 #[test]
 fn a_colour_target_drawn_twice_in_one_batch() {
     let Some(mut device) = device() else { return };
-    barriers(&mut device, &into(RED, false), AT);
+    let first = barriers(&mut device, &into(RED, false), AT);
+    assert!(first.iter().any(|it| it.layouts[1] == COLOR), "{first:?}");
     let second = barriers(&mut device, &into(GREEN, false), AT);
-    ordered(&second, [COLOR, COLOR], "a second colour draw");
+    assert_eq!(second, [], "a second colour draw in the same pass");
     device.finish(Flush::Wait).expect("finished");
 }
 
-/// Two draws into one depth target: the second waits for the first, in the same layout.
+/// Two draws into one depth target: the second continues the first's pass, with no barrier.
 #[test]
 fn a_depth_target_drawn_twice_in_one_batch() {
     let Some(mut device) = device() else { return };
     barriers(&mut device, &into(RED, true), OTHER);
     let second = barriers(&mut device, &into(GREEN, true), OTHER);
-    ordered(&second, [DEPTH, DEPTH], "a second depth draw");
+    assert_eq!(second, [], "a second depth draw in the same pass");
     device.finish(Flush::Wait).expect("finished");
 }
 
@@ -115,5 +115,39 @@ fn a_target_read_after_a_draw_and_drawn_again() {
     ordered(&copied, [SAMPLED, copying], "copying a part");
     let again = barriers(&mut device, &into_other(RED), OTHER);
     ordered(&again, [copying, COLOR], "drawing into a copied target");
+    device.finish(Flush::Wait).expect("finished");
+}
+
+/// Only a depth target the draw neither writes nor clears may also be sampled by it.
+#[test]
+fn only_an_unwritten_depth_target_is_read_only() {
+    let mut request = into(RED, true);
+    let written = |request: &DrawRequest| request.written_targets().collect::<Vec<_>>();
+    assert_eq!(written(&request), [AT, OTHER]);
+    request.depth_test.write = false;
+    assert_eq!(request.read_only_depth(), Some(OTHER));
+    assert_eq!(written(&request), [AT]);
+    if let Some(depth) = &mut request.depth {
+        depth.clear = Some(1.0);
+    }
+    assert_eq!(request.read_only_depth(), None);
+}
+
+/// A draw that samples its own depth target is refused while it writes depth; without the
+/// write the target waits for the earlier depth draw and is attached and sampled read-only.
+#[test]
+fn a_draw_samples_its_own_depth_only_read_only() {
+    let Some(mut device) = device() else { return };
+    barriers(&mut device, &into(RED, true), OTHER);
+    let mut own = reading(SIDE);
+    own.depth = into(RED, true).depth;
+    own.depth_test.write = true;
+    let error = device.record(&own).expect_err("refused").to_string();
+    assert!(error.contains("samples its own target"), "{error}");
+    own.depth_test.write = false;
+    let read = barriers(&mut device, &own, OTHER);
+    let read_only = vk::ImageLayout::DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+    ordered(&read, [DEPTH, read_only], "sampling its own depth");
+    ordered(&read, [read_only, read_only], "attaching it read-only");
     device.finish(Flush::Wait).expect("finished");
 }

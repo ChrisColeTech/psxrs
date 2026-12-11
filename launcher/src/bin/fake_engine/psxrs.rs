@@ -53,7 +53,7 @@ fn relink(args: &[String]) -> i32 {
         return 2;
     };
     let root = Path::new(&dir);
-    let image = root.join(format!("{name}_data")).join("lift-image.exe");
+    let image = root.join(format!("{name}_data")).join(super::IMAGE);
     if !std::fs::read(&image).is_ok_and(|bytes| bytes == b"fake image") {
         let why = format!(
             "Cannot relink {name}: its objects no longer match. Build the game in full once"

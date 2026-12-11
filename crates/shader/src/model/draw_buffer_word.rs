@@ -35,6 +35,6 @@ impl DrawValues<'_> {
         if bytes + STEP > limit {
             return Ok(0);
         }
-        self.dword(address([low, high], bytes))
+        self.dword(address(self.high_mask, [low, high], bytes))
     }
 }

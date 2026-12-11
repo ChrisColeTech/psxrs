@@ -20,7 +20,7 @@ use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_updates::kept_alike;
 use super::memory_access::{MemoryAccess, Place};
 use super::thread_address::{AXES, ThreadAddresses};
-use super::{Error, TexelAtomic, ValueId};
+use super::{Error, Generation, TexelAtomic, ValueId};
 use crate::constants::DWORD_BYTES;
 
 const DWORD: u32 = DWORD_BYTES as u32;
@@ -117,8 +117,19 @@ impl DispatchModule {
         if !counter.counts_at(dword) {
             return refuse("a slot's counter is not an add of a constant of 1 or more");
         }
-        if !always_kept(counter, descriptors.shape(*binding)) {
-            return refuse("a slot's counter may be out of its V#'s range");
+        if !always_kept(counter, descriptors.shape(*binding), self.generation) {
+            let shape = descriptors.shape(*binding);
+            let words = descriptors
+                .buffers
+                .iter()
+                .find(|buffer| buffer.0 == *binding)
+                .map(|buffer| buffer.1);
+            let text = format!(
+                "a slot's counter may be out of its V#'s range (V# {shape:?}, words {words:08x?}, \
+                 dword {dword}, counter byte {:?} inside {:?} indexed {} of binding {binding})",
+                counter.byte, counter.inside, counter.indexed
+            );
+            return refuse(text);
         }
         let others = updates.iter().filter(|(other, _)| other == binding);
         let apart = |update: &Update| update.byte.is_some_and(|byte| byte / DWORD != dword);
@@ -135,9 +146,9 @@ impl DispatchModule {
     }
 }
 
-/// Whether the module's range rule (`translate/gfx10/buffer_atomic.rs`) keeps the counter's
+/// Whether the module's range rule (`translate/buffer_atomic.rs`) keeps the counter's
 /// dword: its byte, offset and index are the same for every thread.
-fn always_kept(counter: &Update, shape: Option<(u32, u32)>) -> bool {
+fn always_kept(counter: &Update, shape: Option<(u32, u32)>, generation: Generation) -> bool {
     let (Some((stride, records)), Some(byte), Some(inside)) = (shape, counter.byte, counter.inside)
     else {
         return false;
@@ -149,6 +160,10 @@ fn always_kept(counter: &Update, shape: Option<(u32, u32)>) -> bool {
         u64::from(records),
     );
     let dword = u64::from(DWORD);
+    // gfx7's V# has no range check: the whole buffer's size bounds the access.
+    if generation == Generation::Gfx7 {
+        return byte + dword <= stride.max(1) * records;
+    }
     if stride == 0 {
         return byte + dword <= records;
     }

@@ -5,8 +5,14 @@ use crate::model::Error;
 use crate::services::batch_times;
 use crate::services::flushes::{self, Flush};
 
-/// Checks rectangle counts and answers every counted draw's (token, count), in record order.
+/// Once the batch has ended: tells the write watch the guest ranges its draws stored to,
+/// checks rectangle counts and answers every counted draw's (token, count), in record order.
 pub(super) fn queries(draws: &[DrawObjects]) -> Result<Vec<(u64, Option<u64>)>, Error> {
+    let stored: Vec<(u64, u64)> = draws
+        .iter()
+        .flat_map(|it| it.stored.iter().copied())
+        .collect();
+    os::watch::device_wrote(&stored);
     let mut counts = Vec::new();
     for objects in draws {
         if let Some(count) = &objects.rectangles {
@@ -40,10 +46,11 @@ impl RenderDevice {
         }
         self.held.descriptors.submitted()?;
         // `Commands::submit` times its send and its wait as two phases.
-        let (draws, finished, timing) = self.batch.finish(&mut self.commands);
+        let (draws, finished, timing) = self.batch.finish(&self.context.device, &mut self.commands);
         let draws = Retained::new(draws, &self.retention);
         flushes::add(why, draws.len());
         if let Some(timing) = timing {
+            crate::services::renderer::list_trace::batch(&timing);
             batch_times::add(why, timing);
         }
         let (context, buffer) = (&self.context, self.commands.buffer);

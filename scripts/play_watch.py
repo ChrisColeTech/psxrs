@@ -1,8 +1,10 @@
 """Quiet-run machine observations and optional operator capture probes."""
 import ctypes
+import os
 import time
 
 import play_gpu
+import play_host
 import play_steps
 
 
@@ -15,17 +17,25 @@ class End(Exception):
 
 
 class Load:
+    """The machine's CPU load: Windows' total against idle kernel/user ticks; macOS's
+    1-minute load average over the core count (the harness's line is information only)."""
+
     def __init__(self):
         self.last = self.read()
 
     @staticmethod
     def read():
+        if play_host.MAC:
+            return (0, 0)
         parts = [ctypes.c_ulonglong() for _ in range(3)]
         ctypes.WinDLL('kernel32').GetSystemTimes(*[ctypes.byref(part) for part in parts])
         idle, kernel, user = (part.value for part in parts)
         return idle, kernel + user
 
     def percent(self):
+        if play_host.MAC:
+            cores = os.cpu_count() or 1
+            return round(100 * os.getloadavg()[0] / cores)
         now = self.read()
         idle, total = now[0] - self.last[0], now[1] - self.last[1]
         self.last = now

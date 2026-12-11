@@ -1,6 +1,6 @@
 //! The system's UI fonts: Segoe UI and its semibold, Cascadia Mono or Consolas (and Consolas Bold for
 //! the title bar's wordmark), and a CJK face for
-//! Japanese titles (Windows); Noto / DejaVu on Linux.
+//! Japanese titles (Windows); San Francisco and SF Mono (macOS); Noto / DejaVu (Linux).
 
 /// (bytes, face index in a collection) of each role; None when the system has none of its files.
 pub struct FontFiles {
@@ -43,6 +43,25 @@ pub fn load() -> FontFiles {
                 "malgun.ttf",
             ])),
             symbols: first(&p(&["seguisym.ttf"])),
+        }
+    } else if cfg!(target_os = "macos") {
+        // macOS: San Francisco carries the doctor's ✓ and ✗, so it is the UI face and the symbol
+        // face; SF Mono is the mono face. SF Pro and SF Mono ship one static face each, so the
+        // semibold and bold voices fall back to the regular one (no separate file to point at).
+        let dir = "/System/Library/Fonts";
+        let p = |names: &[&str]| {
+            names
+                .iter()
+                .map(|n| format!("{dir}/{n}"))
+                .collect::<Vec<_>>()
+        };
+        FontFiles {
+            ui: first(&p(&["SFNS.ttf"])),
+            semibold: None,
+            mono: first(&p(&["SFNSMono.ttf"])),
+            mono_bold: None,
+            cjk: first(&p(&["Hiragino Sans GB.ttc"])),
+            symbols: first(&p(&["SFNS.ttf"])),
         }
     } else {
         let p = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();

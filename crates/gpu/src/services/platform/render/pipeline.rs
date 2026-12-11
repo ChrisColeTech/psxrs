@@ -2,7 +2,7 @@
 
 use ash::vk;
 
-use super::key_parts::Face;
+use super::key_parts::stencil_state;
 use super::pipeline_key::PipelineKey;
 use crate::constants::ENTRY_POINT;
 use crate::model::Error;
@@ -14,20 +14,6 @@ fn compare(number: u32) -> vk::CompareOp {
     // The register's compare numbers are Vulkan's: never, less, equal, less or equal,
     // greater, not equal, greater or equal, always.
     vk::CompareOp::from_raw(number as i32 & 7)
-}
-
-fn face((operations, compare, numbers): &Face) -> vk::StencilOpState {
-    let [fail_op, pass_op, depth_fail_op] = *operations;
-    let [compare_mask, write_mask, reference] = *numbers;
-    vk::StencilOpState {
-        fail_op,
-        pass_op,
-        depth_fail_op,
-        compare_op: *compare,
-        compare_mask,
-        write_mask,
-        reference,
-    }
 }
 
 pub(super) fn create(
@@ -140,7 +126,9 @@ pub(super) fn create(
     let (attachments, formats) = super::blend_states::attachments(context, colors)?;
     let blending = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments);
     let (test, write, comparison) = *depth_test;
-    let faces = stencil.as_ref().map(|faces| faces.each_ref().map(face));
+    let faces = stencil
+        .as_ref()
+        .map(|faces| faces.each_ref().map(stencil_state));
     let [front, back] = faces.unwrap_or_default();
     let depth_state = vk::PipelineDepthStencilStateCreateInfo::default()
         .depth_test_enable(test)
@@ -191,8 +179,12 @@ pub(super) fn create(
     let cache = context.pipeline_cache.handle();
     // SAFETY: every pointed-to state struct lives until the call returns; the modules and
     // layout are live; dynamic rendering was enabled at device creation.
-    let created = unsafe { context.device.create_graphics_pipelines(cache, &info, None) }
-        .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
+    let created = unsafe {
+        context
+            .device
+            .create_graphics_pipelines(*cache, &info, None)
+    }
+    .map_err(|(_, error)| vk_error("graphics-pipeline creation", error))?;
     created
         .first()
         .copied()

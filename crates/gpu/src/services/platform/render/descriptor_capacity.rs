@@ -4,29 +4,30 @@ use ash::vk;
 use crate::constants::descriptors as words;
 use crate::model::Error;
 
-pub(super) const KINDS: [vk::DescriptorType; 4] = [
+pub(super) const KINDS: [vk::DescriptorType; 5] = [
     vk::DescriptorType::STORAGE_BUFFER,
     vk::DescriptorType::UNIFORM_BUFFER,
     vk::DescriptorType::SAMPLED_IMAGE,
+    vk::DescriptorType::STORAGE_IMAGE,
     vk::DescriptorType::SAMPLER,
 ];
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) struct Capacity {
     pub sets: u32,
-    pub kinds: [u32; 4],
+    pub kinds: [u32; 5],
 }
 
 impl Capacity {
     pub const NORMAL: Self = Self {
         sets: words::SETS,
-        kinds: [words::PER_KIND; 4],
+        kinds: [words::PER_KIND; 5],
     };
 
     pub fn new(sets: usize) -> Result<Self, Error> {
         Ok(Self {
             sets: u32::try_from(sets).map_err(|_| Error::Driver(words::OVERFLOW.into()))?,
-            kinds: [0; 4],
+            kinds: [0; 5],
         })
     }
 

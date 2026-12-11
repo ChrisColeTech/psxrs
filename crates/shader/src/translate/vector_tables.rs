@@ -104,6 +104,9 @@ pub(super) const OUTPUT_SCALE: [f32; 3] = [2.0, 4.0, 0.5];
 
 pub(super) fn has_translation(opcode: u16) -> bool {
     opcode == vop::V_MOV_B32
+        || opcode == vop::V_READFIRSTLANE_B32
+        || opcode == vop::V_READLANE_B32
+        || opcode == vop::V_WRITELANE_B32
         || opcode == vop::V_CNDMASK_B32
         || opcode == vop::V_CVT_FLR_I32_F32
         || super::vector_wide::has_translation(opcode)

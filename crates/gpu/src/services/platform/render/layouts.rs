@@ -15,6 +15,25 @@ const HEADER_WORDS: usize = 5;
 const CAPABILITY: u32 = 2 << 16 | 17;
 const FRAGMENT_BARYCENTRIC: u32 = 5284;
 const RUNTIME_DESCRIPTOR_ARRAY: u32 = 5302;
+/// `OpVariable` and its storage-class operand, private (6): a draw's LDS array.
+const OP_VARIABLE: u32 = 59;
+const STORAGE_PRIVATE: u32 = 6;
+
+/// Whether a module declares a `Private` variable, which a draw's LDS array is.
+fn declares_private(spirv: &[u32]) -> bool {
+    let mut at = HEADER_WORDS;
+    while let Some(&first) = spirv.get(at) {
+        let words = (first >> 16) as usize;
+        if words == 0 {
+            return false;
+        }
+        if first & 0xffff == OP_VARIABLE && spirv.get(at + 3) == Some(&STORAGE_PRIVATE) {
+            return true;
+        }
+        at += words;
+    }
+    false
+}
 
 /// Whether a module declares a capability: the capabilities come first after the header.
 fn declares(spirv: &[u32], capability: u32) -> bool {
@@ -128,6 +147,13 @@ impl Pipeline {
         if !self.context.supported.image_tables && declares(spirv, RUNTIME_DESCRIPTOR_ARRAY) {
             let what = "a module indexing a bindless table of T#s per lane, without \
                         Supported::image_tables";
+            return Err(Error::Unsupported(what.to_owned()));
+        }
+        // A draw's LDS is one `Private` array per invocation, sized from the device's 32-lane
+        // subgroup (`translate/draw_shared.rs`); another subgroup size would index past it.
+        if stage == "pixel" && declares_private(spirv) && !self.context.supported.subgroups_of_32 {
+            let what = "a pixel module keeping per-invocation shared memory, without subgroups \
+                        of 32 invocations";
             return Err(Error::Unsupported(what.to_owned()));
         }
         let info = vk::ShaderModuleCreateInfo::default().code(spirv);

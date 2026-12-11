@@ -1,0 +1,7 @@
+# The oldest macOS the Rust binaries run on (D-M5, docs/13 §0.3): 14.4, what the code needs
+# (`os_sync_wait_on_address`). Without it rustc stamps its arm64 default (`minos 11.0`). The lifted
+# image gets the same floor from `MACOS_VERSION_MIN` (crates/build/src/constants/compile.rs).
+# Cargo's `[env]` has no per-target form; the variable is read only when targeting macOS (rustc,
+# cc, Apple clang), so Windows builds are unchanged. A value already set in the environment wins.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "14.4"

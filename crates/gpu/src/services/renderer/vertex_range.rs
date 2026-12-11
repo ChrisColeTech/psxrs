@@ -51,7 +51,7 @@ impl<'a> Fetch<'a> {
 
 impl Reach {
     /// `copied`, or the refusal by name of a fetch past the V#'s records on a device that is not
-    /// `robust` (`Supported::robust_buffers`), where its read would be undefined.
+    /// `robust` (`Supported::robust_buffers`) when no zero padding can hold it (`padded`).
     pub fn checked(&self, fetch: Fetch, robust: bool) -> Result<Copied, Error> {
         let copied = self.copied(fetch);
         let view = fetch.view;
@@ -59,7 +59,7 @@ impl Reach {
             "a vertex fetch past the {} records of the V# at {:#x}",
             view.records, view.address
         );
-        if copied.outside && !robust {
+        if copied.outside && !robust && self.padded(fetch).is_none() {
             let why = format!("{past}, on a device without robustBufferAccess2");
             return Err(Error::Unsupported(why));
         }
@@ -100,6 +100,9 @@ impl Reach {
     }
 }
 
+#[path = "vertex_pad.rs"]
+mod vertex_pad;
+pub(super) use vertex_pad::pad;
 #[path = "index_range.rs"]
 mod index_range;
 /// For a draw's index bytes, kept with their least and greatest index (`kept_derived.rs`).
@@ -126,11 +129,12 @@ impl Reach {
         let (stride, records) = (u64::from(view.stride), i64::from(view.records));
         let widest = u64::from(offset) + element(view.data_format).0;
         if stride == 0 {
-            // Every fetch reads the same bytes, checked as bytes.
+            // Every fetch reads the same bytes, checked as bytes: only the attribute's own
+            // bytes at its offset, never the whole (possibly huge) record count.
             let outside = widest > view.bytes();
             return Copied {
                 start: 0,
-                length: view.bytes(),
+                length: widest.min(view.bytes()),
                 outside: outside && self.reads_any(per_instance),
             };
         }
@@ -171,6 +175,11 @@ impl Reach {
             length: used.min(view.bytes() - start),
             outside,
         }
+    }
+
+    /// The least and greatest vertex record the draw fetches.
+    pub fn vertices(&self) -> Option<(i64, i64)> {
+        self.vertices
     }
 
     fn reads_any(&self, per_instance: bool) -> bool {

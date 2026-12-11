@@ -1,7 +1,7 @@
 //! Render targets: host images keyed by guest address. Reading one back: `target_read.rs`.
 
 #[path = "target_read.rs"]
-mod target_read;
+pub(super) mod target_read;
 
 use ash::vk;
 
@@ -124,7 +124,7 @@ impl RenderDevice {
         let image = counted(self.targets.contains_key(&spec.address), || {
             let parts = Parts {
                 levels: spec.levels,
-                layers: 1,
+                layers: spec.layers,
                 depth: None,
                 line: false,
                 views,
@@ -173,7 +173,7 @@ impl RenderDevice {
     /// HTILE and one stencil value (`gfx10/depth_start.rs`); zeros without one. With levels,
     /// `start` is the drawn level's, which the renderer gives only for a level nothing drew
     /// into: only that level is filled, after the draws recorded before.
-    fn ensure_from(
+    pub(super) fn ensure_from(
         &mut self,
         spec: TargetSpec,
         depth: bool,

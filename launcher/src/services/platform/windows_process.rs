@@ -39,6 +39,30 @@ pub fn process_path(pid: u32) -> String {
     }
 }
 
+/// The absolute executable path of every process running now, empty ones dropped.
+pub fn running_process_paths() -> Vec<String> {
+    let mut paths = Vec::new();
+    // SAFETY: a process snapshot of the system, walked with a sized entry, closed once.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot == INVALID_HANDLE_VALUE {
+            return paths;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry);
+        while more != 0 {
+            let path = process_path(entry.th32ProcessID);
+            if !path.is_empty() {
+                paths.push(path);
+            }
+            more = Process32NextW(snapshot, &mut entry);
+        }
+        CloseHandle(snapshot);
+    }
+    paths
+}
+
 pub fn find_running_games(games: &[Game]) -> BTreeMap<String, u32> {
     let mut result = BTreeMap::new();
     let names: BTreeSet<String> = games

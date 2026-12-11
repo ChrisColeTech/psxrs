@@ -1,11 +1,13 @@
-//! The host zone's local time at a given instant.
+//! The host zone's local time at a given instant, and its rules.
 
 use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
 use windows_sys::Win32::System::Time::{
-    FileTimeToSystemTime, SystemTimeToFileTime, SystemTimeToTzSpecificLocalTime,
+    FileTimeToSystemTime, GetTimeZoneInformation, SystemTimeToFileTime,
+    SystemTimeToTzSpecificLocalTime, TIME_ZONE_ID_INVALID, TIME_ZONE_INFORMATION,
 };
 
 use crate::RegistryError;
+use crate::startup_time_zone::HostZone;
 
 /// A `FILETIME` counts 100 ns from 1601; this is 1970 on that clock.
 const UNIX_EPOCH_SECONDS: i64 = 11_644_473_600;
@@ -44,4 +46,30 @@ pub(crate) fn offset_at(utc: i64) -> Result<i64, RegistryError> {
     }
     let shown = u64::from(result.dwHighDateTime) << 32 | u64::from(result.dwLowDateTime);
     Ok((shown / TICKS as u64) as i64 - UNIX_EPOCH_SECONDS - utc)
+}
+
+/// The host's zone rules as `GetTimeZoneInformation` reports them: the fields the C runtime's
+/// `_tzset` reads.
+pub(crate) fn host_zone() -> Result<HostZone, RegistryError> {
+    /// `winnt.h` `TIME_ZONE_ID_DAYLIGHT`: daylight time is in effect.
+    const TIME_ZONE_ID_DAYLIGHT: u32 = 2;
+    // SAFETY: TIME_ZONE_INFORMATION is plain data (integers and arrays); all zero is valid.
+    let mut info: TIME_ZONE_INFORMATION = unsafe { std::mem::zeroed() };
+    // SAFETY: `info` is a valid, writable TIME_ZONE_INFORMATION for the call's duration.
+    let period = unsafe { GetTimeZoneInformation(&mut info) };
+    if period == TIME_ZONE_ID_INVALID {
+        return Err(RegistryError::new(
+            "gettimeofday",
+            "GetTimeZoneInformation",
+            std::io::Error::last_os_error().to_string(),
+        ));
+    }
+    Ok(HostZone {
+        bias: info.Bias,
+        standard_month: info.StandardDate.wMonth,
+        standard_bias: info.StandardBias,
+        daylight_month: info.DaylightDate.wMonth,
+        daylight_bias: info.DaylightBias,
+        daylight_now: period == TIME_ZONE_ID_DAYLIGHT,
+    })
 }

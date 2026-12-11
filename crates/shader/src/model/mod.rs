@@ -11,6 +11,7 @@ mod dispatch_bindings;
 mod dispatch_descriptors;
 mod dispatch_fetched;
 mod dispatch_guarded;
+mod dispatch_lane;
 mod dispatch_levels;
 mod dispatch_memory;
 mod dispatch_module;
@@ -34,6 +35,7 @@ mod evaluate;
 mod export_target;
 mod fetch_plan;
 mod fetched_buffer;
+mod generation;
 pub mod gfx10;
 mod image;
 pub(crate) mod image_form;
@@ -47,6 +49,7 @@ mod memory_access;
 mod memory_place;
 mod mesh;
 mod operands;
+mod operation_operands;
 mod ops;
 mod packed;
 mod plan;
@@ -87,9 +90,11 @@ pub use instruction::{
 pub use ir::ValueKind;
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
+mod stored_values;
 pub use mesh::MeshShape;
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, SubgroupOp, TernaryOp, UnaryOp};
 pub use packed::{Half, HalfInterpolation, Packed};
+pub(crate) use plan::descriptor;
 pub use plan::{
     BufferResource, BuiltImageResource, BuiltResource, CompiledShader, DrawWord, FetchedResource,
     ImageResource, ResourcePlan, SamplerResource, TableImageResource, TableSamplerResource,
@@ -99,6 +104,7 @@ pub use program::{
     RecordAccess, SlotStore, UserWord, Value,
 };
 pub use sdwa::{Sdwa, SdwaSource, field as sdwa_field};
+pub(crate) use stored_values::stored_values;
 pub use untyped_format::UntypedFormat;
 pub use user_reads::UserReads;
 pub use value_type::{ValueId, ValueType};

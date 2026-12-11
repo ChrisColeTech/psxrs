@@ -20,6 +20,8 @@ fn target(address: u64, format: vk::Format) -> TargetSpec {
         format,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     }
 }
 
@@ -27,10 +29,12 @@ fn request() -> DrawRequest {
     let stage = |word| StageRequest {
         spirv: vec![word].into(),
         bound: vec![(0, Bound::Storage(vec![0; 4]))],
+        trace: None,
     };
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
     let face = vk::StencilOpState::default();
     DrawRequest {
+        feedback: Vec::new(),
         colors: vec![ColorSpec {
             index: 0,
             target: target(0x1000, vk::Format::B8G8R8A8_UNORM),
@@ -46,11 +50,10 @@ fn request() -> DrawRequest {
         }],
         depth_start: None,
         mesh: None,
-        depth: Some(DepthSpec {
-            target: target(0x2000, vk::Format::D32_SFLOAT_S8_UINT),
-            clear: None,
-            stencil_clear: None,
-        }),
+        depth: Some(DepthSpec::new(target(
+            0x2000,
+            vk::Format::D32_SFLOAT_S8_UINT,
+        ))),
         extent: vk::Extent2D::default(),
         stencil: Some((face, face)),
         vertex: stage(1),

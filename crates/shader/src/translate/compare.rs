@@ -48,6 +48,14 @@ impl Translator<'_> {
     /// `v_cmp_*`: the destination mask gets the outcome for an active lane and 0 for an
     /// inactive one. `v_cmpx_*` also clears the lane from EXEC when the outcome is false.
     pub(super) fn compare(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        // The float class test is its own compare (`gfx10/classes.rs`); the integer groups
+        // have no outcome 8.
+        if instruction.opcode == vop::V_CMP_CLASS_F32 {
+            return self.class_compare(instruction, false);
+        }
+        if instruction.opcode == vop::V_CMPX_CLASS_F32 {
+            return self.class_compare(instruction, true);
+        }
         let Some((domain, mask, exec)) = decode(instruction.opcode) else {
             return Err(self.untranslated(instruction));
         };

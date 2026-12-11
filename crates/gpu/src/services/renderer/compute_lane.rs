@@ -1,0 +1,151 @@
+//! A gfx7 dispatch runs on the lane path (docs/16 §6.1, docs/waves/W1c.md, L1-GFX7.md): a
+//! program it refuses, or a dispatch it can't bind, goes on to the wave model and then the
+//! checked path. Each program's first refusal is printed once, with its hash and the reason.
+//! **Diagnostic, never for play:** `PSXRS_DIAG_WAVE_MODEL` set (to anything but `0`) sends
+//! every dispatch to the wave model, for an A/B.
+
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, OnceLock};
+
+use os::GuestAccess;
+use shader::{DispatchModule, ShaderBinary, compile_lane};
+
+use super::compute_lane_for::COMPILES;
+use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
+use super::compute_state::{DispatchState, Key};
+use super::recorder::Recorder;
+use crate::model::Error;
+use crate::services::platform::{Compute, WaveRunner};
+
+/// The environment variable that sends every dispatch to the wave model.
+const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
+
+/// Whether the lane path is on: unless the wave model is forced (read once).
+pub(super) fn wanted() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| !std::env::var(SWITCH).is_ok_and(|it| it != "0"))
+}
+
+type Numbered = (Key, LaneFor);
+
+/// The lane modules, by program, state and texel numbers, each with its pipeline's key.
+#[derive(Default)]
+pub(super) struct LaneState {
+    modules: HashMap<Numbered, Result<(DispatchModule, u64), String>>,
+    /// What each program last ran compiled for: its next dispatch starts there, not planning.
+    last: HashMap<Key, LaneFor>,
+    told: HashSet<u64>,
+}
+
+impl LaneState {
+    fn tell(&mut self, hash: u64, text: &str) {
+        if self.told.insert(hash) {
+            eprintln!("lane path: program {hash:016x} goes to the wave model: {text}");
+        }
+    }
+}
+
+fn compile(wanted: &Numbered, binary: &ShaderBinary) -> Result<(DispatchModule, u64), String> {
+    let module = compile_lane(&wanted.1.binary(binary)).map_err(|error| error.to_string())?;
+    let mut hasher = DefaultHasher::new();
+    wanted.hash(&mut hasher);
+    Ok((module, hasher.finish()))
+}
+
+impl DispatchState {
+    /// Runs the dispatch on the lane path: true once it has run (or is recorded to run),
+    /// false when the lane path refuses it (the caller goes on to the wave model).
+    pub(super) fn lane(
+        &mut self,
+        key: &Key,
+        binary: &ShaderBinary,
+        groups: [u32; 3],
+        (memory, recorder): (&dyn GuestAccess, &Recorder),
+        hash: u64,
+    ) -> Result<bool, Error> {
+        let Some(sections) = memory.sections() else {
+            self.lane
+                .tell(hash, "guest memory isn't kept as sections here");
+            return Ok(false);
+        };
+        let DispatchState {
+            context,
+            compute,
+            texels,
+            lane,
+            runner,
+            wave_bank,
+            flight,
+            ..
+        } = self;
+        let runner = match runner {
+            Some(runner) => runner,
+            empty => {
+                let (bank, flight) = (wave_bank.clone(), Arc::clone(flight));
+                empty.insert(WaveRunner::create(Arc::clone(context), bank, flight)?)
+            }
+        };
+        // As the program last ran (its descriptors are checked against it), or planning; then
+        // compiled for the T#s' words and the untyped loads' formats, then for the texel
+        // numbers (`compute_lane_for.rs`).
+        let mut wanted = lane.last.get(key).cloned().unwrap_or_default();
+        for _ in 0..=COMPILES {
+            let numbered = (key.clone(), wanted.clone());
+            let compiled = lane.modules.entry(numbered.clone());
+            let compiled = compiled.or_insert_with(|| compile(&numbered, binary));
+            let (module, module_key) = match compiled {
+                Ok((module, module_key)) => (&*module, *module_key),
+                // A planning compile its 2D images refuse: compiled for no T# assumed instead.
+                Err(_) if wanted.tables.is_none() => {
+                    wanted = wanted.unassumed();
+                    continue;
+                }
+                Err(refusal) => {
+                    let text = refusal.clone();
+                    lane.tell(hash, &text);
+                    return Ok(false);
+                }
+            };
+            let gds = match uses_gds(module) {
+                true => {
+                    if compute.is_none() {
+                        *compute = Some(Compute::create(Arc::clone(context))?);
+                    }
+                    let made = || Error::Driver("the compute objects were not made".into());
+                    Some(compute.as_mut().ok_or_else(made)?.gds_buffer()?)
+                }
+                false => None,
+            };
+            let run = LaneRun {
+                module,
+                key: module_key,
+                user: &binary.registers.user_sgprs,
+                groups,
+                gds,
+                compiled: &wanted,
+            };
+            let images = !module.resources().images.is_empty();
+            let mut device = match images || !module.resources().built_images.is_empty() {
+                true => Some(recorder.device()?),
+                false => None,
+            };
+            let parts = (&mut *runner, &mut *texels);
+            match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
+                Lane::Ran { gpu, .. } => {
+                    super::compute_lane_times::add(hash, gpu);
+                    lane.last.insert(key.clone(), wanted);
+                    return Ok(true);
+                }
+                Lane::Again(found) => wanted = found,
+                Lane::Refused(text) => {
+                    lane.tell(hash, &text);
+                    return Ok(false);
+                }
+            }
+        }
+        lane.tell(hash, "its descriptors changed after the last compile");
+        Ok(false)
+    }
+}

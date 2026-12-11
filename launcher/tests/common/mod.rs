@@ -76,7 +76,14 @@ pub fn built_game(dir: &str) -> Game {
         ..Game::default()
     };
     write(&g.executable(), b"fixture");
-    write(&format!("{}/lift-image.exe", g.data_dir()), b"fake image");
+    write(
+        &format!(
+            "{}/{}",
+            g.data_dir(),
+            psxrs_launcher::constants::engine::PSXRS_IMAGE
+        ),
+        b"fake image",
+    );
     write(&format!("{}/manifest.json", g.data_dir()), b"{}");
     g
 }

@@ -1,6 +1,7 @@
 pub(crate) mod agc;
 mod container;
 mod dialect;
+pub(crate) mod draw_dump;
 mod fetch;
 pub(crate) mod gfx10;
 mod gfx7;

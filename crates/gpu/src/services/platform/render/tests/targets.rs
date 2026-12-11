@@ -29,6 +29,7 @@ fn each_export_is_drawn_into_its_own_target() {
     request.pixel = Some(StageRequest {
         spirv: pixel,
         bound: Vec::new(),
+        trace: None,
     });
     let other = AT + 0x10_0000;
     let mut second = request.colors[0];
@@ -138,12 +139,15 @@ fn a_stencil_plane_is_read_back_and_the_target_stays() {
         format: vk::Format::D32_SFLOAT_S8_UINT,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     };
     let mut request = draw((AT, SIDE), [1.0, 0.0, 0.0, 1.0], SIDE);
     request.depth = Some(DepthSpec {
         target: depth,
         clear: Some(0.5),
         stencil_clear: Some(7),
+        stencil_plane: None,
     });
     device.draw(&request).expect("drawn");
     let planes = device
@@ -174,12 +178,15 @@ fn a_stencil_plane_is_filled_and_the_depth_stays() {
         format: vk::Format::D32_SFLOAT_S8_UINT,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     };
     let mut request = draw((AT, SIDE), [1.0, 0.0, 0.0, 1.0], SIDE);
     request.depth = Some(DepthSpec {
         target: depth,
         clear: Some(0.5),
         stencil_clear: Some(7),
+        stencil_plane: None,
     });
     device.draw(&request).expect("drawn");
     assert!(device.fill_stencil(0x8000, 0x2a).expect("filled"));

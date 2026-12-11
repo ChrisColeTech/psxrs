@@ -1,0 +1,541 @@
+# 14 — macOS (Apple-silicon) port ledger
+
+Current status: `macos`, R18 integrated at `73bd6973`, cleanup recorded at `3ab2941e`.
+Only `/Users/chris/Projects/psxrs` remains as a worktree. M7 is **in progress**:
+First Light's latest completed route reached the pier at 6.057 fps with graphics
+faults; packed CPU-FP game rebuild/live validation remains pending. Second Son is
+deferred. No GPU or heavy-build allocation is active at session close.
+Current resume instructions: `docs/19-MACOS-HANDOFF.md`; docs/18 is the audited
+roadmap with a post-execution status note. This file tracks the waves
+of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
+Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
+"In flight". One row per wave/track; every `reference-matched` value a wave introduces
+is recorded here. Decisions are cited from docs/13 §0.3.
+
+## Provenance tags (as docs/05)
+
+- `windows-sourced` — measured against real Windows behaviour.
+- `reference-matched` — taken from a reference (PS4Recomp/shadPS4/osxrs, the Arm/Apple SDK
+  headers, or the plan's own defined values) or documented behaviour; upgraded to
+  `windows-sourced` when a measurement lands.
+- `refused` — no defensible behaviour; fails by name. Never a silent stub.
+
+## Decisions (docs/13 §0.3)
+
+| Id | Decision |
+|---|---|
+| D-M2 | Bare Mach-O player through Phases 1–2; a minimal ad-hoc-signed `.app` in Phase 3, with ML. |
+| D-M6 | (revised by M7, lead, 2026-12-08) **MoltenVK is the default Vulkan driver; KosmicKrisp is the supported fallback**, not second-class; one driver per run. Evidence: KosmicKrisp's Metal compiler dies on the wave model's largest compute module (`47a670fd`, 111,573 words: -1000012000 after ~66–75 s, `XPC_ERROR_CONNECTION_INTERRUPTED`); MoltenVK builds it in ~4–4.7 s and runs both titles to their named stops (docs/13 §0.3, `docs/waves/M7.md` §12). Was: KosmicKrisp default, MoltenVK fallback. |
+| D-M15 | macOS waves merge into `macos`; `macos` merges into `gameplay-60fps` when work is complete, the Phase-3 exit is met and Windows CI is green. |
+| D-M14 | (owner, 2026-12-08; was Q-M14) Lane B is in scope on the Mac, as the goal (docs/13 §0) states; B-1…B-4 need only B-0 passing. |
+| D-M16 | (owner, 2026-12-08; was Q-M16 part 1) Berkeley SoftFloat 3e may be vendored as a test-only x87 reference, credited in `LICENSES/`, never linked into a lifted image. A permission, not an obligation: vendored only if M5c's census finds x87 forms on the titles' code. |
+| D-M16b | (owner, 2026-12-08; was Q-M16 part 2) psxrs never uses Rosetta 2: not as a runtime backend, not as a test executor. Removed as an option from docs/13. |
+| D-M5 | (owner, 2026-12-08; was Q-M5) macOS minimum 14.4 (`os_sync_wait_on_address`). `MACOSX_DEPLOYMENT_TARGET = "14.4"` in `.cargo/config.toml` and `launcher/.cargo/config.toml`; `-mmacosx-version-min=14.4` in the lift's macOS arm64 `FLAGS` (`constants/compile.rs` `MACOS_VERSION_MIN`). Verified `minos 14.4` on `psxrs-build` and First Light's `lift-image.dylib` (branch `floor`). |
+| D-MT | (owner, 2026-12-08) The goal is working games: a test stays only if it catches a bug a running game would not pinpoint, or protects something that works from silently breaking. Filler is cut or folded into the phase's visual exit. Audit: docs/13 §5.4. |
+
+## Historical wave record
+
+Rows retain incremental evidence and statements from their original checkpoints;
+later notes can supersede earlier claims within a row. In particular, early
+“correct pictures” and Second Son loader-stop claims are not current conclusions.
+Use the current status above and docs/19 for present graphics/progression state.
+
+Status is against the rev-4 acceptance gate in §5.3. `done` = merged and its gate met; `partial` =
+merged but a rev-4 gate item is missing (see the last column); `needs-X` = not started, waiting on
+the §5.3 "Needs".
+
+| Wave | Phase | Status | Decisions | Report / evidence | `reference-matched` / missing |
+|---|---|---|---|---|---|
+| M0 | 1 | done (merged `2c38ef63`) | — | workspace check/clippy/fmt/test green on arm64; macOS CI job added (`.github/workflows/ci.yml:44-57`) | counters: `mach_absolute_time`/`mach_timebase_info`; `getrusage`+`CLOCK_THREAD_CPUTIME_ID` |
+| M3 | 1 | done (merged `cd726530`) | — | `docs/waves/M3.md`; window + socket + per-driver device tests verified; `data_dir` fix (`c8cab140`) | portability enumeration, integrated-device fallback, `VK_KHR_portability_subset` |
+| M1a | 2 | done (merged `2c38ef63` + `26fc2f33`) | D-M15 | `docs/waves/M1a.md`; `arm64_compile.rs` + `generated_c` + `mac_reference.rs` green; `lx_tsc`/`lx_tsc_aux`/`lx_cpuid` (`c_remaining.rs:47-56`), segment guard (`:57-64`), `lx_cas16` CASP (`c_header.rs:148-162`), ABI 2 (`c_runtime.rs:10`); sanitizer-clean `idiv` (`integer.rs`) | segment CS=0x33 / DS·ES·SS=0x2b (Q-M7 settled, M5b); `lx_cas16` atomic + unaligned stop; x87 16-byte staging; `cmpxchg16b` spec rows=6 lost-updates=0; families under UBSan reports=0 |
+| M2 | 2 | done (merged `1079f5ab`) | D-M15; M2-01 (AvPlayer decodes via `AVAssetReaderTrackOutput` `outputSettings` — the same VideoToolbox decoder; a literal `VTDecompressionSession` is reserved for Videodec, raw H.264/no container) | `docs/waves/M2.md`; `cargo test -p os` 522/0, clippy/fmt/style clean | `arc4random_buf`; `statfs` `f_bavail`×`f_bsize`; `tm_gmtoff`/`tm_isdst`; BSD `sockaddr_in` 16/`sockaddr_in6` 28; `POLL*`; ASBD `'lpcm'`; `kCVPixelFormatType_420YpCbCr8BiPlanarFullRange` `'420f'`; `'avc1'`/`'aac '` |
+| M5a | 2 | done (merged `f93b0bcb`) | D-M15 | `docs/waves/M5a.md`; doctor exit 0; build First Light `@result ok` (46786 fns); `lift-image.dylib` Mach-O arm64, adhoc linker-signed | Apple clang via `xcrun`; `-ffp-contract=off`; `MH_DYLIB` no fixed base; folder-patch layering (§6.3) |
+| M5b | 2 | done (merged `179a47c2`; lead re-ran fmt, clippy `-D warnings`, the four `lift_*` and style on the merge) | D-M16 recorded; Q-M7 settled | `docs/waves/M5b.md` §5–§7. `play` stops by name: `lift guest stopped at Unimplemented libSceDiscMap:fJgP+wqifno` (frame 0, GPU not initialized). `cargo test -p cli` unit 106/0, the four `lift_*` 1/0 each, style 2/0; clippy `-D warnings`/fmt clean; Windows target type-checks | `lx_tsc` = `mach_absolute_time` (24 MHz, as `os::tsc_frequency`); `lx_tsc_aux` 0; `lx_cpuid` table of leaves 0/1/0x80000000/0x80000006, AMD family 16h (`reference-matched`), unknown leaf halts class 12; macOS local data `~/Library/Application Support/psxrs` |
+| M5c | 2 | **done** (merged `2c0d913e`) | D-M16 (permission), D-MT | `docs/waves/M5c.md`. Census both titles: 96 x87 forms/title (~5180 insns), 6 `cmpxchg16b` sites, Ajm 4 + Videodec 6 NIDs, CPUID leaves 0/1/`0x80000000`/`0x80000006` (match M5b's table → M5b confirmed complete). x87 80-bit software path (`c_f80*.rs`, `c_x87_soft*.rs`; `c_x87*` behind `LX_NATIVE_X86`). `PSXRS_LIFT_PROBE=1 … --test mac_reference` → `x87=extF80-cases-5000000-wrong-0`; translator tests/clippy/fmt/style green; lead re-ran them | SoftFloat 3e `extF80` vendored test-only (D-M16), provenance in `LICENSES/SoftFloat-3e.txt`; ABI 2→3; no transcendentals in the census |
+| M6 | 2 | **done** (merged `25f40023`) — First Light to its first frame | D-MT | `docs/waves/M6.md`. `bringup` First Light 128→56, Second Son 112→42. Gate: `play games/FirstLight/FirstLight_data` reaches hundreds of flips (frame 371 observed) and a non-clear capture — 1920×1080 PNGs with 582–109 540 distinct sampled colours at frames 33–304, taken over the control socket, then `quit` and the PID gone (lead re-ran the run and re-decoded the PNGs). Boot fixes: `/app0` folder patch layering (`build/…/app0.rs`), 32-bit `idiv` sign-extension (`translator/integer.rs`), indirect size bits 0-19 + GDS + `RELEASE_MEM` (`gpu` executor), gfx7 1D/1D-array `image_shape` (`shader`), and the boot-path HLE (Net/NetCtl/Http/Ajm/AudioOut/adaptive-mutex EDEADLK/Videodec+VideoToolbox) | `reference-matched` per `docs/waves/M6.md` §7.1 (shadPS4 file:line). Frames plateau ~400 and the run then ends (compute ring refuses type-1 packet `0x68756000`, side finding #9); 4 of the 6 listed GnmDriver entries were not reached; the frame is the title's own, not the clear colour. The pre-existing flaky `test_run` test (side finding #10) is unrelated |
+| floor | — | done (merged `4809e817`): D-M5 floor, D-M16b, M5c census-gated, D-MT audit and filler-test deletion | D-M5, D-M16b, D-MT | `minos 14.4` on rebuilt `psxrs-build` and First Light `lift-image.dylib` (was 11.0 / 27.2) | docs/13 §0.3, §5.4 |
+| M4 | 3 | done (merged `6e48885d`) | D-M15; M4-01 (adapter in `input`, not `front`); M4-02 (IOHID wins for Sony 0x054c, GameController else) | `docs/waves/M4.md`; `cargo test -p input` 26 pass, `-p front` pass; clippy/fmt/check clean | Apple HIToolbox virtual-key table; GC A/B/X/Y → PS positions; float→byte stick/trigger scaling |
+| ML | 3 | done (merged `2273c19f`) | D-M2; Q-M1 resolved (macOS drops the `psxrs/` level and builds to `games/<name>`, `launcher/src/model/build_layout.rs`) | `docs/waves/ML.md`; `cd launcher && cargo test --locked` 69/0, clippy/fmt clean; real smoke-build First Light `@result ok`; 4 dump folders byte-unchanged | `.app` layout (Info.plist + 3 `../../../<name>` symlinks); `proc_pidpath` vs `current_exe`; `PSXRS_IMAGE`=`lift-image.dylib` |
+| M7 | 3 | **in progress** (resumed 2026-12-08; merged increments `dedf866b`, `1e7d4ce2`, `06db1fd8`, `7ab6a73f`, `67c471bf`, `7933ae96`, `1bfe3a54`, `00286fa0`, `8e92bf15`, `3c119e30`); **gameplay (docs/11 §1) not reached** | D-MT, D-M6 revised | `docs/waves/M7.md` §12–24. Both titles render correct pictures. First Light plays the intro cinematic and reaches the main menu at ~5 fps; Second Son still stops in the loader. Remaining, in order: (1) ~~First Light's Metal hang~~ **fixed on `m7d`** (§26: `NoContraction` became `optnone` helper calls in MSL, 330–390 ms per lit draw; D5 contraction in pixel programs -> 15 ms; five consecutive 187–200 s soaks with no device loss; with D4 buffer bounds, guarded reads, D6 early depth). (2) First Light speed: title frames 510 -> 292 ms on `m7d` (texel cache, kept sampled images, ranged texture-read forgets, §26.5); past the title to the story level with no refusal (compute ring read pointer, half floats, UBNORM, dual-source blend, least level; §26.7), level ~1,000 -> ~650 ms a frame (arm64 FP lane, kept guest sections); tens of ms not reached. (3) Second Son's class-5 halt is the concurrent hash-map rehash building a `2<<40`-tagged GPU-visible table over committed heap; the allocator/map/VirtualQuery/tag semantics and `Cpu.gfx_resolve` are merged (`m7c`, `3c119e30`) with unit tests, but **in-game validation is owed** and direct-memory *physical sharing* (two maps of one range) is unimplemented. **On `m7e` (§27):** draw buffers bound from live guest memory (level 685 -> 529 ms a frame); Second Son's `0xc000000` SIGBUS was the main thread entered 8 bytes off the console's stack alignment (reference-matched shadPS4 `exec.cpp:71-80`), fixed in both runners; it now reaches the title and the intro crawl (~410 ms a frame). Wave dispatches put off and sent together, labels and DMA copies made by the queue (reference-matched shadPS4 `pm4_cmds.h:768-808`, `liverpool.cpp:728-736,784-790`): First Light level 536–578 -> 486–490 ms; its black picture is the game's own held fade quad (§27.3). **On `m7f` (§28):** the play tests pass on macOS (`47204ffa`); the write watch by page protection (16 KiB pages armed `PROT_READ`, first write faults and disarms; device writes told: wave-model page log, queued labels/copies, stored draw buffers; imports serialised with arming): `PSXRS_WATCH_CHECK` 0 disagreements, level texture reads 24.5 GB -> 0.7 MB a 10 s, level frame 485.9 -> 437.8 ms. Then (§28.3–28.6): a fetch past a V#'s records reads a zero-padded copy (MoltenVK has no `robustBufferAccess2`; reference-matched PS4Recomp), memory waits met in queue order (reference-matched shadPS4 `liverpool.cpp:728-759,848-864`), a draw's LDS slot a whole wave away is the lane's own, occlusion pixel-pipe events as shadPS4 does them: **First Light reaches its first controllable scene** (run `oc1`, ~375 s: the pier, minimap, "use right stick" prompt) at 459 ms a frame. §28.7: one render pass for draws that share their attachments, pier 459 -> 379 ms. §28.8: a buffer's end sends instead of finishing and put-off end-of-pipe writes land later, raising their interrupts as they land: 374 ms, same pictures; the host's wrapper now forwards that send (it had hidden it: 45% of the command thread was the drain). §28.9: **First Light is controlled at the pier with the pad and the keyboard** (`key` control command through the AppKit key path; LUp and W each walk Delsin to the booth, the right stick clears the flashlight prompt), at 345-560 ms a frame; the frame rate is what is left of First Light's gate. §29.1 (the 00:26 machine freeze, 11,042 `preparedBytes != requiredBytes` faults at ~10 GB required): the GPU now reaches only GPU-mapped memory (reference-matched shadPS4 `vm_map.h:150-153` `IsGpuMapping`), draws and the wave model share one import per 256 MiB cell, and MoltenVK's Metal argument buffers are off (**host choice**, `VK_EXT_layer_settings`); `res7` (First Light 505 s) and `res9` (Second Son 594 s) had 0 fault lines, at most +5.83/+4.79 GB system wired, 6.66 GB imported, and the same captures. §29.3: the wave model keeps each half's SGPRs in workgroup memory, so the hot lighting kernel `a2fcc356` runs at 512 threads a group, not 384 (title: 30 ms a dispatch, not 56-59; frame 151-155 ms, not 169-184). (4) Then controlled movement at ~60 fps with pad + keyboard and the macOS `play.py` gameplay report. Landed this wave: the 64-lane wave model (D1/D2), MoltenVK default (D-M6 revised), GNM writers, colour order, stencil, gather4_lz, own-depth reads, wave-model images incl. integer texels/shapes/`_o`, gfx7 MRT, draw storage images/GDS/buffer stores, draw LDS (Private + same-subgroup shuffle), software binary64 over `u64` (the GPU has no `shaderFloat64`), null T#, 1024-thread groups, quad lists, SetBase/indirect draws, sub-dword typed loads, surface level views, GDS-delta page table, and the macOS `play.py` lift lane. `cargo test --workspace` green; clippy/fmt clean |
+| M1b | backlog | not started (gated outside this repo: osxrs R1, Q-M12) | | | `generated_c` goldens byte-identical; `cargo test -p translator` unchanged |
+| B-0 | Lane B | **done** (merged `a65b8dd9`) | D-MT (no `otool -tv`); D-M14 | `docs/waves/B-0.md`; `PSXRS_LIFT_PROBE=1 cargo test -p relinker --test arm64_probe` → `cases=6 rounds=2000 mismatches=0`, 0 sanitizer reports; `cargo test -p relinker` 12 groups green; clippy/fmt clean. Lead re-ran the gates and a negative control (`S=0` → 2712 mismatches, so the falsifier is real) | 5 shapes add/load/store/je/call/ret compared against Lane A's lifted C on the same Mac; `add`→`adds` (S=1). Superseded `recordings.rs` deleted. Known gaps: `AF`/`PF` not in NZCV; `rsp` and `call` memory not compared (all B-1 items) |
+| B-1…B-4 | Lane B | ready: B-0 passed (in scope, D-M14) | | | B-1 Mach-O writer + arm64 ISel; B-2 arm64 host runtime; B-3 HLE + one title; B-4 `--backend native\|both` |
+
+## Open questions and issues
+
+### Open questions (docs/13 §9, as revised)
+
+None are hardware blockers on rev 4: every value is plan-defined or a Mac-only reference, and no
+step needs a Windows machine, run or recording.
+
+| Id | Question | Status / blocking |
+|---|---|---|
+| Q-M1 | Does the launcher's `psxrs/` level stay under `games/`? | **resolved by ML** (`2273c19f`): on macOS the launcher builds to `<Build location or games/>/<name>`, no `psxrs/` level |
+| Q-M2 | Packaging (bare Mach-O vs `.app`) | **resolved §0.3 = D-M2** |
+| Q-M3 | Vulkan extensions/guest-memory behaviour | **answered §0.2** (extensions advertised); behaviour stays open (M3/M5b measure) — non-blocking |
+| Q-M4 | Does the harness socket-transport change belong to this port? | `play_control.py` done (it opens the Unix socket on the Mac, M3); the rest of `play.py`'s Mac lane is open, non-blocking |
+| Q-M5 | macOS/Xcode floor (proposal macOS 14.4) | **decided: 14.4 (D-M5, owner 2026-12-08)**. Before: `psxrs-build` `minos 11.0`, `lift-image.dylib` `minos 27.2` (clang's SDK default); after (branch `floor`): both `minos 14.4` |
+| Q-M6 | Which Vulkan driver defaults | **resolved §0.3 = D-M6** |
+| Q-M7 | Segment-selector values (Windows parity 0x33/0x2b vs inferred console 0x43/0x3b) | **settled (M5b, docs/04 §6: the plan answers it)** — §2.2 item 2's rule (Windows parity, `reference-matched`, change only on console evidence) stands; First Light's 15 selector reads only store CS/SS/ES into saved contexts, and a segment load traps by name. Reopen on console evidence |
+| Q-M8 | Where a folder source's `psxrs.ini`/`run.log` go, and the two stray files in `CUSA00223/` | **destination resolved by M3** (sibling `.host`, `c8cab140`, `M3.md`); M5b's `play` runs wrote only `FirstLight_data.host` (dump listing equal before/after). Left for the owner: delete `CUSA00223/psxrs.ini` (48 B) and `run.log` (78 B), from 2026-11-29, before the fix — agents never write into a dump |
+| Q-M9 | Self-hosted runner on the owner's Mac, or manual GPU grants? | open; non-blocking |
+| Q-M10 | TSC rate (24 MHz counter vs console-like) | open; non-blocking |
+| Q-M11 | Sibling `DLC/` folders in scope? | open; non-blocking (out of scope by default) |
+| Q-M12 | Cross-repo `isa-core` dependency (M1b) | open; gates M1b |
+| Q-M13 | Fullscreen chord (F11 only vs Ctrl+Cmd+F) | open; non-blocking |
+| Q-M14 | Is Lane B wanted at all once Lane A reaches M7? | **decided: in scope (D-M14, owner 2026-12-08)**; the goal (docs/13 §0) already covered both lanes, so it gates nothing |
+| Q-M15 | Branch flow (`macos` → `gameplay-60fps` → `main`) | **resolved §0.3 = D-M15** |
+| Q-M16 | (1) May SoftFloat 3e be vendored as a test-only x87 reference? (2) Optional Rosetta 2 as a test-only x86 executor | **(1) decided: permitted (D-M16), vendored only if the census finds x87 forms; (2) decided: Rosetta is not used (D-M16b)** (owner 2026-12-08) |
+
+### Issues found in this audit (code vs the rev-4 plan)
+
+1. **M1a `mac_reference` test does not exist.** ~~Rev-4 gate `docs/13:1018-1022` closes with
+   `PSXRS_LIFT_PROBE=1 cargo test -p translator --test mac_reference`~~ **RESOLVED** — merged
+   `26fc2f33` adds `crates/translator/tests/mac_reference.rs` (plan values, `cmpxchg16b` table +
+   contention, families under `-fsanitize=undefined`), and the sanitizer caught + fixed an `idiv`
+   left-shift-of-negative UB in `integer.rs`.
+2. **RESOLVED** by B-0 (merged `a65b8dd9`: re-referenced on Lane A's lifted C, `recordings.rs`
+   deleted). The finding was: **B-0's reference is the superseded Windows-recordings gate.** `crates/relinker/src/arm64/recordings.rs`
+   reads a `native_recordings.tsv` and refuses by name without a Windows recorder
+   (`recordings.rs:17-19`; `arm64_probe.rs:78-89`), citing "the executed native x86 result". Rev 4
+   removed every Windows dependency and re-based B-0 on Lane A's lifted C run on the same Mac
+   (`docs/13:1191-1194,1206-1215`). The arm64 lowering, the Mach-O run and `otool -tv` exist and are
+   correct; the comparison reference (and its zero-sanitizer left side) is what is superseded.
+   Severity: high for Lane B's falsifier, off the M7 critical path.
+3. **The ledger's own M1a row still names the pre-rev-4 `--test replay` gate** (Windows
+   recordings), which this revision replaces with `mac_reference`. Corrected above.
+4. ~~**No `launcher-macos` CI job**~~ **RESOLVED** — the `launcher-macos` job now exists
+   (`.github/workflows/ci.yml:61`, the same three gates as the Windows launcher job). It landed with
+   the ML merge; ML is `done` (`2273c19f`).
+5. **Q-M8 is not blocking** as the old "Open questions" section implied: M3's `data_dir` fix
+   (`c8cab140`, `M3.md` §Decisions) already moved folder-source data to a sibling `.host`. Only the
+   two stray files in `CUSA00223/` still await the owner.
+
+### Side findings from the waves
+
+6. **The C lift does not carry a callee's flags back to the caller.** (B-0 wave, 2026-12-08; suspected
+   from code, `translator/src/emit_flow.rs:88-101` `call_state`.) The emitted caller re-materialises
+   `c->rflags` from its own lazy `F` at the call (the comment calls this deliberate under the ABI), so
+   a guest that reads the flags *after* a call could see the caller's stale values instead of the
+   callee's. B-0 proves the `bl` control transfer by testing `call` with a bare-`ret` callee. Lane A
+   (`translator`), off the M5b/M6 critical path; triage with the owner.
+7. **RESOLVED** by M6 (`25f40023`). The finding was: **a missing engine-registry registration, not a
+   zeroed segment.** The "segment-2 read-only data is 0" lead was a segment-mapping arithmetic error
+   (`[0x140e97208]` is inside `PT_SCE_RELRO` and holds a valid relocated pointer). The real stop was
+   the engine resolver `f_1404eaab0` (`main-after-runtime-init`) missing two of its 44 registry keys:
+   the build layered the **patch's eboot** over the base (docs/13 §6.3), so the engine looked up 44
+   keys, while `/app0` served the **base folder alone** (42 keys). `app0::root` now serves a folder
+   source's layers uppermost first (`[patch, base]`), as a package source already did; the run then
+   continued to a frame.
+8. **RESOLVED** by M6 (`0223f5af`). The finding was: **the macOS `lift_child_end` test is flaky.**
+   `crates/build/tests/lift_child_end.rs::lift_run_and_its_guest_end_together` failed ~1 run in 4 —
+   the guest's `guest-alive` count was written with `fopen(path,"w")` (truncate before flush), so a
+   guest ending in that window left a zero-byte file. The guest now writes `guest-alive.new` and
+   `rename()`s it over the path (atomic), and holds `guest-started` until the first count lands;
+   0/35 failures after.
+9. **RESOLVED** by M7 (`dedf866b`). The finding was: **First Light's frames plateau ~400 and the
+   run then ends** — a compute ring refused `header 0x68756000 is a type 1 packet` and the executor
+   left it out. M7's pm4 work (a zero header is one word, not a two-word type-0 register write; and
+   the GNM type-0 header is one word) parses the ACB to its end. The run now advances past that into
+   first-frame gfx7 compute dispatch; the current stop is inside a compute shader, not the pm4 parser.
+10. **RESOLVED** by M7 (`dedf866b`). The finding was: **the macOS `test_run` unit test is flaky under
+    parallel runs.** The marker lock is now retried briefly (`words::LOCK_TRIES`) before `IN_USE`
+    (`crates/front/src/services/test_run.rs:152-162`), because an `flock` lock is inherited by a
+    forked child of a concurrent run until it execs. The retry clears the race.
+11. **RESOLVED** by M7 increment 1 (`m7`, docs/waves/M7.md §12): gfx7 compute now runs as a real
+    64-lane wave (D1/D2), and both stops below pass in real runs. The finding was:
+    **gfx7's 64-lane wave vs the device's 32-lane subgroup — the remaining M7 architectural gap.**
+    (M7 wave, 2026-12-08; seen in runs.) gfx7 compute waves are 64 lanes; Metal/`robustBufferAccess2`
+    subgroups are 32, so a full-wave read (`v_readfirstlane_b32`, a VCC mask word) must cross two
+    subgroups. That is done where a value is wave-uniform or where the code reconverges
+    (`lanes_together`); the two unresolved stops are the cases inside **divergent control flow**
+    (First Light's same-address store whose exec is split from its guard; Second Son's shared-memory
+    read of another lane in a loop that turns more often in some threads). This is the shape the next
+    M7 session must solve — a wave model, not another translator rule.
+
+12. **First Light's intermittent Metal hang in the intro (open).** (M7, 2026-12-09; seen in runs.)
+    `VK_TIMEOUT` / `Lost VkDevice` at 25–330 s in guest buffer 23, in two intro draws:
+    `c8e247c8`/`74895c1d` (37,191 indices) then `22fc5784`/`dd80372e`, both drawing into colour
+    `0x8fd9d0000` while attaching and sampling depth `0x86b218000`. Leaving out the first pair avoids
+    the hang for 219 s. Ruled out by experiment: batching, run-ahead (one draw per submission), sampled
+    target copies, the presenter, and barriers/atomics/stores in the shaders. `MTL_DEBUG_LAYER=1`
+    reports no API misuse. Next: index-range bisect (harness on `m7b-bisect-wip`) and a wild
+    vertex/index fetch. The intro decode also runs at ~1 fps (`bound` 105–138 ms + device ~57 ms per
+    dispatch, ten a frame).
+13. **Direct-memory physical sharing is not implemented (open, Second Son).** (M7 `m7c`, 2026-12-09;
+    from source.) `sceKernelMapDirectMemory` calls that map the same physical range still get
+    independent host pages; the console shares one `VmObject` (shadPS4 `kernel/dmem_map.cpp:238-276`).
+    The observed hash-map store is one mapping, so this is not the current halt's cause, but a title
+    that remaps a physical range would see zeros. Implement before claiming direct-memory parity.
+14. **A running game pinned a core; GPU pressure did not starve the display (host load).**
+    (side lane `host-load`, 2026-12-09; measured, docs/waves/M7.md "Host load".) First Light's
+    main guest thread spun on `rdtsc` in its timed waits (`f_14060bb40`) at 100% for the whole
+    run. `32f75944`: the macOS runner's `lx_tsc` naps 20 µs after 128 quick reads at one site
+    (**host choice**, not `reference-matched`: the console spins); title runs went from 99% to
+    26% on that thread and 161% to 79% for the process, frame median 247 ms either way. Queue
+    global priority LOW, one submission in flight and 4-draw command buffers left a compositor
+    stand-in's GPU latency unchanged (p99 ~1.5 ms at 84% GPU) and were not kept. Later in a long
+    route run the stand-in's p99 rose to 11 ms (0.3% of its frames over 16.7 ms); the options are
+    untried there (open: the level is past a 120 s run). GPU resets (`recoveryCount`) freeze the
+    display; a hanging run is the other stutter suspect. m7f: past the title that nap never
+    fired (the loading's waits are 16-63 reads, re-entered every 0.7-1.3 µs; the thread was back
+    at 95%). It now counts reads at the thread's two latest sites within 2 µs of the site's last
+    read and naps after 32: `lift-run` 18% / 11% / 2% on First Light's title, loading and level,
+    9-13% on Second Son through the tutorial, pacing unchanged (M7.md, Host load).
+
+### Existing tests the D-MT audit flagged as filler (owner, 2026-12-08: deleted)
+
+| Test | Why it looks like filler |
+|---|---|
+| `os` `disk_macos::free_bytes_reports_a_positive_number` | restates `statfs` |
+| `os` `local_time_macos::host_zone_matches_localtime_r` | compares `localtime_r` with itself |
+| `os` `local_time_macos::offset_is_within_a_day_of_utc` | any real zone passes; catches only a stub zero, which `host_zone` already refuses |
+| `os` `random_macos::fill_writes_every_byte` | restates `arc4random_buf` |
+| `os` `tests/audio_macos.rs` `the_device_query_reports_a_boolean` | asserts nothing |
+| `os` `tests/audio_macos.rs` `the_pcm_format_matches_the_reference` | restates the ASBD constants; a wrong format is heard |
+| `translator` `tests/mac_reference.rs` `the_emitted_fixes_hold_the_plan_values` | duplicates the `generated_c` goldens and `arm64_compile` (an x86 intrinsic left in fails the arm64 compile) |
+| `translator` `tests/data/mac_reference.c` the selector part of `plan=selectors-0x33-0x2b-…` and the `nan=canonical-quiet-sign-kept` line | restate a fixed constant and pin a known deviation; the clock part of the `plan=` line stays |
+| `input` `tests/macos_sources.rs` `sources_start_and_poll_without_error` | with no pad attached it asserts nothing is reported |
+| `launcher` `services/app_bundle.rs` `bundle_id_lowers_and_dashes_the_name` | restates a string transform |
+
+## In flight
+
+### Lead integration and cleanup complete
+
+R18 follow-ups through `57ddc496` merged into `macos` at `73bd6973`.
+Lead independently ran workspace tests: **5694 passed, 0 failed, 30 ignored**;
+fmt and both workspace clippy targets passed. Lead also reran logical-target
+and copied-alias device fixtures on MoltenVK and KosmicKrisp; all passed and
+all owned PIDs exited. Source/report review and final pier capture review complete.
+CPU-FP is integrated as a tested candidate, not a demonstrated gameplay speedup:
+its interrupted image rebuild and live validation remain next-session work.
+
+Only the main checkout remains. Completed R18 worktrees/branches removed.
+Old `r1` checkout removed, but its unproven code remains safely on branch `r1`;
+do not merge it blindly. Its builds/cache are `games/r1-unmerged/`, evidence
+`build/r1-unmerged/`. Current First Light/partial Second Son builds, lift cache,
+release host and unfinished CPU-FP evidence moved into the main checkout;
+host and image hashes unchanged. Reviewed R18 raw outputs/disposable Cargo
+caches removed. Updated resume instructions: `docs/19-MACOS-HANDOFF.md`.
+
+CI distinction: actual Windows root/launcher jobs passed on earlier `83993a82`;
+that run's Mac root job was cancelled before execution. GitHub check annotations
+identify hosted arm64 runner capacity: "The job was not acquired by Runner of type
+hosted even after multiple attempts." This is not a failed compiler/test gate,
+nor CI proof for the new merge.
+The new pushed revision requires its own CI result; `main` remains untouched.
+
+CI run `48688797046` for `3ab2941e`: Mac root and both launcher jobs passed,
+Windows root failed `os/tests/bound_imports.rs` (one allocation on a bound call).
+R18 sync tracing initialized its environment lookup lazily on the first call;
+that lookup allocates on Windows even with tracing absent. Narrow follow-up
+`R18-CI-SYNC-TRACE` moves diagnostic configuration into registry construction,
+preserving the allocation-free call gate. Actual Windows CI must verify the fix.
+Fix implemented; agent and lead independently passed all 527 OS tests, formatting
+and host/Windows-target OS clippy. The allocation assertion remains cold and strict,
+with a mutex-named fixture covering the tracing name filter. Report:
+`docs/waves/R18-CI-SYNC-TRACE.md`.
+Actual CI `48691516024` for `5638991a`: Windows root and both launcher jobs passed,
+confirming the sync-trace fix. Mac root exposed a separate fixture race:
+`missing_file_uses_defaults` and the malformed `fullscreen` case both used
+`config-<pid>-missing.ini` concurrently. `R18-CI-CONFIG-FIXTURES` separates their
+paths without weakening parser assertions or serializing the tests.
+Agent passed all 9 config tests and 20 parallel INI repeats (120 executions);
+lead independently passed the config suite, fmt and both config clippy targets.
+Fixture isolation is ready for actual CI verification.
+CI `48693379385` for `9db78f88` passed config, Windows and both launchers; Mac
+failed the clock test's scheduler-dependent <200 µs median lateness bound (215 µs).
+`R18-CI-CLOCK` replaces that invalid scheduling guarantee with deterministic checks
+of the actual nap policy and post-sleep timestamps, including negative controls,
+while retaining real-clock integration. Runtime behavior is unchanged. Agent and
+lead passed the full build crate suite, fmt and host/Windows-target clippy;
+agent also passed ten parallel repeats. Actual four-job CI remains pending.
+Report: `docs/waves/R18-CI-CLOCK.md`.
+
+### Roadmap execution history (closed allocations, 2026-12-10)
+
+All allocations and worktree paths below are historical. They do not authorize a
+new run or imply those worktrees still exist. Current integration state is above.
+
+The owner requested the same audit agent execute docs/18's fixes. Audit roadmap committed
+at `c7ad59a1`. First allocation: **R18-STENCIL**, branch `r18-stencil`, worktree
+`/Users/chris/Projects/psxrs-r18-stencil`, from `c7ad59a1`. Owns lane-path stencil
+resolution and focused regression coverage; copied-buffer aliases follow separately.
+The agent has the sole heavy CPU build/test allocation for this wave, sequential commands.
+GPU fixture grant: sequential commands below in the wave worktree, 120 s each after
+CPU precompilation. Repeat with each ICD filename `MoltenVK_icd.json` and
+`libkosmickrisp_icd.json` under `$HOME/VulkanSDK/macOS/share/vulkan/icd.d/`:
+
+```sh
+VK_DRIVER_FILES=<ICD-path> PSXRS_VULKAN=1 cargo test -p gpu --locked --lib lane_stencil -- --nocapture --test-threads=1
+VK_DRIVER_FILES=<ICD-path> PSXRS_VULKAN=1 cargo test -p gpu --locked --lib stencil_views -- --nocapture --test-threads=1
+VK_DRIVER_FILES=<ICD-path> PSXRS_VULKAN=1 cargo test -p gpu --locked --test lane_path_images -- --nocapture --test-threads=1
+```
+
+Also granted: one original-resolver negative control using the MoltenVK `lane_stencil`
+command, then one restored-fix confirmation with that command. Agent records each owned
+Cargo/test PID in its run log immediately at launch and confirms exit before the next.
+Check agent-workload availability immediately before launch; owner's game may coexist.
+Stop on timeout, hang or device loss, no automatic retry; kill owned PIDs only.
+No game/window runs granted yet. Grant applies to `R18-STENCIL` only.
+Availability check blocked device verification: owner's `NFSMWRecomp` PID 3004 was
+running; no GPU fixture launched and no process killed. Agent GPU allocation paused.
+Lead owns the sequential CPU review gate while paused: GPU-crate tests with Vulkan
+unset, format check, GPU-crate all-target clippy. Device verification remains owed.
+Owner subsequently removed the Mac restriction on running beside their game. The above
+GPU grant is resumed; record concurrent load, keep agent-owned GPU runs sequential.
+Lead CPU review gates passed before resumption. AGENTS.md and docs/00 record the revision.
+R18-STENCIL accepted: source `c105afa5`, device report `1a3a6ddf`. Both ICDs pass
+lane stencil 2/2, stencil views 3/3, lane images 6/6. Original-resolver negative
+control reads guest 17 instead of device 59 and accepts the unsupported store;
+restored fix passes 2/2. Agent workspace 5669/0; Mac/Windows-target clippy clean.
+Lead independently passed GPU-crate CPU tests, fmt and clippy and reviewed the
+source and device report. Live visual impact remains unproven. All owned PIDs exited.
+
+Next allocation **R18-BASELINE / WP0**, same agent, branch `r18-baseline` and worktree
+`/Users/chris/Projects/psxrs-r18-baseline` from the accepted stencil merge.
+Sole sequential heavy CPU grant: `cargo build --release --locked -p cli --bin
+psxrs-build` (1800 s); each exact game build in `docs/waves/R18-STENCIL.md:175-181`
+(7200 s each, eight jobs, external dumps read-only, worktree-local `games/` output).
+Both exact MoltenVK `play.py` commands at `R18-STENCIL.md:191-198` are granted
+sequentially: First Light 780 s, Second Son 600 s. Record owned harness/player PIDs
+at launch; quit via socket, confirm exit, kill only owned PIDs if needed. Owner's
+game may coexist; record concurrent load. Watch psxrs-only `preparedBytes` and
+`GPU Restart` events excluding the log process; stop on hang/device loss without
+automatic retry. Preserve captures/reports for lead review. No trace attachment
+granted until the agent supplies an installed template and exact command.
+
+WP0 trace grant (installed configuration confirmed by agent): attach only to the
+owned First Light player after an in-process capture confirms pier gameplay.
+One recording, 10 s duration, 60 s outer timeout, alongside the granted FL run:
+
+```sh
+xcrun xctrace record --template 'System Trace' \
+  --instrument 'Metal Application' --instrument 'GPU' --instrument 'Time Profiler' \
+  --attach "$PLAYER_PID" --time-limit 10s \
+  --output "$PWD/build/r18-baseline/fl-pier.trace" --no-prompt
+```
+
+Record profiler PID and load, confirm profiler exit; do not attach to the owner's
+game. Retain an unprofiled comparison window and report profiler overhead.
+
+**Owner priority revision:** fully finish one game at a time. First Light is the
+exclusive active title until controllable gameplay, about 60 fps and correct
+textures/graphics are demonstrated. Second Son work and its run grant are deferred;
+stop its owned build gracefully if still running, preserving game artifacts.
+WP0 now establishes First Light's baseline/critical path, followed by its scoped fixes.
+
+WP0 cold FL run ended at 271.4 s, 20/49 steps: capture retry discarded an explicit
+busy response and waited for a file without issuing another request while frames
+advanced. Socket quit succeeded; no device-fault watcher hits, all owned PIDs exited.
+Scope extension: fix `scripts/play_capture_retry.py` and its focused regression tests
+in the baseline worktree. Preserve the fixed deadline and ambiguous-timeout handling;
+retry completed busy requests only after frame progress. CPU test grant:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts
+-p 'test_play_capture*.py'`.
+Then one warm First Light repeat is granted: same command/source/ICD as WP0,
+label `wp0-fl-warm`, 780 s outer timeout, same PID/watch/quit rules. Carry the
+unused single 10 s pier trace grant forward; no trace ran during the cold attempt.
+
+R18-BASELINE completed: capture fix `3d9e42e6`, report `15ba669d`. Lead reran
+capture tests (21 pass), reviewed diff and pier capture. Warm route 49/49 steps,
+24 captures, clean quit; verdict still fails on 32 mutex-unlock refusals.
+Unprofiled pier 288.7/319.0 ms median/p95, concurrent owner load recorded; no
+controlled regression claim against historical timings. Graphics remain wrong.
+Profiler finalization failed and exceeded its outer limit during cleanup; exited,
+no trustworthy synchronized trace obtained. All owned run PIDs exited.
+
+Next wave **R18-FL-DRAW-PATH**, same agent, fresh branch `r18-fl-draw-path` from
+accepted baseline merge, reusing the baseline worktree's built game assets.
+Own narrow aggregate diagnostics in renderer request/recorder and platform hazard
+retirement, then the largest demonstrated avoidable cost in those boundaries.
+Brief first, preserve semantics; no blind queue-capacity increases.
+Sole sequential heavy CPU build/test allocation. Two First Light route runs granted
+(diagnostic baseline, then candidate), same MoltenVK/source/command as WP0,
+labels `r18-fl-draw-base` and `r18-fl-draw-fixed`, 780 s each, normal PID/watch/quit
+rules. One narrower trace during the baseline only, confirmed pier first:
+
+```sh
+xcrun xctrace record --template 'Metal System Trace' --instrument 'Time Profiler' \
+  --attach "$PLAYER_PID" --time-limit 6s \
+  --output "$PWD/build/r18-fl-draw-path/fl-pier-metal.trace" --no-prompt
+```
+
+180 s outer timeout includes finalization; terminate owned profiler on expiry,
+confirm exit, no retry. Record unprofiled windows separately. If two runs cannot
+establish a load-matched gain, report it unproven and request a bounded follow-up.
+
+R18-FL-DRAW-PATH scope expansion approved: `renderer/kept_patch.rs`,
+`renderer/texture_patch.rs` and focused tests. Successful trace: 33 whole frames,
+175.04 ms/frame and 40.61 ms GPU union; sampled eager cached-texture copying
+5.24 ms/frame. Compare required dirty ranges before materializing a full replacement;
+preserve reads, errors, clipping, fallback/check modes and immutable queued data.
+The previously granted candidate run remains available; no extra run granted here.
+
+**Owner autonomy revision:** the same First Light agent now has standing authority
+for all related blocker fixes, source/test scope, builds, diagnostic profiles,
+device checks and game runs needed for correct gameplay at about 60 fps. This
+supersedes the preceding per-file/per-run approval requirements and run counts.
+Choose bounded commands, record owned PIDs/load/results and continue without waiting
+for lead approval. Keep agent-owned heavy/GPU work sequential, dumps read-only,
+stop on device loss and clean up owned processes. Lead reviews completed checkpoints;
+review is not a routine execution blocker. Only genuine owner decisions escalate.
+Second Son stays deferred until First Light is working.
+
+**Original agent wrap, subsequently integrated by the lead.** Handoff:
+`docs/19-MACOS-HANDOFF.md` in the main checkout. Agent tip `57ddc496` was merged
+at `73bd6973`; its worktree and merged branch were removed, builds preserved.
+Latest complete First Light route: 49/49 steps,
+stationary pier 6.057 fps, graphics/audio/mutex faults still open. Packed float32
+candidate has CPU tests and a microbenchmark only. Its game rebuild was stopped at
+92/116 for wrap; finish rebuilding before measuring it. Agent confirmed no owned
+PIDs remain. See docs/19 for exact commits, evidence, limitations and resume commands.
+The lead reviews and independently verifies before merging. Roadmap WP0 measurements
+remain owed; no new speed or graphics-completeness claim is made by this allocation.
+
+Owner's subsequent standing authority extends this branch's related First Light fixes,
+bounded builds/tests/profiling and sequential runs; no routine reapproval or further agents.
+Second Son is deferred. Checkpoints stay local for lead review, with artifacts retained.
+R18 follow-ups: lazy draw patch `ac755899`, watched compute texels `87ef4f2b`,
+copied-buffer alias refusal `e41718b3`, within-run A/B report `60498478`.
+The same-run check/skip comparison is 163.633/159.985 ms median at the stationary
+pier, not a 60 fps result. Reports are in the corresponding `docs/waves/R18-FL-*`.
+
+**R18-FL-TARGET-EXTENTS** (`980f14d0`): both drivers pass color/depth and cropped
+depth/stencil fixtures; workspace 5691/0, both clippy targets passed.
+Current lift/arm64 First Light run command:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+build/r18-fl-compute-texels/supervise.py r18-fl-target-extents
+--root build/r18-fl-target-extents` (780 s outer limit).
+Supervisor PID 85512; harness/player ownership and concurrent load are recorded
+under that output root. One agent GPU workload; no concurrent heavy gate.
+That run was closed through the socket after a named storage-alias refusal at frame
+457; all owned PIDs exited, no device loss. Live visual effect remains unproven.
+Next diagnostic uses the same command with label `r18-fl-target-alias-shape`,
+`--timeout 60`, same output root, to report the refused bindings' exact dimensions.
+The supervisor now closes immediately on a named GPU-submit refusal.
+Diagnostic completed, owned 86200/86204 exited: sampled and stored bindings both
+name 1920x1080 on a 1920x1088 target. Follow-up implements a shared logical image
+with ordered writeback, preserving padding. Sequential 120 s fixture grants:
+`build/device_run.py build/r18-fl-target-extents/<driver>-shared-parts.log <ICD>
+cargo test -p gpu --locked --lib compute_target_parts -- --nocapture --test-threads=1`
+under `/usr/bin/python3` with bytecode disabled, MoltenVK then libkosmickrisp.
+Owned fixture PIDs and concurrent load are in those logs.
+Shared-write follow-up `48897df2`: workspace 5692/0, fmt, both clippy targets;
+three target-part and three stencil fixtures per ICD passed, all owned PIDs exited.
+Release host rebuilt. Next lift/arm64 run uses the same supervisor/root, label
+`r18-fl-target-shared`, 780 s outer limit, with named-refusal/fault stop enabled.
+Owned PIDs/load/watch output are recorded in `r18-fl-target-shared-*` under the root.
+That run quit on a named multi-level/layer target-part refusal at `0x908250000`,
+frame 457. Harness/player 93760/93764 exited, no device loss.
+The next increment preserves full mip/layer structure in cropped images and
+copies each subresource. Sequential 120 s `device_run.py` fixture grants continue
+for `compute_target_parts` and `lane_stencil`, both ICDs, under the same output root.
+Subresource increment `74ae12db`: five target-part and three stencil tests per ICD
+passed; workspace 5694/0, both clippy targets and style passed. Release host rebuilt.
+Next lift/arm64 run: same supervisor/root, label `r18-fl-target-subresources`,
+780 s outer limit, named-refusal/fault stop; PIDs/load/watch logged under that label.
+Completed: 494.8 s, 49/49 steps, clean quit, harness/player 99621/99625 exited.
+Pier 164.992/174.380 ms median/p95 at 14–17% CPU load; graphics faults persist,
+no matched speed claim. Harness still fails on inherited mutex-unlock refusals.
+Next standing-authority diagnostic, **R18-FL-MUTEX**:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+build/r18-fl-compute-texels/supervise.py r18-fl-mutex-trace
+--root build/r18-fl-mutex --timeout 30 --env PSXRS_DIAG_MUTEX=0x848005380`.
+One MoltenVK lift/arm64 run, bounded stop/quit; PIDs and concurrent load logged
+under that root. No source change or CPU image rebuild for the first trace.
+First trace completed its 30 s bound, harness/player 1353/1357 exited. Thread 18
+relocks an error-checking mutex, gets EDEADLK, then unlocks twice.
+Next same bounded command uses label `r18-fl-sync-sites` and adds
+`--env PSXRS_DIAG_SYNC_THREAD=18`; rebuilt host, unchanged CPU image.
+This records call sites and condition waits to locate the originating behavior.
+Sync-site trace exited at its 30 s bound, harness/player 3400/3404 gone.
+Diagnostic checkpoint `34014501`; no sync behavior changed. The generated guest
+path locks the same default error-checking mutex twice after condition reacquisition,
+then unlocks twice. Original-instruction/console equivalence remains unproven.
+
+**R18-FL-CPU-FP** continues under standing authority, sequential CPU build/test grant:
+inspect the retained valid trace, then floating-point specialization fixtures,
+workspace gates, release host and a First Light CPU-image rebuild only after gates.
+Forced inlining was rejected and reverted for no benefit. Normal-input arm64 packed
+arithmetic passes initial output/flag comparisons and improves the bounded probe;
+real-game benefit remains unproven. See its wave doc for scope and evidence.
+Packed candidate checkpoint `5ca52ef4`: output/flag comparisons, translator tests,
+both workspace clippy targets and workspace behavior/style gates passed. Host rebuilt.
+Sequential First Light rebuild grant: `target/release/psxrs-build build
+/Users/chris/games/inFAMOUS-First-Light/CUSA00575 --outdir games/FirstLight
+-o FirstLight --jobs 8 --machine`, 7200 s outer timeout, owned build PID/group
+recorded in `build/r18-fl-cpu-fp/game-build.log`. Baseline image alone is retained
+there for verification; game outputs stay at their normal path. No GPU run during build.
+**Owner session wrap, 2026-12-10 20:06 -0500:** no new fixes/builds/runs.
+Rebuild group 15155 stopped with SIGTERM at 92/116 compile progress, exit -15;
+wrapper 15153 and all recorded descendants gone. Original image hash unchanged;
+CPU-FP candidate requires rebuild. Final workload scan found no owned players,
+profilers, watchers or builds. Partial builds/logs retained; no push/merge.
+Resume state and owner standing decisions: `docs/19-MACOS-HANDOFF.md`.
+
+The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
+`e64a1810`. Three waves at once (lead allocation, 2026-12-10):
+
+| Wave | Lane | Worktree / branch | Owns | GPU grant |
+|---|---|---|---|---|
+| W1 stencil plane | G | **merged, gate not met** (`d246509f`; lead re-ran fmt, both clippys, workspace 5585/0) | the stencil binding is correct and proven (device test reads 59; kernel reads 0/32/51/59), but faces, scalps and the green calf are unchanged, so docs/16 §5.2's cause is **disproved**. Ruled out: depth EQUAL misses, the forward skin passes, zero textures (watch runs show them filled). `docs/waves/W1.md` §4 | **open issue, carried into W2's gate**: faces re-judged once compute runs on the lane path (W1c found real wave-model bugs). Leads if still wrong: the lighting kernel binds the skin buffer `0x8fd9d0000` from guest memory before the held target; it reads a 1920x1080 R8 mask at `0x908010000` that only a dispatch can write |
+| W1c lane path core | C | **done**, merged `d5ad01af` (lead re-ran fmt, both clippys, workspace 5607/0) | lane path behind `PSXRS_DIAG_LANE_PATH`; census FL 43/43, SS 64/64 compile and validate; bit-exact against the wave model FL 42/43, SS 64/64. Wave-model bugs fixed, each with a device test: **W-1** float rounding (no contraction), **W-2** `s_buffer_load` bounded by stride×records (shadPS4 `resource.h:102`), **W-3** lane masks in shared SGPRs kept one lane's bit (a regression from `f2323e1d`, live on `macos` until now). `docs/waves/W1c.md` | **L-1** (to W2c): the lane path breaks D2 on same-address stores (last active lane wins); its device test is `#[ignore]`d with that reason. `a2fcc356`/`ce1675e0` still refused on the lane path until W2c |
+| W3c module cache | C | **done**, merged `7eeb0b59` (lead re-ran fmt, both clippys, workspace 5514/0) | gate (restated by the lead: in-frame creation, not steady frame cost) met on `w3c-warm2`: 0 translated, 0 made in the frame, 0 frames over 2x median; `docs/waves/W3c.md` §5 | open: the 33 MB pipeline cache load took 56 ms in one run and 48 s in the next (off-thread, but it delays the wave-pipeline preload); four first-seen programs translated in the frame on `w3c-warm3` |
+
+Every GPU run polls `/usr/bin/log` for `preparedBytes`/`GPU Restart` and kills its player on a hit
+(the 2026-12-10 host freeze). Builds of the three waves may overlap; timings name the concurrent
+load.
+
+**Round 2** (lead allocation, 2026-12-10; base `macos` after `d5ad01af`). Order corrected: W2's
+gate times `a2fcc356` and `ce1675e0` on the lane path, which W2c unblocks, so W2 follows W2c.
+
+| Wave | Lane | Worktree / branch | Owns | GPU grant |
+|---|---|---|---|---|
+| W3 one stream | G | **held, gate not met** (`w3` `8653b512`, kept unmerged; workspace 5633/0 by the wave) | black pier found and fixed (write plans read the V# base as 48 bits, not 40); draw slots and a wave stream land with pictures as base. Pair 1 (load not matched): fence waits 244 vs 242 ms/frame, pier median 312 vs 289 ms. The pier is GPU-bound, so waits can't fall until device cost does. `docs/waves/W3.md` §7 | merge only after a matched-load pair shows it no slower; §4 steps 4–5 not done. Its watchdog killed D2's two players on a false hit (the log matching its own command) |
+| W2c cross-lane lowering + L-1 | C | **merged, gate not met** (`a8c2daf9`; lead re-ran fmt, both clippys, workspace 5617/0) | the hot pair compiles from its dispatch's T#s and runs on the lane path; L-1 fixed; **W-4** (wave model read SNORM_NZ as SNORM) fixed; census FL 69/71, SS 78/80; real records bit-exact FL 58/71, SS 68/80. `docs/waves/W2c.md` §6 | **docs/16's speed premise disproved**: whole-dispatch device time, lane path vs wave model, `a2fcc356` 67 vs 37 ms, `ce1675e0` 67 vs 42 ms (docs/16 measured `a2fcc356` at 132 ms in-frame). 21 real-record mismatches open (§6.4). Records kept at `build/compute/{cdump,crec}-{fl,ss}` in the main tree |
+
+The faces render right on `w3` with base-like waits (`w3-diag-any` capture 013, Fetch's face);
+white edge outlines and pink-white hair streaks remain.
+
+**Round 3** (lead, 2026-12-10). W2 is held: the lane path is not faster, so routing compute to
+it would slow the game. Diagnosis before more fixing:
+
+| Wave | Lane | Worktree / branch | Owns | GPU grant |
+|---|---|---|---|---|
+| D2 compute cost | G (short) | **merged** `adfe817f` (lead re-ran fmt, both clippys, workspace 5629/0) | pier frame 346.7 ms, GPU 211.7: compute 182 (`a2fcc356` 53, other waves ~128), draws 31.5, blits 5.4. `a2fcc356` on a device-image record: wave model 62–64 ms, L1 lane path 47–48 ms and bit-exact over 316 MB; all paths latency-bound (occupancy 12–16%). `docs/waves/D2.md`; traces kept at `build/d2/` | the 132 ms of docs/16 not reproduced; draws' cost not analysed; `ce1675e0` and Second Son not re-recorded |
+| S1 settle mismatches | C | **merged** `983f091c` (lead re-ran fmt, both clippys, workspace 5624/0) | wave model **W-5** (VOP3 abs/neg dropped on `v_mov_b32`/`v_cndmask_b32`), **W-6** (sub-dword element byte offset), **W-7** (a wave's atomic add takes one block; undefined start words); lane-path formats (`5b1e2375`, `929b8015`, `d7fe6238`) and D3; real records FL 66/71, SS 74/80. `docs/waves/S1.md` | stopped by the lead at the owner's switch to the shadPS4 approach; 8 of 19 left open (S1.md) |
+
+**GPU lock** (from round 3): the GPU belongs to whoever created the directory
+`/Users/chris/Projects/psxrs/build/gpu.lock` (`mkdir`, atomic; it fails if someone else holds it).
+Remove it with `rmdir` when your processes have exited. Hold it as briefly as possible; game runs
+(W3) at most one run at a time, then release. Revised the same day: the lock covers only timed game
+runs and profiles; correctness device tests run without it, beside anything (they take seconds; the
+host freeze was psxrs's own, fixed in `0487ccfe`). The log watch filters `NOT process == "log"`
+and acts on psxrs hits only.
+
+**Owner decision (2026-12-10): gfx7 compute switches to shadPS4's approach.** Each GCN lane is
+one host invocation; scalar state is uniform per-invocation values, not shared memory; cross-lane
+ops are subgroup ops, with wave-64-on-32 handled the way shadPS4 handles it (design studied, no
+code copied: shadPS4 is GPL). This supersedes D1's faithful wave-64 model as the default and the
+lane path's ordering machinery where shadPS4 does not pay for it (D2 store order, atomic order by
+group barrier, mask pairs in shared memory). The wave model stays only as the fallback for
+programs the lane path refuses by name. Wave L1 does it.
+
+D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a frame, compute
+182.1 (`a2fcc356` 53.2, about 210 other dispatches about 128), draws 31.5, blits 5.4.
+
+| Wave | Lane | Status | Result | Open |
+|---|---|---|---|---|
+| D3 draw cost | diagnosis | **merged** `f38ee3a6` (lead re-ran gates, workspace 5629/0) | vertex time was NoContraction's `[[clang::optnone]]` helpers (10–111x); CPU drawing ~54 ms a frame; ranked routes in `docs/waves/D3.md` | pass names, the command thread's blocked time |
+| F1 per-op rounding | fix | **merged** `74d1cd43` (lead re-ran gates, workspace 5638/0) | MoltenVK fast math "never" plus `fma(l,r,-0.0)` products instead of NoContraction (KosmicKrisp keeps the decoration). Pier A/B: frame median 314 → 274 ms, GPU 233.6 → 184.2, vertex 29.0 → 11.4, compute 202 → 167; `a2fcc356` wave 87 → 68, lane 86 → 49 ms; bytes equal per-op rounding. `docs/waves/F1.md` | the lane path's 8 words on KosmicKrisp; the wave model fails pipeline creation on KosmicKrisp (before F1 too) |
+| L1-GFX7 shadPS4 approach | G | **merged** `909c2744` (lead re-ran gates, workspace 5667/0; pier captures compared by the lead) | gfx7 compute on the lane path by default; W3's stream; in-place binding. Pier A/B: compute 160.7 → 32.4 ms, frame median 280 → 172 ms, GPU 29% busy. `docs/waves/L1-GFX7.md` | the frame is CPU-bound; Second Son not run on it |
+| R1-DRAW draw-side CPU | C/G | **stopped, not merged** (`psxrs-r1` / `r1`, `ee1cc529`, local) | no gain proven: CPU drawing 54.5 ms base, 55.8 after step 1 (noise); step 2's trace invalid (NFSMWRecomp ran beside it). `docs/waves/R1-DRAW.md` on the branch | does not include `909c2744`; see docs/17 §3 |
+
+**Earlier session close:** docs/17 preserves that checkpoint. Current state and
+resume instructions are in `docs/19-MACOS-HANDOFF.md`.
+
+The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
+
+Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

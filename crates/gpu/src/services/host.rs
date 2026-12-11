@@ -25,7 +25,8 @@ pub struct HostOptions {
     pub window: Option<isize>,
     /// A folder that receives the first flips as PNG files.
     pub frame_dump: Option<PathBuf>,
-    /// The file the device's pipeline cache is kept in, per title (docs/12 F9).
+    /// The file the device's pipeline cache is kept in, per title (docs/12 F9). Its folder
+    /// also holds the module store (`module_store.rs`, `docs/waves/W3c.md`).
     pub pipeline_cache: Option<PathBuf>,
 }
 
@@ -53,9 +54,9 @@ impl Host {
     ) -> Result<Self, Error> {
         let presenter = Presenter::create(options.window)?;
         if let Some(path) = &options.pipeline_cache {
-            eprintln!("{}", presenter.context().keep_pipeline_cache(path)?);
+            eprintln!("{}", presenter.context().keep_pipeline_cache(path));
         }
-        let renderer = DeviceRenderer::create(presenter.context())?;
+        let renderer = DeviceRenderer::create(presenter.context(), &options.pipeline_cache)?;
         Ok(Self {
             pacing,
             shown: presenter.shown.clone(),
@@ -87,7 +88,8 @@ impl Host {
 
     /// The frame last presented: width, height and its texels as B, G, R, A bytes.
     pub fn last_frame(&self) -> Option<(u32, u32, Vec<u8>)> {
-        let mut presenter = self.presenter.retained().ok()?;
+        let patience = crate::constants::present::CAPTURE_PATIENCE;
+        let mut presenter = self.presenter.retained_within(patience)?;
         let (shape, bytes) = presenter.last_surface().ok()??;
         drop(presenter);
         Some((shape.width, shape.height, shape.to_bgra(&bytes)))
@@ -107,6 +109,11 @@ impl Host {
     /// The title's pipeline cache is saved then: a run's process ends after this without
     /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
+        if let Ok(renderer) = self.renderer.try_lock() {
+            for line in renderer.kept_lines() {
+                eprintln!("{line}");
+            }
+        }
         let closed = self.presenter.close(Presenter::detach);
         if let Ok(presenter) = self.presenter.retained() {
             match presenter.context().save_pipeline_cache() {
@@ -172,8 +179,13 @@ impl GraphicsHost for Host {
         buffers: &[(CommandBuffer, CommandBuffer)],
         memory: &dyn GuestAccess,
     ) -> Result<Vec<GraphicsEvent>, RegistryError> {
-        self.run_buffers(buffers, memory)
-            .map_err(|error| refuse("submit", error))
+        // At the call, as the trait says: what the buffers put off lands before it returns.
+        let ran = self.run_buffers(buffers, memory);
+        let landed = ran.and_then(|mut events| {
+            events.extend(self.land(memory)?);
+            Ok(events)
+        });
+        landed.map_err(|error| refuse("submit", error))
     }
 
     fn execute(&self, words: &[u32], memory: &dyn GuestAccess) -> Result<(), RegistryError> {

@@ -2,8 +2,9 @@ use super::Translator;
 use super::gfx10::Carried;
 use crate::constants::gfx10::EXPORT_PRIMITIVE;
 use crate::constants::{
-    EXPORT_DEPTH, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST, EXPORT_POSITION_FIRST,
-    EXPORT_POSITION_LAST, EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT, FIELD_FLAGS, HALF_BITS,
+    EXPORT_DEPTH, EXPORT_NULL, EXPORT_PARAMETER_FIRST, EXPORT_PARAMETER_LAST,
+    EXPORT_POSITION_FIRST, EXPORT_POSITION_LAST, EXPORT_RENDER_TARGET_LAST, FIELD_EXPORT,
+    FIELD_FLAGS, HALF_BITS,
 };
 use crate::model::{
     BinaryOp, ColorFormat, Control, Error, ExportTarget, Generation, Instruction, Operation,
@@ -14,6 +15,7 @@ fn target(number: u8) -> Option<ExportTarget> {
     Some(match number {
         0..=EXPORT_RENDER_TARGET_LAST => ExportTarget::RenderTarget(number),
         EXPORT_DEPTH => ExportTarget::Depth,
+        EXPORT_NULL => ExportTarget::Null,
         EXPORT_POSITION_FIRST..=EXPORT_POSITION_LAST => {
             ExportTarget::Position(number - EXPORT_POSITION_FIRST)
         }
@@ -86,6 +88,11 @@ impl Translator<'_> {
         if (self.binary.generation, target) == (Generation::Gfx10, ExportTarget::Position(1)) {
             return self.layer(instruction, control);
         }
+        // `exp null` writes nothing (the ISA's null target); its flags are carried by the
+        // instruction alone, and a gfx10 one was already turned into a depth export above.
+        if target == ExportTarget::Null {
+            return Ok(());
+        }
         // A gfx7 compressed export holds 16-bit floats in every program seen.
         let format = match (self.binary.generation, target) {
             (Generation::Gfx10, ExportTarget::RenderTarget(_)) if control.enable != 0 => {
@@ -93,7 +100,7 @@ impl Translator<'_> {
             }
             _ => ColorFormat::Float16,
         };
-        let values = if control.compressed {
+        let mut values = if control.compressed {
             if !matches!(target, ExportTarget::RenderTarget(_)) {
                 let reason = "a compressed export to something other than a render target";
                 return Err(self.error(instruction, FIELD_FLAGS, reason));
@@ -108,6 +115,13 @@ impl Translator<'_> {
             }
             values
         };
+        // A gfx7 target the device draws in another channel order takes its channels moved.
+        if let (Generation::Gfx7, ExportTarget::RenderTarget(slot)) =
+            (self.binary.generation, target)
+        {
+            let order = self.binary.registers.color_orders[usize::from(slot)];
+            values = order.map(|channel| values[usize::from(channel & 3)]);
+        }
         let lane = self.lane()?;
         let mut guard = (self.known(lane) != Some(true)).then_some(lane);
         // The valid mask tells the hardware which pixels the export covers: a pixel whose

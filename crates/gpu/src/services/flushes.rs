@@ -29,9 +29,15 @@ pub enum Flush {
     TargetCleared,
     /// A kept bindless table that recorded draws use changes (`platform/render/tables.rs`).
     TableChanged,
+    /// Draws that read guest memory when they run (`Bound::Guest`) come before a write of it
+    /// by a dispatch or a packet.
+    LiveRead,
+    /// The wave-model dispatches put off are submitted and waited for (`wave_batch.rs`): only
+    /// their times are kept, in `batch_times.rs`; they end no batch of draws.
+    WaveDispatches,
 }
 
-pub(crate) const NAMES: [&str; 10] = [
+pub(crate) const NAMES: [&str; 12] = [
     "end of pipe",
     "end of shader",
     "wait",
@@ -42,6 +48,8 @@ pub(crate) const NAMES: [&str; 10] = [
     "alone",
     "target cleared",
     "table changed",
+    "live read",
+    "wave dispatches",
 ];
 
 /// Each reason's batches and their draws.

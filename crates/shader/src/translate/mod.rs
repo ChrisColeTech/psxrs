@@ -1,5 +1,6 @@
 mod access;
 mod ancillary;
+mod buffer_atomic;
 mod buffer_stores;
 mod buffers;
 mod built;
@@ -19,6 +20,7 @@ mod dpp_write;
 mod exec_masked;
 mod export;
 mod flow;
+mod gds;
 mod gfx10;
 mod half;
 mod image_address;
@@ -41,6 +43,7 @@ mod quad;
 mod quiet_shared;
 mod registers;
 mod scalar;
+mod scalar_carry;
 mod scalar_masks;
 mod scalar_tables;
 mod sdwa;
@@ -51,6 +54,7 @@ mod start;
 mod truth_table;
 mod typed;
 mod unwritten_memory;
+mod vcc_word;
 mod vector;
 mod vector_carry;
 mod vector_composite;
@@ -64,7 +68,6 @@ mod wave;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::constants::{DWORD_BYTES, FIELD_OPCODE, SOPP_BRANCHES, opcodes::sopp};
-use crate::formats::typed_load_components;
 use crate::model::{
     Class, Control, Error, Generation, Instruction, Operation, Program, ShaderBinary, ValueId,
     ValueKind, ValueType,
@@ -90,9 +93,9 @@ pub(crate) struct Translator<'a> {
     bits: HashMap<ValueKind, ValueId>,
     /// The predicate under which the instruction being translated runs.
     active: ValueId,
-    /// The value of EXEC that some lane of the wave is known to be on in: what the last
-    /// `s_cbranch_execz` that wasn't taken tested, with no join or loop boundary since.
+    /// EXEC (a lane is on) as the last untaken `s_cbranch_execz` saw it, no join or loop since.
     not_empty: Option<ValueId>,
+    image_paths: HashMap<usize, crate::model::WordPath>, // By control flow (`descriptors.rs`).
     /// Branch edges on their way to a target offset.
     pending: BTreeMap<usize, Vec<ValueId>>,
     /// The cube face numbers computed so far (`v_cubeid_f32` results).
@@ -141,16 +144,13 @@ impl Translator<'_> {
                 Ok(())
             }
             Class::Sopp if SOPP_BRANCHES.contains(&opcode) => self.branch(instruction),
-            Class::Sopp if opcode == sopp::S_SENDMSG => self.message(instruction),
+            Class::Sopp if shared::SIGNALS.contains(&opcode) => self.signal(instruction),
             Class::Sop2 if self.added_empty(instruction)? => Ok(()),
             Class::Sop1 | Class::Sop2 | Class::Sopk | Class::Sopc => self.scalar(instruction),
             Class::Smrd => self.scalar_memory(instruction),
             Class::Vop => self.vector(instruction),
             Class::Vintrp => self.interpolate(instruction),
-            Class::Mubuf | Class::Mtbuf if typed_load_components(class, opcode).is_some() => {
-                self.typed_load(instruction)
-            }
-            Class::Mubuf => self.buffer(instruction),
+            Class::Mubuf | Class::Mtbuf => self.buffer_like(instruction),
             Class::Mimg => self.image(instruction),
             Class::Exp => self.export(instruction),
             Class::Ds => self.data_share(instruction),

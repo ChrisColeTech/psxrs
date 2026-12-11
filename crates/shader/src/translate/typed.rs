@@ -10,14 +10,19 @@
 
 use super::Translator;
 use super::built::Descriptor;
+
+#[path = "narrow_load.rs"]
+mod narrow_load;
+#[path = "narrow_store.rs"]
+mod narrow_store;
 use crate::constants::{
     BYTE_TO_DWORD_SHIFT, DATA_FORMAT_WORDS, FIELD_FORMAT, NUMBER_FORMAT_FLOAT, NUMBER_FORMAT_SINT,
     NUMBER_FORMAT_SSCALED, NUMBER_FORMAT_UINT, NUMBER_FORMAT_USCALED,
 };
 use crate::formats::typed_load_components;
 use crate::model::{
-    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, UnaryOp, UntypedFormat,
-    ValueId, ValueKind,
+    BinaryOp, ChannelSelect, Class, Control, Error, Instruction, Operand, ShaderStage, UnaryOp,
+    UntypedFormat, ValueId, ValueKind,
 };
 
 impl Translator<'_> {
@@ -56,6 +61,26 @@ impl Translator<'_> {
             Some(format) => (format.data_format(), format.number_format()),
             None => (control.data_format, control.number_format),
         };
+        let (buffer, descriptor) = self.buffer_resource(instruction, instruction.sources[1])?;
+        if untyped.is_some() {
+            self.program.untyped.push(descriptor.clone());
+        }
+        let descriptor = Descriptor::Words(descriptor);
+        let bytes = self.address(instruction, control, &descriptor)?;
+        // A sub-dword element's channels are fields of a dword: read as integers, in a draw
+        // or a gfx7 dispatch (docs/waves/W2c.md §2).
+        let fields = self.binary.stage != ShaderStage::Compute
+            || self.binary.generation == crate::model::Generation::Gfx7;
+        if fields && Self::narrow(data_format) {
+            return self.narrow_load(
+                instruction,
+                (data_format, number_format),
+                untyped,
+                count,
+                (buffer, &descriptor),
+                bytes,
+            );
+        }
         // Elements made of whole dwords are read as they are; the packed formats need
         // unpacking code that is not written yet. An untyped V# with no data format reads raw
         // dwords.
@@ -64,7 +89,9 @@ impl Translator<'_> {
             Some((_, present)) => *present,
             None if raw => count,
             None => {
-                let reason = format!("data format {data_format} is not translated");
+                let reason = format!(
+                    "data format {data_format} (number format {number_format}) is not translated"
+                );
                 return Err(self.error(instruction, FIELD_FORMAT, reason));
             }
         };
@@ -79,11 +106,12 @@ impl Translator<'_> {
                 return Err(self.error(instruction, FIELD_FORMAT, reason));
             }
         };
-        let (buffer, descriptor) = self.buffer_resource(instruction, instruction.sources[1])?;
-        if untyped.is_some() {
-            self.program.untyped.push(descriptor.clone());
-        }
-        let bytes = self.address(instruction, control, &Descriptor::Words(descriptor))?;
+        // In a dispatch, a formatted element's reads are placed at its dwords so the check
+        // bounds each by the V#'s record (or its bytes) as a dword access is.
+        let record = match self.binary.stage {
+            ShaderStage::Compute => self.record(instruction, control)?,
+            _ => None,
+        };
         let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
         let first = self.binary(BinaryOp::ShiftRightLogical, bytes, shift)?;
         for channel in 0..count {
@@ -95,7 +123,8 @@ impl Translator<'_> {
                 ChannelSelect::Component(component) if component < usize::from(present) => {
                     let step = self.constant(component as u32)?;
                     let dword = self.binary(BinaryOp::Add, first, step)?;
-                    let word = self.word(ValueKind::BufferWord { buffer, dword })?;
+                    self.note_record(record, dword, component as u8)?;
+                    let word = self.guarded_word(ValueKind::BufferWord { buffer, dword })?;
                     match convert {
                         Some(op) => self.unary(op, word)?,
                         None => word,
@@ -111,5 +140,50 @@ impl Translator<'_> {
             self.write(instruction, register, value)?;
         }
         Ok(())
+    }
+
+    /// `buffer_store_format_*` in a gfx7 dispatch: one element in the data format its V# names,
+    /// whole dwords, or an element under a dword (`narrow_store.rs`). The element
+    /// has the V#'s components (`DATA_FORMAT_WORDS`), each from its channel's register or 0 past
+    /// the store's channels, stored as dwords (`translate/buffer_stores.rs`). A data format of 0
+    /// stores the raw dwords.
+    pub(super) fn gfx7_formatted_store(
+        &mut self,
+        instruction: &Instruction,
+        channels: u8,
+    ) -> Result<(), Error> {
+        let Operand::Vgpr(data) = instruction.destination else {
+            return Err(self.untranslated(instruction));
+        };
+        if self.binary.stage != ShaderStage::Compute {
+            let reason = "a formatted store outside a dispatch has no rule";
+            return Err(self.error(instruction, FIELD_FORMAT, reason));
+        }
+        let Operand::Sgpr(resource) = instruction.sources[1] else {
+            return Err(self.untranslated(instruction));
+        };
+        let (_, control) = self.store_words(instruction, resource)?;
+        let format = UntypedFormat::of_gfx7(control)?;
+        let data_format = format.data_format();
+        if narrow_store::narrow_store_fields(data_format).is_some() {
+            return self.narrow_store(instruction, (data, channels), format);
+        }
+        let present = match DATA_FORMAT_WORDS.iter().find(|row| row.0 == data_format) {
+            Some((_, present)) => *present,
+            None if data_format == 0 => channels,
+            None => {
+                let reason = format!("data format {data_format} is not translated");
+                return Err(self.error(instruction, FIELD_FORMAT, reason));
+            }
+        };
+        let mut dwords = Vec::with_capacity(usize::from(present));
+        for channel in 0..present {
+            let dword = match channel < channels {
+                true => self.read(instruction, Operand::Vgpr(data.wrapping_add(channel)))?,
+                false => self.constant(0)?,
+            };
+            dwords.push(dword);
+        }
+        self.store_dwords(instruction, &dwords)
     }
 }

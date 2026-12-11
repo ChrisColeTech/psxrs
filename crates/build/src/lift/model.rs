@@ -52,6 +52,9 @@ pub struct Manifest {
     /// The source the package was built from, as given; `lift-run` serves `/app0` from it.
     #[serde(default)]
     pub source: String,
+    /// The patch folder layered over `source` (docs/13 §6.3); none when the source has no patch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<String>,
     /// The CPU level the code was compiled for (`toolchain::CPU_LEVEL`); none in a build made
     /// before levels were recorded (baseline x86-64).
     #[serde(default, skip_serializing_if = "Option::is_none")]

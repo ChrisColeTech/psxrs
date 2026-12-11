@@ -5,7 +5,8 @@ use ash::vk;
 use crate::model::pipeline_state::Blend;
 
 /// A render target: a host image keyed by the guest address the registers give it, of
-/// `width` x `height` at level 0, with `levels` levels, of which a draw draws into `level`.
+/// `width` x `height`, with `levels` levels and `layers` layers: a draw draws into `level` and
+/// `layer` (gfx7's `CB_COLOR0_VIEW` slices).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct TargetSpec {
     pub address: u64,
@@ -14,6 +15,9 @@ pub(crate) struct TargetSpec {
     pub format: vk::Format,
     pub levels: u32,
     pub level: u32,
+    /// The image's layer count, and the layer this draw draws into.
+    pub layers: u32,
+    pub layer: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,6 +27,20 @@ pub(crate) struct DepthSpec {
     pub clear: Option<f32>,
     /// The value its stencil plane is cleared to before the draw.
     pub stencil_clear: Option<u32>,
+    /// Its stencil plane's guest address: a texture there reads the plane (`StencilPlanes`).
+    pub stencil_plane: Option<u64>,
+}
+
+impl DepthSpec {
+    /// A depth target the draw neither clears nor names a stencil plane of.
+    pub fn new(target: TargetSpec) -> Self {
+        Self {
+            target,
+            clear: None,
+            stencil_clear: None,
+            stencil_plane: None,
+        }
+    }
 }
 
 /// One colour output: the pixel program's export `index` (its output location and the
@@ -41,10 +59,53 @@ pub(crate) struct ColorSpec {
 }
 
 impl super::DrawRequest {
-    /// Every target the draw draws into: its colour targets, then its depth target.
+    /// The images the draw's stages store texels to, which the device binds as storage images
+    /// and writes back after the draw.
+    pub fn stored_images(&self) -> impl Iterator<Item = &super::StoredImageSpec> + '_ {
+        let stages = [Some(&self.vertex), self.pixel.as_ref()];
+        stages
+            .into_iter()
+            .flatten()
+            .flat_map(|stage| stage.stored())
+    }
+
+    /// Whether a stage binds a buffer from guest memory itself (`Bound::Guest`), which the
+    /// device reads when the draw runs, not when it is recorded.
+    pub fn reads_live(&self) -> bool {
+        let stages = [Some(&self.vertex), self.pixel.as_ref()];
+        let live = |stage: &super::StageRequest| {
+            let guest = |(_, bound): &(u32, super::Bound)| matches!(bound, super::Bound::Guest(_));
+            stage.bound.iter().any(guest)
+        };
+        stages.into_iter().flatten().any(live)
+    }
+
+    /// Every target the draw draws into: its colour targets, then a render target its pixel
+    /// program stores texels to, then its depth target.
     pub fn drawn_into(&self) -> impl Iterator<Item = super::TargetSpec> + '_ {
         let colors = self.colors.iter().map(|color| color.target);
-        colors.chain(self.depth.map(|depth| depth.target))
+        let stored = self
+            .stored_images()
+            .filter(|spec| spec.target)
+            .map(|spec| spec.target_spec());
+        colors
+            .chain(stored)
+            .chain(self.depth.map(|depth| depth.target))
+    }
+
+    /// The depth target's address when the draw only reads its depth plane (no depth write or
+    /// clear; the stencil plane may be written): the draw may then sample that depth too, as
+    /// the target is attached read-only (`platform/render/record.rs`).
+    pub fn read_only_depth(&self) -> Option<u64> {
+        let depth = self.depth.as_ref()?;
+        (!self.depth_test.write && depth.clear.is_none()).then_some(depth.target.address)
+    }
+
+    /// The targets a draw may not also sample: those it draws into, but a read-only depth.
+    pub fn written_targets(&self) -> impl Iterator<Item = u64> + '_ {
+        let read = self.read_only_depth();
+        let drawn = self.drawn_into().map(|spec| spec.address);
+        drawn.filter(move |address| Some(*address) != read)
     }
 
     /// The colour output of export 0, if it has one (the PS4's only colour target).
@@ -71,8 +132,13 @@ impl TargetSpec {
         self.format == vk::Format::D32_SFLOAT_S8_UINT
     }
 
-    /// Whether both are the same image, whatever level each draws into.
+    /// Whether both are the same image, whatever level or layer each draws into.
     pub fn same_image(&self, other: &TargetSpec) -> bool {
-        TargetSpec { level: 0, ..*self } == TargetSpec { level: 0, ..*other }
+        let clear = |spec: TargetSpec| TargetSpec {
+            level: 0,
+            layer: 0,
+            ..spec
+        };
+        clear(*self) == clear(*other)
     }
 }

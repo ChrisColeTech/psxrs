@@ -4,6 +4,8 @@ pub const HEADER: &str = r#"
 #else
 #define LX_FMA_FUNCTION
 #endif
+#include <stdio.h>
+#include <stdlib.h>
 
 /* `LX_TAIL return f(c);` replaces this function with f: a jump, after its host stack is given
    back. clang makes it one or reports an error, at any optimisation level. f must have this
@@ -46,6 +48,9 @@ typedef struct Cpu {
   uint32_t boundary_hit, dispatch_kind;
   uint64_t dispatch_source, return_slot;
   uint64_t left_slot, left_back, left_site; /* the newest call the guest left (c_unwind.rs) */
+  /* The gfx-tagged address resolver: `(low,size,write) -> 1` when the run committed and
+     CPU-mapped the low range. Zero in a harness without a console memory model. */
+  uint64_t (*gfx_resolve)(uint64_t address, uint32_t size, int write);
 } Cpu;
 _Static_assert(offsetof(Cpu,ymm)==192,"Cpu.ymm ABI");
 _Static_assert(offsetof(Cpu,mxcsr)==704,"Cpu.mxcsr ABI");
@@ -113,51 +118,6 @@ static inline int lx_cond(const LazyFlags *f, int cc) {
   case LX_NS:return !s; case LX_P:return p; case LX_NP:return !p;
   case LX_L:return s!=o; case LX_GE:return s==o; case LX_LE:return z||s!=o;
   default:return !z&&s==o; }
-}
-static inline int lx_range(Cpu *c, uint64_t a, uint32_t n) {
-  if (LX_OUTSIDE(c,a,n)) { c->unsupported_address=a;
-    c->unsupported_class=5; c->halted=1; return 0; } return 1;
-}
-static inline uint64_t lx_load(Cpu *c, uint64_t a, uint32_t n) {
-  return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
-}
-static inline void lx_store(Cpu *c, uint64_t a, uint32_t n, uint64_t v) {
-  if (lx_range(c,a,n)) lx_guest_put(LX_MEMORY_BASE(c)+a,n,v);
-}
-/* Stores `value` if memory still holds `*seen`, in one atomic step; if not, reads what it holds
-   into `*seen` and returns 0. A bad address has stopped the run, so the caller's loop must end. */
-static inline int lx_cas(Cpu *c,uint64_t a,uint32_t n,uint64_t *seen,uint64_t value) {
-  if (!lx_range(c,a,n)) return 1;
-  void *p=(void*)(uintptr_t)(LX_MEMORY_BASE(c)+a); uint8_t same;
-#if defined(LX_NATIVE_X86) /* the instruction itself: the address may be unaligned */
-#define LX_CAS(T,M) {T e=(T)*seen;__asm__ volatile("lock cmpxchg %3,%1\n\tsete %0" \
-    :"=q"(same),"+m"(*(M*)p),"+a"(e):"r"((T)value):"cc","memory");*seen=e;}
-#else
-#define LX_CAS(T,M) {T e=(T)*seen;same=__atomic_compare_exchange_n((T*)p,&e,(T)value,0, \
-    __ATOMIC_SEQ_CST,__ATOMIC_SEQ_CST);*seen=e;}
-#endif
-  if (n==1) LX_CAS(uint8_t,lx_any1) else if (n==2) LX_CAS(uint16_t,lx_any2)
-  else if (n==4) LX_CAS(uint32_t,lx_any4) else LX_CAS(uint64_t,lx_any8)
-#undef LX_CAS
-  return same;
-}
-static inline int lx_cas16(Cpu *c,uint64_t a,uint64_t *low,uint64_t *high,uint64_t new_low,
-                           uint64_t new_high) {
-  if (!lx_range(c,a,16)) return 0;
-#if defined(LX_NATIVE_X86)
-  uint8_t same; __asm__ volatile("lock cmpxchg16b %1\n\tsete %0"
-    :"=q"(same),"+m"(*(unsigned __int128*)(uintptr_t)(LX_MEMORY_BASE(c)+a)),"+a"(*low),"+d"(*high)
-    :"b"(new_low),"c"(new_high):"cc","memory");
-  return same;
-#else
-  uint64_t l=lx_load(c,a,8), h=lx_load(c,a+8,8); int same=l==*low&&h==*high;
-  if (same) { lx_store(c,a,8,new_low); lx_store(c,a+8,8,new_high); } else { *low=l; *high=h; }
-  return same;
-#endif
-}
-/* A host import returns like a guest function: pop the return address its caller pushed. */
-static inline void lx_import_return(Cpu *c) {
-  uint64_t rsp=c->gpr[4]; c->rip=lx_load(c,rsp,8); c->gpr[4]=rsp+8;
 }
 static inline uint64_t lx_sx(uint64_t v, uint32_t w) {
   uint64_t m=lx_mask(w), s=1ull<<(w-1); v&=m; return (v^s)-s;

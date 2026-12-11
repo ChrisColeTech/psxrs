@@ -111,6 +111,7 @@ impl BinaryOp {
             Self::Add => Some(left.wrapping_add(right)),
             Self::Subtract => Some(left.wrapping_sub(right)),
             Self::Multiply => Some(left.wrapping_mul(right)),
+            Self::UnsignedDivide => (right != 0).then(|| left / right),
             Self::MultiplyHighUnsigned => Some(((u64::from(left) * u64::from(right)) >> 32) as u32),
             Self::MultiplyHighSigned => {
                 let product = i64::from(left.cast_signed()) * i64::from(right.cast_signed());
@@ -123,6 +124,7 @@ impl BinaryOp {
             Self::FloatAdd => float(a + b),
             Self::FloatSubtract => float(a - b),
             Self::FloatMultiply => float(a * b),
+            Self::FloatDivide => float(a / b),
             Self::FloatMinimum => float(a.min(b)),
             Self::FloatMaximum => float(a.max(b)),
             Self::LegacyMultiply => float(if a == 0.0 || b == 0.0 { 0.0 } else { a * b }),

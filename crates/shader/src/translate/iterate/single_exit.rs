@@ -6,7 +6,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::model::{Generation, ShaderStage, ValueId};
+use crate::constants::{FIELD_BRANCH, LOOP_MANY_EXITS};
+use crate::model::{Error, Generation, Instruction, ShaderStage, SubgroupOp, ValueId, ValueKind};
 use crate::translate::Translator;
 
 impl Translator<'_> {
@@ -39,5 +40,23 @@ impl Translator<'_> {
         edges.push(arrived);
         self.pending.insert(target, edges);
         true
+    }
+
+    /// A loop the group turns together (`group_again`) must have one way out: a thread that
+    /// is done goes on turning, so the predicate its exits make at the last turn is not its
+    /// own; only the one exit's `arrived` is.
+    pub(super) fn check_group_exits(
+        &self,
+        header: &Instruction,
+        one_way_out: bool,
+    ) -> Result<(), Error> {
+        let grouped = self.program.loops.last().is_some_and(|last| {
+            let kind = self.kind_of(last.again);
+            matches!(kind, Some(ValueKind::Subgroup(SubgroupOp::AnyInGroup, _)))
+        });
+        if grouped && !one_way_out {
+            return Err(self.error(header, FIELD_BRANCH, LOOP_MANY_EXITS));
+        }
+        Ok(())
     }
 }

@@ -40,6 +40,21 @@ pub fn base(patch: &Identity, candidates: &[Identity]) -> Option<usize> {
     best
 }
 
+/// The index of `application`'s patch among `candidates`: a patch with the application's title id;
+/// of several, the greatest version, then the first listed.
+pub fn patch(application: &Identity, candidates: &[Identity]) -> Option<usize> {
+    let mut best: Option<usize> = None;
+    for (index, candidate) in candidates.iter().enumerate() {
+        if !candidate.is_patch() || candidate.title_id != application.title_id {
+            continue;
+        }
+        if best.is_none_or(|held| candidate.version > candidates[held].version) {
+            best = Some(index);
+        }
+    }
+    best
+}
+
 /// The paths of the next layer down that no layer above it holds (`held`), in path order. Then
 /// `held` has them too. A path is hidden whatever its file is: a file that is no module in a
 /// patch hides the application's module there.

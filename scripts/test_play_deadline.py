@@ -77,7 +77,8 @@ class Deadlines(unittest.TestCase):
     def test_blocked_pipe_read_is_cancelled_joined_and_closed(self):
         stream = BlockingStream()
         start = time.monotonic()
-        with mock.patch('builtins.open', return_value=stream), \
+        # The transport seam both hosts open through (named pipe or Unix socket).
+        with mock.patch('play_control._connect', return_value=stream), \
                 mock.patch('play_control.read_chunk', side_effect=lambda stream, size:
                            stream.read(size)), \
                 mock.patch('play_deadline.cancel_io', side_effect=lambda thread:
@@ -93,7 +94,7 @@ class Deadlines(unittest.TestCase):
         stream = mock.MagicMock()
         stream.__enter__.return_value = stream
         stream.read.side_effect = [b'pressed Cross', OSError('broken')]
-        with mock.patch('builtins.open', return_value=stream), \
+        with mock.patch('play_control._connect', return_value=stream), \
                 mock.patch('play_control.read_chunk', side_effect=lambda stream, size:
                            stream.read(size)):
             with self.assertRaisesRegex(OSError, 'incomplete control reply'):
@@ -108,7 +109,7 @@ class Deadlines(unittest.TestCase):
         self.assertFalse(io.call_args.args[0].is_alive())
 
     def test_missing_pipe_open_has_total_bound(self):
-        with mock.patch('builtins.open', side_effect=OSError('absent')):
+        with mock.patch('play_control._connect', side_effect=OSError('absent')):
             with self.assertRaises(TimeoutError):
                 play_control.pipe(123, 'status', .02)
 

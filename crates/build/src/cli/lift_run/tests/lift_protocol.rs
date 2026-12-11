@@ -1,4 +1,4 @@
-use super::Bound;
+use super::imports::Bound;
 
 /// The runner's thread-finish request (`LX_KEY_NEXT`) names the runtime's own call; any other
 /// index names a host import of the title, and one past them is refused. Each is bound to the

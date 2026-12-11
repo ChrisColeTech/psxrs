@@ -1,4 +1,18 @@
-use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
+use super::{ImageShape, Program, ShaderRegisters, ValueId, VertexInput, WordPath};
+
+/// `count` descriptor words at `location` when the caller supplied them, zero-extended to `N`.
+pub(crate) fn descriptor<const N: usize>(
+    registers: &ShaderRegisters,
+    location: &WordPath,
+    count: usize,
+) -> Option<[u32; N]> {
+    let words = registers.words(location, count)?;
+    let mut descriptor = [0; N];
+    for (slot, word) in descriptor.iter_mut().zip(words) {
+        *slot = *word;
+    }
+    Some(descriptor)
+}
 
 /// A V#. `descriptor` holds its words when the caller supplied them: inline user data always,
 /// a table only when `ShaderRegisters::tables` covers it. Otherwise the draw reads them at
@@ -7,6 +21,9 @@ use super::{ImageShape, Program, ValueId, VertexInput, WordPath};
 pub struct BufferResource {
     pub value: ValueId,
     pub location: WordPath,
+    /// The program stores dwords to it (`Operation::StoreDword`), so a draw binds guest
+    /// memory itself instead of a copy (`renderer/bound.rs`).
+    pub stored: bool,
     pub descriptor: Option<[u32; 4]>,
     pub descriptor_set: u32,
     pub binding: u32,
@@ -20,6 +37,9 @@ pub struct ImageResource {
     pub short_descriptor: bool,
     /// The shape the module declares, which is the view the draw binds.
     pub shape: ImageShape,
+    /// The program stores texels to it (`Operation::StoreTexel`), so a draw binds it as a
+    /// storage image and writes it back (`renderer/bound.rs`, `docs/waves/M7.md` §20).
+    pub stored: bool,
     pub descriptor: Option<[u32; 8]>,
     pub descriptor_set: u32,
     pub binding: u32,
@@ -125,11 +145,37 @@ pub struct ResourcePlan {
     /// Where the word block holds a dispatch's size in threads, as three words (x, y, z),
     /// when the dispatch may end inside a group. They come after every other word.
     pub thread_limits: Option<u32>,
+    /// Where a dispatch's word block holds one word per buffer in `buffers`, in that order:
+    /// the bytes its binding starts before the V#'s base (a multiple of 4; 0 unless the runner
+    /// binds it aligned down, `gpu` `wave_lane_places.rs`). After every other word.
+    /// reference-matched: shadPS4 `video_core/renderer_vulkan/vk_rasterizer.cpp:872-879`.
+    pub offsets: Option<u32>,
     /// The vertex input locations the compiled module declares.
     pub vertex_inputs: Vec<VertexInput>,
     /// Where each gfx7 untyped load's V# is, in program order: the draw reads word 3 of each
     /// for `ShaderRegisters::untyped_formats`.
     pub untyped: Vec<WordPath>,
+}
+
+impl ResourcePlan {
+    /// The Global Data Share's binding, one after the guest map, when a module uses it
+    /// (`Operation::Shared { gds }`): one storage buffer, kept across dispatches.
+    pub fn gds_binding(&self, uses_gds: bool) -> Option<u32> {
+        if !uses_gds {
+            return None;
+        }
+        let bindings = self.buffers.len()
+            + self.images.len()
+            + self.samplers.len()
+            + self.fetched.len()
+            + self.built.len()
+            + self.built_images.len()
+            + self.table_images.len()
+            + self.table_samplers.len();
+        let after =
+            usize::from(self.words_binding.is_some()) + usize::from(self.guest_map.is_some());
+        u32::try_from(bindings + after).ok()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

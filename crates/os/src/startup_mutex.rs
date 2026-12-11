@@ -78,11 +78,13 @@ pub(crate) fn register(registry: &mut Registry, state: State) -> Result<(), Regi
 type Answer = Result<Value, RegistryError>;
 
 fn run(args: &dyn Args, state: &State, name: &'static str, call: Call) -> Answer {
-    match call {
+    let answer = match call {
         Call::Lock(patience) => lock(args, state, name, patience),
         Call::Unlock => unlock_mutex(args, state),
         Call::Destroy => image::destroy(args, state),
-    }
+    };
+    image::trace(args, name, &answer);
+    answer
 }
 
 /// The mutex a handle names, creating it from a static initializer; `None` if destroyed.
@@ -139,8 +141,12 @@ fn lock(
                 object.depth = object.depth.saturating_add(1);
                 return Ok(Value::Integer(0));
             }
-            // A timed relock by the owner waits out its time, whatever the mutex's type.
-            if deadline.is_none() && (object.kind == ERROR_CHECK || !blocking) {
+            // A relock by the owner: error-checking and adaptive return EDEADLK (shadPS4Plus
+            // `mutex.cpp` `SelfLock`), a non-blocking one returns EBUSY. A timed one waits out
+            // its time below, whatever the mutex's type.
+            if deadline.is_none()
+                && (!blocking || object.kind == ERROR_CHECK || object.kind == ADAPTIVE)
+            {
                 return Ok(Value::Integer(if blocking { DEADLOCK } else { BUSY }));
             }
         }

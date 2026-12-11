@@ -1,13 +1,18 @@
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 use super::model::LiftError;
 use crate::constants::compile;
 
+pub(super) mod clang_command;
 mod discovery;
 mod identity;
 mod link_paths;
 mod part_relink;
+#[cfg(not(windows))]
+mod runner_object;
+pub(super) use clang_command::command;
+pub use discovery::clang;
 pub use identity::identity;
 #[cfg(test)]
 pub use identity::identity_of;
@@ -15,18 +20,35 @@ pub mod parts;
 pub mod split_link;
 pub use split_link::kept as kept_parts;
 
-/// `-march=x86-64-v3` (AVX2, BMI2, FMA): the host lifted code runs on, not the guest's CPU.
-/// LIFT-SPEED item 7 / E1: `-O3` and this level against `-O2` for baseline x86-64. A package is
-/// built where it is played; the manifest records the level (`CPU_LEVEL`) and `lift-run` refuses a
-/// CPU without it (`cpu_level.rs`) rather than let the image crash.
-/// `LX_GUEST_LINKED`: the guest window's base and bound are values given at link (W-ABI), so a
-/// package's bound is chosen when it is linked and changing it compiles nothing.
+/// `-march=x86-64-v3` (AVX2, BMI2, FMA; LIFT-SPEED E1): the host's level, recorded as `CPU_LEVEL`;
+/// `lift-run` refuses a CPU without it (`cpu_level.rs`) rather than let the image crash.
+/// `LX_GUEST_LINKED`: the guest window's base and bound are given at link (W-ABI), so changing a
+/// package's bound compiles nothing. On arm64 `-ffp-contract=off` is mandatory (docs/13 §0.2: else
+/// `a*b+c` becomes `fmadd`), and on macOS the image names its floor (D-M5), not the SDK's version.
+#[cfg(target_arch = "x86_64")]
 pub const FLAGS: [&str; 3] = ["-O3", "-march=x86-64-v3", "-DLX_GUEST_LINKED"];
+#[cfg(all(not(target_arch = "x86_64"), target_os = "macos"))]
+pub const FLAGS: [&str; 4] = [
+    "-O3",
+    "-ffp-contract=off",
+    compile::MACOS_VERSION_MIN,
+    "-DLX_GUEST_LINKED",
+];
+#[cfg(not(any(target_arch = "x86_64", target_os = "macos")))]
+pub const FLAGS: [&str; 3] = ["-O3", "-ffp-contract=off", "-DLX_GUEST_LINKED"];
 /// The `-march` level in `FLAGS`, as the manifest records it.
+#[cfg(target_arch = "x86_64")]
 pub const CPU_LEVEL: &str = "x86-64-v3";
-/// How `lift-image.exe` is linked, as one image or beside parts.
+/// Elsewhere the manifest records the host ISA, which `cpu_level::check` accepts (docs/13 §4.6).
+#[cfg(not(target_arch = "x86_64"))]
+pub const CPU_LEVEL: &str = "arm64";
+/// The Windows image: a PE `.exe` at a fixed base (0x180000000), no dynamic base. That base is in
+/// arm64's dyld shared region, so macOS links a PIE `MH_DYLIB` (`DYLIB_LINK`, docs/13 §4.6).
 pub const IMAGE_FLAGS: &str =
     "-Wl,--no-insert-timestamp,--disable-dynamicbase,--image-base,0x180000000";
+/// The macOS dylib link (docs/13 §3.3, §4.6): a PIE `MH_DYLIB`; runner symbols resolve at load.
+#[cfg(not(windows))]
+const DYLIB_LINK: [&str; 2] = ["-dynamiclib", "-Wl,-undefined,dynamic_lookup"];
 
 /// Added for the dispatch table alone. LLVM's block placement takes time quadratic in a function's
 /// blocks, and the table is one function with a block per guest function (40,000 cases took 25 to
@@ -79,6 +101,9 @@ pub fn images(
     };
     let planned = parts::plan(&units, limits);
     if planned.is_empty() {
+        // On Windows the guest window values come from the runner (`runner.c`); on macOS they come
+        // from the runner too (M5b): the runtime is compiled without `LX_PART`, which would give
+        // the image its own copy of `lx_guest_base`/`lx_guest_bound` (docs/13 §4.6).
         let runtime = super::runtime::compile(clang, root, false)?;
         return link(clang, root, &[objects, &[runtime]].concat());
     }
@@ -113,14 +138,6 @@ pub fn relink(
     }
 }
 
-pub fn clang() -> Result<PathBuf, LiftError> {
-    discovery::resolve(
-        std::env::var_os("PSXRS_LLVM_MINGW").map(PathBuf::from),
-        &std::env::current_exe()?,
-        Path::new(r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw"),
-    )
-}
-
 /// How a failed tool ended, and what it printed. A tool that crashed or was ended from outside
 /// may have printed nothing, and then its exit code is all there is. Windows' own codes, such as
 /// an access violation's, are in hex.
@@ -133,9 +150,15 @@ pub fn failure(output: &Output) -> String {
 }
 
 pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, LiftError> {
-    let output = root.join("lift-image.exe");
+    let output = root.join(crate::constants::host::IMAGE);
     let response = root.join("objects.rsp");
-    let inputs = objects
+    // On macOS the runner is compiled separately and linked beside the lifted objects (docs/13
+    // §3.3, M5b); on Windows it is passed to the link as `runner.c` source below.
+    #[cfg(windows)]
+    let inputs: Vec<PathBuf> = objects.to_vec();
+    #[cfg(not(windows))]
+    let inputs: Vec<PathBuf> = [objects, &[runner_object::compile(clang, root)?]].concat();
+    let inputs = inputs
         .iter()
         .map(|object| {
             object.strip_prefix(root).map_or_else(
@@ -147,13 +170,20 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
         .collect::<Vec<_>>()
         .join("\n");
     std::fs::write(&response, inputs)?;
-    let mut command = Command::new(clang);
-    command.current_dir(root).args(FLAGS).arg("runner.c");
-    let result = command
+    let mut command = command(clang)?;
+    command.current_dir(root).args(FLAGS);
+    // On Windows the image is the runner executable (`runner.c` linked in) at its PE base;
+    // elsewhere it is a dylib of the lifted objects and the runner, which defines
+    // `lx_host_import`/`lx_trace_instruction` and serves the Rust player through
+    // `lx_guest_prepare`/`lx_runner_run` (docs/13 §3.3).
+    #[cfg(windows)]
+    command
+        .arg("runner.c")
         .arg("@objects.rsp")
-        .args([IMAGE_FLAGS, "-o"])
-        .arg("lift-image.exe")
-        .output()?;
+        .args([IMAGE_FLAGS, "-o"]);
+    #[cfg(not(windows))]
+    command.arg("@objects.rsp").args(DYLIB_LINK).arg("-o");
+    let result = command.arg(crate::constants::host::IMAGE).output()?;
     if !result.status.success() {
         return Err(LiftError(format!("lift link failed: {}", failure(&result))));
     }
@@ -161,9 +191,9 @@ pub fn link(clang: &Path, root: &Path, objects: &[PathBuf]) -> Result<PathBuf, L
 }
 
 #[cfg(test)]
-#[path = "tests/tool_failures.rs"]
-pub(super) mod tool_failures;
-
-#[cfg(test)]
 #[path = "tests/toolchain.rs"]
 mod tests;
+#[cfg(test)]
+#[cfg(windows)]
+#[path = "tests/tool_failures.rs"]
+pub(super) mod tool_failures;

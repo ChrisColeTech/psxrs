@@ -1,6 +1,6 @@
-"""A required capture that times out while the game is only slow is retried once (lane 2's
-f6-neptunia-regress run, 2026-12-04); a player that stopped answering or flipping, or a second
-timeout, still ends the run. Stand-in run: the test's clock, status and pipe."""
+"""Bounded capture recovery: ambiguous timeouts wait for late files; completed busy replies
+can be reissued after frame progress without resetting the deadline. Stand-in run: the test's
+clock, status and pipe; no game or device."""
 from pathlib import Path
 import sys
 import tempfile
@@ -102,11 +102,130 @@ class CaptureRetry(unittest.TestCase):
         retry = self.retries(run)[0]
         self.assertEqual((retry['outcome'], retry['waited']), ('timed out again', 30.0))
 
+    def test_a_busy_presenter_is_asked_again_once_the_frames_advance(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, 'captured'], lands_on=2, advance=0)
+        statuses = iter([0, 0, 0, 5])
+
+        def check():
+            run.clock += 1.0
+            run.frames += next(statuses, 5)
+
+        run.check = check
+        path = run.capture('crawl')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 2)
+        self.assertEqual(self.retries(run)[0]['outcome'], 'taken')
+
+    def test_a_long_cold_frame_leaves_the_file_its_whole_wait(self):
+        # firstlight-walk, W1 2026-12-10: the frames advanced 29.9 s into the retry.
+        run = Run(self.folder, [TIMED_OUT, TIMED_OUT], lands_on=0, advance=0)
+        statuses = iter([0] * 40 + [5])
+
+        def check():
+            run.clock += 1.0
+            run.frames += next(statuses, 5)
+            if run.clock >= 165.0:  # the file comes ~24 s after the frames advanced
+                target = run.game / 'captures' / '001-watch.png'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b'png')
+
+        run.check = check
+        path = run.capture('watch')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 2)
+        self.assertEqual(self.retries(run)[0]['outcome'], 'taken')
+
+    def test_frames_stopped_past_their_wait_end_the_run(self):
+        run = Run(self.folder, [TIMED_OUT], lands_on=0, advance=0)
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('watch')
+        self.assertIn('its frames stopped at 100', str(stopped.exception))
+        self.assertGreaterEqual(run.clock - 100.0, play_capture_retry.FRAMES_WAIT)
+
     def test_any_other_capture_error_still_stops_at_once(self):
         run = Run(self.folder, ['error: no frame yet'], lands_on=0)
         with self.assertRaises(play_lift_run.Stop):
             run.capture('watch')
         self.assertEqual((run.captures, self.retries(run)), (1, []))
+
+    def test_completed_busy_replies_are_reissued_after_new_frame_progress(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, busy, 'captured'], lands_on=3)
+        requested_frames = []
+        control = run.control
+
+        def tracked(line, timeout=10):
+            requested_frames.append(run.frames)
+            return control(line, timeout)
+
+        run.control = tracked
+        path = run.capture('cold-load')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 3)
+        self.assertTrue(all(b > a for a, b in zip(requested_frames, requested_frames[1:])))
+
+    def test_perpetual_busy_never_resets_the_fixed_file_deadline(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy] * 100, lands_on=0)
+        with self.assertRaises(play_lift_run.Stop):
+            run.capture('cold-load')
+        self.assertGreater(run.captures, 2)
+        self.assertLessEqual(run.clock, 101.0 + play_capture_retry.RETRY_WAIT)
+
+    def test_busy_is_not_reissued_without_further_frame_progress(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, busy], lands_on=0)
+
+        def check():
+            run.clock += 1.0
+            if run.clock == 101.0:
+                run.frames += 1
+
+        run.check = check
+        with self.assertRaises(play_lift_run.Stop):
+            run.capture('cold-load')
+        self.assertEqual(run.captures, 2)
+
+    def test_status_loss_after_busy_stops_without_another_capture(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, busy], lands_on=0)
+
+        def check():
+            run.clock += 1.0
+            run.frames += 1
+            run.mute = run.clock >= 102.0
+
+        run.check = check
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('cold-load')
+        self.assertIn('not answering its status', str(stopped.exception))
+        self.assertEqual(run.captures, 2)
+
+    def test_replacement_hard_error_is_not_hidden_by_waiting_for_a_file(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, 'error: cannot write capture'], lands_on=0)
+        with self.assertRaises(play_lift_run.Stop) as stopped:
+            run.capture('cold-load')
+        self.assertIn('cannot write capture', str(stopped.exception))
+        self.assertEqual(run.clock, 101.0)
+
+    def test_transport_timeout_after_busy_reissue_waits_for_the_late_file(self):
+        busy = 'error: game capture unavailable: no retained game frame'
+        run = Run(self.folder, [busy, busy, TIMED_OUT], lands_on=0)
+
+        def check():
+            run.clock += 1.0
+            run.frames += 1
+            if run.clock >= 107.0:
+                target = run.game / 'captures' / '001-cold_load.png'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b'png')
+
+        run.check = check
+        path = run.capture('cold-load')
+        self.assertTrue(path.is_file())
+        self.assertEqual(run.captures, 3)
 
 
 if __name__ == '__main__':

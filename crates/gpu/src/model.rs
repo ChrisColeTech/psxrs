@@ -1,5 +1,7 @@
+pub mod cache_record;
 pub mod color_state;
 pub mod descriptors;
+mod dispatch;
 mod draw;
 pub mod draw_state;
 pub mod gfx10;
@@ -9,9 +11,11 @@ pub mod stencil_state;
 mod surface;
 pub mod texture_format;
 pub mod tiling;
+pub mod words;
 
 use std::time::Duration;
 
+pub use dispatch::Dispatch;
 pub use draw::{Draw, Indices};
 pub use registers::Registers;
 pub use surface::{DisplayFormat, SurfaceShape, fit};

@@ -86,7 +86,7 @@ impl Commands {
     }
 
     /// Queue submissions the device accepted so far.
-    #[cfg(test)]
+    #[cfg(all(test, windows))]
     pub fn submissions(&self) -> u64 {
         self.submissions
     }

@@ -1,14 +1,19 @@
 mod backend;
 mod census;
 mod constants;
+mod draw_store;
 mod formats;
+mod lane;
 mod model;
 mod passes;
 mod translate;
+mod wave;
 
 pub use census::Census;
 pub use constants::guest_map;
-pub use constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
+pub use constants::wave as wave_layout;
+pub use constants::{COLOR_IN_ORDER, COLOR_SWAPPED_ORDER, SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
+pub use lane::{DescriptorKind, DescriptorRead, compile_lane, dispatch_reads};
 pub use model::gfx10;
 pub use model::{
     AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
@@ -26,6 +31,7 @@ pub use model::{
     TexelNumber, UnaryOp, UntypedFormat, UserReads, UserWord, Value, ValueId, ValueKind, ValueType,
     VertexInput, WordPath, Work, mnemonic,
 };
+pub use wave::{WaveEntry, WaveImage, WaveModule, compile_wave};
 
 use constants::{
     DWORD_BYTES, ERROR_BUFFER_FORM, ERROR_NOT_COMPUTE, ERROR_UNCHECKED_STORE, ERROR_WAVE_SIZE,
@@ -37,8 +43,7 @@ pub fn disassemble(generation: Generation, code: &[u8]) -> Result<Vec<Instructio
     formats::decode_all(generation, code)
 }
 
-/// Decodes every instruction in a gfx10 program's code as gfx10 records, including whatever
-/// follows `s_endpgm`. The wave size comes from the program's shader object.
+/// Decodes a gfx10 program's code as gfx10 records, past `s_endpgm` too (its object's wave size).
 pub fn disassemble_gfx10(
     wave: gfx10::WaveSize,
     code: &[u8],
@@ -72,8 +77,7 @@ pub fn has_translation(instruction: &Instruction) -> bool {
     translate::has_translation(instruction)
 }
 
-/// The number of loops in a decoded program (headers that a backward branch names), or the
-/// branch that makes a loop the translator refuses and why.
+/// The loops in a decoded program (backward branches' headers), or the refused branch and why.
 pub fn natural_loops(instructions: &[Instruction]) -> Result<usize, FlowRefusal> {
     translate::loop_plan(instructions).map(|plan| plan.latches.len())
 }
@@ -107,7 +111,7 @@ pub fn fetch_plan(binary: &ShaderBinary) -> Result<FetchPlan, Error> {
         program => program?,
     };
     verify(&program)?;
-    Ok(FetchPlan::new(program))
+    Ok(FetchPlan::new(program, binary.generation))
 }
 
 /// Checks a program's block shape, definition order and operand types.
@@ -125,9 +129,10 @@ pub fn compile(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
 }
 
 fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
+    crate::formats::draw_dump::write(binary);
     let mut ir = decode(binary)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
-    if ir.block.iter().any(model::writes_memory) {
+    if ir.block.iter().any(model::writes_memory) && !draw_store::draw_store(binary, &ir) {
         return Err(Error::Dispatch(ERROR_UNCHECKED_STORE.into()));
     }
     emit(binary, ir, analysis)

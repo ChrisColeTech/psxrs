@@ -80,14 +80,11 @@ impl Format {
     }
 }
 
-/// What `sceAudioOutOpen`'s arguments ask for, or the console error they earn. `Ok(None)` is
-/// a valid request this implementation does not carry yet (an eight-channel format).
-pub(crate) fn requested(
-    port_type: u64,
-    frames: u64,
-    rate: u64,
-    param: u64,
-) -> Result<Option<Format>, u64> {
+/// What `sceAudioOutOpen`'s arguments ask for, or the console error they earn. Formats 2/5/6/7
+/// are the eight-channel ones (`S16_8CH`, `Float_8CH`, `S16_8CH_Std`, `Float_8CH_Std`); the
+/// console's default 8-channel layout plays as eight interleaved channels.
+/// reference-matched: shadPS4 `audio/audioout.h` (`OrbisAudioOutParamFormat`).
+pub(crate) fn requested(port_type: u64, frames: u64, rate: u64, param: u64) -> Result<Format, u64> {
     if !PORT_TYPES.contains(&port_type) {
         return Err(INVALID_PORT_TYPE);
     }
@@ -105,23 +102,30 @@ pub(crate) fn requested(
         return Err(INVALID_FORMAT);
     }
     Ok(match format {
-        0 => Some(Format {
+        0 => Format {
             channels: 1,
             float: false,
-        }),
-        1 => Some(Format {
+        },
+        1 => Format {
             channels: 2,
             float: false,
-        }),
-        3 => Some(Format {
+        },
+        2 | 6 => Format {
+            channels: 8,
+            float: false,
+        },
+        3 => Format {
             channels: 1,
             float: true,
-        }),
-        4 => Some(Format {
+        },
+        4 => Format {
             channels: 2,
             float: true,
-        }),
-        _ => None,
+        },
+        _ => Format {
+            channels: 8,
+            float: true,
+        },
     })
 }
 

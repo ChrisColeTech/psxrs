@@ -2,9 +2,7 @@
 
 psxrs relinks PlayStation 4 and PlayStation 5 games into native programs with the game's x86-64 lifted
 to C (nxrs's translator techniques) against reimplemented system libraries and a Vulkan GPU stack for
-GNM (PS4) and AGC (PS5). It is a standalone, clean Rust implementation: the references
-(rps5e, AnyPS5, PS4Recomp, shadPS4, pkg-to-anyps5 — clones under `D:\Projects\`) are read for facts, never
-transcribed (docs/02 §2.8).
+GNM (PS4) and AGC (PS5). It is a standalone Rust implementation.
 
 The plan and its verification lines are `docs/01-PLAN.md`; the rules are `docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md`;
 delegated work follows `docs/04-DELEGATION-PROTOCOL.md` (binding, strictly enforced — read it before any
@@ -86,18 +84,19 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
   session prompt.
 - The shell runs things: builds, clippy, tests, the CLI.
 - Verify by running the real thing. Keep the default test run seconds-fast; heavy runs are opt-in.
-- Verify a window visibly: `PrintWindow` capture (3x scaling here; never a screen copy), close by PID.
+- Verify a window visibly with a capture of that window, never a screen copy: on Windows a
+  `PrintWindow` capture (3x scaling here), closed by PID; on the Mac see below.
 - A user-requested play/demo uses the normal interactive player, not `--test-run`. State separately
   whether a window was directly observed or only its process/control status was checked.
 - After acceptance and merge, delete run captures, raw logs and disposable wave outputs; remove the
   completed worktree and merged branch. Do not retain whole `target/` trees in archive folders.
-  Preserve game builds and concise results. Required harness input references live outside the
-  checkout under `%LOCALAPPDATA%/psxrs/references` (or `PSXRS_REFERENCES_DIR`).
-- The shell and harness keep nxrs parity: control pipe, metrics/stats, captures, help, input, graceful
+  Preserve game builds and concise results. There are no harness picture references
+  (owner, 2026-12-04); `PSXRS_REFERENCES_DIR` is not read.
+- The shell and harness keep nxrs parity: control channel, metrics/stats, captures, help, input, graceful
   exit; `scripts/play.py` scenarios produce report.md, sheets, route checks, anomalies and `--faults`.
   Every build/run/report names `lift` or `native` backend.
 
-## Machine rules
+## Machine rules (Windows; full text docs/00 §4, §7)
 
 - The lead assigns GPU runs explicitly; agents never claim an idle GPU independently. Both cards
   are used (lead revision 2026-12-04; the 2026-12-02 one-workload limit was ours, not the
@@ -116,3 +115,60 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - `py` (with `PYTHONDONTWRITEBYTECODE=1`) for Python. `rg`/`fd`/`bat`/`eza` are installed system-wide.
 - The owner's dumps live outside this repo (`P:\Games\PS4\DUMPS`, `E:\Games\PS5\...`); point the env
   variables at them, never copy them into the repo.
+
+## macOS (Apple silicon)
+
+**Commands (zsh).**
+
+```sh
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all --check
+PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo test --workspace
+cargo run -p cli --bin psxrs-build -- doctor
+cd launcher; cargo test --locked
+```
+
+The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet macOS-aware
+(docs/13 §4.9); do not use them for Mac builds until that lands.
+
+**Machine rules on the Mac** (restating the Windows ones above; full text docs/00 §4, §5, §7):
+
+- One GPU (M2 Ultra, integrated), and it drives the display. There are no buses and no
+  `PSXRS_GPU_BUS`: one GPU/window run at a time, under a lead grant naming the wave, command,
+  timeout and owned PIDs, recorded in docs/14-MACOS-LEDGER.md. Stop at once on a hang, device loss
+  or a frozen display; do not retry automatically. CPU-only work may run beside it; one heavy
+  build/test gate at a time.
+- Owner revision (2026-12-10): the owner's game may run alongside psxrs GPU tests and game
+  runs on the Mac. Do not block on it or ask the owner to close it. The one-run limit applies
+  to agent-owned GPU workloads; record concurrent load for measurements. This overrides the
+  general prohibition on running beside the owner's game.
+- Owner revision (2026-12-10): the active First Light implementer has standing authority
+  to resolve all blockers to correct gameplay at about 60 fps. Related file changes,
+  tests, builds, profiles and game runs do not require repeated scope/run approvals.
+  Record commands, bounds, PIDs and results in the wave report; keep agent GPU work
+  sequential and preserve fault-stop, cleanup and read-only dump rules. Escalate only
+  genuine owner decisions, not routine implementation or verification choices.
+- Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
+  `VK_DRIVER_FILES`. MoltenVK is the default and KosmicKrisp the supported fallback (D-M6 as
+  revised by M7: KosmicKrisp's Metal compiler dies on large compute modules; docs/13 §0.3);
+  GPU tests run on both and the wave doc lists each driver's differences. GPU/window tests stay
+  opt-in (`PSXRS_VULKAN=1`).
+- Kill by PID with `kill <pid>`; never `killall`/`pkill` by name.
+- Verify a window with the in-process capture through the control socket (there is no
+  `PrintWindow`); never a screen copy (`screencapture`). Close it with the socket's `quit`, then
+  check its PID is gone. The control channel is a Unix socket (`nc -U`), not a named pipe.
+- Python is `/opt/homebrew/bin/python3` or `/usr/bin/python3`, called by path, with
+  `PYTHONDONTWRITEBYTECODE=1`; never a project virtualenv that happens to be first on `PATH`.
+  `rg` is available; `fd`, `bat`, `eza` and `duf` are not. Check disk with `df -h`.
+- The lift compiler is `PSXRS_CC`, else `xcrun --find clang`; `-ffp-contract=off` is mandatory.
+  The floor is macOS 14.4 (D-M5): `MACOSX_DEPLOYMENT_TARGET` in both workspaces'
+  `.cargo/config.toml`, `-mmacosx-version-min=14.4` in the lift `FLAGS`. Rosetta 2 is never used
+  (D-M16b). Signing is ad hoc only (the linker's); no Developer ID, no notarisation.
+- Never commit `.DS_Store`.
+
+**The dumps on the Mac** are read-only folders under `/Users/chris/games/`:
+`inFAMOUS-First-Light/CUSA00575` (+ `CUSA00575-patch`) and `inFAMOUS-Second-Son/CUSA00223`
+(+ `CUSA00223-patch`); the sibling `DLC/` folders are out of scope. Never copy them, never write
+into them, and never run a build in them. `show` and `play` on a folder source write their
+`psxrs.ini`/`run.log` to a sibling `<folder>.host`, not into the dump (M3).
