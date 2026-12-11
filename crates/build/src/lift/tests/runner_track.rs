@@ -26,6 +26,7 @@ fn the_runner_and_the_host_agree_on_the_tracking_layout() {
         ("STRIPE", words::STRIPE_PAGES),
         ("ARMED", words::ARMED as u64),
         ("PLAIN", words::PLAIN as u64),
+        ("CLEAN", words::CLEAN as u64),
         ("BYTES", words::BLOCK_BYTES as u64),
     ] {
         let line = format!("#define LX_TRACK_{name} {value:#x}ull\n");
@@ -189,11 +190,18 @@ fn an_armed_page_is_disarmed_by_the_guest_write_and_a_read_only_page_still_fault
     memory.write(base + FIRST, &[5]).expect("host write");
     block.unlock(first / words::STRIPE_PAGES);
     arm(&block, base, first);
+    // The stripe summary (FLWIN C4): marked clean as a look would, cleared by the guest's fault.
+    let stripe = first / words::STRIPE_PAGES;
+    block.set_page_bit(words::CLEAN, stripe, true);
     peer.say(&format!("RES {request} RETURN I 0"));
     let call = peer.line();
     assert!(call.contains(" CALL 0 400020 "), "{call}");
     assert_eq!(block.faults(), 1, "the guest's write faulted once");
     assert!(!armed(&block, first), "and disarmed its page");
+    assert!(
+        !block.page_bit(words::CLEAN, stripe),
+        "the fault cleared the stripe's summary"
+    );
     let mut bytes = [0u8; 16];
     memory.read(base + FIRST, &mut bytes).expect("read");
     assert_eq!((bytes[0], bytes[8]), (5, 7), "both writes landed");

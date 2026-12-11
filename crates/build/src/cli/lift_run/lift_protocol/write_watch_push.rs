@@ -56,11 +56,12 @@ impl Push {
         out.extend(written.iter().map(|page| base + page * WATCH_PAGE));
         let tens = counts.0[0] / EVERY;
         if tens > self.printed.swap(tens, Ordering::Relaxed) {
-            let [looks, written, armed, calls, hot] = counts.0;
+            let [looks, written, armed, calls, hot, clean] = counts.0;
             let faults = self.block.faults();
             eprintln!(
                 "lift track: {looks} looks, {written} pages reported written, {armed} armed in \
-                 {calls} protection calls, {hot} hot pages left unarmed, {faults} runner faults"
+                 {calls} protection calls, {hot} hot pages left unarmed, {faults} runner faults, \
+                 {clean} clean stripes passed"
             );
         }
     }
@@ -144,6 +145,12 @@ impl Block for crate::services::platform::TrackBlock {
     fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool {
         self.protect(base, page, count, writable)
     }
+    fn clean_word(&self, word: u64) -> u64 {
+        self.page_word(crate::constants::track::CLEAN, word)
+    }
+    fn set_clean(&self, stripe: u64, on: bool) {
+        self.set_page_bit(crate::constants::track::CLEAN, stripe, on)
+    }
 }
 
 /// The block shared with the guest-memory mirror (`GuestView`).
@@ -177,5 +184,11 @@ impl<T: Block> Block for std::sync::Arc<T> {
     }
     fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool {
         T::protect(self, base, page, count, writable)
+    }
+    fn clean_word(&self, word: u64) -> u64 {
+        T::clean_word(self, word)
+    }
+    fn set_clean(&self, stripe: u64, on: bool) {
+        T::set_clean(self, stripe, on)
     }
 }
