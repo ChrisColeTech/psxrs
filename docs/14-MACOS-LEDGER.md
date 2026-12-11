@@ -193,6 +193,28 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+### Lead integration and cleanup complete
+
+R18 follow-ups through `57ddc496` merged into `macos` at `73bd6973`.
+Lead independently ran workspace tests: **5694 passed, 0 failed, 30 ignored**;
+fmt and both workspace clippy targets passed. Lead also reran logical-target
+and copied-alias device fixtures on MoltenVK and KosmicKrisp; all passed and
+all owned PIDs exited. Source/report review and final pier capture review complete.
+CPU-FP is integrated as a tested candidate, not a demonstrated gameplay speedup:
+its interrupted image rebuild and live validation remain next-session work.
+
+Only the main checkout remains. Completed R18 worktrees/branches removed.
+Old `r1` checkout removed, but its unproven code remains safely on branch `r1`;
+do not merge it blindly. Its builds/cache are `games/r1-unmerged/`, evidence
+`build/r1-unmerged/`. Current First Light/partial Second Son builds, lift cache,
+release host and unfinished CPU-FP evidence moved into the main checkout;
+host and image hashes unchanged. Reviewed R18 raw outputs/disposable Cargo
+caches removed. Updated resume instructions: `docs/19-MACOS-HANDOFF.md`.
+
+CI distinction: actual Windows root/launcher jobs passed on earlier `83993a82`;
+that run's Mac root job was cancelled. This is not CI proof for the new merge.
+The new pushed revision requires its own CI result; `main` remains untouched.
+
 ### Roadmap execution (owner, 2026-12-10)
 
 The owner requested the same audit agent execute docs/18's fixes. Audit roadmap committed

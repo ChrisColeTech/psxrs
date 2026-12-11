@@ -2,21 +2,33 @@
 
 ## 1. Stop state and identity
 
+**Lead integration and cleanup update:** R18 work through `57ddc496` is merged into
+`macos` at `73bd6973`. Resume in `/Users/chris/Projects/psxrs`, not the old wave
+worktree. The lead independently passed all 5694 workspace tests (30 ignored),
+formatting, both workspace clippy targets, and target-part/alias fixtures on both
+Vulkan drivers, reviewed the source and the final pier capture. This accepts the
+implementation into the feature branch; CPU-FP live verification and the gameplay
+goal remain open. No new game run or rebuild was started during cleanup.
+
+The completed stencil/baseline/draw worktrees are removed. The old `r1` checkout
+is removed without merging its unproven changes: branch `r1` remains at `ee1cc529`,
+its game builds and lift cache are under `games/r1-unmerged/`, and its unaccepted
+evidence is under `build/r1-unmerged/`. Main is untouched.
+
+The original wrap snapshot below is historical; the integration update above wins.
+
 Owner requested **session wrap**, not more roadmap execution. Cleanup snapshot:
 2026-12-10 20:06 -0500 (America/New_York). No further agents, new runs or
 experiments were started after that instruction.
 
-- Worktree: `/Users/chris/Projects/psxrs-r18-baseline`
-- Branch: `r18-fl-draw-path`
+- Original branch: `r18-fl-draw-path` (now merged; resume on `macos`).
 - Docs18/audit base: `c7ad59a1531ec9a684246cf33c0768a486be556a`
 - Current branch implementation base: `83993a8298e9903f57976ff80b78aac3c109f920`
 - Implementation HEAD before this wrap report:
   `5ca52ef4cba6913f060fa1d46f0127379fcc50ff`
-- The following report-only commit contains this handoff; identify it with
-  `git log -1 --format='%H %s' -- docs/19-MACOS-HANDOFF.md`.
+- Original handoff commit: `57ddc496`; later lead edits record integration.
 - Configured identity: `ChrisColeTech <chris@chriscole.tech>`. No invented attribution.
-- Nothing from this branch was pushed or merged by this session. All work after
-  `83993a82` remains local/unmerged, awaiting lead acceptance.
+- At agent wrap the branch was unmerged; lead subsequently accepted it at `73bd6973`.
 - Docs19 numbering was checked and unused before creation.
 
 **First Light only until complete:** controllable progression at about 60 fps with
@@ -36,11 +48,15 @@ device loss automatically. In-process/socket captures verify rendering; socket
 quit and PID checks close players. A quiet scripted route is not delivery of a
 normal interactive demo, physical-pad proof or audible-audio verification.
 
-Preserve the game builds and verification evidence here for lead acceptance.
-Do not delete this worktree, branch, logs, captures or whole target trees now.
-Future merge/push follows the lead's repository rules; nothing lands directly on main.
+Game builds, partial lift cache, the release host and CPU-FP comparison artifacts
+are preserved in the main checkout. Reviewed run captures/raw logs and disposable
+Cargo outputs were cleaned after acceptance; concise results remain in wave docs.
+Nothing lands directly on main.
 
 ## 3. Checkpoints since docs18
+
+The table records verification/integration status at agent wrap. All listed R18
+commits are now merged at `73bd6973`; the stated unproven behavior remains unproven.
 
 | Commits | Work and verified status | Integration / remaining |
 |---|---|---|
@@ -155,6 +171,17 @@ recursive/success semantics were added. `PSXRS_DIAG_SYNC_THREAD=18` and
 
 ## 8. Preserved evidence
 
+**After lead cleanup:** paths below are under `/Users/chris/Projects/psxrs`.
+Retained: `build/r18-fl-cpu-fp/` (unfinished live comparison), the route supervisor
+and `within-run-ab.json` under `build/r18-fl-compute-texels/`,
+`build/r18-fl-draw-path/same-frame-analysis.json`,
+`build/r18-fl-target-extents/pier-analysis.json`, and `build/device_run.py`.
+The former `build/play/` captures/raw logs, full traces and disposable completed-wave
+outputs listed below were reviewed and removed; this list is their historical index.
+Game builds moved to main `games/`, reusable lift objects to `target/psxrs-lift-cache/`,
+and the verified release host to `target/release/psxrs-build`. Host/image SHA-256
+values in §5 were rechecked after the move and are unchanged.
+
 - `build/play/`: complete reports, result JSON, frame CSVs, logs and in-process captures.
   Important runs: `20261210-171456-r18-fl-draw-base`,
   `20261210-174045-r18-fl-draw-fixed`, `20261210-175840-r18-fl-texels-check`,
@@ -180,7 +207,7 @@ and load, then complete the interrupted build; **do not launch the old image and
 attribute its numbers to the candidate**.
 
 ```sh
-cd /Users/chris/Projects/psxrs-r18-baseline
+cd /Users/chris/Projects/psxrs
 git status --short --branch
 PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 - <<'PY'
 import os, signal, subprocess
