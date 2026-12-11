@@ -7,6 +7,9 @@ pub const MAX_DRAW_BYTES: u64 = SLOTS as u64 * (super::FULL_DRAW_BYTES + super::
 /// (`render/unwaited.rs`).
 pub const UNWAITED: usize = 8;
 pub const DEFERRED_LIMIT: usize = 128;
+/// The most extra imports the wave model keeps over grid boundaries (`wave_memory_straddle.rs`)
+/// before it frees them all; each holds one lane range's pages (First Light's is 1 MiB).
+pub const LANE_STRADDLES: usize = 64;
 /// The largest read-only buffer a draw copies instead of binding it in place, on a device with
 /// memory of its own (`HostSpans::copies`): in place, every read of it crosses the bus. 64 KiB
 /// covers every constant buffer (the GCN limit is 64 KiB); measured on First Light's title,

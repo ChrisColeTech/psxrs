@@ -35,6 +35,8 @@ pub(super) struct WaveMemory {
     generation: Option<u64>,
     /// By guest address: bytes, host pointer, and the import.
     pieces: BTreeMap<u64, Entry>,
+    /// Pieces over grid boundaries, for lane ranges (`wave_memory_straddle.rs`).
+    straddles: BTreeMap<u64, Entry>,
     table: Option<Table>,
     /// This process's views of the sections; last, so the pieces in them are freed first.
     views: WaveViews,
@@ -54,6 +56,7 @@ impl WaveMemory {
             host,
             generation: None,
             pieces: BTreeMap::new(),
+            straddles: BTreeMap::new(),
             table: None,
             views: WaveViews::default(),
         })
@@ -100,7 +103,8 @@ impl WaveMemory {
     pub fn locate(&self, address: u64, bytes: u64) -> Option<(vk::Buffer, u64)> {
         let (start, entry) = self.pieces.range(..=address).next_back()?;
         let offset = address - start;
-        (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, offset))
+        let found = (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, offset));
+        found.or_else(|| self.straddled(address, bytes))
     }
 
     /// The imported pieces that hold `bytes` at `address`, one span each (buffer, offset,
@@ -156,6 +160,7 @@ impl WaveMemory {
         if !moved.is_empty() {
             // The memory there may be another mapping now: no import made before is reused.
             forget_shared();
+            self.straddles.clear();
         }
         for at in moved {
             if let Some(entry) = self.pieces.remove(&at) {
@@ -183,6 +188,9 @@ impl WaveMemory {
         Ok(())
     }
 }
+
+#[path = "wave_memory_straddle.rs"]
+mod straddle;
 
 fn imported(at: u64, bytes: u64, error: Error) -> Error {
     Error::Driver(format!(

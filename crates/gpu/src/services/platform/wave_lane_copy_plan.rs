@@ -29,17 +29,37 @@ pub(super) fn in_place_asked() -> bool {
     *ON.get_or_init(|| std::env::var("PSXRS_DIAG_LANE_IN_PLACE").is_ok_and(|it| it == "1"))
 }
 
+/// The most bytes of a stored range copied by choice for each group the dispatch runs: a
+/// stored range goes back whole, so a dispatch of a few groups that stores a few bytes of a
+/// large range binds it in place. First Light's one-group dispatches over a 1 MiB stored range
+/// spent about 0.1 ms each on the two copies (docs/waves/FLWIN.md C7); its skinning dispatch
+/// (198 groups, 152 KiB stored) is still copied.
+pub(super) const STORED_COPY_PER_GROUP: u64 = 64 << 10;
+
+/// `copy_plan` for a dispatch of any size.
+#[cfg(test)]
+pub(super) fn copy_plan(ranges: &[LaneRange], fits: &[bool], local: bool) -> Vec<bool> {
+    copy_plan_for(ranges, fits, local, u64::MAX)
+}
+
 /// Which ranges are copied: each one that does not fit in place (`fits`), and, on a card with
 /// memory of its own (`local`), each one that shares no bytes with a range of the dispatch
-/// where either is stored, while it and the dispatch's share stay small.
-pub(super) fn copy_plan(ranges: &[LaneRange], fits: &[bool], local: bool) -> Vec<bool> {
+/// where either is stored, while it and the dispatch's share stay small, and a stored one is
+/// small for the dispatch's `groups` (`STORED_COPY_PER_GROUP`).
+pub(super) fn copy_plan_for(
+    ranges: &[LaneRange],
+    fits: &[bool],
+    local: bool,
+    groups: u64,
+) -> Vec<bool> {
     let mut room = COPIES_MOST;
     let mut copied = Vec::with_capacity(ranges.len());
     for (index, (range, fits)) in ranges.iter().zip(fits).enumerate() {
         let others = ranges.iter().enumerate().filter(|(at, _)| *at != index);
         let mut aliases = others.map(|(_, other)| copied_alias(range, other, true));
         let bytes = slot_bytes(range);
-        let chosen = local && !aliases.any(|it| it) && bytes <= COPY_MOST.min(room);
+        let worth = !range.stored || bytes <= groups.saturating_mul(STORED_COPY_PER_GROUP);
+        let chosen = local && worth && !aliases.any(|it| it) && bytes <= COPY_MOST.min(room);
         if *fits && chosen {
             room -= bytes;
         }

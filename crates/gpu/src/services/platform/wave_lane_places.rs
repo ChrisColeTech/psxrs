@@ -5,7 +5,7 @@
 use ash::vk;
 
 use super::super::WaveRunner;
-use super::plan::{copy_plan, in_place_asked};
+use super::plan::{copy_plan_for, in_place_asked};
 use super::{LaneDispatch, LaneParts, LaneRange};
 
 /// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
@@ -96,17 +96,25 @@ impl WaveRunner {
         })
     }
 
-    /// Which of the ranges are copied (`copy_plan`).
+    /// Which of the ranges are copied (`copy_plan_for`).
     fn copied(&self, run: &LaneDispatch<'_>, align: u64) -> Vec<bool> {
         let fits = |it: &LaneRange| self.in_place(it, align).is_some();
         let fits: Vec<bool> = run.ranges.iter().map(fits).collect();
         let local = self.context.properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
-        copy_plan(run.ranges, &fits, local && !in_place_asked())
+        let groups = run.groups.iter().map(|it| u64::from(*it)).product();
+        copy_plan_for(run.ranges, &fits, local && !in_place_asked(), groups)
     }
 
-    /// Each range's place, its scratch slot taken.
+    /// Each range's place, its scratch slot taken. A range across the import grid gets a piece
+    /// of its own first where it can (`wave_memory_straddle.rs`), so it may bind in place.
     pub(super) fn places(&mut self, run: &LaneDispatch<'_>) -> Vec<Place> {
         let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
+        for range in run.ranges {
+            let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
+            if let Err(error) = self.memory.straddle(range.address, bytes) {
+                straddle_refused(&error);
+            }
+        }
         let mut places = Vec::with_capacity(run.ranges.len());
         let copied = self.copied(run, align);
         for (range, copy) in run.ranges.iter().zip(copied) {
@@ -149,6 +157,12 @@ pub(super) fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) ->
         (Some(left_end), Some(right_end)) => left.address < right_end && right.address < left_end,
         _ => true,
     }
+}
+
+/// A straddling import the device refused: the range is copied as before; said once.
+fn straddle_refused(error: &crate::model::Error) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("lane range across the import grid stays copied: {error}"));
 }
 
 #[cfg(test)]
