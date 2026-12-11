@@ -128,6 +128,7 @@ fn only_the_supported_extensions_are_turned_on() {
             storage_without_format: false,
             storage_read_without_format: clamp,
             independent_blend: alpha,
+            dual_source_blend: alpha,
             alpha_targets: alpha,
             barycentric,
             guest_addresses: host,

@@ -100,7 +100,17 @@ impl Emitter<'_> {
             return Ok(());
         }
         let stage = self.binary.stage;
+        let dual = self.binary.registers.dual_source;
         let variable = match (stage, target) {
+            // reference-matched: shadPS4 `frontend/translate/export.cpp:124-127` (MRT1 is the
+            // second source) and `backend/spirv/spirv_emit_context.cpp:754-757` (location 0,
+            // index the target's).
+            (ShaderStage::Pixel, ExportTarget::RenderTarget(index @ 0..=1)) if dual => {
+                let variable = self.located(StorageClass::Output, 0);
+                let source = [Operand::LiteralBit32(u32::from(index))];
+                self.builder.decorate(variable, Decoration::Index, source);
+                variable
+            }
             (ShaderStage::Pixel, ExportTarget::RenderTarget(index)) => {
                 match self.integer_channel(target) {
                     Some(channel) => {

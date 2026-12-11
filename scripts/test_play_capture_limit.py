@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import play_events
+import play_host
 import play_lift_run
 
 
@@ -55,8 +56,10 @@ class CaptureAtLimit(unittest.TestCase):
         run = Run(self.folder, clock=358.9, reply=None, takes=1.2)
         with self.assertRaises(play_lift_run.End):
             run.capture('watch')
-        self.assertEqual(run.asked, [r'capture captures\001-watch.png'])
-        self.assertEqual(run.notes[-1]['capture_not_taken'], r'game\captures\001-watch.png')
+        # Paths in the host's own separator (`play_host.path`).
+        self.assertEqual(run.asked, ['capture ' + play_host.path('captures', '001-watch.png')])
+        self.assertEqual(run.notes[-1]['capture_not_taken'],
+                         play_host.path('game', 'captures', '001-watch.png'))
         self.assertNotIn('capture', run.notes[-1])
 
     def test_a_capture_failing_before_the_limit_still_stops_the_run(self):

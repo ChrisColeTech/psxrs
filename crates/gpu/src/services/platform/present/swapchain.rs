@@ -4,6 +4,7 @@ use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use ash::vk;
 use std::sync::Arc;
+#[cfg(windows)]
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 
 pub(in crate::services::platform) struct Swapchain {
@@ -18,6 +19,7 @@ pub(in crate::services::platform) struct Swapchain {
 }
 
 impl Swapchain {
+    #[cfg(windows)]
     pub fn create(context: &Arc<Context>, window: isize) -> Result<Self, Error> {
         let win32 = ash::khr::win32_surface::Instance::new(&context.entry, &context.instance);
         // SAFETY: null name asks for this process's module handle.
@@ -45,6 +47,43 @@ impl Swapchain {
             surface,
         )?;
         Ok(result)
+    }
+
+    /// A Metal surface: `window` is the `CAMetalLayer*` the front handed across the boundary
+    /// (docs/13 §4.2). It is not the window handle, which stays owned by the AppKit adapter.
+    #[cfg(target_os = "macos")]
+    pub fn create(context: &Arc<Context>, window: isize) -> Result<Self, Error> {
+        let metal = ash::ext::metal_surface::Instance::new(&context.entry, &context.instance);
+        let info = vk::MetalSurfaceCreateInfoEXT::default().layer(window as *const _);
+        // SAFETY: the caller retains the CAMetalLayer until explicit presenter detachment.
+        let surface = unsafe { metal.create_metal_surface(&info, None) }
+            .map_err(|error| vk_error("surface creation", error))?;
+        let mut result = Self {
+            context: context.clone(),
+            surfaces: ash::khr::surface::Instance::new(&context.entry, &context.instance),
+            surface,
+            generation: None,
+            format: vk::SurfaceFormatKHR::default(),
+            mode: vk::PresentModeKHR::FIFO,
+            extent: vk::Extent2D::default(),
+            failed: false,
+        };
+        (result.format, result.mode) = super::surface_choice::choose(
+            &result.surfaces,
+            context.physical,
+            context.queue_family,
+            surface,
+        )?;
+        Ok(result)
+    }
+
+    /// A window surface is refused by name here: only Windows and macOS have a surface path
+    /// (docs/13 §4.2).
+    #[cfg(not(any(windows, target_os = "macos")))]
+    pub fn create(_context: &Arc<Context>, _window: isize) -> Result<Self, Error> {
+        Err(Error::Unsupported(
+            crate::constants::present::HOST_SURFACE_MISSING.into(),
+        ))
     }
 
     pub(super) fn ensure(&mut self) -> Result<bool, Error> {

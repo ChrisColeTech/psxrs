@@ -119,6 +119,8 @@ fn a_thread_has_the_name_it_was_given() {
 
 /// Through the host's own zone: each call's outputs agree with each other, and a local time
 /// converts back to where it came from, in January and in July.
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn a_time_converts_to_local_and_back() {
     let title = Title::new();

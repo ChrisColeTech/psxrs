@@ -28,6 +28,8 @@ fn bad_arguments_exit_2_and_say_why() {
     }
 }
 
+// Windows-only until M5a: `relink` ties to the Windows toolchain (docs/13 §4.6).
+#[cfg(windows)]
 #[test]
 fn a_build_that_is_not_there_fails_by_name_and_makes_nothing() {
     let outdir = std::env::temp_dir().join(format!("psxrs-no-build-{}", std::process::id()));

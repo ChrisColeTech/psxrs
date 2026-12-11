@@ -37,6 +37,26 @@ impl Game {
             &format!("{}{}", self.output_name, e::EXECUTABLE_SUFFIX),
         )
     }
+    /// The game's minimal `.app` bundle (docs/13 §8): the player wrapped for LaunchServices.
+    #[cfg(target_os = "macos")]
+    pub fn app_bundle(&self) -> String {
+        join(
+            &self.build_dir,
+            &format!(
+                "{}{}",
+                self.output_name,
+                crate::constants::bundle::APP_SUFFIX
+            ),
+        )
+    }
+    /// The executable inside that bundle (`Contents/MacOS/<name>`), a symlink to the player, where
+    /// the launcher starts the game.
+    #[cfg(target_os = "macos")]
+    pub fn app_executable(&self) -> String {
+        let contents = join(&self.app_bundle(), crate::constants::bundle::CONTENTS);
+        let macos = join(&contents, crate::constants::bundle::MACOS);
+        join(&macos, &self.output_name)
+    }
     /// The package: the lifted image and the manifest.
     pub fn data_dir(&self) -> String {
         join(&self.build_dir, &format!("{}_data", self.output_name))

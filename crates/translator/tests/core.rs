@@ -120,7 +120,7 @@ fn rex_excludes_high_bytes_and_x87_constant_is_lowered() {
 
     let x87 = decode_function("x87", &[0xd9, 0xe8], 0x5000, 0x5002).unwrap();
     let c = &emit_chunks(&[x87], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("lx_x87_push(c,1.0L)"), "{c}");
+    assert!(c.contains("lx_x87_push(c,LX_X87_ONE)"), "{c}");
 }
 
 #[test]

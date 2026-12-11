@@ -11,6 +11,8 @@ mod context;
 mod context_memory;
 #[path = "../../../../src/services/platform/depth_clamp.rs"]
 mod depth_clamp;
+#[path = "../../../../src/services/platform/device.rs"]
+mod device;
 #[path = "../../../../src/services/platform/device_extensions.rs"]
 mod device_extensions;
 #[path = "../../../../src/services/platform/device_features.rs"]
@@ -19,8 +21,12 @@ mod device_features;
 mod device_name;
 #[path = "../../../../src/services/platform/device_order.rs"]
 mod device_order;
+#[path = "../../../../src/services/platform/driver_settings.rs"]
+mod driver_settings;
 #[path = "../../../../src/services/platform/extras.rs"]
 mod extras;
+#[path = "../../../../src/services/platform/loader.rs"]
+mod loader;
 #[path = "../../../../src/services/platform/mesh.rs"]
 mod mesh;
 // Only draws keep tables.
@@ -37,6 +43,7 @@ mod guest_imports;
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/guest_map_buffer.rs"]
 mod guest_map_buffer;
+#[cfg(windows)]
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/owned_sections.rs"]
 mod owned_sections;
@@ -57,5 +64,6 @@ pub(crate) use compute::{Binding, Compute, Kind};
 pub(crate) use context::Context;
 #[allow(unused_imports)]
 pub(crate) use guest_imports::GuestImports;
+#[cfg(windows)]
 #[allow(unused_imports)]
 pub(crate) use owned_sections::OwnedSections;

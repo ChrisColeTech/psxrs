@@ -3,9 +3,11 @@
 //! a message, instead of crashing on its first AVX2 instruction.
 
 /// A feature's name, and whether this CPU has it.
+#[cfg(target_arch = "x86_64")]
 type Feature = (&'static str, fn() -> bool);
 
 /// The features x86-64-v3 adds to the baseline (the x86-64 psABI's micro-architecture levels).
+#[cfg(target_arch = "x86_64")]
 const V3: [Feature; 8] = [
     ("AVX", || std::arch::is_x86_feature_detected!("avx")),
     ("AVX2", || std::arch::is_x86_feature_detected!("avx2")),
@@ -22,13 +24,19 @@ const V3: [Feature; 8] = [
 pub fn check(level: Option<&str>) -> Result<(), String> {
     match level {
         None => Ok(()),
+        #[cfg(target_arch = "x86_64")]
         Some("x86-64-v3") => missing(&V3),
+        // An arm64 package is recorded `cpu: "arm64"`; an x86-64 one copied to this host, or an
+        // arm64 one copied to an x86-64 host, is refused by name here (docs/13 §4.6).
+        #[cfg(not(target_arch = "x86_64"))]
+        Some("arm64") => Ok(()),
         Some(other) => Err(format!(
             "this package was built for {other} CPUs, which this psxrs does not know: build it again"
         )),
     }
 }
 
+#[cfg(target_arch = "x86_64")]
 fn missing(features: &[Feature]) -> Result<(), String> {
     let absent: Vec<&str> = features
         .iter()

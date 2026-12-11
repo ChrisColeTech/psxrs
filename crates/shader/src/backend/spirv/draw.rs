@@ -6,7 +6,7 @@ use rspirv::spirv::{Decoration, StorageClass, Word};
 
 use super::threads::THREAD_LIMIT_WORDS;
 use super::{Emitter, backend_error};
-use crate::constants::{DWORD_BYTES, STORAGE_DESCRIPTOR_SET};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, DWORD_BYTES, STORAGE_DESCRIPTOR_SET};
 use crate::model::{Error, FetchedWord, ValueId, WordPath};
 
 impl Emitter<'_> {
@@ -21,7 +21,8 @@ impl Emitter<'_> {
         // have to be sixteen bytes apart.
         let word = self.types.word;
         let limits = plan.thread_limits.map_or(0, |_| THREAD_LIMIT_WORDS);
-        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT + limits;
+        let offsets = plan.offsets.map_or(0, |_| plan.buffers.len());
+        let count = plan.words.len() + plan.fetched.len() * FetchedWord::COUNT + limits + offsets;
         let block = self.builder.type_struct(vec![word; count]);
         self.builder.decorate(block, Decoration::Block, []);
         for index in (0..).take(count) {
@@ -91,18 +92,87 @@ impl Emitter<'_> {
             .map_err(backend_error)
     }
 
-    /// Loads one dword of a buffer.
+    /// Loads one dword of a buffer; a dword past the buffer reads 0 (`bounded`).
     pub(super) fn buffer_word(&mut self, buffer: ValueId, dword: ValueId) -> Result<Word, Error> {
         let word = self.types.word;
         let (_, element_pointer) = self.buffer_types();
         let (buffer, index) = (self.id(buffer)?, self.id(dword)?);
+        let (index, inside) = self.bounded(buffer, index)?;
         let zero = self.builder.constant_bit32(word, 0);
         let pointer = self
             .builder
             .access_chain(element_pointer, None, buffer, [zero, index])
             .map_err(backend_error)?;
-        self.builder
+        let loaded = self
+            .builder
             .load(word, None, pointer, None, [])
+            .map_err(backend_error)?;
+        self.builder
+            .select(word, None, inside, loaded, zero)
             .map_err(backend_error)
     }
+
+    /// Stores one dword of a buffer at a byte offset, only when the guard holds; a dword past
+    /// the buffer is dropped (`bounded`).
+    pub(super) fn store_dword(
+        &mut self,
+        resource: ValueId,
+        byte_offset: ValueId,
+        value: ValueId,
+        guard: Option<ValueId>,
+    ) -> Result<(), Error> {
+        let word = self.types.word;
+        let (_, element_pointer) = self.buffer_types();
+        let (buffer, byte_offset, stored) =
+            (self.id(resource)?, self.id(byte_offset)?, self.id(value)?);
+        let shift = self.builder.constant_bit32(word, BYTE_TO_DWORD_SHIFT);
+        let zero = self.builder.constant_bit32(word, 0);
+        let index = self
+            .builder
+            .shift_right_logical(word, None, byte_offset, shift)
+            .map_err(backend_error)?;
+        let (index, mut condition) = self.bounded(buffer, index)?;
+        if let Some(guard) = guard {
+            let (boolean, guard) = (self.boolean(), self.id(guard)?);
+            condition = self
+                .builder
+                .logical_and(boolean, None, guard, condition)
+                .map_err(backend_error)?;
+        }
+        let pointer = self
+            .builder
+            .access_chain(element_pointer, None, buffer, [zero, index])
+            .map_err(backend_error)?;
+        self.store_if(pointer, stored, Some(condition))
+    }
+
+    /// A buffer's dword `index` as GCN bounds it (decision D4: a load past the V#'s range
+    /// reads 0, a store past it is dropped): the index to address with, 0 when it is outside,
+    /// and whether it is inside. The bound buffer holds exactly the V#'s range (`num_records`
+    /// times the stride, or `num_records` bytes without one), so its runtime array's length is
+    /// that range in dwords. Metal checks no shader buffer access, so nothing past it may reach
+    /// the device. reference-matched: shadPS4 `shader_recompiler/backend/spirv/
+    /// spirv_emit_context.cpp:228-245` (`GetBufferSize`, the same range). A binding that starts
+    /// before the V#'s base is that much longer, and is addressed past it (`offsets.rs`).
+    pub(super) fn bounded(&mut self, buffer: Word, index: Word) -> Result<(Word, Word), Error> {
+        let (word, boolean) = (self.types.word, self.boolean());
+        let length = self
+            .builder
+            .array_length(word, None, buffer, 0)
+            .map_err(backend_error)?;
+        let (limit, addressed) = self.offset_by_binding(buffer, index, length)?;
+        let inside = self
+            .builder
+            .u_less_than(boolean, None, index, limit)
+            .map_err(backend_error)?;
+        let zero = self.builder.constant_bit32(word, 0);
+        let index = self
+            .builder
+            .select(word, None, inside, addressed, zero)
+            .map_err(backend_error)?;
+        Ok((index, inside))
+    }
 }
+
+#[path = "draw_offsets.rs"]
+mod offsets;

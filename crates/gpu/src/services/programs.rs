@@ -68,11 +68,33 @@ pub fn load(address: u64, memory: &dyn GuestAccess) -> Result<GuestProgram, Erro
         .into_iter()
         .find(|program| program.info_offset == record && program.code_offset == Some(0))
         .ok_or_else(|| refuse("no binary-info record follows its code".to_owned()))?;
+    dump(found.hash, address, &bytes);
     Ok(GuestProgram {
         address,
         hash: found.hash,
         code: bytes[..found.code_bytes].to_vec(),
     })
+}
+
+/// With `PSXRS_DIAG_PROGRAM_DUMP` naming a folder, the program's bytes as read (its code and
+/// its binary-info record), once per hash and address, so its ISA can be listed offline
+/// (`crates/shader/tests/inspect_dumps.rs`).
+fn dump(hash: u64, address: u64, bytes: &[u8]) {
+    use std::sync::{Mutex, OnceLock};
+    let Some(folder) = std::env::var_os(crate::constants::PROGRAM_DUMP_ENV) else {
+        return;
+    };
+    static SEEN: OnceLock<Mutex<std::collections::HashSet<String>>> = OnceLock::new();
+    let name = format!("{hash:016x}-{address:x}");
+    let Ok(mut seen) = SEEN.get_or_init(Default::default).lock() else {
+        return;
+    };
+    if !seen.insert(name.clone()) {
+        return;
+    }
+    let folder = std::path::Path::new(&folder);
+    let _ = std::fs::create_dir_all(folder);
+    let _ = std::fs::write(folder.join(format!("{name}.bin")), bytes);
 }
 
 /// The user-data register pair a vertex program calls its fetch shader through, if it calls

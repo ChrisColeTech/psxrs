@@ -25,6 +25,17 @@ pub(super) fn draw_buffers(used: &gpu::DrawBuffers) -> String {
     )
 }
 
+/// The guest memory the device holds imported, and the most it held in the interval.
+pub(super) fn host_imports(held: &gpu::HostImports) -> String {
+    let megabytes = |bytes: u64| bytes as f64 / f64::from(1 << 20);
+    format!(
+        "lift progress host imports: {} live, {:.1} MB; most {:.1} MB\n",
+        held.live,
+        megabytes(held.bytes),
+        megabytes(held.most_bytes)
+    )
+}
+
 /// The device's copies of kept streams uploaded in the same interval (BATCH.md, W-BATCH (c)).
 pub(super) fn stream_copies(copies: &gpu::StreamCopies) -> String {
     let megabytes = copies.bytes as f64 / f64::from(1 << 20);

@@ -2,6 +2,7 @@
 
 use super::build_facts::{facts, has_build, save_dir};
 use super::build_folder::delete_build;
+use crate::constants::engine as e;
 use crate::model::game::Game;
 use crate::model::path_text::from_native;
 
@@ -28,7 +29,7 @@ pub fn built_game(dir: &str) -> Game {
         ..Game::default()
     };
     write(&g.executable(), b"fixture");
-    write(&format!("{}/lift-image.exe", g.data_dir()), b"image");
+    write(&format!("{}/{}", g.data_dir(), e::PSXRS_IMAGE), b"image");
     write(&format!("{}/manifest.json", g.data_dir()), b"{}");
     write(&g.source, b"\x7FFIH");
     g
@@ -74,7 +75,7 @@ fn a_build_needs_its_player_image_and_manifest() {
     assert!(has_build(&g));
     let f = facts(&g);
     assert!(f.has_build && f.source_available && f.playable());
-    for missing in ["lift-image.exe", "manifest.json"] {
+    for missing in [e::PSXRS_IMAGE, "manifest.json"] {
         let path = format!("{}/{missing}", g.data_dir());
         std::fs::rename(&path, format!("{path}.aside")).unwrap();
         assert!(!has_build(&g), "{missing}");

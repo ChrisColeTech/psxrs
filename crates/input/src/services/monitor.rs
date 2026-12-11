@@ -1,6 +1,10 @@
 //! The polling thread: every pad's buttons, sticks and triggers as events, and the motors and
 //! light bar a title asks for delivered to every pad that has them.
 
+#[cfg(target_os = "macos")]
+mod gamecontroller_pads;
+#[cfg(target_os = "macos")]
+mod iohid_pads;
 mod link;
 pub mod recorded;
 #[cfg(windows)]
@@ -130,8 +134,18 @@ pub fn pads() -> PadSources {
     ]
 }
 
+/// This macOS machine's pads: GameController for non-Sony pads, and IOHID raw reports for the
+/// DualSense and DualShock 4 (the M4 "which source wins" rule: IOHID wins for Sony).
+#[cfg(target_os = "macos")]
+pub fn pads() -> PadSources {
+    vec![
+        Box::new(gamecontroller_pads::GamecontrollerPads::default()),
+        Box::new(iohid_pads::IohidPads::default()),
+    ]
+}
+
 /// No pad reader exists for this host yet.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn pads() -> PadSources {
     Vec::new()
 }

@@ -23,6 +23,7 @@ pub(crate) struct Push {
 }
 
 impl Push {
+    #[cfg(windows)]
     pub(crate) fn new(block: Box<dyn Block>) -> Self {
         let (hot, counts, printed) = (Mutex::default(), Mutex::default(), AtomicU64::new(0));
         Self {

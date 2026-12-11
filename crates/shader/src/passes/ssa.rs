@@ -61,6 +61,8 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::GuestWord { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::GuestBufferWord { .. } => (WORD, vec![WORD, WORD, BIT, BIT]),
         ValueKind::FirstOn { .. } => (WORD, vec![ValueType::Bool]),
+        ValueKind::FirstLaneWave(..) => (WORD, vec![WORD, BIT]),
+        ValueKind::WaveMask(..) => (WORD, vec![BIT]),
         ValueKind::Subgroup(op, _) if op.is_vote() => (BIT, vec![BIT]),
         ValueKind::Subgroup(..) => (WORD, vec![WORD]),
         ValueKind::Buffer { .. }
@@ -154,9 +156,7 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         } => {
             require(program, *dword, ValueType::U32)?;
             require(program, *value, ValueType::U32)?;
-            if let Some(compare) = compare {
-                require(program, *compare, ValueType::U32)?;
-            }
+            compare.map_or(Ok(()), |it| require(program, it, ValueType::U32))?;
             found(*result)?;
             guarded(guard)
         }

@@ -2,7 +2,9 @@
 
 //! The order an index counts devices in. The last test is opt-in (`PSXRS_VULKAN=1`).
 
-use super::{Place, index_on_bus, parse_bus, physical_at};
+use super::{Place, physical_at};
+#[cfg(not(target_os = "macos"))]
+use super::{index_on_bus, parse_bus};
 
 fn at(other: bool, bus: u32) -> Place {
     Place {
@@ -39,6 +41,7 @@ fn discrete_gpus_come_first_by_bus_whatever_the_loader_lists_first() {
     assert_eq!(listed, [at(false, 2), at(false, 4), at(true, 0)]);
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn psxrs_gpu_bus_is_one_or_two_hex_digits_and_bus_04_when_unset() {
     assert_eq!(parse_bus(None).ok(), Some(4));
@@ -51,6 +54,7 @@ fn psxrs_gpu_bus_is_one_or_two_hex_digits_and_bus_04_when_unset() {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn a_bus_names_the_discrete_gpu_on_it_and_nothing_else() {
     let mut unplaced = at(false, 6);
@@ -76,10 +80,9 @@ fn every_device_is_placed_and_the_order_is_the_documented_one() {
     }
     // SAFETY: ash loads the process Vulkan loader and owns its function table.
     let entry = unsafe { ash::Entry::load() }.expect("loader");
-    let application = ash::vk::ApplicationInfo::default().api_version(ash::vk::API_VERSION_1_3);
-    let create = ash::vk::InstanceCreateInfo::default().application_info(&application);
-    // SAFETY: create points to live values.
-    let instance = unsafe { entry.create_instance(&create, None) }.expect("instance");
+    // Enumerate with the portability flag, as device selection does, so a portability driver
+    // (MoltenVK) is listed at all (docs/13 §4.2).
+    let instance = super::enumeration_instance(&entry).expect("instance");
     // SAFETY: instance is live.
     let count = unsafe { instance.enumerate_physical_devices() }
         .expect("devices")

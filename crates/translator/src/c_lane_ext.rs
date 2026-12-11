@@ -47,8 +47,8 @@ static inline void lx_vec_mask_move(Cpu*c,int store,int dr,uint64_t da,int mr,ui
 #if defined(LX_NATIVE_X86)
 #define LX_MASK_LOAD(OP) __asm__ volatile(OP " %2,%1,%0":"=x"(q):"x"(k),"m"(*p):"memory")
 #define LX_MASK_STORE(OP) __asm__ volatile(OP " %1,%2,%0":"+m"(*p):"x"(q),"x"(k):"memory")
-  uint64_t at=store?da:sa;if(!LX_OUTSIDE(c,at,n)){
-    for(uint32_t i=0;i<n;i+=16){__m128 k,q;__m128_u*p=(__m128_u*)(uintptr_t)(LX_MEMORY_BASE(c)+at+i);
+  uint64_t at=store?da:sa;if(store?lx_range_write(c,at,n):lx_range(c,at,n)){
+    for(uint32_t i=0;i<n;i+=16){__m128 k,q;__m128_u*p=(__m128_u*)(uintptr_t)(LX_RESOLVED(c)+i);
       memcpy(&k,m+i,16);if(store){memcpy(&q,c->ymm[sr].bytes+i,16);
         if(ew==4)LX_MASK_STORE("vmaskmovps");else LX_MASK_STORE("vmaskmovpd");}
       else{if(ew==4)LX_MASK_LOAD("vmaskmovps");else LX_MASK_LOAD("vmaskmovpd");memcpy(z+i,&q,16);}}

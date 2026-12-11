@@ -14,7 +14,7 @@ pub fn identity(clang: &Path) -> Result<String, LiftError> {
     let output = Command::new(clang).arg("--version").output()?;
     if !output.status.success() {
         return Err(LiftError(format!(
-            "llvm-mingw clang --version failed: {}",
+            "clang --version failed: {}",
             failure(&output)
         )));
     }

@@ -115,7 +115,7 @@ class ReplyFraming(unittest.TestCase):
         stream = mock.MagicMock()
         stream.__enter__.return_value = stream
         stream.read.side_effect = chunks
-        with mock.patch('builtins.open', return_value=stream), \
+        with mock.patch('play_control._connect', return_value=stream), \
                 mock.patch('play_control.read_chunk', side_effect=lambda stream, size:
                            stream.read(size)):
             return play_control.pipe(123, 'status', 1)
@@ -180,7 +180,7 @@ class ReplyFraming(unittest.TestCase):
             cancelled.set()
             return b'backend lift\n'
         stream.read.side_effect = read
-        with mock.patch('builtins.open', return_value=stream), \
+        with mock.patch('play_control._connect', return_value=stream), \
                 mock.patch('play_control.read_chunk', side_effect=lambda stream, size:
                            stream.read(size)):
             with self.assertRaises(TimeoutError):

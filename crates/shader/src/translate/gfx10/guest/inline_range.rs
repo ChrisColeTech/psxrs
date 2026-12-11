@@ -84,16 +84,20 @@ impl Translator<'_> {
     }
 
     /// Dword `dword` of `buffer` where `inside`, else 0, read from the binding's first dword
-    /// out of range, as `scalar_word` does.
-    pub(in crate::translate) fn guarded_word(
+    /// out of range, as `scalar_word` does; with no `inside` (`inline_inside`), where the lane
+    /// runs (`guarded_word`).
+    pub(in crate::translate) fn range_checked_word(
         &mut self,
         buffer: ValueId,
         dword: ValueId,
-        inside: ValueId,
+        inside: Option<ValueId>,
     ) -> Result<ValueId, Error> {
+        let Some(inside) = inside else {
+            return self.guarded_word(ValueKind::BufferWord { buffer, dword });
+        };
         let zero = self.constant(0)?;
         let read = self.select(inside, dword, zero)?;
-        self.program.guarded.push(read);
+        self.program.range_checked.push(read);
         let word = self.word(ValueKind::BufferWord {
             buffer,
             dword: read,

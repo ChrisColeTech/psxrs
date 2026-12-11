@@ -101,6 +101,8 @@ fn game_presets_clear_the_callers_size_and_report_the_full_one() {
     }
 }
 
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn random_bytes_are_bounded_and_fill_the_buffer() {
     let registry = fixture_registry();

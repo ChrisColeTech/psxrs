@@ -8,13 +8,19 @@ use crate::services::test_run::TestRun;
 pub struct Session {
     pub logger: super::log::Logger,
     pub status: Arc<Status>,
+    /// The control-pipe and input events are drained by the window's message loop; they exist
+    /// only where that loop does (Win32 or AppKit, docs/13 §4.4).
+    #[cfg(any(windows, target_os = "macos"))]
     pub commands: mpsc::Receiver<Request>,
+    #[cfg(any(windows, target_os = "macos"))]
     pub input: mpsc::Receiver<input::Event>,
     pub monitor: input::Monitor,
     pub metrics: super::metrics::Metrics,
+    #[cfg(any(windows, target_os = "macos"))]
     pub run_dir: PathBuf,
     pub config_path: PathBuf,
     /// A test run: its folder holds everything written, and no controller is read.
+    #[cfg(any(windows, target_os = "macos"))]
     pub test: Option<Arc<TestRun>>,
 }
 
@@ -74,6 +80,9 @@ impl Session {
         let metrics_dir = asked("PSXRS_METRICS", test.as_ref()).unwrap_or_else(|| run_dir.clone());
         let metrics = super::metrics::Metrics::start(&metrics_dir, backend)?;
         let (command_sender, commands) = mpsc::channel();
+        #[cfg(target_os = "macos")]
+        super::platform::pipe::start(command_sender, logger.clone(), &run_dir);
+        #[cfg(not(target_os = "macos"))]
         super::platform::pipe::start(command_sender, logger.clone());
         let (input_sender, input) = mpsc::channel();
         let pads = input::services::monitor::pads;
@@ -84,12 +93,16 @@ impl Session {
         Ok(Self {
             logger,
             status,
+            #[cfg(any(windows, target_os = "macos"))]
             commands,
+            #[cfg(any(windows, target_os = "macos"))]
             input,
             monitor,
             metrics,
+            #[cfg(any(windows, target_os = "macos"))]
             run_dir,
             config_path: data_dir.join(crate::constants::window::CONFIG_FILE),
+            #[cfg(any(windows, target_os = "macos"))]
             test,
         })
     }

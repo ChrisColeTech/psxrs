@@ -44,10 +44,7 @@ impl Translator<'_> {
             }
             Slot::Undefined if let Some(word) = self.high_word(instruction, operand)? => Ok(word),
             Slot::Undefined if let Some(word) = self.ballot_high(instruction, operand)? => Ok(word),
-            Slot::Undefined => {
-                let reason = format!("reads {operand:?}, which nothing has written");
-                Err(self.error(instruction, FIELD_REGISTER, reason))
-            }
+            Slot::Undefined => self.undefined_read(instruction, operand),
             Slot::Missing(why) => {
                 let reason = format!("reads {operand:?}: {why}");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
@@ -158,6 +155,7 @@ impl Translator<'_> {
         };
         self.note_exec_write(operand, stored, before);
         self.keep_word(operand, old, (value, stored, guard))?;
+        self.keep_mask(operand, old, (value, stored, guard));
         self.note_scalar_join(operand, (value, stored, kept));
         if let Some(slot) = self.slot(operand) {
             *slot = Slot::Value(stored);

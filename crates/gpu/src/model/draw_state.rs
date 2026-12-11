@@ -86,13 +86,14 @@ pub fn describe(registers: &Registers, draw: &Draw) -> String {
         .collect();
     format!(
         "{draw:?}; primitive type {}; stages {:#x}; vertex program at {:#x} ({} user words); \
-         pixel program at {:#x} ({} user words); depth info {:#x}; {}",
+         pixel program at {:#x} ({} user words); pixel inputs {:#x}; depth info {:#x}; {}",
         registers.get(PRIMITIVE_TYPE),
         registers.get(SHADER_STAGES),
         vertex.address,
         vertex.user_data.len(),
         pixel.address,
         pixel.user_data.len(),
+        registers.get(PIXEL_INPUT_ENABLE),
         registers.get(DEPTH_INFO),
         if targets.is_empty() {
             "no color target".to_owned()

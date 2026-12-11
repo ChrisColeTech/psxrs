@@ -1,5 +1,6 @@
 //! Offline ELF and PRX to PE relinking for the secondary native backend.
 
+pub mod arm64;
 mod block;
 pub mod constants;
 mod decode;

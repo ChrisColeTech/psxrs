@@ -25,7 +25,7 @@ impl Translator<'_> {
         }
     }
 
-    pub(super) fn data_share_row(
+    pub(in crate::translate) fn data_share_row(
         &mut self,
         instruction: &Instruction,
         number: u16,
@@ -39,7 +39,7 @@ impl Translator<'_> {
             let bytes = self.shared_address(instruction, u32::from(offsets))?;
             let dword = self.shared_dword(bytes)?;
             let value = self.read(instruction, instruction.sources[1])?;
-            let found = self.shared_update(instruction, *op, dword, value, *returns)?;
+            let found = self.shared_update(instruction, *op, dword, value, *returns, false)?;
             if let Some(found) = found {
                 self.write(instruction, instruction.destination, found)?;
             }
@@ -55,7 +55,7 @@ impl Translator<'_> {
             let value = self.read(instruction, instruction.sources[2])?;
             let update = (dword, value, Some(compare));
             let found =
-                self.shared_update_with(instruction, SharedOp::CompareSwap, update, true)?;
+                self.shared_update_with(instruction, SharedOp::CompareSwap, update, (true, false))?;
             if let Some(found) = found {
                 self.write(instruction, instruction.destination, found)?;
             }
@@ -132,12 +132,12 @@ impl Translator<'_> {
                 _ => self.with(Op::Add, dword, u32::from(index))?,
             };
             if access == Access::Read {
-                loaded.push(self.shared_load(place)?);
+                loaded.push(self.shared_load(instruction, place)?);
                 continue;
             }
             let data = register(instruction.sources[source], index);
             let value = self.read(instruction, data)?;
-            self.shared_update(instruction, SharedOp::Store, place, value, false)?;
+            self.shared_store(instruction, place, value)?;
         }
         for (index, value) in loaded.into_iter().enumerate() {
             let target = register(instruction.destination, step + index as u8);

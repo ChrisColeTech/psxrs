@@ -3,30 +3,31 @@
 //! them here, where they are recorded, and batches are sent and retired, in order.
 //!
 //! **What the interpreter asks of the device while draws are queued:**
-//! - whether an address is a target. The targets of queued draws count at once, so a later
-//!   draw that samples one reads the image, as it would have.
-//! - the kept textures. A queued draw's upload may not be kept yet; the interpreter then reads
-//!   the texture again, which is slower, not wrong.
+//! - targets and stencil planes, including queued draws, so later draws resolve their images.
+//! - kept textures; an upload not kept yet may be read again, which is slower, not wrong.
 //! - anything that needs the device as it stands (gfx10 draws, present, read-backs): the queue
 //!   is drained first (`device`).
 //!
-//! `finish` waits for its batch. `send` returns at once with a `Done` that waits first for
-//! the queue to reach its batch, then for the batch itself. A recorded request goes back to
-//! the interpreter's pool (`returned`). The first failure is kept and answered by the next
-//! call, as on the command thread.
+//! `send` returns a queue-and-device completion proof; `finish` waits. Recorded requests
+//! return to the interpreter's pool; the first failure is retained for the next call.
 
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::request::{Bound, DrawRequest, KeptTexture, TextureKey};
+use super::stencil_planes::DrawnTargets;
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::completion::Done;
 use crate::services::flushes::Flush;
-use crate::services::platform::{KeptIndex, RenderDevice, TableImageIndex};
+use crate::services::measured::draw_path::{self, Part};
+use crate::services::platform::{
+    HostSpans, KeptIndex, PipelineBank, RenderDevice, TableImageIndex,
+};
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
+#[path = "recorder_stored.rs"]
+mod stored;
 
 /// Draws that may wait to be recorded: about two of Neptunia's frames.
 const QUEUED_DRAWS: usize = 640;
@@ -37,12 +38,14 @@ pub(crate) struct Recorder {
     thread: Arc<CommandThread>,
     device: Shared<RenderDevice>,
     returned: Shared<Vec<DrawRequest>>,
-    /// The targets of every draw so far, noted before it is recorded.
-    targets: HashSet<u64>,
+    pub host_spans: HostSpans,
+    /// The targets of every draw so far and their stencil planes, noted before it is recorded.
+    targets: DrawnTargets,
     textures: KeptIndex,
     /// The kept tables' images, looked up as `textures` are (`TableImageIndex`).
     table_images: TableImageIndex,
     robust: bool,
+    pipelines: Arc<PipelineBank>, // asked for each queued draw's pipeline (`pipeline_bank.rs`)
 }
 
 fn poisoned() -> Error {
@@ -50,7 +53,7 @@ fn poisoned() -> Error {
 }
 
 fn locked<T>(shared: &Mutex<T>) -> Result<MutexGuard<'_, T>, Error> {
-    shared.lock().map_err(|_| poisoned())
+    draw_path::timed(Part::RecorderLock, || shared.lock()).map_err(|_| poisoned())
 }
 
 impl Recorder {
@@ -58,11 +61,13 @@ impl Recorder {
         Ok(Self {
             thread: Arc::new(CommandThread::new()?),
             robust: device.robust_buffers(),
+            host_spans: HostSpans::aligned(device.storage_alignment()),
             textures: device.texture_index(),
             table_images: device.table_images(),
+            pipelines: device.pipelines(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
-            targets: HashSet::new(),
+            targets: DrawnTargets::default(),
         })
     }
 
@@ -87,17 +92,22 @@ impl Recorder {
 
     fn queue(
         &mut self,
-        request: DrawRequest,
+        mut request: DrawRequest,
         record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
-        refused(&request)?;
+        let _queue = draw_path::scope(Part::RecorderQueue);
+        let feedback = own_targets(&request);
+        request.feedback = feedback;
         self.note_targets(&request);
+        self.pipelines.ask_for(&request);
         let device = Arc::clone(&self.device);
         self.thread.push_frame(Box::new(move || {
             let mut device = locked(&device).map_err(|error| error.into_registry("record"))?;
             record(&mut device, request).map_err(|error| error.into_registry("record"))
         }))?;
-        Ok(self.thread.wait_ahead(QUEUED_DRAWS)?)
+        Ok(draw_path::timed(Part::RecorderAhead, || {
+            self.thread.wait_ahead(QUEUED_DRAWS)
+        })?)
     }
 
     /// The requests recorded since the last call, for the pool to use again.
@@ -109,15 +119,15 @@ impl Recorder {
     }
 
     /// Without the device's lock: every target is made by a draw, and every draw's targets
-    /// are noted here before it is recorded (`note_targets`).
-    pub fn has_target(&self, address: u64) -> bool {
-        self.targets.contains(&address)
+    /// are noted here before it is recorded (`note_targets`). The target a texture at
+    /// `address` reads, the draw's own (`drawn`) among them (`DrawnTargets::sampled_target`).
+    pub fn sampled_target(&self, address: u64, drawn: &[u64]) -> Option<u64> {
+        self.targets.sampled_target(address, drawn)
     }
 
     /// The targets a draw recorded outside the queue makes (`gfx10.rs`, HTILE draws).
     pub fn note_targets(&mut self, request: &DrawRequest) {
-        let addresses = request.drawn_into().map(|it| it.address);
-        self.targets.extend(addresses);
+        self.targets.note(request);
     }
 
     /// Without the device's lock: the cache's own (`KeptIndex`).
@@ -167,30 +177,22 @@ impl Recorder {
 
     /// The device as it stands, every queued draw recorded: for what needs it now.
     pub fn device(&self) -> Result<MutexGuard<'_, RenderDevice>, Error> {
-        self.thread.drain()?;
+        draw_path::timed(Part::RecorderDrain, || self.thread.drain())?;
         locked(&self.device)
     }
 }
 
-/// The device's refusal of a draw that samples a target it draws into
-/// (`platform/render/record.rs`, `check`), made here before it is queued: a refused draw stops
-/// its submit at the draw, and nothing after it runs.
-fn refused(request: &DrawRequest) -> Result<(), Error> {
-    let drawn_into: Vec<_> = request.drawn_into().collect();
+/// The targets a draw samples while it draws into them: each is copied before the draw, and
+/// the copy is what it samples (`render/parts.rs`), so the draw reads what was there.
+fn own_targets(request: &DrawRequest) -> Vec<u64> {
+    let written: Vec<u64> = request.written_targets().collect();
     let stages = [Some(&request.vertex), request.pixel.as_ref()];
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let sampled = bound.filter_map(|(_, bound)| match bound {
         Bound::Target(address, _) => Some(*address),
         _ => None,
     });
-    for address in sampled {
-        if drawn_into.iter().any(|it| it.address == address) {
-            return Err(Error::Unsupported(format!(
-                "a draw that samples its own target at {address:#x}"
-            )));
-        }
-    }
-    Ok(())
+    sampled.filter(|at| written.contains(at)).collect()
 }
 
 #[cfg(test)]

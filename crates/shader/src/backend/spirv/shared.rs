@@ -2,12 +2,12 @@
 //! end reads 0 and writes nothing, as the console's LDS does past the group's allocation;
 //! the array is never indexed past its end, which Vulkan leaves undefined.
 
-use rspirv::spirv::{SelectionControl, StorageClass, Word};
+use rspirv::spirv::{Scope, SelectionControl, StorageClass, Word};
 
 use super::{Emitter, backend_error};
 use crate::model::{Error, Operation, SharedOp, ValueId, ValueKind};
 
-/// Whether a program touches shared memory.
+/// Whether a program touches the group's shared memory (not the Global Data Share).
 fn uses_shared(emitter: &Emitter<'_>) -> bool {
     let values = emitter.program.values.iter();
     let read = values
@@ -17,7 +17,7 @@ fn uses_shared(emitter: &Emitter<'_>) -> bool {
         .program
         .block
         .iter()
-        .any(|effect| matches!(effect, Operation::Shared { .. }))
+        .any(|effect| matches!(effect, Operation::Shared { gds: false, .. }))
 }
 
 impl Emitter<'_> {
@@ -26,11 +26,19 @@ impl Emitter<'_> {
         if !uses_shared(self) {
             return Ok(());
         }
-        let dwords = self
-            .binary
-            .registers
-            .dispatch
-            .map_or(0, |entry| entry.shared_dwords);
+        // A draw's LDS is a private array per invocation: a fragment shader has no
+        // `Workgroup` storage (`translate/draw_shared.rs`).
+        let (storage, dwords) = match self.program.draw_shared {
+            Some(dwords) => (StorageClass::Private, dwords),
+            None => {
+                let dwords = self
+                    .binary
+                    .registers
+                    .dispatch
+                    .map_or(0, |entry| entry.shared_dwords);
+                (StorageClass::Workgroup, dwords)
+            }
+        };
         if dwords == 0 {
             return Err(Error::Spirv(
                 "shared memory in a group that has none".into(),
@@ -39,15 +47,9 @@ impl Emitter<'_> {
         let word = self.types.word;
         let length = self.builder.constant_bit32(word, dwords);
         let array = self.builder.type_array(word, length);
-        let pointer = self
-            .builder
-            .type_pointer(None, StorageClass::Workgroup, array);
-        let variable = self
-            .builder
-            .variable(pointer, None, StorageClass::Workgroup, None);
-        let element = self
-            .builder
-            .type_pointer(None, StorageClass::Workgroup, word);
+        let pointer = self.builder.type_pointer(None, storage, array);
+        let variable = self.builder.variable(pointer, None, storage, None);
+        let element = self.builder.type_pointer(None, storage, word);
         self.shared = Some((variable, element, dwords));
         Ok(())
     }
@@ -94,14 +96,19 @@ impl Emitter<'_> {
     }
 
     /// A store or an update, inside the array and where the guard holds. An update the
-    /// program reads gives 0 where it didn't run.
+    /// program reads gives 0 where it didn't run. With `gds` it is the Global Data Share
+    /// instead (`gds.rs`).
     pub(super) fn shared_effect(
         &mut self,
         op: SharedOp,
         (dword, value, compare): (ValueId, ValueId, Option<ValueId>),
         guard: Option<ValueId>,
         result: Option<ValueId>,
+        gds: bool,
     ) -> Result<(), Error> {
+        if gds {
+            return self.gds_effect(op, dword, value, guard, result);
+        }
         let (inside, pointer, zero) = self.shared_place(dword)?;
         let (word, boolean) = (self.types.word, self.boolean());
         let condition = match guard {
@@ -126,7 +133,7 @@ impl Emitter<'_> {
         self.builder
             .begin_block(Some(then))
             .map_err(backend_error)?;
-        let found = self.update(op, pointer, (stored, compared))?;
+        let found = self.update(op, pointer, (stored, compared), Scope::Workgroup)?;
         self.builder.branch(merge).map_err(backend_error)?;
         self.builder
             .begin_block(Some(merge))

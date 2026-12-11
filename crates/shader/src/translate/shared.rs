@@ -29,14 +29,32 @@
 //! loop with a group barrier must turn as often in every thread of the group: its condition
 //! must be the same in the whole group (`same_in_group`), or the loop is refused.
 
+#[path = "draw_shared.rs"]
+pub(super) mod draw_shared;
+#[path = "shared_update.rs"]
+mod shared_update;
 #[path = "thread_private.rs"]
 pub(super) mod thread_private;
 
 use super::Translator;
 pub(super) use super::shared_state::{Access, Shared};
-use crate::constants::BYTE_TO_DWORD_SHIFT;
 use crate::constants::gfx10::FIELD_SHARED;
-use crate::model::{BinaryOp, Error, Instruction, Operation, SharedOp, ValueId, ValueKind};
+use crate::constants::{BYTE_TO_DWORD_SHIFT, WAVE32_LANES, opcodes::sopp};
+use crate::model::{
+    BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, ValueId,
+    ValueKind,
+};
+
+/// The SOPP operations `signal` takes.
+pub(super) const SIGNALS: [u16; 2] = [sopp::S_SENDMSG, sopp::S_BARRIER];
+
+/// Whether `binary` is a gfx7 draw, whose data share is one `Private` array per invocation (a
+/// fragment shader has no `Workgroup` storage).
+pub(super) fn draw(binary: &ShaderBinary) -> bool {
+    binary.generation == Generation::Gfx7
+        && binary.stage == ShaderStage::Pixel
+        && binary.registers.dispatch.is_none()
+}
 
 impl Translator<'_> {
     fn refuse_shared(&self, instruction: &Instruction, reason: &str) -> Error {
@@ -49,16 +67,33 @@ impl Translator<'_> {
         instruction: &Instruction,
         access: Access,
     ) -> Result<(), Error> {
-        if self.shared_dwords() == 0 {
+        if self.shared_dwords() == 0 && !self.draw_shared() {
             let reason = "the group has no shared memory (LDS_SIZE 0), so this has no rule";
             return Err(self.refuse_shared(instruction, reason));
         }
+        if self.draw_shared() && self.shared.draw_first.is_none() {
+            self.shared.draw_first = Some(instruction.offset);
+        }
         if self.shared.needs_barrier(access) {
-            let group = !self.shared.thread_private();
+            // None in a gfx7 dispatch's loop, which diverges per invocation (reference-matched,
+            // shadPS4 `ir/passes/shared_memory_barrier_pass.cpp:101-123`).
+            let looped = self.gfx7_dispatch() && !self.frames.is_empty();
+            let group = !self.shared.thread_private() && !looped;
             self.barrier(instruction, group, false)?;
         }
         self.shared.note(access);
         Ok(())
+    }
+
+    /// `s_sendmsg` (`mesh_output.rs`), or a gfx7 dispatch's `s_barrier`, numbered as gfx10's
+    /// (`gfx10/mod.rs` routes its own): its group is the Workgroup its waves share.
+    pub(super) fn signal(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        let dispatch = self.binary.stage == ShaderStage::Compute;
+        match instruction.opcode {
+            sopp::S_BARRIER if dispatch => self.group_barrier(instruction),
+            sopp::S_SENDMSG => self.message(instruction),
+            _ => Err(self.untranslated(instruction)),
+        }
     }
 
     /// `s_barrier`.
@@ -73,7 +108,7 @@ impl Translator<'_> {
     /// A barrier the program has (`explicit`, `s_barrier`) or the translator adds between
     /// accesses of shared memory. A loop with the first is not served by a group vote: some
     /// thread would meet a barrier of the program that its wave never reaches.
-    fn barrier(
+    pub(super) fn barrier(
         &mut self,
         instruction: &Instruction,
         group: bool,
@@ -105,51 +140,42 @@ impl Translator<'_> {
         entry.map_or(0, |entry| entry.shared_dwords)
     }
 
+    /// Whether this program is a gfx7 draw, whose data share is one `Private` array per
+    /// invocation (a fragment shader has no `Workgroup` storage): every access must be the
+    /// invocation's own, checked once the program is translated (`check_draw_shared`).
+    pub(super) fn draw_shared(&self) -> bool {
+        draw(self.binary)
+    }
+
     /// The dword a byte address falls in.
     pub(super) fn shared_dword(&mut self, bytes: ValueId) -> Result<ValueId, Error> {
         self.with(BinaryOp::ShiftRightLogical, bytes, BYTE_TO_DWORD_SHIFT)
     }
 
-    pub(super) fn shared_load(&mut self, dword: ValueId) -> Result<ValueId, Error> {
-        self.word(ValueKind::SharedWord { dword })
-    }
-
-    /// Stores or updates a dword under the lane's predicate. An update the program reads
-    /// gives the word it found.
-    pub(super) fn shared_update(
+    /// A read of `dword`. A dword in the lane `shift` above this one is read with a subgroup
+    /// shuffle from that lane (`draw_shared.rs`).
+    pub(super) fn shared_load(
         &mut self,
         instruction: &Instruction,
-        op: SharedOp,
         dword: ValueId,
-        value: ValueId,
-        returns: bool,
-    ) -> Result<Option<ValueId>, Error> {
-        self.shared_update_with(instruction, op, (dword, value, None), returns)
-    }
-
-    /// As `shared_update`, with the comparand of a `CompareSwap`.
-    pub(super) fn shared_update_with(
-        &mut self,
-        instruction: &Instruction,
-        op: SharedOp,
-        (dword, value, compare): (ValueId, ValueId, Option<ValueId>),
-        returns: bool,
-    ) -> Result<Option<ValueId>, Error> {
-        self.check_effect(instruction)?;
-        let lane = self.lane()?;
-        let guard = (self.known(lane) != Some(true)).then_some(lane);
-        let result = match returns {
-            true => Some(self.word(ValueKind::UpdateResult)?),
-            false => None,
+    ) -> Result<ValueId, Error> {
+        let word = self.word(ValueKind::SharedWord { dword })?;
+        if !self.draw_shared() {
+            return Ok(word);
+        }
+        let Some((factor, offset)) = draw_shared::line(&self.program, dword) else {
+            return Ok(word);
         };
-        self.program.block.push(Operation::Shared {
-            op,
-            dword,
-            value,
-            compare,
-            guard,
-            result,
-        });
-        Ok(result)
+        let shift = (factor > 0 && offset >= 0).then(|| offset / factor);
+        let Some(shift) = shift.filter(|shift| *shift != 0) else {
+            return Ok(word);
+        };
+        if shift.abs() >= i64::from(WAVE32_LANES) {
+            return Ok(word);
+        }
+        let lane = self.lane_place(instruction)?;
+        let lane = self.with(BinaryOp::Add, lane, shift as u32)?;
+        let lane = self.with(BinaryOp::And, lane, WAVE32_LANES - 1)?;
+        self.word(ValueKind::Shuffle { value: word, lane })
     }
 }

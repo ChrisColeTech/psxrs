@@ -2,10 +2,12 @@
 
 mod support;
 
+#[cfg(windows)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use support::{fixture_memory, fixture_registry, query};
 
+#[cfg(windows)]
 const UNIX_EPOCH_TICKS: u64 = 0x00dc_bffe_ff2b_c000;
 
 fn word(memory: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>, offset: usize, size: usize) -> u64 {
@@ -17,6 +19,8 @@ fn word(memory: &std::sync::Arc<std::sync::Mutex<Vec<u8>>>, offset: usize, size:
 /// The RTC's current tick is the host's UTC time in microseconds from 0001-01-01; a date-time and
 /// a tick convert both ways; GetTick checks the date-time; the additions add their unit, hours
 /// and days as int32 counts.
+// Windows-only until M2: the macOS host-service arm (docs/13 §4.1).
+#[cfg(windows)]
 #[test]
 fn rtc_ticks_follow_the_host_clock_and_the_calendar() {
     let registry = fixture_registry();

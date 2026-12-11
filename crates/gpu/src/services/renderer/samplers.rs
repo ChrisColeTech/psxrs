@@ -30,6 +30,19 @@ fn anisotropy(sampler: &Sampler) -> Result<Option<f32>, Error> {
     }
 }
 
+/// A sampler for an image of integer texels: filtering and mip filtering off, and no
+/// anisotropy. Integer formats have no filtered reads on the device (and the console reads an
+/// integer texture point-wise whatever the S# says). reference-matched: shadPS4
+/// `texture_cache/image_view.cpp:70-73` (an integer image's view drops the RawOne swizzles,
+/// read through the same image instruction as floats).
+pub(super) fn point(mut spec: SamplerSpec) -> SamplerSpec {
+    spec.magnify = vk::Filter::NEAREST;
+    spec.minify = vk::Filter::NEAREST;
+    spec.mip = vk::SamplerMipmapMode::NEAREST;
+    spec.anisotropy = None;
+    spec
+}
+
 pub(super) fn sampler(sampler: &Sampler) -> Result<SamplerSpec, Error> {
     // The numbers are two bits: bit 0 is bilinear, bit 1 anisotropic.
     let filter = |number: u32| match number & 1 {

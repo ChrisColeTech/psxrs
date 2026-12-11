@@ -47,6 +47,7 @@ pub mod text;
 pub mod thread_ir;
 pub mod thread_program;
 pub mod title;
+pub mod user_words;
 pub mod vccz_program;
 pub mod vertex;
 pub mod wave;

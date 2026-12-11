@@ -2,12 +2,14 @@
 
 use std::process::Command;
 
+#[cfg(windows)]
 mod fixtures;
 
 fn binary() -> Command {
     Command::new(env!("CARGO_BIN_EXE_psxrs-build"))
 }
 
+#[cfg(windows)]
 fn source_root() -> std::path::PathBuf {
     let root = std::env::temp_dir().join(format!("psxrs-cli-bringup-{}", std::process::id()));
     let sys = root.join("sce_sys");
@@ -24,6 +26,8 @@ fn source_root() -> std::path::PathBuf {
     root
 }
 
+// Windows-only until M5a: the census verb reads the Windows save folder (docs/13 §4.6).
+#[cfg(windows)]
 #[test]
 fn bringup_diff_prints_census_counts_and_the_registry_inventory() {
     let root = source_root();

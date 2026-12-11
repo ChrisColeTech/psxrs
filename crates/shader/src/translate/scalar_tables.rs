@@ -94,6 +94,11 @@ pub(super) fn has_translation(class: crate::model::Class, opcode: u16) -> bool {
                     sop2::S_CSELECT_B64,
                     sop2::S_BFM_B32,
                     sop2::S_ADDC_U32,
+                    sop2::S_SUBB_U32,
+                    sop2::S_MIN_I32,
+                    sop2::S_MAX_I32,
+                    sop2::S_MIN_U32,
+                    sop2::S_MAX_U32,
                 ]
                 .contains(&opcode)
         }

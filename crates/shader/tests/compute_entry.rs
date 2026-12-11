@@ -85,7 +85,7 @@ fn only_the_enabled_thread_numbers_are_loaded() {
 #[test]
 fn other_bits_of_the_resource_register_are_refused() {
     // Scratch, a trap handler, the group size word, an exception, then a reserved thread
-    // number count. LDS has a rule on gfx10 only (`gfx10_shared` checks gfx7's refusal).
+    // number count. LDS has a rule (`gfx10_shared`).
     for bit in [0, 6, 10, 13, 24] {
         let error = DispatchEntry::of(Generation::Gfx10, 0x88 | 1 << bit);
         let error = error.expect_err("no rule").to_string();

@@ -1,7 +1,8 @@
 //! A changed texture's bytes, page by page (docs/waves/AUDIT-EXEC.md, page-granular re-reads):
 //! when the look says changed and the kept texture has this length and a stamp, only the ranges
 //! written since that stamp are read again (`pool::patched`). Pages written with the same bytes
-//! leave the kept image in use; otherwise the patched bytes are new bytes. Memory that can't
+//! leave the kept image in use without making a full copy; otherwise the patched bytes are new
+//! bytes. Memory that can't
 //! say, and a checking run, go through `whole` (the draw's full read and compare); a checking
 //! run also counts whether the patch matched it.
 
@@ -48,12 +49,16 @@ pub(in crate::services::renderer) fn texture_bytes_since(
         }
         return Ok(TextureBytes::New(patch.bytes));
     }
+    let Some(source) = source else {
+        return whole(kept, pool);
+    };
+    let patched = patch.into_bytes(source.bytes());
     let full = whole(kept, pool)?;
     let same = match &full {
-        TextureBytes::Kept(kept) => patch.bytes == kept.bytes(),
-        TextureBytes::New(bytes) => *bytes == patch.bytes,
+        TextureBytes::Kept(kept) => patched == kept.bytes(),
+        TextureBytes::New(bytes) => *bytes == patched,
     };
     note_patched(Watching::Textures, Some(same), at);
-    pool.keep(patch.bytes);
+    pool.keep(patched);
     Ok(full)
 }

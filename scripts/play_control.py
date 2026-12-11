@@ -44,28 +44,58 @@ def complete_reply(reply, pid, line, error=None):
                       error if error is not None else invalid)
 
 
-def pipe(pid, line, timeout=10.0):
+def pipe(pid, line, timeout=10.0, sock_dir=None):
     cancelled = threading.Event()
     try:
-        return bounded(lambda: exchange(pid, line, timeout, cancelled), timeout, cancelled.set)
+        return bounded(lambda: exchange(pid, line, timeout, cancelled, sock_dir), timeout, cancelled.set)
     except TimeoutError as error:
         if error.errno is not None or getattr(error, 'winerror', None) is not None:
             raise  # A native transport timeout already carries its code/cause/command context.
         raise TimeoutError('control pipe %d for %r: %s' % (pid, line, error)) from error
 
 
-def exchange(pid, line, timeout, cancelled):
-    name = r'\\.\pipe\psxrs_ctl_%d' % pid
+def _socket_path(pid, sock_dir):
+    """The Unix socket path: `<run dir>/psxrs_ctl_<pid>.sock`, falling back to the short fixed
+    folder the server uses for an over-long `sun_path` (its run log names which one, docs/13 4.4)."""
+    name = 'psxrs_ctl_%d.sock' % pid
+    if sock_dir:
+        candidate = os.path.join(sock_dir, name)
+        if len(candidate.encode('utf-8')) + 1 <= 104:
+            return candidate
+    return os.path.join('/tmp', 'psxrs', name)
+
+
+def _connect(pid, sock_dir, timeout):
+    """Opens the control endpoint: the Windows named pipe, or a Unix socket on the Mac."""
+    if os.name == 'nt':
+        return open(r'\\.\pipe\psxrs_ctl_%d' % pid, 'r+b', buffering=0)
+    socket = _socket_socket()
+    path = _socket_path(pid, sock_dir)
+    try:
+        socket.settimeout(timeout)
+        socket.connect(path)
+        return socket.makefile('rwb', buffering=0)
+    except BaseException:
+        socket.close()
+        raise
+
+
+def _socket_socket():
+    import socket
+    return socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+
+
+def exchange(pid, line, timeout, cancelled, sock_dir=None):
     deadline = time.monotonic() + timeout
     while True:
         if cancelled.is_set():
             raise TimeoutError('control exchange cancelled')
         try:
-            stream = open(name, 'r+b', buffering=0)
+            stream = _connect(pid, sock_dir, timeout)
             break
         except OSError as error:
             if time.monotonic() >= deadline:
-                raise TimeoutError('control pipe %d: no reply to %r' % (pid, line)) from error
+                raise TimeoutError('control %d: no reply to %r' % (pid, line)) from error
             time.sleep(.1)
     with stream:
         if cancelled.is_set():

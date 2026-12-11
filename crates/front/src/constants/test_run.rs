@@ -15,6 +15,10 @@ pub const INSIDE_SHARED: &str = "the folder is inside a place other runs use";
 pub const NOT_ITS_OWN: &str =
     "the folder has files in it and is not a test run's (it has no psxrs-test-run.txt)";
 pub const IN_USE: &str = "another test run is using the folder";
+/// How long to wait for the marker's lock before saying the folder is in use: `flock` locks
+/// are inherited by a forked child of another run until it execs, so a refusal can be transient.
+pub const LOCK_TRIES: u32 = 100;
+pub const LOCK_WAIT_MS: u64 = 2;
 pub const OUTSIDE: &str = "outside the test run's folder";
 pub const BROKEN_LINK: &str = "a link that cannot be followed";
 pub const NO_CONSOLE: &str = "the program has no console for the game's process to share, so \

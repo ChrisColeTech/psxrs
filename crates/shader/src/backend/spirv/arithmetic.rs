@@ -2,20 +2,48 @@ use rspirv::spirv::{Decoration, GLOp, Op, Word};
 
 use super::{Emitter, backend_error};
 use crate::constants::SHIFT_MASK;
-use crate::model::{BinaryOp, Error, ValueId};
+use crate::model::{BinaryOp, Error, ShaderStage, ValueId};
 
 impl Emitter<'_> {
+    /// Each hardware float instruction rounds on its own. On a device whose compiler rounds
+    /// every operation alone (`rounds_each_operation`: MoltenVK with Metal's safe math,
+    /// docs/waves/F1.md) that needs nothing in the module. Elsewhere the result carries
+    /// `NoContraction`, except in a pixel program (D5, `docs/waves/M7.md` §26): MoltenVK keeps
+    /// the decoration by calling an `[[clang::optnone]]` function for every such operation,
+    /// which made First Light's lit pixels about 13 times slower and its batches outlast
+    /// Metal's watchdog. A pixel program's colour may differ in the last bit where a device
+    /// fuses a product into a sum. reference-matched: shadPS4
+    /// `backend/spirv/emit_spirv_floating_point.cpp:9-17` (contraction allowed for fragment
+    /// and compute stages; vertex stages keep it, so positions agree across pipelines).
+    pub(super) fn rounds_alone(&mut self, id: Word) {
+        let rounded = self.binary.registers.rounds_each_operation;
+        if self.binary.stage != ShaderStage::Pixel && !rounded {
+            self.builder.decorate(id, Decoration::NoContraction, []);
+        }
+    }
+
+    /// `left * right`, rounded on its own. Where the device rounds each operation alone, the
+    /// product is `fma(left, right, -0.0)` outside a pixel program: Metal's safe math still
+    /// fuses a product written in the same expression as a sum, and SPIRV-Cross writes a
+    /// value used once into its user. The fma rounds once, keeps the product's sign of zero
+    /// (-0 + -0 is -0, +0 + -0 is +0) and is never fused again (F1.md §2).
+    pub(super) fn product(&mut self, left: Word, right: Word) -> Result<Word, Error> {
+        let float = self.types.float;
+        if self.binary.registers.rounds_each_operation && self.binary.stage != ShaderStage::Pixel {
+            let minus_zero = self.float_constant(-0.0);
+            return self.glsl(GLOp::Fma, &[left, right, minus_zero]);
+        }
+        let id = (self.builder.f_mul(float, None, left, right)).map_err(backend_error)?;
+        self.rounds_alone(id);
+        Ok(id)
+    }
+
     /// A zero operand makes the product 0.0, whatever the other operand is.
     fn legacy_multiply(&mut self, left: Word, right: Word) -> Result<Word, Error> {
         let float = self.types.float;
         let boolean = self.builder.type_bool();
         let zero = self.float_constant(0.0);
-        let product = self
-            .builder
-            .f_mul(float, None, left, right)
-            .map_err(backend_error)?;
-        self.builder
-            .decorate(product, Decoration::NoContraction, []);
+        let product = self.product(left, right)?;
         let left_zero = self
             .builder
             .f_ord_equal(boolean, None, left, zero)
@@ -33,7 +61,7 @@ impl Emitter<'_> {
             .map_err(backend_error)
     }
 
-    /// Each hardware float instruction rounds on its own, so results carry `NoContraction`.
+    /// A float operation, rounded on its own (`rounds_alone`).
     fn float_binary(
         &mut self,
         index: usize,
@@ -46,7 +74,11 @@ impl Emitter<'_> {
         let id = match op {
             BinaryOp::FloatAdd => self.builder.f_add(float, None, left, right),
             BinaryOp::FloatSubtract => self.builder.f_sub(float, None, left, right),
-            BinaryOp::FloatMultiply => self.builder.f_mul(float, None, left, right),
+            BinaryOp::FloatMultiply => {
+                let id = self.product(left, right)?;
+                return self.set_float(index, id);
+            }
+            BinaryOp::FloatDivide => self.builder.f_div(float, None, left, right),
             // NMin and NMax return the number when the other operand is a NaN.
             BinaryOp::FloatMinimum => return self.float_done(index, GLOp::NMin, left, right),
             BinaryOp::FloatMaximum => return self.float_done(index, GLOp::NMax, left, right),
@@ -59,7 +91,7 @@ impl Emitter<'_> {
             }
         }
         .map_err(backend_error)?;
-        self.builder.decorate(id, Decoration::NoContraction, []);
+        self.rounds_alone(id);
         self.set_float(index, id)
     }
 
@@ -144,6 +176,7 @@ impl Emitter<'_> {
             BinaryOp::Add => builder.i_add(word, None, left, right),
             BinaryOp::Subtract => builder.i_sub(word, None, left, right),
             BinaryOp::Multiply => builder.i_mul(word, None, left, right),
+            BinaryOp::UnsignedDivide => builder.u_div(word, None, left, right),
             _ => {
                 let amount = self.shift_amount(right)?;
                 let builder = &mut self.builder;

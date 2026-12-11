@@ -149,6 +149,7 @@ pub fn pixel_bindings(program: &CompiledShader) -> Bindings {
             volume: false,
             line: false,
             format: Format::R8G8B8A8_UNORM,
+            biased: None,
         },
         view: TextureView {
             kind: ImageViewType::TYPE_2D,

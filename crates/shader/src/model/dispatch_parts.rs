@@ -8,12 +8,30 @@
 //! updates' read-modify-write).
 
 use super::Error;
+use super::dispatch_memory::MemoryRange;
 use super::dispatch_module::refuse;
+use super::dispatch_races::{Store, StorePlace};
 use super::thread_address::{AXES, ThreadAddress};
+
+/// The store of a `bytes`-wide element at `address`, refused when an element may straddle
+/// dwords.
+pub(super) fn part_store(
+    (binding, range): (u32, MemoryRange),
+    (address, bytes): (ThreadAddress, u8),
+    largest: [u32; AXES],
+) -> Result<Store, Error> {
+    if !aligned(address, largest, bytes) {
+        return refuse(format!(
+            "a store through binding {binding} straddles dwords"
+        ));
+    }
+    let place = StorePlace::Part(address, bytes);
+    Ok(Store::new((binding, range), place, true))
+}
 
 /// Whether every thread's `bytes`-wide element starts at a multiple of its width, so that it
 /// lies inside one dword.
-pub(super) fn aligned(address: ThreadAddress, largest: [u32; AXES], bytes: u8) -> bool {
+fn aligned(address: ThreadAddress, largest: [u32; AXES], bytes: u8) -> bool {
     let width = u32::from(bytes);
     let moving = address.factors.into_iter().zip(largest);
     let mut steps = moving.filter(|(_, number)| *number > 0);

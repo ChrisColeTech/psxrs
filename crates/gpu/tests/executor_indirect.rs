@@ -1,6 +1,7 @@
 #![allow(clippy::expect_used)]
 
-//! The draw stream's indirect buffers: the chain bit and reserved bits stop by name.
+//! The draw stream's indirect buffers: a chained one stops by name, and the size ignores the
+//! upper bits (the VMID, the address space and the reserved bits).
 
 #[path = "support/constant_stream.rs"]
 mod stream;
@@ -28,13 +29,17 @@ fn an_empty_indirect_buffer_reads_nothing() {
 }
 
 #[test]
-fn chained_and_reserved_indirect_buffers_stop_by_name() {
+fn chained_indirect_buffers_stop_and_the_size_ignores_the_upper_bits() {
     let (inner, words) = (INNER as u32, draw_only().len() as u32);
     assert_eq!(run(&[inner, 0, words]), (Ok(()), 3));
-    // The address space, in the top byte, does not matter.
+    // The address space and VMID in the top byte do not matter.
     assert_eq!(run(&[inner, 0, words | 5 << 24]), (Ok(()), 3));
+    // Bits 21-31 are not part of the size, so a set one changes nothing.
+    for bit in 21..32 {
+        assert_eq!(run(&[inner, 0, words | 1 << bit]), (Ok(()), 3), "bit {bit}");
+    }
     let mut cases = vec![
-        (vec![inner, 0, words | 1 << 20], "chained or reserved"),
+        (vec![inner, 0, words | 1 << 20], "chained"),
         (vec![inner, 1 << 16, words], "reserved bits"),
         (vec![inner, 1 << 31, words], "reserved bits"),
         (vec![inner | 1, 0, words], "address"),
@@ -42,10 +47,7 @@ fn chained_and_reserved_indirect_buffers_stop_by_name() {
         (vec![inner, 0, words, 0], "4 words"),
         (vec![inner, 0], "2 words"),
     ];
-    for bit in 21..24 {
-        cases.push((vec![inner, 0, words | 1 << bit], "chained or reserved"));
-    }
-    for (body, reason) in cases {
+    for (body, reason) in cases.drain(..) {
         let (ran, draws) = run(&body);
         let text = ran.expect_err("a stop");
         assert!(text.contains(reason), "{body:x?}: {text}");

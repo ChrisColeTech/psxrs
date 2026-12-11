@@ -4,6 +4,8 @@ pub enum ExportTarget {
     RenderTarget(u8),
     /// The pixel's depth, in channel x.
     Depth,
+    /// An `exp null`: no target is written; only its flags are carried.
+    Null,
     Position(u8),
     /// The layer of the target to draw to, an integer in channel x.
     Layer,

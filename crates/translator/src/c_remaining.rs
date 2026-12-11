@@ -42,7 +42,25 @@ static inline uint32_t lx_pcmpstr(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,in
  if(imm&0x10)r^=imm&0x20?valid:all;c->rflags=(c->rflags&~0x8d5ull)|(r?1:0)|(r&1?0x800:0)|(la<max?0x80:0)|(lb<max?0x40:0);
  if(mask){if(imm&0x40){for(int i=0;i<max;i++)if(r&(1u<<i))memset(out+i*ew,0xff,ew);}else memcpy(out,&r,2);lx_vec_put(c,0,0,16,out);return 0;}
  if(!r)return max;return imm&0x40?31-__builtin_clz(r):(uint32_t)__builtin_ctz(r);}
+/* The counter, its processor id and the cpuid table the x86 builtins give the low-level code. On
+   another host the runner defines them (as it defines `lx_host_import`): docs/13 §2.2 item 1. */
+#if defined(LX_NATIVE_X86)
+static inline uint64_t lx_tsc(void){return __rdtsc();}
+static inline uint64_t lx_tsc_aux(void){unsigned k;__builtin_ia32_rdtscp(&k);return k;}
+static inline void lx_cpuid(uint32_t leaf,uint32_t subleaf,uint32_t out[4]){
+ __cpuid_count(leaf,subleaf,&out[0],&out[1],&out[2],&out[3]);}
+#else
+uint64_t lx_tsc(void);
+uint64_t lx_tsc_aux(void);
+void lx_cpuid(uint32_t leaf,uint32_t subleaf,uint32_t out[4]);
+#endif
+#if defined(LX_NATIVE_X86)
 static inline uint64_t lx_segment_selector(int n){uint16_t s=0;switch(n){
  case 0:__asm__ volatile("mov %%es,%0":"=r"(s));break;case 1:__asm__ volatile("mov %%cs,%0":"=r"(s));break;
  case 2:__asm__ volatile("mov %%ss,%0":"=r"(s));break;default:__asm__ volatile("mov %%ds,%0":"=r"(s));break;}return s;}
+#else
+/* No segment registers: the flat user selectors the x86 lift reads from its own process (CS 0x33,
+   DS/ES/SS 0x2b). reference-matched; the console's own values are unmeasured (Q-M7). */
+static inline uint64_t lx_segment_selector(int n){return n==1?0x33:0x2b;}
+#endif
 "#;

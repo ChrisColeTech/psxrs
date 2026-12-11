@@ -6,6 +6,8 @@ use shader::{
     UntypedFormat, WordPath,
 };
 
+use crate::constants::registers::PRIMITIVE_TYPE;
+use crate::model::Registers;
 use crate::services::kept::Shared;
 
 /// The bits of a descriptor word that a module can depend on: a T#'s type, in its fourth
@@ -19,6 +21,8 @@ pub(super) struct Key {
     code: Shared<u8>,
     input_enable: u32,
     pub preserves_special_floats: bool,
+    /// The device rounds each float operation alone (`Context::rounds_each_operation`).
+    rounds_each_operation: bool,
     user_data: Vec<u32>,
     /// A fetch attribute's registers, components and index register, then its table's dword
     /// and its offset.
@@ -28,13 +32,24 @@ pub(super) struct Key {
     /// The untyped format loads' formats, from their V#s; none, and planning, at first.
     untyped: Vec<UntypedFormat>,
     untyped_planning: bool,
+    /// Colour targets' channel orders, for a pixel program (`color_order.rs`).
+    color_orders: [[u8; 4]; 8],
+    /// The draw's primitive class, for a pixel program's ancillary input
+    /// (`formats::primitive_class`).
+    primitive_class: Option<u32>,
+    /// Whether target 0 blends with a second source, the pixel program's MRT1 export.
+    dual_source: bool,
+    /// A gfx7 vertex program's instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`).
+    vertex_step_rates: [u32; 2],
+    /// The numbers each image's texels hold, from its T# (a second pass, as the tables are).
+    texel_numbers: Vec<(u32, shader::TexelNumber)>,
 }
 
 impl Key {
     /// The first compile, which finds where the program's image descriptors are.
     pub fn new(
         (vertex, code): (bool, &Shared<u8>),
-        (input_enable, preserves_special_floats): (u32, bool),
+        (input_enable, (preserves_special_floats, rounds_each_operation)): (u32, (bool, bool)),
         user_data: &[u32],
         fetch: Option<&FetchShader>,
     ) -> Self {
@@ -56,13 +71,52 @@ impl Key {
             code: code.clone(),
             input_enable,
             preserves_special_floats,
+            rounds_each_operation,
             user_data: user_data.iter().map(|word| word & SHAPE_BITS).collect(),
             fetch: attributes.iter().map(fields).collect(),
             tables: Vec::new(),
             assume_2d_images: true,
             untyped: Vec::new(),
             untyped_planning: true,
+            color_orders: [shader::COLOR_IN_ORDER; 8],
+            primitive_class: None,
+            dual_source: false,
+            vertex_step_rates: [0; 2],
+            texel_numbers: Vec::new(),
         }
+    }
+
+    /// A pixel program's colour targets in their channel orders (`color_order.rs`).
+    pub fn with_color_orders(mut self, orders: [[u8; 4]; 8]) -> Self {
+        self.color_orders = orders;
+        self
+    }
+
+    /// A gfx7 vertex program's step rates, from the draw's registers.
+    pub fn with_step_rates(mut self, rates: [u32; 2]) -> Self {
+        self.vertex_step_rates = rates;
+        self
+    }
+
+    /// The numbers each image's texels hold, from its T# (`stage_second.rs`).
+    pub fn with_texel_numbers(mut self, numbers: Vec<(u32, shader::TexelNumber)>) -> Self {
+        self.texel_numbers = numbers;
+        self
+    }
+
+    /// A pixel program's draw rasterizes primitives of the class its registers say. A gfx7
+    /// draw's target has one layer and one sample, so the rest of the ancillary input is 0.
+    /// Its MRT1 export is target 0's second source when that target blends with one
+    /// (reference-matched: shadPS4 `renderer_vulkan/vk_pipeline_cache.cpp:224-236`, the
+    /// enabled equation's color factors and, when separate, its alpha ones).
+    pub fn with_pixel(mut self, registers: &Registers) -> Self {
+        let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
+        self.primitive_class = Some(class);
+        let blend = crate::model::pipeline_state::blend(registers, 0);
+        let (color, alpha) = (blend.color, blend.alpha);
+        let factors = [color.0, color.2, alpha.0, alpha.2];
+        self.dual_source = blend.enabled && factors.iter().any(|it| (15..=18).contains(it));
+        self
     }
 
     /// The second compile, which is given each untyped load's format (`stages.rs`).
@@ -86,10 +140,19 @@ impl Key {
     pub fn binary(&self) -> ShaderBinary {
         let mut registers = ShaderRegisters::graphics(self.user_data.clone(), self.input_enable);
         registers.preserves_special_floats = Some(self.preserves_special_floats);
+        registers.rounds_each_operation = self.rounds_each_operation;
         registers.assume_2d_images = self.assume_2d_images;
         registers.tables = self.tables.clone();
         registers.untyped_formats = self.untyped.clone();
         registers.untyped_planning = self.untyped_planning;
+        registers.color_orders = self.color_orders;
+        registers.vertex_step_rates = self.vertex_step_rates;
+        registers.dual_source = self.dual_source;
+        registers.texel_numbers = self.texel_numbers.clone();
+        if let Some(class) = self.primitive_class {
+            registers.primitive_class = Some(class);
+            (registers.target_layers, registers.per_sample) = (Some(1), Some(false));
+        }
         let attribute = |(bytes, table_dword, offset): &([u8; 4], u32, u16)| {
             let [register, components, table_register, index_register] = *bytes;
             FetchAttribute {

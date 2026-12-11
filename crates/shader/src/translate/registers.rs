@@ -1,17 +1,13 @@
 use std::collections::BTreeMap;
 
-use super::ancillary::ancillary;
 use super::kept_words::KeptWords;
-use crate::constants::{
-    PS_INPUT_ANCILLARY_BIT, PS_INPUT_BITS, PS_INPUT_POSITION_FIRST, PS_INPUT_POSITION_LAST,
-    PS_INPUT_PULL_MODEL_BIT, PS_INPUT_PULL_MODEL_REGISTERS, SGPR_COUNT, USER_DATA_SGPRS,
-    VERTEX_INSTANCE_REGISTER, VGPR_COUNT, gfx10,
-};
-use crate::model::{
-    Generation, Input, Interpolation, Operand, ShaderBinary, ShaderRegisters, ShaderStage, ValueId,
-    ValueKind,
-};
+use crate::constants::{SGPR_COUNT, USER_DATA_SGPRS, VERTEX_INSTANCE_REGISTER, VGPR_COUNT, gfx10};
+use crate::model::{Generation, Input, Operand, ShaderBinary, ShaderStage, ValueId, ValueKind};
 
+#[path = "pixel_registers.rs"]
+mod pixel_registers;
+#[path = "vertex_index.rs"]
+mod vertex_index;
 /// What a register holds: nothing yet, a value the hardware loads at entry (made into an IR value
 /// on first read), or a value an instruction wrote.
 #[derive(Clone, Debug, PartialEq)]
@@ -56,19 +52,6 @@ pub(super) struct Kept {
     pub written: ValueId,
     /// The writing instruction's byte offset.
     pub at: usize,
-}
-
-/// `SPI_PS_INPUT_ENA` bits 0..=6 select barycentric pairs; bit 3 is the three-register pull model.
-fn barycentric_mode(bit: u32) -> Option<Interpolation> {
-    Some(match bit {
-        0 => Interpolation::PerspectiveSample,
-        1 => Interpolation::PerspectiveCenter,
-        2 => Interpolation::PerspectiveCentroid,
-        4 => Interpolation::LinearSample,
-        5 => Interpolation::LinearCenter,
-        6 => Interpolation::LinearCentroid,
-        _ => return None,
-    })
 }
 
 impl Registers {
@@ -149,7 +132,7 @@ impl Registers {
                     *slot = Slot::Entry(ValueKind::Input(Input::GroupId(component)));
                 }
             }
-            ShaderStage::Pixel => Self::pixel_inputs(&mut vgpr, registers),
+            ShaderStage::Pixel => pixel_registers::pixel_inputs(&mut vgpr, registers),
             ShaderStage::Mesh => Self::mesh_inputs(&mut sgpr, &mut vgpr),
         }
         Self {
@@ -164,35 +147,6 @@ impl Registers {
             spills: BTreeMap::new(),
             selected: [Slot::Undefined, Slot::Undefined, Slot::Undefined],
             kept: KeptWords::default(),
-        }
-    }
-
-    /// Enabled inputs are packed into consecutive VGPRs in bit order. Inputs this translator has
-    /// no value for keep their registers but stay undefined, so a read of one fails by name.
-    fn pixel_inputs(vgpr: &mut [Slot], registers: &ShaderRegisters) {
-        let mut next = 0_usize;
-        for bit in 0..PS_INPUT_BITS {
-            if registers.ps_input_enable & (1 << bit) == 0 {
-                continue;
-            }
-            if bit == PS_INPUT_ANCILLARY_BIT {
-                vgpr[next] = ancillary(registers);
-                next += 1;
-            } else if let Some(mode) = barycentric_mode(bit) {
-                for component in 0..2 {
-                    vgpr[next] =
-                        Slot::Entry(ValueKind::Input(Input::Barycentric { mode, component }));
-                    next += 1;
-                }
-            } else if (PS_INPUT_POSITION_FIRST..=PS_INPUT_POSITION_LAST).contains(&bit) {
-                let component = (bit - PS_INPUT_POSITION_FIRST) as u8;
-                vgpr[next] = Slot::Entry(ValueKind::Input(Input::FragmentPosition(component)));
-                next += 1;
-            } else if bit == PS_INPUT_PULL_MODEL_BIT {
-                next += usize::from(PS_INPUT_PULL_MODEL_REGISTERS);
-            } else {
-                next += 1;
-            }
         }
     }
 }

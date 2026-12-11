@@ -41,7 +41,7 @@ impl RenderDevice {
     pub(super) fn overlap_counts(&self) -> (u64, u64, usize) {
         let first = self.held.descriptors.counts;
         let mut result = (first.created, first.destroyed, self.held.memory.made);
-        if let Some(other) = self.flight.slots.other() {
+        for other in self.flight.slots.others() {
             result.0 += other.descriptors.counts.created;
             result.1 += other.descriptors.counts.destroyed;
             result.2 += other.memory.made;
@@ -54,14 +54,41 @@ impl RenderDevice {
         &mut self,
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
-        self.add(request, None)?;
+        let traced = crate::services::renderer::draw_trace::print(request);
+        let alone = crate::services::renderer::draw_trace::alone();
+        // A traced draw alone also counts the samples it passed: its coverage.
+        let counted = alone && crate::services::renderer::draw_trace::traced();
+        let token = counted.then(|| self.counts.token());
+        self.add(request, token)?;
+        // A developer's bisect: every draw alone, waited for, so the trace's last number is
+        // the draw a device hang is in.
+        if alone {
+            timed(Phase::BatchWaits, || self.finish(Flush::Alone))?;
+            if let Some(token) = token {
+                let samples = self.count(token);
+                eprintln!("draw trace {traced}: finished, samples {samples:?}");
+            }
+            return Ok(());
+        }
         if self.batch.is_full() || self.held.memory.is_full() {
-            self.send(Flush::Full)?;
+            // A developer's switch: the batch is waited for rather than sent ahead, so no
+            // submission runs while the next one records.
+            if crate::services::renderer::draw_trace::batch_sync() {
+                self.finish(Flush::Full)?;
+            } else {
+                self.send(Flush::Full)?;
+            }
         }
         Ok(())
     }
 
     pub fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
+        // A developer's switch: no submission is sent ahead; it is waited for, and the caller
+        // is told so (`PSXRS_DIAG_BATCH_SYNC`, `docs/waves/M7.md` §23).
+        if crate::services::renderer::draw_trace::batch_sync() {
+            self.finish(why)?;
+            return Ok(None);
+        }
         self.retention.check()?;
         self.commands.check()?;
         if !self.batch.is_open() {
@@ -72,6 +99,9 @@ impl RenderDevice {
             .slots
             .prepare(&self.retention, || Slot::create(&self.context))?;
         self.held.descriptors.submitted()?;
+        self.batch
+            .pass
+            .close(&self.context.device, self.commands.buffer);
         let sent = timed(Phase::Batches, || self.commands.send(None, None));
         let done = match sent {
             Ok(done) => done,
@@ -81,8 +111,9 @@ impl RenderDevice {
             }
         };
         let done = super::query_completion::checked(done, &self.batch.draws, &self.retention);
-        // Both slots may now be submitted. Retire only the oldest before reusing its storage.
-        self.retire_sent()?;
+        // Slots whose batches are done are retired; the oldest is waited for only when every
+        // slot is in flight (docs/waves/W3.md §3).
+        self.retire_ready()?;
         self.flight.slots.exchange(&self.retention, |spare| {
             std::mem::swap(&mut *self.commands, &mut spare.commands);
             std::mem::swap(&mut self.held.memory, &mut spare.memory);
@@ -95,12 +126,36 @@ impl RenderDevice {
         Ok(Some(done))
     }
 
+    /// Retires every batch in flight, waiting for each.
     pub(super) fn retire_sent(&mut self) -> Result<(), Error> {
-        self.flight.slots.retire(&self.retention, |slot| {
+        let (mut slots, retention) = (
+            std::mem::take(&mut self.flight.slots),
+            self.retention.clone(),
+        );
+        let retired = slots.retire_all(&retention, |slot| self.retire_slot(slot));
+        self.flight.slots = slots;
+        retired
+    }
+
+    /// Retires the batches already done, and the oldest when no slot is free.
+    fn retire_ready(&mut self) -> Result<(), Error> {
+        let (mut slots, retention) = (
+            std::mem::take(&mut self.flight.slots),
+            self.retention.clone(),
+        );
+        let done = |slot: &Slot| slot.commands.sent_done();
+        let retired = slots.retire(&retention, done, |slot| self.retire_slot(slot));
+        self.flight.slots = slots;
+        retired
+    }
+
+    fn retire_slot(&mut self, slot: &mut Slot) -> Result<(), Error> {
+        {
             let finished = timed(Phase::BatchWaits, || slot.commands.wait_sent());
             finished?;
             let timing = slot.commands.take_timing();
             if let Some(timing) = timing {
+                crate::services::renderer::list_trace::batch(&timing);
                 crate::services::batch_times::add(slot.why, timing);
             }
             #[cfg(test)]
@@ -117,6 +172,6 @@ impl RenderDevice {
             queried
                 .map(|found| self.counts.finished(found))
                 .and(recycled)
-        })
+        }
     }
 }

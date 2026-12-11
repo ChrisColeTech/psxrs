@@ -65,12 +65,23 @@ fn a_new_entry_builds_beside_its_source() {
     assert_eq!(title_for_source(&source), "Tetris Forever");
     let mut g = game_from_source(&source, "");
     assert_eq!(g.output_name, "Tetris Forever");
-    assert_eq!(g.build_dir, format!("{dir}/psxrs/Tetris Forever"));
-    let elsewhere = game_from_source(&source, &format!("{dir}/Builds"));
-    assert_eq!(
-        elsewhere.build_dir,
-        format!("{dir}/Builds/psxrs/Tetris Forever")
-    );
+    // macOS builds into the `games/` root (no `psxrs` level); elsewhere beside the source
+    #[cfg(target_os = "macos")]
+    {
+        let root = crate::model::build_layout::games_root();
+        assert_eq!(g.build_dir, format!("{root}/Tetris Forever"));
+        let elsewhere = game_from_source(&source, &format!("{dir}/Builds"));
+        assert_eq!(elsewhere.build_dir, format!("{dir}/Builds/Tetris Forever"));
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        assert_eq!(g.build_dir, format!("{dir}/psxrs/Tetris Forever"));
+        let elsewhere = game_from_source(&source, &format!("{dir}/Builds"));
+        assert_eq!(
+            elsewhere.build_dir,
+            format!("{dir}/Builds/psxrs/Tetris Forever")
+        );
+    }
     retitle(&mut g, "  ", "");
     assert_eq!(g.title, "Tetris Forever");
     retitle(&mut g, "TETRIS\u{ae} FOREVER", "");
@@ -78,5 +89,14 @@ fn a_new_entry_builds_beside_its_source() {
         (g.title.as_str(), g.output_name.as_str()),
         ("TETRIS\u{ae} FOREVER", "TETRIS FOREVER")
     );
+    #[cfg(target_os = "macos")]
+    assert_eq!(
+        g.build_dir,
+        format!(
+            "{}/TETRIS FOREVER",
+            crate::model::build_layout::games_root()
+        )
+    );
+    #[cfg(not(target_os = "macos"))]
     assert_eq!(g.build_dir, format!("{dir}/psxrs/TETRIS FOREVER"));
 }

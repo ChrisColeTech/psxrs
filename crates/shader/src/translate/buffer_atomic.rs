@@ -1,4 +1,4 @@
-//! Buffer atomics (`formats/gfx10/lower/atomic.rs` lets the 32-bit ones through):
+//! Buffer atomics (gfx7's `mubuf` and gfx10's, whose 32-bit numbers agree):
 //! an update of a dword of a V#'s memory, under the lane's predicate and the console's range
 //! rule for the V#, which the module computes from the V#'s words. The console drops an atomic
 //! out of range, and one with `glc` returns 0 there: reference-matched, rps5e
@@ -11,15 +11,15 @@
 //! accepts a V# only where its own range check gives the same (`model/dispatch_updates.rs`).
 //! A scalar offset other than 0 has no rule (check 0 doesn't bound it).
 
-use super::super::built::Descriptor;
-use super::{COMPARE_EQUAL as EQUAL, COMPARE_GREATER};
-use crate::constants::gfx10_opcodes::mubuf;
-use crate::constants::{COMPARE_LESS as LESS, FIELD_OPERAND};
-use crate::model::{
-    BinaryOp, Control, Domain, DwordUpdate, Error, Instruction, Operand, Operation, TexelAtomic,
-    ValueId, ValueKind,
+use super::built::Descriptor;
+use crate::constants::opcodes::mubuf;
+use crate::constants::{
+    COMPARE_EQUAL as EQUAL, COMPARE_GREATER, COMPARE_LESS as LESS, FIELD_OPERAND,
 };
-use crate::translate::Translator;
+use crate::model::{
+    BinaryOp, Control, Domain, DwordUpdate, Error, Generation, Instruction, Operand, Operation,
+    TexelAtomic, ValueId, ValueKind,
+};
 
 const NOT_GREATER: u8 = LESS | EQUAL;
 const NOT_LESS: u8 = EQUAL | COMPARE_GREATER;
@@ -48,7 +48,7 @@ fn operation(number: u16) -> Option<TexelAtomic> {
     })
 }
 
-impl Translator<'_> {
+impl super::Translator<'_> {
     pub(super) fn records(&mut self, descriptor: &Descriptor) -> Result<ValueId, Error> {
         match descriptor {
             Descriptor::Words(first) => {
@@ -67,6 +67,21 @@ impl Translator<'_> {
         descriptor: &Descriptor,
         (index, inside, byte): (Option<ValueId>, ValueId, ValueId),
     ) -> Result<ValueId, Error> {
+        // gfx7's V# has no `OOB_SELECT`: the console bounds a buffer access by its whole size
+        // (`stride == 0 ? records : stride * records`), the same rule the draw path's
+        // `Descriptors::size` gives. reference-matched: shadPS4 `video_core/amdgpu/resource.h:
+        // 100-104`. gfx10 names its own check, computed below.
+        if self.binary.generation == Generation::Gfx7 {
+            let stride = self.stride(descriptor)?;
+            let records = self.records(descriptor)?;
+            let one = self.constant(1)?;
+            let wide = self.compare_values(Domain::Unsigned, NOT_LESS, stride, one)?;
+            let unit = self.select(wide, stride, one)?;
+            let size = self.binary(BinaryOp::Multiply, unit, records)?;
+            let four = self.constant(DWORD)?;
+            let end = self.binary(BinaryOp::Add, byte, four)?;
+            return self.compare_values(Domain::Unsigned, NOT_GREATER, end, size);
+        }
         let (stride, records) = (self.stride(descriptor)?, self.records(descriptor)?);
         let (zero, four) = (self.constant(0)?, self.constant(DWORD)?);
         let compare = |this: &mut Self, mask, left, right| {
@@ -132,18 +147,22 @@ impl Translator<'_> {
             true => Some(self.word(ValueKind::UpdateResult)?),
             false => None,
         };
+        let update = DwordUpdate {
+            op,
+            result,
+            inside,
+            indexed: index.is_some(),
+            part: None,
+        };
+        // Each lane's own atomic, in the device's order (reference-matched, shadPS4
+        // `backend/spirv/emit_spirv_atomic.cpp`; docs/waves/L1-GFX7.md §5): the console's
+        // lane order is the wave model's.
         self.program.block.push(Operation::StoreDword {
             resource: buffer,
             byte_offset: byte,
             value,
             guard: (self.known(guard) != Some(true)).then_some(guard),
-            update: Some(DwordUpdate {
-                op,
-                result,
-                inside,
-                indexed: index.is_some(),
-                part: None,
-            }),
+            update: Some(update),
         });
         if let Some(result) = result {
             self.write(instruction, Operand::Vgpr(data), result)?;

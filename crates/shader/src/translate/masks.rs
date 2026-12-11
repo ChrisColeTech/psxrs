@@ -2,6 +2,7 @@
 //! an SGPR pair and SCC each hold one `Bool` (docs/waves/X7.md, "masks and control flow").
 
 mod halves;
+mod pair_word;
 
 use super::Translator;
 use super::registers::Slot;
@@ -18,6 +19,28 @@ impl Translator<'_> {
     pub(super) fn lane(&mut self) -> Result<ValueId, Error> {
         let exec = self.in_exec()?;
         self.and(self.active, exec)
+    }
+
+    /// A memory read (a buffer dword, an explicit-level sample) that the module performs only
+    /// where its lane runs, as the console's wave skips a block no lane is in
+    /// (`backend/spirv/guarded.rs`): elsewhere it reads 0, which a write under the same
+    /// predicate never keeps.
+    pub(super) fn guarded_read(
+        &mut self,
+        ty: ValueType,
+        kind: ValueKind,
+    ) -> Result<ValueId, Error> {
+        let lane = self.lane()?;
+        let value = self.program.add_value(ty, kind)?;
+        if self.known(lane) != Some(true) {
+            self.program.guarded.push((value, lane));
+        }
+        Ok(value)
+    }
+
+    /// A buffer dword read only where its lane runs (`guarded_read`).
+    pub(super) fn guarded_word(&mut self, kind: ValueKind) -> Result<ValueId, Error> {
+        self.guarded_read(ValueType::U32, kind)
     }
 
     /// The lane's bit of EXEC as it stands; a lane starts in it.
@@ -38,7 +61,7 @@ impl Translator<'_> {
         let id = self.fetch(instruction, operand)?;
         let doubts = self.in_doubt(operand);
         self.doubts.read.extend(doubts);
-        let value = self.program.value(id)?;
+        let value = self.program.value(id)?.clone();
         match (value.ty, &value.kind) {
             (ValueType::Bool, _) => Ok(id),
             (_, ValueKind::Constant(0)) => self.flag(false),
@@ -53,6 +76,23 @@ impl Translator<'_> {
                 // A 64-bit integer pair in a wave of 64 (`gfx10/lanes/ballot.rs`).
                 if let Some(bit) = self.pair_lane_bit(instruction, operand, id)? {
                     return Ok(bit);
+                }
+                // A word a write of another type replaced on the other side of a branch keeps
+                // this lane's mask (`kept_masks.rs`).
+                if let Some(mask) = self.kept_mask(operand, id)? {
+                    return Ok(mask);
+                }
+                if let Some(mask) = self.pair_mask(instruction, operand, id)? {
+                    return Ok(mask);
+                }
+                // A gfx7 pixel program may load a word and use it as a lane mask (its bits
+                // are the lanes); the console reads those bits. gfx10's lane slots keep
+                // refusing one, since they know a lane only when its slot does.
+                if self.binary.generation == Generation::Gfx7
+                    && self.binary.stage == crate::model::ShaderStage::Pixel
+                    && value.ty == ValueType::U32
+                {
+                    return self.low_lane_bit(instruction, id);
                 }
                 let reason = format!("reads {operand:?} as a lane mask, but it holds an integer");
                 Err(self.error(instruction, FIELD_REGISTER, reason))
@@ -82,8 +122,9 @@ impl Translator<'_> {
     }
 
     /// Writes a lane bit to a mask destination. In a wave of 64 the bit lives in the low
-    /// register of an SGPR pair and the high one no longer holds anything readable; in a wave
-    /// of 32 the mask is the one register.
+    /// register of an SGPR pair and the high one no longer holds a word (a gfx7 compute
+    /// program's keeps the bit for lanes 32-63: `pair_word.rs`); in a wave of 32 the mask is
+    /// the one register.
     pub(super) fn write_mask(
         &mut self,
         instruction: &Instruction,
@@ -98,8 +139,8 @@ impl Translator<'_> {
         if let Operand::Sgpr(index) = operand {
             let high = Operand::Sgpr(index.saturating_add(1));
             // The word the high register held stays readable where the mask isn't written.
-            self.keep_high(high)?;
-            self.forget(high);
+            self.keep_high_word(high)?;
+            self.keep_high(index);
         } else if operand == Operand::VccLo && gfx10 {
             // gfx10 programs use VCC's halves as two more words.
             self.forget(Operand::VccHi);

@@ -26,7 +26,7 @@ use crate::constants::gfx10::{
     ADDRESS_HIGH_MASK, V_ADD_LANE, V_RANGE_SHIFT, V_SWIZZLE, V_TWO_BITS, V_TYPE_SHIFT,
 };
 use crate::constants::{
-    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, IMAGE_DESCRIPTOR_DWORDS,
+    BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, GFX7_ADDRESS_HIGH_MASK, IMAGE_DESCRIPTOR_DWORDS,
     IMAGE_DESCRIPTOR_SHORT_DWORDS, IMAGE_TYPE_SHIFT,
 };
 
@@ -93,9 +93,12 @@ impl Descriptors {
             };
             if !compiled {
                 return refuse(format!(
-                    "binding {}: the module wasn't compiled for this T#'s type, {}",
+                    "binding {}: the module wasn't compiled for this T#'s type, {} (it was for \
+                     {:?}, {:?})",
                     image.binding,
-                    kind(descriptor)
+                    kind(descriptor),
+                    image.shape,
+                    image.descriptor.map(kind),
                 ));
             }
             found.images.push((image.binding, descriptor));
@@ -175,7 +178,11 @@ fn check_buffer(
     }
     // With a stride, checks 0 and 1 limit the index to the record count (check 0 also keeps an
     // access in its record); checks 2 and 3 limit none (`bytes_only`).
-    let address = u64::from(high & ADDRESS_HIGH_MASK) << u32::BITS | u64::from(low);
+    let high_mask = match generation {
+        Generation::Gfx7 => GFX7_ADDRESS_HIGH_MASK,
+        Generation::Gfx10 => ADDRESS_HIGH_MASK,
+    };
+    let address = u64::from(high & high_mask) << u32::BITS | u64::from(low);
     let bound = dispatch.bound(binding)?.address;
     if bound != address {
         return refuse(format!(

@@ -25,7 +25,8 @@ use super::batch::Load;
 use super::{DrawObjects, RenderDevice};
 use crate::model::Error;
 use crate::services::flushes::Flush;
-use crate::services::renderer::request::{Bound, DrawRequest, TableKey, TableUse};
+use crate::services::platform::resources::Image;
+use crate::services::renderer::request::{Bound, DrawRequest, StoredKey, TableKey, TableUse};
 use table_set::DeviceTable;
 pub(crate) use table_set::TableImage;
 
@@ -86,15 +87,27 @@ impl RenderDevice {
 
     /// The draw's objects, its kept tables' sets after its stages': its targets first, then
     /// its tables (a changed one, or one whose target was made again, may end the batch).
-    pub(super) fn objects(&mut self, request: &DrawRequest) -> Result<(DrawObjects, Load), Error> {
+    pub(super) fn objects(
+        &mut self,
+        request: &DrawRequest,
+        stored: &[(StoredKey, &Image)],
+    ) -> Result<(DrawObjects, Load), Error> {
         self.ensure_targets(request)?;
+        if let Some(depth) = &request.depth {
+            self.held.planes.note(depth);
+        }
         let mut shown = HashSet::new();
         let tables = self.kept_tables(request, &mut shown)?;
         if !self.batch.is_open() {
             self.held.parts.shared.clear();
         }
-        let (mut objects, load) =
-            DrawObjects::build(&self.context, request, &self.targets, &mut self.held)?;
+        let (mut objects, load) = DrawObjects::build(
+            &self.context,
+            request,
+            &self.targets,
+            &mut self.held,
+            stored,
+        )?;
         objects.add_tables(tables, shown.into_iter().collect());
         Ok((objects, load))
     }

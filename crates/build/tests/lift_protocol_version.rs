@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! The real `psxrs-build lift-run` refuses a package whose image speaks another version of the
 //! protocol, before it starts it. Protocol 2 requires a recorded version; unrecorded images
 //! belong to protocol 1. The other lifecycle fixtures record the current protocol, 3.

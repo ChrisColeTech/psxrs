@@ -2,7 +2,11 @@
 /// bit that holds in any of them, a word's unsigned maximum; and a lane bit that holds in any
 /// invocation of a compute wave of 64, the two subgroups of 32 it runs as (`wave_vote.rs`).
 /// `Lane(n)` is a word as lane `n` of the invocation's wave has it, the same in every lane of
-/// the wave (`v_readlane_b32`, `translate/gfx10/lane_slots.rs`).
+/// the wave (`v_readlane_b32`, `translate/gfx10/lane_slots.rs`). `AnyInGroup` is a lane bit
+/// that holds in any invocation of the workgroup (`group_vote.rs`): what makes a loop turn as
+/// often in every invocation (`translate/shared_loops.rs`). `OtherHalf` is a word as the
+/// invocation at the same subgroup lane in the other half of a compute wave of 64 has it
+/// (`wave_vote.rs` `other_half`; `translate/atomic_order.rs`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SubgroupOp {
     Or,
@@ -12,10 +16,11 @@ pub enum SubgroupOp {
     /// Whether any thread of the group has the bit (a loop that turns until none does).
     AnyInGroup,
     Lane(u8),
+    OtherHalf,
 }
 
 impl SubgroupOp {
-    /// Whether the operation answers a lane bit with a lane bit.
+    /// Whether it is a vote: a lane bit from lane bits.
     pub fn is_vote(self) -> bool {
         matches!(self, Self::Any | Self::AnyInWave | Self::AnyInGroup)
     }
@@ -75,6 +80,8 @@ pub enum BinaryOp {
     Subtract,
     /// The low 32 bits of the product, the same for signed and unsigned operands.
     Multiply,
+    /// `left / right` unsigned. A zero divisor has no fold (`OpUDiv` leaves it undefined).
+    UnsignedDivide,
     /// The high 32 bits of the 64-bit unsigned product.
     MultiplyHighUnsigned,
     /// The high 32 bits of the 64-bit signed product.
@@ -86,6 +93,8 @@ pub enum BinaryOp {
     FloatAdd,
     FloatSubtract,
     FloatMultiply,
+    /// `left / right` as floats (one rounding, no contraction).
+    FloatDivide,
     /// The smaller operand; a NaN operand loses to a number.
     FloatMinimum,
     FloatMaximum,
@@ -170,6 +179,7 @@ impl BinaryOp {
             Self::FloatAdd
                 | Self::FloatSubtract
                 | Self::FloatMultiply
+                | Self::FloatDivide
                 | Self::FloatMinimum
                 | Self::FloatMaximum
                 | Self::LegacyMultiply

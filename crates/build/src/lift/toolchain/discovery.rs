@@ -1,7 +1,29 @@
-//! Explicit override, relocated distribution, then the existing developer installation.
+//! The compiler this host builds with. Windows resolves the bundled or developer llvm-mingw
+//! `clang.exe` (explicit override, relocated distribution, then the existing installation); macOS
+//! resolves `PSXRS_CC`, else `xcrun --find clang` (the Xcode command-line tools' Apple clang).
 use crate::lift::model::LiftError;
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 
+/// The compiler this host builds with (docs/13 §4.6): the Windows llvm-mingw `clang.exe`, or the
+/// Apple clang the Xcode command-line tools provide.
+pub fn clang() -> Result<PathBuf, LiftError> {
+    #[cfg(windows)]
+    {
+        resolve(
+            std::env::var_os("PSXRS_LLVM_MINGW").map(PathBuf::from),
+            &std::env::current_exe()?,
+            Path::new(r"D:\Projects\RecompLauncherEngine\build\tools\llvm-mingw"),
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        apple(std::env::var_os("PSXRS_CC").map(PathBuf::from))
+    }
+}
+
+#[cfg(windows)]
 pub(super) fn resolve(
     explicit: Option<PathBuf>,
     executable: &Path,
@@ -27,7 +49,34 @@ pub(super) fn resolve(
     Ok(clang)
 }
 
+/// The Apple clang the Xcode command-line tools provide: `PSXRS_CC`, else `xcrun --find clang`.
+#[cfg(not(windows))]
+pub(super) fn apple(explicit: Option<PathBuf>) -> Result<PathBuf, LiftError> {
+    if let Some(path) = explicit {
+        if !path.is_file() {
+            return Err(LiftError(format!("clang is missing at {}", path.display())));
+        }
+        return Ok(path);
+    }
+    let result = std::process::Command::new("xcrun")
+        .args(["--find", "clang"])
+        .output()
+        .map_err(|error| LiftError(format!("xcrun --find clang: {error}")))?;
+    if !result.status.success() {
+        return Err(LiftError(format!(
+            "xcrun --find clang failed: {}",
+            super::failure(&result)
+        )));
+    }
+    let path = PathBuf::from(String::from_utf8_lossy(&result.stdout).trim());
+    if !path.is_file() {
+        return Err(LiftError(format!("clang is missing at {}", path.display())));
+    }
+    Ok(path)
+}
+
 #[cfg(test)]
+#[cfg(windows)]
 mod tests {
     use super::*;
     #[test]
@@ -66,5 +115,28 @@ mod tests {
             "broken bundle must not silently use developer tools"
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_explicit_compiler_is_returned_and_a_missing_one_is_refused() {
+        let root = std::env::temp_dir().join(format!("psxrs clang {}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let clang = root.join("clang");
+        std::fs::write(&clang, b"fixture").unwrap();
+        assert_eq!(apple(Some(clang.clone())).unwrap(), clang);
+        let error = apple(Some(root.join("missing"))).unwrap_err();
+        assert!(error.to_string().contains("missing"), "{error}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn xcrun_finds_the_command_line_tools_clang() {
+        let clang = apple(None).unwrap();
+        assert!(clang.is_file(), "{}", clang.display());
     }
 }

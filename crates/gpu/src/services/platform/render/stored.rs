@@ -1,22 +1,28 @@
 //! The images a dispatch binds, and the ones it stores to, which the device keeps by their
 //! guest address as it keeps render targets: later draws sample the device's image
-//! (`Bound::Stored`), and the guest memory never holds what was stored
-//! (`model::gfx10::surfaces::Rendered`). A sampled image is read for its dispatch alone.
+//! (`Bound::Stored`); guest memory never holds those stored texels.
 //! The device's image is the whole surface, every level and layer (`StoredKey`); each binding
 //! shows its T#'s part of it, so a dispatch may sample one level and store to another.
 //!
 //! **Order.** The draws recorded before a dispatch are finished first, since one may sample an
-//! image the dispatch stores to; the dispatch runs to its end before it returns, and leaves
-//! each stored image ready to be sampled.
+//! image the dispatch stores to; dispatch completes with stored images ready for sampling.
 
+#[path = "diag_read.rs"]
+mod diag_read;
 #[path = "stored_parts.rs"]
 mod stored_parts;
 #[path = "stored_read.rs"]
-mod stored_read;
+pub(super) mod stored_read;
+#[path = "stored_record.rs"]
+mod stored_record;
 #[path = "stored_surfaces.rs"]
 pub(super) mod stored_surfaces;
+#[path = "stored_target_parts.rs"]
+mod target_parts;
 
 use std::sync::Arc;
+
+use ash::vk;
 
 use super::RenderDevice;
 use crate::model::Error;
@@ -26,8 +32,8 @@ use crate::services::platform::compute_images::{BoundImage, ImageArray};
 use crate::services::platform::resources::{Image, ImageView};
 use crate::services::platform::{Binding, Compute};
 use crate::services::renderer::request::{SamplerSpec, StoredKey, TextureView};
-use stored_parts::{upload, view};
-use stored_surfaces::{Owned, shown_target};
+use stored_parts::{Surface, surfaces, upload, view};
+use stored_surfaces::Owned;
 
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
@@ -47,8 +53,9 @@ pub(crate) struct DispatchImage {
     /// (`stored_surfaces.rs`), never read from memory.
     pub target: Option<Texture>,
     /// Every level's texels as tight rows, layer after layer: a sampled image's, and a stored
-    /// one's that the device doesn't keep yet (`keeps`).
-    pub texels: Option<Vec<Vec<u8>>>,
+    /// one's that the device doesn't keep yet (`keeps`). A dispatch binding one texture at
+    /// several bindings shares one read.
+    pub texels: Option<Arc<Vec<Vec<u8>>>>,
 }
 
 pub(super) struct Stored {
@@ -74,7 +81,7 @@ impl RenderDevice {
         self.held
             .stored
             .get(&key.address)
-            .is_some_and(|it| it.key == *key)
+            .is_some_and(|it| it.key.covers(key))
     }
 
     fn refuse_unsupported(&self, images: &[DispatchImage]) -> Result<(), Error> {
@@ -99,6 +106,21 @@ impl RenderDevice {
         run: DispatchRun<'_>,
         images: &[DispatchImage],
     ) -> Result<Vec<Vec<u8>>, Error> {
+        let (spirv, groups, arrays) = (run.spirv, run.groups, run.arrays);
+        let buffers = (run.bindings, run.memories);
+        self.dispatch_with(images, run.samplers, |bound, samplers| {
+            compute.run_images(spirv, buffers, (bound, arrays, samplers), groups)
+        })
+    }
+
+    /// Holds a dispatch's images, and its samplers, while `run` runs it with them (a checked
+    /// dispatch's `run_images`, or the wave model's runner).
+    pub fn dispatch_with<T>(
+        &mut self,
+        images: &[DispatchImage],
+        samplers: &[(u32, SamplerSpec)],
+        run: impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
+    ) -> Ran<T> {
         self.refuse_unsupported(images)?;
         self.finish(Flush::Alone)?;
         let surfaces = surfaces(images)?;
@@ -112,33 +134,48 @@ impl RenderDevice {
                 }
             }
         }
-        let after = self.run_surfaces(compute, run, &surfaces, &mut owned);
+        let after = self
+            .run_surfaces((samplers, run), &surfaces, &mut owned)
+            .and_then(|value| {
+                target_parts::finish(&self.context, &mut self.fills, &mut owned).map(|()| value)
+            });
         self.put_back(owned, after.is_ok());
         after
     }
 
-    fn run_surfaces(
+    fn run_surfaces<T>(
         &mut self,
-        compute: &mut Compute,
-        run: DispatchRun<'_>,
+        (samplers, run): (
+            &[(u32, SamplerSpec)],
+            impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
+        ),
         surfaces: &[Surface<'_>],
         owned: &mut [Owned],
-    ) -> Result<Vec<Vec<u8>>, Error> {
+    ) -> Ran<T> {
+        target_parts::prepare(&self.context, &mut self.fills, surfaces, owned)?;
         let mut views: Vec<Arc<ImageView>> = Vec::new();
         let mut bound = Vec::with_capacity(surfaces.len());
         for ((key, bindings), surface) in surfaces.iter().zip(owned.iter_mut()) {
+            if let Owned::Target(target, _, parts) = surface {
+                bound.extend(target_parts::bind(
+                    self, key, target, parts, bindings, &mut views,
+                )?);
+                continue;
+            }
             let mut shown = Vec::with_capacity(bindings.len());
             for wanted in bindings {
-                let made = match (&*surface, wanted.target) {
-                    (Owned::Target(target, _), Some(texture)) => {
-                        shown_target(&self.context, target, (wanted, &texture))?
-                    }
-                    (surface, _) => view(self, surface.image(), key, wanted)?,
-                };
+                let made = view(self, surface.image(), key, wanted)?;
                 shown.push((wanted.binding, wanted.element, made.handle, wanted.stored));
                 views.push(made);
             }
-            let texels = bindings.iter().find_map(|it| it.texels.as_deref());
+            // A surface's longest level view has every level the merged image holds; a
+            // shorter one's texels stop at its last level.
+            let texels = bindings
+                .iter()
+                .filter_map(|it| it.texels.as_deref())
+                .max_by_key(|it| it.len());
+            // A kept sampled image that holds these texels takes no upload.
+            let texels = texels.filter(|_| !surface.holds_texels());
             bound.push(BoundImage {
                 stored: bindings.iter().any(|it| it.stored),
                 upload: texels
@@ -149,36 +186,15 @@ impl RenderDevice {
             });
         }
         // The cache may let a sampler go; these hold it until the dispatch is done.
-        let held: Vec<_> = (run.samplers.iter())
+        let held: Vec<_> = (samplers.iter())
             .map(|(binding, spec)| Ok((*binding, self.held.samplers.get(spec)?)))
             .collect::<Result<_, Error>>()?;
         let samplers: Vec<_> = held.iter().map(|(at, it)| (*at, it.handle)).collect();
-        let buffers = (run.bindings, run.memories);
-        let images = (&mut bound[..], run.arrays, &samplers[..]);
-        compute.run_images(run.spirv, buffers, images, run.groups)
+        run(&mut bound[..], &samplers[..])
     }
 }
 
-/// A surface the dispatch binds, with its bindings.
-type Surface<'a> = (StoredKey, Vec<&'a DispatchImage>);
-
-/// Each surface once, with its bindings. A drawn target's bindings may show it in several
-/// number types; any other surface is bound as one key.
-fn surfaces(images: &[DispatchImage]) -> Result<Vec<Surface<'_>>, Error> {
-    let mut surfaces: Vec<Surface<'_>> = Vec::new();
-    for wanted in images {
-        let at = wanted.key.address;
-        match surfaces.iter_mut().find(|it| it.0.address == at) {
-            Some((key, _)) if *key != wanted.key && wanted.target.is_none() => {
-                let other = wanted.key;
-                let text = format!(
-                    "a dispatch that binds the image at {at:#x} as {key:?} and as {other:?}"
-                );
-                return Err(Error::Unsupported(text));
-            }
-            Some((_, bindings)) => bindings.push(wanted),
-            None => surfaces.push((wanted.key, vec![wanted])),
-        }
-    }
-    Ok(surfaces)
-}
+/// What a dispatch's run is given: its images, and its samplers by binding.
+type Bound<'a, 'b> = &'a mut [BoundImage<'b>];
+type Held<'a> = &'a [(u32, vk::Sampler)];
+type Ran<T> = Result<T, Error>;

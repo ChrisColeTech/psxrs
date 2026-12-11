@@ -109,8 +109,9 @@ fn the_type_field_of_the_descriptor_gives_the_shape() {
         binary.registers.user_sgprs[TYPE_WORD] = kind << TYPE_SHIFT;
         binary
     };
-    // (type, shape, coordinates, OpTypeImage dimension, arrayed): 2D, 3D, cube, 2D array.
+    // (type, shape, coordinates, OpTypeImage dimension, arrayed): 1D, 2D, 3D, cube, 2D array.
     for (kind, shape, count, dimension, arrayed) in [
+        (8, ImageShape::Line, 1, 0, 0),
         (9, ImageShape::Plane, 2, 1, 0),
         (10, ImageShape::Volume, 3, 2, 0),
         (11, ImageShape::Layers, 3, 1, 1),
@@ -131,9 +132,11 @@ fn the_type_field_of_the_descriptor_gives_the_shape() {
         panic!();
     };
     assert_eq!(coordinates.len(), 3);
-    // 1D (8) has no rule and is refused with its type.
-    let error = compile(&typed(8, &sample)).expect_err("1D").to_string();
-    assert!(error.contains("has type 8"), "{error}");
+    // 2D MSAA (14) has no rule and is refused with its type.
+    let error = compile(&typed(14, &sample))
+        .expect_err("2D MSAA")
+        .to_string();
+    assert!(error.contains("has type 14"), "{error}");
 }
 
 #[test]

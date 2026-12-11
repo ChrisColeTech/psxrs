@@ -96,7 +96,7 @@ fn streams(
 fn textures(
     stage: &Stage,
     memory: &dyn GuestAccess,
-    (is_target, kept): Device<'_>,
+    (is_target, kept, _, _): Device<'_>,
     pool: &mut Pool,
     looks: &mut Vec<Look>,
 ) {
@@ -115,7 +115,7 @@ fn textures(
         .map_while(described)
         .collect();
     for (texture, shape) in images {
-        if target_read(&texture, is_target(texture.address)) {
+        if target_read(&texture, is_target(texture.address).is_some()) {
             continue;
         }
         let Ok(set_up) = set_up(&texture, shape) else {

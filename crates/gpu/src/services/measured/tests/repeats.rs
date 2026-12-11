@@ -147,6 +147,7 @@ fn texture_uses_are_counted_by_the_submit_before() {
             volume: false,
             line: false,
             format: ash::vk::Format::R8G8B8A8_UNORM,
+            biased: None,
         };
         texture(&key, bytes, || compared);
     };

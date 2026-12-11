@@ -1,6 +1,7 @@
+#![cfg(any(windows, target_os = "macos"))]
 //! The real `psxrs-build lift-run` on a guest whose second thread calls a function that is not
-//! implemented while main waits (`guests/waiting_main.rs`). Neptunia x SK stood still like
-//! that, without a word.
+//! implemented while main waits (`guests/waiting_main.rs`; on macOS `guests/macos/waiting_main.c`,
+//! two threads of the one process). Neptunia x SK stood still like that, without a word.
 
 #![allow(clippy::expect_used)]
 

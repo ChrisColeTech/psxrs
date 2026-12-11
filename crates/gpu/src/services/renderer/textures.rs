@@ -1,9 +1,8 @@
 //! T#s in the device's terms: a texture's format, channel selects and the view that has the
 //! program's image shape. What has no entry is refused by name.
 //! reference-matched: shadPS4Plus `video_core/amdgpu/pixel_format.h:14-80` (the numbers; data
-//! formats 6, 9 and 16 hold their first channel in the low bits),
-//! `renderer_vulkan/liverpool_to_vk.cpp:562-727` (the device formats; BC6 is unsigned float as
-//! unorm, signed as snorm).
+//! formats 6, 9 and 16 hold their first channel in the low bits), `renderer_vulkan/
+//! liverpool_to_vk.cpp:562-727` (the device formats; BC6 unsigned float as unorm, signed snorm).
 
 use ash::vk;
 use shader::ImageShape;
@@ -94,16 +93,19 @@ const RGBA: [vk::ComponentSwizzle; 4] = {
     [C::R, C::G, C::B, C::A]
 };
 
-#[path = "textures/target_views.rs"]
-pub(crate) mod target_views;
-
+#[path = "textures/biased.rs"]
+pub(crate) mod biased;
 #[path = "textures/integer_formats.rs"]
 pub(crate) mod integer_formats;
+#[path = "textures/target_views.rs"]
+pub(crate) mod target_views;
 
 /// The data format and number type of `32_UINT`, which an image atomic's `R32ui` image takes.
 const UINT32: (u32, u32) = (4, 4);
 
-/// What the texture is and the view the program's `shape` reads it through.
+/// What the texture is and the view the program's `shape` reads it through; the gfx10 test's
+/// own entry (`tests/build.rs`), as the draw path asks `shaped` with the texels it knows.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn texture(
     texture: &Texture,
     shape: ImageShape,
@@ -118,7 +120,7 @@ pub(crate) fn shaped(
     shape: ImageShape,
     (atomic, integers): (bool, bool),
 ) -> Result<(TextureKey, TextureView), Error> {
-    let (at, data, number) = (texture.address, texture.data_format, texture.number_format);
+    let (at, (data, number, biased)) = (texture.address, biased::uploaded(texture));
     let surface = texture.surface()?;
     let uint = (atomic && (data, number) == UINT32).then_some(vk::Format::R32_UINT);
     let integer = integers.then(|| integer_formats::integer_format(data, number));
@@ -139,9 +141,9 @@ pub(crate) fn shaped(
             ));
         }
     };
-    if texture.least_level != 0 {
-        return refuse(format!("a texture with a least level at {at:#x}"));
-    }
+    // A least level (MIN_LOD) only clamps the level sampled; a view says it with
+    // VK_EXT_image_view_min_lod alone, which this device path doesn't use, so it is not
+    // applied (reference-matched: shadPS4 `texture_cache/image_view.cpp:101-107`).
     if texture.base_level > texture.last_level {
         return refuse(format!(
             "a texture whose levels start past their end at {at:#x}"
@@ -155,6 +157,7 @@ pub(crate) fn shaped(
         volume: texture.kind == IMAGE_3D,
         line: matches!(texture.kind, IMAGE_1D | IMAGE_1D_ARRAY),
         format,
+        biased,
     };
     let view = TextureView {
         kind,

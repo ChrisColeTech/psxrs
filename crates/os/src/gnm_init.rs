@@ -5,12 +5,15 @@
 //! hardware defaults, and a filler over the rest; needs at least 0x100 words.
 //! `sceGnmDrawInitToDefaultContextState400(buffer, words)`: the SDK 4.00 context defaults ending
 //! in a filler header over the rest; the size must be exactly 0x100 words.
-//! reference-matched: shadPS4Plus `gnmdriver/gnmdriver.cpp:710-744` and `:762-781` (base
-//! console branches), with the word runs in `data/gnm_sequences.tsv`.
+//! `sceGnmDispatchInitDefaultHardwareState(buffer, words)`: the compute hardware defaults (the
+//! compute thread-management masks, the resource limits and an AcquireMem) in the same 0x100-word
+//! reservation, the rest a filler. All three need at least 0x100 words.
+//! reference-matched: shadPS4Plus `gnmdriver/gnmdriver.cpp:710-744`, `:762-781` and `:442-474`
+//! (base console branches), with the word runs in `data/gnm_sequences.tsv`.
 
 use std::sync::Arc;
 
-use crate::gnm_packets::{NOP, filler, header, sequence, write};
+use crate::gnm_packets::{NOP, SET_SHADER_REGISTER, filler, header, sequence, set, write};
 use crate::{Args, Registry, RegistryError, Value};
 
 const LIBRARY: &str = "libSceGnmDriver";
@@ -31,7 +34,39 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
         "sceGnmDrawInitToDefaultContextState400",
         2,
         Arc::new(context_400),
+    )?;
+    registry.register_with_arity(
+        LIBRARY,
+        "nF6bFRUBRAU",
+        "sceGnmDispatchInitDefaultHardwareState",
+        2,
+        Arc::new(dispatch_hardware),
     )
+}
+
+/// The compute shader registers `sceGnmDispatchInitDefaultHardwareState` sets: the two
+/// thread-management masks and the resource limits, in write order.
+const COMPUTE_REGISTERS: [(u32, u32); 3] =
+    [(0x216, 0xffff_ffff), (0x217, 0xffff_ffff), (0x215, 0x170)];
+/// The AcquireMem packet's opcode (a 6-word body).
+const ACQUIRE_MEM: u32 = 0x58;
+const ACQUIRE_MEM_BODY: [u32; 6] = [0x2800_0000, 0, 0, 0, 0, 0xa];
+
+fn dispatch_hardware(args: &dyn Args) -> Result<Value, RegistryError> {
+    let (buffer, size) = arguments(args);
+    if size < RESERVATION {
+        return Ok(Value::Integer(0));
+    }
+    let mut words = Vec::new();
+    for (offset, value) in COMPUTE_REGISTERS {
+        words.extend(set(SET_SHADER_REGISTER, offset, &[value]));
+    }
+    words.push(header(ACQUIRE_MEM, ACQUIRE_MEM_BODY.len() as u32, 0));
+    words.extend_from_slice(&ACQUIRE_MEM_BODY);
+    let rest = RESERVATION - words.len() as u32;
+    words.extend(filler(rest));
+    write(args, buffer, &words)?;
+    Ok(Value::Integer(u64::from(RESERVATION)))
 }
 
 fn arguments(args: &dyn Args) -> (u64, u32) {

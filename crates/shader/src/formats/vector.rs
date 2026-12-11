@@ -2,7 +2,9 @@ use super::operand::{Sources, bits, byte, fixed, flag, vgpr};
 use super::reader::Reader;
 use super::scalar::blank;
 use super::{Dialect, Encoding};
-use crate::constants::{VOP1_BASE, VOP2_BASE, VOP2_MADAK, VOP2_MADMK};
+use crate::constants::{
+    VOP1_BASE, VOP2_BASE, VOP2_MADAK, VOP2_MADMK, VOP2_READLANE, VOP2_WRITELANE,
+};
 use crate::model::{Class, Control, Error, Instruction, Operand};
 
 /// VOP3 opcodes below this are the compares, whose destination is a scalar mask register.
@@ -27,6 +29,12 @@ pub(super) fn decode(
             instruction.destination = vgpr(word, 17);
             instruction.sources[0] = sources.operand(bits(word, 0, 9))?;
             instruction.sources[1] = vgpr(word, 9);
+            // `v_readlane_b32` and `v_writelane_b32` take their lane from a scalar source in
+            // the VSRC1 field (Sea Islands ISA, VOP2 opcodes 1 and 2: "Src1 = Lane Select
+            // (SGPR or M0)"; LLVM encodes `v_readlane_b32 s6, v1, 5` with VSRC1 0x85).
+            if [VOP2_READLANE, VOP2_WRITELANE].contains(&raw) {
+                instruction.sources[1] = fixed(bits(word, 9, 8));
+            }
             if raw == VOP2_MADMK || raw == VOP2_MADAK {
                 instruction.sources[2] = Operand::Constant(sources.literal()?);
             }

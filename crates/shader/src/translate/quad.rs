@@ -31,8 +31,21 @@ fn broadcast_lane(pattern: u16) -> Option<u8> {
 }
 
 impl Translator<'_> {
-    /// The data-share class: only the swizzle has a rule; shared memory is refused by name.
+    /// The data-share class: the GDS append counter, a draw's per-invocation memory, and the
+    /// pixel quad swizzle. A draw's LDS is each invocation's own (`shared.rs`); other shared
+    /// memory is refused by name.
     pub(super) fn data_share(&mut self, instruction: &Instruction) -> Result<(), Error> {
+        if instruction.opcode == ds::DS_APPEND {
+            return self.gds_append(instruction);
+        }
+        // A gfx7 draw keeps its LDS as one private array per invocation: a draw has no
+        // group's LDS_SIZE, and the rows themselves are the gfx10 ones (`shared_ops.rs`). A
+        // gfx7 dispatch's LDS is its group's `Workgroup` memory, as a gfx10 dispatch's is:
+        // gfx7 numbers these rows as gfx10 does (Sea Islands ISA, DS opcodes).
+        let rows = self.draw_shared() || self.binary.stage == ShaderStage::Compute;
+        if rows && super::gfx10::shared_rows::has_rule(instruction.opcode) {
+            return self.data_share_row(instruction, instruction.opcode);
+        }
         if !has_translation(instruction.opcode) {
             return Err(self.untranslated(instruction));
         }

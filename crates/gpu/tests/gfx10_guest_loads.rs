@@ -4,6 +4,9 @@
 //! stored dword is checked against the sections' words. A read of memory no view holds, one
 //! that meets the dispatch's stores, and one of a dropped view are refused by name. Opt-in:
 //! `PSXRS_VULKAN=1` (and `PSXRS_GPU_BUS`).
+//! Windows-gated: it reads guest memory by address from pagefile sections (`OwnedSections`), the
+//! Windows host-memory path; the macOS in-process arm lands with the single-process runner (M5b).
+#![cfg(windows)]
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
 mod constants;
@@ -11,19 +14,10 @@ mod constants;
 mod dispatch;
 #[path = "../../shader/tests/gfx10_support/mod.rs"]
 mod gfx10_support;
+#[path = "rounds/mod.rs"]
+mod rounds;
 #[path = "compute/services/mod.rs"]
 mod services;
-
-/// The dispatch runner's rounds, with its refusal.
-mod rounds {
-    pub mod program {
-        pub fn refused(reason: &str) -> gpu::model::Error {
-            gpu::model::Error::Unsupported(format!("a gfx10 dispatch's program {reason}"))
-        }
-    }
-    #[path = "../../src/services/gfx10/dispatch/guest_rounds.rs"]
-    pub mod guest_rounds;
-}
 
 use std::sync::Arc;
 

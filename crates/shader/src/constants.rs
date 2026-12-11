@@ -2,6 +2,7 @@ pub mod agc;
 mod encoding;
 pub mod gfx10;
 pub mod guest_map;
+pub mod wave;
 
 pub use encoding::*;
 
@@ -30,6 +31,10 @@ pub const PROGRAM_SEARCH_BYTES: usize = 0x2_0000;
 
 pub const DWORD_BYTES: usize = 4;
 pub const BUFFER_DESCRIPTOR_DWORDS: usize = 4;
+/// A buffer V#'s base address is 40 bits on gfx7, its high word then 8 bits (`ADDRESS_HIGH_MASK`
+/// is gfx10's 48-bit 16). reference-matched: shadPS4 `video_core/amdgpu/resource.h:18`
+/// (`u64 base_address : 40`).
+pub const GFX7_ADDRESS_HIGH_MASK: u32 = 0xff;
 pub const SLICE_WORKGROUP_SIZE: [u32; 3] = [64, 1, 1];
 pub const SLICE_WAVE_SIZE: u32 = 64;
 /// gfx10's other wave size: a lane mask is one register.
@@ -63,9 +68,15 @@ pub const COMPUTE_ENTRY_BITS: u32 = 0x1bbe;
 pub const COMPUTE_SHARED_SHIFT: u32 = 15;
 pub const COMPUTE_SHARED_MASK: u32 = 0x1ff;
 pub const SHARED_BLOCK_DWORDS: u32 = 128;
-/// Vulkan's least `maxComputeWorkGroupSize` and `maxComputeWorkGroupInvocations`.
-pub const GROUP_SIZE_LIMIT: [u32; 3] = [128, 128, 64];
-pub const GROUP_INVOCATIONS_LIMIT: u32 = 128;
+/// A gfx7 draw's per-invocation LDS array: the console's own 64 KiB of data share, the most a
+/// wave may reach (`translate/draw_shared.rs::draw_array`). Past it an access is refused by
+/// name rather than given a private array too large to keep.
+pub const WAVE_SHARED_DWORDS: u32 = 16 * 1024;
+/// A gfx7 group's limit, 1,024 threads (the ISA's group size; the per-wave 64-lane split
+/// multiplies waves, it does not cap the group). Both drivers here report
+/// `maxComputeWorkGroupInvocations` 1,024; a dispatch still checks the device's own limits.
+pub const GROUP_SIZE_LIMIT: [u32; 3] = [1024, 1024, 1024];
+pub const GROUP_INVOCATIONS_LIMIT: u32 = 1024;
 /// gfx10's own group limit, 1,024 threads (`COMPUTE_NUM_THREAD` and the ISA's group size).
 /// A gfx10 module may declare up to this; a dispatch checks the device's own limits.
 pub const GFX10_GROUP_SIZE_LIMIT: [u32; 3] = [1024, 1024, 1024];

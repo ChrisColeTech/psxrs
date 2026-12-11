@@ -1,8 +1,7 @@
 //! One draw as the device executes it: everything read out of the registers and guest memory,
 //! in the device's own terms.
 
-use ash::vk;
-use std::sync::Arc;
+use {ash::vk, std::sync::Arc};
 
 use crate::model::descriptors::Texture;
 use crate::model::pipeline_state::{DepthTest, Raster, Scissor, Viewport};
@@ -32,8 +31,7 @@ pub(crate) struct VertexStream {
 }
 
 /// A stream's bytes: read into a buffer of the read pool, or the write watch's kept bytes of
-/// its range (READS.md (g)), shared and never changed in place. A draw that holds kept bytes
-/// holds exactly what its look vouched for, whatever is kept for the range later.
+/// its range (READS.md (g)); a draw holds exactly what its look vouched for.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum StreamBytes {
     Read(Vec<u8>),
@@ -57,8 +55,8 @@ impl From<Vec<u8>> for StreamBytes {
     }
 }
 
-/// What a texture in guest memory is, besides its bytes: two textures with the same key and
-/// the same bytes are one device image.
+/// What a texture in guest memory is, besides its bytes: two textures with the same key and the
+/// same bytes are one device image. `biased`: UBNORM's channel bytes (`textures/biased.rs`).
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct TextureKey {
     /// Where its bytes start, without the pipe and bank swizzle.
@@ -69,6 +67,7 @@ pub(crate) struct TextureKey {
     /// A 1D image (or array): the device's image is 1D too, for a 1D view.
     pub line: bool,
     pub format: vk::Format,
+    pub biased: Option<u8>,
 }
 
 /// The part of an image a descriptor shows, as the program's image type.
@@ -92,6 +91,7 @@ pub(crate) struct TextureSpec {
 
 /// A texture's bytes: read for this draw, or those of a kept image that every one of them
 /// matched when this draw read and compared them.
+#[derive(Clone)]
 pub(crate) enum TextureBytes {
     New(Vec<u8>),
     Kept(KeptTexture),
@@ -109,26 +109,23 @@ impl TextureBytes {
         self.bytes().len()
     }
 }
-
-#[derive(Clone, Copy)]
-pub(crate) struct SamplerSpec {
-    pub magnify: vk::Filter,
-    pub minify: vk::Filter,
-    pub mip: vk::SamplerMipmapMode,
-    pub address: [vk::SamplerAddressMode; 3],
-    /// The least and greatest level, and what is added to one.
-    pub levels: [f32; 2],
-    pub bias: f32,
-    /// The most samples along a footprint's longer side, before the device's limit.
-    pub anisotropy: Option<f32>,
-    /// What a border clamp reads outside the image.
-    pub border: vk::BorderColor,
-}
-
+#[path = "sampler_request.rs"]
+mod sampler_request;
+pub(crate) use sampler_request::SamplerSpec;
+#[path = "stored_request.rs"]
+mod stored_request;
+// `tests/services` compiles this file without the renderer that makes changes.
+#[allow(unused_imports)]
+pub(crate) use stored_request::{StoredBack, StoredImageSpec};
+#[path = "guest_range.rs"]
+mod guest_range;
+pub(crate) use guest_range::GuestRange;
 /// What a binding of a stage's descriptor set holds.
 pub(crate) enum Bound {
     /// A buffer the program reads dwords from.
     Storage(Vec<u8>),
+    /// A buffer read or stored to in guest memory itself, imported (`guest_import.rs`).
+    Guest(GuestRange),
     /// The block of draw words.
     Words(Vec<u8>),
     Texture(TextureSpec),
@@ -137,22 +134,42 @@ pub(crate) enum Bound {
     /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
     /// as the descriptor shows it (its channel selects, levels and layers).
     Stored(StoredKey, TextureView),
+    /// An image this draw's pixel program stores to, bound as a storage image.
+    StorageImage(StoredImageSpec),
+    /// The Global Data Share: the device's one 64 KiB storage buffer, for a program that
+    /// appends to or consumes it (`ds_append` in a draw, `translate/gds.rs`). The buffer is
+    /// the one the dispatches use too (`DispatchState::gds_buffer`): the console has one GDS,
+    /// not one for compute and one for draws, and the guest owns its contents.
+    Gds(vk::Buffer),
     Sampler(SamplerSpec),
     /// A bindless table of T#s or S#s, kept on the device in a set of its own
     /// (`table_request.rs`): not a binding of the stage's set.
     Table(TableUse),
 }
 
+/// What `PSXRS_DIAG_DRAW_TRACE` prints of one stage: its program and its leading user words.
+/// Kept only while the switch is on.
+#[derive(Clone, Debug)]
+pub(crate) struct StageTrace {
+    pub hash: u64,
+    pub user: Vec<u32>,
+}
+
 /// A stage's module and its descriptor set, by binding number.
 pub(crate) struct StageRequest {
     pub spirv: Shared<u32>,
     pub bound: Vec<(u32, Bound)>,
+    pub trace: Option<StageTrace>,
 }
 
 pub(crate) struct DrawRequest {
     /// The colour outputs, by export index, each to its own target; none draws depth and
     /// stencil only.
     pub colors: Vec<ColorSpec>,
+    /// The targets this draw samples while it draws into them: the recorder sets this when
+    /// the device has `VK_EXT_attachment_feedback_loop_layout`, and the device moves them into
+    /// that layout (`render/targets.rs`).
+    pub feedback: Vec<u64>,
     /// What a new depth target holds before its first draw, zeros if `None` (`gfx10/*_start.rs`).
     pub depth_start: Option<(f32, u32)>,
     pub depth: Option<DepthSpec>,

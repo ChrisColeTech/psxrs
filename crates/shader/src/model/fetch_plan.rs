@@ -2,13 +2,16 @@
 //! drawn with: each load's V#, from the program's own scalar code (docs/waves/RDNA.md, R3).
 
 use super::draw_values::{DrawValues, ReadDword};
-use super::{BufferShape, Error, FetchedBuffer, Program, ValueId};
+use super::{BufferShape, Error, FetchedBuffer, Generation, Program, ValueId};
 
 /// A program's formatted loads and the values their V#s come from. It depends on nothing but
 /// the program, so it is made once and then evaluated for each draw.
 #[derive(Clone, Debug)]
 pub struct FetchPlan {
     program: Program,
+    /// The instruction set the program was decoded from, which fixes an address's high bits
+    /// (`Generation::address_high_mask`).
+    generation: Generation,
     /// The values the loads need, in the order they can be evaluated in.
     needed: Vec<ValueId>,
 }
@@ -33,13 +36,17 @@ pub(super) fn needed(program: &Program, roots: impl IntoIterator<Item = ValueId>
 }
 
 impl FetchPlan {
-    pub(crate) fn new(program: Program) -> Self {
+    pub(crate) fn new(program: Program, generation: Generation) -> Self {
         let roots = program.formatted.iter().flat_map(|load| {
             let words = load.descriptor.into_iter();
             words.chain([load.index, load.scalar_offset])
         });
         let needed = needed(&program, roots);
-        Self { program, needed }
+        Self {
+            program,
+            generation,
+            needed,
+        }
     }
 
     /// How many formatted loads the program has.
@@ -53,7 +60,7 @@ impl FetchPlan {
         user_data: &[u32],
         read: ReadDword<'_>,
     ) -> Result<Vec<FetchedBuffer>, Error> {
-        let mut draw = DrawValues::new(&self.program, user_data, read);
+        let mut draw = DrawValues::new(&self.program, user_data, read, self.generation);
         for id in &self.needed {
             draw.add(*id)?;
         }

@@ -20,6 +20,8 @@ use services::platform::{Binding, Compute, Context, Kind};
 use shader::{BoundMemory, DispatchMemory, DispatchSize, MemoryRange, compile_dispatch};
 
 const POISON: u8 = 0xcc;
+/// A program, its format, the element's width and stride in bytes, and thread `t`'s value.
+type Case = (&'static [u32], u32, (u32, u32), fn(u32) -> u32);
 const RUNS: usize = 3;
 
 /// One program on the device, `RUNS` times: the binding's dwords that differ from `wanted`.
@@ -109,7 +111,7 @@ fn elements_under_a_dword_agree_with_their_definition_on_the_device() {
     println!("PCI bus {:02x}, {name}", context.place.bus);
     let mut device = Compute::create(std::sync::Arc::new(context)).expect("a compute device");
     let mut wrong = 0;
-    let cases: [(&[u32], u32, (u32, u32), fn(u32) -> u32); 3] = [
+    let cases: [Case; 3] = [
         (&part::BYTE_AT_THREAD, part::UINT8, (1, 1), |t| 3 * t),
         (&part::HALF_AT_TWICE_THREAD, part::UINT16, (2, 2), |t| {
             600 * t

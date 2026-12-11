@@ -7,14 +7,14 @@ use crate::c_items::{HeaderIndex, Item};
 
 /// The version of the contract between lifted objects and what they are linked with (`Cpu`'s
 /// layout, the helpers' signatures, the link-time values). Raising it rebuilds every object.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 3;
 
 /// Out of line: rare work that costs far more than a call (the x87 transcendentals, saved FPU
 /// states, the portable crypto rounds, string compares, segment registers) and paths x86 never
 /// takes (the generic ones the fast ones replace). Forms whose arguments fold to constants stay
 /// inline; out of line, `vcvtph2ps` went from 2.1 to 9.7 ns, `rcpss` 0.6 to 8.9, `dpps` 6.7 to
 /// 19.2, `fst m32` 3.1 to 6.7 and `fadd st` 30.9 to 37.5 (a `long double` passed in memory).
-pub const OUT_OF_LINE: [&str; 34] = [
+pub const OUT_OF_LINE: [&str; 33] = [
     // c_x87.rs
     "lx_x87_env_put",
     "lx_x87_env_get",
@@ -50,8 +50,8 @@ pub const OUT_OF_LINE: [&str; 34] = [
     // c_remaining.rs
     "lx_pcmpstr",
     "lx_segment_selector",
-    // x86 never takes these: c_simd.rs, c_convert.rs, and c_permute.rs's portable rounding
-    "lx_vec_fp",
+    // x86 never takes these: c_convert.rs and c_permute.rs's portable rounding. `lx_vec_fp` is
+    // inline: arm64 takes it for every vector FP form, each form's own copy (`c_fp_fast.rs`).
     "lx_vec_fma",
     "lx_vec_round",
 ];

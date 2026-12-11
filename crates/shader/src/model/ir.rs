@@ -42,8 +42,7 @@ pub enum ValueKind {
         op: TernaryOp,
         operands: [ValueId; 3],
     },
-    /// `mask` picks the outcomes that give true: bit 0 less, bit 1 equal, bit 2 greater, and
-    /// for floats bit 3 unordered. This is the hardware's own numbering of its compares.
+    /// `mask` picks the true outcomes: bit 0 less, 1 equal, 2 greater, 3 unordered (floats).
     Compare {
         domain: Domain,
         mask: u8,
@@ -64,8 +63,7 @@ pub enum ValueKind {
         if_true: ValueId,
         if_false: ValueId,
     },
-    /// What `value` holds in lane `lane` of this pixel's 2x2 quad (0 top left, 1 right of
-    /// it, 2 below it): a `ds_swizzle_b32` broadcast. Only a `QuadDifference` is emitted.
+    /// What `value` holds in lane `lane` of this pixel's 2x2 quad (0 top left, 1 right, 2 below).
     QuadLane {
         value: ValueId,
         lane: u8,
@@ -75,19 +73,24 @@ pub enum ValueKind {
         value: ValueId,
         vertical: bool,
     },
-    /// `s_quadmask` of a lane mask (bit `q`: a lane of the wave's quad `q` has its bit). Which
-    /// quad a lane is in is the hardware's packing: never emitted; a program using it is refused.
+    /// `s_quadmask` of a lane mask (bit `q`: a lane of the wave's quad `q` has its bit), which no
+    /// invocation knows: never emitted; a program using it is refused.
     WaveQuads {
         mask: ValueId,
     },
-    /// `value` in invocation `lane` of this invocation's subgroup (`Input::SubgroupLane`), as
-    /// that lane has it (`translate/dpp.rs`); the whole subgroup computes it together.
+    /// `value` in subgroup invocation `lane` (`Input::SubgroupLane`), which the whole subgroup has.
     Shuffle {
         value: ValueId,
         lane: ValueId,
     },
     /// The first invocation of this subgroup whose lane bit holds, else 0 (`gfx10/lanes.rs`).
     FirstOn(ValueId),
+    /// `value` in the first on invocation of this wave (`v_readfirstlane_b32` on a gfx7 wave of
+    /// 64), broadcast to every invocation; operands are `value` and its on lane bit.
+    FirstLaneWave(ValueId, ValueId),
+    /// A gfx7 vector condition a scalar op reads as the integer mask it holds: the lane bit,
+    /// and `half` 0 for the low 32 lanes, 1 the high (`backend/spirv/wave_first.rs`).
+    WaveMask(ValueId, u8),
     /// An operation over this subgroup's invocations that compute it (`gfx10/lanes/reduce.rs`).
     Subgroup(SubgroupOp, ValueId),
     /// A loop variable at the start of an iteration (`Program::loops`): a word or a lane bit.
@@ -104,9 +107,8 @@ pub enum ValueKind {
         channel: u8,
         mode: Interpolation,
     },
-    /// A filtered read (`op`: a texel, a gather or the level of detail), at as many float
-    /// coordinates as the shape has; `compare` tests the texel against it (channel 0 gives
-    /// the outcome); `offset` moves it by whole texels; `clamp` is its least level (`_cl`).
+    /// A filtered read at the shape's float coordinates; `compare`, `offset` and `clamp` test,
+    /// move and least-bound the texel.
     Sample {
         op: SampleOp,
         image: ValueId,
@@ -123,8 +125,7 @@ pub enum ValueKind {
         coordinates: Vec<ValueId>,
         lod: Option<ValueId>,
     },
-    /// One integer `image_get_resinfo` gives: the width, height or depth (components 0-2)
-    /// of mip `lod`, or the number of mip levels (component 3).
+    /// One integer `image_get_resinfo` gives: width, height, depth (0-2), or the mip count (3).
     ImageInfo {
         image: ValueId,
         lod: ValueId,
@@ -134,8 +135,8 @@ pub enum ValueKind {
         vector: ValueId,
         component: u8,
     },
-    /// One channel of entry `attribute` of the fetch shader's table, as the draw's vertex
-    /// input state delivers it.
+    /// One channel of entry `attribute` of the fetch shader's table, as the vertex input
+    /// state delivers it.
     VertexInput {
         attribute: u8,
         channel: u8,
@@ -185,8 +186,7 @@ pub enum ValueKind {
     },
     /// A T# each lane picks from a bindless table (`translate/gfx10/table_image.rs`): entry
     /// `index` of the T#s, 32 bytes each, in the memory of the V# whose words the draw works out
-    /// from `table` (not operands, as `BuiltImage`'s). `index` is at most the count of whole
-    /// T#s there, which names the null image the renderer binds after them.
+    /// from `table` (not operands); past the last T# the table names the null image.
     TableImage {
         table: [ValueId; 4],
         index: ValueId,

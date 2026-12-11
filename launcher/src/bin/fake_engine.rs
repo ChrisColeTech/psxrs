@@ -19,6 +19,14 @@ fn env_num(name: &str) -> u64 {
         .unwrap_or(0)
 }
 
+/// The lift image psxrs-build writes: the runner on Windows, the dylib the player loads elsewhere
+/// (docs/13 §4.6); mirrors the launcher's `constants::engine::PSXRS_IMAGE`.
+const IMAGE: &str = if cfg!(windows) {
+    "lift-image.exe"
+} else {
+    "lift-image.dylib"
+};
+
 /// As psxrs-build's lift build: the stages on stderr, the summary on stdout, then the player and
 /// the lifted image and manifest in `<name>_data`, and the `@result` line.
 fn build(args: &[String]) -> i32 {
@@ -55,7 +63,7 @@ fn build(args: &[String]) -> i32 {
     let data = root.join(format!("{name}_data"));
     let made = std::fs::create_dir_all(&data).is_ok()
         && std::fs::write(root.join(&player), b"fake player").is_ok()
-        && std::fs::write(data.join("lift-image.exe"), b"fake image").is_ok()
+        && std::fs::write(data.join(IMAGE), b"fake image").is_ok()
         && std::fs::write(data.join("manifest.json"), b"{}").is_ok();
     println!("@result\tok\t{}", root.join(&player).display());
     if made { 0 } else { 1 }

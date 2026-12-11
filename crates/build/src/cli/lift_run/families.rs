@@ -44,7 +44,7 @@ const STORAGE: [(&str, &str); 4] = [
 
 /// Serves `/data`, `/temp`, `/temp0` and `/download0` read-write from `<root>\data\<title id>`,
 /// `<root>\temp\<title id>` and `<root>\download\<title id>`, where the root is `own` (a test
-/// run's folder), or without one `%LOCALAPPDATA%\psxrs` or `PSXRS_DATA_DIR`. Nothing is
+/// run's folder), or without one `PSXRS_DATA_DIR` or `<local_data>/psxrs`. Nothing is
 /// emptied between runs.
 pub fn mount_storage(
     vfs: &os::Vfs,
@@ -57,9 +57,9 @@ pub fn mount_storage(
     }
     let root = match given(own, DATA_DIR_ENV) {
         Some(path) => path,
-        None => std::env::var_os("LOCALAPPDATA")
-            .map(|local| std::path::PathBuf::from(local).join(SAVE_FOLDER[0]))
-            .ok_or_else(|| failed("LOCALAPPDATA", "the variable is not set".to_owned()))?,
+        None => local_data()
+            .map(|local| local.join(SAVE_FOLDER[0]))
+            .map_err(|variable| failed(variable, NOT_SET.to_owned()))?,
     };
     for (point, folder) in STORAGE {
         let host = root.join(folder).join(title_id);
@@ -105,11 +105,32 @@ fn save_root(own: Option<&Path>) -> Result<PathBuf, RegistryError> {
     if let Some(path) = given(own.as_deref(), SAVE_DIR_ENV) {
         return Ok(path);
     }
-    let local = std::env::var_os("LOCALAPPDATA").ok_or_else(|| {
-        RegistryError::new("save folder", "LOCALAPPDATA", "the variable is not set")
-    })?;
+    let local =
+        local_data().map_err(|variable| RegistryError::new("save folder", variable, NOT_SET))?;
     let join = |path: PathBuf, part: &&str| path.join(part);
-    Ok(SAVE_FOLDER.iter().fold(PathBuf::from(local), join))
+    Ok(SAVE_FOLDER.iter().fold(local, join))
+}
+
+const NOT_SET: &str = "the variable is not set";
+
+/// The variable that names the user's local application data, and the folder below it:
+/// `%LOCALAPPDATA%` on Windows; `$HOME` + `Library/Application Support` on macOS (docs/13 §4.8).
+pub(crate) fn local_place() -> (&'static str, &'static str) {
+    #[cfg(windows)]
+    let (variable, below) = ("LOCALAPPDATA", "");
+    #[cfg(not(windows))]
+    let (variable, below) = ("HOME", "Library/Application Support");
+    (variable, below)
+}
+
+/// The user's local application data, where a player keeps saves and a title's storage, or the
+/// variable that should name it (`local_place`).
+fn local_data() -> Result<PathBuf, &'static str> {
+    let (variable, below) = local_place();
+    let named = std::env::var_os(variable).filter(|value| !value.is_empty());
+    named
+        .map(|value| PathBuf::from(value).join(below))
+        .ok_or(variable)
 }
 
 #[cfg(test)]

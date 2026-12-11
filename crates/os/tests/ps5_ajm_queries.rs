@@ -7,8 +7,7 @@
 #[allow(dead_code)]
 mod support;
 
-use os::{Backend, Call};
-use support::{QueryArgs, fixture_memory, fixture_registry, query};
+use support::{fixture_memory, fixture_registry, query};
 
 const LIBRARY: &str = "libSceAjm";
 const INITIALIZE: &str = "dl+4eHSzUu4";
@@ -50,21 +49,6 @@ fn contexts_count_from_one_and_modules_check_context_then_codec() {
 
     assert_eq!(call(REGISTER, vec![1, 0, 0]), 0, "MP3");
     assert_eq!(call(REGISTER, vec![1, 24, 0]), 0, "Opus");
-    let args = QueryArgs {
-        integers: vec![1, 1, 0],
-        memory: std::sync::Arc::clone(&memory),
-    };
-    let stopped = registry.call(Call {
-        backend: Backend::Native,
-        thread: 1,
-        module: LIBRARY,
-        nid: REGISTER,
-        caller: 0x4000,
-        args: &args,
-    });
-    let error = stopped.expect_err("ATRAC9 has no decoder");
-    assert!(
-        error.to_string().contains("codec 1 (ATRAC9 decoder)"),
-        "{error}"
-    );
+    // ATRAC9 registers too: only a codec *instance* needs psxrs's decoder.
+    assert_eq!(call(REGISTER, vec![1, 1, 0]), 0, "ATRAC9 module");
 }

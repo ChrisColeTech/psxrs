@@ -19,6 +19,7 @@ mod runtime_real;
 mod runtime_threads;
 mod runtime_validation;
 pub mod services;
+#[cfg(windows)]
 mod threads;
 
 pub use args::{Args, NativeArgs, NativeReturn, SysvCallFrame, Value};

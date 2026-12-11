@@ -54,15 +54,18 @@ fn module_has_stable_slice_structure() -> Result<(), shader::Error> {
         Op::ShiftRightLogical,
         Op::AccessChain,
         Op::Store,
+        // The store is bounded by the buffer's length (GCN's range, decision D4).
+        Op::ArrayLength,
+        Op::ULessThan,
     ] {
         assert!(ops.contains(&(required as u16)), "missing {required:?}");
     }
     assert_eq!(ops.iter().filter(|&&op| op == Op::Store as u16).count(), 1);
-    assert_eq!(words.len(), 158);
+    assert_eq!(words.len(), 193);
     let fingerprint = words.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, word| {
         (hash ^ u64::from(*word)).wrapping_mul(0x0000_0100_0000_01b3)
     });
-    assert_eq!(fingerprint, 0xc610_c34f_9b79_3b92);
+    assert_eq!(fingerprint, 0x32a6_4a1f_9b78_de7b);
     Ok(())
 }
 

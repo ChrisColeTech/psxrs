@@ -7,7 +7,7 @@
 //! hardware packed the quads, which nothing here knows, so it has no rule there.
 
 use super::Translator;
-use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL, FIELD_REGISTER, WAVE32_LANES};
+use crate::constants::{COMPARE_LESS, COMPARE_NOT_EQUAL, WAVE32_LANES};
 use crate::model::{
     BinaryOp, Domain, Error, Generation, Input, Instruction, Operand, ShaderStage, ValueId,
     ValueKind,
@@ -19,12 +19,13 @@ impl Translator<'_> {
         self.binary.registers.wave_size == WAVE32_LANES
     }
 
-    /// The lane's place in its wave: its number in the group modulo the wave size.
-    pub(super) fn lane_place(&mut self, instruction: &Instruction) -> Result<ValueId, Error> {
+    /// The lane's place in its wave. In a compute or mesh program the hardware packs a group's
+    /// threads in their number order, so it is that modulo the wave. In a pixel or vertex
+    /// program the packing is the hardware's own: the device's subgroup lane is the rule
+    /// (as shadPS4's `LowerMaskedBitCount` uses `SubgroupLtMask`).
+    pub(super) fn lane_place(&mut self, _instruction: &Instruction) -> Result<ValueId, Error> {
         if !matches!(self.binary.stage, ShaderStage::Compute | ShaderStage::Mesh) {
-            let reason =
-                "the place of a lane in its wave is only known in a compute or mesh program";
-            return Err(self.error(instruction, FIELD_REGISTER, reason));
+            return self.word(ValueKind::Input(Input::SubgroupLane));
         }
         let [width, height, depth] = self.binary.registers.workgroup_size;
         let mut index = self.word(ValueKind::Input(Input::ThreadId(0)))?;

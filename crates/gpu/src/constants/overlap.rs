@@ -1,5 +1,7 @@
 //! Host scheduling policy; not guest hardware limits.
-pub const SLOTS: usize = 2;
+/// Draw batches owned at once: the one recording and those in flight (docs/waves/W3.md §3).
+/// Each holds at least one draw-data chunk (`DRAW_CHUNK_BYTES`).
+pub const SLOTS: usize = 6;
 pub const MAX_DRAW_BYTES: u64 = SLOTS as u64 * (super::FULL_DRAW_BYTES + super::BATCH_BYTES);
 pub const DEFERRED_LIMIT: usize = 128;
 pub const FAILED: &str = "an earlier submission failed";

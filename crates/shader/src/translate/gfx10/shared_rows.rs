@@ -51,7 +51,7 @@ pub(super) const WHOLE: [(u16, u8); 8] = [
 ];
 
 /// The rows with a rule here.
-pub(super) fn has_rule(number: u16) -> bool {
+pub(in crate::translate) fn has_rule(number: u16) -> bool {
     let rows = UPDATES.iter().map(|row| row.0);
     let rows = rows.chain(PAIRS.iter().map(|row| row.0));
     let rows = rows.chain(WHOLE.iter().map(|row| row.0));

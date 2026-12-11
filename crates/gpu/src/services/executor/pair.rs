@@ -23,7 +23,9 @@ impl Executor {
         }
         self.stopped.clear();
         self.left.clear();
-        let ordered = Ordered::new(memory);
+        self.device = renderer.device_writes();
+        let ordered = Ordered::carrying(memory, std::mem::take(&mut self.pending))
+            .waiting_for(self.device.clone());
         let memory = &ordered;
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self
@@ -39,6 +41,7 @@ impl Executor {
             self.left = left;
         }
         let result = finished(ran, renderer, memory);
+        self.carry(ordered);
         if result.is_err() {
             self.events.clear();
         }

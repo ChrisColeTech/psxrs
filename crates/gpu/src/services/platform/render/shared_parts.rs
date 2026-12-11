@@ -21,6 +21,8 @@ struct Key {
     source: u64,
     extent: (u32, u32),
     format: vk::Format,
+    /// The planes the copy holds (`COLOR`, or `DEPTH` for a depth target).
+    aspect: vk::ImageAspectFlags,
     /// The target's draws recorded when the part was copied (`Target::writes`).
     writes: u64,
 }
@@ -41,11 +43,13 @@ impl SharedParts {
         target: &Target,
         extent: vk::Extent2D,
         format: vk::Format,
+        aspect: vk::ImageAspectFlags,
     ) -> Option<Arc<Image>> {
         let key = Key {
             source: target.spec.address,
             extent: (extent.width, extent.height),
             format,
+            aspect,
             writes: target.writes,
         };
         self.0.get(&key)?.upgrade()
@@ -59,6 +63,7 @@ impl SharedParts {
                 source: part.source,
                 extent: (extent.width, extent.height),
                 format: part.format,
+                aspect: part.aspect,
                 writes: part.writes,
             };
             self.0.insert(key, Arc::downgrade(&part.image));

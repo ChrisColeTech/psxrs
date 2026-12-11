@@ -1,7 +1,7 @@
 //! A dispatch's buffer atomics (`Place::Update`) and stores at a counter's slots
 //! (`Place::Slot`). Their addresses are loaded per thread, so no rule over the thread numbers
 //! places them; the module instead runs each only where the console's range check keeps it,
-//! by the rule it computes from the V#'s words (`translate/gfx10/buffer_atomic.rs`): with a
+//! by the rule it computes from the V#'s words (`translate/buffer_atomic.rs`): with a
 //! stride, range check 0 (the index below the records and the dword inside the stride);
 //! without, range check 3 (the dword inside the records). Here each V# is accepted only where
 //! its own range check gives the same, and the binding holds every byte that rule keeps.
@@ -60,10 +60,8 @@ pub(super) fn kept_alike(
         .buffers
         .iter()
         .find(|buffer| buffer.0 == binding);
-    let (Some((_, words)), Some((stride, records)), true) =
-        (found, descriptors.shape(binding), descriptors.gfx10)
-    else {
-        return refuse(format!("binding {binding}: {what} through no gfx10 V#"));
+    let (Some((_, words)), Some((stride, records))) = (found, descriptors.shape(binding)) else {
+        return refuse(format!("binding {binding}: {what} through no buffer's V#"));
     };
     let size = descriptors.size(binding).unwrap_or(u64::MAX);
     if size > range.bytes {
@@ -72,6 +70,12 @@ pub(super) fn kept_alike(
              bytes bound",
             range.bytes
         ));
+    }
+    // gfx7's V# has no range check: the console bounds an access by the whole buffer size
+    // (`stride == 0 ? records : stride * records`), which is the rule the module computed
+    // (`translate/buffer_atomic.rs`, `Descriptors::size`). So a gfx7 V# always agrees.
+    if !descriptors.gfx10 {
+        return Ok((stride, records));
     }
     let check = words[3] >> V_RANGE_SHIFT & V_TWO_BITS;
     // The last dword's end over every thread, when the thread numbers place it.

@@ -25,3 +25,43 @@ impl Watched {
         Self::default()
     }
 }
+
+/// What a write watch can't see for itself: the device's own writes of guest memory, made
+/// through memory it imported (no CPU write faults), and its imports. The macOS run's tracker
+/// (protection-based, docs/13 §3.3) registers one; with none, telling it does nothing.
+pub trait DeviceMemory: Send + Sync {
+    /// The device has finished writing these guest byte ranges (address, length): a look
+    /// after this call must not answer "unchanged" for them since a look before it.
+    fn wrote(&self, ranges: &[(u64, u64)]);
+    /// Runs `import`, which imports `bytes` of this process's memory at `pointer` for the
+    /// device: none of those pages is read-only by the tracker, and none is made so, while it
+    /// runs.
+    fn importing(&self, pointer: usize, bytes: u64, import: &mut dyn FnMut());
+}
+
+static DEVICE_MEMORY: std::sync::OnceLock<Box<dyn DeviceMemory>> = std::sync::OnceLock::new();
+
+/// Registers the run's tracker, once; false when one already was.
+pub fn register_device_memory(memory: Box<dyn DeviceMemory>) -> bool {
+    DEVICE_MEMORY.set(memory).is_ok()
+}
+
+/// Tells the registered tracker the device wrote `ranges` (see `DeviceMemory::wrote`).
+pub fn device_wrote(ranges: &[(u64, u64)]) {
+    if let (Some(memory), false) = (DEVICE_MEMORY.get(), ranges.is_empty()) {
+        memory.wrote(ranges);
+    }
+}
+
+/// Runs `import` of `bytes` at `pointer` as the registered tracker allows
+/// (`DeviceMemory::importing`), or alone with none; its result (always given: one a tracker
+/// didn't run is run here).
+pub fn device_importing<T>(pointer: usize, bytes: u64, import: impl FnOnce() -> T) -> Option<T> {
+    let (mut import, mut done) = (Some(import), None);
+    if let Some(memory) = DEVICE_MEMORY.get() {
+        memory.importing(pointer, bytes, &mut || {
+            done = import.take().map(|import| import())
+        });
+    }
+    done.or_else(|| import.map(|import| import()))
+}

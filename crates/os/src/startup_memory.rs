@@ -1,6 +1,8 @@
 mod lock;
 mod protect;
+mod prt;
 mod query;
+mod query_protection;
 mod reserve;
 mod virtual_query;
 
@@ -16,6 +18,12 @@ const ERROR_TRY_AGAIN: u64 = 0x8002_0023;
 const ERROR_BAD_ADDRESS: u64 = 0x8002_000e;
 /// The direct-memory page: lengths and alignments are multiples of it; alignment 0 means it.
 const DIRECT_PAGE: u64 = 0x4000;
+/// The largest direct-memory physical address shadPS4's allocator searches (`DmemManager::
+/// DMEM_MAX_ADDRESS`, `core/kernel/dmem_map.h:128`); `Allocate` clamps the search end to it.
+const DMEM_MAX_ADDRESS: u64 = 0x50_0000_0000;
+/// The flags `sceKernelMapDirectMemory` accepts: fixed, no-overwrite, stack, sanitizer, no
+/// coalesce (`MapDirectMemoryImpl`, `kernel/memory.cpp:44-47,216-220`).
+const DIRECT_MAP_FLAGS: u32 = 0x10 | 0x80 | 0x400 | 0x20_0000 | 0x40_0000;
 /// The largest memory type `sceKernelAllocateDirectMemory` accepts (shadPS4 `memory.cpp:40`),
 /// unless `DirectMemory::any_type` is set.
 const MAX_MEMORY_TYPE: u32 = 10;
@@ -42,7 +50,9 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
     protect::register(registry)?;
     reserve::register(registry)?;
     lock::register(registry)?;
+    prt::register(registry)?;
     query::register(registry, memory.clone())?;
+    query_protection::register(registry)?;
     virtual_query::register(registry, memory.clone())?;
     let allocate_memory = memory.clone();
     let map_memory = memory.clone();
@@ -68,10 +78,26 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
             let protection = args.integer(2).unwrap_or(0) as u32;
             let flags = args.integer(3).unwrap_or(0);
             let physical = args.integer(4).unwrap_or(u64::MAX);
-            let alignment = args.integer(5).unwrap_or(0).max(0x4000);
+            let alignment = args.integer(5).unwrap_or(0);
             if output == 0 {
                 return Ok(Value::Integer(ERROR_BAD_ADDRESS));
             }
+            // `MapDirectMemoryImpl` and `DmemManager::MapDirectMemory` (`kernel/memory.cpp:
+            // 216-220`, `dmem_map.cpp:167-170`): the length is a 16 KiB multiple, the
+            // alignment is 0 or a 16 KiB power of two below 2^31, the physical address is a
+            // 16 KiB multiple below the allocator's 320 GiB, and only the direct-map flags.
+            if length == 0
+                || !length.is_multiple_of(DIRECT_PAGE)
+                || !alignment.is_multiple_of(DIRECT_PAGE)
+                || (alignment != 0
+                    && (!alignment.is_power_of_two() || alignment.trailing_zeros() >= 31))
+                || !physical.is_multiple_of(DIRECT_PAGE)
+                || physical >= DMEM_MAX_ADDRESS
+                || flags as u32 & !DIRECT_MAP_FLAGS != 0
+            {
+                return Ok(Value::Integer(ERROR_INVALID_ARGUMENT));
+            }
+            let alignment = alignment.max(DIRECT_PAGE);
             let allocations = map_memory.allocations.lock().map_err(|_| {
                 RegistryError::new("sceKernelMapDirectMemory", "state", "lock poisoned")
             })?;
@@ -103,7 +129,10 @@ pub(crate) fn register(registry: &mut Registry, size: u64) -> Result<DirectMemor
 /// `sceKernelAllocateDirectMemory(start, end, length, alignment, type, *out)`: arguments are
 /// checked in shadPS4's order (negative bounds, a length or a non-zero alignment that is not a
 /// 16 KiB multiple, a type above 10, a null output: EINVAL); alignment 0 is 16 KiB; the search
-/// end is clamped to the direct-memory size; a range too small or with no free fit is EAGAIN.
+/// end is clamped to the device's direct-memory size, the range that is backed (shadPS4's
+/// `DmemManager::Allocate` clamps to its 320 GiB `DMEM_MAX_ADDRESS`,
+/// `core/kernel/dmem_map.cpp:60-76`, but an allocation past the device's direct memory has no
+/// backing); a range too small or with no free fit is EAGAIN.
 fn allocate(memory: &DirectMemory, args: &dyn crate::Args) -> Result<Value, RegistryError> {
     let start = args.integer(0).unwrap_or(0);
     let end = args.integer(1).unwrap_or(0);

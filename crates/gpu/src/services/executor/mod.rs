@@ -8,6 +8,7 @@
 mod constant_engine;
 mod constant_packets;
 mod deferred;
+mod dispatch;
 mod draws;
 mod memory;
 mod operation;
@@ -15,6 +16,10 @@ mod pair;
 mod remaining;
 mod renderer;
 mod transfers;
+mod wait_order;
+mod written;
+
+pub use wait_order::wait_line;
 
 use os::{GraphicsEvent, GuestAccess};
 
@@ -23,7 +28,7 @@ use crate::formats::pm4::{self, Packet};
 use crate::model::{Error, Registers};
 use constant_engine::{ConstantEngine, Frame};
 use deferred::Ordered;
-pub use renderer::Renderer;
+pub use renderer::{DeviceWrites, QueuedWrite, Renderer};
 use renderer::{finished, needs_draws_done};
 
 /// Indirect buffers may nest this deep.
@@ -34,6 +39,10 @@ pub struct Executor {
     index_wide: bool,
     index_base: u64,
     instances: u32,
+    /// Where `SET_BASE` put the indirect draws' arguments.
+    indirect_base: u64,
+    /// The GDS: zeroed once and kept across submits, frames and flips.
+    gds: Vec<u8>,
     /// The interrupts raised since they were last taken.
     events: Vec<GraphicsEvent>,
     /// The constant RAM and the two counters; they outlive submits, frames and flips.
@@ -42,6 +51,13 @@ pub struct Executor {
     /// (depth, words, first word not run), and the constant stream's, outermost first.
     stopped: Vec<(u32, Vec<u32>, usize)>,
     left: Vec<Frame>,
+    /// The occlusion count the next pixel-pipe dump writes (`memory::event`).
+    occlusion: u64,
+    /// The put-off writes the last run left (`deferred_carry.rs`).
+    pending: deferred::Pending,
+    /// The renderer's device work in flight, which the host's reads and the landing of the
+    /// put-off writes wait for (W3); kept from the last run for `land`.
+    device: Option<std::sync::Arc<dyn DeviceWrites>>,
 }
 
 impl Executor {
@@ -51,10 +67,15 @@ impl Executor {
             index_wide: false,
             index_base: 0,
             instances: 1,
+            indirect_base: 0,
+            gds: vec![0u8; crate::constants::GDS_BYTES as usize],
             events: Vec::new(),
             constants: ConstantEngine::new(),
             stopped: Vec::new(),
             left: Vec::new(),
+            occlusion: 0,
+            pending: deferred::Pending::new(),
+            device: None,
         })
     }
 
@@ -77,9 +98,12 @@ impl Executor {
     ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        let memory = Ordered::new(memory);
+        self.device = renderer.device_writes();
+        let memory = Ordered::carrying(memory, std::mem::take(&mut self.pending))
+            .waiting_for(self.device.clone());
         let ran = self.run_nested(words, &memory, renderer, 0);
         let result = finished(ran, renderer, &memory);
+        self.carry(memory);
         if result.is_err() {
             self.events.clear();
         }
@@ -121,14 +145,12 @@ impl Executor {
         let at = |reason: String| Error::command(offset, reason);
         match packet {
             Packet::Filler => Ok(()),
-            Packet::Registers { register, values } => self
-                .registers
-                .write(register, values)
-                .ok_or_else(|| at(format!("registers from {register:#x} leave the file"))),
             Packet::Operation { opcode, body, .. } if opcode == INDIRECT_BUFFER => {
                 if depth == NESTING_LIMIT {
                     return Err(at("indirect buffers nest too deep".to_owned()));
                 }
+                // Its words are read from guest memory a dispatch put off may write.
+                renderer.dispatches_done()?;
                 let (_, inner) = constant_packets::indirect(body, memory).map_err(at)?;
                 self.run_nested(&inner, memory, renderer, depth + 1)
             }

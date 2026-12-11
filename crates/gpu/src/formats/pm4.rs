@@ -1,14 +1,17 @@
 //! PM4, the GPU's command stream: a run of 32-bit words holding packets. A packet's first word
-//! is its header; bits 30-31 give the type. Type 0 writes consecutive registers (bits 0-15 the
-//! first register, bits 16-29 the value count minus one). Type 2 is a one-word filler. Type 3 is
-//! an operation (bits 8-15 the opcode, bits 16-29 the body's word count minus one, bit 0
-//! predicated, bit 1 compute rather than graphics). Type 1 is not used.
+//! is its header; bits 30-31 give the type. Type 0 is one word: GNM writes its registers with
+//! the type-3 `SET_*_REG` packets, and its streams carry a type-0 header only as a one-word
+//! marker between states (the two inFAMOUS titles' ACBs parse to exactly their ends only so; the
+//! wave recorded 1,591 dumped draw buffers with no type-0 at all, docs/waves/M7.md §5). Type 2 is
+//! a one-word filler. Type 3 is an operation (bits 8-15 the opcode, bits 16-29 the body's word
+//! count minus one, bit 0 predicated, bit 1 compute rather than graphics). Type 1 is not used.
 //! The four register-set operations carry a register offset and values; each kind of register
 //! has its own base: config 0x2000, shader 0x2C00, context 0xA000, user config 0xC000.
-//! reference-matched: shadPS4Plus `video_core/amdgpu/pm4_cmds.h:27-62` (header fields),
-//! `pm4_opcodes.h` (the opcode numbers in `data/pm4_opcodes.tsv`; 0x82, 0x87, 0x89 and 0x8a
-//! are Southern Islands', from Linux's `sid.h`, and not in Sea Islands' `cikd.h`: they are
-//! there to be named, not run); the register bases are the AMD driver's
+//! reference-matched: shadPS4Plus `video_core/amdgpu/pm4_cmds.h:27-62` (the type-3 header fields;
+//! `liverpool.cpp:288-296` refuses a type 0 as unimplemented, so GNM never writes registers
+//! through one), `pm4_opcodes.h` (the opcode numbers in `data/pm4_opcodes.tsv`; 0x82, 0x87, 0x89
+//! and 0x8a are Southern Islands', from Linux's `sid.h`, and not in Sea Islands' `cikd.h`: they
+//! are there to be named, not run); the register bases are the AMD driver's
 //! `PACKET3_SET_*_REG_START` values (`sid.h`), in words.
 
 use crate::model::Error;
@@ -23,11 +26,6 @@ pub const SET_USER_CONFIG_REGISTER: u8 = 0x79;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Packet<'a> {
-    /// Values for consecutive registers from `register`.
-    Registers {
-        register: u32,
-        values: &'a [u32],
-    },
     Filler,
     Operation {
         opcode: u8,
@@ -41,7 +39,6 @@ impl Packet<'_> {
     /// How many words the packet takes, its header included.
     pub fn size(&self) -> usize {
         1 + match self {
-            Self::Registers { values, .. } => values.len(),
             Self::Filler => 0,
             Self::Operation { body, .. } => body.len(),
         }
@@ -76,10 +73,12 @@ impl<'a> Iterator for Packets<'a> {
             })
         };
         let packet = match header >> 30 {
-            0 => body(self.words).map(|values| Packet::Registers {
-                register: header & 0xffff,
-                values,
-            }),
+            // A type 0 is one word: GNM never writes registers through one, so its header names
+            // nothing to write and the walk stays on the next word.
+            0 => {
+                self.at += 1;
+                return Some(Ok((offset, Packet::Filler)));
+            }
             2 => {
                 self.at += 1;
                 return Some(Ok((offset, Packet::Filler)));
@@ -125,10 +124,6 @@ pub fn opcode_name(opcode: u8) -> Option<&'static str> {
 /// What a packet is, for a message: its name and number, and the header bits that are set.
 pub fn describe(packet: &Packet<'_>) -> String {
     match packet {
-        Packet::Registers { register, values } => {
-            let count = values.len();
-            format!("a type 0 packet ({count} registers from {register:#x})")
-        }
         Packet::Filler => "a filler".to_owned(),
         Packet::Operation {
             opcode,

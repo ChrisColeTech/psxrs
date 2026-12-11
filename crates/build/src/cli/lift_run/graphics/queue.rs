@@ -71,6 +71,7 @@ impl Queue {
 
     /// Tells `failures` of the command thread's first failed job when it fails, so the run ends
     /// there even if the guest makes no further graphics call. A second run replaces it.
+    #[cfg(windows)]
     pub fn report_failures(&self, failures: Failures) {
         if let Ok(mut held) = self.failures.lock() {
             *held = Some(failures);

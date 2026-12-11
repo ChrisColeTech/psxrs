@@ -38,7 +38,8 @@ pub const PLACE_ENVS: [&str; 4] = [
 pub const DUMP_ENVS: [&str; 3] = [FRAME_DUMP_ENV, SUBMIT_DUMP_ENV, "PSXRS_AGC_DUMP"];
 pub const ENV_REFUSED: &str =
     "test run refused: a test run keeps its files in its own folder, but this variable is set:";
-pub const NO_LOCAL_DATA: &str = "test run refused: LOCALAPPDATA is not set, so the shared saves' \
+pub const NO_LOCAL_DATA: &str = "test run refused: the local application data variable \
+     (LOCALAPPDATA on Windows, HOME on macOS) is not set, so the shared saves' \
      place is not known";
 /// The lift run's own output, beside the window's run.log.
 pub const RUN_LOG: &str = "lift-run.log";

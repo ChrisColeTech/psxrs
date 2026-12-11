@@ -115,8 +115,15 @@ impl Translator<'_> {
                     }
                 }
             }
+            // A pair the body turns from word to mask may start as the mask it reads as.
+            let to_mask: Vec<Operand> = (changed.iter())
+                .filter(|(key, retyped)| *retyped && self.slot_is_mask(*key))
+                .map(|(key, _)| *key)
+                .collect();
             self.restore(snapshot);
             for (key, retyped) in changed {
+                let retyped =
+                    retyped && !(to_mask.contains(&key) && self.pair_to_mask(header, key)?);
                 let keeps = match self.registers.slot(key).cloned() {
                     Some(Slot::Value(id)) => !transient(&self.program.value(id)?.kind),
                     Some(Slot::Entry(kind)) => !transient(&kind),

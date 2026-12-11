@@ -1,26 +1,23 @@
 //! A stage's descriptor set: the buffers, textures and samplers behind each binding, and the
 //! writes that join them.
 
-use std::collections::HashMap;
-
-use ash::vk;
-
 use super::descriptor_writes::Writes;
 use super::key_parts::kind;
 use super::objects::DrawObjects;
 use super::parts::PartImages;
-use super::stored::Stored;
 use super::textures::Textures;
 use super::{Held, Target};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::ViewKey;
+use crate::services::platform::resources::{Image, ViewKey};
 use crate::services::renderer::request::{
     Bound, StageRequest, StoredKey, TextureSpec, TextureView,
 };
 use crate::services::renderer::textures::target_views::target_view;
+use ash::vk;
+use std::collections::HashMap;
 
 /// The colour view a descriptor shows, of an image of `format`.
 pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
@@ -36,14 +33,15 @@ pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
 }
 
 impl DrawObjects {
-    /// Fills the stage's newly allocated set before recording. Both stage sets were allocated
-    /// together by DrawObjects::build; a recorded set is never updated or recycled here.
+    /// Fills the stage's newly allocated set before recording (both sets allocated together by
+    /// DrawObjects::build; a recorded set is never updated or recycled here).
     pub(super) fn stage_set(
         &mut self,
         stage: &StageRequest,
         set: vk::DescriptorSet,
         targets: &HashMap<u64, Target>,
         held: &mut Held,
+        stored: &[(StoredKey, &Image)],
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
@@ -51,9 +49,8 @@ impl DrawObjects {
         for (binding, bound) in &stage.bound {
             let reading = vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL;
             let image = |view: vk::ImageView| {
-                vk::DescriptorImageInfo::default()
-                    .image_view(view)
-                    .image_layout(reading)
+                let info = vk::DescriptorImageInfo::default().image_view(view);
+                info.image_layout(reading)
             };
             match bound {
                 Bound::Storage(bytes) | Bound::Words(bytes) => {
@@ -64,14 +61,29 @@ impl DrawObjects {
                         .range(place.size);
                     writes.buffer(*binding, kind(bound), part);
                 }
+                Bound::Guest(range) => {
+                    let (part, chunk) = held.guest_buffer(&context, range)?;
+                    self.guest_chunks.push(chunk);
+                    self.stored.extend(range.stored.map(|at| (at, range.bytes)));
+                    writes.buffer(*binding, kind(bound), part);
+                }
+                Bound::Gds(buffer) => {
+                    // The one GDS the interpreter made for both draws and dispatches, kept
+                    // alive by `DispatchState`, not by this recording slot.
+                    let part = vk::DescriptorBufferInfo::default()
+                        .buffer(*buffer)
+                        .offset(0)
+                        .range(crate::constants::GDS_BYTES);
+                    writes.buffer(*binding, kind(bound), part);
+                }
                 Bound::Texture(texture) => {
                     let view = self.texture(texture, &mut held.textures)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
                 Bound::Target(address, texture) => {
-                    let target = targets.get(address).ok_or_else(|| {
-                        Error::Driver(format!("no render target at {address:#x}"))
-                    })?;
+                    let target = targets
+                        .get(address)
+                        .ok_or_else(|| Error::Driver(format!("no target at {address:#x}")))?;
                     self.sampled_targets.push(*address);
                     let (view, layout) = self.target((target, texture), &mut held.parts)?;
                     writes.image(*binding, kind(bound), image(view).image_layout(layout));
@@ -79,6 +91,11 @@ impl DrawObjects {
                 Bound::Stored(key, shown) => {
                     let view = self.stored(key, shown, &held.stored)?;
                     writes.image(*binding, kind(bound), image(view));
+                }
+                Bound::StorageImage(spec) => {
+                    let view = self.storage_image(spec, stored, targets)?;
+                    let info = image(view).image_layout(vk::ImageLayout::GENERAL);
+                    writes.image(*binding, kind(bound), info);
                 }
                 Bound::Sampler(sampler) => {
                     let sampler = held.samplers.get(sampler)?;
@@ -114,41 +131,23 @@ impl DrawObjects {
         Ok(handle)
     }
 
-    /// The image a dispatch stored to, as the device keeps it. The view keeps its memory alive
-    /// while the draw is on the device, even if a later dispatch replaces the image.
-    fn stored(
-        &mut self,
-        key: &StoredKey,
-        shown: &TextureView,
-        stored: &HashMap<u64, Stored>,
-    ) -> Result<vk::ImageView, Error> {
-        let kept = stored.get(&key.address).filter(|it| it.key.is_read_as(key));
-        let kept = kept.ok_or_else(|| {
-            Error::Driver(format!("no stored image at {:#x} as {key:?}", key.address))
-        })?;
-        let mut shown = shown_view(shown, key.format);
-        if key.format != kept.key.format {
-            // Another format of its family: sampled only (SRGB can't be stored to).
-            shown = shown.sampled_only();
-        }
-        let view = kept.image.sampled_view(shown)?;
-        let handle = view.handle;
-        self.views.push(view);
-        Ok(handle)
-    }
-
-    /// A render target as a texture: its own size of it, in the descriptor's number type
-    /// (`target_view`), with its channels, and the depth plane alone when it has a stencil plane
-    /// too; and the layout it is sampled in (a part's copy is always shader-read).
+    /// A render target as a texture: its own size of it, its channels, the depth plane alone when
+    /// it has a stencil plane; and the layout it is sampled in (a part's copy is shader-read).
     fn target(
         &mut self,
         (target, texture): (&Target, &Texture),
         images: &mut PartImages,
     ) -> Result<(vk::ImageView, vk::ImageLayout), Error> {
         let (key, format) = target_key(&self.context, target, texture)?;
-        let shown = self.shown_part(target, texture, format, images)?;
+        let own_depth = self.read_depth == Some(target.spec.address);
+        // A depth target the draw attaches may not be sampled itself: it is copied instead
+        // (`parts.rs`, docs/waves/M7.md §23). A kept table's element is left as it is: that is
+        // the feedback-loop layout.
+        let copy = (own_depth && !target.in_table)
+            || crate::services::renderer::draw_trace::copy_targets();
+        let shown = self.shown_part(target, texture, format, images, copy)?;
         let layout = match std::ptr::eq(shown, &target.image) {
-            true => target.sampled_layout(),
+            true => target.sampled_by(own_depth),
             false => vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
         };
         let view = shown.sampled_view(key)?;
@@ -158,24 +157,24 @@ impl DrawObjects {
     }
 }
 
-/// The view of a render target a T# that is it shows (`DrawObjects::target`, kept tables):
-/// in the descriptor's number type (`target_view`), with its channels and the levels it names,
-/// the depth plane alone when there is a stencil plane too; and the view's format.
+/// The view of a render target a T# that is it shows (`DrawObjects::target`, kept tables): its
+/// channels and the levels it names, the depth plane alone with a stencil plane, or that plane
+/// for a T# at its address (`stencil_views.rs`); its format.
 pub(super) fn target_key(
     context: &Context,
     target: &Target,
     texture: &Texture,
 ) -> Result<(ViewKey, vk::Format), Error> {
     let (format, channels) = target_view(texture, target.spec.format)?;
-    let sampled = vk::FormatFeatureFlags::SAMPLED_IMAGE;
+    let (sampled, at) = (vk::FormatFeatureFlags::SAMPLED_IMAGE, target.spec.address);
     let other = format != target.spec.format;
     if other && !context.format_features(format).contains(sampled) {
         return Err(Error::Unsupported(format!(
-            "the render target at {:#x} sampled as {format:?}, which the device can't sample",
-            target.spec.address
+            "the render target at {at:#x} sampled as {format:?}, which the device can't sample"
         )));
     }
-    // A target of levels shows the levels the T# names (`Image::is` keeps them inside).
+    // A target of levels shows the levels the T# names (`Image::is` keeps them inside), and an
+    // array target the layers it has (`parts::array_view`).
     let levels = match target.spec.levels {
         1 => (0, vk::REMAINING_MIP_LEVELS),
         _ => (
@@ -183,14 +182,9 @@ pub(super) fn target_key(
             texture.last_level - texture.base_level + 1,
         ),
     };
-    let mut key = ViewKey::new(
-        vk::ImageViewType::TYPE_2D,
-        format,
-        channels,
-        target.image.aspect & !vk::ImageAspectFlags::STENCIL,
-        levels,
-        (0, vk::REMAINING_ARRAY_LAYERS),
-    );
+    let (kind, layers) = super::parts::array_view(target, texture);
+    let aspect = super::stencil_views::shown_aspect(target.image.aspect, at, texture)?;
+    let mut key = ViewKey::new(kind, format, channels, aspect, levels, layers);
     if other {
         key = key.sampled_only();
     }

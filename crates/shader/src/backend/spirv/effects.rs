@@ -3,20 +3,27 @@ use rspirv::spirv::{SelectionControl, Word};
 use super::{Emitter, backend_error};
 use crate::model::{Error, ExportTarget, Operation, ValueId};
 
-/// A dword store addresses the buffer in bytes; the SPIR-V array is indexed in dwords.
-const BYTE_TO_DWORD_SHIFT: u32 = 2;
-
 impl Emitter<'_> {
     /// Stores `object` through `pointer`, only when the guard holds. Everything the store
     /// needs is computed before the branch, so no value is defined inside the guarded block.
     fn store(&mut self, pointer: Word, object: Word, guard: Option<ValueId>) -> Result<(), Error> {
-        let Some(guard) = guard else {
+        let condition = guard.map(|guard| self.id(guard)).transpose()?;
+        self.store_if(pointer, object, condition)
+    }
+
+    /// `store`, with the guard as a boolean the emitter already holds.
+    pub(super) fn store_if(
+        &mut self,
+        pointer: Word,
+        object: Word,
+        condition: Option<Word>,
+    ) -> Result<(), Error> {
+        let Some(condition) = condition else {
             return self
                 .builder
                 .store(pointer, object, None, [])
                 .map_err(backend_error);
         };
-        let condition = self.id(guard)?;
         let (then, merge) = (self.builder.id(), self.builder.id());
         self.builder
             .selection_merge(merge, SelectionControl::NONE)
@@ -55,30 +62,6 @@ impl Emitter<'_> {
             .begin_block(Some(merge))
             .map_err(backend_error)?;
         Ok(())
-    }
-
-    fn store_dword(
-        &mut self,
-        resource: ValueId,
-        byte_offset: ValueId,
-        value: ValueId,
-        guard: Option<ValueId>,
-    ) -> Result<(), Error> {
-        let word = self.types.word;
-        let (_, element_pointer) = self.buffer_types();
-        let (buffer, byte_offset, stored) =
-            (self.id(resource)?, self.id(byte_offset)?, self.id(value)?);
-        let shift = self.builder.constant_bit32(word, BYTE_TO_DWORD_SHIFT);
-        let zero = self.builder.constant_bit32(word, 0);
-        let index = self
-            .builder
-            .shift_right_logical(word, None, byte_offset, shift)
-            .map_err(backend_error)?;
-        let pointer = self
-            .builder
-            .access_chain(element_pointer, None, buffer, [zero, index])
-            .map_err(backend_error)?;
-        self.store(pointer, stored, guard)
     }
 
     /// Channels the export leaves out are written as 0.0.
@@ -186,7 +169,8 @@ impl Emitter<'_> {
                     compare,
                     guard,
                     result,
-                } => self.shared_effect(*op, (*dword, *value, *compare), *guard, *result)?,
+                    gds,
+                } => self.shared_effect(*op, (*dword, *value, *compare), *guard, *result, *gds)?,
                 Operation::Barrier { group: true, .. } => self.group_barrier()?,
                 // Only orders this thread's values after its effects (`loops.rs`, `stretch`).
                 Operation::Barrier { group: false, .. } => {}

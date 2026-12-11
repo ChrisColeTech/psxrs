@@ -32,6 +32,19 @@ pub(super) fn check_record(
     let Some((stride, records)) = descriptors.shape(binding) else {
         return Ok(());
     };
+    // gfx7's V# has no range check: the console bounds every access by the whole buffer
+    // (`stride == 0 ? records : stride * records`), which the caller checks `end` against
+    // (`Descriptors::size`, ref `dispatch_updates.rs`). A stride of 0 makes an `idxen` index
+    // add `index * 0`, so the index contributes nothing and no record rule applies there.
+    if !descriptors.gfx10 {
+        return Ok(());
+    }
+    // A gfx10 index into a V# with no stride has no record count to compare it to (`range
+    // check 1`), and the others would not limit it, so it is refused.
+    if access.record.is_some() && stride == 0 {
+        let text = format!("binding {binding}: an index into a V# with no stride");
+        return refuse(text);
+    }
     if descriptors.bytes_only(binding) {
         return match access.record {
             None => Ok(()),
@@ -44,10 +57,6 @@ pub(super) fn check_record(
     }
     let (index, inside) = match (access.record, stride) {
         (None, 0) => return Ok(()),
-        (Some(_), 0) => {
-            let text = format!("binding {binding}: an index into a V# with no stride");
-            return refuse(text);
-        }
         (None, _) if records > 0 && end.is_some_and(|end| end <= u64::from(stride)) => {
             return Ok(());
         }

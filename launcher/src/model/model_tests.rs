@@ -8,7 +8,7 @@ use super::game::Game;
 use super::game_json;
 use super::names::{output_name_for, title_from_name};
 use super::output_lines::{progress, result_error};
-use super::path_text::{clean, native, same_path, suffix};
+use super::path_text::{clean, same_path, suffix};
 use super::qtjson;
 use serde_json::json;
 
@@ -20,7 +20,7 @@ fn path_formatting_does_not_invalidate_build() {
         assert_eq!(clean("D:\\x\\..\\y\\"), "D:/y");
         assert_eq!(clean("D:/"), "D:/");
         assert_eq!(super::path_text::parent("D:/a"), "D:/");
-        assert_eq!(native("D:/a b/c"), "D:\\a b\\c");
+        assert_eq!(super::path_text::native("D:/a b/c"), "D:\\a b\\c");
     }
     assert!(same_path("", "") && !same_path("", "x"));
     assert_eq!(clean("a/b/../c//d/."), "a/c/d");

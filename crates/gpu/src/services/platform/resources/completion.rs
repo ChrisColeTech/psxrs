@@ -76,6 +76,17 @@ impl Completion for Fence {
     fn wait(&self, serial: u64) -> Result<(), Error> {
         self.wait(serial)
     }
+
+    fn is_done(&self, serial: u64) -> bool {
+        let Ok(mut state) = self.state.lock() else {
+            return true;
+        };
+        state.poll(serial, || {
+            // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile. An
+            // error is not "signalled": the next `wait` reports it.
+            unsafe { self.context.device.get_fence_status(self.handle) }.unwrap_or(false)
+        })
+    }
 }
 
 impl Drop for Fence {

@@ -10,6 +10,7 @@
 
 mod date_text;
 mod text_calls;
+mod zone;
 
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -17,12 +18,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::startup_rtc_calendar::{DateTime, UNIX_EPOCH_TICKS};
 use crate::{Args, Registry, RegistryError, Value};
 
-const RTC: &str = "libSceRtc";
+pub(super) const RTC: &str = "libSceRtc";
 const UNINITIALIZED: u64 = 0x7ffe_f9fe;
-const INVALID_POINTER: u64 = 0x80b5_0002;
-const RESOLUTION: u64 = 1_000_000;
+pub(super) const INVALID_POINTER: u64 = 0x80b5_0002;
+pub(super) const RESOLUTION: u64 = 1_000_000;
 
-type Reply = Result<Result<(), u64>, RegistryError>;
+pub(super) type Reply = Result<Result<(), u64>, RegistryError>;
 
 fn now_tick() -> Result<u64, RegistryError> {
     let now = SystemTime::now()
@@ -31,18 +32,18 @@ fn now_tick() -> Result<u64, RegistryError> {
     Ok(UNIX_EPOCH_TICKS + now.as_micros() as u64)
 }
 
-fn status(reply: Reply) -> Result<Value, RegistryError> {
+pub(super) fn status(reply: Reply) -> Result<Value, RegistryError> {
     Ok(Value::Integer(match reply? {
         Ok(()) => 0,
         Err(code) => code,
     }))
 }
 
-fn write_tick(args: &dyn Args, output: u64, tick: u64) -> Result<(), RegistryError> {
+pub(super) fn write_tick(args: &dyn Args, output: u64, tick: u64) -> Result<(), RegistryError> {
     args.write_memory(output, &tick.to_le_bytes())
 }
 
-fn read_tick(args: &dyn Args, input: u64) -> Result<u64, RegistryError> {
+pub(super) fn read_tick(args: &dyn Args, input: u64) -> Result<u64, RegistryError> {
     let mut bytes = [0; 8];
     args.read_memory(input, &mut bytes)?;
     Ok(u64::from_le_bytes(bytes))
@@ -94,6 +95,7 @@ pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
     )?;
     text_calls::register(registry)?;
     register_conversions(registry)?;
+    zone::register(registry)?;
     register_additions(registry)
 }
 

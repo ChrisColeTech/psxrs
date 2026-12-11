@@ -9,6 +9,7 @@ import time
 import play_control
 import play_capture_retry
 import play_gpu
+import play_host
 import play_steps
 import quiet_play
 from play_watch import End, Load, Stop, Watch
@@ -21,8 +22,9 @@ CAPTURE_MARGIN = 1.0
 
 class QuietRun(Watch, play_steps.Run):
     def __init__(self, folder, process, steps, seconds, scenario, watcher):
-        super().__init__(folder, process, steps, seconds)
-        self.game, self.watcher = folder / 'game', watcher
+        game = folder / 'game'
+        super().__init__(folder, process, steps, seconds, play_host.socket_dir(game))
+        self.game, self.watcher = game, watcher
         self.commands, self.sent = folder / 'commands.txt', 0
         self.frames, self.used, self.front_seen, self.mute = -1, '0', False, False
         self.next_status, self.load, self.log_at = 0.0, Load(), 0
@@ -108,7 +110,7 @@ class QuietRun(Watch, play_steps.Run):
             self.note(capture_skipped=name, why='the last second of the run')
             raise End('the time limit')
         self.shots += 1
-        file = 'captures\\%03d-%s.png' % (self.shots, play_steps.shot_file(name))
+        file = play_host.path('captures', '%03d-%s.png' % (self.shots, play_steps.shot_file(name)))
         requested, frames_before = self.now(), self.frames
         reply = self.control('capture %s' % file, 20)
         path = self.game / file
@@ -142,9 +144,10 @@ class QuietRun(Watch, play_steps.Run):
         return super().execute()
 
 
-def quit_now(pid, note):
-    """The watcher's answer to a busy card: our player is asked to quit at once."""
+def quit_now(pid, note, sock_dir=None):
+    """The watcher's answer to a busy card: our player is asked to quit at once, at its control
+    endpoint (`sock_dir`: the run's socket folder on macOS, `play_host.socket_dir`)."""
     try:
-        note('card busy: quit: %s' % play_control.pipe(pid, 'quit', 5.0).strip())
+        note('card busy: quit: %s' % play_control.pipe(pid, 'quit', 5.0, sock_dir).strip())
     except (OSError, TimeoutError) as error:
         note('card busy: quit: %s' % error)

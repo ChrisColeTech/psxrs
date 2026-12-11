@@ -1,7 +1,9 @@
 /target
 /build
 /dist
+/games
 *.log
+.DS_Store
 __pycache__/
 *.pyc
 /docs/waves/evidence/*.png

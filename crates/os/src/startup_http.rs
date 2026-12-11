@@ -12,7 +12,9 @@ mod uri;
 
 use std::sync::Arc;
 
-use crate::http_objects::{FAULT, INVALID_URL, INVALID_VALUE, Kind, OUT_OF_MEMORY, Shared, lock};
+use crate::http_objects::{
+    FAULT, INVALID_ID, INVALID_URL, INVALID_VALUE, Kind, OUT_OF_MEMORY, Shared, lock,
+};
 use crate::startup_files::read_path;
 use crate::{Args, Registry, RegistryError, Value};
 
@@ -106,6 +108,37 @@ pub(crate) fn register(
             }
             Ok(Value::Integer(child(&shared, Kind::Connection, template)))
         }),
+    )?;
+    // A template's or connection's settings: a live object is checked and the value is not
+    // kept (nothing here reads it back). reference-matched: shadPS4 `network/http.cpp`
+    // (these answer ORBIS_OK).
+    for (nid, name) in [
+        ("0S9tTH0uqTU", "sceHttpSetConnectTimeOut"),
+        ("xegFfZKBVlw", "sceHttpSetSendTimeOut"),
+        ("yigr4V0-HTM", "sceHttpSetRecvTimeOut"),
+        ("PDxS48xGQLs", "sceHttpSetChunkedTransferEnabled"),
+    ] {
+        let shared = Arc::clone(&http);
+        registry.register_with_arity(
+            LIB,
+            nid,
+            name,
+            2,
+            Arc::new(move |args| {
+                let id = args.integer(0).unwrap_or(0);
+                if lock(&shared).any(id).is_none() {
+                    return Ok(Value::Integer(INVALID_ID));
+                }
+                Ok(Value::Integer(0))
+            }),
+        )?;
+    }
+    registry.register_with_arity(
+        LIB,
+        "DK+GoXCNT04",
+        "sceHttpsLoadCert",
+        3,
+        Arc::new(|_args| Ok(Value::Integer(0))),
     )?;
     Ok(http)
 }

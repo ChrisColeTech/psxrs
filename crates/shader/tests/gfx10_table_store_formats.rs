@@ -11,11 +11,12 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::store_reference::{cases, expected};
+use gfx10_support::user_words::word;
 use shader::gfx10::{BufferFormat, NumberFormat};
 use shader::{
     BoundMemory, DispatchEntry, DispatchMemory, DispatchModule, DispatchSize, Generation,
-    MemoryRange, Operation, Program, ShaderBinary, ShaderRegisters, ShaderStage, TexelAtomic,
-    ValueId, ValueKind, compile_dispatch,
+    MemoryRange, Operation, ShaderBinary, ShaderRegisters, ShaderStage, TexelAtomic, ValueId,
+    compile_dispatch,
 };
 
 /// s_load_dwordx4 s[8:11], s[0:1], 0; v_lshl_add_u32 v4, s6, 6, v0; v_mov_b32 v0..v3, s2..s5;
@@ -83,37 +84,6 @@ fn module_for(channels: usize, control: u32) -> Result<DispatchModule, shader::E
     let module = compile_dispatch(&binary(channels, &formats, [0; 4]))?;
     assert!(module.compiled_for(&formats), "{formats:x?}");
     Ok(module)
-}
-
-/// A stored value, from user data and constants.
-fn word(program: &Program, user: &[u32], id: ValueId) -> u32 {
-    let at = |id| word(program, user, id);
-    match &program.values[id.0 as usize].kind {
-        ValueKind::Constant(value) => *value,
-        ValueKind::Flag(value) => u32::from(*value),
-        ValueKind::UserData(index) => user[usize::from(*index)],
-        // The first thread of the first group: record 0, byte 0 (the V#'s stride, a table word,
-        // only multiplies the record's number).
-        ValueKind::Input(_) | ValueKind::TableWord(_) => 0,
-        ValueKind::Unary { op, value } => op.evaluate(at(*value)).expect("exact"),
-        ValueKind::Binary { op, left, right } => op.evaluate(at(*left), at(*right)).expect("exact"),
-        ValueKind::Compare {
-            domain,
-            mask,
-            left,
-            right,
-        } => u32::from(domain.compare(*mask, at(*left), at(*right))),
-        ValueKind::Logic { op, left, right } => {
-            u32::from(op.evaluate(at(*left) != 0, at(*right) != 0))
-        }
-        ValueKind::LogicNot { value } => u32::from(at(*value) == 0),
-        ValueKind::Select {
-            condition,
-            if_true,
-            if_false,
-        } => at([*if_false, *if_true][usize::from(at(*condition) != 0)]),
-        other => panic!("{other:?}"),
-    }
 }
 
 /// The dwords `module` stores for each case's registers.

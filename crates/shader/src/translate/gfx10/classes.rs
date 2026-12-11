@@ -19,7 +19,7 @@ const NEGATIVE_FROM: u32 = 11;
 impl Translator<'_> {
     /// Whether the bit of the second source that names the first one's class is set. The
     /// first source's own bits are read, so a denormal is a denormal in any float mode.
-    pub(super) fn class_compare(
+    pub(crate) fn class_compare(
         &mut self,
         instruction: &Instruction,
         exec_only: bool,

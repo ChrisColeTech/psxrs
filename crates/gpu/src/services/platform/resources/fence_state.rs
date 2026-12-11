@@ -33,6 +33,19 @@ impl State {
         Ok(serial)
     }
 
+    /// Whether `wait(serial)` would return at once: completed, failed or not this generation's
+    /// (both errors), or `signalled` says the device is done with it (then it is completed).
+    pub fn poll(&mut self, serial: u64, signalled: impl FnOnce() -> bool) -> bool {
+        if self.failed || serial <= self.completed || serial != self.sent {
+            return true;
+        }
+        let done = signalled();
+        if done {
+            self.completed = serial;
+        }
+        done
+    }
+
     pub fn wait(
         &mut self,
         serial: u64,

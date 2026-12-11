@@ -40,7 +40,7 @@ impl Translator<'_> {
 
     /// The V#'s second and fourth words the store is compiled for: user words, whose bits the
     /// module then requires, or the words the dispatch found for a V# built from values.
-    fn store_words(
+    pub(crate) fn store_words(
         &mut self,
         instruction: &Instruction,
         resource: u8,

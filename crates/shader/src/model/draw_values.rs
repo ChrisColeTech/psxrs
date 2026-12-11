@@ -4,8 +4,7 @@
 mod buffer_word;
 
 use super::fetched_buffer::IndexSource;
-use super::{BinaryOp, Error, Program, ValueId, ValueKind, WordPath};
-use crate::constants::gfx10::ADDRESS_HIGH_MASK;
+use super::{BinaryOp, Error, Generation, Program, ValueId, ValueKind, WordPath};
 use crate::constants::{DWORD_ADDRESS_MASK, DWORD_BYTES};
 
 /// Reads one dword of the draw's memory, or `None` when nothing is mapped there.
@@ -24,22 +23,30 @@ pub(super) struct DrawValues<'a> {
     program: &'a Program,
     user_data: &'a [u32],
     read: ReadDword<'a>,
+    /// The bits of a high word that are part of an address (`Generation::address_high_mask`).
+    high_mask: u32,
     known: Vec<Option<Known>>,
 }
 
-/// A 48-bit pointer and a byte offset as an address. Scalar loads ignore the low two bits of
-/// each part.
-fn address([low, high]: [u32; 2], bytes: u64) -> u64 {
-    let base = u64::from(high & ADDRESS_HIGH_MASK) << u32::BITS | u64::from(low);
+/// A pointer and a byte offset as an address. Scalar loads ignore the low two bits of each
+/// part. Only `high_mask`'s bits of the high word are the base: the rest is other fields.
+fn address(high_mask: u32, [low, high]: [u32; 2], bytes: u64) -> u64 {
+    let base = u64::from(high & high_mask) << u32::BITS | u64::from(low);
     (base & DWORD_ADDRESS_MASK).wrapping_add(bytes)
 }
 
 impl<'a> DrawValues<'a> {
-    pub fn new(program: &'a Program, user_data: &'a [u32], read: ReadDword<'a>) -> Self {
+    pub fn new(
+        program: &'a Program,
+        user_data: &'a [u32],
+        read: ReadDword<'a>,
+        generation: Generation,
+    ) -> Self {
         Self {
             program,
             user_data,
             read,
+            high_mask: generation.address_high_mask(),
             known: vec![None; program.values.len()],
         }
     }
@@ -91,10 +98,10 @@ impl<'a> DrawValues<'a> {
         let next = path.register.saturating_add(1);
         let mut words = [self.user(path.register)?, self.user(next)?];
         for hop in pointers {
-            let first = address(words, u64::from(*hop) * STEP);
+            let first = address(self.high_mask, words, u64::from(*hop) * STEP);
             words = [self.dword(first)?, self.dword(first.wrapping_add(STEP))?];
         }
-        self.dword(address(words, u64::from(*last) * STEP))
+        self.dword(address(self.high_mask, words, u64::from(*last) * STEP))
     }
 
     fn evaluate(&mut self, kind: &ValueKind) -> Result<Option<Known>, Error> {
@@ -117,7 +124,7 @@ impl<'a> DrawValues<'a> {
                 let high = high.ok_or_else(|| Error::InvalidIr("a pointer's path".into()))?;
                 let words = [self.at(pointer)?, self.at(&high)?];
                 let bytes = u64::from(bytes) & DWORD_ADDRESS_MASK;
-                let first = address(words, bytes + u64::from(*dword) * STEP);
+                let first = address(self.high_mask, words, bytes + u64::from(*dword) * STEP);
                 Some(Known::Word(self.dword(first)?))
             }
             ValueKind::BufferWord { buffer, dword } => match self.word(*dword) {

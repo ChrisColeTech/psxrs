@@ -40,6 +40,18 @@ fn nat_info(args: &dyn Args) -> u64 {
 }
 
 pub(crate) fn register(registry: &mut Registry) -> Result<(), RegistryError> {
+    registry.register(
+        "libSceNetCtl",
+        "gky0+oaNM4k",
+        "sceNetCtlInit",
+        Arc::new(|_args| Ok(Value::Integer(0))),
+    )?;
+    registry.register(
+        "libSceNetCtl",
+        "Z4wwCFiBELQ",
+        "sceNetCtlTerm",
+        Arc::new(|_args| Ok(Value::Integer(0))),
+    )?;
     registry.register_with_arity(
         "libSceNetCtl",
         "JO4yuTuMoKI",

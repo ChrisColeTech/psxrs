@@ -26,6 +26,8 @@ fn spec(format: vk::Format) -> TargetSpec {
         format,
         levels: 1,
         level: 0,
+        layers: 1,
+        layer: 0,
     }
 }
 
@@ -53,6 +55,7 @@ fn stage(texture: Texture, filters: u32) -> StageRequest {
             (0, Bound::Target(texture.address, texture)),
             (1, Bound::Sampler(sampler)),
         ],
+        trace: None,
     }
 }
 

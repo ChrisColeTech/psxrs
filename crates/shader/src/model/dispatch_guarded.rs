@@ -1,4 +1,4 @@
-//! Accesses the module checks itself (`Program::guarded`, `translate/gfx10/guest/
+//! Accesses the module checks itself (`Program::range_checked`, `translate/gfx10/guest/
 //! inline_range.rs`): an address no thread number and dispatch word makes. The module applies
 //! the V#'s range rule where it reads or stores, so the check needs no place for them; it
 //! needs only that the V#'s memory is the binding's, so that "inside the V#" is inside the
@@ -40,6 +40,8 @@ impl DispatchModule {
             place: StorePlace::Guarded,
             stores: access.stores,
             single: false,
+            reordered: false,
+            robust: false,
         })
     }
 }
