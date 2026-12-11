@@ -19,10 +19,9 @@ use crate::model::Error;
 /// The opcode numbers and names, one `number<TAB>name` row each.
 const OPCODES: &str = include_str!("../../data/pm4_opcodes.tsv");
 
-pub const SET_CONFIG_REGISTER: u8 = 0x68;
-pub const SET_CONTEXT_REGISTER: u8 = 0x69;
-pub const SET_SHADER_REGISTER: u8 = 0x76;
-pub const SET_USER_CONFIG_REGISTER: u8 = 0x79;
+pub use crate::constants::opcodes::{
+    SET_CONFIG_REGISTER, SET_CONTEXT_REGISTER, SET_SHADER_REGISTER, SET_USER_CONFIG_REGISTER,
+};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Packet<'a> {

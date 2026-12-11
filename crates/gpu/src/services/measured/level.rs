@@ -46,6 +46,7 @@ impl Span {
                 | Span::WaitFlushes
                 | Span::WaitSleeps
                 | Span::WaveSettles
+                | Span::Dispatches
         )
     }
 
