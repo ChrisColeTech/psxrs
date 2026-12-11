@@ -96,7 +96,7 @@ EARLIER" shots, 138 to 152 s):
 | Host | Run | What the faces show |
 |---|---|---|
 | `2436ec65` (base) | `pic-head-1` | 014, 015 Shane black but eyes and teeth, scalp apart |
-| `fed38afd` (before C2) | `bis-fed-1` | 015 Shane's face off his head; 016 no mohawk; 017 Fetch's eye on her cheek |
+| `fed38afd` (before C2) | `bis-fed-1` | 015 face off the head; 016 no mohawk; 017 eye on cheek |
 | `b86bc486` (C2) | `bis-b86bc486-1` | 016 Shane black but eyes and mouth ring |
 | `45984886` (C7) | `bis-45984886-1` | 012 Fetch with an eye on her cheek |
 | `0943c6b9` (merge) | `bis-0943c6b9-1` | 015 Fetch black but eyes and teeth |
@@ -140,3 +140,78 @@ whole face, skin, mohawk and stubble lit; 016 Fetch's face whole. Before: `pic-h
 The check-mode run's player stopped answering its status at the loading card (frames of 6 to
 9 s while every texture and stream is read and compared) and was ended by the harness; the
 plain runs were not affected.
+
+### P2: the face apart from its hair. The same cause; fixed by `c8e631ff`
+
+The face apart from the hair is the same stale skinned vertices, seen from behind at the pier:
+the face mesh is drawn where an earlier frame left it while the hair (skinned in its vertex
+program from bones in a constant buffer, read fresh every draw) follows the head.
+
+| Run | Host | Pier captures (020 to 042, 205 to 300 s) |
+|---|---|---|
+| `pic-base-300` | base `2436ec65` | 034 a second face below left of the head; 039 face apart |
+| `pic-fix-300` | `c8e631ff` | none in 26 captures (017 to 042); face with head in 021, 024, 038 |
+| `fix-300b` | `c8e631ff` | none in 13 captures (030 to 042); face with head in 034, 037, 041 |
+
+The runs do not reach the same frames: the base run's pier was the heavy one of round 2
+(8.2 fps, median 122 ms over 200 to 295 s) and walked down the pier; both fixed runs had the
+light one (15.9 and 15.7 fps, medians 56 and 59 ms) and stayed by the boat in the guard's
+torch. Whether the fix moves the pier's state was not separated (speed is not this wave's;
+reported for the speed wave). A starved first base run (`discard-base-300-starved`: a cargo
+build on the machine took the load to 87 %, the player stopped answering at the loading card,
+no device loss) was discarded and run again.
+
+### P3: pink hair under the torch. Not a defect
+
+Fetch's hair is dark purple out of the light (`pic-fix-300` 016, the close-up) and pink to
+magenta where the guard's torch, a warm white, falls on it (017, 020, 028, 035): a purple
+albedo under a warm light. No frame shows pink where the hair is unlit. That is GFX-FL's
+finding against the console's picture (`docs/waves/GFX-FL.md`, "Looked at and not a
+defect"), and nothing seen here contradicts it. No console capture was available to this wave.
+
+### P4: anything missing, black or a placeholder. Nothing found
+
+Every capture of `pic-fix-300` (42, 22 to 300 s) and 030 to 042 of `fix-300b` were read
+(contact sheets of nine, 640 pixels wide, and the full captures where a face showed): title,
+menu, intro text, the boat cutscene, "TWO YEARS EARLIER", the pier with HUD and minimap. No
+surface is missing, black where it should be lit, or drawn with a placeholder. Black frames are the
+loading card (004, 005); a near-black frame and an all-white one (018, 019) are the exposure
+turning with the torch (GFX2-FL row 2). The faces were the "textures not loading" seen in
+these runs: skin drawn black, or a face missing from the head. With `PSXRS_WATCH_CHECK` the
+watch's texture answers had 0 disagreements before the fix too (`pic-head-check`), so no
+texture was kept stale by it on the route to the loading card; past it the check mode is too
+slow to reach the pier (Unproven, below).
+
+### Side effect on speed (for the speed wave)
+
+The tracker now records every range a retire reports, so looks over device-written vertex
+ranges read them again (in `pic-fix-check`, 73,310 stream uses called changed against 4,216
+before). That is the price of the correct answer. Not measured on bus 04.
+
+## Gates and shared code
+
+- At `c8e631ff`: `cargo fmt -p cli --check`, `cargo clippy --workspace --all-targets -- -D
+  warnings`, `cargo test -p cli`, `cargo test -p cli --test style`: all pass.
+- `cargo test --workspace` (with `PSXRS_SPIRV_VAL` at the Vulkan SDK 1.3.268 validator): 7,150
+  passed, 1 failed: `shader` `gfx10_alike_reads::a_write_after_branches_that_met_again_is_read_
+  from_every_lane`, "Invalid execution mode operand: 6023", which that old validator does not
+  know. With msys64's newer `spirv-val` that test and the whole `shader` suite pass (525). This
+  wave changed nothing in `shader`.
+- Tetris: `target/packages/tetris-slots` relinked with this host, `tetris-smoke` on bus 02:
+  completed, exit 0, 675 frames from 5 to 27 s, median 16.6 ms, p95 17.3, p99 17.7; the
+  capture is the Gold Master Series card.
+- `games\FirstLightPic` is relinked with the host of `c8e631ff` (the docs after it change no
+  code); `FirstLight.exe` SHA-256 `0d28bfc1…`.
+
+Run folders kept for review under this worktree's `build/play/`: `pic-head-1`,
+`pic-head-check`, `pic-fix-1`, `pic-fix-check`, the four `bis-*`, `pic-fix-300`, `fix-300b`,
+`pic-base-300`. The starved base run and the Tetris run were deleted.
+
+## Unproven
+
+- Textures and indices after the loading card with `PSXRS_WATCH_CHECK` (check mode runs at
+  under 1 fps there).
+- Whether the light/heavy pier state is moved by the fix (two fixed runs light, one base heavy).
+- A draw's stored buffer is told to the tracker when its batch ends (`ending.rs`); a look by a
+  later draw of the same batch still precedes it. No First Light draw was seen reading what an
+  earlier draw of its batch stored.
