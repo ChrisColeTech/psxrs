@@ -77,7 +77,9 @@ impl RenderDevice {
         let Some(asked) = asked() else {
             return Ok(());
         };
-        if number < asked.first || number > asked.last {
+        // With `PSXRS_DIAG_AT`, the range counts from the window's first draw.
+        let at = crate::services::renderer::trace_window::within(number);
+        if at.is_none_or(|at| at < asked.first || at > asked.last) {
             return Ok(());
         }
         static BEFORE: Mutex<Vec<u64>> = Mutex::new(Vec::new());

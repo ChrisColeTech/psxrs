@@ -5,7 +5,6 @@
 //! were submitted and finished (`docs/waves/M7.md` §23).
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::request::{Bound, DrawRequest, StageRequest};
 use crate::constants::draw_trace::{
@@ -18,10 +17,11 @@ fn asked(name: &str) -> bool {
     std::env::var_os(name).is_some()
 }
 
-/// Whether a draw's line is printed. The variable is read once, not at every draw.
+/// Whether a draw's line is printed. The variable is read once, not at every draw; a window
+/// (`trace_window.rs`) narrows it to some draws of the run.
 pub(crate) fn traced() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| asked(DRAW_TRACE_ENV))
+    *ON.get_or_init(|| asked(DRAW_TRACE_ENV)) && super::trace_window::open()
 }
 
 /// Whether each draw runs in a submission of its own, waited for.
@@ -82,12 +82,6 @@ pub(crate) fn copy_targets() -> bool {
 pub(crate) fn no_present() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| asked(NO_PRESENT_ENV))
-}
-
-/// The draw's number, from 1, across the run.
-pub(super) fn number() -> u64 {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 fn stage(name: &str, stage: &StageRequest) -> String {
@@ -192,7 +186,7 @@ pub(super) fn stage_trace(hash: u64, user: &[u32]) -> Option<super::request::Sta
 
 /// Prints the draw's line when it is traced.
 pub(crate) fn print(request: &DrawRequest) -> u64 {
-    let number = number();
+    let number = super::trace_window::number();
     if traced() {
         eprintln!("{}", line(number, request));
     }

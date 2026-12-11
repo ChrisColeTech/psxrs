@@ -8,3 +8,5 @@ pub mod request;
 pub mod stencil_planes;
 #[path = "../../../src/services/renderer/textures.rs"]
 pub mod textures;
+#[path = "../../../src/services/renderer/trace_window.rs"]
+pub mod trace_window;

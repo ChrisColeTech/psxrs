@@ -16,7 +16,7 @@ use os::sections::GuestSections;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, Work};
 
 pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
-use super::compute_lane_for::{image_tables, lane_ranges, untyped_formats};
+use super::compute_lane_for::{degamma, image_tables, lane_ranges, untyped_formats};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
 use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
@@ -95,13 +95,11 @@ pub(crate) fn run_lane(
         &run.compiled.stores,
     );
     if (&formats, &tables, &stores) != compiled {
-        let (numbers, orders) = (run.compiled.numbers.clone(), run.compiled.orders.clone());
         return Ok(Lane::Again(LaneFor {
-            numbers,
             formats,
             tables,
             stores,
-            orders,
+            ..run.compiled.clone()
         }));
     }
     let bindings = match module.buffer_memory(run.user, &mut read) {
@@ -127,13 +125,16 @@ pub(crate) fn run_lane(
     };
     let numbers = texel_numbers(module, &inputs);
     let orders = lane_orders(module, &inputs, device.as_deref())?;
-    if (&numbers, &orders) != (&run.compiled.numbers, &run.compiled.orders) {
+    // And for the samplers that force sRGB decoding (`degamma.rs`).
+    let (degamma, held) = (degamma(&inputs), run.compiled);
+    if (&numbers, &orders, &degamma) != (&held.numbers, &held.orders, &held.degamma) {
         return Ok(Lane::Again(LaneFor {
             numbers,
             formats,
             tables,
             stores,
             orders,
+            degamma,
         }));
     }
     let ranges = lane_ranges(module, &inputs);
