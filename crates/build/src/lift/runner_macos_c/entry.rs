@@ -13,6 +13,12 @@ pub const FAULT: &str = r#"static void report_thread(const char*what,uint64_t id
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"\nlift thread %s stack (rsp offset:qword; a return sits above its call's frame)",what);
  for(int i=0;i<24;i++){uint64_t word=lx_load_raw(c,c->gpr[4]+(uint64_t)i*8,8);n+=(size_t)snprintf(text+n,sizeof(text)-n," +%x:%llx",i*8,(unsigned long long)word);}
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"\n");fflush(stderr);write(2,text,n);}
+/* Main's halt is reported when main halted by itself (an instruction, transfer or access the
+   lift does not have). One the host asked for (`lx_ending`: a quit's lifecycle stop, or an
+   import whose failure the host has named) is the run's end, which DONE says; the Windows
+   runner reports main's halt there alone (`runner_c/halt.rs`). */
+static void report_main(Cpu*c){
+ if(c->halted&&!__atomic_load_n(&main_ended,__ATOMIC_ACQUIRE))report_thread("halted",1,c);}
 /* A guest window fault while the host is in `lx_guest_read/write` is the host's named error; any
    other guest-window fault is a genuine guest fault, named and then re-raised (docs/13 §3.3 item 5:
    the lifted code bounds-checks every access, so this is a safety net, not a normal path). */
@@ -68,7 +74,7 @@ int lx_runner_run(const LxHost*host,int continuing){
     console's loader leaves it (reference-matched: shadPS4 core/kernel/exec.cpp:71-80). Code
     built for that alignment (`or` for `add` on an rbp-relative address) fails without it. */
  run_at(&c,c.rip);
- if(c.halted)report_thread("halted",1,&c);
+ report_main(&c);
  __atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);
  output("DONE %u %u %llx %llx %llx %u %llx %llx %u\n",c.halted,c.boundary_hit,
   (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,
@@ -84,3 +90,7 @@ int lx_runner_run(const LxHost*host,int continuing){
   for(int i=0;i<16;i++)fprintf(stderr,"%02x",guest_base[c.unsupported_address+i]);fputc('\n',stderr);}
  return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}
 "#;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/runner_main_end.rs"]
+mod tests;

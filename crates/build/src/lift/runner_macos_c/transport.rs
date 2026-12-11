@@ -9,10 +9,12 @@ static uint64_t lx_gfx_resolve(uint64_t address,uint32_t size,int write){
 typedef struct{uint64_t id;Cpu*cpu;}ThreadContext;
 static ThreadContext*thread_context(void){return context_ready?pthread_getspecific(context_key):0;}
 static uint64_t current_thread_id(void){ThreadContext*value=thread_context();return value?value->id:0;}
-/* G43: once the run is ending, a guest thread other than main runs no further. */
+/* G43: once the run is ending, a guest thread other than main runs no further. Main goes back
+   to `lx_runner_run` halted, and `main_ended` says the host ended it: it did not halt itself. */
 static void lx_park(void){pthread_exit(0);}
+static volatile int main_ended;
 static void lx_ending(Cpu*c){__atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);c->halted=1;
- if(current_thread_id()!=1)lx_park();}
+ if(current_thread_id()!=1)lx_park();__atomic_store_n(&main_ended,1,__ATOMIC_SEQ_CST);}
 /* Where a nonlocal transfer could not go on (c_unwind.rs), on stderr in one write. */
 void lx_lost(const Cpu*c,uint64_t slot,uint64_t back,uint64_t site,uint32_t cls){
  const char*why=cls==8?"past the host code that called the guest":cls==9?"to or from another stack":
