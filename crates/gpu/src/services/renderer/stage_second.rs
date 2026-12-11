@@ -18,36 +18,29 @@ pub(in crate::services::renderer) type Numbered = (Vec<(u32, TexelNumber)>, Vec<
 pub(in crate::services::renderer) type Second =
     (Vec<(WordPath, Vec<u32>)>, Vec<UntypedFormat>, Numbered);
 
-/// `SQ_TEX_SAMPLER_WORD0.FORCE_DEGAMMA`: the console decodes sRGB in what the sampler reads.
-const FORCE_DEGAMMA: u32 = 1 << 20;
-/// A T#'s sRGB number type: its view decodes already.
-const SRGB: u32 = 9;
-
-/// The bindings of the samplers whose S# forces sRGB decoding, then of the images whose
-/// views decode already (`shader::ShaderRegisters::degamma`): none when no sampler forces it.
+/// The bindings the module decodes sRGB for (`degamma.rs`): its samplers whose S# forces
+/// it, and its images whose views decode already.
 fn degamma(
     module: &Module,
     user_data: &[u32],
     memory: &dyn GuestAccess,
 ) -> Result<Vec<u32>, Error> {
-    let mut bindings = Vec::new();
+    let mut samplers = Vec::new();
     for sampler in &module.resources.samplers {
         let words = words_at(&sampler.location, user_data, memory, 4)?;
-        if words.first().is_some_and(|word| word & FORCE_DEGAMMA != 0) {
-            bindings.push(sampler.binding);
-        }
+        samplers.push((sampler.binding, words.first().copied().unwrap_or_default()));
     }
-    if bindings.is_empty() {
-        return Ok(bindings);
+    // No T# is read for a draw none of whose samplers forces it: nearly every draw.
+    use super::super::degamma::bindings;
+    if bindings(samplers.iter().copied(), std::iter::empty()).is_empty() {
+        return Ok(Vec::new());
     }
+    let mut images = Vec::new();
     for image in &module.resources.images {
         let words = words_at(&image.location, user_data, memory, 8)?;
-        let described = Texture::from_words(words[..8].try_into().unwrap_or_default());
-        if described.number_format == SRGB {
-            bindings.push(image.binding);
-        }
+        images.push((image.binding, words[..8].try_into().unwrap_or_default()));
     }
-    Ok(bindings)
+    Ok(bindings(samplers.into_iter(), images.into_iter()))
 }
 
 /// The texel numbers and the decoded samplers of a module's second pass.

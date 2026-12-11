@@ -20,6 +20,7 @@ mod compute_store_orders;
 pub(crate) mod compute_wave;
 pub(crate) mod compute_wave_images;
 mod compute_wave_writes;
+mod degamma;
 mod device;
 mod dispatch_trace;
 mod draw_log;

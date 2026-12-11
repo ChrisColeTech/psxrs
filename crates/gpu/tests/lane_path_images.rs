@@ -96,6 +96,47 @@ fn an_integer_texel_is_fetched_as_its_words() {
     }
 }
 
+/// A sample through an S# with `FORCE_DEGAMMA` (word 0, bit 20; the S# is user SGPR 12)
+/// reads red, green and blue decoded from sRGB and alpha as it is, as a draw's does
+/// (`device_degamma.rs`); an sRGB T# (number type 9) is decoded once, by its view.
+#[test]
+fn a_forcing_sampler_decodes_what_a_lane_samples() {
+    if !enabled() {
+        return;
+    }
+    let decoded = |encoded: f32| match encoded <= 0.04045 {
+        true => encoded / 12.92,
+        false => ((encoded + 0.055) / 1.055).powf(2.4),
+    };
+    let program = wave_images::image_program(&wave_images::SAMPLE_LZ);
+    let plain = wave_images::expected(&wave_images::SAMPLE_LZ);
+    for (number, forced, decodes) in [
+        (None, true, true),
+        (None, false, false),
+        (Some(9), true, true),
+    ] {
+        let (memory, mut binary) = textured(&program, number);
+        binary.registers.user_sgprs[12] |= u32::from(forced) << 20;
+        lane(&binary, &memory);
+        for (lane, (found, plain)) in memory.read(64 * 4).chunks(4).zip(&plain).enumerate() {
+            let found = [0, 1, 2, 3].map(|c| f32::from_bits(found[c]));
+            let colour = |value: f32| if decodes { decoded(value) } else { value };
+            let wanted = [
+                colour(plain[0]),
+                colour(plain[1]),
+                colour(plain[2]),
+                plain[3],
+            ];
+            // The device's power and its sRGB view, to an 8-bit texel's step.
+            let close = (found.iter().zip(wanted)).all(|(a, b)| (a - b).abs() < 2e-3);
+            assert!(
+                close,
+                "{number:?} {forced} lane {lane}: {found:?}, not {wanted:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn every_lane_stores_its_texel_to_guest_memory() {
     if !enabled() {

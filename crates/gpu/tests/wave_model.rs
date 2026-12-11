@@ -52,6 +52,11 @@ fn an_uneven_loop_reads_the_other_half_through_lds_in_lockstep() {
 
 /// Runs `read` over the texture; answers each lane's four floats.
 fn read_texture(read: &[u32]) -> Option<Vec<[f32; 4]>> {
+    read_through(read, wave_images::texture(TEXTURE), wave_images::sampler())
+}
+
+/// Runs `read` over the texture through a T# and an S#; answers each lane's four floats.
+fn read_through(read: &[u32], texture: [u32; 8], sampler: [u32; 4]) -> Option<Vec<[f32; 4]>> {
     if !enabled() {
         return None;
     }
@@ -64,8 +69,8 @@ fn read_texture(read: &[u32]) -> Option<Vec<[f32; 4]>> {
         }
     }
     let mut user = wave_programs::buffer(GUEST, 0x1000);
-    user.extend(wave_images::texture(TEXTURE));
-    user.extend(wave_images::sampler());
+    user.extend(texture);
+    user.extend(sampler);
     let binary = wave_programs::program(&wave_images::image_program(read), user);
     gpu::execute_wave(&binary, wave_images::IMAGE_RESOURCES, [1, 1, 1], &memory)
         .unwrap_or_else(|error| panic!("{error:?}"));
@@ -84,6 +89,49 @@ fn check(read: &[u32]) {
     for (lane, (found, expected)) in found.iter().zip(&expected).enumerate() {
         let close = (found.iter().zip(expected)).all(|(a, b)| (a - b).abs() < 1e-6);
         assert!(close, "lane {lane}: {found:?}, expected {expected:?}");
+    }
+}
+
+/// A sample or a gather through an S# with `FORCE_DEGAMMA` (word 0, bit 20) reads its colour
+/// decoded from sRGB and its alpha as it is; an sRGB T# (number type 9) is decoded once, by
+/// its view; a fetch has no sampler. The module reads both words at run time.
+#[test]
+fn a_forcing_sampler_decodes_what_the_wave_samples() {
+    let decoded = |encoded: f32| match encoded <= 0.04045 {
+        true => encoded / 12.92,
+        false => ((encoded + 0.055) / 1.055).powf(2.4),
+    };
+    let (plain, mut srgb) = (wave_images::texture(TEXTURE), wave_images::texture(TEXTURE));
+    srgb[1] |= 9 << 26;
+    let mut forcing = wave_images::sampler();
+    forcing[0] |= 1 << 20;
+    let sample = &wave_images::SAMPLE_LZ[..];
+    for (read, texture, sampler, decodes) in [
+        (sample, plain, forcing, true),
+        (sample, plain, wave_images::sampler(), false),
+        (sample, srgb, forcing, true),
+        (&wave_images::GATHER4_LZ[..], plain, forcing, true),
+        (&wave_images::LOAD[..], plain, forcing, false),
+    ] {
+        let Some(found) = read_through(read, texture, sampler) else {
+            return;
+        };
+        // A gather's four values are all red.
+        let colours = if read == wave_images::GATHER4_LZ {
+            4
+        } else {
+            3
+        };
+        for (lane, (found, raw)) in found.iter().zip(wave_images::expected(read)).enumerate() {
+            for channel in 0..4 {
+                let wanted = match decodes && channel < colours {
+                    true => decoded(raw[channel]),
+                    false => raw[channel],
+                };
+                let close = (found[channel] - wanted).abs() < 2e-3;
+                assert!(close, "{read:x?} lane {lane}: {found:?}, raw {raw:?}");
+            }
+        }
     }
 }
 
