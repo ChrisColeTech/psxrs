@@ -332,6 +332,87 @@ PIDs remain. See docs/19 for exact commits, evidence, limitations and resume com
 The lead reviews and independently verifies before merging. Roadmap WP0 measurements
 remain owed; no new speed or graphics-completeness claim is made by this allocation.
 
+Owner's subsequent standing authority extends this branch's related First Light fixes,
+bounded builds/tests/profiling and sequential runs; no routine reapproval or further agents.
+Second Son is deferred. Checkpoints stay local for lead review, with artifacts retained.
+R18 follow-ups: lazy draw patch `ac755899`, watched compute texels `87ef4f2b`,
+copied-buffer alias refusal `e41718b3`, within-run A/B report `60498478`.
+The same-run check/skip comparison is 163.633/159.985 ms median at the stationary
+pier, not a 60 fps result. Reports are in the corresponding `docs/waves/R18-FL-*`.
+
+**R18-FL-TARGET-EXTENTS** (`980f14d0`): both drivers pass color/depth and cropped
+depth/stencil fixtures; workspace 5691/0, both clippy targets passed.
+Current lift/arm64 First Light run command:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+build/r18-fl-compute-texels/supervise.py r18-fl-target-extents
+--root build/r18-fl-target-extents` (780 s outer limit).
+Supervisor PID 85512; harness/player ownership and concurrent load are recorded
+under that output root. One agent GPU workload; no concurrent heavy gate.
+That run was closed through the socket after a named storage-alias refusal at frame
+457; all owned PIDs exited, no device loss. Live visual effect remains unproven.
+Next diagnostic uses the same command with label `r18-fl-target-alias-shape`,
+`--timeout 60`, same output root, to report the refused bindings' exact dimensions.
+The supervisor now closes immediately on a named GPU-submit refusal.
+Diagnostic completed, owned 86200/86204 exited: sampled and stored bindings both
+name 1920x1080 on a 1920x1088 target. Follow-up implements a shared logical image
+with ordered writeback, preserving padding. Sequential 120 s fixture grants:
+`build/device_run.py build/r18-fl-target-extents/<driver>-shared-parts.log <ICD>
+cargo test -p gpu --locked --lib compute_target_parts -- --nocapture --test-threads=1`
+under `/usr/bin/python3` with bytecode disabled, MoltenVK then libkosmickrisp.
+Owned fixture PIDs and concurrent load are in those logs.
+Shared-write follow-up `48897df2`: workspace 5692/0, fmt, both clippy targets;
+three target-part and three stencil fixtures per ICD passed, all owned PIDs exited.
+Release host rebuilt. Next lift/arm64 run uses the same supervisor/root, label
+`r18-fl-target-shared`, 780 s outer limit, with named-refusal/fault stop enabled.
+Owned PIDs/load/watch output are recorded in `r18-fl-target-shared-*` under the root.
+That run quit on a named multi-level/layer target-part refusal at `0x908250000`,
+frame 457. Harness/player 93760/93764 exited, no device loss.
+The next increment preserves full mip/layer structure in cropped images and
+copies each subresource. Sequential 120 s `device_run.py` fixture grants continue
+for `compute_target_parts` and `lane_stencil`, both ICDs, under the same output root.
+Subresource increment `74ae12db`: five target-part and three stencil tests per ICD
+passed; workspace 5694/0, both clippy targets and style passed. Release host rebuilt.
+Next lift/arm64 run: same supervisor/root, label `r18-fl-target-subresources`,
+780 s outer limit, named-refusal/fault stop; PIDs/load/watch logged under that label.
+Completed: 494.8 s, 49/49 steps, clean quit, harness/player 99621/99625 exited.
+Pier 164.992/174.380 ms median/p95 at 14–17% CPU load; graphics faults persist,
+no matched speed claim. Harness still fails on inherited mutex-unlock refusals.
+Next standing-authority diagnostic, **R18-FL-MUTEX**:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+build/r18-fl-compute-texels/supervise.py r18-fl-mutex-trace
+--root build/r18-fl-mutex --timeout 30 --env PSXRS_DIAG_MUTEX=0x848005380`.
+One MoltenVK lift/arm64 run, bounded stop/quit; PIDs and concurrent load logged
+under that root. No source change or CPU image rebuild for the first trace.
+First trace completed its 30 s bound, harness/player 1353/1357 exited. Thread 18
+relocks an error-checking mutex, gets EDEADLK, then unlocks twice.
+Next same bounded command uses label `r18-fl-sync-sites` and adds
+`--env PSXRS_DIAG_SYNC_THREAD=18`; rebuilt host, unchanged CPU image.
+This records call sites and condition waits to locate the originating behavior.
+Sync-site trace exited at its 30 s bound, harness/player 3400/3404 gone.
+Diagnostic checkpoint `34014501`; no sync behavior changed. The generated guest
+path locks the same default error-checking mutex twice after condition reacquisition,
+then unlocks twice. Original-instruction/console equivalence remains unproven.
+
+**R18-FL-CPU-FP** continues under standing authority, sequential CPU build/test grant:
+inspect the retained valid trace, then floating-point specialization fixtures,
+workspace gates, release host and a First Light CPU-image rebuild only after gates.
+Forced inlining was rejected and reverted for no benefit. Normal-input arm64 packed
+arithmetic passes initial output/flag comparisons and improves the bounded probe;
+real-game benefit remains unproven. See its wave doc for scope and evidence.
+Packed candidate checkpoint `5ca52ef4`: output/flag comparisons, translator tests,
+both workspace clippy targets and workspace behavior/style gates passed. Host rebuilt.
+Sequential First Light rebuild grant: `target/release/psxrs-build build
+/Users/chris/games/inFAMOUS-First-Light/CUSA00575 --outdir games/FirstLight
+-o FirstLight --jobs 8 --machine`, 7200 s outer timeout, owned build PID/group
+recorded in `build/r18-fl-cpu-fp/game-build.log`. Baseline image alone is retained
+there for verification; game outputs stay at their normal path. No GPU run during build.
+**Owner session wrap, 2026-12-10 20:06 -0500:** no new fixes/builds/runs.
+Rebuild group 15155 stopped with SIGTERM at 92/116 compile progress, exit -15;
+wrapper 15153 and all recorded descendants gone. Original image hash unchanged;
+CPU-FP candidate requires rebuild. Final workload scan found no owned players,
+profilers, watchers or builds. Partial builds/logs retained; no push/merge.
+Resume state and owner standing decisions: `docs/19-MACOS-HANDOFF.md`.
+
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):
 

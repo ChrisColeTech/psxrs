@@ -19,7 +19,8 @@ use super::vertex_range::Reach;
 use super::{DeviceRenderer, refuse};
 use crate::constants::registers::*;
 use crate::model::{Draw, Error, Registers, pipeline_state};
-use crate::services::measured::{Span, spent};
+use crate::services::measured::Span;
+use crate::services::measured::draw_path::{Part, scope, spent};
 use crate::services::phases::{Phase, timed};
 
 impl DeviceRenderer {
@@ -96,6 +97,7 @@ impl DeviceRenderer {
         let kept = |key: &super::request::TextureKey| self.recorder.kept_texture(key);
         let device: bound::Device = (&is_target, &kept, &self.recorder.host_spans, gds);
         timed(Phase::Reads, || {
+            let _prepare = scope(Part::Prepare);
             self.pool.draw_begins();
             let robust = self.recorder.robust_buffers();
             // One look for every range the draw will read, before any is read (cut 1).
@@ -140,9 +142,8 @@ impl DeviceRenderer {
             let pixel_bound = spent(Span::Bindings, || {
                 bindings::bound(&pixel, memory, device, pool)
             })?;
-            // A developer's bisect (`PSXRS_DIAG_REFUSE_OWN_DEPTH`): is sampling the attached
-            // read-only depth the hang's cause? Refused here, at the request, so a survey can
-            // leave the draw out.
+            let _tail = scope(Part::Tail);
+            // Diagnostic refusal at the request boundary, before the draw is recorded.
             if crate::services::renderer::draw_trace::refuse_own_depth()
                 && let Some(depth) = &depth
                 && !depth_test.write

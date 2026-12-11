@@ -33,13 +33,35 @@ impl WaveRunner {
     /// all in imported memory.
     pub(super) fn copies(&self, run: &LaneDispatch<'_>, align: u64) -> Result<u64, String> {
         let mut bytes = 0;
+        let mut copied = Vec::with_capacity(run.ranges.len());
         for range in run.ranges {
-            if self.in_place(range, align).is_none() {
+            if range.address.checked_add(range.bytes).is_none() {
+                return Err(format!(
+                    "buffer binding {} wraps its guest range",
+                    range.binding
+                ));
+            }
+            let copy = self.in_place(range, align).is_none();
+            copied.push(copy);
+            if copy {
                 if range.bytes > 0 && self.memory.spans(range.address, range.bytes).is_none() {
                     let (at, length) = (range.address, range.bytes);
                     return Err(format!("{length} bytes at {at:#x}, not all imported"));
                 }
                 bytes += slot_bytes(range).next_multiple_of(align);
+            }
+        }
+        // Separate scratch and direct bindings are not aliases during the dispatch, and a
+        // whole-range copy back can erase a direct write. Refuse before recording any work:
+        // the default renderer falls through to the wave model's shared address space.
+        for (index, left) in run.ranges.iter().enumerate() {
+            for (other, right) in run.ranges[..index].iter().enumerate() {
+                if copied_alias(left, right, copied[index] || copied[other]) {
+                    return Err(format!(
+                        "copied buffer alias between bindings {} and {}",
+                        left.binding, right.binding
+                    ));
+                }
             }
         }
         Ok(bytes)
@@ -105,3 +127,20 @@ fn slot_bytes(range: &LaneRange) -> u64 {
     let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
     bytes.max(4).next_multiple_of(4)
 }
+
+fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) -> bool {
+    if !copied || !(left.stored || right.stored) || left.bytes == 0 || right.bytes == 0 {
+        return false;
+    }
+    match (
+        left.address.checked_add(left.bytes),
+        right.address.checked_add(right.bytes),
+    ) {
+        (Some(left_end), Some(right_end)) => left.address < right_end && right.address < left_end,
+        _ => true,
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/lane_alias_ranges.rs"]
+mod tests;

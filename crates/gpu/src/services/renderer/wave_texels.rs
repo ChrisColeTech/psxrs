@@ -1,17 +1,19 @@
-//! The wave model's content-compared texel cache (`docs/waves/M7.md` §26): a sampled image's
-//! guest bytes are read for every dispatch, as before, but compared with the last read of the
-//! same T#; when every byte is the same, the levels made from them last time are answered (the
-//! same `Arc`, so the device may keep the image it uploaded them to, `stored.rs`), and the
-//! surface is not detiled again. A change anywhere makes the levels again. Nothing is kept on
-//! trust: macOS has no write watch, so the comparison is the proof.
+//! Compute sampled texels retained by T# and a write-watch stamp taken before their read.
+//! Unchanged memory reuses the same levels; unknown/changed memory is read and compared.
+//! GuestAccess orders the watch/read against pending device writes. Checking mode reads even
+//! unchanged entries and refuses a stale hit, rather than hiding an invalidation error.
 
 use std::sync::Arc;
 
-use os::GuestAccess;
+use os::{GuestAccess, watch::Stamp};
 
-use crate::constants::objects::KEPT_WAVE_TEXEL_BYTES;
+use crate::constants::objects::{KEPT_WAVE_TEXEL_BYTES, TEXEL_WATCH_DISAGREEMENT};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::services::measured::draw_path::{self, Part};
+
+#[path = "texel_check.rs"]
+mod check;
 
 /// Every level's texels from the surface's guest bytes, as `gfx10::dispatch_images::texels`
 /// gives them.
@@ -27,6 +29,7 @@ struct Entry {
     texture: Texture,
     raw: Vec<u8>,
     levels: Arc<Vec<Vec<u8>>>,
+    stamp: Option<Stamp>,
     /// When it was last answered, for the least recent to go first.
     used: u64,
 }
@@ -49,13 +52,49 @@ impl TexelCache {
         bytes: u64,
         guest: &dyn GuestAccess,
     ) -> Result<Arc<Vec<Vec<u8>>>, Error> {
+        let check = check::checking();
+        draw_path::timed(Part::ComputeTexels, || {
+            self.levels_checked(texture, bytes, guest, check)
+        })
+    }
+
+    fn levels_checked(
+        &mut self,
+        texture: &Texture,
+        bytes: u64,
+        guest: &dyn GuestAccess,
+        checking: bool,
+    ) -> Result<Arc<Vec<Vec<u8>>>, Error> {
         let length = usize::try_from(bytes).unwrap_or(usize::MAX);
+        let found = self
+            .entries
+            .iter()
+            .position(|it| it.texture == *texture && it.raw.len() == length);
+        let since = found.and_then(|index| self.entries[index].stamp);
+        let watched = guest.watch(texture.address, bytes, since);
+        let reuse = since.is_some() && watched.unchanged && watched.stamp.is_some();
+        self.clock += 1;
+        if let Some(index) = found.filter(|_| reuse && !checking) {
+            let entry = &mut self.entries[index];
+            entry.used = self.clock;
+            entry.stamp = watched.stamp;
+            self.same += 1;
+            draw_path::texels(0, true, false);
+            return Ok(Arc::clone(&entry.levels));
+        }
         self.scratch.resize(length, 0);
         guest.read(texture.address, &mut self.scratch)?;
-        self.clock += 1;
+        draw_path::texels(bytes, false, reuse && checking);
+        if checking && reuse && found.is_some_and(|index| self.entries[index].raw != self.scratch) {
+            return Err(Error::Guest(format!(
+                "{TEXEL_WATCH_DISAGREEMENT} at {:#x}+{bytes:#x}",
+                texture.address
+            )));
+        }
         let found = self.entries.iter_mut().find(|it| it.texture == *texture);
         if let Some(entry) = found.filter(|it| it.raw == self.scratch) {
             entry.used = self.clock;
+            entry.stamp = watched.stamp;
             self.same += 1;
             return Ok(Arc::clone(&entry.levels));
         }
@@ -69,6 +108,7 @@ impl TexelCache {
             texture,
             raw,
             levels: levels_kept,
+            stamp: watched.stamp,
             used,
         });
         self.trim();
@@ -88,3 +128,7 @@ impl TexelCache {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/wave_texels.rs"]
+mod tests;

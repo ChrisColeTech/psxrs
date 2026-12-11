@@ -11,6 +11,7 @@ use std::time::Duration;
 use super::wave_stream::WaveStream;
 use crate::model::Error;
 use crate::services::executor::DeviceWrites;
+use crate::services::measured::draw_path::{self, Part};
 
 #[derive(Default)]
 pub(crate) struct WaveFlight(Mutex<Option<WaveStream>>);
@@ -47,7 +48,7 @@ impl WaveFlight {
 
 impl DeviceWrites for WaveFlight {
     fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error> {
-        let mut held = self.lock();
+        let mut held = draw_path::timed(Part::HazardLock, || self.lock());
         let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) else {
             return Ok(());
         };
@@ -60,7 +61,7 @@ impl DeviceWrites for WaveFlight {
             if length != u64::MAX {
                 super::because(if write { "host write" } else { "host read" });
             }
-            stream.retire()?;
+            draw_path::timed(Part::HazardRetire, || stream.retire())?;
         }
         Ok(())
     }
