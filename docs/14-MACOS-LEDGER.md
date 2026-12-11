@@ -566,4 +566,21 @@ gfx7 Uint16/Sint16 compressed exports; the gfx10 masked interpolation pair unche
 binaries beyond the known eight failing on MoltenVK, not compared with a base build, and the
 device suite not re-run after `9a050c3a`.
 
+**GFX2-FL, 2026-12-11 (merged; `docs/waves/GFX2-FL.md`).** The pier's pale upright bands: the
+lighting dispatch stored 1920x1080 through a T# at an address whose device target was still the
+frame before's 1024x576, so only a corner was written and the draws after stretched it; the target
+is now remade at the T#'s size (`6060dff7`). `FORCE_DEGAMMA` also decodes what a dispatch samples
+(`28737a80`); gfx7 integer compressed exports keep their words (`980bd705`); a gfx10 masked
+interpolation test, no defect (`f2604652`); the diagnostic `PSXRS_DIAG_AT` and the scenario
+`firstlight-turn` (`1316151d`). The lead re-ran fmt, workspace clippy and the workspace tests
+(6726/0, no device) and compared the wave's captures before and after the band fix. Closed without
+a fix, on the wave's evidence: the dark frame with bright hair after the camera turn is the game's
+own exposure scale (about 16 in the glare, 84 on the dark dock); the older rows of docs/16 do not
+show in fresh captures. Open: no console capture of that dark frame; the gpu device binaries'
+failures on MoltenVK were classified by message (geometry shaders, a Metal buffer-location error
+in 17 wave compute tests, no bindless image arrays, NaN and signed-zero results), not by a run at
+the base commit; integer exports have no device test. Slips reported: one chained job held the
+lock about 40 minutes before the wave stopped it; a module line removed and restored during a
+running test.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
