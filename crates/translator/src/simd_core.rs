@@ -145,13 +145,17 @@ fn fp_instruction(
     } else {
         if scalar { "ss" } else { "ps" }
     };
-    let helper = if scalar {
-        format!("lx_{op}_{suffix}")
+    // Scalar float32 add/sub/mul/div try the inline fast path first (`c_arm64_fp.rs` `LX_SS`).
+    let inline = suffix == "ss" && matches!(op, "add" | "sub" | "mul" | "div");
+    let helper = if inline {
+        format!("LX_SS({op},LX_V{},c,", op.to_uppercase())
+    } else if scalar {
+        format!("lx_{op}_{suffix}(c,")
     } else {
-        format!("lx_{op}_{suffix}{}", if bytes == 32 { 256 } else { 128 })
+        format!("lx_{op}_{suffix}{}(c,", if bytes == 32 { 256 } else { 128 })
     };
     Ok(Lowered::Code(format!(
-        "{helper}(c,{destination},{},{},{},{},{});",
+        "{helper}{destination},{},{},{},{},{});",
         left.register,
         left.address,
         right.register,

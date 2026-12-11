@@ -25,12 +25,25 @@ static inline int lx_range_at(Cpu *c,uint64_t a,uint32_t n,const char *f,int l) 
 static inline uint64_t lx_load_raw(Cpu *c,uint64_t a,uint32_t n) {
   return lx_range(c,a,n) ? lx_guest_get(LX_MEMORY_BASE(c)+a,n) : 0;
 }
-static inline uint64_t lx_load_at(Cpu *c,uint64_t a,uint32_t n,const char *f,int l) {
+/* An address inside the guest's range is its own offset: no resolver, so neither thread-local
+   is written (each is a `_tlv_get_addr` call in a dylib on macOS, about a tenth of First
+   Light's busiest guest thread). Every other address goes through `lx_range_at` as before.
+   The in-range access is inlined at each call site; the rest stays one call (`*_outside`). */
+#define LX_ACCESS_INLINE __attribute__((always_inline))
+#define LX_ACCESS_OUTLINE __attribute__((noinline))
+static inline LX_ACCESS_OUTLINE uint64_t lx_load_outside(Cpu *c,uint64_t a,uint32_t n,
+    const char *f,int l) {
   lx_access_write=0;
   return lx_range_at(c,a,n,f,l) ? lx_guest_get(LX_RESOLVED(c),n) : 0;
 }
+static inline LX_ACCESS_INLINE uint64_t lx_load_at(Cpu *c,uint64_t a,uint32_t n,
+    const char *f,int l) {
+  if (!LX_OUTSIDE(c,a,n)) return lx_guest_get(LX_MEMORY_BASE(c)+a,n);
+  return lx_load_outside(c,a,n,f,l);
+}
 #define lx_load(c,a,n) lx_load_at((c),(a),(n),__FILE__,__LINE__)
-static inline void lx_store_at(Cpu *c,uint64_t a,uint32_t n,uint64_t v,const char *file,int line) {
+static inline LX_ACCESS_OUTLINE void lx_store_outside(Cpu *c,uint64_t a,uint32_t n,uint64_t v,
+    const char *file,int line) {
   lx_access_write=1;
   if (lx_range_at(c,a,n,file,line)) {
     if (lx_watched(a,n)) {
@@ -41,6 +54,11 @@ static inline void lx_store_at(Cpu *c,uint64_t a,uint32_t n,uint64_t v,const cha
     }
     lx_guest_put(LX_RESOLVED(c),n,v);
   }
+}
+static inline LX_ACCESS_INLINE void lx_store_at(Cpu *c,uint64_t a,uint32_t n,
+    uint64_t v,const char *file,int line) {
+  if (!LX_OUTSIDE(c,a,n) && !lx_watched(a,n)) { lx_guest_put(LX_MEMORY_BASE(c)+a,n,v); return; }
+  lx_store_outside(c,a,n,v,file,line);
 }
 #define lx_store(c,a,n,v) lx_store_at((c),(a),(n),(v),__FILE__,__LINE__)
 "#;

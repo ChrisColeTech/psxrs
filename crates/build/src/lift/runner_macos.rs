@@ -11,6 +11,7 @@ use relinker::NativeManifest;
 pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError> {
     let hosts = super::runner::host_imports(manifest);
     let mut out = String::from(super::runner_macos_c::HEADER);
+    out.push_str(super::runner_macos_c::HOST_ACCESS);
     let _ = writeln!(
         out,
         "#define LX_DATA_SIZE {:#x}ull\n#define LX_DATA_NAME {:#x}ull",

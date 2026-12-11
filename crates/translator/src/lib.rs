@@ -22,6 +22,7 @@ mod c_permute;
 mod c_remaining;
 mod c_runtime;
 mod c_simd;
+mod c_vec_access;
 mod c_split;
 mod c_tokens;
 mod c_unwind;

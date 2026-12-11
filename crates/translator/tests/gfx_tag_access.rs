@@ -47,8 +47,15 @@ fn every_wide_helper_reads_through_the_resolved_address() {
     ] {
         assert!(header.contains(helper), "{helper}");
     }
-    assert!(
-        !header.contains("lx_guest_read(LX_MEMORY_BASE(c)+a"),
-        "no helper dereferences the tagged address"
-    );
+    // An address is used as its own offset only behind the bound check, which every tagged
+    // address fails (its tag bits are past any guest bound), so it still goes to the resolver.
+    for direct in ["lx_guest_read(LX_MEMORY_BASE(c)+a", "lx_guest_write(LX_MEMORY_BASE(c)+a"] {
+        for (at, _) in header.match_indices(direct) {
+            let before = &header[at.saturating_sub(24)..at];
+            assert!(
+                before.contains("!LX_OUTSIDE(c,a,n)) "),
+                "a direct access without the bound check: {before}{direct}"
+            );
+        }
+    }
 }

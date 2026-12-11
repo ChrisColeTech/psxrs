@@ -83,5 +83,6 @@ int main(void){static Cpu c;
   c.mxcsr=0x1f80|(2<<13);divide(&c,1,3);float up=get(&c,0);
   if(!(down<up)){printf("modes %a %a\n",down,up);return 7;}
   if(fegetround()!=FE_TONEAREST){printf("host mode %d\n",fegetround());return 8;}
+  int scalar=check_scalar();if(scalar)return scalar;
   return check_packed();}
 "#;

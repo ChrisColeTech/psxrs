@@ -6,19 +6,10 @@ enum { LX_VADD, LX_VSUB, LX_VMUL, LX_VDIV, LX_VMIN, LX_VMAX, LX_VSQRT };
 enum { LX_VAND, LX_VANDN, LX_VOR, LX_VXOR };
 #if defined(__aarch64__)
 static inline int lx_normal_ps(Cpu*,int,const uint8_t*,const uint8_t*,uint8_t*,uint32_t);
+static inline int lx_normal_ss(Cpu*,int,const uint8_t*,const uint8_t*,uint8_t*);
 #endif
 
-static inline void lx_vec_get(Cpu *c,int r,uint64_t a,uint32_t n,uint8_t *v) {
-  if (r>=16) memcpy(v,&c->x87.registers[r-16].significand,n);
-  else if (r>=0) memcpy(v,c->ymm[r].bytes,n);
-  else if (lx_range(c,a,n)) lx_guest_read(LX_RESOLVED(c),v,n);
-  else memset(v,0,n);
-}
-static inline void lx_vec_put(Cpu *c,int r,uint64_t a,uint32_t n,const uint8_t *v) {
-  if (r>=16) { memcpy(&c->x87.registers[r-16].significand,v,n);c->x87.mmx_active=1;c->x87.tag=0; }
-  else if (r>=0) memcpy(c->ymm[r].bytes,v,n);
-  else if (lx_range_write(c,a,n)) lx_guest_write(LX_RESOLVED(c),v,n);
-}
+/* `lx_vec_get` / `lx_vec_put`: `c_vec_access.rs`. */
 static inline void lx_vec_zero_upper(Cpu *c,int r) {
   if (r>=0&&r<16) memset(c->ymm[r].bytes+16,0,16);
 }
@@ -163,6 +154,8 @@ static inline LX_ALWAYS_INLINE void lx_vec_fp(Cpu *c,int op,int d,int ar,
   uint8_t a[32],b[32],z[32]; lx_vec_get(c,ar,aa,n,a); lx_vec_get(c,br,ba,n,b); memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;
 #if defined(__aarch64__)
+  if(scalar&&ew==4&&lx_normal_ss(c,op,a,b,z)) {
+    lx_vec_put(c,d,0,n,z); if(zero_upper) lx_vec_zero_upper(c,d); return; }
   /* FPSR holds guest flags until a fold (`c_mxcsr.rs`); reading it waits for FP completion.
      Only non-nearest rounding is written around the lanes (M7.md §26.7). */
   int round=lx_round_mode(c->mxcsr); if(round!=FE_TONEAREST)fesetround(round);
