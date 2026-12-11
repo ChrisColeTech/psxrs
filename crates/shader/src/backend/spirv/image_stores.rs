@@ -21,6 +21,9 @@ use rspirv::spirv::{Capability, SelectionControl, Word};
 use super::{Emitter, backend_error};
 use crate::model::{Error, Operation, TexelNumber, ValueId};
 
+#[path = "image_order.rs"]
+mod order;
+
 impl Emitter<'_> {
     /// Whether the program stores to the image: it is then declared a storage image.
     pub(super) fn stored(&self, image: ValueId) -> bool {
@@ -90,6 +93,7 @@ impl Emitter<'_> {
             };
             channels.push(channel);
         }
+        let channels = self.in_store_order(image, channels);
         let vector = self.builder.type_vector(component, 4);
         let texel =
             (self.builder.composite_construct(vector, None, channels)).map_err(backend_error)?;

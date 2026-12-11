@@ -68,6 +68,7 @@ impl DeviceRenderer {
             let device = device.as_deref_mut();
             super::compute_record::record((hash, count), &binary, words, memory, device);
         }
+        super::dispatch_trace::dispatched(hash, groups);
         self.watch.dispatch(hash);
         (self.compute).dispatch(&binary, resources, groups, (memory, &self.recorder), hash)
     }

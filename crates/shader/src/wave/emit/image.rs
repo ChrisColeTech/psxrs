@@ -74,7 +74,7 @@ impl Emitter<'_> {
         let level = first.wrapping_add(count);
         let texel = match read {
             ImageRead::Store => {
-                let to = (address, count);
+                let to = (slot, address, count);
                 return self.store_texel(image, to, (control.data_mask, number));
             }
             ImageRead::Load { level: from } => {
@@ -157,7 +157,7 @@ impl Emitter<'_> {
     fn store_texel(
         &mut self,
         image: Word,
-        (address, count): (u8, u8),
+        (slot, address, count): (usize, u8, u8),
         (mask, number): (u8, TexelNumber),
     ) -> Result<(), Error> {
         let Operand::Vgpr(mut register) = self.instruction().destination else {
@@ -182,6 +182,7 @@ impl Emitter<'_> {
                 register = register.wrapping_add(1);
             }
         }
+        let channels = self.in_store_order(slot, channels, (zero, component))?;
         let vec4 = self.b.type_vector(component, 4);
         let texel = (self.b.composite_construct(vec4, None, channels)).map_err(spirv_error)?;
         let active = self.active()?;

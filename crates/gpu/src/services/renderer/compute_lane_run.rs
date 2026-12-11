@@ -18,6 +18,7 @@ use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork,
 pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
 use super::compute_lane_for::{image_tables, lane_ranges, untyped_formats};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
+use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
 use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
@@ -94,12 +95,13 @@ pub(crate) fn run_lane(
         &run.compiled.stores,
     );
     if (&formats, &tables, &stores) != compiled {
-        let numbers = run.compiled.numbers.clone();
+        let (numbers, orders) = (run.compiled.numbers.clone(), run.compiled.orders.clone());
         return Ok(Lane::Again(LaneFor {
             numbers,
             formats,
             tables,
             stores,
+            orders,
         }));
     }
     let bindings = match module.buffer_memory(run.user, &mut read) {
@@ -124,12 +126,14 @@ pub(crate) fn run_lane(
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
     let numbers = texel_numbers(module, &inputs);
-    if numbers != run.compiled.numbers {
+    let orders = lane_orders(module, &inputs, device.as_deref())?;
+    if (&numbers, &orders) != (&run.compiled.numbers, &run.compiled.orders) {
         return Ok(Lane::Again(LaneFor {
             numbers,
             formats,
             tables,
             stores,
+            orders,
         }));
     }
     let ranges = lane_ranges(module, &inputs);

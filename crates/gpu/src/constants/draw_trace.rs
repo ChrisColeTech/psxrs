@@ -24,6 +24,9 @@ pub const SKIP_PIXEL_ENV: &str = "PSXRS_DIAG_SKIP_PIXEL";
 /// A developer's bisect: every render target a draw samples is sampled from a copy, not from
 /// the target's own image.
 pub const COPY_TARGETS_ENV: &str = "PSXRS_DIAG_COPY_TARGETS";
+/// A developer's look at a frame: `<folder>:<first>:<last>` writes the targets each pass among
+/// those draws drew into and sampled (`platform/render/pass_dump.rs`).
+pub const PASS_DUMP_ENV: &str = "PSXRS_DIAG_PASS_DUMP";
 /// A developer's bisect: frames are filled and counted but not blitted to the window.
 pub const NO_PRESENT_ENV: &str = "PSXRS_DIAG_NO_PRESENT";
 /// A developer's check: each vertex stream a draw fetches past its V#'s records is printed

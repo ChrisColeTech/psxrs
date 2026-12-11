@@ -1,7 +1,7 @@
 use super::user_reads::UserReads;
 use super::{
-    BufferShape, DispatchEntry, FetchAttribute, ImageShape, MeshShape, TexelNumber, UntypedFormat,
-    WordPath,
+    BufferShape, DispatchEntry, FetchAttribute, ImageShape, MeshShape, StoreOrder, TexelNumber,
+    UntypedFormat, WordPath,
 };
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
@@ -88,6 +88,9 @@ pub struct ShaderRegisters {
     /// instructions say (`da`): a cube is addressed as layers without it. Supplied with the
     /// second compile, as `texel_numbers` are.
     pub image_shapes: Vec<(u32, ImageShape)>,
+    /// Where a stored image's view puts each of the program's channels, by binding, where it
+    /// isn't in order (`store_order.rs`): a storage view has no channel selects of its own.
+    pub store_orders: Vec<(u32, StoreOrder)>,
     /// What each formatted store through a V# in a table stores for, by the store's
     /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
@@ -140,6 +143,7 @@ impl ShaderRegisters {
             untyped_planning: false,
             texel_numbers: Vec::new(),
             image_shapes: Vec::new(),
+            store_orders: Vec::new(),
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,
@@ -150,20 +154,7 @@ impl ShaderRegisters {
     }
 }
 
-/// A shader binary-info record found inside a file, and where its code is.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EmbeddedProgram {
-    /// Byte offset of the record's signature.
-    pub info_offset: usize,
-    /// Byte offset of the first instruction, when the code sits directly before the record.
-    pub code_offset: Option<usize>,
-    pub code_bytes: usize,
-    /// The record's four-bit shader type field, as stored.
-    pub kind: u8,
-    pub version: u8,
-    pub hash: u64,
-    pub crc32: u32,
-}
+pub use super::embedded_program::EmbeddedProgram;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShaderBinary {

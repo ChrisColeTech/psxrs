@@ -86,6 +86,7 @@ impl Emitter<'_> {
         let texel = self.builder.type_vector(component, 4);
         let read =
             (self.builder.image_read(texel, None, loaded, at, None, [])).map_err(backend_error)?;
+        let read = self.out_of_store_order(image, read)?;
         let read = self.as_floats(read, texel)?;
         self.zero_outside(read, inside)
     }

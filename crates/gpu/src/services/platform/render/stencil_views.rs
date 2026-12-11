@@ -47,6 +47,11 @@ impl RenderDevice {
         let stencil = target.image.aspect.contains(vk::ImageAspectFlags::STENCIL);
         stencil.then_some(depth)
     }
+
+    /// The format of the target at `address`, for a dispatch that stores to it.
+    pub fn target_format(&self, address: u64) -> Option<vk::Format> {
+        self.targets.get(&address).map(|it| it.spec.format)
+    }
 }
 
 #[cfg(test)]
