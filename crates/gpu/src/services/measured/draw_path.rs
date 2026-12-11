@@ -88,8 +88,9 @@ fn patch_bytes(index: usize, bytes: usize) {
 /// A boundary is counted even when the operation returns an error.
 pub(crate) struct Scope(Option<(Part, Instant)>);
 
+/// A fine measure (`level.rs`): only with `PSXRS_LIFT_PROGRESS=2`.
 pub(crate) fn scope(part: Part) -> Scope {
-    Scope(super::on().then(|| (part, Instant::now())))
+    Scope((super::on() && super::fine()).then(|| (part, Instant::now())))
 }
 
 impl Drop for Scope {

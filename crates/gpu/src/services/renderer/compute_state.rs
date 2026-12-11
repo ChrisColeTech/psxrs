@@ -7,10 +7,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use os::GuestAccess;
-use shader::{
-    DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, ShaderBinary, Work,
-    compile_dispatch,
-};
+use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork};
+use shader::{ShaderBinary, Work, compile_dispatch};
 
 use crate::model::Error;
 use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buffers};
@@ -18,9 +16,9 @@ use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buf
 #[path = "compute_state_gds.rs"]
 mod gds;
 
-/// What makes two gfx7 dispatches run the same module: the program, the group size and the
-/// entry state (`COMPUTE_PGM_RSRC2`). The user data is a run-time value, not a compile input.
-pub(super) type Key = (Vec<u8>, [u32; 3], u32);
+/// What makes two gfx7 dispatches run the same module: the program (its number, `Codes`), the
+/// group size and the entry state (`COMPUTE_PGM_RSRC2`). User data is not a compile input.
+pub(super) type Key = (u32, [u32; 3], u32);
 /// What a wave module's images are, from their T#s, where the first compile didn't know: each
 /// integer image's numbers (`ShaderRegisters::texel_numbers`) and each image's shape that
 /// isn't its instructions' (`image_shapes`), by binding.
@@ -33,6 +31,7 @@ pub(super) type Numbers = (
 /// wave model's (`compute_wave.rs`), tried first, and the checked path's.
 pub(super) struct DispatchState {
     pub(super) context: Arc<Context>,
+    codes: super::compute_codes::Codes,
     modules: HashMap<Key, DispatchModule>,
     pub(super) compute: Option<Compute>,
     pub(super) waves: HashMap<Key, Result<shader::WaveModule, String>>,
@@ -64,6 +63,7 @@ impl DispatchState {
     pub(super) fn new(context: Arc<Context>) -> Self {
         Self {
             context,
+            codes: Default::default(),
             modules: HashMap::new(),
             compute: None,
             waves: HashMap::new(),
@@ -89,8 +89,8 @@ impl DispatchState {
         (memory, recorder): (&dyn GuestAccess, &super::recorder::Recorder),
         hash: u64,
     ) -> Result<(), Error> {
-        let key = (binary.code.clone(), binary.registers.workgroup_size);
-        let key = (key.0, key.1, resources);
+        let size = binary.registers.workgroup_size;
+        let key = (self.codes.number(&binary.code), size, resources);
         self.wrote = true;
         let lane = super::compute_lane::wanted();
         if lane && self.lane(&key, binary, groups, (memory, recorder), hash)? {
@@ -109,12 +109,12 @@ impl DispatchState {
             compute,
             ..
         } = self;
-        if !modules.contains_key(&key) {
+        if let std::collections::hash_map::Entry::Vacant(empty) = modules.entry(key) {
             let module = compile_dispatch(binary).map_err(|error| {
                 let text = format!("{waved}; its program does not compile: {error}");
                 refused(hash, text)
             })?;
-            modules.insert(key.clone(), module);
+            empty.insert(module);
         }
         let Some(module) = modules.get(&key) else {
             return Err(refused(hash, "was not kept after compiling".to_owned()));

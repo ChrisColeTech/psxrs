@@ -79,9 +79,13 @@ pub(crate) enum Span {
     /// Asking the device for a texture's kept image (`renderer/draw_looks.rs`).
     KeptLookups,
     WaveSettles, // the wave-model dispatches put off, submitted and waited for (`wave_batch.rs`)
+    /// A `DISPATCH_DIRECT` packet, without its wave settles (FLWIN-SPEED C5).
+    Dispatches,
+    /// A packet that only writes registers (`SET_*_REG`).
+    RegisterWrites,
 }
 
-pub(super) const SPANS: [&str; 30] = [
+pub(super) const SPANS: [&str; 32] = [
     "command reads",
     "packet runs",
     "draw packets",
@@ -112,6 +116,8 @@ pub(super) const SPANS: [&str; 30] = [
     "descriptor words",
     "kept lookups",
     "wave settles",
+    "dispatches",
+    "register writes",
 ];
 
 /// What may come between two reads of one place. **This only counts them. It isn't a rule for
@@ -173,21 +179,9 @@ pub(super) fn write_point(span: Option<Span>) -> Point {
 /// both of the output's figures.
 pub(super) const FENCES_AND_WAITS: usize = 4;
 
-/// How a texture's bytes compared with the ones its kept image was made from.
-#[derive(Clone, Copy)]
-pub(crate) enum Compared {
-    Same,
-    Changed,
-    /// There was no image: the texture is new, or its image had to go.
-    NotKept,
-}
-
-impl Compared {
-    /// Not the same: `kept` is whether there was an image.
-    pub fn different(kept: bool) -> Self {
-        if kept { Self::Changed } else { Self::NotKept }
-    }
-}
+#[path = "compared.rs"]
+mod compared;
+pub(crate) use compared::Compared;
 
 /// A read's kind and its exact range: address and length.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]

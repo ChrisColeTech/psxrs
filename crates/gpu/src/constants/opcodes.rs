@@ -6,6 +6,11 @@ pub const SET_BASE: u8 = 0x11;
 pub const CLEAR_STATE: u8 = 0x12;
 pub const INDEX_BUFFER_SIZE: u8 = 0x13;
 pub const DISPATCH_DIRECT: u8 = 0x15;
+/// The register writes (`formats::pm4::register_write`).
+pub const SET_CONFIG_REGISTER: u8 = 0x68;
+pub const SET_CONTEXT_REGISTER: u8 = 0x69;
+pub const SET_SHADER_REGISTER: u8 = 0x76;
+pub const SET_USER_CONFIG_REGISTER: u8 = 0x79;
 pub const DISPATCH_INDIRECT: u8 = 0x16;
 pub const DRAW_INDIRECT: u8 = 0x24;
 pub const DRAW_INDEX_INDIRECT: u8 = 0x25;

@@ -15,7 +15,30 @@
 //! overlaps stays in place, as does every range on a device that shares the host's memory.
 
 use super::LaneRange;
-use super::places::{copied_alias, slot_bytes};
+use super::places::slot_bytes;
+
+/// Whether two ranges are the same bytes: a module binding one buffer twice, read and stored
+/// (First Light's cutscene skinning, FLWIN-SPEED item 5). Copied, both bind one slot
+/// (`places`), so they alias on the device as they do in place.
+pub(super) fn same_range(left: &LaneRange, right: &LaneRange) -> bool {
+    (left.address, left.bytes, left.padded) == (right.address, right.bytes, right.padded)
+}
+
+/// Whether two ranges share bytes that one of them stores, when one of them is `copied`; the
+/// same range twice does not (`same_range`).
+pub(super) fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) -> bool {
+    let empty = left.bytes == 0 || right.bytes == 0;
+    if !copied || !(left.stored || right.stored) || empty || same_range(left, right) {
+        return false;
+    }
+    match (
+        left.address.checked_add(left.bytes),
+        right.address.checked_add(right.bytes),
+    ) {
+        (Some(left_end), Some(right_end)) => left.address < right_end && right.address < left_end,
+        _ => true,
+    }
+}
 
 /// The most bytes of one range, and of all of one dispatch's ranges, copied by choice. First
 /// Light's tiled lighting dispatch stores one range of 6.25 MiB (7 ms a dispatch in place).
@@ -55,10 +78,16 @@ pub(super) fn copy_plan_for(
     let mut room = COPIES_MOST;
     let mut copied = Vec::with_capacity(ranges.len());
     for (index, (range, fits)) in ranges.iter().zip(fits).enumerate() {
+        // The same range again shares the first one's slot, so it is placed as the first.
+        if let Some(first) = ranges[..index].iter().position(|it| same_range(it, range)) {
+            copied.push(copied[first] || !*fits);
+            continue;
+        }
         let others = ranges.iter().enumerate().filter(|(at, _)| *at != index);
         let mut aliases = others.map(|(_, other)| copied_alias(range, other, true));
         let bytes = slot_bytes(range);
-        let worth = !range.stored || bytes <= groups.saturating_mul(STORED_COPY_PER_GROUP);
+        let stored = (ranges.iter()).any(|it| it.stored && same_range(it, range));
+        let worth = !stored || bytes <= groups.saturating_mul(STORED_COPY_PER_GROUP);
         let chosen = local && worth && !aliases.any(|it| it) && bytes <= COPY_MOST.min(room);
         if *fits && chosen {
             room -= bytes;

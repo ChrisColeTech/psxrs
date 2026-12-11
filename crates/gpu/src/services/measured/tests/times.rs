@@ -129,6 +129,66 @@ fn threads_do_not_share_timers() {
     assert_eq!(totals.points.iter().sum::<u64>(), 2, "two buffer starts");
 }
 
+/// With the coarse timers only (`PSXRS_LIFT_PROGRESS=1`), a fine timer is not taken: its time
+/// is its coarse timer's own, and a read's place is not tracked. Fine again, both are.
+#[test]
+fn coarse_measuring_leaves_the_fine_timers_out() {
+    let _alone = alone();
+    let frame = || {
+        let submit = submit();
+        spent(Span::Draws, || {
+            spent(Span::PoolTakes, || sleep(PAUSE));
+            read(Kind::Buffers, 0x1000, 16, || ());
+        });
+        drop(submit);
+        taken()
+    };
+    start_measuring(false);
+    let coarse = frame();
+    start_measuring(true);
+    let fine = frame();
+    assert_eq!(own(&coarse, Span::PoolTakes).0, 0);
+    let draws = own(&coarse, Span::Draws);
+    assert!(draws.0 == 1 && draws.1 >= PAUSE, "{coarse:?}");
+    assert_eq!(coarse.reads, <[_; 5]>::default());
+    assert_eq!(own(&fine, Span::PoolTakes).0, 1);
+    assert!(own(&fine, Span::Draws).1 < PAUSE, "{fine:?}");
+    assert_eq!(fine.reads[Kind::Buffers as usize].places, 1);
+}
+
+/// Packet runs are split by kind (FLWIN-SPEED C5): a dispatch has its own coarse timer and a
+/// register write a fine one (there are many a draw), which the packet run's time leaves out.
+#[test]
+fn dispatches_and_register_writes_have_their_own_timers() {
+    use crate::constants::opcodes::{DISPATCH_DIRECT, SET_CONTEXT_REGISTER};
+    let _alone = alone();
+    let frame = || {
+        let submit = submit();
+        spent(Span::Packets, || {
+            packet(DISPATCH_DIRECT, &[], || sleep(PAUSE));
+            packet(SET_CONTEXT_REGISTER, &[], || sleep(PAUSE));
+        });
+        drop(submit);
+        taken()
+    };
+    start_measuring(false);
+    let coarse = frame();
+    start_measuring(true);
+    let fine = frame();
+    let counted = |totals: &Totals, span| own(totals, span).0;
+    assert_eq!(counted(&coarse, Span::Dispatches), 1);
+    assert_eq!(counted(&coarse, Span::RegisterWrites), 0);
+    assert!(
+        own(&coarse, Span::Packets).1 >= PAUSE,
+        "the register write's: {coarse:?}"
+    );
+    for span in [Span::Dispatches, Span::RegisterWrites] {
+        let (count, time) = own(&fine, span);
+        assert!(count == 1 && time >= PAUSE, "{span:?}: {fine:?}");
+    }
+    assert!(own(&fine, Span::Packets).1 < PAUSE, "{fine:?}");
+}
+
 #[path = "cost.rs"]
 mod cost;
 #[path = "known.rs"]

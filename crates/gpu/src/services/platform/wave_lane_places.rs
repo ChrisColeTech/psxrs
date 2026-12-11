@@ -5,7 +5,7 @@
 use ash::vk;
 
 use super::super::WaveRunner;
-use super::plan::{copy_plan_for, in_place_asked};
+use super::plan::{copied_alias, copy_plan_for, in_place_asked, same_range};
 use super::{LaneDispatch, LaneParts, LaneRange};
 
 /// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
@@ -56,7 +56,8 @@ impl WaveRunner {
         // the default renderer falls through to the wave model's shared address space.
         for (index, left) in run.ranges.iter().enumerate() {
             for (other, right) in run.ranges[..index].iter().enumerate() {
-                if copied_alias(left, right, copied[index] || copied[other]) {
+                let split = same_range(left, right) && copied[index] != copied[other];
+                if split || copied_alias(left, right, copied[index] || copied[other]) {
                     return Err(format!(
                         "copied buffer alias between bindings {} and {}",
                         left.binding, right.binding
@@ -115,9 +116,34 @@ impl WaveRunner {
                 straddle_refused(&error);
             }
         }
-        let mut places = Vec::with_capacity(run.ranges.len());
+        let mut places: Vec<Place> = Vec::with_capacity(run.ranges.len());
         let copied = self.copied(run, align);
-        for (range, copy) in run.ranges.iter().zip(copied) {
+        for (index, (range, copy)) in run.ranges.iter().zip(&copied).enumerate() {
+            let copy = *copy;
+            // The same range copied again is bound to the first one's slot (`same_range`).
+            let earlier = (run.ranges[..index].iter().zip(&places)).find(|(other, place)| {
+                copy && same_range(range, other) && matches!(place, Place::Copied { .. })
+            });
+            if let Some((
+                _,
+                Place::Copied {
+                    spans,
+                    slot,
+                    size,
+                    filled,
+                },
+            )) = earlier
+            {
+                let (spans, slot, size, filled) = (spans.clone(), *slot, *size, *filled);
+                // Its copies, in and back, are the first's: `wave_lane_copies.rs` makes one.
+                places.push(Place::Copied {
+                    spans,
+                    slot,
+                    size,
+                    filled,
+                });
+                continue;
+            }
             if let Some(place) = self.in_place(range, align).filter(|_| !copy) {
                 places.push(place);
                 continue;
@@ -143,20 +169,6 @@ impl WaveRunner {
 pub(super) fn slot_bytes(range: &LaneRange) -> u64 {
     let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
     bytes.max(4).next_multiple_of(4)
-}
-
-/// Whether two ranges share bytes that one of them stores, when one of them is `copied`.
-pub(super) fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) -> bool {
-    if !copied || !(left.stored || right.stored) || left.bytes == 0 || right.bytes == 0 {
-        return false;
-    }
-    match (
-        left.address.checked_add(left.bytes),
-        right.address.checked_add(right.bytes),
-    ) {
-        (Some(left_end), Some(right_end)) => left.address < right_end && right.address < left_end,
-        _ => true,
-    }
 }
 
 /// A straddling import the device refused: the range is copied as before; said once.

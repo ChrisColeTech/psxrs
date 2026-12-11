@@ -88,3 +88,30 @@ fn a_few_groups_bind_a_large_stored_range_in_place() {
         [true; 3]
     );
 }
+
+/// First Light's cutscene skinning (program c4db1f37, 198 groups): two ranges each bound twice,
+/// read and stored. Each pair is one slot, so both are copied: before, they stayed in place and
+/// the dispatch read 600 KiB across the bus (about 10 ms of device time).
+#[test]
+fn the_same_range_read_and_stored_is_copied_as_one() {
+    let (first, second) = (0x8_6825_4bb0, 0x8_6827_9d50);
+    let ranges = [
+        range(0x8_6822_fa10, 0x2_51a0, false),
+        range(first, 0x2_51a0, false),
+        range(second, 0x2_51a0, false),
+        range(first, 0x2_51a0, true),
+        range(second, 0x2_51a0, true),
+    ];
+    assert_eq!(copy_plan_for(&ranges, &[true; 5], true, 198), [true; 5]);
+    // A pair is placed as one: stored and large for its few groups, both stay in place.
+    assert_eq!(
+        copy_plan_for(&ranges, &[true; 5], true, 1),
+        [true, false, false, false, false]
+    );
+    // A range overlapping a stored one without being it still keeps both in place.
+    let overlapping = [
+        range(first, 0x2_51a0, false),
+        range(first + 4, 0x2_51a0, true),
+    ];
+    assert_eq!(copy_plan(&overlapping, &[true; 2], true), [false, false]);
+}
