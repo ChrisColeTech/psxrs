@@ -16,21 +16,29 @@ impl WaveRunner {
         self.flight.send()
     }
 
+    /// Holds `keep` until the runs in flight have been waited for (`WaveStream::retain`).
+    pub fn retain(&mut self, keep: impl Send + 'static) {
+        let mut held = self.flight.lock();
+        if let Some(stream) = held.as_mut() {
+            stream.retain(Box::new(keep));
+        }
+    }
+
     /// Waits for every run sent (`WaveStream::retire`); answers the device's time for them.
     pub fn settle(&mut self) -> Result<Option<std::time::Duration>, Error> {
         self.flight.retire()
     }
 
     /// Records the 32-bit `value` written to guest memory at `address` once the runs in flight
-    /// have ended; false (nothing recorded) when the open run holds no dispatch (a draw or
+    /// have ended; false (nothing recorded) when no dispatch is open or sent (a draw or
     /// another packet came between: the executor lands it in order), or no one import holds
-    /// the word.
+    /// the word. A dispatch already submitted is followed by recording this into the next run.
     pub fn label(&mut self, address: u64, value: u32) -> Result<bool, Error> {
         let Some((buffer, offset)) = self.memory.locate(address, 4) else {
             return Ok(false);
         };
         let mut held = self.flight.lock();
-        let Some(stream) = held.as_mut().filter(|stream| stream.dispatching()) else {
+        let Some(stream) = held.as_mut().filter(|stream| stream.follows()) else {
             return Ok(false);
         };
         let command = stream.command()?;
@@ -47,6 +55,7 @@ impl WaveRunner {
 
     /// Records the copy of `bytes` of guest memory from `source` to `target` once the runs in
     /// flight have ended; false (nothing recorded) as for `label`, or when the ranges overlap.
+    /// A dispatch already submitted is followed the same way `label` follows one.
     pub fn copy(&mut self, source: u64, target: u64, bytes: u64) -> Result<bool, Error> {
         let apart = source + bytes <= target || target + bytes <= source;
         let from = self.memory.locate(source, bytes);
@@ -55,7 +64,7 @@ impl WaveRunner {
             return Ok(false);
         };
         let mut held = self.flight.lock();
-        let Some(stream) = held.as_mut().filter(|stream| stream.dispatching()) else {
+        let Some(stream) = held.as_mut().filter(|stream| stream.follows()) else {
             return Ok(false);
         };
         let command = stream.command()?;

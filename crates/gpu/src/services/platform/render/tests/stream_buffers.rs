@@ -187,8 +187,9 @@ fn copies_nothing_can_bring_again_go_first() {
     let Some(device) = device() else { return };
     let mut streams = StreamBuffers::create(&device.context).expect("streams");
     let [older, newer, last] = [3, 5, 7].map(bytes);
-    let room = streams.bind(&older).expect("bound").room;
-    streams.limit = room * 14 / 5;
+    // A copy costs its room and the host bytes it pins.
+    let cost = streams.bind(&older).expect("bound").room + LENGTH as u64;
+    streams.limit = cost * 14 / 5;
     streams.bind(&newer).expect("bound");
     drop(newer);
     streams.bind(&last).expect("bound");

@@ -6,7 +6,9 @@
 //! can't bind it there (an offset off the storage alignment, a range across two pieces, a
 //! formatted load's padded binding), copied by the device into a scratch slot before it and,
 //! when stored, back after it, in the queue's order. Its word block is a slot of a host ring.
-//! A dispatch with images runs alone, as the wave model's do.
+//! One that is not deferred is waited for. A deferred image dispatch is submitted and not
+//! waited for, so a later draw or target-part copy cannot pass it; the wave model's image
+//! dispatches still run alone.
 
 use std::time::Duration;
 
@@ -65,9 +67,11 @@ pub(crate) struct LaneRan {
 }
 
 impl WaveRunner {
-    /// Records `run` over the guest's memory as `sections` holds it; one with images, or not
-    /// `defer`red, is waited for. `Ok(Err)` names why the runner can't bind it (the dispatch
-    /// goes to the wave model).
+    /// Records `run` over the guest's memory as `sections` holds it. One not `defer`red is
+    /// waited for. A deferred image dispatch is submitted with no wait (`WaveStream::send`),
+    /// so the queue orders what comes after it; a deferred one with no images stays in the
+    /// open run. `Ok(Err)` names why the runner can't bind it (the dispatch goes to the wave
+    /// model).
     pub fn run_lane(
         &mut self,
         run: &LaneDispatch<'_>,
@@ -75,7 +79,7 @@ impl WaveRunner {
         (images, samplers): WaveImages<'_, '_>,
         defer: bool,
     ) -> Result<Result<LaneRan, String>, Error> {
-        let alone = !defer || !images.is_empty();
+        let alone = !defer;
         // The pieces may move (nothing in flight may use them), or it runs alone.
         if alone || !self.memory.current(sections) {
             because(if alone { "lane alone" } else { "memory moved" });
@@ -136,7 +140,16 @@ impl WaveRunner {
                 because("lane alone");
                 self.settle()?
             }
-            false => None,
+            // Submitted before `dispatch_with` copies a stored target part back. A label
+            // after it is recorded into the next run (`wave_queued.rs`), whose submit waits
+            // for this one. No image: leave the open run for the dispatches and labels
+            // still to come.
+            false => {
+                if !images.is_empty() {
+                    self.send()?;
+                }
+                None
+            }
         };
         Ok(Ok(LaneRan { gpu, ..ran }))
     }

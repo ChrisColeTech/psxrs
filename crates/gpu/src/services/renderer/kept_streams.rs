@@ -5,7 +5,7 @@
 //! read.
 //! Only a range read after a look that could say anything is kept.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use os::GuestAccess;
@@ -22,6 +22,8 @@ use crate::services::watch_check::{self, Watching};
 /// A range: its address and its length.
 type Range = (u64, u64);
 
+#[path = "kept_streams_age.rs"]
+mod age;
 #[path = "kept_derived.rs"]
 mod derived;
 
@@ -29,15 +31,27 @@ struct Held {
     bytes: Arc<[u8]>,
     stamp: Stamp,
     used: u64,
+    /// The send it was last kept or shared in (`kept_streams_age.rs`).
+    seen: u64,
     /// What was worked out from these exact bytes (`kept_derived.rs`): it goes when they do.
     derived: derived::Derived,
 }
 
+impl Held {
+    /// What it costs against `STREAM_CACHE_BYTES`: its bytes and what was worked out from them.
+    fn cost(&self) -> usize {
+        self.bytes.len() + self.derived.bytes()
+    }
+}
+
 #[derive(Default)]
 pub(in crate::services::renderer) struct KeptStreams {
-    held: HashMap<Range, Held>,
+    /// By address, then length, so the ranges a new one overlaps are found in order.
+    held: BTreeMap<Range, Held>,
     bytes: usize,
     uses: u64,
+    /// The submissions sent so far.
+    sends: u64,
 }
 
 impl KeptStreams {
@@ -53,7 +67,7 @@ impl KeptStreams {
         self.uses += 1;
         let held = self.held.get_mut(&at);
         let held = held.filter(|held| held.bytes.len() as u64 == at.1)?;
-        (held.stamp, held.used) = (stamp, self.uses);
+        (held.stamp, held.used, held.seen) = (stamp, self.uses, self.sends);
         Some(Arc::clone(&held.bytes))
     }
 
@@ -72,16 +86,18 @@ impl KeptStreams {
     }
 
     /// Keeps `bytes`, read for `at` after the look `stamp`: only the stamp when the kept ones
-    /// are the `same`, or a copy. A range of more than a quarter of the limit isn't kept.
+    /// are the `same`, or a copy. Ranges it overlaps stay: draws in different submissions often
+    /// read overlapping slices of one buffer, and letting go of them read, uploaded and
+    /// watched each again at every draw (First Light's pier, 5x the stream work). Ranges age
+    /// out by sends instead (`kept_streams_age.rs`). A range of more than a quarter of the
+    /// limit isn't kept.
     pub fn keep(&mut self, at: Range, bytes: &[u8], same: bool, stamp: Stamp) {
         self.uses += 1;
         if same && let Some(held) = self.held.get_mut(&at) {
-            (held.stamp, held.used) = (stamp, self.uses);
+            (held.stamp, held.used, held.seen) = (stamp, self.uses, self.sends);
             return;
         }
-        if let Some(old) = self.held.remove(&at) {
-            self.bytes -= old.bytes.len();
-        }
+        self.let_go(at);
         if bytes.len() > STREAM_CACHE_BYTES / 4 {
             return;
         }
@@ -89,29 +105,13 @@ impl KeptStreams {
             bytes: bytes.into(),
             stamp,
             used: self.uses,
+            seen: self.sends,
             derived: derived::Derived::default(),
         };
-        self.bytes += held.bytes.len();
+        self.bytes += held.cost();
         self.held.insert(at, held);
         if self.bytes > STREAM_CACHE_BYTES {
             self.make_room();
-        }
-    }
-
-    /// Drops the least used until three quarters of the limit are left, in one pass.
-    fn make_room(&mut self) {
-        let mut by_use: Vec<(u64, Range, usize)> = self
-            .held
-            .iter()
-            .map(|(at, held)| (held.used, *at, held.bytes.len()))
-            .collect();
-        by_use.sort_unstable();
-        for (_, at, length) in by_use {
-            if self.bytes <= STREAM_CACHE_BYTES / 4 * 3 {
-                break;
-            }
-            self.held.remove(&at);
-            self.bytes -= length;
         }
     }
 

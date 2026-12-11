@@ -19,6 +19,9 @@ use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Blocks, Commands, HostBuffer, Piece};
 use crate::services::stream_copies;
 
+#[path = "stream_prune.rs"]
+mod prune;
+
 struct Entry {
     /// Held, so that no other allocation has its address while the entry exists.
     bytes: Arc<[u8]>,
@@ -30,9 +33,11 @@ pub(super) struct StreamBuffers {
     /// By the address of the kept bytes.
     held: HashMap<usize, Entry>,
     blocks: Blocks,
-    /// The room the copies held take, and the most they may.
+    /// The room the copies held take with the host bytes they pin, and the most they may.
     bytes: u64,
     pub(super) limit: u64,
+    /// The count of copies at which those nothing else holds are let go (`stream_prune.rs`).
+    prune_at: usize,
     uses: u64,
     /// Kept between uploads while it is no larger than a block.
     staging: Option<HostBuffer>,
@@ -50,6 +55,7 @@ impl StreamBuffers {
             blocks: Blocks::create(context),
             bytes: 0,
             limit: STREAM_CACHE_BYTES as u64,
+            prune_at: prune::next_at(0),
             uses: 0,
             staging: None,
             commands: Commands::create(context)?,
@@ -76,12 +82,14 @@ impl StreamBuffers {
             piece: Arc::clone(&piece),
             used: self.uses,
         };
-        self.bytes += piece.room;
+        self.bytes += prune::cost(&entry.bytes, entry.piece.room);
         if let Some(old) = self.held.insert(key, entry) {
-            self.bytes -= old.piece.room;
+            self.bytes -= prune::cost(&old.bytes, old.piece.room);
         }
         if self.bytes > self.limit {
             self.make_room();
+        } else if self.held.len() >= self.prune_at {
+            self.let_go_unheld();
         }
         Ok(piece)
     }
@@ -95,18 +103,20 @@ impl StreamBuffers {
             .iter()
             .map(|(key, entry)| {
                 let wanted = Arc::strong_count(&entry.bytes) > 1;
-                (wanted, entry.used, *key, entry.piece.room)
+                let cost = prune::cost(&entry.bytes, entry.piece.room);
+                (wanted, entry.used, *key, cost)
             })
             .collect();
         by_use.sort_unstable();
-        for (wanted, _, key, room) in by_use {
+        for (wanted, _, key, cost) in by_use {
             if wanted && self.bytes <= self.limit / 4 * 3 {
                 break;
             }
             self.held.remove(&key);
-            self.bytes -= room;
+            self.bytes -= cost;
         }
         self.blocks.trim();
+        self.prune_at = prune::next_at(self.held.len());
     }
 
     /// A new piece holding `bytes`, uploaded and waited for.

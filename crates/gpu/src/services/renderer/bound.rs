@@ -101,7 +101,8 @@ fn add(
         // A buffer the program stores to must be guest memory itself: a copy would keep the
         // writes, so the range is imported (`Bound::Guest`) whatever its size.
         if buffer.stored {
-            let sections = memory.sections().ok_or_else(|| {
+            // Only writes put off to this range land first, not every one (`sections_for`).
+            let sections = memory.sections_for(address, count).ok_or_else(|| {
                 Error::Request(format!(
                     "a draw that stores to the buffer at {address:#x}, with no guest sections"
                 ))
@@ -123,7 +124,7 @@ fn add(
         // a few dwords. A writer of guest memory that runs before the draw does on the device
         // first finishes it (`DeviceRenderer::live_reads`).
         if count >= 4
-            && let Some(sections) = memory.sections()
+            && let Some(sections) = memory.sections_for(address, count.next_multiple_of(4))
             && let Some(span) = host.range(sections, address, count.next_multiple_of(4))?
             && host.binds(&span)
         {

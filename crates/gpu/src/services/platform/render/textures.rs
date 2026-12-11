@@ -40,7 +40,8 @@ pub(super) struct Textures {
     /// Behind a lock of its own, so the interpreter can look while the recorder records
     /// (`kept_texture::KeptIndex`).
     held: Shared,
-    /// The source bytes of everything held, and the most they may be.
+    /// The source bytes and image memory of everything held (`room::cost`), and the most
+    /// they may be.
     bytes: u64,
     pub(super) limit: u64,
     uses: u64,
@@ -108,9 +109,9 @@ impl Textures {
             stamp: texture.stamp,
             used: self.uses,
         };
-        self.bytes += held.source.len() as u64;
+        self.bytes += held.cost();
         if let Some(old) = lock(&self.held).insert(texture.key, held) {
-            self.bytes -= old.source.len() as u64;
+            self.bytes -= old.cost();
         }
     }
 

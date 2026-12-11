@@ -32,6 +32,7 @@ pub const TABLE_TEXTURE_BURST_BYTES: u64 = 32 << 20;
 pub const IMAGE_BLOCK_BYTES: u64 = 256 << 20;
 pub const STREAM_CACHE_BYTES: usize = 1 << 30;
 pub const STREAM_BLOCK_BYTES: u64 = 64 << 20;
+pub const STREAM_PRUNE_LEAST: usize = 256;
 pub const MEASURED_PLACES: usize = 1 << 15;
 pub const MEASURED_WRITES: usize = 1 << 14;
 pub const MEASURED_PROGRAMS: usize = 1024;

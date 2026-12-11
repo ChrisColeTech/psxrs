@@ -61,23 +61,31 @@ static uint64_t claim_thread(void){uint64_t id=0;for(uint64_t n=0;n<LX_THREADS-2
  if(!__atomic_load_n(&threads[at].live,__ATOMIC_ACQUIRE)){thread_cursor=at-1;__atomic_store_n(&threads[at].live,1,__ATOMIC_RELEASE);id=at;break;}}
  return id;}
 static void free_thread(GuestThread*t){memset(t,0,sizeof(*t));}
+/* A guest thread is over: its slot is done, and freed now when no one will join it. */
+static void thread_done(GuestThread*t){pthread_mutex_lock(&thread_lock);t->done=1;t->cpu=0;
+ if(t->detached)free_thread(t);pthread_mutex_unlock(&thread_lock);}
+static uint64_t stack_base(uint64_t id){return LX_STACK+(id-1)*LX_STACK_STRIDE;}
 static void report_thread(const char*what,uint64_t id,Cpu*c);
 static void*cpu_create(uint64_t thread);static void cpu_start(Cpu*c);
 static void run_key_destructors(Cpu*c,uint64_t out);
-static void*guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);if(!c)return 0;
+/* Every spawned thread finishes on itself, whether its entry returned or it called
+   `scePthreadExit`: the exit hook (libc's thread-local destructors), its key destructors, then
+   its slot and its `Cpu` go. */
+static void thread_finish(GuestThread*t,Cpu*c,uint64_t base){
+ uint64_t hook=(uint64_t)__atomic_load_n(&thread_exit_hook,__ATOMIC_ACQUIRE);if(hook&&!c->halted){
+  c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
+ run_key_destructors(c,base);thread_done(t);free(c);}
+static void*guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);
+ if(!c){thread_done(t);return 0;}
  ThreadContext context={t->id,c};pthread_setspecific(context_key,&context);
- uint64_t slot=t->id-1,base=LX_STACK+slot*LX_STACK_STRIDE;
- if(!commit_guest(base,t->stack,0)||setup_tls(c,t->id)){free(c);return 0;}
+ uint64_t base=stack_base(t->id);
+ if(!commit_guest(base,t->stack,0)||setup_tls(c,t->id)){thread_done(t);free(c);return 0;}
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_BOUND;c->stack_base=base;c->stack_size=t->stack;
  c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];
  t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];t->halted=c->halted!=0;
  if(c->halted&&!__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE))report_thread("halted",t->id,c);
  if(__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE))lx_park();
- uint64_t hook=(uint64_t)__atomic_load_n(&thread_exit_hook,__ATOMIC_ACQUIRE);if(hook&&!c->halted){
-  c->gpr[7]=0;c->gpr[6]=0;c->gpr[2]=0;run_at(c,hook);}
- run_key_destructors(c,base);pthread_mutex_lock(&thread_lock);t->done=1;t->cpu=0;
- if(t->detached)free_thread(t);pthread_mutex_unlock(&thread_lock);
- free(c);return 0;}
+ thread_finish(t,c,base);return 0;}
 /* The slot is claimed, filled and started under `thread_lock`, and stays `live` until it is freed:
    an id (and the guest stack and TLS it names) is never given to a second running thread. */
 uint64_t lx_guest_spawn(uint64_t entry,uint64_t arg,const uint64_t*more,uint64_t stack,
@@ -99,8 +107,15 @@ int lx_guest_detach(uint64_t id){if(id>=LX_THREADS)return 0;pthread_mutex_lock(&
  GuestThread*t=&threads[id];if(!t->pthread||t->detached){pthread_mutex_unlock(&thread_lock);return 0;}
  t->detached=1;pthread_detach(t->pthread);if(t->done)free_thread(t);pthread_mutex_unlock(&thread_lock);return 1;}
 void lx_guest_set_exit_hook(uint64_t entry){__atomic_store_n(&thread_exit_hook,(int64_t)entry,__ATOMIC_SEQ_CST);}
-/* `scePthreadExit` ends the calling guest thread: it never returns to its import. */
-void lx_guest_exit(void){ThreadContext*v=thread_context();if(v&&v->cpu)v->cpu->halted=1;pthread_exit(0);}
+/* `scePthreadExit` ends the calling guest thread: it never returns to its import. A spawned
+   thread first finishes as one whose entry returned (`thread_finish`, on its stack below the
+   call), so a detached one's slot is freed and its `Cpu` goes; main, or a run that is ending,
+   just stops. */
+void lx_guest_exit(void){ThreadContext*v=thread_context();Cpu*c=v?v->cpu:0;uint64_t id=v?v->id:0;
+ GuestThread*t=id>1&&id<LX_THREADS?&threads[id]:0;
+ if(c&&t&&t->cpu==c&&!__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE)){
+  c->gpr[4]=(c->gpr[4]-128)&~15ull;thread_finish(t,c,stack_base(id));pthread_exit(0);}
+ if(c)c->halted=1;pthread_exit(0);}
 int lx_guest_call_function(uint64_t entry,const uint64_t arguments[4],uint64_t*value){
  ThreadContext*v=thread_context();if(!v||!v->cpu||!entry)return 0;Cpu*c=v->cpu;Cpu saved;memcpy(&saved,c,sizeof(Cpu));
  c->gpr[4]=(c->gpr[4]-128)&~15ull;c->gpr[7]=arguments[0];c->gpr[6]=arguments[1];c->gpr[2]=arguments[2];
@@ -121,3 +136,7 @@ int lx_guest_protect(uint64_t a,uint64_t n,unsigned access){return protect_pages
 int lx_guest_query(uint64_t a,uint64_t n){uint64_t end=a+n;if(!n||end<a||end>LX_GUEST_BOUND)return 0;
  for(uint64_t p=a&~0x3fffull;p<end;p+=0x4000)if(!page_committed(p))return 0;return 1;}
 "#;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/runner_exit.rs"]
+mod tests;

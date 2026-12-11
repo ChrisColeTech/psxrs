@@ -59,7 +59,8 @@ pub const GFX10_COUNTS_ENV: &str = "PSXRS_GFX10_COUNTS";
 /// read and compared, and any difference is counted, instead of being skipped.
 pub const WATCH_CHECK_ENV: &str = "PSXRS_WATCH_CHECK";
 
-/// The most guest bytes the textures kept between draws may have been made from.
+/// The most the textures kept between draws may hold: the host copies of the guest bytes they
+/// were made from, and their images' device memory (`render/texture_room.rs`).
 pub const TEXTURE_CACHE_BYTES: u64 = 2 << 30;
 /// The texture bytes a submission's read cache keeps before it starts again (a repeat read
 /// with no write since costs nothing; a cache bigger than this is not worth the host memory).
@@ -77,9 +78,15 @@ pub const IMAGE_BLOCK_BYTES: u64 = 256 << 20;
 /// The most bytes of vertex streams kept between draws for the write watch (READS.md (g)); a
 /// full cache drops its least used until it is down to three quarters of this.
 pub const STREAM_CACHE_BYTES: usize = 1 << 30;
+/// Every this many sends, the kept streams no draw used in the last this many are let go
+/// (`renderer/kept_streams_age.rs`): a few seconds of a busy scene's sends.
+pub const STREAM_KEPT_SENDS: u64 = 1024;
 /// The device's copies of kept streams (BATCH.md, W-BATCH (c)) are cut from blocks of device
 /// memory of this many bytes, one allocation each; a larger stream has a block of its own.
 pub const STREAM_BLOCK_BYTES: u64 = 64 << 20;
+/// The fewest copies of kept streams the device holds before it lets go of those whose bytes
+/// nothing else holds; then again each time the count doubles (`render/stream_prune.rs`).
+pub const STREAM_PRUNE_LEAST: usize = 256;
 /// A kept texture is compared with memory in blocks of this many bytes, each read into one
 /// buffer and compared before the next is read.
 pub const TEXTURE_BLOCK_BYTES: usize = 256 << 10;

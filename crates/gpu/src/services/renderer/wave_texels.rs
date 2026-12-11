@@ -37,6 +37,8 @@ struct Entry {
 #[derive(Default)]
 pub(crate) struct TexelCache {
     entries: Vec<Entry>,
+    /// The bytes the entries keep (`Entry::bytes`), kept as they come and go.
+    bytes: usize,
     scratch: Vec<u8>,
     clock: u64,
     /// Answers that compared equal, and reads that made levels (for a trace).
@@ -100,35 +102,51 @@ impl TexelCache {
         }
         let levels = Arc::new(detiled(texture, &self.scratch)?);
         self.made += 1;
-        self.entries.retain(|it| it.texture != *texture);
         let raw = std::mem::take(&mut self.scratch);
         let (texture, used) = (*texture, self.clock);
         let levels_kept = Arc::clone(&levels);
-        self.entries.push(Entry {
+        self.admit(Entry {
             texture,
             raw,
             levels: levels_kept,
             stamp: watched.stamp,
             used,
         });
-        self.trim();
         Ok(levels)
     }
 
-    /// Lets the least recently answered entries go until the kept bytes fit.
-    fn trim(&mut self) {
-        let total = |entries: &[Entry]| entries.iter().map(|it| it.raw.len()).sum::<usize>();
-        while total(&self.entries) > KEPT_WAVE_TEXEL_BYTES && self.entries.len() > 1 {
+    /// Keeps `entry` in place of any other of its T#, then lets the least recently answered
+    /// go until the kept bytes fit.
+    fn admit(&mut self, entry: Entry) {
+        let mut freed = 0;
+        self.entries.retain(|it| {
+            let other = it.texture != entry.texture;
+            freed += if other { 0 } else { it.bytes() };
+            other
+        });
+        self.bytes = self.bytes - freed + entry.bytes();
+        self.entries.push(entry);
+        while self.bytes > KEPT_WAVE_TEXEL_BYTES && self.entries.len() > 1 {
             let oldest = (self.entries.iter().enumerate())
                 .min_by_key(|(_, it)| it.used)
                 .map(|(at, _)| at);
-            if let Some(at) = oldest {
-                self.entries.swap_remove(at);
-            }
+            let Some(at) = oldest else { break };
+            self.bytes -= self.entries.swap_remove(at).bytes();
         }
     }
 }
 
+impl Entry {
+    /// What it keeps: the guest bytes and every detiled level made from them.
+    fn bytes(&self) -> usize {
+        let levels = self.levels.iter().map(Vec::len).sum::<usize>();
+        self.raw.len() + levels
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/wave_texel_bytes.rs"]
+mod bytes_tests;
 #[cfg(test)]
 #[path = "tests/wave_texels.rs"]
 mod tests;

@@ -49,6 +49,12 @@ impl RenderDevice {
         result
     }
 
+    /// Whether a batch was sent ahead and not yet retired: nothing has waited for it.
+    #[cfg(test)]
+    pub(crate) fn sent_unwaited(&self) -> bool {
+        self.flight.slots.in_flight() > 0
+    }
+
     /// Only PS4 normal draws opt into full-batch overlap. Counted PS5 work stays synchronous.
     pub fn record_overlapped(
         &mut self,

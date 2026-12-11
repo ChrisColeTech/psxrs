@@ -9,6 +9,7 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::{Held, KeptStreams, Pool, Range};
+use crate::constants::STREAM_CACHE_BYTES;
 use crate::services::measured::{Span, spent};
 use crate::services::renderer::attributes::Integers;
 use crate::services::renderer::request::StreamBytes;
@@ -23,11 +24,31 @@ pub(super) struct Derived {
     ends: Option<(vk::IndexType, Option<(u32, u32)>)>,
 }
 
+impl Derived {
+    /// The bytes it holds, counted against `STREAM_CACHE_BYTES` with the kept ones.
+    pub(super) fn bytes(&self) -> usize {
+        self.words.as_ref().map_or(0, |(_, words)| words.len())
+    }
+}
+
 impl KeptStreams {
     /// The held range whose kept bytes are exactly `bytes`.
     fn holding(&mut self, at: Range, bytes: &Arc<[u8]>) -> Option<&mut Held> {
         let held = self.held.get_mut(&at);
         held.filter(|held| Arc::ptr_eq(&held.bytes, bytes))
+    }
+
+    /// Keeps `words`, made by `key`, with the kept `bytes` of `at`, counting them.
+    fn keep_words(&mut self, at: Range, bytes: &Arc<[u8]>, key: WordsKey, words: &Arc<[u8]>) {
+        let Some(held) = self.holding(at, bytes) else {
+            return;
+        };
+        let before = held.derived.bytes();
+        held.derived.words = Some((key, Arc::clone(words)));
+        self.bytes = self.bytes - before + words.len();
+        if self.bytes > STREAM_CACHE_BYTES {
+            self.make_room();
+        }
     }
 }
 
@@ -56,7 +77,7 @@ impl Pool {
             return StreamBytes::Kept(Arc::clone(words));
         }
         let words = make();
-        held.derived.words = Some((key, Arc::clone(&words)));
+        self.streams.keep_words(at, kept, key, &words);
         StreamBytes::Kept(words)
     }
 

@@ -24,6 +24,7 @@ impl WaveStream {
         self.send()?;
         super::super::wave_retire_causes::count(!self.sent.is_empty());
         if self.sent.is_empty() {
+            self.pending.clear();
             return Ok(None);
         }
         let span = crate::services::measured::Span::WaveSettles;
@@ -51,6 +52,8 @@ impl WaveStream {
             let run = self.sent.remove(0);
             self.spare.push(run);
         }
+        // The GPU has finished the runs that name these views and uploads.
+        self.pending.clear();
         self.retired += 1;
         let bytes = self.status.bytes();
         let mut written = written_pages(bytes).unwrap_or_else(|| self.imported.clone());

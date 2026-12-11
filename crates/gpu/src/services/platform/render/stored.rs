@@ -5,10 +5,14 @@
 //! shows its T#'s part of it, so a dispatch may sample one level and store to another.
 //!
 //! **Order.** The draws recorded before a dispatch are finished first, since one may sample an
-//! image the dispatch stores to; dispatch completes with stored images ready for sampling.
+//! image the dispatch stores to. A dispatch that is waited for completes with stored images
+//! ready for sampling. A deferred one (`dispatch_kept`) is submitted first, and the caller
+//! keeps its views, uploads and samplers until that submission retires.
 
 #[path = "diag_read.rs"]
 mod diag_read;
+#[path = "stored_bind.rs"]
+mod stored_bind;
 #[path = "stored_parts.rs"]
 mod stored_parts;
 #[path = "stored_read.rs"]
@@ -25,15 +29,24 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::RenderDevice;
+use super::sampler_cache::Sampler;
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::flushes::Flush;
 use crate::services::platform::compute_images::{BoundImage, ImageArray};
-use crate::services::platform::resources::{Image, ImageView};
+use crate::services::platform::resources::{HostBuffer, Image, ImageView};
 use crate::services::platform::{Binding, Compute};
 use crate::services::renderer::request::{SamplerSpec, StoredKey, TextureView};
-use stored_parts::{Surface, surfaces, upload, view};
-use stored_surfaces::Owned;
+use stored_parts::surfaces;
+
+/// What a deferred image dispatch still names after `dispatch_kept` returns. The caller
+/// holds it until the submission that uses it has been waited for.
+#[derive(Default)]
+pub(crate) struct DispatchKeep {
+    views: Vec<Arc<ImageView>>,
+    uploads: Vec<HostBuffer>,
+    samplers: Vec<Arc<Sampler>>,
+}
 
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
@@ -114,83 +127,54 @@ impl RenderDevice {
     }
 
     /// Holds a dispatch's images, and its samplers, while `run` runs it with them (a checked
-    /// dispatch's `run_images`, or the wave model's runner).
+    /// dispatch's `run_images`, or the wave model's runner). The views are dropped when this
+    /// returns: `run` waits for the device first.
     pub fn dispatch_with<T>(
         &mut self,
         images: &[DispatchImage],
         samplers: &[(u32, SamplerSpec)],
         run: impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
     ) -> Ran<T> {
-        self.refuse_unsupported(images)?;
-        self.finish(Flush::Alone)?;
-        let surfaces = surfaces(images)?;
+        self.dispatch_kept(images, samplers, run).0
+    }
+
+    /// As `dispatch_with`, and returns the views, uploads and samplers `run` may still be
+    /// using when it submitted work and did not wait.
+    pub(crate) fn dispatch_kept<T>(
+        &mut self,
+        images: &[DispatchImage],
+        samplers: &[(u32, SamplerSpec)],
+        run: impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
+    ) -> (Ran<T>, DispatchKeep) {
+        if let Err(error) = self.refuse_unsupported(images) {
+            return (Err(error), DispatchKeep::default());
+        }
+        // The draws so far are sent, not waited for: every submission waits on the device for
+        // the one before it (`queue.rs`), and sent draws hold their images' memory through
+        // their views until they are retired (`view_cache.rs`).
+        if let Err(error) = self.send(Flush::Alone) {
+            return (Err(error), DispatchKeep::default());
+        }
+        let surfaces = match surfaces(images) {
+            Ok(surfaces) => surfaces,
+            Err(error) => return (Err(error), DispatchKeep::default()),
+        };
         let mut owned = Vec::with_capacity(surfaces.len());
         for (key, bindings) in &surfaces {
             match self.take_surface(key, bindings) {
                 Ok(surface) => owned.push(surface),
                 Err(error) => {
                     self.put_back(owned, false);
-                    return Err(error);
+                    return (Err(error), DispatchKeep::default());
                 }
             }
         }
-        let after = self
-            .run_surfaces((samplers, run), &surfaces, &mut owned)
-            .and_then(|value| {
-                target_parts::finish(&self.context, &mut self.fills, &mut owned).map(|()| value)
-            });
+        let (ran, keep) = self.run_surfaces((samplers, run), &surfaces, &mut owned);
+        let after = ran.and_then(|value| {
+            target_parts::finish(&self.context, &mut self.fills, &mut owned).map(|()| value)
+        });
         self.put_back(owned, after.is_ok());
-        after
-    }
-
-    fn run_surfaces<T>(
-        &mut self,
-        (samplers, run): (
-            &[(u32, SamplerSpec)],
-            impl FnOnce(Bound<'_, '_>, Held<'_>) -> Ran<T>,
-        ),
-        surfaces: &[Surface<'_>],
-        owned: &mut [Owned],
-    ) -> Ran<T> {
-        target_parts::prepare(&self.context, &mut self.fills, surfaces, owned)?;
-        let mut views: Vec<Arc<ImageView>> = Vec::new();
-        let mut bound = Vec::with_capacity(surfaces.len());
-        for ((key, bindings), surface) in surfaces.iter().zip(owned.iter_mut()) {
-            if let Owned::Target(target, _, parts) = surface {
-                bound.extend(target_parts::bind(
-                    self, key, target, parts, bindings, &mut views,
-                )?);
-                continue;
-            }
-            let mut shown = Vec::with_capacity(bindings.len());
-            for wanted in bindings {
-                let made = view(self, surface.image(), key, wanted)?;
-                shown.push((wanted.binding, wanted.element, made.handle, wanted.stored));
-                views.push(made);
-            }
-            // A surface's longest level view has every level the merged image holds; a
-            // shorter one's texels stop at its last level.
-            let texels = bindings
-                .iter()
-                .filter_map(|it| it.texels.as_deref())
-                .max_by_key(|it| it.len());
-            // A kept sampled image that holds these texels takes no upload.
-            let texels = texels.filter(|_| !surface.holds_texels());
-            bound.push(BoundImage {
-                stored: bindings.iter().any(|it| it.stored),
-                upload: texels
-                    .map(|it| upload(&self.context, key, it))
-                    .transpose()?,
-                image: surface.image_mut(),
-                views: shown,
-            });
-        }
-        // The cache may let a sampler go; these hold it until the dispatch is done.
-        let held: Vec<_> = (samplers.iter())
-            .map(|(binding, spec)| Ok((*binding, self.held.samplers.get(spec)?)))
-            .collect::<Result<_, Error>>()?;
-        let samplers: Vec<_> = held.iter().map(|(at, it)| (*at, it.handle)).collect();
-        run(&mut bound[..], &samplers[..])
+        (after, keep)
     }
 }
 

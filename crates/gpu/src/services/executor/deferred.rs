@@ -55,7 +55,7 @@ impl Ordered<'_> {
             .lock()
             .map_err(|_| Error::Driver(words::DEFERRED.into()))?
             .len()
-            == words::DEFERRED_LIMIT
+            >= words::DEFERRED_LIMIT
         {
             self.settle()?;
         }
@@ -189,6 +189,12 @@ impl GuestAccess for Ordered<'_> {
     /// A read by address may reach any range: every deferred write lands first.
     fn sections(&self) -> Option<&dyn os::sections::GuestSections> {
         self.through(None).ok()?;
+        self.memory.sections()
+    }
+
+    /// As `sections`, landing only the put-off writes that reach the range.
+    fn sections_for(&self, address: u64, length: u64) -> Option<&dyn os::sections::GuestSections> {
+        self.landed(address, length).ok()?;
         self.memory.sections()
     }
 }

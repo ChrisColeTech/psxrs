@@ -49,6 +49,12 @@ pub trait GuestAccess: Send + Sync {
     fn sections(&self) -> Option<&dyn sections::GuestSections> {
         None
     }
+
+    /// The sections, for a caller that will touch only `[address, address + length)`: memory
+    /// that orders its own pending writes need settle only those that reach the range.
+    fn sections_for(&self, _address: u64, _length: u64) -> Option<&dyn sections::GuestSections> {
+        self.sections()
+    }
 }
 
 /// A registered display buffer: where its texels are and how they are stored.

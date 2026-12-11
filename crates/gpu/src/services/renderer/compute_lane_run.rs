@@ -4,8 +4,9 @@
 //! (`platform/wave_lane.rs`): its buffers bound in place in imported guest memory or copied by
 //! the device, its images as the draws bind them (`compute_lane_images.rs`). The descriptors
 //! are read by the CPU, as shadPS4 reads them; a read waits for the runs in flight only where
-//! their writes may land (`platform/wave_flight.rs`). A dispatch with images runs alone, and a
-//! stored image is then written back to guest memory.
+//! their writes may land (`platform/wave_flight.rs`). An image dispatch that stores to guest
+//! memory is waited for, then written back. One that does not is submitted and not waited
+//! for; its views stay alive until that run retires.
 
 use std::time::Duration;
 
@@ -157,14 +158,19 @@ pub(crate) fn run_lane(
             return Err(Error::Unsupported(text.into()));
         }
         Some(device) => {
-            // Its texels are read from guest memory a dispatch put off may write.
-            crate::services::platform::because("lane images");
-            runner.settle()?;
+            // Guest texel reads wait for a deferred dispatch that may write those bytes
+            // (`WaveFlight::before_host` through `GuestAccess`). A stored image is waited
+            // for below, before it is written back.
             let found = lane_images(module, &inputs, (guest, Some(&*device), cache))?;
-            let ran =
-                device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
-                    runner.run_lane(&lane, sections, (images, samplers), false)
-                })?;
+            let defer = found.written.is_empty() && !super::compute_lane_times::wanted();
+            let (ran, keep) =
+                device.dispatch_kept(&found.images, &found.samplers, |images, samplers| {
+                    runner.run_lane(&lane, sections, (images, samplers), defer)
+                });
+            if defer {
+                runner.retain(keep);
+            }
+            let ran = ran?;
             for texture in found.written.iter().filter(|_| ran.is_ok()) {
                 write_back(device, texture, guest)?;
             }

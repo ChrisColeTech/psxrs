@@ -55,6 +55,9 @@ pub(crate) struct WaveStream {
     pub retired: u64,
     /// The programs recorded since the last retirement, for `retire::checking`.
     pub checked: Vec<u64>,
+    /// Views, uploads and samplers a deferred image dispatch still names. Dropped only
+    /// after the runs that use them have been waited for (`retire`).
+    pending: Vec<Box<dyn Send>>,
 }
 
 impl WaveStream {
@@ -81,7 +84,19 @@ impl WaveStream {
             runs: 0,
             retired: 0,
             checked: Vec::new(),
+            pending: Vec::new(),
         })
+    }
+
+    /// Holds `keep` until the next retirement has waited for the runs in flight.
+    pub fn retain(&mut self, keep: Box<dyn Send>) {
+        self.pending.push(keep);
+    }
+
+    /// A label or a copy still belongs on the queue: the open run holds dispatches, or a
+    /// run was sent and not waited for. The next run's submit waits for that one.
+    pub fn follows(&self) -> bool {
+        self.dispatching() || !self.sent.is_empty()
     }
 
     /// Whether a run is recorded or sent and not yet retired.

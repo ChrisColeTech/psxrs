@@ -36,7 +36,11 @@ int psxrs_gc_count(int *out_count) {
     if (out_count == NULL) {
         return PSXRS_INPUT_ERR_ARGUMENT;
     }
-    *out_count = (int)[[GCController controllers] count];
+    /* `controllers` is autoreleased: polled from a thread with no pool of its own, each call's
+     * array would stay until the thread ends. */
+    @autoreleasepool {
+        *out_count = (int)[[GCController controllers] count];
+    }
     return PSXRS_INPUT_OK;
 }
 

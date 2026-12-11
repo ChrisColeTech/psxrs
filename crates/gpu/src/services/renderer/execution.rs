@@ -79,6 +79,7 @@ impl Renderer for DeviceRenderer {
 
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
         self.pool.forget_textures();
+        self.pool.streams.sent();
         self.recorder.send(why)
     }
 
@@ -124,8 +125,10 @@ impl Renderer for DeviceRenderer {
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        // A dispatch runs to its end now, and may write any guest memory.
-        self.finish_live_reads()?;
+        // A dispatch may write any guest memory, on the device or after it ends: the draws that
+        // read it live go to the queue first, and each submission waits there for the one
+        // before it (`platform/queue.rs`), so the device runs them first.
+        self.send_live_reads()?;
         let ran = self.dispatch_compute(registers, dispatch, memory);
         // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
         // with no memory write and no stored image leaves every texture read good.
@@ -145,5 +148,17 @@ impl DeviceRenderer {
         }
         self.live_reads = false;
         self.recorder.finish(Flush::LiveRead)
+    }
+
+    /// Sends the draws so far when one reads guest memory live, and waits only until the
+    /// recording thread has submitted them, not for the device. They stay marked: a later
+    /// write by the host still waits for them (`guest_writing`).
+    fn send_live_reads(&mut self) -> Result<(), Error> {
+        if !self.live_reads {
+            return Ok(());
+        }
+        self.recorder.send(Flush::LiveRead)?;
+        drop(self.recorder.device()?);
+        Ok(())
     }
 }

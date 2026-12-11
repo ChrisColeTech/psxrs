@@ -38,8 +38,25 @@ impl Textures {
                 return;
             };
             if let Some(old) = held.remove(&key) {
-                self.bytes -= old.source.len() as u64;
+                self.bytes -= old.cost();
             }
         }
     }
 }
+
+impl Held {
+    /// What it counts against the limit: the host copy of the bytes it was made from, and the
+    /// device memory of its image, which on a unified-memory Mac is the process's too.
+    pub(super) fn cost(&self) -> u64 {
+        cost(self.source.len(), self.image.bytes)
+    }
+}
+
+/// A held texture's cost from its source length and its image's memory.
+fn cost(source: usize, image: u64) -> u64 {
+    (source as u64).saturating_add(image)
+}
+
+#[cfg(test)]
+#[path = "tests/texture_room.rs"]
+mod tests;

@@ -93,3 +93,48 @@ fn overlap_deferred_storage_is_bounded_even_without_draws_or_dependencies() {
     assert_eq!(probe.0.lock().unwrap().len(), words::DEFERRED_LIMIT * 2);
     ordered.settle().unwrap();
 }
+
+/// The cap check and the push take the lock apart, so two pushers can pass the limit between
+/// them; the next push still settles instead of growing the queue without end.
+#[test]
+fn overlap_deferred_queue_past_its_limit_still_settles() {
+    let probe = Arc::new(Probe::default());
+    let ordered = Ordered::new(&*probe);
+    for serial in 1..=words::DEFERRED_LIMIT as u64 + 1 {
+        let done = Done::new(Arc::new(Fence(probe.clone(), false)), serial);
+        ordered.queue.lock().unwrap().push_back(Entry {
+            body: [0x504, 8, 1 << 29, serial as u32, 0],
+            address: 8,
+            length: 4,
+            done: Some(done),
+        });
+    }
+    add(&ordered, &probe, 8, 1000, false);
+    let left = ordered.queue.lock().unwrap().len();
+    assert_eq!(left, 1, "settled, then pushed");
+    ordered.settle().unwrap();
+}
+
+/// A draw binding one buffer lands only the put-off writes that reach it, in order; every
+/// other one stays queued (no wait for its batch). Unscoped sections still land them all.
+#[test]
+fn sections_for_a_range_lands_only_the_writes_that_reach_it() {
+    let probe = Arc::new(Probe::default());
+    let ordered = Ordered::new(&*probe);
+    add(&ordered, &probe, 8, 1, false);
+    add(&ordered, &probe, 64, 2, false);
+    add(&ordered, &probe, 128, 3, false);
+    let _ = ordered.sections_for(200, 16);
+    assert!(
+        probe.0.lock().unwrap().is_empty(),
+        "no write reaches 200..216"
+    );
+    let _ = ordered.sections_for(60, 8);
+    assert_eq!(
+        *probe.0.lock().unwrap(),
+        ["wait 1", "write 8", "wait 2", "write 64"]
+    );
+    assert_eq!(ordered.queue.lock().unwrap().len(), 1);
+    let _ = ordered.sections();
+    assert!(ordered.queue.lock().unwrap().is_empty());
+}
