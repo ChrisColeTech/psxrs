@@ -31,6 +31,7 @@ mod operands;
 pub mod operations;
 pub mod or_program;
 pub mod packed_cases;
+pub mod part_program;
 pub mod pixel;
 pub mod range_program;
 pub mod raw_program;

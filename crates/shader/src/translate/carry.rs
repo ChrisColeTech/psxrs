@@ -54,8 +54,11 @@ impl Translator<'_> {
             true => Some(self.constant(0)?),
             false => None,
         };
-        // The latches' first value: no exit taken yet.
-        let nothing = self.flag(false)?;
+        // The latches' first value, made before the loop's values begin: no exit taken yet.
+        let nothing = match latched > 0 {
+            true => Some(self.flag(false)?),
+            false => None,
+        };
         let (values, effects) = (self.program.values.len(), self.program.block.len());
         let active = self
             .program
@@ -67,7 +70,7 @@ impl Translator<'_> {
             let latch = self
                 .program
                 .add_value(ValueType::Bool, ValueKind::Carried)?;
-            latches.push((latch, nothing));
+            latches.extend(nothing.map(|nothing| (latch, nothing)));
         }
         let mut emptied = Vec::new();
         for key in fresh {

@@ -5,6 +5,7 @@ use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_own_dwords::{checks_itself, dword_place};
+use super::dispatch_parts::aligned;
 use super::dispatch_records::check_record;
 use super::dispatch_slots::SlotPlace;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -30,6 +31,8 @@ pub(super) enum StorePlace {
     Atomic,
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
+    /// A sub-dword element's first byte and width (`dispatch_parts.rs`).
+    Part(ThreadAddress, u8),
     /// An access the module checks against its V#'s range itself (`dispatch_guarded.rs`).
     Guarded,
 }
@@ -115,7 +118,7 @@ impl DispatchModule {
                 }
                 Place::Dword(id) => (id, DWORD, DWORD),
                 Place::Byte(id) => (id, 1, DWORD),
-                Place::Bytes(id, count) => (id, 1, u64::from(count)),
+                Place::Bytes(id, count) | Place::Part(id, count) => (id, 1, u64::from(count)),
             };
             if access.guarded {
                 stores.push(self.guarded_store(access, (binding, range), descriptors)?);
@@ -142,6 +145,21 @@ impl DispatchModule {
                 return refuse(format!(
                     "a {what} may be out of range, past 0x{size:x} bytes of binding {binding}"
                 ));
+            }
+            if let Place::Part(_, count) = access.place {
+                if !aligned(address, threads.largest, count) {
+                    let text = format!("a {what} through binding {binding} straddles dwords");
+                    return refuse(text);
+                }
+                let place = StorePlace::Part(address, count);
+                stores.push(Store {
+                    binding,
+                    range,
+                    place,
+                    stores: true,
+                    single: false,
+                });
+                continue;
             }
             if unit == 1 && !byte_read && !address.whole_dwords(threads.largest) {
                 let text = format!("a {what} through binding {binding} isn't at a whole dword");

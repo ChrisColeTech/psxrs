@@ -24,6 +24,9 @@ pub enum Place {
     Byte(ValueId),
     /// A loaded dword, read for `1` bytes from byte `0` on (`ByteRead`).
     Bytes(ValueId, u8),
+    /// A sub-dword element of `1` bytes stored at byte `0` by two masked updates
+    /// (`DwordUpdate::part`), inside one dword.
+    Part(ValueId, u8),
     /// Anywhere in an image.
     Image,
     /// The texel at these coordinates (one to three), at a mip level when one is named.
@@ -53,7 +56,7 @@ pub enum Place {
 impl Place {
     pub(super) fn value(self) -> Option<ValueId> {
         match self {
-            Self::Dword(id) | Self::Byte(id) | Self::Bytes(id, _) => Some(id),
+            Self::Dword(id) | Self::Byte(id) | Self::Bytes(id, _) | Self::Part(id, _) => Some(id),
             Self::Image | Self::Texel(..) | Self::Atomic(_) => None,
             Self::Update { .. } | Self::Slot { .. } => None,
         }

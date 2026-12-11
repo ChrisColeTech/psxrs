@@ -421,7 +421,8 @@ Dispatch programs not compiling, by first refusal (p28diag -> p35diag):
 What fell: the three biggest p28 groups (the phi-sample 67 -> 2, `v_readlane` 36 -> 0, the V# of
 a formatted load 26 -> 0, so 128 programs). What grew: `buffer_store_format_x` 7 -> 40 (programs
 that got past the loads now stop on the store, the next rule for the shader agent: format 5 is
-one-channel 32-bit float, V# words `00000000, 00005204`).
+`8_UINT` (one byte per thread, a masked update of the dword that holds it; corrected by the
+shader agent 2026-12-07), V# words `00000000, 00005204`).
 
 Draw lines (69; p28 had 55): the depth-surface and DCC-key lines (HTILE words not one value 15,
 no HTILE 8, DCC keys all `0xff` 4) are **0** in p35diag: this route does not meet them, which is

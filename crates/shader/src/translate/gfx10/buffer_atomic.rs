@@ -142,6 +142,7 @@ impl Translator<'_> {
                 result,
                 inside,
                 indexed: index.is_some(),
+                part: None,
             }),
         });
         if let Some(result) = result {

@@ -12,10 +12,15 @@ use shader::{Operation, Program, SharedOp, TexelAtomic, ValueKind};
 
 use super::group_ir::{Value, bit, compute, word};
 
+/// What a dword a test's device memory holds before anything is stored (`0xcc` bytes).
+pub const POISON: u32 = 0xcccc_cccc;
+
 pub struct Evaluated {
     pub stores: Vec<BTreeMap<u32, u32>>,
     /// Byte offset to the wrapping sum of the values added there.
     pub adds: BTreeMap<u32, u32>,
+    /// Dword byte offset to the dword after the masked updates of sub-dword elements.
+    pub words: BTreeMap<u32, u32>,
 }
 
 struct Group<'a> {
@@ -41,6 +46,7 @@ pub fn evaluate(
         out: Evaluated {
             stores: vec![BTreeMap::new(); threads],
             adds: BTreeMap::new(),
+            words: BTreeMap::new(),
         },
     };
     group.region(0..program.values.len(), 0..program.block.len(), None);
@@ -80,6 +86,16 @@ impl Group<'_> {
                         match update {
                             None => {
                                 self.out.stores[thread].insert(place, value);
+                            }
+                            // A sub-dword element's masked update (`DwordUpdate::part`): its
+                            // dword starts as the device's poison, in thread order.
+                            Some(update) if update.part.is_some() => {
+                                let word = self.out.words.entry(place & !3).or_insert(POISON);
+                                match update.op {
+                                    TexelAtomic::And => *word &= value,
+                                    TexelAtomic::Or => *word |= value,
+                                    other => panic!("{other:?} is not modelled for a part"),
+                                }
                             }
                             Some(update) => {
                                 assert_eq!(update.op, TexelAtomic::Add, "only adds are modelled");

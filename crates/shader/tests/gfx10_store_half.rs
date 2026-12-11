@@ -12,7 +12,7 @@ use gfx10_support::store_reference::{cases, expected};
 use shader::gfx10::{BufferFormat, NumberFormat};
 use shader::{
     DispatchEntry, Generation, Operation, Program, ShaderBinary, ShaderRegisters, ShaderStage,
-    ValueId, ValueKind, compile_dispatch,
+    TexelAtomic, ValueId, ValueKind, compile_dispatch,
 };
 
 /// v_lshl_add_u32 v4, s8, 6, v0; v_mov_b32 v0..v3, s4..s7; then the store, s_endpgm.
@@ -57,6 +57,8 @@ fn word(program: &Program, user: &[u32], id: ValueId) -> u32 {
     match &program.values[id.0 as usize].kind {
         ValueKind::Constant(value) => *value,
         ValueKind::UserData(index) => user[usize::from(*index)],
+        // The first thread of the first group: record 0, byte 0.
+        ValueKind::Input(_) => 0,
         ValueKind::Unary { op, value } => op.evaluate(word(program, user, *value)).expect("exact"),
         ValueKind::Binary { op, left, right } => op
             .evaluate(word(program, user, *left), word(program, user, *right))
@@ -100,6 +102,11 @@ fn stored(number: u32, store: usize) -> Result<Vec<Vec<u32>>, shader::Error> {
     let program = module.program();
     let values: Vec<ValueId> = (program.block.iter())
         .filter_map(|it| match it {
+            // An element under a dword: the second update, `Or` with the element.
+            Operation::StoreDword {
+                update: Some(update),
+                ..
+            } if update.op != TexelAtomic::Or => None,
             Operation::StoreDword { value, .. } => Some(*value),
             _ => None,
         })
@@ -134,7 +141,8 @@ fn every_format_of_whole_dwords_stores_its_converted_halves() {
             };
             let scaled = matches!(format.number, NumberFormat::Uscaled | NumberFormat::Sscaled);
             let found = stored(number, store);
-            if scaled || !format.bytes().is_multiple_of(4) {
+            let odd = format.bytes() > 4 && !format.bytes().is_multiple_of(4);
+            if scaled || odd {
                 let text = found.expect_err("refused").to_string();
                 assert!(text.contains(&format!("format {number} ")), "{text}");
                 continue;

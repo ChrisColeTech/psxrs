@@ -34,19 +34,21 @@ pub(super) const IMPLICIT: u32 = 0x80_0000;
 pub(super) const SMALL_EXPONENT_BITS: u32 = 5;
 
 impl Translator<'_> {
-    /// The element's dwords, or `None` for a format with no rule.
+    /// The element's dwords (one word for an element under a dword), or `None` for a format with
+    /// no rule.
     pub(super) fn packed_element(
         &mut self,
         format: BufferFormat,
         data: &[ValueId],
     ) -> Result<Option<Vec<ValueId>>, Error> {
         let dword = u32::BITS / u8::BITS;
-        // An element under a dword shares its dword with others: no rule yet.
-        if !format.bytes().is_multiple_of(dword) {
+        // An element under a dword is one packed word (`part.rs` stores its bytes); one over
+        // a dword is whole dwords.
+        if format.bytes() > dword && !format.bytes().is_multiple_of(dword) {
             return Ok(None);
         }
         let zero = self.constant(0)?;
-        let mut packed = vec![zero; (format.bytes() / dword) as usize];
+        let mut packed = vec![zero; (format.bytes() / dword).max(1) as usize];
         for component in 0..format.widths.len() {
             let Some((first, width)) = format.component(component) else {
                 continue;

@@ -85,9 +85,10 @@ fn field(number: NumberFormat, width: u32, value: u32) -> u32 {
     }
 }
 
-/// The element's dwords for a store of `channels` registers holding `data`.
+/// The element's dwords for a store of `channels` registers holding `data` (one word for an
+/// element under a dword).
 pub fn expected(format: BufferFormat, channels: usize, data: [u32; 4]) -> Vec<u32> {
-    let mut words = vec![0; (format.bytes() / 4) as usize];
+    let mut words = vec![0; (format.bytes() / 4).max(1) as usize];
     let registers = data.iter().take(channels).copied();
     let values = registers.chain(std::iter::repeat(0));
     for (component, value) in (0..format.widths.len()).zip(values) {

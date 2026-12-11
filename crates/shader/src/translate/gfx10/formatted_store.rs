@@ -10,10 +10,12 @@
 //! The element is the format's components, each from its channel's register or 0 past the
 //! store's channels, converted and packed (`pack.rs`); it is stored as dwords
 //! (`translate/buffer_stores.rs`), with its record checked as any `idxen` store's. An element
-//! under a dword (formats 1-19: 8, 16 and 8_8 bits), the scaled number formats, the reserved
-//! numbers and swizzled addressing are refused by number.
+//! under a dword (formats 1-19: 8, 16 and 8_8 bits) is two masked updates of its dword
+//! (`part.rs`). The scaled number formats, the reserved numbers and swizzled addressing are
+//! refused by number.
 
 mod pack;
+mod part;
 mod small_float;
 
 use crate::constants::BUFFER_DESCRIPTOR_DWORDS;
@@ -171,6 +173,11 @@ impl Translator<'_> {
         };
         let mut dwords = *instruction;
         dwords.class = Class::Mubuf;
-        self.store_dwords(&dwords, &element)
+        // An element under a dword shares it with other threads' (`part.rs`).
+        let bytes = BufferFormat::of(number).map(|format| format.bytes());
+        match (bytes, element.first()) {
+            (Some(bytes @ 1..=2), Some(element)) => self.store_part(&dwords, *element, bytes as u8),
+            _ => self.store_dwords(&dwords, &element),
+        }
     }
 }

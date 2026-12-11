@@ -5,6 +5,7 @@
 use super::Error;
 use super::dispatch_descriptors::Descriptors;
 use super::dispatch_module::{DispatchModule, Threads, refuse};
+use super::dispatch_parts::{mixed, parts_apart, same_byte};
 use super::dispatch_races::{Store, StorePlace};
 use crate::constants::DWORD_BYTES;
 
@@ -63,6 +64,16 @@ impl DispatchModule {
                 };
                 // One thread's texel stores at the same place run in program order.
                 let (first, second) = match (store.place, other.place) {
+                    (StorePlace::Part(first, wide), StorePlace::Part(second, narrow)) => {
+                        let counts = threads.counts;
+                        if !parts_apart((first, wide), (second, narrow), counts) {
+                            return same_byte(store.binding);
+                        }
+                        continue;
+                    }
+                    (StorePlace::Part(..), _) | (_, StorePlace::Part(..)) => {
+                        return mixed(store.binding);
+                    }
                     (StorePlace::Bytes(first), StorePlace::Bytes(second)) => (first, second),
                     (StorePlace::Texel(first), StorePlace::Texel(second)) if first == second => {
                         continue;

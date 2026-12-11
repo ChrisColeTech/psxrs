@@ -4,7 +4,7 @@
 pub use super::memory_place::Place;
 use super::memory_place::texel;
 pub(crate) use super::memory_place::writes_memory;
-use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
+use super::{DwordUpdate, Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct MemoryAccess {
@@ -163,6 +163,12 @@ pub(crate) fn accesses(
         let byte = *byte_offset;
         let slot = program.slots.iter().find(|slot| slot.place == byte);
         let (place, record) = match (update, slot) {
+            (
+                Some(DwordUpdate {
+                    part: Some(bytes), ..
+                }),
+                _,
+            ) => (Place::Part(byte, *bytes), record(byte)),
             (Some(update), _) => {
                 let place = Place::Update {
                     op: update.op,
