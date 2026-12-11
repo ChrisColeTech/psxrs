@@ -1,5 +1,11 @@
 # 19 — macOS session handoff, 2026-12-10
 
+> Historical wrap, superseded by `20-MACOS-HANDOFF.md`. The CPU-FP image
+> rebuild this file says to finish has finished. Current frame numbers, the
+> uncommitted lane-defer host, the graphics findings and the remaining fixes
+> are in docs/20. The sections below describe the 2026-12-10 wrap, not the
+> next edit.
+
 ## 1. Stop state and identity
 
 **Lead integration and cleanup update:** R18 work through `57ddc496` is merged into

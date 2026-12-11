@@ -2,7 +2,7 @@
 
 > Historical planning baseline, with recorded amendments. Future-tense inventories
 > below are not today's missing-work list. For current execution/integration state
-> and resume commands use `19-MACOS-HANDOFF.md`; for the audited remaining roadmap
+> and resume commands use `20-MACOS-HANDOFF.md`; for the audited remaining roadmap
 > use `18-MACOS-GAMEPLAY-ROADMAP.md` and its execution update.
 
 Status: plan, fourth revision — **reviewed and revised 2026-12-08** on the `macos` branch (base

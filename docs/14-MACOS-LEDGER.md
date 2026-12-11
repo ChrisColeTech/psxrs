@@ -1,12 +1,15 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Current status: `macos`, R18 integrated at `73bd6973`, cleanup recorded at `3ab2941e`.
-Only `/Users/chris/Projects/psxrs` remains as a worktree. M7 is **in progress**:
-First Light's latest completed route reached the pier at 6.057 fps with graphics
-faults; packed CPU-FP game rebuild/live validation remains pending. Second Son is
-deferred. No GPU or heavy-build allocation is active at session close.
-Current resume instructions: `docs/19-MACOS-HANDOFF.md`; docs/18 is the audited
-roadmap with a post-execution status note. This file tracks the waves
+Current status: `macos` tip `a59e9a20`, R18 integrated at `73bd6973`. Only
+`/Users/chris/Projects/psxrs` remains as a worktree. M7 is **in progress**.
+The packed CPU-FP image was rebuilt and routed: pier 6.269 fps, median 160 ms,
+pink hair and sun wash still present (`docs/waves/R18-FL-CPU-FP.md`). An
+uncommitted lane-defer host was device-tested and routed; it did not cut the
+wave-settle count, and its 3 fps window shared the machine with another game
+at about 500% CPU. Graphics research excluded the lighting dispatch and the
+presenter; the pink pass is still unnamed. Second Son is deferred. No GPU or
+heavy-build allocation is active. Resume: `docs/20-MACOS-HANDOFF.md`. docs/18
+is the audited roadmap; docs/19 is the previous wrap. This file tracks the waves
 of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
 Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
 "In flight". One row per wave/track; every `reference-matched` value a wave introduces
@@ -38,7 +41,7 @@ is recorded here. Decisions are cited from docs/13 §0.3.
 Rows retain incremental evidence and statements from their original checkpoints;
 later notes can supersede earlier claims within a row. In particular, early
 “correct pictures” and Second Son loader-stop claims are not current conclusions.
-Use the current status above and docs/19 for present graphics/progression state.
+Use the current status above and docs/20 for present graphics/progression state.
 
 Status is against the rev-4 acceptance gate in §5.3. `done` = merged and its gate met; `partial` =
 merged but a rev-4 gate item is missing (see the last column); `needs-X` = not started, waiting on
@@ -208,8 +211,10 @@ Lead independently ran workspace tests: **5694 passed, 0 failed, 30 ignored**;
 fmt and both workspace clippy targets passed. Lead also reran logical-target
 and copied-alias device fixtures on MoltenVK and KosmicKrisp; all passed and
 all owned PIDs exited. Source/report review and final pier capture review complete.
-CPU-FP is integrated as a tested candidate, not a demonstrated gameplay speedup:
-its interrupted image rebuild and live validation remain next-session work.
+CPU-FP is integrated as a tested candidate, not a demonstrated gameplay speedup.
+The image rebuild and the 6.269 fps route finished afterward; see the current
+status at the top of this file and `docs/20-MACOS-HANDOFF.md`. The sentences
+below this heading describe the cleanup checkpoint, not today's next edit.
 
 Only the main checkout remains. Completed R18 worktrees/branches removed.
 Old `r1` checkout removed, but its unproven code remains safely on branch `r1`;
@@ -217,7 +222,8 @@ do not merge it blindly. Its builds/cache are `games/r1-unmerged/`, evidence
 `build/r1-unmerged/`. Current First Light/partial Second Son builds, lift cache,
 release host and unfinished CPU-FP evidence moved into the main checkout;
 host and image hashes unchanged. Reviewed R18 raw outputs/disposable Cargo
-caches removed. Updated resume instructions: `docs/19-MACOS-HANDOFF.md`.
+caches removed. Resume instructions at that checkpoint were
+`docs/19-MACOS-HANDOFF.md`; current ones are `docs/20-MACOS-HANDOFF.md`.
 
 CI distinction: actual Windows root/launcher jobs passed on earlier `83993a82`;
 that run's Mac root job was cancelled before execution. GitHub check annotations

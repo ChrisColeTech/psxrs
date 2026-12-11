@@ -79,10 +79,64 @@ chunk's multiply helper contains the guarded `fmul.4s` path. No game-source rewr
 The existing same-frame Time Profiler sample ranking, output/flag fixtures,
 microbenchmark and actual hot-chunk compilation above. Checkpoint `5ca52ef4`.
 
+## Live image (2026-12-10, resumed session)
+
+Rebuild finished from the preserved cache: `@result ok`, 92 cache hits, 24 misses.
+Candidate `lift-image.dylib` SHA-256
+`3aed7a2b2fd531f452cd3809be76e5d92f0c8856acb9f4a2e877b0a42720cc33`
+(277,818,064 bytes). Baseline image hash is unchanged and different. Host remains
+`3cffb1d96c2ddf2f32e84e1108ce1a6df97731ed01cfc515baf78c8ac5467cf8`.
+Owned build PID 25613, load at start about 2.3. Log
+`build/r18-fl-cpu-fp/resume-build.log`.
+
+Route `build/play/20261210-211351-r18-fl-cpu-packed`: lift/arm64, MoltenVK,
+505.1 s, 49/49 steps, socket quit, player exit 0. Harness/player/watcher
+27776/27780/27775 exited; supervisor reason none, owned processes gone.
+Harness verdict failed on the inherited mutex-unlock refusals. Image unchanged
+after the run. Machine load on the 320–400 s pier window was 16–18% (mean 16.8%);
+process CPU about 208%. Official frames: 500 whole frames, median/p95
+**160.062/168.281 ms, 6.269 fps** (459 frames away from captures, same median).
+This is the same class as the pre-candidate 164.992/174.380 ms pier. It is not a
+matched-load speed claim and not a 60 fps result.
+
+Pier captures 010, 012, 016 and 019 still show pink-white hair streaks, strong
+sun wash, and white rims on the boat. World, jacket, HUD and minimap textures
+are present in those shots. Capture 006 is black; the harness logged a slow-frame
+capture timeout there, so it is not a missing-texture verdict. No device-fault
+stop.
+
+## Lane-defer host (2026-12-10 night)
+
+Uncommitted host on top of `a59e9a20`. Release binary SHA-256
+`68768bf8ce0a107474779b221c1ffd9fa2a78737e18484ca8d0067d677e3313f`
+(15,286,712 bytes, mtime 2026-12-10 22:12). Guest image was not rebuilt.
+A lane dispatch that stores no non-target image is submitted and not waited
+for; views stay alive until the wave run retires. Stores still settle and
+`take_stored` still copies them back. Device fixture
+`lane_image_defer::a_deferred_image_lane_sees_the_drawn_color_without_waiting`
+passed on MoltenVK, along with the stencil, logical-part and lane write-back
+tests. The wave-model image path was not changed.
+
+Route `build/play/20261210-221518-r18-fl-lane-defer`: 49/49, player exit 0,
+harness exit 1 on the same mutex. Official 320–400 s: 242 frames, median/p95
+**327.364/365.175 ms, 3.048 fps**, harness load mean 45.9. Need for Speed
+Most Wanted was at about 500% CPU for that window, so the wall clock is not
+this host's speed. Exclusive counters in that window: packet runs 53.8/frame
+and 146 ms, wave settles **10.5/frame and 21.4 ms**. The quiet pier above was
+9.9 settles/frame and 28.1 ms. The settle count did not fall. Capture
+`016-pier.png` is still pink hair and a blown sun, and it is not black.
+Full account, research findings and the unfinished fixes:
+`docs/20-MACOS-HANDOFF.md`.
+
 ## Unproven
 
-Live image correctness, game-speed benefit and full-game behavior of the packed
-candidate. The current executable game image remains the pre-candidate baseline.
+That the packed candidate changed game speed or any visible fault. The
+lane-defer host did not either: settle count held at about 10 per frame, and
+the picture did not change. Correct graphics, audible audio, unrestricted
+progression and about 60 fps remain open. On the quiet pier, exclusive
+`Span::Packets` was about 3.7 s per 10 s (~59 ms/frame) and `Span::WaveSettles`
+about 1.8 s (~28 ms/frame). Historical GPU union of about 41 ms/frame is still
+above 16.7 ms and was not remeasured on these hosts.
 
 ## Slips
 

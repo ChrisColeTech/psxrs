@@ -4,7 +4,7 @@
 > tested and several corrected; see `18-MACOS-GAMEPLAY-ROADMAP.md` §3. In particular,
 > stencil binding did not establish the face fault's cause, the 1–3 ms lighting
 > prediction was not achieved, and the proposed wave timeline is not an outcome.
-> Current results and next steps are in `19-MACOS-HANDOFF.md`.
+> Current results and next steps are in `20-MACOS-HANDOFF.md`.
 
 A diagnosis wave, not a fix wave (branch `m7-diagnosis`, from `macos` at `80c6e6f9`). Every
 number names its run. Run folders are `build/play/<stamp>-<label>` in the `psxrs-diag` worktree;

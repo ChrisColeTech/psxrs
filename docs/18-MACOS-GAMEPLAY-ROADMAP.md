@@ -9,8 +9,8 @@ Audit record: [MACOS-ROADMAP-AUDIT](waves/MACOS-ROADMAP-AUDIT.md).
 
 This audit describes `db480e44`; its “current source” citations and proposed
 allocations refer to that baseline, not today's code. R18 work is now merged at
-`73bd6973`; use [docs/19](19-MACOS-HANDOFF.md) for the current checkout, commands,
-verification and remaining work.
+`73bd6973`; use [docs/20](20-MACOS-HANDOFF.md) for the current checkout, commands,
+verification and remaining work. docs/19 is the previous wrap.
 
 - Lane stencil resolution is fixed and device-tested on both drivers.
 - Unsafe copied-buffer aliases now use the existing wave fallback; both alias
@@ -18,11 +18,13 @@ verification and remaining work.
   are corrected and device-tested.
 - Lazy draw texture patches and watch-aware compute texel reuse are implemented;
   live checking found no stale reuses on the exercised routes.
-- A current First Light baseline and successful trace were collected. Latest
-  complete route reached the pier at 6.057 fps; known graphics/audio/mutex faults
-  remain. Earlier 172/190 ms and 52.3 ms GPU figures below are historical.
-- Packed float32 is CPU-tested but still needs a completed game rebuild and live
-  validation. Its microbenchmark is not a gameplay-speed result.
+- A current First Light baseline and successful trace were collected. The
+  packed-image route later reached the pier at 6.269 fps; known
+  graphics/audio/mutex faults remain. The 6.057 fps figure and the earlier
+  172/190 ms and 52.3 ms GPU figures below are historical.
+- Packed float32 is in the live image and was routed. The microbenchmark is
+  not a gameplay-speed result. The image hash and the route are in
+  `docs/waves/R18-FL-CPU-FP.md` and docs/20.
 - First Light is the exclusive focus until working; Second Son is deferred.
   The owner permits concurrent owner-game load and autonomous related fixes/runs;
   the per-experiment approval requests below are superseded.
