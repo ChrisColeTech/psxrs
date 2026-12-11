@@ -5,7 +5,7 @@ use ash::{Entry, Instance, vk};
 use super::device_features::Supported;
 use super::device_order::Place;
 use super::pipeline_cache::PipelineCache;
-use super::resources::MemoryPool;
+use super::resources::{ImagePool, MemoryPool};
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
@@ -63,7 +63,9 @@ pub(crate) struct Context {
     pub place: Place,
     /// Every pipeline this device makes goes through it; kept per title (docs/12 F9).
     pub pipeline_cache: PipelineCache,
-    /// The memory of images that are gone, for the next ones (`resources/memory_pool.rs`).
+    /// Images that are gone, and the memory of others, for the next ones
+    /// (`resources/image_pool.rs`, `memory_pool.rs`).
+    pub images: ImagePool,
     pub image_memory: MemoryPool,
 }
 
@@ -134,6 +136,7 @@ impl Context {
                 supported: parts.supported,
                 place: parts.place,
                 pipeline_cache: parts.pipeline_cache,
+                images: ImagePool::default(),
                 image_memory: MemoryPool::default(),
             }),
             Err(error) => {
@@ -150,6 +153,15 @@ impl Drop for Context {
         self.pipeline_cache.finish(&self.device);
         // SAFETY: this context owns the device; nothing is left running on it at its drop.
         let _ = unsafe { self.device.device_wait_idle() };
+        for kept in self.images.drain() {
+            // SAFETY: an image of this device whose last owner let it go, with its view and
+            // its own memory; nothing uses them.
+            unsafe {
+                self.device.destroy_image_view(kept.view, None);
+                self.device.destroy_image(kept.image, None);
+                self.device.free_memory(kept.memory, None);
+            }
+        }
         for memory in self.image_memory.drain() {
             // SAFETY: an allocation of this device that its image gave up; bound to nothing.
             unsafe { self.device.free_memory(memory, None) };

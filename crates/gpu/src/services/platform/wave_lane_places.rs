@@ -5,7 +5,7 @@
 use ash::vk;
 
 use super::super::WaveRunner;
-use super::plan::copy_plan;
+use super::plan::{copy_plan, in_place_asked};
 use super::{LaneDispatch, LaneParts, LaneRange};
 
 /// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
@@ -100,12 +100,8 @@ impl WaveRunner {
     fn copied(&self, run: &LaneDispatch<'_>, align: u64) -> Vec<bool> {
         let fits = |it: &LaneRange| self.in_place(it, align).is_some();
         let fits: Vec<bool> = run.ranges.iter().map(fits).collect();
-        let local = vk::PhysicalDeviceType::DISCRETE_GPU;
-        copy_plan(
-            run.ranges,
-            &fits,
-            self.context.properties.device_type == local,
-        )
+        let local = self.context.properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
+        copy_plan(run.ranges, &fits, local && !in_place_asked())
     }
 
     /// Each range's place, its scratch slot taken.

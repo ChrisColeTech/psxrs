@@ -12,6 +12,7 @@ mod free_ranges;
 mod image;
 mod image_allocation;
 mod image_blocks;
+mod image_pool;
 // The draw tests' copy of this module has no lane path to make one.
 #[allow(dead_code)]
 mod local_buffer;
@@ -32,8 +33,8 @@ pub(super) use buffer::HostBuffer;
 pub(super) use commands::{Commands, Step};
 pub(super) use image::{Image, Parts};
 pub(super) use image_blocks::ImageBlocks;
-// The draw tests' copy of this module has no lane path to use it.
-#[allow(unused_imports)]
+pub(crate) use image_pool::ImagePool;
+#[allow(unused_imports)] // The draw tests' copy of this module has no lane path to use it.
 pub(super) use local_buffer::LocalBuffer;
 #[cfg(test)]
 pub(super) use memory_place::{is_device_local, memory_place};

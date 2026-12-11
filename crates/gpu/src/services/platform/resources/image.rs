@@ -117,7 +117,8 @@ impl Image {
         if !listed.is_empty() {
             info = info.push_next(&mut list);
         }
-        let allocation = Allocation::create(context, &info, (view_type, aspect), blocks)?;
+        let made = (&info, &listed[..]);
+        let allocation = Allocation::create(context, made, (view_type, aspect), blocks)?;
         Ok(Self {
             image: allocation.image,
             bytes: allocation.bytes,

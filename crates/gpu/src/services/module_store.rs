@@ -147,12 +147,17 @@ impl ModuleStore {
         self.path((kind, key)).is_file()
     }
 
-    /// What the store has given and kept, for the run's log.
+    /// What the store has given and kept, for the run's log. Refused records are named only
+    /// when there were some: the harness reads the word as a fault of the run
+    /// (`scripts/play_progress.py`), which a store that refused nothing is not.
     pub fn line(&self) -> String {
         let [given, missed, refused, kept] = self.counts.each_ref().map(|it| it.load(Relaxed));
+        let refused = match refused {
+            0 => String::new(),
+            count => format!(", {count} refused"),
+        };
         format!(
-            "module store {}: {given} records given, {missed} not found, {refused} refused, \
-             {kept} kept",
+            "module store {}: {given} records given, {missed} not found{refused}, {kept} kept",
             self.folder.display()
         )
     }

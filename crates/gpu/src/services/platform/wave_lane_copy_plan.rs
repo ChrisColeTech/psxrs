@@ -18,9 +18,17 @@
 use super::LaneRange;
 use super::places::{copied_alias, slot_bytes};
 
-/// The most bytes of one range, and of all of one dispatch's ranges, copied by choice.
-pub(super) const COPY_MOST: u64 = 4 << 20;
-pub(super) const COPIES_MOST: u64 = 16 << 20;
+/// The most bytes of one range, and of all of one dispatch's ranges, copied by choice. First
+/// Light's tiled lighting dispatch stores one range of 6.25 MiB (7 ms a dispatch in place).
+pub(super) const COPY_MOST: u64 = 8 << 20;
+pub(super) const COPIES_MOST: u64 = 32 << 20;
+
+/// **Diagnostic, never for play.** `PSXRS_DIAG_LANE_IN_PLACE=1` copies nothing by choice, so
+/// a picture or a time can be compared with every range that fits bound in place.
+pub(super) fn in_place_asked() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("PSXRS_DIAG_LANE_IN_PLACE").is_ok_and(|it| it == "1"))
+}
 
 /// Which ranges are copied: each one that does not fit in place (`fits`), and, on a card with
 /// memory of its own (`local`), each one that shares no bytes with a range of the dispatch

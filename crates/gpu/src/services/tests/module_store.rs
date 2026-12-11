@@ -28,6 +28,13 @@ fn a_miss_then_a_hit() {
     let again = ModuleStore::open_versioned(&folder, [1; 32]).unwrap();
     assert_eq!(again.fetch(KIND, key).unwrap(), b"module words");
     assert_eq!(counts(&store), [1, 1, 0, 1]);
+    // The run's line names refusals only when there were some: the harness reads the word
+    // as a fault.
+    let line = store.line();
+    assert!(
+        line.ends_with("1 records given, 1 not found, 1 kept"),
+        "{line}"
+    );
     std::fs::remove_dir_all(folder).unwrap();
 }
 
@@ -49,6 +56,7 @@ fn another_key_kind_or_version_misses() {
     std::fs::write(newer.path((KIND, key)), foreign).unwrap();
     assert_eq!(newer.fetch(KIND, key), None);
     assert_eq!(counts(&newer)[2], 1, "the foreign record was not refused");
+    assert!(newer.line().contains(", 1 refused, "), "{}", newer.line());
     std::fs::remove_dir_all(folder).unwrap();
 }
 
