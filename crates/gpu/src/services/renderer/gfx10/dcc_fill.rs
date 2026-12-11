@@ -3,12 +3,15 @@
 //! keys), and the target then reads as that code's colour. The keys are guest memory the
 //! device never writes, so the dispatch may store to them (`gfx10/dispatch/keys.rs`); after it
 //! the keys are read, and the device's target is filled with the colour after the draws
-//! before. Keys that aren't one fixed clear code are refused by name: 0x20 is the register
-//! clear colour, which a dispatch doesn't name, and 0xff (uncompressed) says the texels are in
-//! memory, which doesn't hold them. The codes are `dcc_start.rs`'s (rps5e `ps5gpu/src/dcc.rs`).
+//! before. Keys of 0x10 ("single") say each 256-byte block is its first texel: when those are
+//! all one colour, the target is filled with it (`dcc_single.rs`). Other keys that aren't one
+//! fixed clear code are refused by name: 0x20 is the register clear colour, which a dispatch
+//! doesn't name, and 0xff (uncompressed) says the texels are in memory, which doesn't hold
+//! them. The codes are `dcc_start.rs`'s (rps5e `ps5gpu/src/dcc.rs`).
 
 use os::GuestAccess;
 
+use super::dcc_single::{self as single, SINGLE};
 use super::dcc_start::colour;
 use super::refuse;
 use crate::model::Error;
@@ -66,7 +69,16 @@ impl DeviceRenderer {
         guest.read(address, &mut keys)?;
         let code = keys.first().copied().unwrap_or(0);
         let one = keys.iter().all(|key| *key == code);
-        let found = one.then(|| colour(code, [0; 4], order)).flatten();
+        let found = match code {
+            SINGLE if one => {
+                let layout = Layout {
+                    level,
+                    ..target.layout
+                };
+                Some(single::colour_of(&Target { layout, ..*target }, guest)?)
+            }
+            _ => one.then(|| colour(code, [0; 4], order)).flatten(),
+        };
         let Some(color) = found.filter(|_| code != 0x20) else {
             return refuse(format!(
                 "a dispatch filled the DCC keys at {address:#x} of the target at {at:#x}, drawn \

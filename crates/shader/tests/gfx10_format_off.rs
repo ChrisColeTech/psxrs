@@ -106,13 +106,10 @@ fn a_store_only_one_thread_runs_may_be_at_one_place() {
 }
 
 #[test]
-fn a_store_two_threads_or_all_run_at_one_place_is_refused() {
+fn a_store_two_threads_or_all_run_at_one_place_is_approved() {
+    // The console leaves their order open too (D1 step 2).
     for (compare, guard) in [(&BELOW_2[..], true), (&IS_0[..], false)] {
-        let error = checked(compare, guard).expect_err("refused");
-        assert!(
-            error.contains("two threads may store to the same"),
-            "{error}"
-        );
+        checked(compare, guard).expect("stores that meet");
     }
 }
 

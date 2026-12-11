@@ -1,7 +1,9 @@
-//! A dispatch that stores into a depth target's stencil plane is refused by name. The plane's
-//! memory holds what was drawn once its texels were read back for a dispatch that loads it
-//! (`renderer/gfx10/stencil_back.rs`), but the device's image does not take what a dispatch
-//! stores in memory, so a store would leave its copy stale without a word.
+//! A dispatch that stores into a depth target's stencil plane and also loads it is refused by
+//! name. The plane's memory holds what was drawn once its texels were read back for a dispatch
+//! that loads it (`renderer/gfx10/stencil_back.rs`), but the device's image does not take what
+//! a dispatch stores in memory, so such a store would leave its copy stale without a word. A
+//! dispatch that only stores is a fill (`keys.rs`, `renderer/gfx10/stencil_fill.rs`): the
+//! device's plane becomes what it left in memory.
 
 use shader::{BoundMemory, DispatchModule};
 
@@ -23,7 +25,8 @@ pub(super) fn first_store(
     })
 }
 
-/// Refuses a dispatch whose module stores through a binding in a depth target's stencil plane.
+/// Refuses a dispatch whose module stores through a binding in a depth target's stencil plane
+/// and also loads through it.
 pub(super) fn refuse_stores(
     module: &DispatchModule,
     bindings: &[BoundMemory],
@@ -33,15 +36,19 @@ pub(super) fn refuse_stores(
         return Ok(());
     };
     let accesses = module.accesses();
-    let stores = |binding: u32| accesses.iter().any(|it| it.binding == binding && it.stores);
+    let uses = |binding: u32, stores: bool| {
+        let mut found = accesses.iter().filter(|it| it.binding == binding);
+        found.any(|it| it.stores == stores)
+    };
+    let stores = |binding: u32| uses(binding, true) && uses(binding, false);
     let host = source.host()?;
     let renderer = host.renderer()?;
     let plane = |address, bytes| renderer.stencil_target(address, bytes);
     match first_store(bindings, stores, plane) {
         None => Ok(()),
         Some((binding, target)) => Err(refused(&format!(
-            "stores through binding {binding} into the stencil plane of the depth target at \
-             {:#x}: the device's copy of the plane would be stale",
+            "stores through binding {binding}, which it also loads, in the stencil plane of the \
+             depth target at {:#x}: the device's copy of the plane would be stale",
             target.address
         ))),
     }

@@ -5,11 +5,9 @@
 
 use super::super::Translator;
 use super::super::image_address::Cursor;
+use super::LAYER_COORDINATE;
 use crate::constants::opcodes::mimg;
 use crate::model::{Error, ImageControl, Instruction, Operand, Operation};
-
-/// A layer is the third coordinate.
-const LAYER_COORDINATE: u8 = 2;
 
 impl Translator<'_> {
     pub(super) fn store_image(

@@ -6,7 +6,7 @@ mod control;
 mod image_addresses;
 mod operand;
 
-pub use buffer_format::{BufferFormat, NumberFormat};
+pub use buffer_format::{BufferFormat, Layout, NumberFormat};
 pub use control::{
     BufferControl, Control, Dimension, DppControl, ExportTarget, ImageControl, SdwaControl,
     SdwaSelect, SdwaUnused,

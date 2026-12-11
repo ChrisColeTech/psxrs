@@ -3,6 +3,8 @@
 //! rules are `translate/image_address.rs`'s.
 
 mod array_plane;
+mod phi_leaves;
+mod phi_sample;
 mod sampler_word;
 mod table_image;
 
@@ -90,11 +92,23 @@ impl Translator<'_> {
         instruction: &Instruction,
         control: ShapedImage,
     ) -> Result<(), Error> {
-        let control = self.array_over_plane(instruction, control);
-        let image = self.shaped_resource(instruction, &control)?;
         let Some(("mimg", number)) = operation(instruction) else {
             return Err(self.untranslated(instruction));
         };
+        let memory = matches!(
+            number,
+            mimg::IMAGE_STORE
+                | mimg::IMAGE_STORE_MIP
+                | mimg::IMAGE_LOAD
+                | mimg::IMAGE_LOAD_MIP
+                | mimg::IMAGE_GET_RESINFO
+        ) || crate::model::gfx10::ATOMICS.contains(&number);
+        // A T# or S# a lane's path chose: a sample for each leaf (`image/phi_leaves.rs`).
+        if !memory && let Some(leaves) = self.phi_leaves(instruction)? {
+            return self.phi_sample(instruction, control, leaves);
+        }
+        let control = self.array_over_plane(instruction, control);
+        let image = self.shaped_resource(instruction, &control)?;
         match number {
             mimg::IMAGE_STORE | mimg::IMAGE_STORE_MIP => {
                 let level = number == mimg::IMAGE_STORE_MIP;

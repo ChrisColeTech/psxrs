@@ -42,8 +42,13 @@ impl Translator<'_> {
     /// a write for every lane that EXEC has on, and EXEC held then what it holds now, so each
     /// lane that is on made the write, whatever the followed lane's own predicate shows.
     pub(in crate::translate) fn wrote_under(&self, select: ValueId, exec: ValueId) -> bool {
-        let has_lane = self.not_empty == Some(exec) || self.known(exec) == Some(true);
-        has_lane && self.shared.exec_writes.get(&select) == Some(&exec)
+        self.exec_has_lane(exec) && self.shared.exec_writes.get(&select) == Some(&exec)
+    }
+
+    /// EXEC `exec` has a lane: a branch on it found it not empty, it is every lane, or it holds
+    /// lane 0 of the wave (`lane_zero.rs`).
+    fn exec_has_lane(&self, exec: ValueId) -> bool {
+        self.not_empty == Some(exec) || self.known(exec) == Some(true) || self.lane_zero_on(exec)
     }
 
     /// Conditions 1 and 2.
@@ -52,8 +57,8 @@ impl Translator<'_> {
         exec: ValueId,
         condition: ValueId,
     ) -> bool {
-        let has_lane = self.not_empty == Some(exec) || self.known(exec) == Some(true);
-        has_lane && (self.implies(exec, condition) || self.parts_hold(exec, condition))
+        self.exec_has_lane(exec)
+            && (self.implies(exec, condition) || self.parts_hold(exec, condition))
     }
 
     /// Every part of the AND `condition` is implied by EXEC, or is the same in every lane and

@@ -176,3 +176,18 @@ pub(super) fn depth_target(depth: DepthSpec) -> TargetSpec {
     } = depth;
     target
 }
+
+/// A stencil face of the key as Vulkan's state (`pipeline.rs`).
+pub(super) fn stencil_state((operations, compare, numbers): &Face) -> vk::StencilOpState {
+    let [fail_op, pass_op, depth_fail_op] = *operations;
+    let [compare_mask, write_mask, reference] = *numbers;
+    vk::StencilOpState {
+        fail_op,
+        pass_op,
+        depth_fail_op,
+        compare_op: *compare,
+        compare_mask,
+        write_mask,
+        reference,
+    }
+}

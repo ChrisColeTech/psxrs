@@ -136,8 +136,7 @@ impl Translator<'_> {
         let a = self.unary(UnaryOp::HalfToFloat, a)?;
         let b = self.unary(UnaryOp::HalfToFloat, b)?;
         let outcome = self.compare_values(Domain::Float, outcomes, a, b)?;
-        let lane = self.exec(instruction)?;
-        let result = self.and(lane, outcome)?;
+        let result = self.masked_outcome(instruction, outcome)?;
         match number & COMPARE_EXEC != 0 {
             true => self.write_mask(instruction, Operand::ExecLo, result),
             false => self.write_mask(instruction, instruction.destination, result),

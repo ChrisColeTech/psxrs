@@ -10,10 +10,12 @@
 //! The element is the format's components, each from its channel's register or 0 past the
 //! store's channels, converted and packed (`pack.rs`); it is stored as dwords
 //! (`translate/buffer_stores.rs`), with its record checked as any `idxen` store's. An element
-//! under a dword (formats 1-19: 8, 16 and 8_8 bits), the scaled number formats, the reserved
-//! numbers and swizzled addressing are refused by number.
+//! under a dword (formats 1-19: 8, 16 and 8_8 bits) is two masked updates of its dword
+//! (`part.rs`). The scaled number formats, the reserved numbers and swizzled addressing are
+//! refused by number.
 
 mod pack;
+mod part;
 mod small_float;
 
 use crate::constants::BUFFER_DESCRIPTOR_DWORDS;
@@ -115,10 +117,12 @@ impl Translator<'_> {
         Ok((high, control))
     }
 
-    pub(super) fn formatted_store(
+    /// `half` is `Some(high)` for a D16 store (`formatted_half.rs`): `high` for `_hi_x`.
+    pub(super) fn store_format(
         &mut self,
         instruction: &Instruction,
         channels: u8,
+        half: Option<bool>,
     ) -> Result<(), Error> {
         let Operand::Sgpr(resource) = instruction.sources[1] else {
             return Err(self.untranslated(instruction));
@@ -141,11 +145,22 @@ impl Translator<'_> {
         let Operand::Vgpr(data) = instruction.destination else {
             return Err(self.untranslated(instruction));
         };
-        let registers = (0..channels).map(|channel| Operand::Vgpr(data.wrapping_add(channel)));
-        let values: Result<Vec<_>, _> = registers
-            .map(|register| self.read(instruction, register))
-            .collect();
-        let values = values?;
+        let values = match half {
+            None => {
+                let registers =
+                    (0..channels).map(|channel| Operand::Vgpr(data.wrapping_add(channel)));
+                let values: Result<Vec<_>, _> = registers
+                    .map(|register| self.read(instruction, register))
+                    .collect();
+                values?
+            }
+            Some(high) => {
+                let Some(format) = BufferFormat::of(number) else {
+                    return Err(self.error(instruction, FIELD_BUFFER, refused()));
+                };
+                self.half_values(instruction, data, channels, high, format)?
+            }
+        };
         // An invalid format (0) stores the registers as dwords (reference-matched: rps5e
         // `memory.rs` `format_store`); a known one its element (`pack.rs`).
         let element = match BufferFormat::of(number) {
@@ -158,6 +173,11 @@ impl Translator<'_> {
         };
         let mut dwords = *instruction;
         dwords.class = Class::Mubuf;
-        self.store_dwords(&dwords, &element)
+        // An element under a dword shares it with other threads' (`part.rs`).
+        let bytes = BufferFormat::of(number).map(|format| format.bytes());
+        match (bytes, element.first()) {
+            (Some(bytes @ 1..=2), Some(element)) => self.store_part(&dwords, *element, bytes as u8),
+            _ => self.store_dwords(&dwords, &element),
+        }
     }
 }

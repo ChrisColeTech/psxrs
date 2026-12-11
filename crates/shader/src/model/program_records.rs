@@ -8,12 +8,18 @@ use super::{TexelAtomic, ValueId, WordPath};
 /// rule for the V# (`translate/gfx10/buffer_atomic.rs`), over `inside`, the offset inside the
 /// record (with `indexed`, the record's index is `idxen`'s; else it is 0 and `inside` the byte
 /// address). The dispatch's check matches that rule to each V# (`dispatch_updates.rs`).
+///
+/// `part` is `Some(bytes)` for one of the two updates (`And` with the inverted mask, then `Or`
+/// with the element) of a store of a sub-dword element: the dword's byte address is the
+/// element's own, `bytes` its width, and the store has no range rule of the module's (the
+/// dispatch's check proves the element inside its binding, as it does a dword store).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DwordUpdate {
     pub op: TexelAtomic,
     pub result: Option<ValueId>,
     pub inside: ValueId,
     pub indexed: bool,
+    pub part: Option<u8>,
 }
 
 /// A dword stored with `idxen` at a slot a counter gave: the record's index is `result` (what

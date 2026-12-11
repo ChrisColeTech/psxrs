@@ -5,21 +5,9 @@ mod access;
 
 pub use super::memory_place::Place;
 use super::memory_place::texel;
-use super::{Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
+pub(crate) use super::memory_place::writes_memory;
+use super::{DwordUpdate, Error, Operation, Program, ResourcePlan, ValueId, ValueKind};
 pub use access::MemoryAccess;
-
-/// Whether an operation may write memory. Every one but these counts, one added later
-/// included. The group's shared memory isn't the console's memory: no binding is it.
-pub(crate) fn writes_memory(operation: &Operation) -> bool {
-    !matches!(
-        operation,
-        Operation::Export { .. }
-            | Operation::Discard { .. }
-            | Operation::Shared { .. }
-            | Operation::Barrier { .. }
-            | Operation::End
-    )
-}
 
 /// Every access of a module. `live` marks the values it emits. An access with no rule is
 /// refused.
@@ -112,6 +100,9 @@ pub(crate) fn accesses(
             scalar: place.value().is_some_and(|id| program.scalar.contains(&id)),
             value: matches!(place, Place::Texel(..)).then_some(ValueId(at as u32)),
             guard: None,
+            guarded: place
+                .value()
+                .is_some_and(|id| program.range_checked.contains(&id)),
             reordered: program.reordered.contains(&ValueId(at as u32)),
         });
     }
@@ -139,6 +130,7 @@ pub(crate) fn accesses(
                 scalar: false,
                 value: None,
                 guard: None,
+                guarded: false,
                 reordered: false,
             });
             continue;
@@ -156,6 +148,12 @@ pub(crate) fn accesses(
         let byte = *byte_offset;
         let slot = program.slots.iter().find(|slot| slot.place == byte);
         let (place, record) = match (update, slot) {
+            (
+                Some(DwordUpdate {
+                    part: Some(bytes), ..
+                }),
+                _,
+            ) => (Place::Part(byte, *bytes), record(byte)),
             (Some(update), _) => {
                 let place = Place::Update {
                     op: update.op,
@@ -181,6 +179,7 @@ pub(crate) fn accesses(
             scalar: false,
             value: None,
             guard: *guard,
+            guarded: program.range_checked.contains(&byte),
             reordered: false,
         });
     }

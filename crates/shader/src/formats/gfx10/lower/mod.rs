@@ -6,6 +6,7 @@
 mod atomic;
 mod compares;
 mod export;
+mod format_rows;
 mod half;
 mod image;
 mod memory;

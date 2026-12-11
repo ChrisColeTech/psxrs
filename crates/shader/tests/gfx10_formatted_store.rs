@@ -128,15 +128,16 @@ fn every_format_with_a_rule_passes_its_check_and_spirv_val() {
         }
         passed += 1;
     }
-    // 0, and the formats of whole dwords but the scaled ones.
-    assert_eq!(passed, 37);
+    // 0, the formats of whole dwords but the scaled ones (36), and the 13 of an element under a
+    // dword (8, 16 and 8_8 bits: two masked updates, `gfx10_part_stores`) but the scaled ones.
+    assert_eq!(passed, 50);
 }
 
 /// Any other format, and a store outside a dispatch, is refused by name.
 #[test]
 fn other_formats_are_refused_by_number() {
-    // 16_16_16_16 USCALED, and 8_8 UNORM (an element under a dword).
-    for format in [67, 14] {
+    // 16_16_16_16 USCALED, and 8 USCALED (an element under a dword, a scaled number).
+    for format in [67, 3] {
         let error = compile_dispatch(&fill(format))
             .expect_err("refused")
             .to_string();

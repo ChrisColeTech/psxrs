@@ -12,6 +12,7 @@ mod device_name;
 mod device_order;
 mod dispatch;
 mod driver_settings;
+mod extras;
 mod gds;
 mod graphics;
 mod guest_import_calls;

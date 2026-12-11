@@ -9,28 +9,21 @@
 //! by translating the body, comparing the register file with the one at the header, and
 //! translating again with the changed registers carried, until none is left over.
 
+mod frame;
+mod latch;
 mod single_exit;
 mod snapshot;
 
 use std::ops::Range;
 
+pub(super) use frame::Frame;
+use latch::Ending;
+
 use super::Translator;
 use super::access::transient;
 use super::registers::Slot;
 use crate::constants::{FIELD_BRANCH, LOOP_PASS_LIMIT, LOOP_UNSETTLED, QUAD_DOUBT_LOOP};
-use crate::model::{Error, Instruction, Operand, ValueId};
-
-/// A loop being translated: its header's byte offset and the predicate under which the lane
-/// goes round again, the OR of the backward branches met so far.
-pub(super) struct Frame {
-    pub header: usize,
-    pub again: ValueId,
-    /// The lane's predicate at the header (a loop variable) and the one it arrived with.
-    pub entered: (ValueId, ValueId),
-    /// Why every thread of the group must turn the loop as often, if it must: the body has a
-    /// group barrier (`shared.rs`) or reads another lane (`dpp.rs`).
-    pub together: Option<&'static str>,
-}
+use crate::model::{Error, Instruction, Loop, Operand};
 
 impl Translator<'_> {
     /// Translates the instructions in `range`. `inside` says the range is a loop's body, whose
@@ -65,7 +58,7 @@ impl Translator<'_> {
                     self.start_reads();
                     let before = self.position();
                     self.instruction(instruction, index + 1 == instructions.len())?;
-                    self.check_order(instruction, before)?;
+                    self.order_load(instruction, before)?;
                     index += 1;
                 }
             }
@@ -84,9 +77,11 @@ impl Translator<'_> {
         if !self.reachable() {
             return Ok(());
         }
-        let (arrived, edges_before) = (self.active, self.pending.clone()); // The registers the body changes: those carried round, and those with nothing to
+        let (arrived, edges_before) = (self.active, self.pending.clone());
+        // The registers the body changes: those carried round, and those with nothing to
         // carry (undefined before the loop, consumed by interpolation, or changing type).
         let (mut carried, mut fresh): (Vec<Operand>, Vec<Operand>) = (Vec::new(), Vec::new());
+        let mut latched = 0;
         for _ in 0..LOOP_PASS_LIMIT {
             // A variable's first value is defined before the loop.
             for key in &carried {
@@ -98,7 +93,8 @@ impl Translator<'_> {
                 }
             }
             let snapshot = self.snapshot();
-            let changed = self.pass(instructions, head..latch + 1, &carried, &fresh)?;
+            let body = head..latch + 1;
+            let changed = self.pass(instructions, body, (&carried, &fresh), latched)?;
             // What the end of a turn left in shared memory meets the start of the next.
             if changed.is_empty() && self.shared.unsettled {
                 self.restore(snapshot);
@@ -108,8 +104,16 @@ impl Translator<'_> {
                 if self.new_doubts(&snapshot.doubts) {
                     return Err(self.error(header, FIELD_BRANCH, QUAD_DOUBT_LOOP));
                 }
-                self.join_single_exit(arrived, &edges_before);
-                return Ok(());
+                // A thread that is done goes on turning, so the predicate its exits make at the
+                // last turn is not its own: only one exit's `arrived` is, else the exits latch.
+                match self.ending(header, arrived, &edges_before, latched)? {
+                    Ending::Done => return Ok(()),
+                    Ending::Latch(exits) => {
+                        self.restore(snapshot);
+                        latched = exits;
+                        continue;
+                    }
+                }
             }
             // A pair the body turns from word to mask may start as the mask it reads as.
             let to_mask: Vec<Operand> = (changed.iter())
@@ -143,10 +147,11 @@ impl Translator<'_> {
         &mut self,
         instructions: &[Instruction],
         body: Range<usize>,
-        carried: &[Operand],
-        fresh: &[Operand],
+        (carried, fresh): (&[Operand], &[Operand]),
+        latched: usize,
     ) -> Result<Vec<(Operand, bool)>, Error> {
-        let opened = self.open(carried, fresh)?;
+        let before = self.pending.clone();
+        let mut opened = self.open(carried, fresh, latched)?;
         let again = self.flag(false)?;
         let header = &instructions[body.start];
         self.frames.push(Frame {
@@ -154,6 +159,7 @@ impl Translator<'_> {
             again,
             entered: opened.active(),
             together: None,
+            by_votes: true,
         });
         // The header and the end of the loop are joins.
         self.not_empty = None;
@@ -165,14 +171,26 @@ impl Translator<'_> {
         self.shared.leave_loop(header.offset);
         let frame = self.frames.pop();
         let together = frame.as_ref().and_then(|frame| frame.together);
+        let by_votes = frame.as_ref().is_some_and(|frame| frame.by_votes);
         let again = frame.map_or(again, |frame| frame.again);
         ran?;
-        let changed = self.close(opened, again, carried, fresh)?;
-        if let (true, Some(recorded)) = (changed.is_empty(), self.program.loops.last().cloned()) {
-            self.check_wave_loop(header, &recorded)?;
+        self.latch_exits(header, &mut opened, &before)?;
+        let groupable = together.is_some() && by_votes;
+        let changed = self.close(opened, again, (carried, fresh), groupable)?;
+        let recorded = self.program.loops.last().cloned();
+        // The scalars are checked against the thread's own `again`, not the group's.
+        if let (true, Some(recorded)) = (changed.is_empty(), &recorded) {
+            self.check_wave_loop(
+                header,
+                &Loop {
+                    again,
+                    ..recorded.clone()
+                },
+            )?;
         }
         if let (true, Some(reason)) = (changed.is_empty(), together) {
-            self.check_loop_together(header, again, reason)?;
+            let repeats = recorded.map_or(again, |recorded| recorded.again);
+            self.check_loop_together(header, repeats, reason)?;
         }
         Ok(changed)
     }

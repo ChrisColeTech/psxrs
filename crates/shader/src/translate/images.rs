@@ -2,6 +2,8 @@
 
 #[path = "image_store.rs"]
 mod image_store;
+#[path = "resource_values.rs"]
+mod resource_values;
 
 use super::Translator;
 use super::image_address::Cursor;
@@ -18,7 +20,7 @@ use crate::model::{
 
 /// A depth compare gives one number, in channel 0.
 const COMPARE_CHANNELS: u8 = 0b0001;
-/// A layer is the third coordinate.
+/// A layer is the third coordinate (`image_store.rs` too).
 const LAYER_COORDINATE: u8 = 2;
 
 impl Translator<'_> {
@@ -36,11 +38,7 @@ impl Translator<'_> {
         let supplied = registers.words(location, IMAGE_DESCRIPTOR_SHORT_DWORDS);
         let kind = supplied.map(|words| words[3] >> IMAGE_TYPE_SHIFT);
         if registers.assume_2d_images {
-            return Ok(if layered {
-                ImageShape::Layers
-            } else {
-                ImageShape::Plane
-            });
+            return Ok([ImageShape::Plane, ImageShape::Layers][usize::from(layered)]);
         }
         let reason = match kind {
             // Type 0 is no image: the T# names a null resource, which the console's image

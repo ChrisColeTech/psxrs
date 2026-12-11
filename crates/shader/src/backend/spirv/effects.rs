@@ -166,10 +166,11 @@ impl Emitter<'_> {
                     op,
                     dword,
                     value,
+                    compare,
                     guard,
                     result,
                     gds,
-                } => self.shared_effect(*op, *dword, *value, *guard, *result, *gds)?,
+                } => self.shared_effect(*op, (*dword, *value, *compare), *guard, *result, *gds)?,
                 Operation::Barrier { group: true, .. } => self.group_barrier()?,
                 // Only orders this thread's values after its effects (`loops.rs`, `stretch`).
                 Operation::Barrier { group: false, .. } => {}

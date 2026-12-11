@@ -45,6 +45,22 @@ impl Translator<'_> {
             }
             return Ok(());
         }
+        if number == ds::DS_CMPST_RTN_B32 {
+            // `tmp = MEM[addr]; MEM[addr] = tmp == DATA ? DATA2 : tmp; return tmp`: the first
+            // data register is the comparand, the second the value.
+            self.before_shared(instruction, Access::Write(SharedOp::CompareSwap))?;
+            let bytes = self.shared_address(instruction, u32::from(offsets))?;
+            let dword = self.shared_dword(bytes)?;
+            let compare = self.read(instruction, instruction.sources[1])?;
+            let value = self.read(instruction, instruction.sources[2])?;
+            let update = (dword, value, Some(compare));
+            let found =
+                self.shared_update_with(instruction, SharedOp::CompareSwap, update, (true, false))?;
+            if let Some(found) = found {
+                self.write(instruction, instruction.destination, found)?;
+            }
+            return Ok(());
+        }
         if let Some((_, dwords, unit)) = PAIRS.iter().find(|row| row.0 == number) {
             let [first, second] = [offsets & 0xff, offsets >> 8].map(|o| u32::from(o) * unit);
             return self.shared_pair(instruction, stores(number), *dwords, [first, second]);

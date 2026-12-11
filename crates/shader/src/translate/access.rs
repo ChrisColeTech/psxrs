@@ -31,10 +31,7 @@ impl Translator<'_> {
         }
         let slot = match self.slot(operand) {
             Some(slot) => slot.clone(),
-            None => {
-                let reason = format!("source {operand:?} is not translated");
-                return Err(self.error(instruction, FIELD_OPERAND, reason));
-            }
+            None => return self.unslotted(instruction, operand),
         };
         match slot {
             Slot::Value(id) => Ok(id),
@@ -45,6 +42,8 @@ impl Translator<'_> {
                 }
                 Ok(id)
             }
+            Slot::Undefined if let Some(word) = self.high_word(instruction, operand)? => Ok(word),
+            Slot::Undefined if let Some(word) = self.ballot_high(instruction, operand)? => Ok(word),
             Slot::Undefined => self.undefined_read(instruction, operand),
             Slot::Missing(why) => {
                 let reason = format!("reads {operand:?}: {why}");

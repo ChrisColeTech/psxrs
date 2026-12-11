@@ -31,6 +31,8 @@
 
 #[path = "draw_shared.rs"]
 pub(super) mod draw_shared;
+#[path = "shared_update.rs"]
+mod shared_update;
 #[path = "thread_private.rs"]
 pub(super) mod thread_private;
 
@@ -39,8 +41,8 @@ pub(super) use super::shared_state::{Access, Shared};
 use crate::constants::gfx10::FIELD_SHARED;
 use crate::constants::{BYTE_TO_DWORD_SHIFT, WAVE32_LANES, opcodes::sopp};
 use crate::model::{
-    BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, SharedOp,
-    ValueId, ValueKind,
+    BinaryOp, Error, Generation, Instruction, Operation, ShaderBinary, ShaderStage, ValueId,
+    ValueKind,
 };
 
 /// The SOPP operations `signal` takes.
@@ -77,7 +79,7 @@ impl Translator<'_> {
             // shadPS4 `ir/passes/shared_memory_barrier_pass.cpp:101-123`).
             let looped = self.gfx7_dispatch() && !self.frames.is_empty();
             let group = !self.shared.thread_private() && !looped;
-            self.barrier(instruction, group)?;
+            self.barrier(instruction, group, false)?;
         }
         self.shared.note(access);
         Ok(())
@@ -100,10 +102,18 @@ impl Translator<'_> {
         let in_loop = !self.frames.is_empty();
         self.shared
             .open(instruction.offset, values, effects, in_loop);
-        self.barrier(instruction, true)
+        self.barrier(instruction, true, true)
     }
 
-    pub(super) fn barrier(&mut self, instruction: &Instruction, group: bool) -> Result<(), Error> {
+    /// A barrier the program has (`explicit`, `s_barrier`) or the translator adds between
+    /// accesses of shared memory. A loop with the first is not served by a group vote: some
+    /// thread would meet a barrier of the program that its wave never reaches.
+    pub(super) fn barrier(
+        &mut self,
+        instruction: &Instruction,
+        group: bool,
+        explicit: bool,
+    ) -> Result<(), Error> {
         let ends_inside = self.binary.registers.dispatch;
         if group && ends_inside.is_some_and(|entry| entry.ends_inside_group) {
             let reason = "a group barrier in a dispatch that may end inside a group has no rule";
@@ -116,9 +126,10 @@ impl Translator<'_> {
         self.shared.restore((false, None));
         if group {
             let reason = "a group barrier in a loop that may turn more often in some threads";
-            self.frames
-                .iter_mut()
-                .for_each(|frame| frame.together = Some(reason));
+            self.frames.iter_mut().for_each(|frame| {
+                frame.together = Some(reason);
+                frame.by_votes &= !explicit;
+            });
         }
         Ok(())
     }
@@ -166,35 +177,5 @@ impl Translator<'_> {
         let lane = self.with(BinaryOp::Add, lane, shift as u32)?;
         let lane = self.with(BinaryOp::And, lane, WAVE32_LANES - 1)?;
         self.word(ValueKind::Shuffle { value: word, lane })
-    }
-
-    /// Stores or updates a dword under the lane's predicate. An update the program reads
-    /// gives the word it found. With `gds` it is the Global Data Share, the console's own
-    /// memory kept on the device (`backend/spirv/gds.rs`).
-    pub(super) fn shared_update(
-        &mut self,
-        instruction: &Instruction,
-        op: SharedOp,
-        dword: ValueId,
-        value: ValueId,
-        returns: bool,
-        gds: bool,
-    ) -> Result<Option<ValueId>, Error> {
-        self.check_effect(instruction)?;
-        let lane = self.lane()?;
-        let guard = (self.known(lane) != Some(true)).then_some(lane);
-        let result = match returns {
-            true => Some(self.word(ValueKind::UpdateResult)?),
-            false => None,
-        };
-        self.program.block.push(Operation::Shared {
-            op,
-            dword,
-            value,
-            guard,
-            result,
-            gds,
-        });
-        Ok(result)
     }
 }

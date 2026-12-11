@@ -76,7 +76,7 @@ impl Translator<'_> {
 
     /// Whether a lane bit is the same in every lane of the wave: made of SCC and VCC branch
     /// bits and votes (`kept_words`), and values `same_in_every_lane`.
-    fn wave_uniform(&self, bit: ValueId) -> Result<bool, Error> {
+    pub(in crate::translate) fn wave_uniform(&self, bit: ValueId) -> Result<bool, Error> {
         let mut open = vec![bit];
         while let Some(part) = open.pop() {
             let kept = &self.registers.kept;

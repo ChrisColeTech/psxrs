@@ -7,8 +7,8 @@ use super::Translator;
 use crate::constants::gfx10::FIELD_SHARED;
 use crate::constants::gfx10_opcodes::{OPERATIONS, ds};
 use crate::model::{
-    Class, Error, Generation, Input, Instruction, ShaderBinary, ShaderStage, SubgroupOp, ValueId,
-    ValueKind, ValueType,
+    Carry, Class, Error, Generation, Input, Instruction, ShaderBinary, ShaderStage, SubgroupOp,
+    ValueId, ValueKind, ValueType,
 };
 
 /// The group is one wave and every data-share access is `ds_*_addtid_b32`.
@@ -36,7 +36,11 @@ impl Translator<'_> {
     /// Whether a value is the same in every thread of the group: made of constants, the
     /// dispatch's words, the group's numbers and loop variables whose first and next values
     /// are (a variable is taken to be while its own next value is checked).
-    pub(super) fn same_in_group(&self, value: ValueId) -> Result<bool, Error> {
+    pub(super) fn same_in_group(
+        &self,
+        value: ValueId,
+        open_carries: &[Carry],
+    ) -> Result<bool, Error> {
         let mut open = vec![value];
         let mut seen = HashSet::new();
         while let Some(id) = open.pop() {
@@ -50,6 +54,7 @@ impl Translator<'_> {
                 | ValueKind::UserData(_)
                 | ValueKind::TableWord(_)
                 | ValueKind::Input(Input::GroupId(_))
+                | ValueKind::Subgroup(SubgroupOp::AnyInGroup, _)
                 | ValueKind::Buffer { .. }
                 | ValueKind::BuiltBuffer { .. }
                 | ValueKind::Image { .. }
@@ -66,6 +71,7 @@ impl Translator<'_> {
                 ValueKind::Subgroup(SubgroupOp::Any, _) if !self.gfx7_dispatch() => {}
                 ValueKind::Carried => {
                     let carries = self.program.loops.iter().flat_map(|found| &found.carried);
+                    let carries = carries.chain(open_carries);
                     let Some(carry) = carries.into_iter().find(|carry| carry.variable == id) else {
                         return Ok(false);
                     };
@@ -88,6 +94,12 @@ impl Translator<'_> {
         Ok(true)
     }
 
+    /// The loop condition that every thread of the group turns together: any thread's `again`.
+    /// A thread whose own `again` is false goes on turning with its predicate off.
+    pub(super) fn group_again(&mut self, again: ValueId) -> Result<ValueId, Error> {
+        self.bit(ValueKind::Subgroup(SubgroupOp::AnyInGroup, again))
+    }
+
     /// A loop with a group barrier, or a read of another lane, must turn as often in every
     /// thread of the group. One whose condition may differ between threads is made to: in a
     /// gfx7 compute program it goes round again while any invocation of the group does
@@ -102,7 +114,7 @@ impl Translator<'_> {
         again: ValueId,
         reason: &'static str,
     ) -> Result<(), Error> {
-        if self.same_in_group(again)? {
+        if self.same_in_group(again, &[])? {
             return Ok(());
         }
         // gfx7's waves of 64 only (docs/waves/W2c.md §2): gfx10's keep their refusal.

@@ -19,4 +19,8 @@ pub struct MemoryAccess {
     pub guard: Option<ValueId>,
     /// This load follows a store through the same V# in its stretch (`Program::reordered`).
     pub reordered: bool,
+    /// The module checks the access against its V#'s range itself (`Program::range_checked`): its
+    /// address is more than the dispatch's words and the thread's numbers make, and the check
+    /// places it no more than that.
+    pub guarded: bool,
 }

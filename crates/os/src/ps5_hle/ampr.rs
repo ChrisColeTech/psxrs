@@ -8,6 +8,7 @@ mod amm;
 mod amm_pool;
 mod amm_ranges;
 mod amm_records;
+pub(crate) mod amm_resident;
 pub(crate) mod amm_time;
 mod buffer;
 mod commands;
@@ -46,6 +47,7 @@ pub(super) fn register(
         engine::counters(),
     );
     let pool = Arc::new(Mutex::new(amm_pool::Pool::default()));
+    amm_resident::publish(&pool);
     let parts = |amm, lanes| engine::Parts {
         memory: Arc::clone(&memory),
         reader: Arc::clone(&reader),

@@ -120,6 +120,8 @@ impl Translator<'_> {
                 result: None,
                 inside,
                 indexed,
+                // The module's own range rule (`inside`) bounds it: not a `part` of the check's.
+                part: None,
             };
             self.program.block.push(Operation::StoreDword {
                 resource: buffer,

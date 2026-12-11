@@ -17,6 +17,7 @@ mod doubt_truth;
 mod doubts;
 mod dpp;
 mod dpp_write;
+mod exec_masked;
 mod export;
 mod flow;
 mod gds;
@@ -99,6 +100,8 @@ pub(crate) struct Translator<'a> {
     pending: BTreeMap<usize, Vec<ValueId>>,
     /// The cube face numbers computed so far (`v_cubeid_f32` results).
     faces: HashSet<ValueId>,
+    /// The mask bits made as an outcome ANDed with EXEC (`exec_masked.rs`).
+    exec_masked: HashSet<ValueId>,
     plan: LoopPlan,
     /// The loops whose bodies are being translated, outermost first.
     frames: Vec<Frame>,
@@ -185,16 +188,6 @@ impl Translator<'_> {
         }
         let id = self.word(ValueKind::Constant(value))?;
         self.constants.insert(value, id);
-        Ok(id)
-    }
-
-    /// One IR value per distinct resource, however many instructions use it.
-    pub(super) fn resource(&mut self, ty: ValueType, kind: ValueKind) -> Result<ValueId, Error> {
-        if let Some(id) = self.resources.get(&kind) {
-            return Ok(*id);
-        }
-        let id = self.program.add_value(ty, kind.clone())?;
-        self.resources.insert(kind, id);
         Ok(id)
     }
 }

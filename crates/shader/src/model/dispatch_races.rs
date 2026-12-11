@@ -5,6 +5,7 @@ use super::dispatch_descriptors::Descriptors;
 use super::dispatch_memory::{DispatchMemory, MemoryRange};
 use super::dispatch_module::{DispatchModule, Threads, refuse};
 use super::dispatch_own_dwords::{checks_itself, dword_place};
+use super::dispatch_parts::part_store;
 use super::dispatch_records::check_record;
 use super::dispatch_slots::SlotPlace;
 use super::dispatch_texels::{TexelPlace, texel_place};
@@ -31,10 +32,13 @@ pub(super) enum StorePlace {
     Atomic(Option<ThreadAddress>),
     /// A record at a slot a counter gave each thread (`dispatch_slots.rs`).
     Slot(SlotPlace),
-    /// An access whose address the dispatch's words and the thread's numbers don't place: the
-    /// device's robust access bounds it by the binding (a load reads 0 past it, a store's
-    /// out-of-range write is dropped). A store is legal GCN behaviour — several lanes may
-    /// store the same dword and the device does last-writer-wins — so it is emitted unchecked.
+    /// A sub-dword element's first byte and width (`dispatch_parts.rs`).
+    Part(ThreadAddress, u8),
+    /// An access the module checks against its V#'s range itself (`dispatch_guarded.rs`).
+    Guarded,
+    /// An access the dispatch's words and the thread's numbers don't place: robust access bounds
+    /// it by the binding (a load past it reads 0, a store past it is dropped). Lanes may store
+    /// one dword, the last writer winning as on GCN, so it is emitted unchecked.
     Raw,
 }
 
@@ -93,15 +97,7 @@ impl DispatchModule {
                             StorePlace::Atomic(None)
                         }
                     };
-                    stores.push(Store {
-                        binding,
-                        range,
-                        place,
-                        stores: true,
-                        single: false,
-                        reordered: false,
-                        robust: false,
-                    });
+                    stores.push(Store::new((binding, range), place, true));
                     continue;
                 }
                 // A load no store meets is read where it is, outside the image too.
@@ -116,24 +112,21 @@ impl DispatchModule {
                             "a load through binding {binding} at a texel that threads share"
                         ));
                     }
-                    stores.push(Store {
-                        binding,
-                        range,
-                        place: match joint {
-                            true => StorePlace::Joint,
-                            false => StorePlace::Texel(place),
-                        },
-                        stores: access.stores,
-                        single: false,
-                        reordered: false,
-                        robust: false,
-                    });
+                    let place = match joint {
+                        true => StorePlace::Joint,
+                        false => StorePlace::Texel(place),
+                    };
+                    stores.push(Store::new((binding, range), place, access.stores));
                     continue;
                 }
                 Place::Dword(id) => (id, DWORD, DWORD),
                 Place::Byte(id) => (id, 1, DWORD),
-                Place::Bytes(id, count) => (id, 1, u64::from(count)),
+                Place::Bytes(id, count) | Place::Part(id, count) => (id, 1, u64::from(count)),
             };
+            if access.guarded {
+                stores.push(self.guarded_store(access, (binding, range), descriptors)?);
+                continue;
+            }
             let address = match addresses.get(id) {
                 Some(address) => address,
                 // Out of range, the module reads 0 itself (`translate/gfx10/guest/bounded.rs`).
@@ -168,6 +161,11 @@ impl DispatchModule {
                 return refuse(format!(
                     "a {what} may be out of range, past 0x{size:x} bytes of binding {binding}"
                 ));
+            }
+            if let Place::Part(_, count) = access.place {
+                let part = part_store((binding, range), (address, count), threads.largest)?;
+                stores.push(part);
+                continue;
             }
             if unit == 1 && !byte_read && !address.whole_dwords(threads.largest) {
                 let text = format!("a {what} through binding {binding} isn't at a whole dword");

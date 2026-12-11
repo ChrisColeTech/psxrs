@@ -11,7 +11,7 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::pixel::exporting;
-use gfx10_support::{group_ir, vccz_program};
+use gfx10_support::{group_effects, group_ir, vccz_program};
 use shader::{SubgroupOp, ValueKind, compile, compile_dispatch};
 
 fn votes(program: &shader::Program, op: SubgroupOp) -> usize {
@@ -95,31 +95,91 @@ fn a_pixel_program_votes_over_its_subgroup_unless_it_reads_other_lanes() {
     assert!(error.contains("reads other lanes"), "{error}");
 }
 
-/// s6 = 0; LOOP: `v_cmpx_lt_u32 s6, v0` (lanes leave), out when EXEC is empty;
-/// `v_cmp_gt_u32 vcc, 5, v0`, `s_cbranch_vccz` past `s_mov_b32 s5, 9`; s6 += 1; round while
-/// s6 < 4. A wave of 64's vote in a loop whose threads leave at different turns.
-const IN_A_LOOP: [u32; 10] = [
+/// s5 = 3; s[10:11] = EXEC; v1 = v4 = 0; s6 = 0; LOOP: `v_cmpx_lt_u32 s6, v0` (lanes leave),
+/// out when EXEC is empty; v1 += 1; `v_cmp_gt_u32 vcc, 5, v0`, `s_cbranch_vccz` past
+/// `s_mov_b32 s5, 9`; v4 += s5; s6 += 1; `s_branch` back (the loop's only way out is the empty
+/// EXEC); EXEC back; each thread stores v1 (the turns it stayed: `v0`) and v4 at `16 v0`. A wave
+/// of 64's vote in a loop whose threads leave at different turns.
+const IN_A_LOOP: [u32; 21] = [
+    0xbe85_0383,
+    0xbe8a_047e,
+    0x7e02_0280,
+    0x7e08_0280,
     0xbe86_0380,
     0x7da2_0006,
-    0xbf88_0006,
+    0xbf88_0007,
+    0x4a02_0281,
     0x7d88_0085,
     0xbf86_0001,
     0xbe85_0389,
+    0x4a08_0805,
     0x8006_8106,
-    0xbf0a_8406,
-    0xbf85_fff8,
+    0xbf82_fff7,
+    0xbefe_040a,
+    0x3422_0084,
+    0xe070_1000,
+    0x8000_0111,
+    0xe070_1004,
+    0x8000_0411,
     0xbf81_0000,
 ];
 
 #[test]
-fn a_vote_the_group_may_not_reach_together_is_refused() {
-    // In a loop that may turn more often in some threads: a barrier some threads skip.
+fn a_vote_in_a_loop_the_threads_leave_unevenly_turns_until_none_wants_another() {
+    // In a loop that may turn more often in some threads, a vote across the wave of 64 needs
+    // every thread at its barriers: the loop turns until no thread of the group wants another
+    // turn (`translate/carry.rs`, `group_again`). Each thread's stores are the 64-lane
+    // interpreter's (the ISA's definition), the IR evaluated for the 64 threads.
     let mut binary = vccz_program::binary(0, 64);
     binary.code = IN_A_LOOP.iter().flat_map(|w| w.to_le_bytes()).collect();
-    let error = compile_dispatch(&binary).expect_err("refused").to_string();
+    let module = compile_dispatch(&binary).unwrap_or_else(|e| panic!("{e}"));
+    assert!(support::spirv_val(module.words_to_validate()), "spirv-val");
+    assert_eq!(votes(module.program(), SubgroupOp::AnyInGroup), 1);
+    assert_eq!(votes(module.program(), SubgroupOp::AnyInWave), 1);
+    let recorded = &module.program().loops;
+    assert!(recorded.iter().all(|it| matches!(
+        module.program().values[it.again.0 as usize].kind,
+        ValueKind::Subgroup(SubgroupOp::AnyInGroup, _)
+    )));
+    // By the ISA (the interpreter has no `v_cmpx`): EXEC only narrows, so lane `t` stays in
+    // `t` turns; in each of the first 4 turns some lane below 5 is still in, so the vote lets
+    // the wave write s5 = 9, which it keeps, and every lane that is in adds it.
+    let user = [0x10_0000, 0, 0x1000, 3 << 28];
+    let found = group_effects::evaluate(module.program(), (64, &user, 64), 0);
+    for thread in 0..64u32 {
+        let stayed = thread;
+        let place = 16 * thread;
+        let own = &found.stores[thread as usize];
+        assert_eq!(own.get(&place), Some(&stayed), "thread {thread}: {own:?}");
+        assert_eq!(
+            own.get(&(place + 4)),
+            Some(&(9 * stayed)),
+            "thread {thread}"
+        );
+    }
+    // With a way out besides the empty EXEC (a counted back branch) a thread that is done
+    // would leave by the edge of the last turn, which is not its own: each exit latches
+    // (`translate/iterate/latch.rs`; the stores after such a loop are `gfx10_loop_exits`).
+    let two_exits = [
+        0xbe86_0380u32,
+        0x7da2_0006,
+        0xbf88_0006,
+        0x7d88_0085,
+        0xbf86_0001,
+        0xbe85_0389,
+        0x8006_8106,
+        0xbf0a_8406,
+        0xbf85_fff8,
+        0xbf81_0000,
+    ];
+    let mut binary = vccz_program::binary(0, 64);
+    binary.code = two_exits.iter().flat_map(|w| w.to_le_bytes()).collect();
+    let module = compile_dispatch(&binary).unwrap_or_else(|e| panic!("{e}"));
+    assert!(support::spirv_val(module.words_to_validate()), "spirv-val");
+    let latches = module.program().loops.iter().map(|it| it.carried.len());
     assert!(
-        error.contains("vote across a wave of 64, in a loop"),
-        "{error}"
+        latches.max().is_some_and(|most| most >= 3),
+        "the exits latch"
     );
     let compare = vccz_program::CASES[0].1;
     // A group of 32 threads: half a wave of 64.

@@ -36,11 +36,21 @@ impl Translator<'_> {
             let byte_offset = self.dword_after(bytes, index)?;
             let step = self.note_record(record, byte_offset, index)?;
             self.check_effect(instruction)?;
-            dwords.push((step, byte_offset, value));
+            let bytes_on = u32::from(index) * DWORD_BYTES as u32;
+            let inside =
+                self.inline_inside(instruction, control, (&descriptor, byte_offset), bytes_on)?;
+            dwords.push((step, byte_offset, value, inside));
         }
         self.lane_store(|this, lane| {
-            for &(step, byte_offset, value) in &dwords {
+            for &(step, byte_offset, value, inside) in &dwords {
                 let lane = this.slot_guard(&descriptor, (step, byte_offset), lane)?;
+                let lane = match inside {
+                    Some(inside) => {
+                        this.program.range_checked.push(byte_offset);
+                        this.and(lane, inside)?
+                    }
+                    None => lane,
+                };
                 let guard = (this.known(lane) != Some(true)).then_some(lane);
                 this.program.block.push(Operation::StoreDword {
                     resource: buffer,

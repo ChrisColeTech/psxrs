@@ -2766,6 +2766,153 @@ at 0 4; HTILE draw refusal (mine) 2; no render target 2; images a dispatch can't
 `0x105ef60000`/`0x1060220000` is in that log, `grep -n "1060220000\|62f2c13c"`; the design above
 stands) and 4. The keep-awake script is killed.
 
+### Handover (successor 13 to successor 14; branch `wave-gta6-picture`, 2026-12-08)
+
+**Done since the p25diag handover (every item has its own test; gates read on the merged tree;
+commit subjects are `W-GTA6 ...`):** owed `colors.rs` test and the diagnostic's wait skip
+(`82f71a27`); WP0a, every diagnostic refusal line ends `[<user words>; PM4 word N of the buffer
+at A]` (`5b742e44`); WP2 step 1 classification of the descriptor refusals (in `GTA6-PLAN.md`
+under WP2); WP6: 16_16 float target with DCC (`a53e36a1`), depth bias `0x2de-0x2e3`
+(`770af42a`, `renderer/gfx10/bias.rs`), `ALPHA_TO_MASK_DISABLE` `0x810`, `BLEND_BYPASS`, a
+read-only plane's write base (`e2a41531`), a depth surface whose HTILE a dispatch rewrote as
+cleared counts as cleared in full (`2153924d`, `htile_fill.rs` `cleared_in_full`);
+WP5 renderer half: the spec for the shader crate in `RDNA.md` (`de81fca8`), the device's
+compute derivatives and conservative rasterization (`21652262`, `platform/extras.rs`),
+conservative rasterization `0x313 = 0x6001` (`a76e8ce2`, `renderer/gfx10/conservative.rs`),
+32_32 DCC key sizing (`8f4b5762`, `model/gfx10/surfaces/levels.rs` `level_blocks`, texel bytes
+scale the block's rows).
+
+**Left, in order:**
+1. **Diagnostic rerun once the lead says WP1 (waterfall) has landed**, on the merged tree, full
+   route: compare the counts of "a draw that uses what the depth surface at A held, and nothing
+   was drawn there" (25 in p26diag) and "DCC keys all 0x10, not a clear code" (6). If they
+   fall, they were consequences of skipped work; if not, they are the picture agent's: a
+   no-HTILE depth surface or DCC target the title fills by compute or by the CPU that we then
+   read as "what it held" (`depth_start.rs`, `dcc_start.rs`; AnyPS5 takes a no-HTILE surface
+   that holds one float, and a target whose keys prove a clear).
+2. **The HTILE dispatch half**: `62f2c13c` (dispatch `0x14a41ff00`, listing from
+   `gfx10_inspect_dumps`: it replaces each HTILE word whose low nibble is 0 with user word s4
+   and keeps the others) on a surface our draws wrote is refused, because our draws never
+   update HTILE so its memory is stale. Emulating it needs per-tile "drawn" state on the
+   device image (cleared tiles take the new clear depth; drawn tiles keep theirs).
+3. Still refused, not mine or needing the shader crate: `0x30e`/`0x30f` quad sample masks
+   (a screen-door checkerboard `0xffff` / `0xffff0000`; AnyPS5 applies it in the pixel shader,
+   `quadSampleMask`; needs a discard by `(x & 1, y & 1)`), integer colour targets
+   (`0x50404` R8_UINT, `0x1005042c` 32_32 uint: the pixel program must export integers),
+   gather-with-level and implicit LOD in compute (the module's, per the RDNA.md spec; the
+   renderer side is done and needs no binding), the 13 constant-buffer V# and 5 all-zero V#
+   vertex-fetch refusals (the shader crate / consequences).
+4. **WP8**: profile the three loading pauses (13.6 s, 571 ms, 777 ms) and then, once a run
+   reaches player control, add movement inputs to `gta6-play` and measure fps over minutes of
+   movement against the 30 fps bar. The watchdog rule is unchanged (do not investigate
+   `f_14847c190`; if it fires or a stall nears 30 s, patch that one function per title, logged
+   loudly, with a test).
+
+**Where the runs and lists are** (not in git; delete when done): p25diag `build/play/
+20261207-142949-p25diag`, p26diag `build/play/20261207-145627-p26diag` (its lines:
+`build/p26diag-refusals.txt` 892 first-meeting lines, `build/p26diag-desc.txt` the descriptor
+subset, `build/p25diag-refusals.txt`, `build/p25diag-totals.txt`), p27 (production, no skipping,
+`build/play/*p27`) stopped at 444 s on dispatch `c7982181`'s check ("the address of a load through
+binding 1 needs more than the dispatch's words", user words `[107b9510, 10, 4bed8d68, 10]`), the
+shader agent's. Listings of the descriptor programs: `target/shader-gfx10-listings` (made with
+`PSXRS_GFX10_TITLE='E:\Games\PS5\Grand Theft Auto VI PPSA38500 v01.002.001'
+PSXRS_GFX10_ONLY=<hashes> cargo test --release -p shader --test gfx10_inspect_dumps`); my
+classifier script is in the old scratchpad `desc_class.py` (reads those listings; prints only).
+
+**Commands.** Worktree `D:\Projects\psxrs-gta6-picture`, merge `gameplay-60fps` first. After a
+gpu change: `cargo build --release -p cli`, then `target\release\psxrs-build.exe relink --outdir
+D:\Projects\psxrs\target\packages\gta6-slots --priority below --machine` with
+`PSXRS_LLVM_MINGW=D:\Projects\psxrs\dist\psxrs\toolchain\llvm-mingw` (0 objects compiled). Run:
+`Start-Process py -ArgumentList 'scripts/play.py','gta6-play','--source',
+'D:\Projects\psxrs\target\packages\gta6-slots','--bus','04','--label','pN','--env',
+'PSXRS_LIFT_PROFILE=20'[,'--env','PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1']` redirecting output to
+`build\play-pN.log`; stop = first `gpu-commands:` line of `build/play/<run>/player.out.txt`; a run
+takes 450-730 s. **Keep awake:** the scratchpad `awake2.ps1` (`SetThreadExecutionState`, then
+sleeps): `Start-Process pwsh -ArgumentList '-NoProfile','-File',"`"<path>`"",'-Seconds','3500'
+-WindowStyle Hidden -PassThru` (quote the path: it has a space), kill it by PID after. Check
+`tasklist` for the owner's games first. Gates (read every line): `cargo fmt -p gpu --check`,
+`cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace
+--no-fail-fast`, `cargo test -p cli --test style` (200-line sources; **`pipeline.rs`,
+`fixed.rs`, `build.rs`, `gfx10.rs`, `device_features.rs` sit at or near the limit**). Device
+tests (bus 04, validation layer): `PSXRS_VULKAN=1 PSXRS_GPU_BUS=04
+VK_LAYER_PATH=D:\Projects\RecompLauncherEngine\build\tools\vksdk-x\Bin
+VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation cargo test -p gpu --lib -- --test-threads=1`
+(412 tests, 0 validation messages at `8f4b5762`).
+
+**Open assumptions, unverified on the game:** the four draws with write bases 0 (`e2a41531`)
+are assumed to set the read-only bits of `DB_DEPTH_VIEW` (else still refused by name); the
+depth-bias constant factor is taken in the depth format's own units (`0x1e9` D32, `0xf0` D16)
+as AnyPS5 does, not measured against the console; the conservative overestimate is the
+device's 1/512 pixel (the title's `0x6001`); the 16_16 and 32_32 float clear texels are read as
+halves and floats from `CB_COLOR_CLEAR_WORD0/1` (no console measurement); DCC key rows scale
+with texel bytes (AnyPS5 `DccMipKeySlice`), and the 32_32 case is checked only against that
+formula. No run has used any of this yet: the next production run (p28) on the merged tree is
+the first.
+
+### Successor 14 (picture track, branch `wave-gta6-picture`, from `f89aa03b` + merge of `gameplay-60fps` `6fd754ee`)
+
+**Runs on the merged tree** (bus 04, owner at the PC, no other game running; keep-awake script
+alive for each; none of the runs got input I did not send):
+
+| Run | What | Result |
+|---|---|---|
+| p28diag | full route, `PSXRS_DIAG_SKIP_REFUSED_DISPATCHES=1` | frames stopped at 587 s, quit at 617 s; list in `GTA6-PLAN.md` 6.1 (755 lines, 283 programs not compiling, 55 draw lines) |
+| p28 | production | 672 s, 30 fps all along; stop: dispatch `94382e5b` (`0x14a41c200`, [4096,1,1], initiator `0x61`, PM4 word 110 of the buffer `0x104b5e00d0`): stores through binding 0 into the stencil plane of the depth target `0xfbc1b70000` |
+| p29 | production, stencil fill in | 489 s; stop: dispatch `45d3cf4c` (`0x1074348e00`, [16,16,1], initiator `0x41`, PM4 word 307 of `0x104b0000d0`), a copy (`image_load_mip` to `image_store`): "guest memory read: `0x80404000000`+`0x1fe0000`: `0x80404180000` has no view (not mapped)". The T# is the 3840 x 2160 target at `0x80404000000` |
+| p31 | production, + PRT query + no-HTILE depth | 701 s (30 fps all along); stop: dispatch `94382e5b` again, [256,1,1], PM4 word 1505 of `0x104c0800d0`: it filled the DCC keys at `0xfbd0341000` of the drawn target `0xfbcede0000` with 0x10 (not a fixed clear code) |
+| p32 | production, + single keys | 425 s; stop: dispatch `86973c2e` (`0x1055c1ce00`, [2048,2048,1], PM4 word 863 of `0x104b4400d0`): a T# in memory at `0xfbc97e0000` read through keys at `0xfbcad40000`, 0x00 x 65536 and 0xff x 32768 |
+| p33 | production, + mixed keys | 554 s (one dip to 20 fps at 394 s, back to 30); stop: `c7982181` again (user words `[107d8010, 10, 4c098d68, 10]`) |
+| p34 | production, merged with `0acb2df4` (the shader agent's D1 steps) | 449 s; `c7982181` ran; stop: dispatch `44c73da7` (`0x1074341a00`, user words `[107dea90, 10, 4b4d8d30, 10]`, [1,1,1], initiator `0x41`, PM4 word 1596 of `0x104b4c00d0`): `v_mbcnt_hi_u32_b32: Sgpr(10) read as an integer holds lanes outside this block` (word 0x67): the shader agent's |
+| p30 | production, both in | 440 s; stop: dispatch `c7982181` (`0x1074341200`, user words `[107df310, 10, 4c0d8d68, 10]`, PM4 word 1532 of `0x104c0c00d0`), "dispatch check: the address of a load through binding 1 needs more than the dispatch's words": the shader agent's; **not deterministic** (p27, p30 and p33 stop on it, p28, p29, p31 pass it; p34 passes it after the D1 steps) |
+
+**Fixes (each with tests; gates on the merged tree):**
+- **Stencil plane fill** (`renderer/gfx10/stencil_fill.rs`, `dispatch/keys.rs`,
+  `platform/render/zeros.rs` `fill_stencil`): a dispatch that only stores into a depth target's
+  stencil plane is a fill (a stencil clear by compute). After it ran, the plane's memory is read;
+  one byte over the whole plane: the device's stencil becomes that byte in every level (depth
+  stays) and the plane counts as synced; a partial store or a mixed plane is refused by name. A
+  dispatch that loads and stores the plane stays refused.
+- **Holes of a partially resident range** (`renderer/gfx10/mapped_read.rs`, `os`
+  `ps5_hle/ampr/amm_resident.rs`): the texels of a dispatch's image are read page by page when a
+  whole read fails, and pages with no view read as zeros **only when the whole range is inside
+  a PRT range the title made with the AMM's `MapAsPrt`** (`os::partially_resident`, the AMM
+  pool's `is_prt`); otherwise the error that names the page stays. One log line counts the
+  zeroed bytes. The surface of p29 (`0x80404000000`, 3840 x 2160 RGBA, in the AMM window
+  `0x800_0000_0000`) was NOT confirmed to be a PRT range before the run: if it is not, the fix
+  now refuses it by name again and p31 shows it (a console would fault there).
+- **No-HTILE depth surfaces** (`renderer/gfx10/depth_plane.rs`; the "25" lines): a new depth
+  surface without HTILE starts as its planes when every depth texel (Z_32_FLOAT or Z_16) is one
+  value in [0, 1] and the stencil plane is one byte (AnyPS5 `uniformWord` / `uniformByte`);
+  anything else is refused by name. The plane's padding bytes count: a fill that covers only the
+  texel area and leaves the 64 KiB block's padding different would still be refused (p31 tells).
+
+- **Single DCC keys, 0x10** (`renderer/gfx10/dcc_single.rs`): AnyPS5's `ClearSingle`: each
+  256-byte block of the surface is its first texel. A dispatch that fills a drawn target's keys
+  with it (`94382e5b`, p31), or a new target whose keys all say it, reads as that colour when
+  every block's first texel is one (8_8_8_8, 16_16, 32_32 float); blocks that differ are
+  refused by name.
+- **A T# in memory read through keys that mix 0x00 and 0xff** (`texture_keys.rs`, `86973c2e`,
+  p32): the 256 bytes of each 0x00 key become zeros in memory, the keys 0xff. Any other code is
+  still refused with the codes found. Assumption: key i covers surface bytes `256 * i`.
+
+**Answer on the 25 + 6** (p28diag, `GTA6-PLAN.md` 6.1): they did not fall with the shader
+refusals. The 25 are now built (above). The 6 "DCC keys all `0xff`, uncompressed: its texels
+are in memory" (colour target `0xfba8ca0000`, keys `0xfba9ba0000`) need a new colour target to
+start from its memory texels, an upload the device has no path for (a target starts with one
+colour, `dcc_start.rs`); not built, waits for a production run to reach it (none has, p28-p34).
+The keys that the production runs did meet were 0x10 and the 0x00/0xff mix (built above).
+
+**Open assumptions (unverified on the game):** whether `0x80404000000` is a PRT range (the
+hole read has never run on the game: p31 to p34 did not meet it again; with
+`os::partially_resident` false it refuses by name, as the console would fault there; on the
+console an unbacked page of a PRT range reads zero, an unmapped one faults); the single-key
+blocks and the mixed-key zeroing both take a key to cover 256 linear surface bytes; the PRT
+hole reading above; the no-HTILE
+depth planes (what the title's fill writes in the padding); the stencil fill's whole-plane
+requirement (the plane bound by the dispatch's V# covers the drawn level's plane only; a target
+with several levels would be refused as partial or hold only the level's range); the fill's
+one byte is the plane's drawn-level range, all levels of the device image are cleared to it.
+
 ## Imports and static scans track (branch `wave-gta6`, batch 12, from `5440dfe6`)
 
 Owner: no whack-a-mole, work from complete lists. Scope change (lead): the static shader scan

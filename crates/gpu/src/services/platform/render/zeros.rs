@@ -117,6 +117,27 @@ impl RenderDevice {
         target.fresh = false;
         Ok(true)
     }
+
+    /// Fills every level of the stencil plane of the depth target at `address` with `stencil`
+    /// after every draw recorded before, and keeps its depth (a dispatch filled the plane's
+    /// memory, `renderer/gfx10/stencil_fill.rs`). Answers false when the device has no depth
+    /// target with a stencil plane there.
+    pub fn fill_stencil(&mut self, address: u64, stencil: u32) -> Result<bool, Error> {
+        self.finish(Flush::TargetCleared)?;
+        let Some(target) = self.targets.get_mut(&address) else {
+            return Ok(false);
+        };
+        let plane = target.image.aspect.contains(vk::ImageAspectFlags::STENCIL);
+        if !plane {
+            return Ok(false);
+        }
+        let (value, device) = (Fill { stencil, ..ZEROS }, &self.context.device);
+        let planes = (vk::ImageAspectFlags::STENCIL, ALL_LEVELS);
+        fill_planes(&mut self.fills, device, &mut target.image, value, planes)?;
+        target.writes += 1;
+        target.fresh = false;
+        Ok(true)
+    }
 }
 
 #[cfg(test)]

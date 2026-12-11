@@ -60,6 +60,7 @@ impl DispatchModule {
             samplers: descriptors.samplers,
             table_images: descriptors.tables,
             fetched,
+            unordered_stores: false,
         })
     }
 }

@@ -163,3 +163,43 @@ fn a_stencil_plane_is_read_back_and_the_target_stays() {
     );
     device.draw(&request).expect("the target stays");
 }
+
+/// A dispatch filled a stencil plane's memory (`renderer/gfx10/stencil_fill.rs`): every texel
+/// of the device's plane becomes that value, after the draws before it, and the depth stays.
+/// A colour target and an unknown address: false. Run with the validation layer.
+#[test]
+fn a_stencil_plane_is_filled_and_the_depth_stays() {
+    use crate::services::renderer::request::{DepthSpec, TargetSpec};
+    let Some(mut device) = device() else { return };
+    let depth = TargetSpec {
+        address: 0x8000,
+        width: SIDE,
+        height: SIDE,
+        format: vk::Format::D32_SFLOAT_S8_UINT,
+        levels: 1,
+        level: 0,
+        layers: 1,
+        layer: 0,
+    };
+    let mut request = draw((AT, SIDE), [1.0, 0.0, 0.0, 1.0], SIDE);
+    request.depth = Some(DepthSpec {
+        target: depth,
+        clear: Some(0.5),
+        stencil_clear: Some(7),
+        stencil_plane: None,
+    });
+    device.draw(&request).expect("drawn");
+    assert!(device.fill_stencil(0x8000, 0x2a).expect("filled"));
+    let planes = device
+        .read_stencil(0x8000)
+        .expect("read")
+        .expect("a stencil");
+    assert!(
+        planes.iter().all(|byte| *byte == 0x2a),
+        "{:?}",
+        &planes[..8]
+    );
+    assert!(!device.fill_stencil(AT, 1).expect("a colour target"));
+    assert!(!device.fill_stencil(0x7000, 1).expect("none"));
+    device.draw(&request).expect("the target stays");
+}

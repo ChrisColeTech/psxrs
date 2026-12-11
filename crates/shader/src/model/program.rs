@@ -56,12 +56,14 @@ pub enum Operation {
     },
     /// One dword of the group's shared memory (LDS); past its end nothing happens. An update
     /// returns the word it found in `result`, a `ValueKind::UpdateResult`, when one is read.
+    /// A `CompareSwap` stores `value` only where the word it found is `compare`.
     /// With `gds` it is the Global Data Share instead: the console's own memory, kept on the
     /// device across dispatches (`translate/shared.rs`, `backend/spirv/gds.rs`).
     Shared {
         op: SharedOp,
         dword: ValueId,
         value: ValueId,
+        compare: Option<ValueId>,
         guard: Option<ValueId>,
         result: Option<ValueId>,
         gds: bool,
@@ -74,63 +76,6 @@ pub enum Operation {
         group: bool,
     },
     End,
-}
-
-impl Operation {
-    pub fn operands(&self) -> Vec<ValueId> {
-        match self {
-            Self::StoreDword {
-                resource,
-                byte_offset,
-                value,
-                guard,
-                update,
-            } => [Some(*resource), Some(*byte_offset), Some(*value), *guard]
-                .into_iter()
-                .chain(update.map(|update| Some(update.inside)))
-                .chain(update.map(|update| update.op.compare()))
-                .flatten()
-                .collect(),
-            Self::StoreTexel {
-                image,
-                coordinates,
-                level,
-                values,
-                guard,
-            } => [*image]
-                .into_iter()
-                .chain(coordinates.iter().copied())
-                .chain(*level)
-                .chain(values.iter().copied())
-                .chain(*guard)
-                .collect(),
-            Self::AtomicTexel {
-                image,
-                coordinates,
-                op,
-                value,
-                guard,
-                ..
-            } => [*image]
-                .into_iter()
-                .chain(coordinates.iter().copied())
-                .chain([*value])
-                .chain(op.compare())
-                .chain(*guard)
-                .collect(),
-            Self::Export { values, guard, .. } => {
-                values.iter().chain([guard]).flatten().copied().collect()
-            }
-            Self::Discard { unless } => vec![*unless],
-            Self::Shared {
-                dword,
-                value,
-                guard,
-                ..
-            } => vec![*dword, *value].into_iter().chain(*guard).collect(),
-            Self::Barrier { .. } | Self::End => Vec::new(),
-        }
-    }
 }
 
 /// A loop variable: `variable` (a `ValueKind::Carried`) holds `initial` in the first
@@ -159,7 +104,6 @@ pub struct Program {
     pub block: Vec<Operation>,
     /// The loops, each a range of `values` and of `block`; they nest or are disjoint.
     pub loops: Vec<Loop>,
-    /// The formatted loads, in program order.
     pub formatted: Vec<FormattedLoad>,
     /// Where each gfx7 untyped load's V# is, in program order (`UntypedFormat`).
     pub untyped: Vec<WordPath>,
@@ -169,11 +113,14 @@ pub struct Program {
     pub slots: Vec<SlotStore>,
     /// Dwords loaded for some of their bytes, by the value that numbers them.
     pub byte_reads: Vec<ByteRead>,
-    /// The dword numbers of `s_buffer_load`s and the module's own-bounded ones (`bounded`).
+    /// The dword numbers of `s_buffer_load`s (range: stride x records; no record rule), and
+    /// those a module checks itself (`bounded`): the dword read, the number it places.
     pub scalar: Vec<ValueId>,
     pub bounded: Vec<(ValueId, ValueId)>,
-    /// What the module was compiled for: user-data word `index`, masked, is `value`. A
-    /// formatted store's V# sets them; a dispatch whose words differ needs another module.
+    /// Accesses the module range-checks itself: a load's read dword, a store's byte.
+    pub range_checked: Vec<ValueId>,
+    /// What the module was compiled for: user-data word `index`, masked, is `value` (a
+    /// formatted store's V#); a dispatch whose words differ needs another module.
     pub requires: Vec<UserWord>,
     /// The words a formatted store's V# in a table was compiled for (`BuiltFormat`).
     pub built_formats: Vec<BuiltFormat>,

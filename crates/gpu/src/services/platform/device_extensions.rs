@@ -1,7 +1,7 @@
 //! The optional device extensions: which the device lists, and the features of the ones that
 //! have a feature, chained to the device's creation when supported.
 
-use std::ffi::CStr;
+use std::ffi::{CStr, c_char};
 
 use ash::prelude::VkResult;
 use ash::vk;
@@ -9,6 +9,8 @@ use ash::vk;
 use super::context::vk_error;
 use super::depth_clamp;
 use super::device_features::Supported;
+use super::extras::DerivativesFeatures;
+use super::subgroups;
 
 /// How many optional extensions there are.
 pub(super) const COUNT: usize = 8;
@@ -40,6 +42,8 @@ pub(super) struct Chained {
     feedback: vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT<'static>,
     /// Maximal reconvergence, for a wave's OR over its lanes (`subgroups.rs`).
     reconvergence: vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR<'static>,
+    /// Derivatives in a compute stage (`extras.rs`).
+    derivatives: DerivativesFeatures,
 }
 
 impl Chained {
@@ -59,6 +63,7 @@ impl Chained {
                 .attachment_feedback_loop_layout(true),
             reconvergence: vk::PhysicalDeviceShaderMaximalReconvergenceFeaturesKHR::default()
                 .shader_maximal_reconvergence(true),
+            derivatives: DerivativesFeatures::new(true),
         }
     }
 
@@ -104,11 +109,32 @@ impl Chained {
         if supported.reductions {
             info = info.push_next(&mut self.reconvergence);
         }
+        if supported.extras.compute_derivatives {
+            info = info.push_next(&mut self.derivatives);
+        }
         info
     }
 }
 
 impl Supported {
+    /// The optional extensions to turn on.
+    pub(super) fn extensions(&self) -> impl Iterator<Item = *const c_char> {
+        let on = [
+            self.unrestricted_depth_range,
+            self.depth_clamp_control,
+            self.robust_buffers || self.image_tables,
+            self.alpha_targets,
+            self.barycentric,
+            self.guest_addresses,
+            self.mesh.is_some(),
+            self.feedback_loop,
+        ];
+        let pairs = OPTIONAL.into_iter().zip(on);
+        let optional = pairs.filter_map(|(name, on)| on.then_some(name.as_ptr()));
+        let reductions = subgroups::reduction_names(self.reductions);
+        optional.chain(reductions).chain(self.extras.names())
+    }
+
     /// The features to turn on: the ones every device must have, and these.
     pub(super) fn features(&self) -> vk::PhysicalDeviceFeatures {
         vk::PhysicalDeviceFeatures::default()

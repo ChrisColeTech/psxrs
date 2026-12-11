@@ -69,10 +69,10 @@ fn threads_of_a_block_may_share_a_texel_through_a_shifted_coordinate() {
 }
 
 #[test]
-fn a_joint_store_meets_no_other_store_to_its_binding() {
+fn a_joint_store_may_meet_another_store_to_its_binding() {
+    // Unordered on the console too (D1 step 2): approved, as nothing loads the image.
     let words = [&PLACES[..], &[HALVE_X], &STORE_3D, &PLACES[..], &STORE_3D].concat();
-    let error = run(&words, TYPE_3D).expect_err("two stores to one binding");
-    assert!(error.contains("the same place"), "{error}");
+    run(&words, TYPE_3D).expect("two stores to one binding");
 }
 
 #[test]

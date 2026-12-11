@@ -133,10 +133,14 @@ impl Layout {
     }
 
     /// One level's compression data, and the bytes of a block of it: a DCC key block is 4 KiB
-    /// for 512 x 512 four-byte texels, an HTILE block 32 KiB for 1024 x 512.
+    /// for 1 MiB of texels, 512 across (512 x 512 of four bytes, 512 x 256 of eight; AnyPS5
+    /// `DccMipKeySlice`), an HTILE block 32 KiB for 1024 x 512.
     fn level_blocks(&self, level: u32) -> (u64, u64) {
         let ((width, height), block) = match self.format {
-            Format::Color { .. } => (DCC_TEXELS, DCC_BLOCK_BYTES),
+            Format::Color { .. } => {
+                let rows = DCC_TEXELS.1 * 4 / self.format.texel_bytes();
+                ((DCC_TEXELS.0, rows), DCC_BLOCK_BYTES)
+            }
             Format::Depth(_) => (HTILE_TEXELS, HTILE_BLOCK_BYTES),
         };
         let across = up(self.width, level).div_ceil(width);

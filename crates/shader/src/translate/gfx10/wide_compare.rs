@@ -56,8 +56,7 @@ impl Translator<'_> {
             let greater = self.not(not_greater)?;
             outcome = self.or(outcome, greater)?;
         }
-        let lane = self.exec(instruction)?;
-        let result = self.and(lane, outcome)?;
+        let result = self.masked_outcome(instruction, outcome)?;
         let destination = if exec {
             Operand::ExecLo
         } else {

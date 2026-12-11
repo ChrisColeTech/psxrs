@@ -18,6 +18,7 @@ pub(super) fn put_raster(out: &mut WordWriter, raster: &Raster) {
         depth_minus_one_to_one,
         depth_clamp,
         depth_bias,
+        conservative,
     } = raster;
     for flag in [*cull_front, *cull_back, *front_clockwise] {
         out.flag(flag);
@@ -28,6 +29,7 @@ pub(super) fn put_raster(out: &mut WordWriter, raster: &Raster) {
     }
     put_option(out, depth_clamp.as_ref().map(|it| &it[..]));
     put_option(out, depth_bias.as_ref().map(|it| &it[..]));
+    out.flag(*conservative);
 }
 
 pub(super) fn take_raster(input: &mut WordReader) -> Read<Raster> {
@@ -40,6 +42,7 @@ pub(super) fn take_raster(input: &mut WordReader) -> Read<Raster> {
         depth_minus_one_to_one: input.flag()?,
         depth_clamp: take_option(input)?,
         depth_bias: take_option(input)?,
+        conservative: input.flag()?,
     })
 }
 

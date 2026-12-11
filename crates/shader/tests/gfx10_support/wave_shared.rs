@@ -119,6 +119,11 @@ impl Wave {
                 "ds_write_b64" => value | u64::from(self.vector[data + 1][lane]) << 32,
                 "ds_add_u32" => u64::from(old.wrapping_add(value as u32)),
                 "ds_max_rtn_u32" => u64::from(old.max(value as u32)),
+                // The first data register is the comparand, the second the new value.
+                "ds_cmpst_rtn_b32" => {
+                    let swap = self.vector[Self::vgpr(&instruction.sources[2])][lane];
+                    u64::from(if u64::from(old) == value { swap } else { old })
+                }
                 _ => value,
             };
             self.put(at, size, new);

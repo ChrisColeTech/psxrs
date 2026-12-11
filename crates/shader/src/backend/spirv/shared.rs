@@ -101,8 +101,7 @@ impl Emitter<'_> {
     pub(super) fn shared_effect(
         &mut self,
         op: SharedOp,
-        dword: ValueId,
-        value: ValueId,
+        (dword, value, compare): (ValueId, ValueId, Option<ValueId>),
         guard: Option<ValueId>,
         result: Option<ValueId>,
         gds: bool,
@@ -122,6 +121,7 @@ impl Emitter<'_> {
             None => inside,
         };
         let stored = self.id(value)?;
+        let compared = compare.map(|compare| self.id(compare)).transpose()?;
         let (then, merge) = (self.builder.id(), self.builder.id());
         let before = self.current_label()?;
         self.builder
@@ -133,7 +133,7 @@ impl Emitter<'_> {
         self.builder
             .begin_block(Some(then))
             .map_err(backend_error)?;
-        let found = self.update(op, pointer, stored, Scope::Workgroup)?;
+        let found = self.update(op, pointer, (stored, compared), Scope::Workgroup)?;
         self.builder.branch(merge).map_err(backend_error)?;
         self.builder
             .begin_block(Some(merge))

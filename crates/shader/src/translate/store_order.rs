@@ -32,6 +32,7 @@ impl Translator<'_> {
                 op: SharedOp::Store,
                 dword,
                 value,
+                compare: None,
                 guard,
                 result: None,
                 gds: false,

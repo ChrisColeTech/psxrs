@@ -82,9 +82,17 @@ fn no_two_threads_touch_one_dword() {
 /// A thread's dwords closer than the factor stay apart, so four bytes an element with two
 /// dwords written each is refused, and eight is accepted.
 #[test]
-fn overlapping_dwords_are_refused() {
-    let error = module(&program::scaled(4)).expect_err("refused");
-    assert!(error.contains("may turn more often"), "{error}");
+fn overlapping_dwords_need_the_group_to_turn_the_loop_together() {
+    // Threads that share a dword of shared memory get a barrier of the translator's own in
+    // the loop, which some threads leave early: the loop turns until none wants another turn
+    // (`translate/carry.rs`, `group_again`; a refusal before; shape only, the loop alone is
+    // proved by `gfx10_loop_bcnt`).
+    let compiled = module(&program::scaled(4)).expect("a loop that turns together");
+    let program = compiled.program();
+    assert!(program.loops.iter().any(|it| matches!(
+        program.values[it.again.0 as usize].kind,
+        shader::ValueKind::Subgroup(shader::SubgroupOp::AnyInGroup, _)
+    )));
     let module = module(&program::scaled(8)).expect("two dwords at 2 * element");
     assert_eq!(barriers(&module).0, 1, "the s_barrier");
 }

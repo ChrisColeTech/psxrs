@@ -15,13 +15,13 @@ impl Translator<'_> {
         &mut self,
         arrived: ValueId,
         before: &BTreeMap<usize, Vec<ValueId>>,
-    ) {
+    ) -> bool {
         // Where it was measured: 81 GTA VI vertex programs lost their scalar loop variables
         // (`kept_words`) to the new form of the predicate, which holds the same.
         let measured = self.binary.generation == Generation::Gfx10
             && self.binary.stage == ShaderStage::Compute;
         if !measured || self.known(self.active) != Some(false) {
-            return;
+            return false;
         }
         let grown = |target: &usize, edges: &Vec<ValueId>| {
             before
@@ -33,10 +33,11 @@ impl Translator<'_> {
             .map(|(target, _)| *target)
             .collect();
         let [target] = targets[..] else {
-            return;
+            return false;
         };
         let mut edges = before.get(&target).cloned().unwrap_or_default();
         edges.push(arrived);
         self.pending.insert(target, edges);
+        true
     }
 }

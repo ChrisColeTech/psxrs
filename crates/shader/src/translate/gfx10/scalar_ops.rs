@@ -36,6 +36,7 @@ impl Translator<'_> {
         let high = match operand {
             Operand::Sgpr(low) => Operand::Sgpr(low.saturating_add(1)),
             Operand::VccLo => Operand::VccHi,
+            Operand::ExecLo => Operand::ExecHi,
             Operand::Constant(word) => {
                 Operand::Constant(if word >> 31 == 0 { 0 } else { u32::MAX })
             }

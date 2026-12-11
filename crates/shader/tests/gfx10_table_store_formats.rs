@@ -11,11 +11,12 @@ mod gfx10_support;
 mod support;
 
 use gfx10_support::store_reference::{cases, expected};
+use gfx10_support::user_words::word;
 use shader::gfx10::{BufferFormat, NumberFormat};
 use shader::{
     BoundMemory, DispatchEntry, DispatchMemory, DispatchModule, DispatchSize, Generation,
-    MemoryRange, Operation, Program, ShaderBinary, ShaderRegisters, ShaderStage, ValueId,
-    ValueKind, compile_dispatch,
+    MemoryRange, Operation, ShaderBinary, ShaderRegisters, ShaderStage, TexelAtomic, ValueId,
+    compile_dispatch,
 };
 
 /// s_load_dwordx4 s[8:11], s[0:1], 0; v_lshl_add_u32 v4, s6, 6, v0; v_mov_b32 v0..v3, s2..s5;
@@ -85,39 +86,16 @@ fn module_for(channels: usize, control: u32) -> Result<DispatchModule, shader::E
     Ok(module)
 }
 
-/// A stored value, from user data and constants.
-fn word(program: &Program, user: &[u32], id: ValueId) -> u32 {
-    let at = |id| word(program, user, id);
-    match &program.values[id.0 as usize].kind {
-        ValueKind::Constant(value) => *value,
-        ValueKind::Flag(value) => u32::from(*value),
-        ValueKind::UserData(index) => user[usize::from(*index)],
-        ValueKind::Unary { op, value } => op.evaluate(at(*value)).expect("exact"),
-        ValueKind::Binary { op, left, right } => op.evaluate(at(*left), at(*right)).expect("exact"),
-        ValueKind::Compare {
-            domain,
-            mask,
-            left,
-            right,
-        } => u32::from(domain.compare(*mask, at(*left), at(*right))),
-        ValueKind::Logic { op, left, right } => {
-            u32::from(op.evaluate(at(*left) != 0, at(*right) != 0))
-        }
-        ValueKind::LogicNot { value } => u32::from(at(*value) == 0),
-        ValueKind::Select {
-            condition,
-            if_true,
-            if_false,
-        } => at([*if_false, *if_true][usize::from(at(*condition) != 0)]),
-        other => panic!("{other:?}"),
-    }
-}
-
 /// The dwords `module` stores for each case's registers.
 fn stored(module: &DispatchModule, channels: usize) -> Vec<Vec<u32>> {
     let program = module.program();
     let values: Vec<ValueId> = (program.block.iter())
         .filter_map(|it| match it {
+            // An element under a dword: the second update, `Or` with the element.
+            Operation::StoreDword {
+                update: Some(update),
+                ..
+            } if update.op != TexelAtomic::Or => None,
             Operation::StoreDword { value, .. } => Some(*value),
             _ => None,
         })
@@ -136,7 +114,8 @@ fn every_format_of_whole_dwords_stores_its_converted_components() {
         let format = BufferFormat::of(number);
         let scaled = format
             .is_some_and(|it| matches!(it.number, NumberFormat::Uscaled | NumberFormat::Sscaled));
-        let whole = format.is_some_and(|it| it.bytes().is_multiple_of(4));
+        // Whole dwords, or an element under a dword (two masked updates, `part.rs`).
+        let whole = format.is_some_and(|it| it.bytes() < 4 || it.bytes().is_multiple_of(4));
         for channels in 1..=4 {
             let found = module_for(channels, control(number));
             let Some(format) = format.filter(|_| whole && !scaled) else {

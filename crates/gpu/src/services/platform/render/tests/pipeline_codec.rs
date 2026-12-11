@@ -37,6 +37,7 @@ fn key() -> PipelineKey {
             depth_minus_one_to_one: true,
             depth_clamp: Some([7, 8]),
             depth_bias: None,
+            conservative: true,
         },
         depth_test: (true, false, 6),
         stencil: Some([

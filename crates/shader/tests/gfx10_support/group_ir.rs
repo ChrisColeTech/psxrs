@@ -1,8 +1,9 @@
-//! Evaluates a compute module's IR for every thread of one group at once, with no loops, as
-//! the device runs it: `Subgroup` over the 32 threads of a subgroup (`AnyInWave` over the two
-//! of a wave of 64), `SubgroupLane` the thread's place in its subgroup. Gives each thread's
-//! dword stores by byte offset. For the branches the translator turns into votes
-//! (`gfx10_vccz`).
+//! Evaluates a compute module's IR for every thread of one group at once, as the device runs
+//! it: `Subgroup` over the 32 threads of a subgroup (`AnyInWave` over the two of a wave of 64,
+//! `AnyInGroup` over the group), `SubgroupLane` the thread's place in its subgroup. A loop
+//! turns for the whole group at once (its `again` must be the same in every thread, as the
+//! translator's check requires; its effects are not evaluated). Gives each thread's dword
+//! stores by byte offset. For the branches the translator turns into votes (`gfx10_vccz`).
 
 use std::collections::BTreeMap;
 
@@ -11,20 +12,20 @@ use shader::{Input, Operation, Program, SubgroupOp, ValueKind};
 const SUBGROUP: usize = 32;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Value {
+pub(super) enum Value {
     None,
     Word(u32),
     Bit(bool),
 }
 
-fn word(value: Value) -> u32 {
+pub(super) fn word(value: Value) -> u32 {
     match value {
         Value::Word(word) => word,
         other => panic!("{other:?}"),
     }
 }
 
-fn bit(value: Value) -> bool {
+pub(super) fn bit(value: Value) -> bool {
     match value {
         Value::Bit(bit) => bit,
         other => panic!("{other:?}"),
@@ -53,9 +54,110 @@ pub fn stores_in_waves(
     user: &[u32],
     wave: usize,
 ) -> Vec<BTreeMap<u32, u32>> {
-    assert!(program.loops.is_empty(), "no loops");
     let mut values = vec![vec![Value::None; program.values.len()]; threads];
-    for (index, value) in program.values.iter().enumerate() {
+    assert!(program.loops.iter().all(|body| body.effects.is_empty()));
+    run(
+        program,
+        (threads, user, wave),
+        &mut values,
+        (0, program.values.len(), None),
+    );
+    let mut stored = vec![BTreeMap::new(); threads];
+    for operation in &program.block {
+        let Operation::StoreDword {
+            byte_offset,
+            value,
+            guard,
+            update: None,
+            ..
+        } = operation
+        else {
+            continue;
+        };
+        for (thread, found) in stored.iter_mut().enumerate() {
+            let on = guard.is_none_or(|guard| bit(values[thread][guard.0 as usize]));
+            if on {
+                let place = word(values[thread][byte_offset.0 as usize]);
+                found.insert(place, word(values[thread][value.0 as usize]));
+            }
+        }
+    }
+    stored
+}
+
+/// Evaluates the values `start..end` for every thread in order, and each loop that starts in
+/// them turn by turn: the threads turn it together (`again` must be the same in all of them),
+/// each loop variable taking its next value between turns.
+fn run(
+    program: &Program,
+    (threads, user, wave): (usize, &[u32], usize),
+    values: &mut [Vec<Value>],
+    (start, end, inside): (usize, usize, Option<usize>),
+) {
+    let mut next = start;
+    while next < end {
+        let starts = |index: &usize| program.loops[*index].values.start as usize == next;
+        let outer = (0..program.loops.len())
+            .filter(|index| Some(*index) != inside && starts(index))
+            .filter(|index| program.loops[*index].values.end as usize <= end)
+            .max_by_key(|index| program.loops[*index].values.end);
+        let Some(index) = outer else {
+            compute(program, (threads, user, wave), values, (next, &[]));
+            next += 1;
+            continue;
+        };
+        let body = &program.loops[index];
+        for carry in &body.carried {
+            for row in values.iter_mut() {
+                row[carry.variable.0 as usize] = row[carry.initial.0 as usize];
+            }
+        }
+        loop {
+            let (first, last) = (body.values.start as usize, body.values.end as usize);
+            run(
+                program,
+                (threads, user, wave),
+                values,
+                (first, last, Some(index)),
+            );
+            let again: Vec<bool> = values
+                .iter()
+                .map(|row| bit(row[body.again.0 as usize]))
+                .collect();
+            assert!(
+                again.iter().all(|it| *it == again[0]),
+                "the loop turns unevenly"
+            );
+            if !again[0] {
+                break;
+            }
+            for row in values.iter_mut() {
+                let held: Vec<Value> = body
+                    .carried
+                    .iter()
+                    .map(|it| row[it.next.0 as usize])
+                    .collect();
+                for (carry, value) in body.carried.iter().zip(held) {
+                    row[carry.variable.0 as usize] = value;
+                }
+            }
+        }
+        next = body.values.end as usize;
+    }
+}
+
+/// Value `index` for every thread (`shared`: the group's shared memory, by dword).
+pub(super) fn compute(
+    program: &Program,
+    (threads, user, wave): (usize, &[u32], usize),
+    values: &mut [Vec<Value>],
+    (index, shared): (usize, &[u32]),
+) {
+    let value = &program.values[index];
+    if value.kind == ValueKind::Carried {
+        return;
+    }
+    {
         let operand = |thread: usize, at: usize| values[thread][at];
         let mut row = Vec::with_capacity(threads);
         for thread in 0..threads {
@@ -90,20 +192,35 @@ pub fn stores_in_waves(
                 } else {
                     *if_false
                 }),
+                ValueKind::Unary { op, value } => {
+                    Value::Word(op.evaluate(word(at(*value))).expect("an exact operation"))
+                }
                 ValueKind::Subgroup(SubgroupOp::Lane(lane), given) => {
                     let first = thread / wave * wave;
                     operand(first + usize::from(*lane), given.0 as usize)
+                }
+                // The words of the subgroup's 32 threads, ORed.
+                ValueKind::Subgroup(SubgroupOp::Or, given) => {
+                    let first = thread / SUBGROUP * SUBGROUP;
+                    let words =
+                        (first..first + SUBGROUP).map(|other| operand(other, given.0 as usize));
+                    Value::Word(words.fold(0, |all, it| all | word(it)))
                 }
                 ValueKind::Subgroup(op, given) => {
                     let width = match op {
                         SubgroupOp::Any => SUBGROUP,
                         SubgroupOp::AnyInWave => 2 * SUBGROUP,
+                        SubgroupOp::AnyInGroup => threads,
                         other => panic!("{other:?}"),
                     };
                     let first = thread / width * width;
                     let any =
                         (first..first + width).any(|other| bit(operand(other, given.0 as usize)));
                     Value::Bit(any)
+                }
+                ValueKind::SharedWord { dword } => {
+                    let place = word(at(*dword)) as usize;
+                    Value::Word(shared.get(place).copied().unwrap_or(0))
                 }
                 ValueKind::Buffer { .. } => Value::None,
                 other => panic!("{other:?}"),
@@ -113,25 +230,4 @@ pub fn stores_in_waves(
             values[thread][index] = found;
         }
     }
-    let mut stored = vec![BTreeMap::new(); threads];
-    for operation in &program.block {
-        let Operation::StoreDword {
-            byte_offset,
-            value,
-            guard,
-            update: None,
-            ..
-        } = operation
-        else {
-            continue;
-        };
-        for (thread, found) in stored.iter_mut().enumerate() {
-            let on = guard.is_none_or(|guard| bit(values[thread][guard.0 as usize]));
-            if on {
-                let place = word(values[thread][byte_offset.0 as usize]);
-                found.insert(place, word(values[thread][value.0 as usize]));
-            }
-        }
-    }
-    stored
 }

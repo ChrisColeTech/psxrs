@@ -122,11 +122,16 @@ fn the_start_and_the_end_of_a_loop_separate_them() {
     assert_eq!(result(Generation::Gfx7, &[&inside]), Ok(()));
 }
 
-/// A gfx10 scalar load through the V# the store used is left to the check too.
+/// A gfx10 load through the V# the store used: a scalar one isn't ordered, a vector one is.
 #[test]
-fn it_is_left_to_the_check_on_gfx10_too() {
-    // s_buffer_load_dword s16, s[0:3], 0: the V# the store writes through.
-    let load: &[u32] = &[0xf420_0400, 0xfa00_0000];
-    assert_eq!(result(Generation::Gfx10, &[load, STORE]), Ok(()));
-    assert_eq!(result(Generation::Gfx10, &[STORE, load]), Ok(()));
+fn gfx10_orders_a_load_after_a_store_instead_of_refusing_it() {
+    // s_buffer_load_dword s16, s[0:3], 0: the V# the store writes through. A scalar load isn't
+    // ordered at all (assumption, ours: the scalar cache isn't coherent with vector stores).
+    let scalar: &[u32] = &[0xf420_0400, 0xfa00_0000];
+    assert_eq!(result(Generation::Gfx10, &[scalar, STORE]), Ok(()));
+    assert_eq!(result(Generation::Gfx10, &[STORE, scalar]), Ok(()));
+    // A vector load of the same V# is ordered after the store by a barrier of the thread's own
+    // accesses (assumption, ours: a thread reads its own store); the dispatch's check refuses
+    // another thread's.
+    assert_eq!(result(Generation::Gfx10, &[STORE, LOAD]), Ok(()));
 }

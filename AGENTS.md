@@ -70,7 +70,10 @@ the whole workspace; its exemptions table lives in docs/00 §6 and stays empty u
 - Branches (owner, 2026-12-04): wave branches merge into the feature branch `gameplay-60fps`, which
   is pushed after each merge; GitHub CI runs on every branch push. `main` moves (fast-forward to a
   pushed `gameplay-60fps` commit) only after that commit's CI is green. Nothing lands on `main`
-  directly.
+  directly. **Owner, 2026-12-08: GTA VI work reaches `main` in one merge when GTA VI is
+  playable, not change by change.** Until then `gameplay-60fps` is the integration branch (it is
+  pushed and CI runs on it) and `main` stays where it is; before that merge a Tetris and a
+  Neptunia regression pass (relink and run) checks the shared changes.
 - **Never write a script to write a file** (no Python/Node/shell program that rewrites `.rs`, `.toml` or
   `.md`; no multi-file replace batches). `cargo fmt` is the only bulk rewrite.
 - Commits use the configured person's real identity (`ChrisColeTech <chris@chriscole.tech>` here), never

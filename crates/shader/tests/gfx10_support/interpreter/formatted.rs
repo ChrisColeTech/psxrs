@@ -70,12 +70,59 @@ pub fn convert(field: u32, width: u32, number: &str) -> u32 {
     float.to_bits()
 }
 
+/// The 16-bit float nearest `value` (ties to even), by its bits.
+fn to_half(value: f64) -> u32 {
+    let sign = if value.is_sign_negative() { 0x8000 } else { 0 };
+    let magnitude = value.abs();
+    if magnitude == 0.0 {
+        return sign;
+    }
+    if magnitude < 2f64.powi(-14) {
+        return sign | (magnitude * 2f64.powi(24)).round_ties_even() as u32;
+    }
+    let mut exponent = magnitude.log2().floor() as i32;
+    if 2f64.powi(exponent) > magnitude {
+        exponent -= 1;
+    }
+    let mantissa = (magnitude / 2f64.powi(exponent) * 1024.0).round_ties_even() as u32;
+    // A carry out of the fraction moves the exponent up: the sum does it.
+    sign | ((((exponent + 15) as u32) << 10) + (mantissa - 1024))
+}
+
+/// One component as the 16 bits a D16 load gives: the references' conversions (rps5e
+/// `convert.rs` `load_component_d16`, AnyPS5 `EmitD16FormatComponent`) written out in plain
+/// arithmetic.
+pub fn convert_half(field: u32, width: u32, number: &str) -> u32 {
+    let signed = ((field << (32 - width)) as i32) >> (32 - width);
+    let most = f64::from(u32::MAX >> (32 - width));
+    let most_signed = f64::from(u32::MAX >> (33 - width));
+    match number {
+        "UINT" => field.min(0xffff),
+        "SINT" => signed.clamp(-0x8000, 0x7fff) as u32 & 0xffff,
+        "UNORM" => to_half(f64::from(field) / most),
+        "SNORM" => to_half((f64::from(signed) / most_signed).max(-1.0)),
+        "USCALED" => to_half(f64::from(field)),
+        "SSCALED" => to_half(f64::from(signed)),
+        "FLOAT" if width == 16 => field,
+        "FLOAT" if width == 32 => to_half(f64::from(f32::from_bits(field))),
+        "FLOAT" => field << (15 - width),
+        other => panic!("{other}"),
+    }
+}
+
 impl Machine<'_> {
     pub(super) fn byte(&self, address: u64) -> u32 {
         self.world.memory(address) >> (8 * (address & 3)) & 0xff
     }
 
-    pub fn formatted_load(&mut self, instruction: &Instruction, channels: usize) {
+    /// `half` is `Some(high)` for a D16 load: each channel a 16-bit value, two to a register,
+    /// an odd channel at the end into one half of its register with the other as it was.
+    pub fn formatted_load(
+        &mut self,
+        instruction: &Instruction,
+        channels: usize,
+        half: Option<bool>,
+    ) {
         let Control::Buffer(control) = instruction.control else {
             panic!("{instruction:?}");
         };
@@ -113,22 +160,40 @@ impl Machine<'_> {
         if !self.on() {
             return;
         }
+        let mut values = Vec::new();
         for channel in 0..channels {
             let value = match word >> (3 * channel) & 7 {
                 0 => 0,
                 1 if number.ends_with("INT") => 1,
+                1 if half.is_some() => 0x3c00,
                 1 => 1.0_f32.to_bits(),
                 select @ 4.. if in_range => {
                     let component = (select as usize - 4) % widths.len();
                     let below: u32 = widths[..component].iter().sum();
                     let width = widths[component];
                     let field = (element >> below) as u32 & (u32::MAX >> (32 - width));
-                    convert(field, width, number)
+                    match half {
+                        Some(_) => convert_half(field, width, number),
+                        None => convert(field, width, number),
+                    }
                 }
                 4.. => 0,
                 select => panic!("select {select}"),
             };
-            self.vector[usize::from(data) + channel] = value;
+            values.push(value);
+        }
+        let data = usize::from(data);
+        let Some(high) = half else {
+            self.vector[data..data + channels].copy_from_slice(&values);
+            return;
+        };
+        for (pair, values) in values.chunks(2).enumerate() {
+            self.vector[data + pair] = match values {
+                [low, upper] => low | upper << 16,
+                [only] if high => self.vector[data + pair] & 0xffff | only << 16,
+                [only] => self.vector[data + pair] & 0xffff_0000 | only,
+                _ => unreachable!(),
+            };
         }
     }
 }

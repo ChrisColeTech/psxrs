@@ -56,8 +56,7 @@ impl Translator<'_> {
         let shifted = self.binary(Op::ShiftRightLogical, classes, index)?;
         let bit = self.with(Op::And, shifted, 1)?;
         let outcome = self.compare_values(unsigned, COMPARE_NOT_EQUAL, bit, zero)?;
-        let lane = self.exec(instruction)?;
-        let result = self.and(lane, outcome)?;
+        let result = self.masked_outcome(instruction, outcome)?;
         let target = match exec_only {
             true => Operand::ExecLo,
             false => instruction.destination,

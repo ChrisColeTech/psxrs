@@ -22,6 +22,7 @@ struct Lengths {
     byte_reads: usize,
     scalar: usize,
     bounded: usize,
+    range_checked: usize,
     requires: usize,
     built_formats: usize,
     reordered: usize,
@@ -56,6 +57,7 @@ impl Translator<'_> {
                 byte_reads: program.byte_reads.len(),
                 scalar: program.scalar.len(),
                 bounded: program.bounded.len(),
+                range_checked: program.range_checked.len(),
                 requires: program.requires.len(),
                 built_formats: program.built_formats.len(),
                 reordered: program.reordered.len(),
@@ -83,6 +85,7 @@ impl Translator<'_> {
         program.byte_reads.truncate(lengths.byte_reads);
         program.scalar.truncate(lengths.scalar);
         program.bounded.truncate(lengths.bounded);
+        program.range_checked.truncate(lengths.range_checked);
         program.requires.truncate(lengths.requires);
         program.built_formats.truncate(lengths.built_formats);
         program.reordered.truncate(lengths.reordered);
@@ -93,6 +96,7 @@ impl Translator<'_> {
         self.resources.retain(|_, id| kept(id));
         self.bits.retain(|_, id| kept(id));
         self.faces.retain(kept);
+        self.exec_masked.retain(kept);
         for flag in &mut self.flags {
             *flag = flag.filter(kept);
         }

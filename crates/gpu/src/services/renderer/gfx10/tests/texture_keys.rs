@@ -90,7 +90,7 @@ fn keys_that_all_clear_to_zero_are_decompressed_in_place() {
     let mixed = memory(0x00, 0x20);
     assert!(
         uncompressed(&compressed(), &mixed).is_err(),
-        "two codes are refused"
+        "a code that is neither is refused"
     );
     assert!(mixed.writes.lock().expect("writes").is_empty());
 }
@@ -124,12 +124,28 @@ fn keys_that_all_say_uncompressed_are_read_as_memory() {
     assert_eq!(*memory.reads.lock().expect("reads"), [(KEYS, 4 * 0x1000)]);
 }
 
+/// GTA VI's `0xfbc97e0000` (p32, keys 0x00 x 65536 and 0xff x 32768): the blocks of the 0x00
+/// keys are zeros, the others stay as memory has them, and the keys all say uncompressed. Here
+/// the first key is 0x00 and the rest 0xff.
+#[test]
+fn keys_of_clear_and_uncompressed_blocks_decompress_the_clear_ones_in_place() {
+    let mixed = memory(0x00, 0xff);
+    let image = uncompressed(&compressed(), &mixed).expect("decompressed");
+    assert_eq!((image.keys, image.texture.address), (0, AT));
+    let writes = mixed.writes.lock().expect("writes").clone();
+    assert_eq!(
+        writes,
+        [(AT, 256, Some(0)), (KEYS, 4 * 0x1000, Some(0xff))],
+        "only the first block of 256 bytes"
+    );
+}
+
 /// Any other key is refused by name with the codes found; a T# without keys reads none.
 #[test]
 fn any_other_key_is_refused_with_the_codes() {
-    let error = uncompressed(&compressed(), &memory(0x00, 0xff)).expect_err("refused");
+    let error = uncompressed(&compressed(), &memory(0x40, 0xff)).expect_err("refused");
     let text = error.to_string();
-    for part in ["0x100000", "0x200000", "0x00 x 1", "0xff x 16383"] {
+    for part in ["0x100000", "0x200000", "0x40 x 1", "0xff x 16383"] {
         assert!(text.contains(part), "{part}: {text}");
     }
     let mut plain = compressed();

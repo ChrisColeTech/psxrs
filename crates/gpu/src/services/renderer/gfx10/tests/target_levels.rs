@@ -113,6 +113,11 @@ fn a_16_16_float_target_with_dcc_keys_is_drawn() {
     assert_eq!(color.format, ash::vk::Format::R16G16_SFLOAT);
     let keys = made.targets[0].level_metadata(0).expect("keys");
     assert_eq!(keys.0, KEYS, "the keys are the target's");
+    // 32_32 float: eight-byte texels, so a key block (4 KiB) covers 512 x 256, and a 2048 x 2048
+    // target has 32 of them where four-byte texels have 16.
+    let pairs = build(&with(0x1004_072c)).expect("built").expect("pixels");
+    assert_eq!(pairs.targets[0].level_metadata(0), Some((KEYS, 0x2_0000)));
+    assert_eq!(made.targets[0].level_metadata(0), Some((KEYS, 0x1_0000)));
     refused(&with(0x1004_0710), &["format 4", "with DCC"]);
     refused(&with(0x1000_8014), &["format 5, number type 0", "with DCC"]);
 }

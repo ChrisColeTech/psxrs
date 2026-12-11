@@ -152,6 +152,7 @@ impl super::Translator<'_> {
             result,
             inside,
             indexed: index.is_some(),
+            part: None,
         };
         // Each lane's own atomic, in the device's order (reference-matched, shadPS4
         // `backend/spirv/emit_spirv_atomic.cpp`; docs/waves/L1-GFX7.md §5): the console's

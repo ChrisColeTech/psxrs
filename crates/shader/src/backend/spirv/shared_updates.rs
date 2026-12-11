@@ -40,7 +40,7 @@ impl Emitter<'_> {
         &mut self,
         op: SharedOp,
         pointer: Word,
-        value: Word,
+        (value, compare): (Word, Option<Word>),
         scope: Scope,
     ) -> Result<Option<Word>, Error> {
         let word = self.types.word;
@@ -74,6 +74,15 @@ impl Emitter<'_> {
             SharedOp::Or => builder.atomic_or(word, None, pointer, scope, order, value),
             SharedOp::Xor => builder.atomic_xor(word, None, pointer, scope, order, value),
             SharedOp::Exchange => builder.atomic_exchange(word, None, pointer, scope, order, value),
+            SharedOp::CompareSwap => {
+                let compare = compare.ok_or_else(|| {
+                    Error::Spirv("a compare-and-swap of shared memory has no comparand".into())
+                })?;
+                let (equal, unequal) = (order, order);
+                builder.atomic_compare_exchange(
+                    word, None, pointer, scope, equal, unequal, value, compare,
+                )
+            }
         };
         found.map(Some).map_err(backend_error)
     }
@@ -119,7 +128,7 @@ impl Emitter<'_> {
             .map_err(backend_error)?;
         let stored = self.id(value)?;
         let Some(guard) = guard else {
-            let found = self.update(op, pointer, stored, Scope::Device)?;
+            let found = self.update(op, pointer, (stored, None), Scope::Device)?;
             if let (Some(result), Some(found)) = (result, found) {
                 self.ids[result.0 as usize] = Some(found);
             }
@@ -135,7 +144,7 @@ impl Emitter<'_> {
                 .builder
                 .select(word, None, condition, stored, no_op)
                 .map_err(backend_error)?;
-            let found = self.update(op, pointer, value, Scope::Device)?;
+            let found = self.update(op, pointer, (value, None), Scope::Device)?;
             if let (Some(result), Some(found)) = (result, found) {
                 let selected = self
                     .builder
@@ -156,7 +165,7 @@ impl Emitter<'_> {
         self.builder
             .begin_block(Some(then))
             .map_err(backend_error)?;
-        let found = self.update(op, pointer, stored, Scope::Device)?;
+        let found = self.update(op, pointer, (stored, None), Scope::Device)?;
         self.builder.branch(merge).map_err(backend_error)?;
         self.builder
             .begin_block(Some(merge))

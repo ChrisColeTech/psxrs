@@ -56,9 +56,23 @@ impl Translator<'_> {
         instruction: &Instruction,
         quad: bool,
     ) -> Result<(), Error> {
-        self.lanes_laid_out(instruction, quad)?;
+        self.lanes_together_ending(instruction, quad, false)
+    }
+
+    /// `lanes_together`, where `ended_ok` says a thread the dispatch doesn't have may be left
+    /// out: such a thread returns at the module's start (`backend/spirv/threads.rs`), so it
+    /// takes no part in a subgroup operation, as its lane isn't in the console's wave. That
+    /// holds for a subgroup operation alone (a wave of 32's ballot): the barriers of a wave
+    /// of 64's exchange need every thread of the group.
+    pub(super) fn lanes_together_ending(
+        &mut self,
+        instruction: &Instruction,
+        quad: bool,
+        ended_ok: bool,
+    ) -> Result<(), Error> {
+        self.lanes_laid_out_ending(instruction, quad, ended_ok)?;
         // A gfx7 dispatch's loops diverge per invocation, as shadPS4's do: a read inside one
-        // is its subgroup's (docs/waves/L1-GFX7.md §5, `backend/spirv/wave_first.rs`).
+        // is its subgroup's (docs/waves/L1-GFX7.md Â§5, `backend/spirv/wave_first.rs`).
         if self.gfx7_dispatch() {
             return Ok(());
         }
@@ -76,6 +90,15 @@ impl Translator<'_> {
         instruction: &Instruction,
         quad: bool,
     ) -> Result<(), Error> {
+        self.lanes_laid_out_ending(instruction, quad, false)
+    }
+
+    fn lanes_laid_out_ending(
+        &self,
+        instruction: &Instruction,
+        quad: bool,
+        ended_ok: bool,
+    ) -> Result<(), Error> {
         let threads: u32 = self.binary.registers.workgroup_size.iter().product();
         let ends_early = self.binary.registers.dispatch;
         let reason = match self.binary.stage {
@@ -86,7 +109,9 @@ impl Translator<'_> {
             ShaderStage::Compute | ShaderStage::Mesh if !threads.is_multiple_of(WAVE32_LANES) => {
                 Some("a read of another lane in a group that isn't whole subgroups of 32")
             }
-            ShaderStage::Compute if ends_early.is_some_and(|entry| entry.ends_inside_group) => {
+            ShaderStage::Compute
+                if !ended_ok && ends_early.is_some_and(|entry| entry.ends_inside_group) =>
+            {
                 Some("a read of another lane in a dispatch that may end inside a group")
             }
             ShaderStage::Pixel | ShaderStage::Compute | ShaderStage::Mesh => None,

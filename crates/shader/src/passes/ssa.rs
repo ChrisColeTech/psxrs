@@ -149,12 +149,14 @@ fn operation(program: &Program, operation: &Operation) -> Result<(), Error> {
         Operation::Shared {
             dword,
             value,
+            compare,
             guard,
             result,
             ..
         } => {
             require(program, *dword, ValueType::U32)?;
             require(program, *value, ValueType::U32)?;
+            compare.map_or(Ok(()), |it| require(program, it, ValueType::U32))?;
             found(*result)?;
             guarded(guard)
         }

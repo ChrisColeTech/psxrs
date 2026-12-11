@@ -12,6 +12,7 @@
 
 use os::GuestAccess;
 
+use super::dcc_single::{self as single, SINGLE};
 use super::reader::Reader;
 use super::refuse;
 use super::{colors, depth_start};
@@ -22,6 +23,7 @@ use crate::model::gfx10::surfaces::{Format, Rendered, Target, UNCOMPRESSED_KEY a
 const CLEAR_WORD: usize = 0x323;
 /// The data format 16_16 (`color.rs`).
 const FORMAT_16_16: u32 = 5;
+const FORMAT_32_32: u32 = 11;
 
 /// What new targets that a draw reads start with: each colour target's colour, by its address,
 /// and the depth surface's depth and stencil (`depth_start.rs`).
@@ -99,8 +101,15 @@ fn start(
     let texel = reader
         .get(colors::register(CLEAR_WORD, slot))?
         .to_le_bytes();
+    // A 32_32 float target's clear texel is two words (red, green).
+    let second = match data {
+        FORMAT_32_32 => reader.get(colors::register(CLEAR_WORD + 1, slot))?,
+        _ => 0,
+    };
     let known = match data {
+        _ if code == SINGLE => Some(single::colour_of(target, memory)?),
         FORMAT_16_16 => colour_16_16(code, texel),
+        FORMAT_32_32 => colour_32_32(code, [u32::from_le_bytes(texel), second]),
         _ => colour(code, texel, order),
     };
     known.map(Some).ok_or_else(|| {
@@ -147,6 +156,15 @@ pub(super) fn colour_16_16(code: u8, texel: [u8; 4]) -> Option<[f32; 4]> {
     }
     let half = |low, high| half_to_float(u16::from_le_bytes([low, high]));
     Some([half(texel[0], texel[1]), half(texel[2], texel[3]), 0.0, 1.0])
+}
+
+/// The colour of clear `code` in a 32_32 float target: the register clear texel's two words are
+/// red and green; blue is 0 and alpha 1. The fixed codes are 0 and 1.
+pub(super) fn colour_32_32(code: u8, words: [u32; 2]) -> Option<[f32; 4]> {
+    match code {
+        0x20 => Some([f32::from_bits(words[0]), f32::from_bits(words[1]), 0.0, 1.0]),
+        _ => colour(code, [0; 4], 0),
+    }
 }
 
 /// An IEEE half as a float.

@@ -80,7 +80,7 @@ impl Translator<'_> {
 
     /// The predicate the lane arrived at a loop with, when `bit` is that loop's predicate at
     /// its header (an open loop's, or the first variable of a recorded one).
-    fn entered(&self, bit: ValueId) -> Option<ValueId> {
+    pub(super) fn entered(&self, bit: ValueId) -> Option<ValueId> {
         let open = self.frames.iter().map(|frame| frame.entered);
         let recorded = (self.program.loops.iter())
             .filter_map(|it| it.carried.first())

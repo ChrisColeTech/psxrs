@@ -1,9 +1,8 @@
 //! `buffer_load_format_*`: one element of a buffer, in the format its V# names. The draw works
 //! out the V#; the module is compiled for its shape, and reads the rest of it at run time.
 //!
-//! No alignment is assumed: the buffer, the stride and the offsets can each be any number of
-//! bytes. A load that is out of range reads dword 0 of its binding and drops the result, so
-//! it never depends on how a device treats an access outside a binding.
+//! No alignment is assumed. A load out of range reads dword 0 of its binding and drops the
+//! result, so it never depends on how a device treats an access outside a binding.
 
 use super::COMPARE_EQUAL;
 use crate::constants::gfx10::FIELD_BUFFER_SHAPE;
@@ -101,10 +100,12 @@ impl Translator<'_> {
         Ok(words)
     }
 
-    pub(super) fn formatted_load(
+    /// `half` is `Some(high)` for a D16 load (`formatted_half.rs`): `high` for `_hi_x`.
+    pub(super) fn load_format(
         &mut self,
         instruction: &Instruction,
         channels: u8,
+        half: Option<bool>,
     ) -> Result<(), Error> {
         let (
             Control::Buffer(control),
@@ -118,10 +119,12 @@ impl Translator<'_> {
         else {
             return Err(self.untranslated(instruction));
         };
-        // A loop body's passes number its loads again from where they started: the restore
-        // cuts `formatted` back (`iterate/snapshot.rs`).
+        // A loop body's passes number its loads again (`iterate/snapshot.rs`).
         let load = u32::try_from(self.program.formatted.len())
             .map_err(|_| Error::InvalidIr("formatted loads exceed u32".into()))?;
+        if self.descriptor_is_loaded(instruction, resource)? {
+            return self.loaded_format(instruction, (control, data, channels), half);
+        }
         let shape = self.binary.registers.buffer_shapes.get(load as usize);
         let Some(shape) = shape.copied() else {
             let reason = format!("the V# shape of formatted load {load} was not supplied");
@@ -133,8 +136,7 @@ impl Translator<'_> {
         }
         let format = shape.format()?;
         let scalar = self.read(instruction, scalar)?;
-        // The draw works the V# and the scalar offset out on the CPU (`FetchPlan`): in a loop,
-        // they may not change from turn to turn.
+        // The draw works the V# and offset out (`FetchPlan`): they can't change in a loop.
         if !self.frames.is_empty()
             && self.uses_loop_variables(descriptor.iter().copied().chain([scalar]))?
         {
@@ -158,24 +160,41 @@ impl Translator<'_> {
         let buffer = self.program.add_value(ValueType::Buffer, kind)?;
         let in_range = self.in_range(&address, shape.range())?;
         let words = self.element(&address, buffer, in_range)?;
-        let (zero, one) = if format.number.is_integer() {
+        let (zero, one) = if half.is_some() {
+            (
+                self.half_constant(false, format)?,
+                self.half_constant(true, format)?,
+            )
+        } else if format.number.is_integer() {
             (self.constant(0)?, self.constant(1)?)
         } else {
             (self.constant(0)?, self.constant(1.0_f32.to_bits())?)
         };
+        let mut values = Vec::new();
         for channel in 0..channels {
             // Out of range, only what comes from memory becomes 0.
             let value = match shape.channel(channel, format) {
                 ChannelSelect::Zero => zero,
                 ChannelSelect::One => one,
                 ChannelSelect::Component(component) => {
-                    let value = self.component(&words, format, component)?;
+                    let value = match half {
+                        Some(_) => self.half_channel(instruction, &words, format, component)?,
+                        None => self.component(&words, format, component)?,
+                    };
                     self.select(in_range, value, zero)?
                 }
             };
-            let register = Operand::Vgpr(data.wrapping_add(channel));
-            self.write(instruction, register, value)?;
+            values.push(value);
         }
-        Ok(())
+        match half {
+            None => {
+                for (channel, value) in (0..).zip(values) {
+                    let register = Operand::Vgpr(data.wrapping_add(channel));
+                    self.write(instruction, register, value)?;
+                }
+                Ok(())
+            }
+            Some(high) => self.write_halves(instruction, data, &values, high),
+        }
     }
 }

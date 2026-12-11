@@ -3,8 +3,9 @@
 //! texture is read from there like any other. When every key is the clear code 0x00 (transparent
 //! black) on a one-level, one-layer surface, it is decompressed in place: its texels become
 //! zeros and its keys 0xff, then it is read as memory (every level of a chain: GTA VI's
-//! `0xfbc97e0000`, o18). Any other key needs the blocks
-//! decompressed, which is refused by name with the codes found.
+//! `0xfbc97e0000`, o18). A mix of the two (GTA VI's `0xfbc97e0000` again, keys 0x00 and 0xff)
+//! is decompressed in place too: the 256 bytes of each 0x00 key become zeros. Any other key
+//! needs its blocks decompressed, which is refused by name with the codes found.
 //!
 //! reference-matched: rps5e `ps5gpu/src/dcc.rs:7-31` (a surface whose keys are all one clear
 //! code reads as its colour; its keys then become 0xff), `render/formats.rs:519-532` (0x00 is
@@ -19,6 +20,9 @@ use os::GuestAccess;
 use crate::model::Error;
 use crate::model::gfx10::descriptors::Image;
 use crate::model::gfx10::surfaces::{CLEAR_ZERO_KEY, Format, Layout, UNCOMPRESSED_KEY};
+
+/// The bytes of surface one DCC key covers (AnyPS5 `DccMetadata.cpp` `KeyBytes`).
+const KEY_BLOCK: u64 = 256;
 
 /// The T# to read from memory: `image` without its keys when they all say uncompressed.
 /// A dispatch's T# in memory takes its keys so too (`dispatch_targets.rs`).
@@ -56,8 +60,8 @@ pub(in super::super::super) fn uncompressed(
     let mut found = vec![0; size];
     memory.read(keys, &mut found)?;
     let mut codes = BTreeMap::new();
-    for key in found {
-        *codes.entry(key).or_insert(0u64) += 1;
+    for key in &found {
+        *codes.entry(*key).or_insert(0u64) += 1;
     }
     let mut plain = *image;
     plain.keys = 0;
@@ -73,6 +77,28 @@ pub(in super::super::super) fn uncompressed(
         let whole = whole.ok_or_else(|| refuse("a chain of levels it can't lay out".into()))?;
         let bytes = usize::try_from(whole).map_err(|_| refuse("size".into()))?;
         memory.write(at, &vec![0; bytes])?;
+        memory.write(keys, &vec![UNCOMPRESSED_KEY; size])?;
+        return Ok(plain);
+    }
+    let known = |code: &u8| *code == CLEAR_ZERO_KEY || *code == UNCOMPRESSED_KEY;
+    if one_layer && codes.keys().all(known) {
+        // Some blocks are the clear to transparent black and the rest are in memory: the
+        // cleared blocks (256 bytes a key) become zeros, then every key says uncompressed.
+        let whole = layout.color_bytes();
+        let whole = Some(whole).filter(|it| *it != u64::MAX);
+        let whole = whole.ok_or_else(|| refuse("a chain of levels it can't lay out".into()))?;
+        let mut start = 0;
+        while let Some(first) = found[start..].iter().position(|k| *k == CLEAR_ZERO_KEY) {
+            let first = start + first;
+            let run = found[first..].iter().take_while(|k| **k == CLEAR_ZERO_KEY);
+            start = first + run.count();
+            let (from, to) = (
+                (first as u64 * KEY_BLOCK).min(whole),
+                start as u64 * KEY_BLOCK,
+            );
+            let zeros = vec![0; (to.min(whole) - from) as usize];
+            memory.write(at + from, &zeros)?;
+        }
         memory.write(keys, &vec![UNCOMPRESSED_KEY; size])?;
         return Ok(plain);
     }

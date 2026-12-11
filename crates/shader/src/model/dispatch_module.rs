@@ -171,13 +171,11 @@ impl DispatchModule {
             (&tables, &stores, &descriptors),
             threads.counts,
         )?;
-        Self::check_stores(&stores, &threads, &descriptors)?;
+        let unordered_stores = Self::check_stores(&stores, &threads, &descriptors)?;
         let raw = robust_used(&stores);
         let mut memory = Vec::new();
-        for binding in descriptors
-            .memory_bindings()
-            .chain(fetched.iter().map(|it| it.0))
-        {
+        let fetched_bindings = fetched.iter().map(|it| it.0);
+        for binding in descriptors.memory_bindings().chain(fetched_bindings) {
             let range = dispatch.bound(binding)?;
             memory.push(super::BoundMemory { binding, range });
         }
@@ -194,6 +192,7 @@ impl DispatchModule {
             samplers: descriptors.samplers,
             table_images: descriptors.tables,
             fetched,
+            unordered_stores,
         };
         Ok(CheckedDispatch::new(inputs, dispatch.others, raw))
     }

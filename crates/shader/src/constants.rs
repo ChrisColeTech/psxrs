@@ -120,3 +120,5 @@ pub const LOOP_OVERLAPS: &str =
 pub const LOOP_SIDE_ENTRY: &str =
     "a branch into the middle of a loop (a second entry) is not translated";
 pub const LOOP_UNSETTLED: &str = "the registers this loop changes did not settle";
+pub const LOOP_MANY_EXITS: &str = "a loop with more than one way out that the group must turn \
+     together (some thread goes on turning after it is done) has no rule";

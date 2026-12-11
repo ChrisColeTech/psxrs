@@ -74,6 +74,7 @@ fn translate_once(
         image_paths: image_paths(binary, instructions),
         pending: BTreeMap::new(),
         faces: HashSet::new(),
+        exec_masked: HashSet::new(),
         plan: LoopPlan::default(),
         frames: Vec::new(),
         stretch: 0,

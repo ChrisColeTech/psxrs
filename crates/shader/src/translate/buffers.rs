@@ -1,15 +1,15 @@
 //! MUBUF: dword loads and stores through a V#.
 
+#[path = "buffer_records.rs"]
+mod buffer_records;
+
 use super::Translator;
 use super::built::Descriptor;
 use crate::constants::opcodes::mubuf;
 use crate::constants::{
     BUFFER_STRIDE_MASK, BUFFER_STRIDE_SHIFT, BYTE_TO_DWORD_SHIFT, DWORD_BYTES, FIELD_FLAGS,
 };
-use crate::model::{
-    BinaryOp, BufferControl, Control, Error, Instruction, Operand, RecordAccess, ShaderStage,
-    ValueId, ValueKind,
-};
+use crate::model::{BinaryOp, BufferControl, Control, Error, Instruction, Operand, ValueId};
 
 /// The dwords each load and store opcode moves.
 const LOADS: [(u16, u8); 4] = [
@@ -108,58 +108,6 @@ impl Translator<'_> {
         Ok(bytes)
     }
 
-    /// For a compute program's `idxen` access, its index and its first byte inside the record,
-    /// as `address` adds them apart. Only a dispatch's check reads them.
-    pub(super) fn record(
-        &mut self,
-        instruction: &Instruction,
-        control: BufferControl,
-    ) -> Result<Option<(ValueId, ValueId)>, Error> {
-        if !control.index_enable || self.binary.stage != ShaderStage::Compute {
-            return Ok(None);
-        }
-        let Operand::Vgpr(register) = instruction.sources[0] else {
-            return Err(self.untranslated(instruction));
-        };
-        let index = self.read(instruction, Operand::Vgpr(register))?;
-        let mut inside = self.constant(u32::from(control.offset))?;
-        if control.offset_enable {
-            let offset = self.read(instruction, Operand::Vgpr(register.wrapping_add(1)))?;
-            inside = self.binary(BinaryOp::Add, inside, offset)?;
-        }
-        if instruction.sources[2] != Operand::Constant(0) {
-            let scalar = self.read(instruction, instruction.sources[2])?;
-            inside = self.binary(BinaryOp::Add, inside, scalar)?;
-        }
-        Ok(Some((index, inside)))
-    }
-
-    /// Notes where dword `step` of an `idxen` access is (`RecordAccess`), and answers it.
-    pub(super) fn note_record(
-        &mut self,
-        record: Option<(ValueId, ValueId)>,
-        place: ValueId,
-        step: u8,
-    ) -> Result<Option<(ValueId, ValueId)>, Error> {
-        let Some((index, first)) = record else {
-            return Ok(None);
-        };
-        let inside = match step {
-            0 => first,
-            _ => {
-                let bytes = self.constant(u32::from(step) * DWORD_BYTES as u32)?;
-                self.binary(BinaryOp::Add, first, bytes)?
-            }
-        };
-        let access = RecordAccess {
-            place,
-            index,
-            inside,
-        };
-        self.program.records.push(access);
-        Ok(Some((index, inside)))
-    }
-
     pub(super) fn buffer(&mut self, instruction: &Instruction) -> Result<(), Error> {
         let (Control::Buffer(control), Operand::Vgpr(data)) =
             (instruction.control, instruction.destination)
@@ -192,7 +140,10 @@ impl Translator<'_> {
             let shift = self.constant(BYTE_TO_DWORD_SHIFT)?;
             let dword = self.binary(BinaryOp::ShiftRightLogical, byte_offset, shift)?;
             self.note_record(record, dword, index)?;
-            let value = self.guarded_word(ValueKind::BufferWord { buffer, dword })?;
+            let on = u32::from(index) * DWORD_BYTES as u32;
+            let inside =
+                self.inline_inside(instruction, control, (&descriptor, byte_offset), on)?;
+            let value = self.range_checked_word(buffer, dword, inside)?;
             self.write(instruction, register, value)?;
         }
         Ok(())

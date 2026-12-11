@@ -122,7 +122,7 @@ pub fn unruled(descriptor: [u32; 4]) -> bool {
 }
 
 /// Whether `bytes` bytes at `offset` are in range (rps5e `buffer_in_bounds`).
-fn in_range(v: &Fields, index: u32, offset: u32, soffset: u32, bytes: u32) -> bool {
+pub fn in_range(v: &Fields, index: u32, offset: u32, soffset: u32, bytes: u32) -> bool {
     let (at, bytes) = (u64::from(offset), u64::from(bytes));
     let fits = |size: u64| size >= bytes && at <= size - bytes;
     match v.select {

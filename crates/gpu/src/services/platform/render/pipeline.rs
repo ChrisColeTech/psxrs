@@ -2,7 +2,7 @@
 
 use ash::vk;
 
-use super::key_parts::Face;
+use super::key_parts::stencil_state;
 use super::pipeline_key::PipelineKey;
 use crate::constants::ENTRY_POINT;
 use crate::model::Error;
@@ -14,20 +14,6 @@ fn compare(number: u32) -> vk::CompareOp {
     // The register's compare numbers are Vulkan's: never, less, equal, less or equal,
     // greater, not equal, greater or equal, always.
     vk::CompareOp::from_raw(number as i32 & 7)
-}
-
-fn face((operations, compare, numbers): &Face) -> vk::StencilOpState {
-    let [fail_op, pass_op, depth_fail_op] = *operations;
-    let [compare_mask, write_mask, reference] = *numbers;
-    vk::StencilOpState {
-        fail_op,
-        pass_op,
-        depth_fail_op,
-        compare_op: *compare,
-        compare_mask,
-        write_mask,
-        reference,
-    }
 }
 
 pub(super) fn create(
@@ -70,6 +56,7 @@ pub(super) fn create(
         depth_minus_one_to_one,
         depth_clamp,
         depth_bias,
+        conservative,
         // Always 2, filled: both renderers refuse the others.
         polygon_mode: _,
     } = *raster;
@@ -106,15 +93,17 @@ pub(super) fn create(
     // at the near and far planes is the title's choice.
     let mut clipping = vk::PipelineRasterizationDepthClipStateCreateInfoEXT::default()
         .depth_clip_enable(!clip_disabled);
-    let mut cull = vk::CullModeFlags::NONE;
-    if cull_front {
-        cull |= vk::CullModeFlags::FRONT;
-    }
-    if cull_back {
-        cull |= vk::CullModeFlags::BACK;
-    }
+    let culled = [
+        (cull_front, vk::CullModeFlags::FRONT),
+        (cull_back, vk::CullModeFlags::BACK),
+    ];
+    let cull =
+        (culled.into_iter().filter(|it| it.0)).fold(vk::CullModeFlags::NONE, |a, it| a | it.1);
     let [bias, bias_clamp, bias_slope] = depth_bias.unwrap_or([0; 3]).map(f32::from_bits);
-    let raster = vk::PipelineRasterizationStateCreateInfo::default()
+    // Every pixel a triangle touches (`PA_SC_CONSERVATIVE_RASTERIZATION_CNTL` `0x6001`).
+    let mut over = vk::PipelineRasterizationConservativeStateCreateInfoEXT::default()
+        .conservative_rasterization_mode(vk::ConservativeRasterizationModeEXT::OVERESTIMATE);
+    let mut raster = vk::PipelineRasterizationStateCreateInfo::default()
         .depth_bias_enable(depth_bias.is_some())
         .depth_bias_constant_factor(bias)
         .depth_bias_clamp(bias_clamp)
@@ -128,12 +117,18 @@ pub(super) fn create(
         .depth_clamp_enable(true)
         .line_width(1.0)
         .push_next(&mut clipping);
+    if conservative {
+        context.supported.extras.require_conservative()?;
+        raster = raster.push_next(&mut over);
+    }
     let multisample = vk::PipelineMultisampleStateCreateInfo::default()
         .rasterization_samples(vk::SampleCountFlags::TYPE_1);
     let (attachments, formats) = super::blend_states::attachments(context, colors)?;
     let blending = vk::PipelineColorBlendStateCreateInfo::default().attachments(&attachments);
     let (test, write, comparison) = *depth_test;
-    let faces = stencil.as_ref().map(|faces| faces.each_ref().map(face));
+    let faces = stencil
+        .as_ref()
+        .map(|faces| faces.each_ref().map(stencil_state));
     let [front, back] = faces.unwrap_or_default();
     let depth_state = vk::PipelineDepthStencilStateCreateInfo::default()
         .depth_test_enable(test)

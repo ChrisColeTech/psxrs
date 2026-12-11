@@ -13,6 +13,7 @@ pub enum SubgroupOp {
     Any,
     UnsignedMaximum,
     AnyInWave,
+    /// Whether any thread of the group has the bit (a loop that turns until none does).
     AnyInGroup,
     Lane(u8),
     OtherHalf,
@@ -123,6 +124,8 @@ pub enum SharedOp {
     Or,
     Xor,
     Exchange,
+    /// The word becomes the value where it equals the comparand, and stays otherwise.
+    CompareSwap,
 }
 
 /// How a compare reads its two words.

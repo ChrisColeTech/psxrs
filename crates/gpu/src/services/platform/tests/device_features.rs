@@ -7,6 +7,7 @@ use std::ffi::CStr;
 use ash::vk;
 
 use super::super::device_extensions::listed;
+use super::super::extras::Extras;
 use super::Supported;
 
 const RANGE: &CStr = c"VK_EXT_depth_range_unrestricted";
@@ -137,6 +138,10 @@ fn only_the_supported_extensions_are_turned_on() {
             mesh: mesh.then_some(limits),
             kept_tables: None,
             feedback_loop: feedback,
+            extras: Extras {
+                compute_derivatives: false,
+                conservative_raster: false,
+            },
         };
         let expected = [
             (range, RANGE),
@@ -159,6 +164,25 @@ fn only_the_supported_extensions_are_turned_on() {
             .map(|name| unsafe { CStr::from_ptr(name) })
             .collect();
         assert_eq!(names, expected);
+        // The two of `extras.rs` come last, each only when the device has it.
+        let extras = Extras {
+            compute_derivatives: true,
+            conservative_raster: true,
+        };
+        let both = Supported {
+            extras,
+            ..supported
+        };
+        // SAFETY: each pointer is a static, terminated name.
+        let both: Vec<&CStr> = both
+            .extensions()
+            .map(|name| unsafe { CStr::from_ptr(name) })
+            .collect();
+        let last = [
+            c"VK_KHR_compute_shader_derivatives",
+            c"VK_EXT_conservative_rasterization",
+        ];
+        assert_eq!(both[expected.len()..], last);
         assert_eq!(supported.features().robust_buffer_access, u32::from(robust));
         let read = supported
             .features()
