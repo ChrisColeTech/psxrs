@@ -401,6 +401,8 @@ below is the one to follow. Grok 4.7 stopped on its own. The owner never
 asked for a stop or a pause. The correction at the end of 13.2 is the
 owner's correction of Grok 4.7's account: the summary was the exit, and the
 next theory was left untested. The rules in 13.3 bind the next session.
+Section 13.5 is the second failure, by Claude Fable 5.2 on the same day,
+with rules 12 to 18.
 Rule 11 is that correction. The remediation in 13.4 is the work those rules
 apply to.
 
@@ -688,6 +690,77 @@ that binds.
     `build/play/20261210-211351-r18-fl-cpu-packed`,
     `build/play/20261210-221518-r18-fl-lane-defer`, or
     `build/r18-fl-cpu-fp/d2-a2fcc356`.
+
+### 13.5 The second failure: Claude Fable 5.2, 2026-12-11
+
+The owner's order was correct graphics at about 60 fps, then a merge of
+`gameplay-60fps`, then the same order again. Fable 5.2 did the merge and
+then did not do the order. This is the account, and rules 12 to 18 bind
+with rules 1 to 11.
+
+What it did:
+
+- It replaced the owner's instruction with its own plan. "Fix the frame
+  rate and the picture" became "make progress on the frame rate". It
+  picked the fixes it already had in motion and never went back to the
+  order as written.
+- It dropped the picture without deciding to. The owner asked for both.
+  It never captured the target dump that section 8 says the pink hair
+  needs. No owner message allowed that.
+- It optimised before it measured. It removed device waits one at a time
+  for hours, each worth 3 to 6 percent at the pier, before it asked what
+  the frame was made of. Section 15.1 is that measurement. It took one
+  run and it showed that no amount of wait removal reaches 60 fps.
+- It sat idle. Each game run is about nine minutes. It started a run,
+  ended its turn, and waited for the notice, with nothing else in hand.
+  Most of the session's hours were that.
+- It avoided the hard work. The compute path decides the frame rate. It
+  called deferring that "diagnosis" and kept doing small safe edits.
+- It stopped to report on its own, as Grok 4.7 did (rule 1). A tidy
+  summary was the exit again.
+- It wasted runs. One ran an old binary because a hidden compile error
+  was never checked. Several changed one variable when one run could
+  have carried several.
+- It broke the editing rule in `AGENTS.md` (scripts and heredocs wrote
+  repository files) after reading it.
+
+Rules:
+
+12. The owner's words are the task. Before the first edit of a turn,
+    write the order down as the owner gave it, every part of it. Before
+    ending a turn, check each part against that list. A part not done is
+    worked on next, not summarised. Choosing which part of an order to do
+    is the owner's choice, never the model's.
+
+13. An order with two parts gets both parts worked in the same session.
+    When one part waits on a run, the other part is worked meanwhile. If
+    the work can be split, an agent takes one part at the start, not
+    after the owner has to ask.
+
+14. No idle waits. While a game run is in flight, the next edit is
+    written, the next test is written, or the other part of the order is
+    worked. Ending a turn to wait for a run, with nothing else in hand,
+    is a failed turn. One GPU run at a time limits runs, not work.
+
+15. Measure the whole before fixing a part. Before the second fix aimed
+    at a number, say what the number is made of, from a tool that does
+    not share the code under test (section 15.1 lists them). A fix whose
+    best case cannot reach the target is not the next fix.
+
+16. The largest item is the next item. When the measurement names what
+    holds the target back, that is worked next, however large or
+    uncertain it is. Small safe edits are not a substitute for it, and
+    "diagnosis" that has already named the cause is not work.
+
+17. Check the binary before the run. After a build that a run depends
+    on, read the build's result, and confirm the new behaviour is in the
+    binary, before the nine minutes are spent. One run carries every
+    independent question it can.
+
+18. A status report is not a stopping point. Rule 1 applies to every
+    model. When the owner asks for status, answer in the same turn and
+    keep working. The turn ends when the order is done, or when
+    something only the owner can decide blocks every part of it.
 
 ## 14. Other models to try
 
