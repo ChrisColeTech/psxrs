@@ -641,3 +641,92 @@ Windows-only is behind `cfg`, the Mac's `track_clean.rs` behaviour does not chan
 macOS job is the check. Before the final report Tetris is relinked and `tetris-smoke` run
 once. Bus 04 for speed and profile runs, bus 02 for correctness runs; every speed claim is
 an interleaved A, B, A, B on bus 04 against the previous commit.
+
+## Round 2: results (phase 2, 2026-12-11)
+
+Runs as in R2.1. A speed A/B is `firstlight-play --seconds 240` four times on bus 04, the host
+relinked before each (A, B, A, B), read over the title (8 to 20 s), the boat cutscene (60 to
+175 s) and the pier (175 to 235 s), with the harness's GPU column over the same windows.
+
+**The pier has two states.** At the same route and timings a run's pier is either the light
+one of R2.2 (about 1,050 draws a frame, 11 to 12 fps) or a heavy one (2,500 to 3,000 draws a
+frame, 5 fps, median about 200 ms, round 1's figure): the heavy pier spends 39 to 64 ms a frame
+in watch looks at about 20 µs a look (run c2-a1, buckets 191 to 221 s), so R2.3's "disproved" is
+true only of the light pier. Which state a run lands in is not chosen by the route; of the nine
+pier windows of this phase so far, three were light. Pier numbers are given per run with their
+state.
+
+### A2, A1 (crash)
+
+A2 `ceec35bb`: three `firstlight-smoke` runs end with player exit 0 and no `lift-image exited`
+line (p1 had one). A1 `fed38afd`: the RTX 5090 lists `VK_EXT_device_fault`
+(`deviceFault = true`), so it is on; device test `lane_path` (bus 02) passes with it; no loss
+was seen in this phase, so no record has been printed yet.
+
+### B1 diagnosis (boot stall)
+
+cdb samples of every thread, 0 to 8 s of a smoke run (12 samples, 0.7 s apart): from 3.5 to
+6.2 s the command thread is in `NtGdiDdDDICreateAllocation` under
+`guest_import_calls::import_now` in four samples in a row, the device importing guest memory
+(`VK_EXT_external_memory_host`, 256 MiB pieces; 86 imports, 7.0 GB live at the title). The
+boot stall is the import of the title's memory at its first draws. Not a small fix (imports
+ahead of use on a worker, or smaller pieces, change the span code all draws and dispatches
+bind through), so it is left as an open item with this cause named.
+
+### D1 baseline (before any speed change)
+
+`firstlight-play` on bus 02 at `fed38afd` (A1 + A2), 33 captures from 22 to 248 s; the run was
+cut at 248 s when the player stopped answering its status while a workspace gate ran beside
+it (load to 69 %: round 1's side finding again; not a game fault, the window closed with exit
+0). Every surface read on the captures:
+- 001 to 003 title, menu, intro text: right.
+- 004 to 006 (loading, start): black frames. Loading screens; not judged wrong.
+- 007 to 014 dock and boat cutscene: boat, dock, buoys, jackets, faces textured.
+- 017 (Fetch's close-up, "TWO YEARS EARLIER"): a round eye-like ring on her cheek below the
+  eye, possibly a piercing, possibly a misplaced eye (D3's detached face). Suspect.
+- 019 nearly black, 020 almost all white (a wash over the frame as the camera turns into the
+  torch). Suspect.
+- 021 to 033 pier with HUD and minimap: planks, boat ("LIGHTSPEED"), buoys, railings textured;
+  hair pink under the torch (D2); bloom discs and a sun wash in 024 to 026.
+- No surface was seen missing or drawn with a placeholder.
+
+### C2 (copied constant buffers) `b86bc486`
+
+| Run | Host | Title fps, med, p95, p99, worst; GPU | Cutscene fps, med, p95, worst | Pier |
+|---|---|---|---|---|
+| a1 | A1 | 34.4, 29.1, 29.8, 30.5, 34; 74 % | 4.9, 131.9, 389.8, 2,122 | 5.4, 197.4, 257.5 (h) |
+| b1 | C2 | 39.0, 25.6, 26.3, 26.7, 30; 44 % | 4.8, 132.4, 404.1, 2,436 | 11.6, 77.2, 106.2 (l) |
+| a2 | A1 | 34.4, 29.0, 29.8, 30.1, 34; 73 % | 4.9, 130.1, 397.6, 2,448 | 5.1, 211.1, 263.1 (h) |
+| b2 | C2 | 38.8, 25.7, 26.6, 27.0, 28; 45 % | 4.7, 159.3, 406.6, 2,421 | 5.2, 194.4, 262.8 (h) |
+
+(h) heavy pier, (l) light pier.
+
+The title is 3.4 ms faster and its device time falls from about 21 to about 11.5 ms a frame;
+the cutscene and the pier are bound by the command thread and do not move (heavy pier GPU 30 to
+33 % either way).
+
+### C7 (lane ranges across the import grid) `45984886`
+
+Diagnosis (one run with a throwaway, uncommitted print of each lane program's ranges and
+`PSXRS_DIAG_DISPATCH_TIMES=1`): the six one-group programs each store into a 1 MiB range at
+`0x86ff78100`, which crosses the 256 MiB import grid at `0x870000000`, so no one piece held it
+and it was copied in and back whole at every dispatch (about 2 MiB across the bus, about 0.1 ms
+of device time; 166 to 174 dispatches of each of three programs per 2,000). A 12 MiB stored
+range of the same dispatches is bound in place and cheap. Fix: such a range gets a piece of
+its own when the two grid pieces are one view (`wave_memory_straddle.rs`, at most
+`LANE_STRADDLES` kept), and a stored range is copied by choice only when it is at most 64 KiB
+a group (`STORED_COPY_PER_GROUP`; the skinning dispatch, 198 groups, 152 KiB, is still copied).
+Tests: `a_few_groups_bind_a_large_stored_range_in_place` (new); device tests `lane_path` (8),
+`lane_aliases` (2) and `lane_path_images` (6) pass on bus 02.
+
+| Run | Host | Title fps, med, p95, p99, worst; GPU | Cutscene fps, med, p95, worst | Pier |
+|---|---|---|---|---|
+| a1 | C2 | 39.0, 25.6, 26.3, 26.7, 27; 45 % | 7.8, 39.5, 373.9, 2,090 | 9.9, 78.0, 291.6 (l) |
+| b1 | C7 | 42.1, 24.3, 25.6, 26.3, 26; 46 % | 5.0, 121.1, 393.2, 2,450 | 13.2, 66.9, 95.5 (l) |
+| a2 | C2 | 38.8, 25.7, 26.6, 27.1, 28; 45 % | 4.7, 130.8, 421.6, 2,562 | 10.8, 86.1, 118.7 (l) |
+| b2 | C7 | discarded: it overlapped the lead's workspace gate (14:44 to 14:48) | | |
+
+The title gains 1.3 ms (one clean B), the light pier 11 to 19 ms of median with the GPU column
+at the pier 43 to 44 % to 36 %. The cutscene's a1 window was faster than both others (median
+39.5 ms), an outlier not explained; the cutscene is otherwise unchanged. This A/B has one clean
+B and is repeated after the `gameplay-60fps` merge (below).
