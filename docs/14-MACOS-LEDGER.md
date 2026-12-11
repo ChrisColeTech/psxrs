@@ -244,6 +244,14 @@ paths without weakening parser assertions or serializing the tests.
 Agent passed all 9 config tests and 20 parallel INI repeats (120 executions);
 lead independently passed the config suite, fmt and both config clippy targets.
 Fixture isolation is ready for actual CI verification.
+CI `48693379385` for `9db78f88` passed config, Windows and both launchers; Mac
+failed the clock test's scheduler-dependent <200 µs median lateness bound (215 µs).
+`R18-CI-CLOCK` replaces that invalid scheduling guarantee with deterministic checks
+of the actual nap policy and post-sleep timestamps, including negative controls,
+while retaining real-clock integration. Runtime behavior is unchanged. Agent and
+lead passed the full build crate suite, fmt and host/Windows-target clippy;
+agent also passed ten parallel repeats. Actual four-job CI remains pending.
+Report: `docs/waves/R18-CI-CLOCK.md`.
 
 ### Roadmap execution history (closed allocations, 2026-12-10)
 

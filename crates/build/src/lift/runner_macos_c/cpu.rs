@@ -14,7 +14,8 @@
 //!   two sites read in turn never count. The console spins; on the Mac the waiting guest
 //!   thread pinned a core. The value read is still `mach_absolute_time` after the nap, so the
 //!   clock stays monotonic at the same rate and the guest's wait still ends on its own
-//!   deadline, up to one nap late.
+//!   deadline. The nap is a requested duration, not an upper bound on scheduler wakeup
+//!   latency; the returned counter includes any oversleep.
 //! - `lx_tsc_aux` is a fixed processor id, 0: arm64 user code has no TSC_AUX. Leaf 1's initial
 //!   APIC id below is the same processor.
 //! - `lx_cpuid` answers the PS4's processor (AMD Jaguar, family 16h, docs/13 §2.2) from a fixed

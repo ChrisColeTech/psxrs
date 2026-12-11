@@ -7,6 +7,9 @@
 
 use std::process::Command;
 
+#[path = "runner_clock.rs"]
+mod clock;
+
 const HARNESS: &str = r#"#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -64,10 +67,12 @@ int main(void){
  printf("spin back %llu naps %llu cpu_us %llu wall_us %llu clock_us %llu\n",
   (unsigned long long)back,(unsigned long long)lx_tsc_naps,(unsigned long long)(c1-c0)/1000,
   (unsigned long long)(w1-w0)/1000,(unsigned long long)ns(last-first)/1000);
- uint64_t late[200],wait=50000ull*base.denom/base.numer;
- for(int i=0;i<200;i++){uint64_t end=lx_tsc()+wait,t;while((t=lx_tsc())<end){}late[i]=ns(t-end);}
+  uint64_t late[200],early=0,wait=50000ull*base.denom/base.numer;
+  for(int i=0;i<200;i++){uint64_t begin=mach_absolute_time(),end=lx_tsc()+wait,t;
+   while((t=lx_tsc())<end){}late[i]=ns(t-end);early+=mach_absolute_time()-begin<wait;}
  qsort(late,200,sizeof late[0],order);
- printf("wait median_late_us %llu\n",(unsigned long long)late[100]/1000);
+  printf("wait median_late_us %llu early %llu\n",
+   (unsigned long long)late[100]/1000,(unsigned long long)early);
  uint64_t naps=lx_tsc_naps;
  for(int i=0;i<100000;i++){(void)lx_tsc();(void)lx_tsc();}
  printf("alternate naps %llu\n",(unsigned long long)(lx_tsc_naps-naps));
@@ -86,6 +91,14 @@ fn run() -> Option<(String, String)> {
 
 /// `harness` with the runner's CPU text in place of `@CPU@`, compiled and run.
 fn run_harness(harness: &str) -> Option<(String, String)> {
+    let output = run_cpu(harness, crate::lift::runner_macos_c::CPU, "real")?;
+    assert!(output.status.success(), "{output:?}");
+    let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("text");
+    Some((text(output.stdout), text(output.stderr)))
+}
+
+/// Platform hooks and deliberately broken CPU variants use separate scratch namespaces.
+fn run_cpu(harness: &str, cpu: &str, case: &str) -> Option<std::process::Output> {
     let found = Command::new("xcrun")
         .args(["--find", "clang"])
         .output()
@@ -94,12 +107,16 @@ fn run_harness(harness: &str) -> Option<(String, String)> {
         return None;
     }
     // one folder per harness: the two tests run at once in one process
-    let name = format!("psxrs-runner-cpu-{}-{}", std::process::id(), harness.len());
+    let name = format!(
+        "psxrs-runner-cpu-{}-{}-{case}",
+        std::process::id(),
+        harness.len()
+    );
     let dir = std::env::temp_dir().join(name);
     std::fs::create_dir_all(&dir).expect("scratch folder");
     let source = dir.join("cpu.c");
     let program = dir.join("cpu");
-    let text = harness.replace("@CPU@", crate::lift::runner_macos_c::CPU);
+    let text = harness.replace("@CPU@", cpu);
     std::fs::write(&source, text).expect("harness source");
     let compiled = Command::new("xcrun")
         .args(["clang", "-std=c11", "-Wall", "-Werror", "-o"])
@@ -109,9 +126,7 @@ fn run_harness(harness: &str) -> Option<(String, String)> {
     assert!(compiled.success(), "the runner's CPU text compiles");
     let output = Command::new(&program).output().expect("the harness runs");
     std::fs::remove_dir_all(&dir).expect("remove the scratch folder");
-    assert!(output.status.success());
-    let text = |bytes: Vec<u8>| String::from_utf8(bytes).expect("text");
-    Some((text(output.stdout), text(output.stderr)))
+    Some(output)
 }
 
 #[test]
@@ -171,8 +186,10 @@ fn a_spin_on_the_counter_naps_and_the_clock_keeps_its_direction_and_rate() {
     assert!(clock >= 100_000 && clock.abs_diff(wall) < 2_000, "{out}");
     // the spinning thread naps, and its CPU time falls well below its wall time
     assert!(naps > 0 && cpu * 2 < wall, "{out}");
-    // the guest's 50 µs wait still ends on its deadline, a nap late at most (median)
-    assert!(numbers(lines[1])[0] < 200, "{out}");
+    // A real timed wait never ends early; wakeup lateness is measured, not scheduler-bounded.
+    // Exact nap duration/threshold and post-nap clock reads are checked deterministically.
+    assert_eq!(numbers(lines[1])[1], 0, "{out}");
+    println!("{}", lines[1]);
     // reads at two sites in turn are not a spin
     assert_eq!(lines[2], "alternate naps 0", "{out}");
     // a short wait entered again and again (First Light's loading and level) naps across its
