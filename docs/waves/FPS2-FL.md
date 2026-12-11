@@ -213,3 +213,101 @@ write stays put off; a refusal, a clock and a host read fall back to landing). D
 `land_reached` still waits in the next profile or the frame does not fall. Step 1 is
 measured again with it: with no label wait left, the recorder's drain before a dispatch is
 the next wait in line.
+
+### The merge of `macos` (a12f7b41, W-FLWIN) into `fps2`
+
+Asked for by the lead before the next walk. Steps 1 to 3 were set aside in one commit
+(9d1fcbd0), `macos` merged with no conflict, the player and the game image rebuilt. Every
+run below is on the merged tree.
+
+| Run                | What                         | Pier 21–40 median | Range     | Load average |
+|--------------------|------------------------------|------------------:|-----------|-------------:|
+| `f2-3-lander`      | before the merge, steps 1, 2 | 92.85 ms          | 91.9–96.0 | 5.4          |
+| `f2-5-merged`      | merged, steps 1, 2           | 67.8 ms           | 60.5–77.8 | 5.7 to 7.0   |
+| `f2-6-queue`       | merged, steps 1, 2, 3        | 67.15 ms          | 61.2–72.3 | 3.5          |
+| `f2-7-queue-only`  | merged, steps 2, 3           | 61.5 ms           | 60.2–70.8 | 2.8 to 4.3   |
+
+The merge itself takes the pier from 92.85 ms to 67.8 ms. The start-up fault
+`os: mutex unlock refused` is still printed, and no other fault but the device's
+`MTLCounterSampleBuffer` note, which the runs before the merge printed too. The pier
+captures (009 to 015) look as `acc1-merged`'s do. The captures at 160 s, 190 s, 456 s and
+497 s show other moments: the cutscene is further on and the walk back ends further along
+the boat, in `f2-5-merged` as in the later runs, so it comes with the merge's frame rate,
+not with a step here.
+
+**The pier is no longer one flat stretch.** After the merge a run's windows sit at one of
+two levels with the same draws a frame (about 1,425): near 61 ms, and near 67 to 73 ms.
+`f2-5-merged` was at 60.8 ms for windows 22–30 and 73 ms for 31–39; `f2-6-queue` at 61.3,
+then 67.5 for 24–34, then 61.5; `f2-7-queue-only` at 61 throughout. Where the higher level
+falls differs from run to run and nothing in the walk changes there. It was first taken for
+the machine; the later runs (below) had it only with step 1 in. It makes a median over
+windows 21–40 a poor measure for those two runs: compare like levels.
+
+**Step 3, measured.** The wait it aimed at is gone: `land_reached` waited 244 of 1,489
+samples in `f2-5-merged` and 60 of 1,550 in `f2-6-queue` (55 of them for the recording
+thread's send, none for the device), and the time waited for batches fell from 23 to 13 ms
+a frame at the lower level and from 33 to 17 ms at the higher. The frame followed only at
+the higher level: 73 ms to 67.5 ms. At the lower level it did not move: 60.8 ms before,
+61.3 to 61.5 ms after. By the median of windows 21–40 it is 67.8 ms to 67.15 ms, and to
+61.5 ms in the run that never left the lower level, which says more about the levels than
+about the step. So: a drop where the frame was slowest, none at the lower level, and the
+lower level is therefore not bounded by the waits the submit thread makes for labels.
+Two more runs settle it, both without step 1:
+
+| Run               | What            | Pier 21–40 median | Range     | Windows 42–49 (the walk back) | Load |
+|-------------------|-----------------|------------------:|-----------|-------------------------------|-----:|
+| `f2-9-step2-only` | merged, step 2  | 61.45 ms          | 61.0–70.9 | 68.4 to 74.1, median 72.6 ms  | 3.1 to 5.0 |
+| `f2-7-queue-only` | merged, 2 and 3 | 61.5 ms           | 60.2–70.8 | 62.7 to 66.9, median 63.1 ms  | 2.8 to 4.3 |
+| `f2-8-final`      | merged, 2 and 3 | 61.1 ms           | 60.3–70.7 | 57.2 to 57.9, median 57.5 ms  | 7.3 to 4.8 |
+
+**At the pier step 3 shows no drop** (61.45 ms without it, 61.1 and 61.5 ms with it). In
+the stretch after it, where the walk turns back along the boat, it does: 72.6 ms without
+it (and 71 to 81 ms in `f2-5-merged`), 63.1 and 57.5 ms with it (66 to 71 ms in
+`f2-6-queue`, which also had step 1). It is kept on that drop, which is in the run files
+but is not the pier's. The higher level seen at the pier came only in the two runs that
+had step 1 (`f2-5-merged`, `f2-6-queue`); the three runs without it stayed at 61 ms.
+
+`f2-9-step2-only` also printed `lift thread halted thread=1 address=0 ...
+rip=7fff000000000048 source=140a6a6a0` as its last lines, at the quit. The same halt, with
+the same addresses, ends two runs of the main tree made before this wave
+(`20261211-100458-g3-order`, `20261211-103905-g9-walk`), so it is not this wave's.
+
+**Step 1, not done.** With step 3 in, the run without it (`f2-7-queue-only`, 61.5 ms) was
+no slower than the run with it (`f2-6-queue`, 67.15 ms, 61.3 to 61.5 ms at the lower
+level). It showed no drop alone, with step 2, or with steps 2 and 3, so every lane dispatch
+sends the live-read draws as before (`compute_lane_run.rs` passes no stores). What is left
+of it is the unsent ranges kept apart in `LiveReads` and `lane_stores`, which step 3 uses
+to know a dispatch's stores.
+
+### What the frame is made of now (`f2-7-queue-only`, three samples at 250 to 300 s)
+
+At 61 ms a frame the submit thread is still never idle (15 of 1,257 samples): draws 63%
+(38 ms a frame), dispatches 21% of which waits are 13% (the wave model's `sections` landing
+every label 6%, the wave stream retired 3%, the recording thread's send 3%, the live-read
+drain 1%), present 4%, `Recorder::finish` 2%. The recording thread is 45% busy, the guest's
+render thread 46%, its main thread 31%.
+
+## Where the wave ends
+
+The pier: 96.0 ms at the base, 91.65 ms with step 2, 61.1 ms on merged `macos` with steps
+2 and 3 (`f2-8-final`, the binary of the last commit; 61.45 ms on merged `macos` with step 2
+alone). The walk back after the pier: 72.6 ms with step 2, 57.5 to 63.1 ms with step 3.
+16.7 ms is not reached. Gates on the last commit: format, clippy, the workspace's tests and
+the style test pass; the device tests pass but the eight known MoltenVK failures.
+
+Commits: 9d1fcbd0 (steps 1 to 3 together, set aside for the merge; not one a step, because
+the steps share files and were not yet all measured), the merge of `macos`, then the commit
+that leaves step 1 out and records these runs.
+
+## What is left, by size
+
+1. The submit thread's draw CPU, 38 ms a frame over about 1,425 draws (27 µs a draw),
+   spread thin: the looks at watched memory (`look_once`, about 30% of a draw), the
+   programs' stages (`stages::load`, 23%), the bindings (`Pool::described`, 17%), the
+   recording (`Recorder::record`, 15%, a third of it waking the recording thread once a
+   draw). No one item is a tenth of the frame; a real cut needs a draw's state kept from
+   the draw before it when its registers did not change.
+2. The wave model's dispatches still land every label (`sections`): 3.8 ms a frame.
+   Step 3's way applies if their reads are bounded.
+3. The device (49 ms a frame before the merge; not measured after it) and the guest's
+   render thread (28 ms a frame) are under the submit thread's 61 ms and bound nothing yet.

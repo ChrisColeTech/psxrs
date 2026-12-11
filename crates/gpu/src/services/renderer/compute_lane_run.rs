@@ -161,7 +161,7 @@ pub(crate) fn run_lane(
     let (ran, images) = match device {
         None if inputs.images.is_empty() && inputs.samplers.is_empty() => {
             let defer = !super::compute_lane_times::wanted();
-            before(stored.as_deref())?;
+            before(None)?; // By its stores alone measured no drop (FPS2-FL step 1).
             (runner.run_lane(&lane, sections, (&mut [], &[]), defer)?, 0)
         }
         None => {
