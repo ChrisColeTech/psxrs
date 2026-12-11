@@ -140,7 +140,7 @@ impl RenderDevice {
         let stored = bindings.iter().any(|it| it.stored);
         if bindings.iter().any(|it| it.target.is_some()) {
             let at = key.address;
-            let target = self.targets.remove(&at);
+            let target = self.take_target_for(at, bindings)?;
             let target =
                 target.ok_or_else(|| Error::Driver(format!("no render target at {at:#x}")));
             return Ok(Owned::Target(target?, stored, Vec::new()));
