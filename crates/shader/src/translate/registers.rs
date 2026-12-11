@@ -37,6 +37,9 @@ pub(super) struct Registers {
     pub lanes: BTreeMap<(u8, u32), Kept>,
     /// A pixel program's `ds_write_addtid_b32` spills, by byte address (`gfx10/lane_spills.rs`).
     pub spills: BTreeMap<u32, Kept>,
+    /// What a VGPR held when a `v_interp_p1_f32` under a mask took it, until the pair's
+    /// `v_interp_p2_f32`: the lanes the mask leaves out keep it (`interpolate.rs`).
+    pub interpolating: BTreeMap<u8, ValueId>,
     /// `Operand::Selected`: an SDWA instruction's selected sources and its unplaced result,
     /// for that instruction only (`sdwa.rs`).
     pub selected: [Slot; 3],
@@ -145,6 +148,7 @@ impl Registers {
             scc: Slot::Undefined,
             lanes: BTreeMap::new(),
             spills: BTreeMap::new(),
+            interpolating: BTreeMap::new(),
             selected: [Slot::Undefined, Slot::Undefined, Slot::Undefined],
             kept: KeptWords::default(),
         }

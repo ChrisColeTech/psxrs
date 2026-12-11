@@ -4,6 +4,8 @@
 //! draw about to be recorded samples, are finished and written as their own bytes:
 //! `<number>-<out|in>-<address>-<format>-<width>x<height>.bin`, level 0, tight rows. A frame's
 //! passes can then be looked at one by one, to name the pass a wrong picture first shows in.
+//! With `PSXRS_DIAG_PASS_DUMP_EACH` set as well, every draw in the range counts as a change, so
+//! the draw a wrong texel first shows after can be named.
 
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
@@ -12,7 +14,7 @@ use ash::vk;
 
 use super::super::RenderDevice;
 use super::super::targets::target_read::copy_out;
-use crate::constants::draw_trace::PASS_DUMP_ENV;
+use crate::constants::draw_trace::{PASS_DUMP_EACH_ENV, PASS_DUMP_ENV};
 use crate::model::Error;
 use crate::services::flushes::Flush;
 use crate::services::renderer::request::{Bound, DrawRequest};
@@ -84,7 +86,7 @@ impl RenderDevice {
             Ok(mut held) => std::mem::replace(&mut *held, now.clone()),
             Err(_) => return Ok(()),
         };
-        if before == now {
+        if before == now && std::env::var_os(PASS_DUMP_EACH_ENV).is_none() {
             return Ok(());
         }
         self.finish(Flush::TargetShown)?;

@@ -41,7 +41,11 @@ impl Module {
         let name = store_key(key);
         if let Some(bytes) = store.fetch(KIND_DRAW_MODULE, name) {
             match decode_draw(&bytes) {
-                Ok(module) => return Ok(Self::of(key, module)),
+                Ok(module) => {
+                    let stage = if key.vertex { "vertex" } else { "pixel" };
+                    super::super::shader_dump::dump(hash, stage, &module.spirv);
+                    return Ok(Self::of(key, module));
+                }
                 Err(why) => eprintln!("module store: program {hash:016x} not read: {why}"),
             }
         }

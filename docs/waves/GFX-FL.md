@@ -102,7 +102,7 @@ forcing sampler shows the decoded colour; an sRGB T# is decoded once).
 Capture: `build/play/20261211-102036-g5-degamma/game/captures/005-boot.png` (black sky, no
 outlines; before: `build/play/20261211-100458-g3-order/game/captures/005-boot.png`).
 
-### 3. Characters and ledges lit as flat black shapes; patches of pure green
+### 3. Characters and ledges lit as flat black shapes
 
 Seen: the man on the title's ledge and the ledge itself black with no shading; the same in
 the pier cutscene.
@@ -131,5 +131,68 @@ Capture: `build/play/20261211-103343-g7-norm/game/captures/005-boot.png` (the ho
 and the ledge are lit; before: `build/play/20261211-102036-g5-degamma/...`). After the fix the
 same patch of the character's back reads as a smooth spread in all four channels.
 
-Not covered: a compute dispatch's samples (the lane path and the wave model do not read the
-bit), a sampler the program builds in registers, and a bindless table of samplers.
+Not covered by defect 2's fix: a compute dispatch's samples (the lane path and the wave
+model do not read the bit), a sampler the program builds in registers, and a bindless table of samplers.
+
+### 4. Patches of pure green (a triangle between the title's two figures; blobs in cutscenes)
+
+Seen: a flat bright green triangle at about (1526..1554, 742..755) of the title, and larger
+green blobs on hair in the pier cutscene (`build/play/20261211-102426-g6-walk` captures 009,
+010).
+
+Where: not the lighting dispatch. Dumping the HDR target after every forward draw
+(`PSXRS_DIAG_PASS_DUMP_EACH`) names one draw, a hair card (pixel 573f4807, additive blend):
+red and blue of the texels it covers do not change, green changes by about -510, a smooth
+ramp. -510 is the world position's y.
+
+Root cause: the program sets `v4..v6` to 0, alpha-tests (`s_and_saveexec_b64`), and inside the
+narrowed EXEC interpolates attributes into registers it reuses, `v5` among them, before the
+lit colour is written to `v4..v6` and exported. The hardware writes a VGPR only in the lanes
+EXEC has, so a lane that failed the test still holds 0 and adds nothing. The translator's
+`v_interp_p1_f32` puts a half-way value in the register that replaces it whole
+(`translate/access.rs::replaces`, so the `p2` can check its partner), and the `p2` then
+replaced that: the pair wrote every lane. A failed lane's green was the interpolated
+attribute (in the module: `OpSelect %113 <lit green> <attribute 3.y>` where red and blue
+select 0).
+
+Fix: `crates/shader/src/translate/interpolate.rs`: a `v_interp_p1_f32` under a mask that is
+not known true remembers the word the register holds (`Registers::interpolating`), and the
+`p2` writes the attribute in the lanes that run and that word in the others.
+
+Test: `crates/shader/tests/masked_interpolation.rs` (a failed lane exports what the register
+held; an instruction between the halves changes nothing; an unmasked pair is the attribute
+alone). It fails without the fix with -510 for 0.25.
+
+Capture: `build/play/20261211-110344-g14-interp/game/captures/005-boot.png` (no triangle;
+before: `build/play/20261211-103647-g8-green/game/captures/005-boot.png`).
+
+## Looked at and not a defect
+
+The hair at the pier under the flashlight is pink-red in this port
+(`build/play/20261211-103905-g9-walk/game/captures/016-pier.png`) and in the console's own
+picture of the same scene; out of the light it is dark in both. What the "pink hair" report
+showed was defect 1 (red and blue exchanged over the whole lit scene) and defect 2.
+
+## The walk with all four fixes
+
+`build/play/20261211-110531-g15-walk`, captures 001 to 024: the
+opening cutscene (006, 007: skin, hair and the grey hoodie shaded, no green), the pier
+cutscene (009, 010), the pier in play (012 to 024). No capture has a green patch; what a
+green count still finds in 020 to 024 is the city's own lights.
+
+Still open, seen in that walk and not explained:
+
+- 018 to 024: pale upright bands across the picture, as of a see-through sheet (about a
+  sixth and a half of the way across in 020).
+- 017: one frame during the camera turn where the hair is bright pink and the rest of the
+  scene nearly black.
+- docs/16's see-through faces, 16-pixel hair blocks and halos were not looked for one by
+  one; none shows in these 24 captures.
+
+## More tools (off unless asked for)
+
+- `PSXRS_DIAG_PASS_DUMP_EACH=1` with the pass dump: every draw in the range is written, not
+  only a change of targets, so the draw a wrong texel first shows after can be named. Draw
+  numbers move by a few tens between runs: take a wide range.
+- `PSXRS_DIAG_SHADER_SPIRV` now also writes a draw module the module store already held
+  (`modules_compile.rs`); before, a second run wrote none.
