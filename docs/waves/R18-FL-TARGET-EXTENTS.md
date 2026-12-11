@@ -114,6 +114,25 @@ initially used an address with tiled pipe/bank swizzle bits; moved its synthetic
 target to an aligned address before device execution. Both clippy targets and
 style passed; full workspace gate: 5694 passed, 0 failed, 30 ignored.
 
+### Completed live route
+
+`20261210-192941-r18-fl-target-subresources`: lift/arm64, 494.8 s, 49/49 steps,
+unchanged CPU image, clean socket quit/exit 0; harness/player 99621/99625 exited.
+The harness verdict remains failed for the inherited mutex-unlock refusals.
+No named target-part refusal occurred. Only the existing f64 lane fallback appeared.
+22,234 logical images accounted for 249,525,436,416 cumulative allocated bytes;
+this is allocation traffic, not simultaneous resident memory.
+
+Stationary pier, whole frames in 320–400 s: 484 frames, 164.992/174.380 ms
+median/p95, 6.057 fps; CPU load 14–17%, mean 15.4%. Excluding captures:
+454 frames, 164.987/174.380 ms. This is not a matched performance comparison.
+
+In-process captures and both sheets inspected. Pink-white hair and washed-out
+scenery persist; no resolution of the outline or green-patch defects is established
+by these non-frame-aligned captures. The synthetic extent and shared-write bugs
+are fixed, but complete graphics and a causal live visual improvement are unproven.
+Full logs/captures and `pier-analysis.json` remain for review.
+
 ## Unproven
 
 Actual title incidence and visual impact; complete graphics, progression and 60 fps.

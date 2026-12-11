@@ -343,6 +343,13 @@ frame 457. Harness/player 93760/93764 exited, no device loss.
 The next increment preserves full mip/layer structure in cropped images and
 copies each subresource. Sequential 120 s `device_run.py` fixture grants continue
 for `compute_target_parts` and `lane_stencil`, both ICDs, under the same output root.
+Subresource increment `74ae12db`: five target-part and three stencil tests per ICD
+passed; workspace 5694/0, both clippy targets and style passed. Release host rebuilt.
+Next lift/arm64 run: same supervisor/root, label `r18-fl-target-subresources`,
+780 s outer limit, named-refusal/fault stop; PIDs/load/watch logged under that label.
+Completed: 494.8 s, 49/49 steps, clean quit, harness/player 99621/99625 exited.
+Pier 164.992/174.380 ms median/p95 at 14–17% CPU load; graphics faults persist,
+no matched speed claim. Harness still fails on inherited mutex-unlock refusals.
 
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):
