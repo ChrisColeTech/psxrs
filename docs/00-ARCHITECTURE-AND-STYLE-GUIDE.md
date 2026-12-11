@@ -202,9 +202,10 @@ write into them, or run a build inside them; point the environment variables at 
 ### macOS (Apple silicon)
 
 - **GPU and Vulkan.** §4's single-GPU rules. Vulkan is the LunarG SDK at `~/VulkanSDK` with two
-  drivers, chosen by `VK_DRIVER_FILES`: KosmicKrisp is the default and MoltenVK a supported
-  fallback, not second-class (D-M6). GPU tests run on both and the wave doc lists each driver's
-  differences. Shader tests need `PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val`, or SPIR-V
+  drivers, chosen by `VK_DRIVER_FILES`: MoltenVK is the default and KosmicKrisp a supported
+  fallback, not second-class (D-M6 as revised by M7). GPU tests run on both and the wave doc
+  lists each driver's differences. Shader tests need
+  `PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val`, or SPIR-V
   validation is skipped silently.
 - **Game builds** go under `games/` (gitignored): `--outdir games/<name> -o <name>`. A folder
   source's ini and log go to a sibling `<folder>.host`, never into the dump.

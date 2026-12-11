@@ -1,5 +1,9 @@
 # 17 — macOS handoff (2026-12-10)
 
+> Historical pre-R18 checkpoint, superseded by `19-MACOS-HANDOFF.md`. The old `r1`
+> worktree has been removed; its unproven branch is preserved. Do not use the paths,
+> “now” measurements or next-step allocations below as current instructions.
+
 The macOS port's state at the end of 2026-12-10, for whoever picks it up next. It follows
 `docs/15-MACOS-HANDOFF.md` and `docs/16-MACOS-M7-DIAGNOSIS.md`; the running record is
 `docs/14-MACOS-LEDGER.md`, and each wave's evidence is in `docs/waves/`.

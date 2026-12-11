@@ -1,9 +1,12 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-Status: `macos` branch, base `2153924d`, M5b merged at `179a47c2`, floor at `4809e817`, B-0 at
-`a65b8dd9`, M5c at `2c0d913e`, M6 at `25f40023`, M7 **in progress** (last increment merged
-`8e92bf15` + `3c119e30`, `macos` at `1f3f2809`; last audited `29378d0a` against docs/13 rev 4,
-2026-12-09). This file tracks the waves
+Current status: `macos`, R18 integrated at `73bd6973`, cleanup recorded at `3ab2941e`.
+Only `/Users/chris/Projects/psxrs` remains as a worktree. M7 is **in progress**:
+First Light's latest completed route reached the pier at 6.057 fps with graphics
+faults; packed CPU-FP game rebuild/live validation remains pending. Second Son is
+deferred. No GPU or heavy-build allocation is active at session close.
+Current resume instructions: `docs/19-MACOS-HANDOFF.md`; docs/18 is the audited
+roadmap with a post-execution status note. This file tracks the waves
 of `docs/13-MACOS-PORT-PLAN.md`; the Windows waves stay in `docs/05-LEDGER.md`. The rules for the
 Mac are in docs/00 (§4, §5, §7) and `AGENTS.md`, not here; GPU/window grants are recorded under
 "In flight". One row per wave/track; every `reference-matched` value a wave introduces
@@ -30,7 +33,12 @@ is recorded here. Decisions are cited from docs/13 §0.3.
 | D-M5 | (owner, 2026-12-08; was Q-M5) macOS minimum 14.4 (`os_sync_wait_on_address`). `MACOSX_DEPLOYMENT_TARGET = "14.4"` in `.cargo/config.toml` and `launcher/.cargo/config.toml`; `-mmacosx-version-min=14.4` in the lift's macOS arm64 `FLAGS` (`constants/compile.rs` `MACOS_VERSION_MIN`). Verified `minos 14.4` on `psxrs-build` and First Light's `lift-image.dylib` (branch `floor`). |
 | D-MT | (owner, 2026-12-08) The goal is working games: a test stays only if it catches a bug a running game would not pinpoint, or protects something that works from silently breaking. Filler is cut or folded into the phase's visual exit. Audit: docs/13 §5.4. |
 
-## Waves
+## Historical wave record
+
+Rows retain incremental evidence and statements from their original checkpoints;
+later notes can supersede earlier claims within a row. In particular, early
+“correct pictures” and Second Son loader-stop claims are not current conclusions.
+Use the current status above and docs/19 for present graphics/progression state.
 
 Status is against the rev-4 acceptance gate in §5.3. `done` = merged and its gate met; `partial` =
 merged but a rev-4 gate item is missing (see the last column); `needs-X` = not started, waiting on
@@ -212,10 +220,16 @@ host and image hashes unchanged. Reviewed R18 raw outputs/disposable Cargo
 caches removed. Updated resume instructions: `docs/19-MACOS-HANDOFF.md`.
 
 CI distinction: actual Windows root/launcher jobs passed on earlier `83993a82`;
-that run's Mac root job was cancelled. This is not CI proof for the new merge.
+that run's Mac root job was cancelled before execution. GitHub check annotations
+identify hosted arm64 runner capacity: "The job was not acquired by Runner of type
+hosted even after multiple attempts." This is not a failed compiler/test gate,
+nor CI proof for the new merge.
 The new pushed revision requires its own CI result; `main` remains untouched.
 
-### Roadmap execution (owner, 2026-12-10)
+### Roadmap execution history (closed allocations, 2026-12-10)
+
+All allocations and worktree paths below are historical. They do not authorize a
+new run or imply those worktrees still exist. Current integration state is above.
 
 The owner requested the same audit agent execute docs/18's fixes. Audit roadmap committed
 at `c7ad59a1`. First allocation: **R18-STENCIL**, branch `r18-stencil`, worktree
@@ -342,11 +356,10 @@ stop on device loss and clean up owned processes. Lead reviews completed checkpo
 review is not a routine execution blocker. Only genuine owner decisions escalate.
 Second Son stays deferred until First Light is working.
 
-**Session wrapped at owner's request.** Continuation handoff:
-`/Users/chris/Projects/psxrs-r18-baseline/docs/19-MACOS-HANDOFF.md`,
-branch `r18-fl-draw-path`, tip `57ddc496`. All post-`83993a82` implementation
-checkpoints remain local/unmerged pending lead acceptance; preserve that worktree
-and its game/evidence artifacts. Latest complete First Light route: 49/49 steps,
+**Original agent wrap, subsequently integrated by the lead.** Handoff:
+`docs/19-MACOS-HANDOFF.md` in the main checkout. Agent tip `57ddc496` was merged
+at `73bd6973`; its worktree and merged branch were removed, builds preserved.
+Latest complete First Light route: 49/49 steps,
 stationary pier 6.057 fps, graphics/audio/mutex faults still open. Packed float32
 candidate has CPU tests and a microbenchmark only. Its game rebuild was stopped at
 92/116 for wrap; finish rebuilding before measuring it. Agent confirmed no owned
@@ -493,7 +506,8 @@ D2 (pier, wave model, `d2-g1c-wave`, Metal System Trace): GPU busy 211.7 ms a fr
 | L1-GFX7 shadPS4 approach | G | **merged** `909c2744` (lead re-ran gates, workspace 5667/0; pier captures compared by the lead) | gfx7 compute on the lane path by default; W3's stream; in-place binding. Pier A/B: compute 160.7 → 32.4 ms, frame median 280 → 172 ms, GPU 29% busy. `docs/waves/L1-GFX7.md` | the frame is CPU-bound; Second Son not run on it |
 | R1-DRAW draw-side CPU | C/G | **stopped, not merged** (`psxrs-r1` / `r1`, `ee1cc529`, local) | no gain proven: CPU drawing 54.5 ms base, 55.8 after step 1 (noise); step 2's trace invalid (NFSMWRecomp ran beside it). `docs/waves/R1-DRAW.md` on the branch | does not include `909c2744`; see docs/17 §3 |
 
-**Session ended 2026-12-10 by the owner. State, next steps and lessons: `docs/17-MACOS-HANDOFF.md`.**
+**Earlier session close:** docs/17 preserves that checkpoint. Current state and
+resume instructions are in `docs/19-MACOS-HANDOFF.md`.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 

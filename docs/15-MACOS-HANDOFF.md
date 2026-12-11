@@ -1,5 +1,9 @@
 # 15 — macOS port lead handoff (2026-12-09, session close)
 
+> Historical handoff, superseded by `19-MACOS-HANDOFF.md` for current state and
+> resume instructions. Branch/worktree paths, blockers and “next session” steps
+> below describe the earlier checkpoint, not current allocations.
+
 The outgoing lead's handoff to the next session for the Apple-silicon port. The macOS ledger
 (`14-MACOS-LEDGER.md`) is the record of what is done; the port plan is `13-MACOS-PORT-PLAN.md`
 (rev 4); the rules are `00` and `AGENTS.md`; the delegation protocol is `04`. Read `00`, `04`,

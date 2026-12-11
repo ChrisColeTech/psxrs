@@ -5,6 +5,34 @@ last code merge `909c2744` (L1-GFX7). This roadmap supersedes the *remaining-wor
 in docs/16 and qualifies docs/17's conclusions; it does not rewrite their historical evidence.
 Audit record: [MACOS-ROADMAP-AUDIT](waves/MACOS-ROADMAP-AUDIT.md).
 
+## Execution update after R18 integration
+
+This audit describes `db480e44`; its “current source” citations and proposed
+allocations refer to that baseline, not today's code. R18 work is now merged at
+`73bd6973`; use [docs/19](19-MACOS-HANDOFF.md) for the current checkout, commands,
+verification and remaining work.
+
+- Lane stencil resolution is fixed and device-tested on both drivers.
+- Unsafe copied-buffer aliases now use the existing wave fallback; both alias
+  fixtures pass. Logical compute target extents, shared writes and mip/layer views
+  are corrected and device-tested.
+- Lazy draw texture patches and watch-aware compute texel reuse are implemented;
+  live checking found no stale reuses on the exercised routes.
+- A current First Light baseline and successful trace were collected. Latest
+  complete route reached the pier at 6.057 fps; known graphics/audio/mutex faults
+  remain. Earlier 172/190 ms and 52.3 ms GPU figures below are historical.
+- Packed float32 is CPU-tested but still needs a completed game rebuild and live
+  validation. Its microbenchmark is not a gameplay-speed result.
+- First Light is the exclusive focus until working; Second Son is deferred.
+  The owner permits concurrent owner-game load and autonomous related fixes/runs;
+  the per-experiment approval requests below are superseded.
+- Only the main worktree remains. Old `r1` is a retained branch, not a checkout;
+  its unproven changes were not merged. Completed-run raw evidence was cleaned;
+  docs/19 lists the preserved summaries and unfinished CPU-FP artifacts.
+
+The remaining work packages and falsifiers below still guide the work, but do not
+reopen the completed fixes or treat old source findings as unresolved by default.
+
 ## 1. Executive status and decision
 
 **Neither title has met the gameplay gate.** First Light is controllable at the pier, with
