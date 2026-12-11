@@ -69,7 +69,7 @@ fn jump_table_requires_a_bound_and_reads_exact_targets() {
 fn simd_is_lowered_and_dispatch_still_fails_at_exact_address() {
     let simd = decode_function("simd", &[0x0f, 0x58, 0xc1], 0x3000, 0x3003).unwrap();
     let c = &emit_chunks(&[simd], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("lx_add_ps128(c,0,0,0,1,0,0)"), "{c}");
+    assert!(c.contains("LX_PS(add,LX_VADD,c,0,0,0,1,0,0)"), "{c}");
 
     let one = decode_function("one", &[0xc3], 0x3001, 0x3002).unwrap();
     let table = emit_function_table(&[one]);
@@ -85,7 +85,7 @@ fn vex_width_and_upper_lane_rules_are_explicit() {
 
     let xmm = decode_function("xmm", &[0xc5, 0xf0, 0x58, 0xc2], 0x6010, 0x6014).unwrap();
     let c = &emit_chunks(&[xmm], &EmitOptions::default()).unwrap()[0].c;
-    assert!(c.contains("lx_add_ps128(c,0,1,0,2,0,1)"), "{c}");
+    assert!(c.contains("LX_PS(add,LX_VADD,c,0,1,0,2,0,1)"), "{c}");
 }
 
 #[test]
