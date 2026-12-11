@@ -68,4 +68,39 @@ a blue-first T#).
 Capture: `build/play/20261211-100458-g3-order/game/captures/005-boot.png` (warm lights and fog;
 before: `build/play/20261211-093842-g1-trace/game/captures/`).
 
-### 2-5: see the sections added below as each is diagnosed.
+### 2. The whole picture washed out, white outlines on every silhouette, white blobs on lights
+
+Seen: greys where the console is black, heavy visible grain, a white line round each
+character and ledge and white dots on the small city lights.
+
+Root cause: one missing piece of sampler state. `SQ_TEX_SAMPLER_WORD0.FORCE_DEGAMMA` (S# word
+0, bit 20) makes the console decode sRGB in what the sampler reads, whatever the T#'s number
+type; it was ignored. Two passes of the frame depend on it:
+
+- The last pass (pixel 529286b5) samples the finished frame 0x86bd88000 through S# word 0
+  `0x100892`, which has the bit, and then encodes sRGB itself. Undecoded, the finished picture
+  was encoded a second time: the washed look, and the grain lifted with it.
+- The anti-aliasing pass (pixel 9c75f6a3, FXAA) writes a pixel it finds no edge at as it read
+  it through the plain sampler in `s[8:11]`, and a pixel on an edge as what it read through a
+  second sampler (`s[28:31]`, from its table) encoded to sRGB. That is the same value only if
+  the second sampler decodes. Undecoded, exactly the edge pixels came out encoded: in the pass
+  dump 85 % of the pixels the pass changed are `encode(input)` to within 0.05.
+
+Fix: where a draw's stage is compiled for its T#s (`renderer/stage_second.rs::degamma`), the
+samplers whose S# has the bit are listed by binding, with the images whose T# is sRGB already
+(`ShaderRegisters::degamma`, in the module key). The module decodes the red, green and blue of
+a sample through a listed sampler, unless its image is listed
+(`crates/shader/src/backend/spirv/image_degamma.rs`). In the module and not in the view
+because one T# is sampled through both kinds of sampler in one program.
+reference-matched: shadPS4 keeps `force_degamma` and decodes in the shader when the image is
+not an sRGB one; no code taken.
+
+Tests: `crates/shader/tests/sampler_degamma.rs` (three powers for a listed sampler, none
+otherwise, never twice), `crates/gpu/tests/device_degamma.rs` (device: a draw through a
+forcing sampler shows the decoded colour; an sRGB T# is decoded once).
+
+Capture: `build/play/20261211-102036-g5-degamma/game/captures/005-boot.png` (black sky, no
+outlines; before: `build/play/20261211-100458-g3-order/game/captures/005-boot.png`).
+
+Not covered: a compute dispatch's samples (the lane path and the wave model do not read the
+bit), a sampler the program builds in registers, and a bindless table of samplers.

@@ -141,12 +141,12 @@ impl Emitter<'_> {
         let (float, vec4) = (self.types.float, self.types.vec4);
         let builder = &mut self.builder;
         let Some(reference) = compare else {
-            return if implicit {
+            let texel = if implicit {
                 builder.image_sample_implicit_lod(vec4, None, combined, coordinate, optional, extra)
             } else {
                 builder.image_sample_explicit_lod(vec4, None, combined, coordinate, mask, extra)
-            }
-            .map_err(backend_error);
+            };
+            return self.degammaed((*image, *sampler), texel.map_err(backend_error)?);
         };
         let reference = self.float(*reference)?;
         let builder = &mut self.builder;

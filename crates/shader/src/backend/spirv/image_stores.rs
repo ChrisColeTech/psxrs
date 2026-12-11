@@ -21,6 +21,8 @@ use rspirv::spirv::{Capability, SelectionControl, Word};
 use super::{Emitter, backend_error};
 use crate::model::{Error, Operation, TexelNumber, ValueId};
 
+#[path = "image_degamma.rs"]
+mod degamma;
 #[path = "image_order.rs"]
 mod order;
 

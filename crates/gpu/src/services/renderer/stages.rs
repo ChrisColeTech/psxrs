@@ -124,8 +124,8 @@ fn stage(
         !first.resources.untyped.is_empty(),
     );
     let numbers = match images {
-        true => second::texel_numbers(&first, &user_data, memory)?,
-        false => Vec::new(),
+        true => second::numbered(&first, &user_data, memory)?,
+        false => Default::default(),
     };
     let mut module = Arc::clone(&first);
     if images || untyped {
@@ -150,7 +150,7 @@ fn stage(
                 if untyped {
                     second = second.with_untyped(wanted.1.clone());
                 }
-                second = second.with_texel_numbers(wanted.2.clone());
+                second = second.with_numbered(wanted.2.clone());
                 module = modules.module(&second, program.found.hash)?;
                 if modules.seconds.len() >= KEPT_MODULES {
                     modules.seconds.clear();

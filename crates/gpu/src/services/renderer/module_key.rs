@@ -43,6 +43,9 @@ pub(super) struct Key {
     vertex_step_rates: [u32; 2],
     /// The numbers each image's texels hold, from its T# (a second pass, as the tables are).
     texel_numbers: Vec<(u32, shader::TexelNumber)>,
+    /// The samplers that force sRGB decoding and the images that decode already, by binding
+    /// (`stage_second::degamma`).
+    degamma: Vec<u32>,
 }
 
 impl Key {
@@ -83,6 +86,7 @@ impl Key {
             dual_source: false,
             vertex_step_rates: [0; 2],
             texel_numbers: Vec::new(),
+            degamma: Vec::new(),
         }
     }
 
@@ -102,6 +106,18 @@ impl Key {
     pub fn with_texel_numbers(mut self, numbers: Vec<(u32, shader::TexelNumber)>) -> Self {
         self.texel_numbers = numbers;
         self
+    }
+
+    /// The texel numbers and the samplers whose samples the module decodes
+    /// (`stage_second::numbered`).
+    pub fn with_numbered(
+        self,
+        (numbers, degamma): (Vec<(u32, shader::TexelNumber)>, Vec<u32>),
+    ) -> Self {
+        Self {
+            degamma,
+            ..self.with_texel_numbers(numbers)
+        }
     }
 
     /// A pixel program's draw rasterizes primitives of the class its registers say. A gfx7
@@ -149,6 +165,7 @@ impl Key {
         registers.vertex_step_rates = self.vertex_step_rates;
         registers.dual_source = self.dual_source;
         registers.texel_numbers = self.texel_numbers.clone();
+        registers.degamma = self.degamma.clone();
         if let Some(class) = self.primitive_class {
             registers.primitive_class = Some(class);
             (registers.target_layers, registers.per_sample) = (Some(1), Some(false));

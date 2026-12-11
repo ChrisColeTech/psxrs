@@ -91,6 +91,9 @@ pub struct ShaderRegisters {
     /// Where a stored image's view puts each of the program's channels, by binding, where it
     /// isn't in order (`store_order.rs`): a storage view has no channel selects of its own.
     pub store_orders: Vec<(u32, StoreOrder)>,
+    /// The bindings of the samplers whose S# forces sRGB decoding (`FORCE_DEGAMMA`), and of
+    /// the images whose views decode already (`backend/spirv/image_degamma.rs`).
+    pub degamma: Vec<u32>,
     /// What each formatted store through a V# in a table stores for, by the store's
     /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
@@ -144,6 +147,7 @@ impl ShaderRegisters {
             texel_numbers: Vec::new(),
             image_shapes: Vec::new(),
             store_orders: Vec::new(),
+            degamma: Vec::new(),
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,
