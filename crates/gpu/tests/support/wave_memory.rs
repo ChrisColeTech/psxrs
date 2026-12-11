@@ -1,33 +1,33 @@
 //! Guest memory for the wave model's device tests (`wave_model.rs`, `wave_image_store.rs`):
-//! a page-aligned run of a large allocation in this process (the system's own pages, which
-//! the device imports as the runner's window is imported), written as a dispatch's stored
-//! images are written back. Opt-in: `PSXRS_VULKAN=1`.
+//! one section of this process's own (`OwnedWords`: a pagefile section on Windows, opened by
+//! handle as the runner's are; page-aligned memory elsewhere, opened by pointer as the
+//! single-process runner's window is), written as a dispatch's stored images are written
+//! back. Opt-in: `PSXRS_VULKAN=1`.
+
+#[allow(dead_code)]
+#[path = "../../src/services/platform/owned_words.rs"]
+pub mod owned_words;
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use os::sections::{GuestSection, GuestSections};
 use os::{GuestAccess, RegistryError};
+use owned_words::OwnedWords;
 
 /// Where the buffer is in the guest, the texture after it, and the bytes the test holds.
 pub const GUEST: u64 = 0x1000_0000;
 pub const TEXTURE: u64 = GUEST + 0x1_0000;
 const BYTES: u64 = 2 << 20;
-const PAGE: usize = 0x4000;
 pub const POISON: u32 = 0xcccc_cccc;
 
 pub struct Memory {
-    words: Vec<AtomicU32>,
-    first: usize,
+    words: OwnedWords,
 }
 
 impl Memory {
     pub fn new() -> Self {
-        let words: Vec<_> = (0..(BYTES as usize + PAGE) / 4)
-            .map(|_| AtomicU32::new(POISON))
-            .collect();
-        let start = words.as_ptr() as usize;
-        let first = (start.next_multiple_of(PAGE) - start) / 4;
-        Self { words, first }
+        let words = OwnedWords::new(BYTES, POISON).expect("the test's guest memory");
+        Self { words }
     }
 
     /// `count` words from `GUEST`.
@@ -36,23 +36,22 @@ impl Memory {
     }
 
     pub fn read_at(&self, address: u64, count: usize) -> Vec<u32> {
-        let first = self.first + (address - GUEST) as usize / 4;
-        let words = &self.words[first..first + count];
+        let first = (address - GUEST) as usize / 4;
+        let words = &self.words.words()[first..first + count];
         words.iter().map(|it| it.load(Ordering::Relaxed)).collect()
     }
 
     pub fn put(&mut self, address: u64, word: u32) {
-        let index = self.first + (address - GUEST) as usize / 4;
-        self.words[index].store(word, Ordering::Relaxed);
+        let index = (address - GUEST) as usize / 4;
+        self.words.words()[index].store(word, Ordering::Relaxed);
     }
 
     /// The word holding guest byte `place` (counted from `GUEST`).
     fn word(&self, address: u64, place: usize) -> Result<&AtomicU32, RegistryError> {
         let outside = || RegistryError::new("test", "access", format!("{address:#x}"));
         let at = address.checked_sub(GUEST).ok_or_else(outside)? as usize;
-        self.words[self.first..]
-            .get((at + place) / 4)
-            .ok_or_else(outside)
+        let words = self.words.words();
+        words.get((at + place) / 4).ok_or_else(outside)
     }
 }
 
@@ -70,8 +69,9 @@ impl GuestSections for Memory {
         }]
     }
 
+    /// A handle to the whole section on Windows, the pointer to its first byte elsewhere.
     fn open(&self, _section: &GuestSection) -> Result<u64, String> {
-        Ok(self.words[self.first..].as_ptr() as u64)
+        self.words.open()
     }
 }
 

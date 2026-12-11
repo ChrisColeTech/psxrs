@@ -1,7 +1,8 @@
 //! Guest memory made of a real record's blobs (`gpu::formats::compute_record`, docs/waves/
-//! W2c.md §3): each blob a section at its own guest address, in page-aligned memory of this
-//! process (the system's own pages, imported as the runner's are). An address no blob holds
-//! can't be read or written. Opt-in device runs: `PSXRS_VULKAN=1`.
+//! W2c.md §3): each blob a section at its own guest address, made by this process
+//! (`OwnedWords`: a pagefile section on Windows, opened by handle as the runner's are;
+//! page-aligned memory elsewhere, opened by pointer). An address no blob holds can't be read
+//! or written. Opt-in device runs: `PSXRS_VULKAN=1`.
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -9,36 +10,32 @@ use gpu::formats::compute_record::ComputeRecord;
 use os::sections::{GuestSection, GuestSections};
 use os::{GuestAccess, RegistryError};
 
-const PAGE: usize = 0x4000;
+// The tests that read records hold the wave tests' memory too, which names the file.
+use super::wave_memory::owned_words::OwnedWords;
 
 struct Section {
     address: u64,
     bytes: u64,
-    words: Vec<AtomicU32>,
-    first: usize,
+    words: OwnedWords,
 }
 
 impl Section {
     fn new(address: u64, bytes: &[u8]) -> Self {
-        let count = bytes.len().div_ceil(4);
-        let words: Vec<_> = (0..count + PAGE / 4).map(|_| AtomicU32::new(0)).collect();
-        let start = words.as_ptr() as usize;
-        let first = (start.next_multiple_of(PAGE) - start) / 4;
-        for (i, chunk) in bytes.chunks(4).enumerate() {
+        let words = OwnedWords::new(bytes.len() as u64, 0).expect("a blob's guest memory");
+        for (held, chunk) in words.words().iter().zip(bytes.chunks(4)) {
             let mut word = [0; 4];
             word[..chunk.len()].copy_from_slice(chunk);
-            words[first + i].store(u32::from_le_bytes(word), Ordering::Relaxed);
+            held.store(u32::from_le_bytes(word), Ordering::Relaxed);
         }
         Self {
             address,
             bytes: bytes.len() as u64,
             words,
-            first,
         }
     }
 
     fn word(&self, offset: u64) -> &AtomicU32 {
-        &self.words[self.first + offset as usize / 4]
+        &self.words.words()[offset as usize / 4]
     }
 }
 
@@ -110,7 +107,7 @@ impl GuestSections for RecordMemory {
             .iter()
             .find(|it| it.address == section.address);
         let found = found.ok_or_else(|| format!("no section at {:#x}", section.address))?;
-        Ok(found.words[found.first..].as_ptr() as u64)
+        found.words.open()
     }
 }
 

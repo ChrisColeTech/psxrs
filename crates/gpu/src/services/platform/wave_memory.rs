@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ash::vk;
-use os::sections::GuestSections;
+use os::sections::{GuestSection, GuestSections};
 
 use super::context::Context;
 /// The grid pieces are cut on, and the most one piece imports: the draws' grid, so a draw's
@@ -18,6 +18,7 @@ use super::context::Context;
 use super::host_spans::IMPORT_CHUNK as PIECE;
 use super::render::{GuestChunk, forget_shared, shared};
 use super::wave_table::Table;
+use super::wave_views::WaveViews;
 use crate::model::Error;
 
 /// One imported piece: its bytes, the section's host pointer (an address it moved from is
@@ -35,6 +36,8 @@ pub(super) struct WaveMemory {
     /// By guest address: bytes, host pointer, and the import.
     pieces: BTreeMap<u64, Entry>,
     table: Option<Table>,
+    /// This process's views of the sections; last, so the pieces in them are freed first.
+    views: WaveViews,
 }
 
 impl WaveMemory {
@@ -52,14 +55,20 @@ impl WaveMemory {
             generation: None,
             pieces: BTreeMap::new(),
             table: None,
+            views: WaveViews::default(),
         })
     }
 
-    /// The pieces the live runs cut into: guest address, bytes, this process's pointer.
-    fn wanted(sections: &dyn GuestSections) -> Result<Vec<(u64, u64, u64)>, Error> {
+    /// The pieces the runs in `present` cut into: guest address, bytes, this process's
+    /// pointer (in the view kept of the run's section).
+    fn wanted(
+        &mut self,
+        sections: &dyn GuestSections,
+        present: &[GuestSection],
+    ) -> Result<Vec<(u64, u64, u64)>, Error> {
         let mut wanted = Vec::new();
-        for section in sections.live() {
-            let host = sections.open(&section).map_err(Error::Driver)?;
+        for section in present {
+            let host = self.views.host(sections, section)?;
             let end = section.address + section.size;
             let mut at = section.address;
             while at < end {
@@ -123,7 +132,8 @@ impl WaveMemory {
     }
 
     fn follow(&mut self, sections: &dyn GuestSections) -> Result<(), Error> {
-        let wanted = Self::wanted(sections)?;
+        let present = sections.live();
+        let wanted = self.wanted(sections, &present)?;
         if self.table.is_none() {
             self.table = Some(Table::create(Arc::clone(&self.context))?);
         }
@@ -152,6 +162,8 @@ impl WaveMemory {
                 table.unmap(at, entry.bytes)?;
             }
         }
+        // Every piece of a section that is gone was removed above: its view goes now.
+        self.views.keep(&present);
         for (at, bytes, pointer) in wanted {
             if self.pieces.contains_key(&at) {
                 continue;
