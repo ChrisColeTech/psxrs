@@ -32,6 +32,7 @@ mod guest_log;
 mod image;
 mod image_bind;
 mod image_offset;
+mod image_order;
 mod lanes;
 mod lds;
 mod lds_wave;

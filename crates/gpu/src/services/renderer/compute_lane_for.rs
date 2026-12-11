@@ -31,6 +31,9 @@ pub(crate) struct LaneFor {
     pub formats: Vec<UntypedFormat>,
     pub tables: Option<Vec<Table>>,
     pub stores: Vec<(usize, [u32; 2])>,
+    /// Where each stored image keeps the program's channels, where not in order
+    /// (`compute_store_orders.rs`): found with the texel numbers.
+    pub orders: Vec<(u32, shader::store_order::StoreOrder)>,
 }
 
 impl LaneFor {
@@ -52,6 +55,7 @@ impl LaneFor {
         binary.registers.assume_2d_images = self.tables.is_none();
         binary.registers.tables = self.tables.clone().unwrap_or_default();
         binary.registers.store_formats = self.stores.clone();
+        binary.registers.store_orders = self.orders.clone();
         binary
     }
 }

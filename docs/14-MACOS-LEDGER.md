@@ -544,4 +544,26 @@ resume instructions are in `docs/19-MACOS-HANDOFF.md`.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
+**CI-MAC, 2026-12-11 (merged).** The hosted `macos` job was red from 11:15Z at `cargo fmt --all
+--check`: four files in commits `706c40d3`, `cc9c8724` and `18eae7e2` were formatted file by file
+and not with `cargo fmt`. Wave `ci` (`5b78dfaf`, `2ed09b09`; `docs/waves/CI-MAC.md`) ran `cargo fmt
+--all`; clippy and the workspace tests needed no change (6606/0, 41 ignored, no device). The lead
+re-ran fmt, workspace clippy and the gpu and translator tests (5031/0) in the wave's worktree. Side
+finding, open: cargo warns of the unused dependency `runtime` in `crates/translator/Cargo.toml`.
+Rule from it: before a push the lead runs what CI runs, `cargo fmt --all --check` first.
+
+**GFX-FL, 2026-12-11 (accepted; worked in the main tree on `macos`).** First Light's picture, four
+defects fixed (`docs/waves/GFX-FL.md`): a dispatch's image store ignored the T#'s channel selects,
+red and blue exchanged (`6c4efa28`); the sampler's `FORCE_DEGAMMA` was ignored, washed picture and
+grain (`35cdacf0`); a gfx7 compressed export of UNORM16 was read as halves, black characters
+(`1db2394d`); a `v_interp` pair under a narrowed EXEC wrote every lane, green patches (`9a050c3a`).
+The lead re-ran fmt, workspace clippy and the workspace tests (6687/0, no device) and compared the
+pier sheets of `g15-walk` with the run before the wave. Slips reported by the wave: three files
+edited by script, one build and one test run outside the lock, the wave doc started late. Open
+rows from it: pale upright bands in pier gameplay (`g15-walk` 018–024); one frame of bright pink
+hair in the camera turn (017); degamma not applied to dispatch samples or register-built samplers;
+gfx7 Uint16/Sint16 compressed exports; the gfx10 masked interpolation pair unchecked; gpu device
+binaries beyond the known eight failing on MoltenVK, not compared with a base build, and the
+device suite not re-run after `9a050c3a`.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

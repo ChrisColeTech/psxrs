@@ -20,6 +20,9 @@ pub const PARAM_USER_WORDS: u32 = 16;
 pub const PARAM_IMAGE_SLOTS: u32 = 32;
 pub const PARAM_SLOT_WORDS: u32 = 12;
 pub const PARAM_SAMPLER_WORD: u32 = 8;
+/// A slot the module stores to has no S#: the first of those words is where its view keeps
+/// the program's channels (`store_order::store_order_word`; 0 is in order).
+pub const PARAM_STORE_ORDER_WORD: u32 = PARAM_SAMPLER_WORD;
 pub const PARAM_WORDS: u32 = PARAM_USER_WORDS + PARAM_IMAGE_SLOTS * PARAM_SLOT_WORDS;
 /// Image slot `n`'s sampled image is at binding `IMAGE_FIRST_BINDING + 2n`, its sampler at the
 /// next.

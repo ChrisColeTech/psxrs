@@ -15,6 +15,7 @@ pub use constants::wave as wave_layout;
 pub use constants::{COLOR_IN_ORDER, COLOR_SWAPPED_ORDER, SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
 pub use lane::{DescriptorKind, DescriptorRead, compile_lane, dispatch_reads};
 pub use model::gfx10;
+pub use model::store_order;
 pub use model::{
     AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
     BinaryOp, BoundMemory, BufferControl, BufferResource, BufferShape, BuiltFormat,
