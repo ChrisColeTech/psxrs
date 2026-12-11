@@ -19,6 +19,11 @@ impl Lifecycle {
         self.wake.notify_all();
     }
 
+    /// Whether the session's teardown has begun.
+    pub(crate) fn stopped(&self) -> bool {
+        *self.stopped.lock().unwrap_or_else(|lock| lock.into_inner())
+    }
+
     fn check(stopped: bool, name: &str) -> Result<(), RegistryError> {
         if stopped {
             Err(RegistryError::new(
