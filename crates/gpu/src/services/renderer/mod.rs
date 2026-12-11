@@ -56,6 +56,8 @@ mod stream_trace;
 mod targets;
 mod texture_reads;
 pub(crate) mod textures;
+#[path = "trace_window.rs"]
+pub(crate) mod trace_window;
 mod vertex_range;
 mod watch;
 pub(crate) mod wave_texels;
