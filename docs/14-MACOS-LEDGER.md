@@ -372,6 +372,19 @@ workspace gates, release host and a First Light CPU-image rebuild only after gat
 Forced inlining was rejected and reverted for no benefit. Normal-input arm64 packed
 arithmetic passes initial output/flag comparisons and improves the bounded probe;
 real-game benefit remains unproven. See its wave doc for scope and evidence.
+Packed candidate checkpoint `5ca52ef4`: output/flag comparisons, translator tests,
+both workspace clippy targets and workspace behavior/style gates passed. Host rebuilt.
+Sequential First Light rebuild grant: `target/release/psxrs-build build
+/Users/chris/games/inFAMOUS-First-Light/CUSA00575 --outdir games/FirstLight
+-o FirstLight --jobs 8 --machine`, 7200 s outer timeout, owned build PID/group
+recorded in `build/r18-fl-cpu-fp/game-build.log`. Baseline image alone is retained
+there for verification; game outputs stay at their normal path. No GPU run during build.
+**Owner session wrap, 2026-12-10 20:06 -0500:** no new fixes/builds/runs.
+Rebuild group 15155 stopped with SIGTERM at 92/116 compile progress, exit -15;
+wrapper 15153 and all recorded descendants gone. Original image hash unchanged;
+CPU-FP candidate requires rebuild. Final workload scan found no owned players,
+profilers, watchers or builds. Partial builds/logs retained; no push/merge.
+Resume state and owner standing decisions: `docs/19-MACOS-HANDOFF.md`.
 
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):

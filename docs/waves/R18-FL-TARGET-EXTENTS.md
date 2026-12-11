@@ -139,10 +139,13 @@ Actual title incidence and visual impact; complete graphics, progression and 60 
 
 ## Slips
 
-The first live run hit a deliberate refusal rather than completing; matching
-sampled/storage aliases required the follow-up above. No gameplay or graphics
-improvement is claimed from that run.
+The first two live candidates hit deliberate storage-alias and subresource refusals.
+Follow-ups `48897df2` and `74ae12db` resolved those stops; the final route completed.
+No gameplay or graphics improvement is claimed from the failed runs.
 
 ## Questions
 
 None; standing authority.
+
+Session wrap: reports/code are committed locally, unmerged; artifacts retained for
+lead acceptance. No owned run remains. See `docs/19-MACOS-HANDOFF.md`.

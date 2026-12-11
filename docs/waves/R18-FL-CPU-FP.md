@@ -38,13 +38,13 @@ packed add/subtract/multiply took 133.4–134.4 ms before versus 142.4–143.9 m
 The change was reverted before any game rebuild. 62,208 input/operation/mode
 cases had byte-identical outputs and MXCSR; existing arm64 flag tests also passed.
 
-Next hypothesis: four scalar helper calls can become one native packed operation
+Implemented candidate `5ca52ef4`: four scalar helper calls become one native packed operation
 for finite, nonzero normal float32 inputs on arm64. Keep the original path for
 zeros, denormals, infinities and NaNs; preserve rounding and sticky flags, and
 apply the existing signed FTZ rule to subnormal outputs. Only add/subtract/multiply/
 divide packed lanes qualify. No contraction or relaxed arithmetic.
-Expected additional files: a separately scoped generated-C helper plus emission
-registration and focused bit/flag differential verification. The current unmodified
+Files: `c_arm64_fp.rs`, emission registration, guarded `c_simd.rs` dispatch,
+and focused bit/flag differential verification. The original unmodified
 CPU header is retained as the comparison baseline in `build/r18-fl-cpu-fp/before.h`.
 
 ## Tests
@@ -61,7 +61,7 @@ guard, with the original scalar helper calls in the fallback.
 Alternating bounded microbenchmark: baseline 141.5/141.6/142.8 ms, packed
 42.5/44.5/41.5 ms for ten million packed add/subtract/multiply calls. Outputs and
 flags agree. This is not an end-to-end speed claim. Artifacts are under
-`build/r18-fl-cpu-fp/`; full gates and real-image validation remain.
+`build/r18-fl-cpu-fp/`; full gates are recorded below; real-image validation remains.
 
 Translator tests, both workspace clippy targets and workspace behavior tests passed.
 The workspace gate found only `c_simd.rs` at 202 wrapped lines; condensed its
@@ -76,15 +76,28 @@ chunk's multiply helper contains the guarded `fmul.4s` path. No game-source rewr
 
 ## Verified
 
-The existing same-frame Time Profiler sample ranking above.
+The existing same-frame Time Profiler sample ranking, output/flag fixtures,
+microbenchmark and actual hot-chunk compilation above. Checkpoint `5ca52ef4`.
 
 ## Unproven
 
-Cause of the helper's cost, safe specialization, and end-to-end gain.
+Live image correctness, game-speed benefit and full-game behavior of the packed
+candidate. The current executable game image remains the pre-candidate baseline.
 
 ## Slips
 
-None.
+First rebuild wrapper made the build a session leader; its own `setpgid(0, 0)`
+then failed with EPERM before compilation. PID 15138 exited. Relaunched without
+creating a session, allowing the build's existing process-group confinement;
+timeout cleanup checks that the owned PID is its group leader before signaling.
+Owner requested session wrap on 2026-12-10. Rebuild was still compiling, so owned
+group 15155 received SIGTERM; build exited -15 at 92/116 compile progress.
+Wrapper 15153 and all 16 recorded compiler descendants exited. No SIGKILL needed.
+Partial normal-path artifacts are preserved; **rebuild required before testing the
+candidate**. Existing image and retained baseline both hash
+`0d0ea6f656c4f568c517b0bcae7d063d9ba892194ff0cce234a35b1a73dce4a2`.
+Logs: `game-build.log`, `game-build-group.log`, `wrap-owned-before.json`,
+`wrap-cleanup.json`. No new live run was started after the wrap instruction.
 
 ## Questions
 

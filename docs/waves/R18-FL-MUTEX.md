@@ -78,3 +78,7 @@ None.
 ## Questions
 
 None; standing authority.
+
+Session wrap: diagnostic checkpoint `34014501` is local/unmerged. Both bounded
+trace runs exited, with their watchers gone. No synchronization semantics were
+changed and the harness failures remain. See `docs/19-MACOS-HANDOFF.md`.
