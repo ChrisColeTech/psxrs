@@ -1,5 +1,5 @@
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 use crate::guest_objects::GuestObjects;
@@ -11,18 +11,8 @@ const INVALID: u64 = 0x8002_0016;
 /// `m_flags` in the guest's `pthread_mutex`, after the 0x20-byte `umutex`.
 const MUTEX_FLAGS: u64 = 0x20;
 
-#[derive(Default)]
-pub(crate) struct MutexObject {
-    pub(crate) kind: u32,
-    pub(crate) owner: u64,
-    pub(crate) depth: u32,
-    /// Where the threads that wait for this mutex sleep. Whoever frees the mutex takes this
-    /// under the state lock and notifies it afterwards. A waiter looks at the owner and falls
-    /// asleep here in one hold of that lock, so it cannot miss the notification.
-    pub(crate) wake: Arc<Condvar>,
-}
-
 pub(crate) use crate::startup_cond_waiters::ConditionObject;
+pub(crate) use crate::startup_mutex::object::MutexObject;
 
 #[derive(Default)]
 pub(crate) struct Objects {
@@ -37,6 +27,8 @@ pub(crate) struct SyncState {
     pub(crate) once: Mutex<BTreeMap<u64, u8>>,
     pub(crate) once_wake: Condvar,
     stopped: AtomicBool,
+    /// Unlocks refused and not explained by the title's own calls (`startup_mutex/image.rs`).
+    pub(crate) refusals: AtomicU32,
     #[cfg(test)]
     probe: tests::Probe,
 }
@@ -49,6 +41,7 @@ impl Default for SyncState {
             once: Mutex::default(),
             once_wake: Condvar::new(),
             stopped: AtomicBool::new(false),
+            refusals: AtomicU32::new(0),
             #[cfg(test)]
             probe: tests::Probe::default(),
         }
@@ -133,13 +126,7 @@ pub(crate) fn create_mutex(
     args.write_memory(address + MUTEX_FLAGS, &kind.to_le_bytes())?;
     crate::startup_mutex::image::seal(args, address, kind)?;
     crate::startup_mutex::image::made(args, address, kind, name);
-    values.mutexes.insert(
-        address,
-        MutexObject {
-            kind,
-            ..MutexObject::default()
-        },
-    );
+    values.mutexes.insert(address, MutexObject::of(kind));
     Ok(address)
 }
 
