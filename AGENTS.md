@@ -140,6 +140,12 @@ The `scripts/build/*.ps1` scripts run under `pwsh` (installed) but are not yet m
   runs on the Mac. Do not block on it or ask the owner to close it. The one-run limit applies
   to agent-owned GPU workloads; record concurrent load for measurements. This overrides the
   general prohibition on running beside the owner's game.
+- Owner revision (2026-12-10): the active First Light implementer has standing authority
+  to resolve all blockers to correct gameplay at about 60 fps. Related file changes,
+  tests, builds, profiles and game runs do not require repeated scope/run approvals.
+  Record commands, bounds, PIDs and results in the wave report; keep agent GPU work
+  sequential and preserve fault-stop, cleanup and read-only dump rules. Escalate only
+  genuine owner decisions, not routine implementation or verification choices.
 - Vulkan is the LunarG SDK at `~/VulkanSDK` with two drivers, MoltenVK and KosmicKrisp, chosen by
   `VK_DRIVER_FILES`. MoltenVK is the default and KosmicKrisp the supported fallback (D-M6 as
   revised by M7: KosmicKrisp's Metal compiler dies on large compute modules; docs/13 §0.3);

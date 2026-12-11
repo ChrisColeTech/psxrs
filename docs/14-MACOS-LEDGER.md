@@ -302,6 +302,33 @@ xcrun xctrace record --template 'Metal System Trace' --instrument 'Time Profiler
 180 s outer timeout includes finalization; terminate owned profiler on expiry,
 confirm exit, no retry. Record unprofiled windows separately. If two runs cannot
 establish a load-matched gain, report it unproven and request a bounded follow-up.
+
+R18-FL-DRAW-PATH scope expansion approved: `renderer/kept_patch.rs`,
+`renderer/texture_patch.rs` and focused tests. Successful trace: 33 whole frames,
+175.04 ms/frame and 40.61 ms GPU union; sampled eager cached-texture copying
+5.24 ms/frame. Compare required dirty ranges before materializing a full replacement;
+preserve reads, errors, clipping, fallback/check modes and immutable queued data.
+The previously granted candidate run remains available; no extra run granted here.
+
+**Owner autonomy revision:** the same First Light agent now has standing authority
+for all related blocker fixes, source/test scope, builds, diagnostic profiles,
+device checks and game runs needed for correct gameplay at about 60 fps. This
+supersedes the preceding per-file/per-run approval requirements and run counts.
+Choose bounded commands, record owned PIDs/load/results and continue without waiting
+for lead approval. Keep agent-owned heavy/GPU work sequential, dumps read-only,
+stop on device loss and clean up owned processes. Lead reviews completed checkpoints;
+review is not a routine execution blocker. Only genuine owner decisions escalate.
+Second Son stays deferred until First Light is working.
+
+**Session wrapped at owner's request.** Continuation handoff:
+`/Users/chris/Projects/psxrs-r18-baseline/docs/19-MACOS-HANDOFF.md`,
+branch `r18-fl-draw-path`, tip `57ddc496`. All post-`83993a82` implementation
+checkpoints remain local/unmerged pending lead acceptance; preserve that worktree
+and its game/evidence artifacts. Latest complete First Light route: 49/49 steps,
+stationary pier 6.057 fps, graphics/audio/mutex faults still open. Packed float32
+candidate has CPU tests and a microbenchmark only. Its game rebuild was stopped at
+92/116 for wrap; finish rebuilding before measuring it. Agent confirmed no owned
+PIDs remain. See docs/19 for exact commits, evidence, limitations and resume commands.
 The lead reviews and independently verifies before merging. Roadmap WP0 measurements
 remain owed; no new speed or graphics-completeness claim is made by this allocation.
 
