@@ -5,6 +5,7 @@
 
 pub(crate) mod draw_path;
 mod kinds;
+mod level;
 mod lines;
 mod open;
 mod packets;
@@ -13,20 +14,21 @@ pub(crate) mod same_draw;
 mod totals;
 
 use std::cell::RefCell;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use crate::services::renderer::request::TextureKey;
 use kinds::Place;
 pub(crate) use kinds::{Compared, Kind, Span};
+pub use level::start_measuring;
+use level::{fine, on};
 use open::{Frame, Open, Seen};
 pub(crate) use packets::packet;
 /// `read` and `spent` also count each kind of read for the frame rows (`read_kinds`).
 pub(crate) use read_kinds::{read, spent};
 use totals::Totals;
 
-static ON: AtomicBool = AtomicBool::new(false);
 /// The flips shown since measuring started.
 static FLIPS: AtomicU64 = AtomicU64::new(0);
 /// The finished submits, and what the last of them read.
@@ -34,10 +36,6 @@ static DONE: LazyLock<Mutex<(Totals, Seen)>> = LazyLock::new(Mutex::default);
 
 thread_local! {
     static OPEN: RefCell<Option<Open>> = const { RefCell::new(None) };
-}
-
-fn on() -> bool {
-    ON.load(Ordering::Relaxed)
 }
 
 fn done() -> MutexGuard<'static, (Totals, Seen)> {
@@ -61,11 +59,6 @@ fn tracked(note: impl FnOnce(&mut Open)) {
     });
 }
 
-/// Measures from now on.
-pub fn start_measuring() {
-    ON.store(true, Ordering::Relaxed);
-}
-
 /// What the submits that ended since the last call did, as short lines; none when nothing is
 /// measured.
 pub fn take_measures() -> Vec<String> {
@@ -81,6 +74,9 @@ pub fn take_measures() -> Vec<String> {
 
 /// Does `work` and adds its own time, without the timers inside it, to `span`.
 fn measured_span<T>(span: Span, work: impl FnOnce() -> T) -> T {
+    if !span.measured() {
+        return work();
+    }
     let Some(outer) = with(|open| open.enter(Some(span))) else {
         return work();
     };
@@ -123,9 +119,9 @@ pub(crate) fn draw<R, T>(request: R, draw: impl FnOnce(&R) -> T, keep: impl FnOn
     drawn
 }
 
-/// Does `work`, which reads `bytes` bytes at `address` for a draw.
+/// Does `work`, which reads `bytes` bytes at `address` for a draw. A fine measure.
 fn measured_read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() -> T) -> T {
-    if !on() {
+    if !on() || !fine() {
         return work();
     }
     let start = Instant::now();
@@ -139,8 +135,11 @@ fn measured_read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() ->
 }
 
 /// A draw used a texture with this many bytes; `compared` is how they compared with the kept
-/// ones.
+/// ones. A fine measure.
 pub(crate) fn texture(key: &TextureKey, bytes: usize, compared: impl FnOnce() -> Compared) {
+    if !fine() {
+        return;
+    }
     tracked(|open| open.texture(key, bytes as u64, compared()));
 }
 
@@ -184,7 +183,7 @@ static ALONE: Mutex<()> = Mutex::new(());
 #[cfg(test)]
 pub(crate) fn measuring_alone() -> MutexGuard<'static, ()> {
     let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-    start_measuring();
+    start_measuring(true);
     std::mem::take(&mut *done());
     alone
 }

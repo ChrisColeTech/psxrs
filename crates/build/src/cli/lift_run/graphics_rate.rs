@@ -14,14 +14,15 @@ use std::time::{Duration, Instant};
 const INTERVAL: Duration = Duration::from_secs(10);
 
 static RATE: LazyLock<Option<Mutex<Rate>>> = LazyLock::new(|| {
-    std::env::var_os("PSXRS_LIFT_PROGRESS").map(|_| {
+    std::env::var_os("PSXRS_LIFT_PROGRESS").map(|level| {
         // `PSXRS_DIAG_PLAIN_PROGRESS=1`, a developer's comparison: the frame-time lines
         // without the renderer's detailed timers, whose clock reads are themselves in the
         // frame (docs/waves/FPS-FL.md).
         if std::env::var("PSXRS_DIAG_PLAIN_PROGRESS").is_ok_and(|it| it == "1") {
             return Mutex::new(Rate::new(Instant::now()));
         }
-        gpu::start_measuring();
+        // `2`: also the fine timers, per read, binding and look (gpu `measured/level.rs`).
+        gpu::start_measuring(level == "2");
         Mutex::new(Rate::new(Instant::now()))
     })
 });

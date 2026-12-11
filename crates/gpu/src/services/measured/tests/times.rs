@@ -129,6 +129,33 @@ fn threads_do_not_share_timers() {
     assert_eq!(totals.points.iter().sum::<u64>(), 2, "two buffer starts");
 }
 
+/// With the coarse timers only (`PSXRS_LIFT_PROGRESS=1`), a fine timer is not taken: its time
+/// is its coarse timer's own, and a read's place is not tracked. Fine again, both are.
+#[test]
+fn coarse_measuring_leaves_the_fine_timers_out() {
+    let _alone = alone();
+    let frame = || {
+        let submit = submit();
+        spent(Span::Draws, || {
+            spent(Span::PoolTakes, || sleep(PAUSE));
+            read(Kind::Buffers, 0x1000, 16, || ());
+        });
+        drop(submit);
+        taken()
+    };
+    start_measuring(false);
+    let coarse = frame();
+    start_measuring(true);
+    let fine = frame();
+    assert_eq!(own(&coarse, Span::PoolTakes).0, 0);
+    let draws = own(&coarse, Span::Draws);
+    assert!(draws.0 == 1 && draws.1 >= PAUSE, "{coarse:?}");
+    assert_eq!(coarse.reads, <[_; 5]>::default());
+    assert_eq!(own(&fine, Span::PoolTakes).0, 1);
+    assert!(own(&fine, Span::Draws).1 < PAUSE, "{fine:?}");
+    assert_eq!(fine.reads[Kind::Buffers as usize].places, 1);
+}
+
 #[path = "cost.rs"]
 mod cost;
 #[path = "known.rs"]
