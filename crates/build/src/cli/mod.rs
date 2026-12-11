@@ -3,6 +3,8 @@
 mod bringup;
 mod build;
 mod build_args;
+#[cfg(target_os = "macos")]
+mod bundle;
 mod census;
 mod doctor;
 mod identity;

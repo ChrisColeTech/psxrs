@@ -103,9 +103,17 @@ fn lift(request: &BuildArgs) -> Result<String, String> {
     let Some(name) = &request.name else {
         return Ok(request.outdir.clone());
     };
-    // the player: this program under the game's name, beside the package folder it plays
+    // the player: this program under the game's name, beside the package folder it plays; on
+    // macOS inside `<name>.app` (`bundle.rs`)
+    #[cfg(target_os = "macos")]
+    return super::bundle::make(outdir, name, Path::new(&request.source))
+        .map(|app| app.display().to_string());
+    #[cfg(not(target_os = "macos"))]
     let player = outdir.join(crate::constants::host::player(name));
-    let me = std::env::current_exe().map_err(|error| error.to_string())?;
-    std::fs::copy(&me, &player).map_err(|error| format!("{}: {error}", player.display()))?;
-    Ok(player.display().to_string())
+    #[cfg(not(target_os = "macos"))]
+    {
+        let me = std::env::current_exe().map_err(|error| error.to_string())?;
+        std::fs::copy(&me, &player).map_err(|error| format!("{}: {error}", player.display()))?;
+        Ok(player.display().to_string())
+    }
 }

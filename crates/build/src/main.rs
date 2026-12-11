@@ -23,7 +23,7 @@ fn main() {
         .unwrap_or_else(|| ".".to_owned());
     if arguments.is_empty() {
         let data = format!("{stem}{}", constants::play::DATA_SUFFIX);
-        let package = std::path::Path::new(&root).join(data);
+        let package = player_root(std::path::Path::new(&root)).join(data);
         if stem == "psxrs-lift-run" {
             arguments = vec!["lift-run".to_owned(), root];
         } else if stem != constants::words::PROGRAM
@@ -35,3 +35,21 @@ fn main() {
     let code = cli::run(&arguments);
     std::process::exit(code);
 }
+
+/// The folder a player's `<name>_data` is in: the player's own, or, for a player in a macOS
+/// bundle (`<name>.app/Contents/MacOS`), the folder the bundle is in (`cli/bundle.rs`).
+fn player_root(folder: &std::path::Path) -> std::path::PathBuf {
+    let bundle = folder
+        .ends_with("Contents/MacOS")
+        .then(|| folder.parent().and_then(std::path::Path::parent))
+        .flatten()
+        .filter(|app| app.extension().is_some_and(|it| it == "app"));
+    match bundle.and_then(std::path::Path::parent) {
+        Some(outside) => outside.to_path_buf(),
+        None => folder.to_path_buf(),
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/player_root.rs"]
+mod player_root_tests;
