@@ -12,6 +12,8 @@ mod mapping;
 mod sections;
 #[path = "access/track.rs"]
 pub(super) mod track;
+#[path = "access/track_clean.rs"]
+mod track_clean;
 #[path = "access/track_pages.rs"]
 mod track_pages;
 #[path = "access/track_setup.rs"]

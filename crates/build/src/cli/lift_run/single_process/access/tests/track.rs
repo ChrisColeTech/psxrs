@@ -18,12 +18,15 @@ struct Fake {
     plain: Mutex<HashSet<u64>>,
     armed: Mutex<HashSet<u64>>,
     arm_calls: Mutex<u64>,
+    writes: Mutex<u64>,
 }
 
 impl Fake {
     /// A CPU write: the guard's fault disarms the page.
     fn write(&self, page: u64) {
-        self.armed.lock().unwrap().remove(&page);
+        if self.armed.lock().unwrap().remove(&page) {
+            *self.writes.lock().unwrap() += 1;
+        }
     }
 }
 
@@ -49,6 +52,9 @@ impl Protection for Shared {
         for page in first..first + count {
             armed.remove(&page);
         }
+    }
+    fn writes(&self) -> u64 {
+        *self.0.writes.lock().unwrap()
     }
     fn set_plain(&self, first: u64, count: u64, plain: bool) {
         self.disarm(first, count);
@@ -218,4 +224,27 @@ fn table_entries_pack_and_unused_pages_read_as_never_looked_at() {
     table.set(7, Seen::default());
     assert_eq!(table.get(1 << 26), seen);
     assert_eq!(table.get((1 << 26) + 1), Seen::default());
+}
+
+/// A range found clean is answered from what was kept of it (`track_clean.rs`): a write
+/// elsewhere leaves it unchanged; one in it (CPU or device) or a layout change does not.
+#[test]
+fn a_clean_range_stays_unchanged_only_until_something_in_it_is_written() {
+    let (tracker, fake) = tracker();
+    let (first, _) = look(&tracker, None);
+    let (second, _) = look(&tracker, Some(first));
+    for _ in 0..3 {
+        assert!(look(&tracker, Some(second)).1, "kept clean");
+    }
+    tracker.watch(40 * PAGE, PAGE, None);
+    fake.write(40);
+    assert!(look(&tracker, Some(second)).1, "a write elsewhere");
+    fake.write(3);
+    assert!(!look(&tracker, Some(second)).1, "a write in it");
+    let (third, _) = look(&tracker, Some(second));
+    tracker.device_wrote(&[(5 * PAGE, 8)]);
+    assert!(!look(&tracker, Some(third)).1, "the device wrote in it");
+    let (fourth, _) = look(&tracker, Some(third));
+    tracker.changing((60 * PAGE, PAGE), || ());
+    assert!(!look(&tracker, Some(fourth)).1, "the layout changed");
 }

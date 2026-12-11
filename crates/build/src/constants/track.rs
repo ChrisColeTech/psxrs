@@ -95,3 +95,7 @@ pub const GUARD_PAGE_SHIFT: u32 = 14;
 /// stripe's lock, so it is never armed and writable at once (the Windows block's rule).
 #[cfg(not(windows))]
 pub const GUARD_STRIPE_PAGES: u64 = 512;
+/// The most ranges the macOS tracker remembers as clean before it forgets them all
+/// (`single_process/access/track_clean.rs`).
+#[cfg(not(windows))]
+pub const CLEAN_RANGES: usize = 1 << 16;

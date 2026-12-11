@@ -13,6 +13,7 @@ use std::sync::{Mutex, PoisonError};
 
 use os::watch::{Stamp, Watched};
 
+use super::track_clean::Clean;
 use super::track_pages::{Seen, Table, runs};
 use crate::constants::track::{GUARD_PAGE_SHIFT, HOT_HARVESTS, HOT_SKIP};
 
@@ -24,6 +25,8 @@ pub(in super::super) trait Protection: Send + Sync {
     fn arm(&self, first: u64, count: u64) -> u64;
     fn disarm(&self, first: u64, count: u64);
     fn set_plain(&self, first: u64, count: u64, plain: bool);
+    /// How many armed pages a write has disarmed so far.
+    fn writes(&self) -> u64;
 }
 
 /// A layout no later one equals: a change was under way.
@@ -31,7 +34,10 @@ const MOVING: u64 = u64::MAX;
 
 pub(in super::super) struct Tracker {
     guard: Box<dyn Protection>,
-    table: Mutex<(u64, Table)>,
+    table: Mutex<(u64, Table, Clean)>,
+    /// Device writes, imports and layout changes started: with the guard's writes, what a
+    /// range found clean is clean since (`track_clean.rs`).
+    pub(super) dirtied: AtomicU64,
     /// Mappings and protection changes started, and finished.
     started: AtomicU64,
     finished: AtomicU64,
@@ -46,7 +52,8 @@ impl Tracker {
     pub fn new(guard: Box<dyn Protection>) -> Self {
         Self {
             guard,
-            table: Mutex::new((0, Table::default())),
+            table: Mutex::new((0, Table::default(), Clean::default())),
+            dirtied: AtomicU64::new(0),
             started: AtomicU64::new(0),
             finished: AtomicU64::new(0),
             counts: Default::default(),
@@ -74,6 +81,7 @@ impl Tracker {
     /// "unchanged" after it. `plain` says whether the pages are committed read-write after it.
     pub fn changing<T>(&self, (address, size): (u64, u64), work: impl FnOnce() -> T) -> T {
         self.started.fetch_add(1, Ordering::SeqCst);
+        self.dirtied.fetch_add(1, Ordering::SeqCst);
         let pages = self.pages_of(address, size);
         if let Some(pages) = &pages {
             self.guard
@@ -99,13 +107,23 @@ impl Tracker {
             return Watched::unknown();
         };
         let before = self.layout();
+        let at = (self.guard.writes(), self.dirtied.load(Ordering::SeqCst));
         let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
         table.0 += 1;
         let epoch = table.0;
         let since_epoch = since.map(|since| since.epoch);
+        // A range found clean, with nothing written anywhere since: what the walk would find.
+        if let Some(last) = table.2.get((address, length), at) {
+            drop(table);
+            self.count([1, 0, 0, 0]);
+            let changed = since_epoch.is_none_or(|since| last > since);
+            return self.answer((epoch, before), since, changed);
+        }
         let (mut changed, mut written, mut arm) = (since.is_none(), 0, Vec::new());
+        let mut latest = 0;
         for page in pages {
-            let mut seen = table.1.get(page);
+            let was = table.1.get(page);
+            let mut seen = was;
             if seen.last == 0 || !self.guard.armed(page) {
                 written += 1;
                 seen.last = epoch;
@@ -119,7 +137,13 @@ impl Tracker {
                 seen.streak = 0;
             }
             changed |= since_epoch.is_none_or(|since| seen.last > since);
-            table.1.set(page, seen);
+            latest = latest.max(seen.last);
+            if seen != was {
+                table.1.set(page, seen);
+            }
+        }
+        if written == 0 {
+            table.2.put((address, length), at, latest);
         }
         let arming = self.arming.lock().unwrap_or_else(PoisonError::into_inner);
         let armed: u64 = runs(&arm)
@@ -134,8 +158,13 @@ impl Tracker {
             }
         }
         drop(table);
-        let after = self.layout();
         self.count([1, written, armed, 0]);
+        self.answer((epoch, before), since, changed)
+    }
+
+    /// The look's answer: "unchanged" when no page changed and the layout stayed.
+    fn answer(&self, (epoch, before): (u64, u64), since: Option<Stamp>, changed: bool) -> Watched {
+        let after = self.layout();
         let unchanged = since.is_some_and(|since| {
             !changed && since.layout != MOVING && since.layout == after && before == after
         });

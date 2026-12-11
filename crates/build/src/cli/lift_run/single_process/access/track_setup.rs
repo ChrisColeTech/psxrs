@@ -24,6 +24,9 @@ impl Protection for &'static PageGuard {
     fn set_plain(&self, first: u64, count: u64, plain: bool) {
         PageGuard::set_plain(self, first, count, plain)
     }
+    fn writes(&self) -> u64 {
+        PageGuard::faults(self)
+    }
 }
 
 /// The device's writes and imports, told to the tracker by guest address.

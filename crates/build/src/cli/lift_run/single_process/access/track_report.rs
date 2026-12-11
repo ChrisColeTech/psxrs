@@ -44,6 +44,7 @@ impl Tracker {
 
     /// The device finished writing `ranges`: their pages are written as of a new report.
     pub fn device_wrote(&self, ranges: &[(u64, u64)]) {
+        self.dirtied.fetch_add(1, Ordering::SeqCst);
         let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
         table.0 += 1;
         let epoch = table.0;
@@ -67,6 +68,7 @@ impl Tracker {
     /// armed, and none armed anywhere until it ends.
     pub fn importing(&self, address: u64, bytes: u64, import: &mut dyn FnMut()) {
         let arming = self.arming.lock().unwrap_or_else(PoisonError::into_inner);
+        self.dirtied.fetch_add(1, Ordering::SeqCst);
         if let Some(pages) = self.pages_of(address, bytes) {
             self.guard.disarm(pages.start, pages.end - pages.start);
         }
