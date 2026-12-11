@@ -75,10 +75,29 @@ static inline LX_ALWAYS_INLINE int lx_ss_fast(
   if(zu)memset(c->ymm[d].bytes+16,0,16);
   return 1;
 }
+/* `lx_normal_ps` at the call site, as `lx_ss_fast`: four lanes in the guest's nearest mode.
+   The out-of-line forms (`lx_add_ps128`, ...) were a seventh of the same thread. */
+static inline LX_ALWAYS_INLINE int lx_ps_fast(
+    Cpu*c,int op,int d,int ar,uint64_t aa,int br,uint64_t ba,int zu) {
+  (void)aa;
+  if(ar<0||ar>=16||br>=16||(c->mxcsr&0x6000))return 0;
+  uint8_t b[16],z[16];
+  if(br>=0)memcpy(b,c->ymm[br].bytes,16);
+  else if(!LX_OUTSIDE(c,ba,16))memcpy(b,(const void*)(uintptr_t)(LX_MEMORY_BASE(c)+ba),16);
+  else return 0;
+  if(!lx_normal_ps(c,op,c->ymm[ar].bytes,b,z,16))return 0;
+  memcpy(c->ymm[d].bytes,z,16);
+  if(zu)memset(c->ymm[d].bytes+16,0,16);
+  return 1;
+}
 #pragma STDC FENV_ACCESS OFF
 #else
 #define lx_ss_fast(c,op,d,ar,aa,br,ba,zu) 0
+#define lx_ps_fast(c,op,d,ar,aa,br,ba,zu) 0
 #endif
+/* A packed float32 add, subtract, multiply or divide of 16 bytes, likewise. */
+#define LX_PS(TAG,OP,c,d,ar,aa,br,ba,zu) \
+  do{if(!lx_ps_fast(c,OP,d,ar,aa,br,ba,zu))lx_##TAG##_ps128(c,d,ar,aa,br,ba,zu);}while(0)
 /* A scalar float32 add, subtract, multiply or divide as the generated code calls it. */
 #define LX_SS(TAG,OP,c,d,ar,aa,br,ba,zu) \
   do{if(!lx_ss_fast(c,OP,d,ar,aa,br,ba,zu))lx_##TAG##_ss(c,d,ar,aa,br,ba,zu);}while(0)

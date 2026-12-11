@@ -5,23 +5,22 @@
 //! were submitted and finished (`docs/waves/M7.md` §23).
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::request::{Bound, DrawRequest, StageRequest};
 use crate::constants::draw_trace::{
-    BATCH_DRAWS_ENV, BATCH_SYNC_ENV, COPY_TARGETS_ENV, DRAW_ALONE_ENV, DRAW_TRACE_ENV,
-    DRAW_TRACE_STORAGE_WORDS, DRAW_TRACE_WORDS, NO_PRESENT_ENV, REFUSE_OWN_DEPTH_ENV,
-    SKIP_PIXEL_ENV, SKIP_VERTEX_ENV,
+    BATCH_SYNC_ENV, COPY_TARGETS_ENV, DRAW_ALONE_ENV, DRAW_TRACE_ENV, DRAW_TRACE_STORAGE_WORDS,
+    DRAW_TRACE_WORDS, NO_PRESENT_ENV, REFUSE_OWN_DEPTH_ENV,
 };
 
 fn asked(name: &str) -> bool {
     std::env::var_os(name).is_some()
 }
 
-/// Whether a draw's line is printed. The variable is read once, not at every draw.
+/// Whether a draw's line is printed. The variable is read once, not at every draw; a window
+/// (`trace_window.rs`) narrows it to some draws of the run.
 pub(crate) fn traced() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| asked(DRAW_TRACE_ENV))
+    *ON.get_or_init(|| asked(DRAW_TRACE_ENV)) && super::trace_window::open()
 }
 
 /// Whether each draw runs in a submission of its own, waited for.
@@ -36,38 +35,15 @@ pub(crate) fn batch_sync() -> bool {
     *ON.get_or_init(|| asked(BATCH_SYNC_ENV))
 }
 
-/// The most draws one batch records: `PSXRS_DIAG_BATCH_DRAWS` when it names a positive count,
-/// else the device's own limit. Asked at every draw: the variable is read once.
-pub(crate) fn batch_draws() -> usize {
-    static COUNT: OnceLock<usize> = OnceLock::new();
-    let asked = || std::env::var(BATCH_DRAWS_ENV).ok()?.parse::<usize>().ok();
-    let most = crate::constants::BATCH_DRAWS;
-    *COUNT.get_or_init(|| asked().filter(|count| *count > 0).unwrap_or(most))
-}
+/// The batch limit and the skip lists, each read once (`draw_trace_once.rs`).
+#[path = "draw_trace_once.rs"]
+pub(crate) mod once;
 
 /// Whether a draw that samples its own read-only depth target is refused
 /// (`PSXRS_DIAG_REFUSE_OWN_DEPTH`).
 pub(crate) fn refuse_own_depth() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| asked(REFUSE_OWN_DEPTH_ENV))
-}
-
-/// Whether a draw with these program hashes is refused by name (`PSXRS_DIAG_SKIP_VERTEX` /
-/// `PSXRS_DIAG_SKIP_PIXEL`): a comma-separated list of hex hashes.
-pub(crate) fn skipped((vertex, pixel): (u64, u64)) -> bool {
-    fn listed(name: &str) -> Vec<u64> {
-        let list = std::env::var(name).unwrap_or_default();
-        list.split(',')
-            .filter_map(|it| {
-                let it = it.trim();
-                u64::from_str_radix(it.trim_start_matches("0x"), 16).ok()
-            })
-            .collect()
-    }
-    // Every draw comes here: the variables are read once, not at each.
-    static LISTS: OnceLock<[Vec<u64>; 2]> = OnceLock::new();
-    let [vertices, pixels] = LISTS.get_or_init(|| [SKIP_VERTEX_ENV, SKIP_PIXEL_ENV].map(listed));
-    vertices.contains(&vertex) || pixels.contains(&pixel)
 }
 
 /// Whether every render target a draw samples is sampled from a copy
@@ -82,12 +58,6 @@ pub(crate) fn copy_targets() -> bool {
 pub(crate) fn no_present() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| asked(NO_PRESENT_ENV))
-}
-
-/// The draw's number, from 1, across the run.
-pub(super) fn number() -> u64 {
-    static NEXT: AtomicU64 = AtomicU64::new(1);
-    NEXT.fetch_add(1, Ordering::Relaxed)
 }
 
 fn stage(name: &str, stage: &StageRequest) -> String {
@@ -192,7 +162,7 @@ pub(super) fn stage_trace(hash: u64, user: &[u32]) -> Option<super::request::Sta
 
 /// Prints the draw's line when it is traced.
 pub(crate) fn print(request: &DrawRequest) -> u64 {
-    let number = number();
+    let number = super::trace_window::number();
     if traced() {
         eprintln!("{}", line(number, request));
     }

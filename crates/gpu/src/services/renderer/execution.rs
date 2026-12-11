@@ -28,6 +28,7 @@ impl Renderer for DeviceRenderer {
             return Err(error);
         }
         super::dispatch_trace::drew();
+        self.gds_draws |= super::gds_order::uses_gds(&request);
         if request.stored_images().next().is_some() {
             let backs = self.recorder.record_stored(request)?;
             for (texture, levels) in backs {
@@ -38,7 +39,7 @@ impl Renderer for DeviceRenderer {
             return Ok(());
         }
         self.watch.check(memory, "a draw");
-        self.live_reads |= request.reads_live();
+        self.live.note(&request);
         self.recorder.record(request)
     }
 
@@ -56,6 +57,7 @@ impl Renderer for DeviceRenderer {
     }
 
     fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
+        self.before_queued(&write)?;
         self.compute.after(write)
     }
 
@@ -68,14 +70,15 @@ impl Renderer for DeviceRenderer {
         self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
         self.pool.forget_textures();
-        self.live_reads = false;
+        self.live.clear();
+        self.gds_draws = false;
         self.recorder.finish(why)
     }
 
-    /// A packet is about to write guest memory: the draws that read it when they run go first,
-    /// as they come first on the console.
-    fn guest_writing(&mut self) -> Result<(), Error> {
-        self.finish_live_reads()
+    /// A packet is about to write guest memory at `written`: the draws that read it there when
+    /// they run go first, as they come first on the console (`live_reads.rs`).
+    fn guest_writing(&mut self, written: Option<(u64, u64)>) -> Result<(), Error> {
+        self.finish_live_reads(written)
     }
 
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
@@ -102,7 +105,7 @@ impl Renderer for DeviceRenderer {
     /// A DMA packet's write to the Global Data Share: every draw before it is done (so nothing
     /// is using the host mapping), then the bytes go into the one device GDS.
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
-        self.live_reads = false;
+        self.live.clear();
         crate::services::platform::because("gds");
         self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
@@ -112,7 +115,7 @@ impl Renderer for DeviceRenderer {
     /// A packet that consumes the GDS: every draw before it is done, then the bytes the shaders
     /// left are read back from the device's one buffer.
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
-        self.live_reads = false;
+        self.live.clear();
         crate::services::platform::because("gds");
         self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
@@ -142,12 +145,12 @@ impl Renderer for DeviceRenderer {
 }
 
 impl DeviceRenderer {
-    /// Finishes the draws so far when one of them reads guest memory as it runs.
-    fn finish_live_reads(&mut self) -> Result<(), Error> {
-        if !self.live_reads {
+    /// Finishes the draws so far when one of them reads guest memory at `written` as it runs.
+    fn finish_live_reads(&mut self, written: Option<(u64, u64)>) -> Result<(), Error> {
+        if !self.live.read_at(written) {
             return Ok(());
         }
-        self.live_reads = false;
+        self.live.clear();
         self.recorder.finish(Flush::LiveRead)
     }
 
@@ -155,7 +158,7 @@ impl DeviceRenderer {
     /// recording thread has submitted them, not for the device. They stay marked: a later
     /// write by the host still waits for them (`guest_writing`).
     fn send_live_reads(&mut self) -> Result<(), Error> {
-        if !self.live_reads {
+        if !self.live.unsent() {
             return Ok(());
         }
         self.recorder.send(Flush::LiveRead)?;

@@ -82,6 +82,26 @@ static int check_packed(void) {
         n,mode,op,a,b,packed.mxcsr,scalar.mxcsr);
       return 9;
     }
+    if(n!=16)continue;
+    /* The call site's form (`LX_PS`): a register operand, then the same bytes in memory. */
+    static uint8_t memory[64];static const uint8_t zeros[16];
+    packed.memory_base=(uint64_t)(uintptr_t)memory;packed.memory_size=sizeof memory;
+    memcpy(memory+20,packed.ymm[2].bytes,16);
+    for(int at=0;at<2;++at) {
+      memset(packed.ymm[3].bytes,0x5a,32);packed.mxcsr=mxcsr;lx_mxcsr_load(&packed);
+      int br=at?-1:2;uint64_t ba=at?20:0;
+      if(op==LX_VADD)LX_PS(add,LX_VADD,(&packed),3,1,0,br,ba,1);
+      else if(op==LX_VSUB)LX_PS(sub,LX_VSUB,(&packed),3,1,0,br,ba,1);
+      else if(op==LX_VMUL)LX_PS(mul,LX_VMUL,(&packed),3,1,0,br,ba,1);
+      else LX_PS(div,LX_VDIV,(&packed),3,1,0,br,ba,1);
+      lx_mxcsr_fold(&packed);
+      if(memcmp(expected,packed.ymm[3].bytes,16)||memcmp(zeros,packed.ymm[3].bytes+16,16)||
+         packed.mxcsr!=scalar.mxcsr) {
+        printf("packed site %d mode=%u op=%u a=%u b=%u flags=%x/%x\n",at,mode,op,a,b,
+          packed.mxcsr,scalar.mxcsr);
+        return 12;
+      }
+    }
   }
   return 0;
 }

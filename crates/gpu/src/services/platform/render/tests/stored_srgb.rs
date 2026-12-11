@@ -12,6 +12,9 @@ use crate::model::descriptors::Texture;
 use crate::services::platform::{Compute, DispatchImage, DispatchRun};
 use crate::services::renderer::request::{StoredKey, TextureView};
 
+#[path = "stored_larger.rs"]
+mod larger;
+
 /// A compute module that writes (1, 0, 0, 1) to texel (0, 0) of the `Rgba8` storage image at
 /// set 0, binding 0.
 const MODULE: &[u32] = &[

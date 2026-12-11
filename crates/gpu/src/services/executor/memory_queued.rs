@@ -2,7 +2,7 @@
 //! before it (`QueuedWrite`, `platform/wave_batch.rs`), as the command processor makes it on
 //! the console once the shaders before it end.
 
-use super::super::renderer::QueuedWrite;
+use super::super::renderer::{GdsWrite, QueuedWrite};
 use super::words;
 use crate::constants::opcodes::{DMA_DATA, EVENT_WRITE_END_OF_SHADER};
 
@@ -10,6 +10,10 @@ use crate::constants::opcodes::{DMA_DATA, EVENT_WRITE_END_OF_SHADER};
 const CS_DONE: u32 = 0x2f;
 /// A DMA source or destination in memory: 0, or 3 (through the L2 cache).
 const MEMORY: [u32; 2] = [0, 3];
+/// A DMA source or destination in the Global Data Share, and the packet's own word as the
+/// source (`transfers.rs`).
+const GDS: u32 = 1;
+const PACKET_WORD: u32 = 2;
 /// The DMA count's flags: a register source or destination, a source or destination that
 /// doesn't advance (`transfers.rs`).
 const FLAGS: u32 = 0xf << 26;
@@ -35,16 +39,43 @@ pub fn queued_write(opcode: u8, body: &[u32]) -> Option<QueuedWrite> {
                 target_high,
                 command,
             ] = words(body).ok()?;
-            let (source, target) = (control >> 29 & 3, control >> 20 & 3);
+            let selects = (control >> 29 & 3, control >> 20 & 3);
             let bytes = u64::from(command & 0x1f_ffff);
-            let copy = MEMORY.contains(&source) && MEMORY.contains(&target);
+            if command & FLAGS != 0 || bytes == 0 {
+                return None;
+            }
             let source = u64::from(source_low) | u64::from(source_high) << 32;
             let target = u64::from(target_low) | u64::from(target_high) << 32;
-            (copy && command & FLAGS == 0 && bytes > 0).then_some(QueuedWrite::Copy {
-                source,
-                target,
-                bytes,
-            })
+            let memory = |select: u32| MEMORY.contains(&select);
+            // A GDS range that leaves its 64 KiB is the executor's to name (`transfers.rs`).
+            let inside = |offset: u32| u64::from(offset) + bytes <= crate::constants::GDS_BYTES;
+            let (from, to) = (u64::from(source_low), u64::from(target_low));
+            let gds = match selects {
+                (one, other) if memory(one) && memory(other) => {
+                    return Some(QueuedWrite::Copy {
+                        source,
+                        target,
+                        bytes,
+                    });
+                }
+                (GDS, select) if memory(select) && inside(source_low) => GdsWrite::Out {
+                    offset: from,
+                    target,
+                    bytes,
+                },
+                (PACKET_WORD, GDS) if inside(target_low) => GdsWrite::Fill {
+                    offset: to,
+                    word: source_low,
+                    bytes,
+                },
+                (select, GDS) if memory(select) && inside(target_low) => GdsWrite::In {
+                    source,
+                    offset: to,
+                    bytes,
+                },
+                _ => return None,
+            };
+            Some(QueuedWrite::Gds(gds))
         }
         _ => None,
     }
@@ -64,6 +95,14 @@ impl QueuedWrite {
                 target,
                 bytes,
             } => vec![(source, bytes), (target, bytes)],
+            Self::Gds(GdsWrite::Fill { .. }) => Vec::new(),
+            Self::Gds(GdsWrite::In { source, bytes, .. }) => vec![(source, bytes)],
+            Self::Gds(GdsWrite::Out { target, bytes, .. }) => vec![(target, bytes)],
         }
+    }
+
+    /// Whether it writes guest memory: a draw that reads that memory as it runs goes first.
+    pub fn writes_guest(&self) -> bool {
+        !matches!(self, Self::Gds(GdsWrite::Fill { .. } | GdsWrite::In { .. }))
     }
 }

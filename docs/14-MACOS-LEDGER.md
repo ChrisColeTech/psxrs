@@ -566,4 +566,45 @@ gfx7 Uint16/Sint16 compressed exports; the gfx10 masked interpolation pair unche
 binaries beyond the known eight failing on MoltenVK, not compared with a base build, and the
 device suite not re-run after `9a050c3a`.
 
+**GFX2-FL, 2026-12-11 (merged; `docs/waves/GFX2-FL.md`).** The pier's pale upright bands: the
+lighting dispatch stored 1920x1080 through a T# at an address whose device target was still the
+frame before's 1024x576, so only a corner was written and the draws after stretched it; the target
+is now remade at the T#'s size (`6060dff7`). `FORCE_DEGAMMA` also decodes what a dispatch samples
+(`28737a80`); gfx7 integer compressed exports keep their words (`980bd705`); a gfx10 masked
+interpolation test, no defect (`f2604652`); the diagnostic `PSXRS_DIAG_AT` and the scenario
+`firstlight-turn` (`1316151d`). The lead re-ran fmt, workspace clippy and the workspace tests
+(6726/0, no device) and compared the wave's captures before and after the band fix. Closed without
+a fix, on the wave's evidence: the dark frame with bright hair after the camera turn is the game's
+own exposure scale (about 16 in the glare, 84 on the dark dock); the older rows of docs/16 do not
+show in fresh captures. Open: no console capture of that dark frame; the gpu device binaries'
+failures on MoltenVK were classified by message (geometry shaders, a Metal buffer-location error
+in 17 wave compute tests, no bindless image arrays, NaN and signed-zero results), not by a run at
+the base commit; integer exports have no device test. Slips reported: one chained job held the
+lock about 40 minutes before the wave stopped it; a module line removed and restored during a
+running test.
+
+**FPS-FL, 2026-12-11 (merged; `docs/waves/FPS-FL.md`).** First Light's pier, median frame time by
+the scripted walk: 133 ms at the wave's base, 94.5 ms at its end (wave's runs `fl0-base`,
+`fl4-awake-translator`); 100 ms on the lead's acceptance walk of the wave merged with GFX-FL and
+GFX2-FL (`acc1-merged`, load average 23.8 at its start; picture compared by the lead with
+`g15-walk`). The street at the walk's end: about 108 ms on the same run. Landed: macOS no longer
+naps the game when its window is covered (`248d7234`; every earlier timed run could hold napped
+stretches at priority 4, so earlier numbers above about 250 ms are suspect); packed float32 and
+vector moves at the call site in the lifted C (`c92d7bf1`, needs the game image rebuilt; guest
+render thread 71 to 42 ms busy a frame, pier median unchanged); the gpu steps in one commit
+(`4ce22db3`): compute texels re-read by written pages, GDS DMA transfers made by the queue,
+diagnostic variables read once, no lock on a host read with nothing in flight, one send a
+submission, live-read draws sent once, the renderer's maps off SipHash, the lane pool and rings a
+frame's size, sixteen wave runs. Disproved and not landed: a label waiting only for the runs before
+it; a lane dispatch landing only the labels its ranges reach (9 ms worse). The lead re-ran fmt,
+workspace clippy, the workspace tests (6906/0, no device) and the style test on the merged tree.
+What bounds the frame now, by the wave: draw CPU about 45 ms (1,415 draws at about 34 µs), the
+wait for the recorder before dispatches 10 ms, the wait for labels' batches 10 ms, the guest's own
+render thread 42 ms, device work 48 ms. Open: each gpu step's own share was not measured; the nap
+mechanism is inferred; two submits a frame where there were five, cause not found; every walk,
+the base too, ends `failed` in `result.json` on `os: mutex unlock refused 0x80020001` (32 lines at
+start-up) and MoltenVK's `MTLCounterSampleBuffer` messages. Slips reported: the wave stopped at
+94.5 ms with named costs left because its context ran out; the gpu steps are one commit; one
+heredoc append to the wave doc.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

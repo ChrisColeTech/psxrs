@@ -4,6 +4,24 @@
 
 #import "appkit_internal.h"
 
+/* The activity that keeps the process out of App Nap, held until the process ends. */
+static id<NSObject> psxrs_activity;
+
+int psxrs_stay_awake(void) {
+    @autoreleasepool {
+        @synchronized([NSProcessInfo class]) {
+            if (psxrs_activity == nil) {
+                NSActivityOptions options =
+                    NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical;
+                psxrs_activity = [[NSProcessInfo processInfo]
+                    beginActivityWithOptions:options
+                                      reason:@"a game is running"];
+            }
+            return psxrs_activity != nil;
+        }
+    }
+}
+
 int psxrs_app_init(PsxrsApp **out) {
     if (out == NULL) {
         return PSXRS_ERR_ARGUMENT;
@@ -12,6 +30,7 @@ int psxrs_app_init(PsxrsApp **out) {
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];
         [app activateIgnoringOtherApps:YES];
+        (void)psxrs_stay_awake();
         *out = (__bridge PsxrsApp *)app;
         return PSXRS_OK;
     }

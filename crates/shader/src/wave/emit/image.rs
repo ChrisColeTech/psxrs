@@ -122,7 +122,7 @@ impl Emitter<'_> {
                 }
             }
         };
-        let texel = texel.map_err(spirv_error)?;
+        let texel = self.degammaed((slot, read, number), texel.map_err(spirv_error)?)?;
         let mask = match read {
             ImageRead::Gather { .. } => 0b1111,
             _ => control.data_mask,

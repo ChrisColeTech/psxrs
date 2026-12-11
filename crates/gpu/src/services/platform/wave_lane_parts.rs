@@ -12,17 +12,22 @@ use super::super::super::compute_objects::Objects;
 use super::super::super::context::{Context, vk_error};
 use super::super::super::resources::{HostBuffer, LocalBuffer};
 use super::super::super::wave_bank::Kinds;
+use super::super::super::wave_stream::{RUNS, SLOTS};
 use crate::model::Error;
 
-/// The sets one pool holds, as many as the batch's dispatches (`wave_batch.rs`).
-const SETS: u32 = 256;
+/// The sets one pool holds: as many as the stream's runs hold dispatches (`wave_stream.rs`),
+/// so the pool is not what ends a stretch. A set is freed only at a settle with nothing in
+/// flight, and each settle waits for the device: First Light's pier has 200 lane dispatches a
+/// frame, and 256 sets and 32 MiB of scratch each ran out more than once a frame
+/// (docs/waves/FPS-FL.md step 9).
+const SETS: u32 = (SLOTS * RUNS) as u32;
 /// Each kind of descriptor's count in the pool: buffers are many per set, images few.
 const BUFFERS_PER_SET: u32 = 32;
-const IMAGES: u32 = 512;
+const IMAGES: u32 = 2 * SETS;
 /// The scratch ring's and the word ring's bytes.
-const SCRATCH_BYTES: u64 = 32 << 20;
+const SCRATCH_BYTES: u64 = 128 << 20;
 const LOCAL_SCRATCH_BYTES: u64 = 256 << 20;
-const WORD_BYTES: u64 = 1 << 20;
+const WORD_BYTES: u64 = 4 << 20;
 
 pub(in crate::services::platform) struct LaneParts {
     context: Arc<Context>,
@@ -113,12 +118,15 @@ impl LaneParts {
         self.scratch.size
     }
 
-    /// Whether `scratch` bytes of copies (each rounded to the alignment) and `words` words
-    /// still fit before the next settle.
-    pub fn fits(&self, scratch: u64, words: usize) -> bool {
+    /// The ring that `scratch` bytes of copies (each rounded to the alignment) or `words`
+    /// words no longer fit in before the next settle, by the name its retirement is counted
+    /// under; `None` when both fit.
+    pub fn full(&self, scratch: u64, words: usize) -> Option<&'static str> {
         let words = (words as u64 * 4).next_multiple_of(self.uniform_align);
-        self.scratch_used + scratch <= self.scratch.size
-            && self.words_used + words <= self.words.size
+        if self.scratch_used + scratch > self.scratch.size {
+            return Some("lane scratch full");
+        }
+        (self.words_used + words > self.words.size).then_some("lane words full")
     }
 
     /// The next scratch slot of `bytes`: its offset.
@@ -169,3 +177,7 @@ impl Drop for LaneParts {
         unsafe { self.context.device.destroy_descriptor_pool(self.pool, None) };
     }
 }
+
+#[cfg(test)]
+#[path = "tests/wave_lane_parts.rs"]
+mod tests;

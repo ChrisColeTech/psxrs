@@ -64,7 +64,7 @@ impl DeviceRenderer {
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         // A developer's bisect (`PSXRS_DIAG_SKIP_VERTEX` / `_PIXEL`): leave a program's draws
         // out, to name the one a device hang is in.
-        if crate::services::renderer::draw_trace::skipped((vertex.hash, pixel.hash)) {
+        if super::draw_trace::once::skipped((vertex.hash, pixel.hash)) {
             return refuse(format!(
                 "a draw of programs {:016x} (vertex) and {:016x} (pixel), \
                  by PSXRS_DIAG_SKIP_VERTEX/_PIXEL",

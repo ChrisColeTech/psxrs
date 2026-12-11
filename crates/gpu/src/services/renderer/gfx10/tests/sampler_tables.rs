@@ -113,3 +113,23 @@ fn an_s_sharp_with_other_fields_is_refused_with_its_entry() {
         "{error}"
     );
 }
+
+/// `FORCE_DEGAMMA` (word 0 bit 20) is such a field: no gfx10 module decodes what a sampler
+/// of a table reads (a gfx7 draw's and dispatch's do, `renderer/degamma.rs`), so an S# that
+/// asks for it stops by name; a sample is never left encoded without a word.
+#[test]
+fn an_s_sharp_that_forces_degamma_is_refused_by_name() {
+    let forcing = 1 << 20;
+    let Err(error) = first_use(&[0, 0, 0, 0, forcing, 0, 0, 0], 32, false) else {
+        panic!("refused");
+    };
+    assert!(error.contains("entry 1 of the S# table"), "{error}");
+    assert!(error.contains("00100000"), "{error}");
+    use crate::services::renderer::gfx10::dispatch_images::dispatch_samplers;
+    let alone = dispatch_samplers(&[(0, [forcing, 0, 0, 0])]);
+    let Err(alone) = alone else {
+        panic!("refused");
+    };
+    let text = alone.to_string();
+    assert!(text.contains("a sampler with the words"), "{text}");
+}
