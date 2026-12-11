@@ -83,6 +83,60 @@ after. Gates at each commit: `cargo fmt -p <crate> --check`, `cargo clippy --wor
 whole `cargo test --workspace` before the report, never beside a game run. At the end: Tetris
 relinked and `tetris-smoke` once on bus 02, `games\FirstLightPic` relinked to the final commit.
 
-## Results
+## Results (2026-12-11)
 
-(Filled in as items land.)
+Runs from this worktree, `firstlight-play` on bus 02 as above; the speed wave ran on bus 04
+throughout. Capture times are the harness's seconds since launch.
+
+### P1: the black face. Not a round 2 regression; fixed in `c8e631ff`
+
+**Bisect** (one `--seconds 160` run per host; the black or broken face is in the "TWO YEARS
+EARLIER" shots, 138 to 152 s):
+
+| Host | Run | What the faces show |
+|---|---|---|
+| `2436ec65` (base) | `pic-head-1` | 014, 015 Shane black but eyes and teeth, scalp apart |
+| `fed38afd` (before C2) | `bis-fed-1` | 015 Shane's face off his head; 016 no mohawk; 017 Fetch's eye on her cheek |
+| `b86bc486` (C2) | `bis-b86bc486-1` | 016 Shane black but eyes and mouth ring |
+| `45984886` (C7) | `bis-45984886-1` | 012 Fetch with an eye on her cheek |
+| `0943c6b9` (merge) | `bis-0943c6b9-1` | 015 Fetch black but eyes and teeth |
+
+Every host draws it, so no commit of round 2 introduced it; the shapes differ by which frame
+of the cutscene each capture caught. (The brief's two runs a host were cut to one once the
+cause below was measured: the earliest host already shows it.)
+
+**Cause.** The face is skinned by a compute dispatch every frame, into guest memory the draws
+then read as vertex streams. The device writes that memory through its imports, which no page
+protection sees, and the Windows two-process run never registered the device's side of the
+write watch (`os::watch::DeviceMemory`; the macOS run has had it since M7,
+`single_process/access/track_setup.rs`). `wave_stream_retire.rs` told
+`os::watch::device_wrote` of every range a lane or wave run stored, and on Windows nobody
+listened, so the next look over the vertices answered "unchanged" and the draw used the bytes
+it kept from an earlier frame: an old pose (eyes on a cheek, a face beside its head) and, with
+the lighting of the new pose, black. Measured with `PSXRS_WATCH_CHECK=1` (every use read and
+compared) at the title, run `pic-head-check`: 64,130 stream uses the watch called unchanged
+had different bytes (disagreements), named at `0x8692868b8` and nearby. Round 2's
+"0 disagreements" lines compared no bytes, as that document says.
+
+**Fix** (`c8e631ff`): `lift_protocol/guest_device.rs` registers the device's side for the
+run's guest memory; `write_watch_device.rs` records the ranges as one report of their pages
+(a range over `WATCH_DEVICE_PAGES`, 16 MiB, as one changed range, so a full wave log naming
+every import does not list millions of pages). A look runs after the in-flight runs over its
+range retire (`executor/deferred.rs` `Ordered::watch` calls `before_host`), and the retire
+tells the tracker, so the look sees the write. Windows only (`lift_protocol` is
+`cfg(windows)`); the macOS tracker is not touched.
+
+**Tests:** `write_watch::device::tests` (3): a range the device wrote is changed since an
+earlier look, and only its pages are read again; a look after it is unchanged again; a range
+over the limit is changed whole. The first and third fail with the recording switched off
+(checked by emptying the loop, then restored).
+
+**Verified:** `pic-fix-check` (`PSXRS_WATCH_CHECK=1`, same route, to the loading card): 0
+disagreements of any kind; the stream uses the watch now calls changed: 73,310, of which
+69,198 had different bytes. `pic-fix-1` (plain): 014 Shane and 015 Shane close-up with the
+whole face, skin, mohawk and stubble lit; 016 Fetch's face whole. Before: `pic-head-1`
+014, 015.
+
+The check-mode run's player stopped answering its status at the loading card (frames of 6 to
+9 s while every texture and stream is read and compared) and was ended by the harness; the
+plain runs were not affected.
