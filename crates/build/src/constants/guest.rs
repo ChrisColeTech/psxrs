@@ -40,6 +40,10 @@ pub const MAP_PAGE: u64 = 0x4000;
 /// half goes, and a look from before them is "changed".
 #[cfg(windows)]
 pub const WATCH_MOVED_KEPT: usize = 4096;
+/// A range the device wrote of more pages than this (16 MiB) is recorded as one changed range,
+/// not page by page (`write_watch_device.rs`): a full wave log names every imported range.
+#[cfg(windows)]
+pub const WATCH_DEVICE_PAGES: u64 = 4096;
 /// Maximum retained write-watch output allocation, in bytes (not number of pages).
 #[cfg(windows)]
 pub const WATCH_SCRATCH_BYTES: usize = 1 << 20;

@@ -14,6 +14,8 @@ mod guest_access;
 #[cfg(windows)]
 mod guest_call;
 #[cfg(windows)]
+mod guest_device;
+#[cfg(windows)]
 mod image;
 pub(crate) mod imports;
 #[cfg(windows)]
