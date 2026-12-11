@@ -9,11 +9,10 @@
 //! around the dispatch: in before it, the stored ones back after it.
 //!
 //! A stored range goes back whole, as the runner already wrote back a stored range it could
-//! not bind in place. reference-matched: rpcsx writes a buffer the GPU wrote back over its
-//! whole address range (`rpcsx/gpu/Cache.cpp:718-730`, `739-754`). What that can lose is a
-//! guest write, between the two copies, to bytes of the range the module did not store; the
-//! ranges are held small, and one that another range of the dispatch overlaps stays in
-//! place, as does every range on a device that shares the host's memory.
+//! not bind in place (docs/waves/FLWIN.md names the reference that does the same). What
+//! that can lose is a guest write, between the two copies, to bytes of the range the module
+//! did not store; the ranges are held small, and one that another range of the dispatch
+//! overlaps stays in place, as does every range on a device that shares the host's memory.
 
 use super::LaneRange;
 use super::places::{copied_alias, slot_bytes};
