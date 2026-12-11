@@ -28,8 +28,8 @@ pub struct ShaderRegisters {
     pub wave_size: u32,
     /// `SPI_PS_INPUT_ENA`: which inputs the hardware loads into a pixel shader's first VGPRs.
     pub ps_input_enable: u32,
-    /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
-    /// does not use it.
+    /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. A gfx7 compressed
+    /// export is of normalized integers where it says so, and of 16-bit floats otherwise.
     pub color_formats: u32,
     /// For each gfx7 colour target, which program channel each of the device format's
     /// channels takes: a target whose component swap the device has no format for is drawn in

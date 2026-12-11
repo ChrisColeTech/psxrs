@@ -102,5 +102,34 @@ forcing sampler shows the decoded colour; an sRGB T# is decoded once).
 Capture: `build/play/20261211-102036-g5-degamma/game/captures/005-boot.png` (black sky, no
 outlines; before: `build/play/20261211-100458-g3-order/game/captures/005-boot.png`).
 
+### 3. Characters and ledges lit as flat black shapes; patches of pure green
+
+Seen: the man on the title's ledge and the ledge itself black with no shading; the same in
+the pier cutscene.
+
+Root cause: the G-buffer's second target (0x8fa200000, `16_16_16_16` UNORM, the normals) is
+written by a compressed export whose registers `v_cvt_pknorm_u16_f32` packed: two unsigned
+normalized 16-bit integers each, as `SPI_SHADER_COL_FORMAT` says for that target (5,
+`UNORM16_ABGR`). The gfx7 translator read every compressed export as halves
+(`translate/export.rs`: "16-bit floats in every program seen"). A word of 0x3c00 or more is a
+half of 1.0 or more and a word of 0x8000 or more a negative half, so the target held 0 or
+65535 nearly everywhere (on a character's back: 23788 of 36000 texels 65535 in the first
+channel, 34308 exactly 0 in the second) and the lighting dispatch had no normals.
+
+Fix: a gfx7 pixel module is compiled for the targets whose format in
+`SPI_SHADER_COL_FORMAT` (0xa1c5) is a normalized 16-bit one
+(`crates/gpu/src/services/renderer/module_key_pixel.rs`), and the translator reads such a
+target's compressed export as normalized integers, with the code gfx10 already had
+(`translate/gfx10/color.rs::packed_channels`). Every other field of the register is cleared
+in the key, so no new module is compiled for a format that changes nothing.
+
+Tests: `crates/shader/tests/gfx7_normalized_exports.rs` (what the target receives for format
+0, 4, 5 and 6, and that a field is its target's own),
+`module_key_pixel.rs::tests::only_the_normalized_targets_are_kept`.
+
+Capture: `build/play/20261211-103343-g7-norm/game/captures/005-boot.png` (the hoodie's print
+and the ledge are lit; before: `build/play/20261211-102036-g5-degamma/...`). After the fix the
+same patch of the character's back reads as a smooth spread in all four channels.
+
 Not covered: a compute dispatch's samples (the lane path and the wave model do not read the
 bit), a sampler the program builds in registers, and a bindless table of samplers.
