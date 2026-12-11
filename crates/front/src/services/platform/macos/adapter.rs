@@ -193,3 +193,7 @@ impl Drop for Window {
         unsafe { psxrs_window_release(self.0) };
     }
 }
+
+#[cfg(test)]
+#[path = "../tests/awake.rs"]
+mod tests;

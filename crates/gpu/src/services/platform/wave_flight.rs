@@ -3,8 +3,12 @@
 //! executor's memory, which asks before the host touches guest memory. A host read waits for
 //! the runs in flight only when they may write what it reads; a host write, when they may read
 //! or write what it writes (a wave-model dispatch may read any memory; a lane dispatch reads
-//! its bindings, L1-GFX7).
+//! its bindings, L1-GFX7). The executor asks before every read of a descriptor word, tens of
+//! thousands of times a frame: with nothing in flight the answer is one atomic load, with no
+//! lock and no timer (docs/waves/FPS-FL.md step 4).
 
+use std::ops::{Deref, DerefMut};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -14,13 +18,50 @@ use crate::services::executor::DeviceWrites;
 use crate::services::measured::draw_path::{self, Part};
 
 #[derive(Default)]
-pub(crate) struct WaveFlight(Mutex<Option<WaveStream>>);
+pub(crate) struct WaveFlight {
+    stream: Mutex<Option<WaveStream>>,
+    /// Whether the stream had a run recorded or sent when its lock was last let go.
+    flying: AtomicBool,
+}
+
+/// The stream, locked. Letting it go notes whether anything is in flight (`flying`).
+pub(crate) struct Held<'a> {
+    stream: MutexGuard<'a, Option<WaveStream>>,
+    flying: &'a AtomicBool,
+}
+
+impl Deref for Held<'_> {
+    type Target = Option<WaveStream>;
+    fn deref(&self) -> &Self::Target {
+        &self.stream
+    }
+}
+
+impl DerefMut for Held<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.stream
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        let flying = self.stream.as_ref().is_some_and(WaveStream::in_flight);
+        self.flying.store(flying, Ordering::Release);
+    }
+}
 
 impl WaveFlight {
     /// The stream, made on first use; the lock is held only while the caller uses it, and
     /// never across a read of guest memory.
-    pub(super) fn lock(&self) -> MutexGuard<'_, Option<WaveStream>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    pub(super) fn lock(&self) -> Held<'_> {
+        let stream = (self.stream.lock()).unwrap_or_else(PoisonError::into_inner);
+        // While it is held a run may begin: another thread that asks meanwhile takes the
+        // lock, and so waits for the holder.
+        self.flying.store(true, Ordering::Release);
+        Held {
+            stream,
+            flying: &self.flying,
+        }
     }
 
     /// Sends the open run, waiting for nothing.
@@ -48,6 +89,11 @@ impl WaveFlight {
 
 impl DeviceWrites for WaveFlight {
     fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error> {
+        // What the last holder of the lock left is what a lock taken now would find; while
+        // one holds it, this is set.
+        if !self.flying.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let mut held = draw_path::timed(Part::HazardLock, || self.lock());
         let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) else {
             return Ok(());

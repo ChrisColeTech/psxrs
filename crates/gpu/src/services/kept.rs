@@ -2,10 +2,15 @@
 //! and words that keys are made of. A hash only finds an entry. Two keys are equal only when
 //! everything in them is, so a hash collision can't give a draw another draw's value.
 
-use std::collections::HashMap;
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::sync::Arc;
+
+// Here, not beside it: tests outside the crate take this file alone by its path.
+#[path = "key_hash.rs"]
+mod key_hash;
+use key_hash::Folded;
+pub(crate) use key_hash::KeyMap;
 
 /// Elements that are shared, not copied, with their hash worked out once.
 #[derive(Clone, Debug)]
@@ -16,7 +21,7 @@ pub(crate) struct Shared<T> {
 
 impl<T: Hash> From<Vec<T>> for Shared<T> {
     fn from(values: Vec<T>) -> Self {
-        let mut hasher = DefaultHasher::new();
+        let mut hasher = Folded::default();
         values.hash(&mut hasher);
         Self {
             values: values.into(),
@@ -51,7 +56,7 @@ impl<T> Hash for Shared<T> {
 /// Values by key. When there are more than the limit, the longest unused goes. Its users
 /// share it, so it lives until the last of them is done.
 pub(crate) struct Kept<K, V> {
-    held: HashMap<K, (Arc<V>, u64)>,
+    held: KeyMap<K, (Arc<V>, u64)>,
     uses: u64,
     limit: usize,
 }
@@ -59,7 +64,7 @@ pub(crate) struct Kept<K, V> {
 impl<K: Clone + Eq + Hash, V> Kept<K, V> {
     pub fn new(limit: usize) -> Self {
         Self {
-            held: HashMap::new(),
+            held: KeyMap::default(),
             uses: 0,
             limit,
         }

@@ -8,9 +8,8 @@ use std::sync::OnceLock;
 
 use super::request::{Bound, DrawRequest, StageRequest};
 use crate::constants::draw_trace::{
-    BATCH_DRAWS_ENV, BATCH_SYNC_ENV, COPY_TARGETS_ENV, DRAW_ALONE_ENV, DRAW_TRACE_ENV,
-    DRAW_TRACE_STORAGE_WORDS, DRAW_TRACE_WORDS, NO_PRESENT_ENV, REFUSE_OWN_DEPTH_ENV,
-    SKIP_PIXEL_ENV, SKIP_VERTEX_ENV,
+    BATCH_SYNC_ENV, COPY_TARGETS_ENV, DRAW_ALONE_ENV, DRAW_TRACE_ENV, DRAW_TRACE_STORAGE_WORDS,
+    DRAW_TRACE_WORDS, NO_PRESENT_ENV, REFUSE_OWN_DEPTH_ENV,
 };
 
 fn asked(name: &str) -> bool {
@@ -36,38 +35,15 @@ pub(crate) fn batch_sync() -> bool {
     *ON.get_or_init(|| asked(BATCH_SYNC_ENV))
 }
 
-/// The most draws one batch records: `PSXRS_DIAG_BATCH_DRAWS` when it names a positive count,
-/// else the device's own limit.
-pub(crate) fn batch_draws() -> usize {
-    let asked = std::env::var(BATCH_DRAWS_ENV).ok();
-    let asked = asked.and_then(|count| count.parse::<usize>().ok());
-    asked
-        .filter(|count| *count > 0)
-        .unwrap_or(crate::constants::BATCH_DRAWS)
-}
+/// The batch limit and the skip lists, each read once (`draw_trace_once.rs`).
+#[path = "draw_trace_once.rs"]
+pub(crate) mod once;
 
 /// Whether a draw that samples its own read-only depth target is refused
 /// (`PSXRS_DIAG_REFUSE_OWN_DEPTH`).
 pub(crate) fn refuse_own_depth() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| asked(REFUSE_OWN_DEPTH_ENV))
-}
-
-/// Whether a draw with these program hashes is refused by name (`PSXRS_DIAG_SKIP_VERTEX` /
-/// `PSXRS_DIAG_SKIP_PIXEL`): a comma-separated list of hex hashes.
-pub(crate) fn skipped((vertex, pixel): (u64, u64)) -> bool {
-    fn listed(name: &str, hash: u64) -> bool {
-        let Ok(list) = std::env::var(name) else {
-            return false;
-        };
-        list.split(',')
-            .filter_map(|it| {
-                let it = it.trim();
-                u64::from_str_radix(it.trim_start_matches("0x"), 16).ok()
-            })
-            .any(|it| it == hash)
-    }
-    listed(SKIP_VERTEX_ENV, vertex) || listed(SKIP_PIXEL_ENV, pixel)
 }
 
 /// Whether every render target a draw samples is sampled from a copy

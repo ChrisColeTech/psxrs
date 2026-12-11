@@ -14,6 +14,18 @@ fn on() -> bool {
     *ON.get_or_init(|| std::env::var_os(STREAM_REACH_ENV).is_some())
 }
 
+/// The program hash the variable names, read once: this is asked at every stream of every
+/// draw, and the environment's lock and scan cost more than the rest of a stream's set-up.
+fn asked() -> Option<u64> {
+    static ASKED: OnceLock<Option<u64>> = OnceLock::new();
+    *ASKED.get_or_init(|| named(std::env::var(STREAM_REACH_ENV).ok().as_deref()))
+}
+
+/// The hash a setting names, with or without `0x`.
+fn named(setting: Option<&str>) -> Option<u64> {
+    u64::from_str_radix(setting?.trim_start_matches("0x"), 16).ok()
+}
+
 /// When the variable names this program's hash, prints its stream: the input's location, the
 /// V#'s formats and stride, the attribute's offset and the leading bytes, once per line.
 pub(super) fn described(
@@ -22,9 +34,7 @@ pub(super) fn described(
     view: &BufferView,
     bytes: &[u8],
 ) {
-    let asked = std::env::var(STREAM_REACH_ENV).ok();
-    let asked = asked.and_then(|it| u64::from_str_radix(it.trim_start_matches("0x"), 16).ok());
-    if asked != Some(hash) {
+    if asked() != Some(hash) {
         return;
     }
     let lead: Vec<String> = bytes
@@ -72,4 +82,16 @@ pub(super) fn outside(hash: u64, ends: Option<(i64, i64)>, view: &BufferView, co
         copied.start
     );
     print_once(line);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_setting_names_a_hash_with_or_without_the_prefix_and_no_setting_names_none() {
+        let hash = Some(0x23da_6890_80e2_4b9c);
+        assert_eq!(super::named(Some("0x23da689080e24b9c")), hash);
+        assert_eq!(super::named(Some("23da689080e24b9c")), hash);
+        assert_eq!(super::named(Some("")), None);
+        assert_eq!(super::named(None), None);
+    }
 }

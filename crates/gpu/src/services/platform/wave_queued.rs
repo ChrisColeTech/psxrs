@@ -94,7 +94,7 @@ impl WaveRunner {
 }
 
 /// Orders a transfer after the dispatches recorded so far.
-fn transfer_after(device: &ash::Device, command: vk::CommandBuffer) {
+pub(super) fn transfer_after(device: &ash::Device, command: vk::CommandBuffer) {
     let stages = (
         vk::PipelineStageFlags::COMPUTE_SHADER,
         vk::PipelineStageFlags::TRANSFER,
@@ -109,7 +109,7 @@ fn transfer_after(device: &ash::Device, command: vk::CommandBuffer) {
 }
 
 /// Orders the dispatches recorded next after the transfer.
-fn transfer_before(device: &ash::Device, command: vk::CommandBuffer) {
+pub(super) fn transfer_before(device: &ash::Device, command: vk::CommandBuffer) {
     let stages = (
         vk::PipelineStageFlags::TRANSFER,
         vk::PipelineStageFlags::COMPUTE_SHADER,

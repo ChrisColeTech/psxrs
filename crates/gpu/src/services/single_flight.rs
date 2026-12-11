@@ -5,9 +5,10 @@
 //! builds again and gets its own error. Finished values are kept up to a limit, the longest
 //! unused going first; one being built is never dropped.
 
-use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+
+use super::kept::KeyMap;
 
 enum Slot<V> {
     Queued,
@@ -17,7 +18,7 @@ enum Slot<V> {
 
 /// A slot, when it was last used, and whether its key is an asker's (see `adopt`).
 struct Slots<K, V> {
-    held: HashMap<K, (Slot<V>, u64, bool)>,
+    held: KeyMap<K, (Slot<V>, u64, bool)>,
     uses: u64,
 }
 
@@ -38,7 +39,7 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
     pub fn new(limit: usize) -> Self {
         Self {
             slots: Mutex::new(Slots {
-                held: HashMap::new(),
+                held: Default::default(),
                 uses: 0,
             }),
             changed: Condvar::new(),

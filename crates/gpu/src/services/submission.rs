@@ -104,8 +104,8 @@ impl Renderer for Describing<'_> {
         self.0.guest_wrote(written);
     }
 
-    fn guest_writing(&mut self) -> Result<(), Error> {
-        self.0.guest_writing()
+    fn guest_writing(&mut self, written: Option<(u64, u64)>) -> Result<(), Error> {
+        self.0.guest_writing(written)
     }
 
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
@@ -165,9 +165,9 @@ impl Host {
             let constants = spent(Span::CommandReads, || read_constants(constant, memory));
             let constants = constants.map_err(named)?;
             let words = spent(Span::CommandReads, || read(draw, memory))?;
-            let pair = (constant.address, constants);
+            let pair = ((constant.address, constants), index + 1 < buffers.len());
             let ran = spent(Span::Packets, || {
-                executor.run_pair(&words, pair, memory, &mut Describing(&mut *renderer))
+                executor.run_one(&words, pair, memory, &mut Describing(&mut *renderer))
             });
             if ran.is_err() {
                 for line in executor.take_remaining(memory) {

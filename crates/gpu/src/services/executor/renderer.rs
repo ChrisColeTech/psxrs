@@ -19,6 +19,28 @@ pub enum QueuedWrite {
         target: u64,
         bytes: u64,
     },
+    /// A DMA packet's transfer into or out of the Global Data Share (`GdsWrite`).
+    Gds(GdsWrite),
+}
+
+/// A DMA packet's transfer into or out of the GDS, made after everything sent before it,
+/// draws too (docs/waves/FPS-FL.md step 2): `offset` is the GDS's, `bytes` the count.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum GdsWrite {
+    /// The packet's own word, repeated.
+    Fill { offset: u64, word: u32, bytes: u64 },
+    /// Guest memory at `source` into the GDS.
+    In {
+        source: u64,
+        offset: u64,
+        bytes: u64,
+    },
+    /// The GDS, as the shaders before the packet leave it, into guest memory at `target`.
+    Out {
+        offset: u64,
+        target: u64,
+        bytes: u64,
+    },
 }
 
 /// The device work in flight as the host's own reads and writes of guest memory see it
@@ -97,9 +119,9 @@ pub trait Renderer {
     /// a draw read before from there (from anywhere, for `None`) must not be used again.
     fn guest_wrote(&mut self, _written: Option<(u64, u64)>) {}
 
-    /// The executor is about to write guest memory: a draw queued before that reads guest
-    /// memory when it runs must run first.
-    fn guest_writing(&mut self) -> Result<(), Error> {
+    /// The executor is about to write guest memory, at the address and byte count when it
+    /// knows them: a draw queued before that reads that memory when it runs must run first.
+    fn guest_writing(&mut self, _written: Option<(u64, u64)>) -> Result<(), Error> {
         Ok(())
     }
 
@@ -133,12 +155,13 @@ pub(super) fn finished(
     ran: Result<(), Error>,
     renderer: &mut dyn Renderer,
     memory: &Ordered<'_>,
+    more: bool,
 ) -> Result<(), Error> {
     if ran.is_ok() {
         let span = crate::services::measured::Span::BufferEndWaits;
-        return renderer
-            .end_buffer()
-            .and_then(|()| crate::services::measured::spent(span, || memory.land_done()));
+        // With more of the submission's buffers to follow, the last of them sends.
+        let sent = if more { Ok(()) } else { renderer.end_buffer() };
+        return sent.and_then(|()| crate::services::measured::spent(span, || memory.land_done()));
     }
     let done = renderer.finish(Flush::BufferEnd).and_then(|()| {
         crate::services::measured::spent(crate::services::measured::Span::BufferEndWaits, || {

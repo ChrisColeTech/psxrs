@@ -122,6 +122,13 @@ pub(super) fn gds_ranges(body: &[u32]) -> Result<GdsRanges, String> {
     Ok((source, target))
 }
 
+/// Prints a transfer the device took to make in order (`memory_queued.rs`), under `diag`.
+pub(super) fn queued(write: &super::QueuedWrite) {
+    if matches!(write, super::QueuedWrite::Gds(_)) && diag() {
+        eprintln!("lift gds dma queued {write:?}");
+    }
+}
+
 /// `PSXRS_DIAG_GDS`: whether the guest's own GDS operations are printed, so a title's counter
 /// initialization can be seen (docs/waves/M7.md §22).
 pub(super) fn diag() -> bool {

@@ -25,8 +25,10 @@ pub(crate) use writes::Writes;
 
 /// The most dispatches one run holds.
 pub(super) const SLOTS: u64 = 256;
-/// The most runs owned at once: the open one and those sent.
-const RUNS: u64 = 4;
+/// The most runs owned at once: the open one and those sent. A run is sent at each batch's
+/// end, and First Light's pier has 27 batches a frame: with four runs the recording thread
+/// stopped for the oldest more than four times a frame (docs/waves/FPS-FL.md step 12).
+pub(super) const RUNS: u64 = 16;
 
 /// One run's command buffer and its window of the params ring.
 struct Run {
@@ -128,10 +130,7 @@ impl WaveStream {
                 }
                 None => {
                     super::because("runs all in flight");
-                    self.retire()?;
-                    self.spare
-                        .pop()
-                        .ok_or_else(|| Error::Driver("no wave run".into()))?
+                    self.oldest()?
                 }
             };
             self.open = Some((run, false));

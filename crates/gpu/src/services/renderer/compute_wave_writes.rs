@@ -129,10 +129,22 @@ impl DispatchState {
     /// A packet's write after the dispatches put off, made in order by the device: false when
     /// none is put off (`platform/wave_queued.rs`).
     pub(super) fn after(&mut self, write: QueuedWrite) -> Result<bool, Error> {
+        if self.runner.is_none() {
+            return Ok(false);
+        }
+        // A GDS transfer needs no dispatch before it: the GDS is the device's own.
+        let gds = match write {
+            QueuedWrite::Gds(_) => Some(self.gds_buffer()?),
+            _ => None,
+        };
         let Some(runner) = &mut self.runner else {
             return Ok(false);
         };
         match write {
+            QueuedWrite::Gds(write) => match gds {
+                Some(gds) => runner.gds(gds, write),
+                None => Ok(false),
+            },
             QueuedWrite::Word { address, value } => runner.label(address, value),
             QueuedWrite::Copy {
                 source,

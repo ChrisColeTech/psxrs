@@ -14,6 +14,8 @@ use crate::services::measured::draw_path::{self, Part};
 
 #[path = "texel_check.rs"]
 mod check;
+#[path = "wave_texel_patch.rs"]
+mod patch;
 
 /// Every level's texels from the surface's guest bytes, as `gfx10::dispatch_images::texels`
 /// gives them.
@@ -83,6 +85,13 @@ impl TexelCache {
             self.same += 1;
             draw_path::texels(0, true, false);
             return Ok(Arc::clone(&entry.levels));
+        }
+        // Changed, with the kept bytes' look known: only what was written since is read.
+        if let (Some(index), Some(since), Some(stamp), false) =
+            (found, since, watched.stamp, checking)
+            && let Some(levels) = self.patched(index, (since, stamp), guest)?
+        {
+            return Ok(levels);
         }
         self.scratch.resize(length, 0);
         guest.read(texture.address, &mut self.scratch)?;

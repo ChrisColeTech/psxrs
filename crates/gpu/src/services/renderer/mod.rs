@@ -32,11 +32,13 @@ mod draw_words;
 mod execution;
 mod float_pairs;
 mod formats;
+mod gds_order;
 pub(crate) mod gfx10;
 mod index_window;
 mod kept_budget;
 mod kept_tables;
 pub(crate) mod list_trace;
+mod live_reads;
 mod look_batch;
 mod module_key;
 mod modules;
@@ -94,9 +96,11 @@ pub(crate) struct DeviceRenderer {
     compute: compute_state::DispatchState,
     /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
     watch: watch::Watch,
-    /// A draw not yet finished reads guest memory when it runs (`DrawRequest::reads_live`):
-    /// a write of guest memory that would run before it on the device finishes it first.
-    live_reads: bool,
+    /// The guest memory the draws not yet finished read when they run (`live_reads.rs`): a
+    /// host write there that would run before one on the device finishes it first.
+    live: live_reads::LiveReads,
+    /// A draw queued since the draws were last submitted binds the GDS (`gds_order.rs`).
+    gds_draws: bool,
     /// What builds programs and pipelines ahead and keeps them across runs (`device.rs`).
     kept: device::Kept,
 }

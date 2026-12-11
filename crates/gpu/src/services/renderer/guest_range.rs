@@ -14,4 +14,7 @@ pub(crate) struct GuestRange {
     pub import: u64,
     pub removals: u64,
     pub stored: Option<u64>,
+    /// The range's guest address: a host write there must come after the draw has run
+    /// (`live_reads.rs`).
+    pub address: u64,
 }
