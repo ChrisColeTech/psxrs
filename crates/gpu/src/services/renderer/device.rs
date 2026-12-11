@@ -69,7 +69,8 @@ impl DeviceRenderer {
             tables: kept_tables::KeptTables::default(),
             compute,
             watch: watch::Watch::default(),
-            live_reads: false,
+            live: Default::default(),
+            gds_draws: false,
             kept,
         })
     }

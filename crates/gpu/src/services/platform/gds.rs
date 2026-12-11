@@ -17,7 +17,11 @@ impl Compute {
 
     /// The buffer with its host mapping, made on first use.
     fn gds_host(&mut self) -> Result<&mut HostBuffer, Error> {
-        let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
+        // A transfer's source and destination too: the queue makes the guest's DMA transfers
+        // into and out of it (`wave_gds.rs`).
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER
+            | vk::BufferUsageFlags::TRANSFER_DST
+            | vk::BufferUsageFlags::TRANSFER_SRC;
         let size = crate::constants::GDS_BYTES;
         if self.gds.is_none() {
             let mut buffer = HostBuffer::create(&self.context, size, usage)?;

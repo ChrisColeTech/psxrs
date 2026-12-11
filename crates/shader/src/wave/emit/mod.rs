@@ -32,6 +32,7 @@ mod guest_calls;
 mod guest_log;
 mod image;
 mod image_bind;
+mod image_degamma;
 mod image_offset;
 mod image_order;
 mod lanes;

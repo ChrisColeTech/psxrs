@@ -149,6 +149,9 @@ fn fp_instruction(
     let inline = suffix == "ss" && matches!(op, "add" | "sub" | "mul" | "div");
     let helper = if inline {
         format!("LX_SS({op},LX_V{},c,", op.to_uppercase())
+    } else if suffix == "ps" && bytes == 16 && matches!(op, "add" | "sub" | "mul" | "div") {
+        // Packed float32 of 16 bytes likewise (`LX_PS`).
+        format!("LX_PS({op},LX_V{},c,", op.to_uppercase())
     } else if scalar {
         format!("lx_{op}_{suffix}(c,")
     } else {

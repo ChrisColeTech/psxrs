@@ -31,7 +31,7 @@ fn generated_simd_matches_native_destination_bytes() {
     )
     .unwrap();
     assert!(!chunks[0].c.contains("lx_vec_fp"));
-    assert!(chunks[0].c.contains("lx_add_ps128"));
+    assert!(chunks[0].c.contains("LX_PS(add,LX_VADD,c,"));
     assert!(chunks[0].c.contains("lx_add_ps256"));
     assert!(chunks[0].c.contains("lx_fmadd213_ps256"));
     std::fs::write(output.join("psxrs_cpu.h"), runtime_header()).unwrap();

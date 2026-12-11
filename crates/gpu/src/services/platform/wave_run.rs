@@ -24,6 +24,8 @@ use crate::services::renderer::wave_time;
 
 #[path = "wave_batch.rs"]
 mod batch;
+#[path = "wave_gds.rs"]
+mod gds;
 #[path = "wave_lane.rs"]
 mod lane;
 #[path = "wave_queued.rs"]

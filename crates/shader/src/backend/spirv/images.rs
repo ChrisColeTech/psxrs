@@ -131,7 +131,9 @@ impl Emitter<'_> {
         let coordinate = self.float_vector(coordinates)?;
         match op {
             SampleOp::Gather(channel) => {
-                return self.gather(combined, coordinate, *channel, *compare, *offset, shape);
+                let (at, colour) = (coordinate, compare.is_none().then_some(*channel));
+                let texels = self.gather(combined, at, *channel, *compare, *offset, shape)?;
+                return self.degammaed_gather((*image, *sampler), colour, texels);
             }
             SampleOp::Lod => return self.query_lod(combined, coordinate),
             SampleOp::Filter => {}

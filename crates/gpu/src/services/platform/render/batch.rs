@@ -34,7 +34,7 @@ impl Load {
     /// Whether the batch ends with the draw that brought it here. The limits are far enough
     /// below the device's for that one draw to be past them.
     pub fn is_full(&self) -> bool {
-        self.draws >= crate::services::renderer::draw_trace::batch_draws()
+        self.draws >= crate::services::renderer::draw_trace::once::batch_draws()
             || self.samplers >= BATCH_SAMPLERS
             || self.images >= BATCH_IMAGES
             || self.bytes >= BATCH_BYTES

@@ -94,6 +94,40 @@ fn an_end_of_pipe_write_not_done_is_carried_and_lands_with_its_interrupt() {
     assert!(executor.land(&memory).unwrap().is_empty());
 }
 
+/// A submission's buffers share their batches: only the last one's end sends, and a write
+/// put off in an earlier one lands once its own batch is done (docs/waves/FPS-FL.md step 5).
+#[test]
+fn only_the_last_buffer_of_a_submission_sends_at_its_end() {
+    let memory = Memory::default();
+    let mut sending = Sending::default();
+    let mut executor = Executor::new().unwrap();
+    let none = || (0, Vec::new());
+    executor
+        .run_one(&[], (none(), true), &memory, &mut sending)
+        .unwrap();
+    assert_eq!(sending.sent, 0, "more buffers follow: nothing is sent");
+    // An end-of-pipe write still sends what is before it, as its completion proof.
+    executor
+        .run_one(&eop(8, 11), (none(), true), &memory, &mut sending)
+        .unwrap();
+    assert_eq!(sending.sent, 1);
+    sending.device.ready.store(1, Ordering::SeqCst);
+    executor
+        .run_one(&[], (none(), false), &memory, &mut sending)
+        .unwrap();
+    assert_eq!(
+        (sending.sent, sending.finished),
+        (2, 0),
+        "the last one sends"
+    );
+    assert_eq!(*memory.0.lock().unwrap(), [(8, 11)]);
+    // A buffer run by itself is the last of its submission.
+    executor
+        .run_pair(&[], none(), &memory, &mut sending)
+        .unwrap();
+    assert_eq!(sending.sent, 3);
+}
+
 /// The host's wrapper hands the buffer's end on: it is sent, not finished.
 #[test]
 fn the_describing_wrapper_sends_at_a_buffers_end() {

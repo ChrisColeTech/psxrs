@@ -17,7 +17,9 @@ static inline void lx_vec_zero_upper(Cpu *c,int r) {
 static inline void lx_vec_clear_from(Cpu *c,int r,uint32_t n) {
   if (r>=0&&r<16&&n<16) memset(c->ymm[r].bytes+n,0,16-n);
 }
-static inline void lx_vec_move(Cpu *c,int dr,uint64_t da,int sr,uint64_t sa,
+/* At the call site, where the registers and the width are constants: a load and a store. Out
+   of line it was a tenth of First Light's busiest guest thread (docs/waves/FPS-FL.md). */
+static inline LX_VEC_INLINE void lx_vec_move(Cpu *c,int dr,uint64_t da,int sr,uint64_t sa,
                                uint32_t n,int zero_upper) {
   uint8_t v[32]; lx_vec_get(c,sr,sa,n,v); lx_vec_put(c,dr,da,n,v);
   if (zero_upper) lx_vec_zero_upper(c,dr);

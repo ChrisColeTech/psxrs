@@ -35,16 +35,34 @@ fn compiled(degamma: &[u32]) -> CompiledShader {
 
 /// How many times the module raises to a power.
 fn powers(compiled: &CompiledShader) -> usize {
+    powers_in(&compiled.spirv)
+}
+
+fn powers_in(spirv: &[u32]) -> usize {
     let mut count = 0;
     let mut at = 5;
-    while at < compiled.spirv.len() {
-        let (length, op) = (compiled.spirv[at] >> 16, compiled.spirv[at] & 0xffff);
-        if op == EXT_INST && compiled.spirv.get(at + 4) == Some(&POW) {
+    while at < spirv.len() {
+        let (length, op) = (spirv[at] >> 16, spirv[at] & 0xffff);
+        if op == EXT_INST && spirv.get(at + 4) == Some(&POW) {
             count += 1;
         }
         at += length.max(1) as usize;
     }
     count
+}
+
+/// A wave-model module reads its slot's S# and T# at run time (`wave/emit/image_degamma.rs`),
+/// so every sample can decode its three colour channels and a gather of red its four
+/// values; a fetch has no sampler and decodes nothing.
+#[test]
+fn a_wave_module_can_decode_each_sample_and_gather() {
+    use support::wave_images::{GATHER4_LZ, IMAGE_RESOURCES, LOAD, SAMPLE_LZ, image_program};
+    for (read, decoded) in [(&SAMPLE_LZ[..], 3), (&GATHER4_LZ[..], 4), (&LOAD[..], 0)] {
+        let binary = support::wave_programs::program(&image_program(read), vec![0; 16]);
+        let module = shader::compile_wave(&binary, IMAGE_RESOURCES).expect("compiles");
+        assert!(support::spirv_val(&module.spirv), "spirv-val is required");
+        assert_eq!(powers_in(&module.spirv), decoded, "{read:x?}");
+    }
 }
 
 #[test]

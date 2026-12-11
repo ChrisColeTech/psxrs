@@ -13,6 +13,8 @@
 mod diag_read;
 #[path = "stored_bind.rs"]
 mod stored_bind;
+#[path = "stored_larger.rs"]
+mod stored_larger;
 #[path = "stored_parts.rs"]
 mod stored_parts;
 #[path = "stored_read.rs"]
