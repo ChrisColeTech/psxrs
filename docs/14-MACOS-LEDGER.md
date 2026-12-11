@@ -350,6 +350,17 @@ Next lift/arm64 run: same supervisor/root, label `r18-fl-target-subresources`,
 Completed: 494.8 s, 49/49 steps, clean quit, harness/player 99621/99625 exited.
 Pier 164.992/174.380 ms median/p95 at 14–17% CPU load; graphics faults persist,
 no matched speed claim. Harness still fails on inherited mutex-unlock refusals.
+Next standing-authority diagnostic, **R18-FL-MUTEX**:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+build/r18-fl-compute-texels/supervise.py r18-fl-mutex-trace
+--root build/r18-fl-mutex --timeout 30 --env PSXRS_DIAG_MUTEX=0x848005380`.
+One MoltenVK lift/arm64 run, bounded stop/quit; PIDs and concurrent load logged
+under that root. No source change or CPU image rebuild for the first trace.
+First trace completed its 30 s bound, harness/player 1353/1357 exited. Thread 18
+relocks an error-checking mutex, gets EDEADLK, then unlocks twice.
+Next same bounded command uses label `r18-fl-sync-sites` and adds
+`--env PSXRS_DIAG_SYNC_THREAD=18`; rebuilt host, unchanged CPU image.
+This records call sites and condition waits to locate the originating behavior.
 
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):
