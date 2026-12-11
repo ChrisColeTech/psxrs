@@ -625,3 +625,19 @@ as its run), C3, C5, B1, C6 if R2.6's test says so, and D1 to D3 read on the cap
 speed run. Each lands as its own
 commit with its tests; each speed claim is an interleaved bus 04 A/B against the previous
 commit.
+
+### R2.8 Lead review (2026-12-11)
+
+Approved with changes, which replace R2.7's order. Order: A2, A1; the B1 diagnosis (samples
+from 2 to 8 s of a smoke run, fixed if the cause is small); a D1 baseline before any speed
+change (one `firstlight-play` on bus 02 with a capture every 5 s, every surface that looks
+missing, placeholder or black listed); then C2, C7, C1, C4 (with B2), C3, C5, C6 if R2.6's
+test calls for it, then D2 and D3. C1 (a): the runs in flight grow only to a named constant
+in `constants/`, with the memory each extra run costs recorded. C2: the code and this
+document state when the copy is taken relative to the guest's submit and show it is no later
+than the point where an in-place read would have seen the data; the test covers a guest CPU
+write to the buffer after an earlier draw of the same submission read it. C4: whatever is
+Windows-only is behind `cfg`, the Mac's `track_clean.rs` behaviour does not change, and CI's
+macOS job is the check. Before the final report Tetris is relinked and `tetris-smoke` run
+once. Bus 04 for speed and profile runs, bus 02 for correctness runs; every speed claim is
+an interleaved A, B, A, B on bus 04 against the previous commit.
