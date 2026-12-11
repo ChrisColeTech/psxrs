@@ -46,6 +46,7 @@ pub(in crate::cli::lift_run) fn execute(
         closed,
         track,
     )?);
+    super::guest_device::tell(&access);
     let graphics = Arc::clone(&devices.graphics);
     let _ = access.settle.set(Box::new(move || graphics.settled()));
     let gpu_access: run::GuestMemory = (access.clone(), access.clone());

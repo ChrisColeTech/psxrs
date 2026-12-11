@@ -165,6 +165,8 @@ pub(super) fn pages_of(address: u64, length: u64) -> Option<RangeInclusive<u64>>
 
 #[path = "write_watch_blocks.rs"]
 mod blocks;
+#[path = "write_watch_device.rs"]
+mod device;
 #[path = "write_watch_gaps.rs"]
 mod gaps;
 #[path = "write_watch_harvest.rs"]
