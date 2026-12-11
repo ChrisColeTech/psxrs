@@ -638,4 +638,22 @@ also in runs before this wave; step 1's leftover plumbing. Slips reported: steps
 each; twenty wait loops left running (`until ! pgrep -f` matched its own shell), stopped by the
 lead by PID.
 
+**FAULT-FL (2026-12-11, merged `d973308c`; roadmap WP6's fault triage; `docs/waves/FAULT-FL.md`).**
+The three faults that made every First Light walk end `failed`. (1) `os: mutex unlock refused`:
+the title relocks an error-checking mutex it holds (EDEADLK), unlocks in the inner function, and
+its outer unlock is EPERM; the console answers the same (FreeBSD libthr; reference-matched
+shadPS4 `mutex.cpp`), the answers are unchanged, and that one sequence is no longer reported as a
+lost owner (`os/src/startup_mutex/object.rs`); any other refused unlock still is. (2) `lift
+thread halted thread=1` at quit: main ended by the host inside an import is not a halt of its
+own (`runner_macos_c/entry.rs`, `transport.rs`). (3) MoltenVK's `MTLCounterSampleBuffer`
+errors: Commands share timestamp query pools on macOS (`resources/timestamp_pools.rs`). Lead's
+gates on `f5302917`: fmt 0, clippy 0, workspace tests 7,426/0, style 0. Lead's walks: the first
+in the wave's folder ended `failed` on two `game capture unavailable: no retained game frame`
+(cold cache), none of the three faults; the second, `acc-fault2`, ended `"success": true` with no
+runtime faults, pier 62.2 ms, picture as the base's. The wave's agent was stopped by the owner
+before its final walk; the lead finished acceptance. Open: the capture fault on a cold cache; the
+Windows runner's own copy of the watch (`runner_transport_c/sync.rs`) prints the refusal for the
+same sequence; `VK_INCOMPLETE` pipeline-cache lines at a run's end (not scanned); longer routes
+not run.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
