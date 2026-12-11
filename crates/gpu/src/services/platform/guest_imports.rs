@@ -152,7 +152,7 @@ impl GuestImports {
                 Entry::Occupied(view) => view.into_mut(),
                 Entry::Vacant(empty) => {
                     let handle = sections.open(&section).map_err(Error::Driver)?;
-                    let host = map_view(handle, &section).map_err(Error::Driver)?;
+                    let host = map_view(handle, &section, None).map_err(Error::Driver)?;
                     let pieces = BTreeMap::new();
                     empty.insert(OwnView {
                         section,

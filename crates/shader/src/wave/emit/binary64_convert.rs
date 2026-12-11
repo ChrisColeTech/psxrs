@@ -1,20 +1,16 @@
 //! `v_cvt_f64_i32`, `v_cvt_f64_u32`, `v_cvt_f64_f32` (exact) and `v_cvt_f32_f64`
 //! (round to nearest even). The 32-bit values are exact in binary64.
 
-use rspirv::spirv::{GLOp, Op, Word};
+use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
+use super::binary64_msb::msb64 as msb;
 use super::binary64_round::round128;
 use crate::model::Error;
 
 fn sub32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
     let ty = emitter.ty.i32;
     emitter.op(Op::ISub, ty, &[a, b])
-}
-
-fn msb(emitter: &mut Emitter<'_>, value: Word) -> Result<Word, Error> {
-    let ty = emitter.ty.u32;
-    emitter.ext(GLOp::FindUMsb, ty, &[value])
 }
 
 impl Emitter<'_> {

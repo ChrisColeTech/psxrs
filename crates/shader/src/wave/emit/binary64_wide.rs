@@ -2,19 +2,15 @@
 //! aligned up to 80 bits finer still fit, so the single rounding can read it exactly. This file
 //! holds the type, its shifts and the wide select; the arithmetic is `binary64_wide_bits.rs`.
 
-use rspirv::spirv::{GLOp, Op, Word};
+use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
+use super::binary64_msb::msb64 as msb;
 use super::binary64_shift::low6;
 use crate::model::Error;
 
 /// `(high, middle, low)`: bits 128..191, 64..127, 0..63.
 pub(super) type Wide = (Word, Word, Word);
-
-fn msb(emitter: &mut Emitter<'_>, value: Word) -> Result<Word, Error> {
-    let ty = emitter.ty.u32;
-    emitter.ext(GLOp::FindUMsb, ty, &[value])
-}
 
 /// The index of the highest set bit.
 pub(super) fn wide_msb(emitter: &mut Emitter<'_>, (h, m, l): Wide) -> Result<Word, Error> {

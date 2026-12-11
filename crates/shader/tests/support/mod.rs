@@ -5,6 +5,7 @@ pub mod dispatch;
 pub mod dumps;
 pub mod lane_programs;
 pub mod program_cache;
+pub mod wave_binary64;
 pub mod wave_images;
 pub mod wave_programs;
 
