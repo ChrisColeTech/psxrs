@@ -6,7 +6,7 @@ fn path(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn missing_file_uses_defaults() {
-    let path = path("missing");
+    let path = path("absent-file");
     let _ = std::fs::remove_file(&path);
     assert_eq!(Config::load(&path).expect("defaults"), Config::default());
 }
@@ -63,7 +63,11 @@ fn malformed_values_name_path_and_field() {
             "[window]\nwidth=1\nheight=600\nfullscreen=false\n",
             "width",
         ),
-        ("missing", "[window]\nwidth=800\nheight=600\n", "fullscreen"),
+        (
+            "missing-fullscreen",
+            "[window]\nwidth=800\nheight=600\n",
+            "fullscreen",
+        ),
         (
             "bad-cap",
             "[window]\nwidth=800\nheight=600\nfullscreen=false\nfps_limit=30\n",

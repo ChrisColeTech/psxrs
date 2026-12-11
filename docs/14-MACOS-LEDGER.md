@@ -236,6 +236,14 @@ Fix implemented; agent and lead independently passed all 527 OS tests, formattin
 and host/Windows-target OS clippy. The allocation assertion remains cold and strict,
 with a mutex-named fixture covering the tracing name filter. Report:
 `docs/waves/R18-CI-SYNC-TRACE.md`.
+Actual CI `48691516024` for `5638991a`: Windows root and both launcher jobs passed,
+confirming the sync-trace fix. Mac root exposed a separate fixture race:
+`missing_file_uses_defaults` and the malformed `fullscreen` case both used
+`config-<pid>-missing.ini` concurrently. `R18-CI-CONFIG-FIXTURES` separates their
+paths without weakening parser assertions or serializing the tests.
+Agent passed all 9 config tests and 20 parallel INI repeats (120 executions);
+lead independently passed the config suite, fmt and both config clippy targets.
+Fixture isolation is ready for actual CI verification.
 
 ### Roadmap execution history (closed allocations, 2026-12-10)
 
