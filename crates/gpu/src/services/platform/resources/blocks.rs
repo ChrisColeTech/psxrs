@@ -80,7 +80,6 @@ impl Block {
     }
 
     /// Whether no piece of it is taken.
-    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.ranges().is_empty()
     }
@@ -149,9 +148,10 @@ impl Blocks {
         Ok(piece(&block, offset))
     }
 
-    /// Frees the blocks that no piece holds.
+    /// Frees the blocks that no piece holds. One an upload still writes lives until the
+    /// device has finished with it (`render/stream_uploads.rs`).
     pub fn trim(&mut self) {
-        self.blocks.retain(|block| Arc::strong_count(block) > 1);
+        self.blocks.retain(|block| !block.is_empty());
     }
 
     /// The blocks it holds.

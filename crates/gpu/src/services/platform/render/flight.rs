@@ -108,7 +108,10 @@ impl RenderDevice {
         self.batch
             .pass
             .close(&self.context.device, self.commands.buffer);
-        let sent = timed(Phase::Batches, || self.commands.send(None, None));
+        let sent = timed(Phase::Batches, || {
+            self.held.streams.send()?;
+            self.commands.send(None, None)
+        });
         let done = match sent {
             Ok(done) => done,
             Err(error) => {

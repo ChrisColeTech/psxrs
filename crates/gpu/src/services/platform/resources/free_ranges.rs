@@ -7,7 +7,6 @@ use std::collections::BTreeMap;
 pub(in crate::services::platform) struct FreeRanges {
     /// By where each starts: its length. No two touch.
     free: BTreeMap<u64, u64>,
-    #[cfg(test)]
     size: u64,
 }
 
@@ -20,7 +19,6 @@ impl FreeRanges {
         };
         Self {
             free,
-            #[cfg(test)]
             size,
         }
     }
@@ -73,7 +71,6 @@ impl FreeRanges {
     }
 
     /// Whether all of it is free.
-    #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.free.get(&0) == Some(&self.size)
     }

@@ -45,6 +45,11 @@ impl RenderDevice {
             return Ok(());
         }
         self.held.descriptors.submitted()?;
+        // The batch's draws bind copies these uploads write (`stream_uploads.rs`).
+        if let Err(error) = self.held.streams.send() {
+            self.retention.quarantine();
+            return Err(error);
+        }
         // `Commands::submit` times its send and its wait as two phases.
         let (draws, finished, timing) = self.batch.finish(&self.context.device, &mut self.commands);
         let draws = Retained::new(draws, &self.retention);

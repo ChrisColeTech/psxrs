@@ -39,14 +39,19 @@ fn with(bytes: StreamBytes) -> DrawRequest {
     request
 }
 
-/// The copy the batch's last draw binds.
-fn bound(device: &RenderDevice) -> Arc<Piece> {
-    let last = device.batch.draws.last().expect("a draw");
-    Arc::clone(last.kept_streams.first().expect("a kept stream"))
+fn first_kept(draw: &super::super::DrawObjects) -> Arc<Piece> {
+    Arc::clone(draw.kept_streams.first().expect("a kept stream"))
 }
 
-/// What the device holds in `piece`, copied out on commands of its own.
-fn read(device: &RenderDevice, piece: &Piece) -> Vec<u8> {
+/// The copy the batch's last draw binds.
+fn bound(device: &RenderDevice) -> Arc<Piece> {
+    first_kept(device.batch.draws.last().expect("a draw"))
+}
+
+/// What the device holds in `piece` once the uploads recorded so far are sent, copied out on
+/// commands of its own, which the device runs after them.
+fn read(device: &mut RenderDevice, piece: &Piece) -> Vec<u8> {
+    device.held.streams.send().expect("uploads sent");
     let context = &device.context;
     let staging = HostBuffer::read_back(context, LENGTH as u64).expect("staging");
     let mut commands = Commands::create(context).expect("commands");
@@ -89,8 +94,8 @@ fn red(device: &mut RenderDevice) {
     assert!(found.as_chunks::<4>().0.iter().all(|texel| *texel == red));
 }
 
-/// A kept stream is bound from a copy in the device's own memory, which holds its bytes as
-/// soon as the draw is recorded (the upload was waited for), and it takes no draw memory. The
+/// A kept stream is bound from a copy in the device's own memory, which holds its bytes once
+/// the uploads are sent, before the batch is, and it takes no draw memory. The
 /// same `Arc` binds the same copy and is uploaded once; equal bytes in another `Arc` are
 /// another copy. A read stream still goes through draw memory.
 #[test]
@@ -108,7 +113,7 @@ fn a_kept_stream_is_bound_from_its_copy_uploaded_once() {
         first.block
     );
     assert_eq!(
-        read(&device, &first),
+        read(&mut device, &first),
         *kept,
         "before the batch is submitted"
     );
@@ -116,14 +121,14 @@ fn a_kept_stream_is_bound_from_its_copy_uploaded_once() {
         device.record(&request).expect("drawn");
         assert!(Arc::ptr_eq(&bound(&device), &first), "the same copy");
     }
-    assert_eq!(device.held.streams.uploads, 1);
+    assert_eq!(device.held.streams.uploads_made, 1);
     let equal: Arc<[u8]> = kept.iter().copied().collect();
     device
         .record(&with(StreamBytes::Kept(equal)))
         .expect("drawn");
     let other = bound(&device);
     assert!(apart(&other, &first), "another copy");
-    assert_eq!(device.held.streams.uploads, 2);
+    assert_eq!(device.held.streams.uploads_made, 2);
     let read_stream = with(StreamBytes::Read(kept.to_vec()));
     assert_eq!(lengths(&read_stream).count(), 1, "the stream");
     device.record(&read_stream).expect("drawn");
@@ -133,7 +138,29 @@ fn a_kept_stream_is_bound_from_its_copy_uploaded_once() {
         last.vertex_buffers[0].buffer != first.block.buffer,
         "in draw memory"
     );
-    assert_eq!(read(&device, &first), *kept, "never written again");
+    assert_eq!(read(&mut device, &first), *kept, "never written again");
+    red(&mut device);
+}
+
+/// The uploads of a batch's copies are recorded with its draws and sent ahead of it, and
+/// nothing waits for them: the batch is in flight when the device already holds every copy.
+#[test]
+fn uploads_are_sent_with_their_batch_and_not_waited_for() {
+    let Some(mut device) = device() else { return };
+    let kept = [3, 5].map(bytes);
+    for bytes in &kept {
+        let request = with(StreamBytes::Kept(Arc::clone(bytes)));
+        device.record_overlapped(&request).expect("drawn");
+    }
+    let pieces: Vec<Arc<Piece>> = device.batch.draws.iter().map(first_kept).collect();
+    assert!(device.held.streams.unsent(), "recorded, not sent");
+    assert!(!device.sent_unwaited());
+    device.send(Flush::Full).expect("sent");
+    assert!(!device.held.streams.unsent(), "sent ahead of the batch");
+    assert!(device.sent_unwaited(), "and the batch not waited for");
+    for (piece, bytes) in pieces.iter().zip(&kept) {
+        assert_eq!(read(&mut device, piece), **bytes);
+    }
     red(&mut device);
 }
 
@@ -158,7 +185,7 @@ fn a_copy_let_go_mid_batch_lives_until_the_fence() {
             apart(&bound(&device), &held),
             "seed {seed}: its range is still taken"
         );
-        assert_eq!(read(&device, &held), *first, "seed {seed}: unchanged");
+        assert_eq!(read(&mut device, &held), *first, "seed {seed}: unchanged");
     }
     red(&mut device);
     assert_eq!(
@@ -198,7 +225,7 @@ fn copies_nothing_can_bring_again_go_first() {
         "used less recently, but wanted"
     );
     assert!(streams.held(&last).is_some());
-    assert_eq!(streams.uploads, 3);
+    assert_eq!(streams.uploads_made, 3);
     let large: Arc<[u8]> = vec![1; STREAM_BLOCK_BYTES as usize + 1].into();
     streams.limit = u64::MAX;
     streams.bind(&large).expect("bound");

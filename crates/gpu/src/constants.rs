@@ -84,6 +84,11 @@ pub const STREAM_KEPT_SENDS: u64 = 1024;
 /// The device's copies of kept streams (BATCH.md, W-BATCH (c)) are cut from blocks of device
 /// memory of this many bytes, one allocation each; a larger stream has a block of its own.
 pub const STREAM_BLOCK_BYTES: u64 = 64 << 20;
+/// The uploads of those copies (`render/stream_uploads.rs`) read their bytes from staging
+/// buffers of this many bytes, a larger stream from one of its own; and at most this many sets
+/// of uploads are in flight before the oldest is waited for.
+pub const STREAM_STAGING_BYTES: u64 = 4 << 20;
+pub const STREAM_UPLOAD_SETS: usize = 8;
 /// The fewest copies of kept streams the device holds before it lets go of those whose bytes
 /// nothing else holds; then again each time the count doubles (`render/stream_prune.rs`).
 pub const STREAM_PRUNE_LEAST: usize = 256;

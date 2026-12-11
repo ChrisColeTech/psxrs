@@ -5,22 +5,23 @@
 //!
 //! A copy belongs to one `Arc` of kept bytes, which are never changed in place: new bytes for a
 //! range are a new `Arc`, so a new copy, and **a copy is never written after its upload**. The
-//! upload is waited for before `bind` returns, so before the batch that binds it is submitted.
+//! upload is recorded when the copy is made and sent, without a wait, ahead of the batch that
+//! binds it (`stream_uploads.rs`).
 //! A draw holds the copy until its batch has finished, so one let go meanwhile lives until then.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ash::vk;
-
-use crate::constants::{STREAM_BLOCK_BYTES, STREAM_CACHE_BYTES};
+use crate::constants::STREAM_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::{Blocks, Commands, HostBuffer, Piece};
+use crate::services::platform::resources::{Blocks, Piece};
 use crate::services::stream_copies;
 
 #[path = "stream_prune.rs"]
 mod prune;
+#[path = "stream_uploads.rs"]
+mod uploads;
 
 struct Entry {
     /// Held, so that no other allocation has its address while the entry exists.
@@ -39,13 +40,10 @@ pub(super) struct StreamBuffers {
     /// The count of copies at which those nothing else holds are let go (`stream_prune.rs`).
     prune_at: usize,
     uses: u64,
-    /// Kept between uploads while it is no larger than a block.
-    staging: Option<HostBuffer>,
-    commands: Commands,
-    context: Arc<Context>,
+    uploads: uploads::Uploads,
     /// How many copies were uploaded.
     #[cfg(test)]
-    pub uploads: usize,
+    pub uploads_made: usize,
 }
 
 impl StreamBuffers {
@@ -57,16 +55,14 @@ impl StreamBuffers {
             limit: STREAM_CACHE_BYTES as u64,
             prune_at: prune::next_at(0),
             uses: 0,
-            staging: None,
-            commands: Commands::create(context)?,
-            context: Arc::clone(context),
+            uploads: uploads::Uploads::create(context),
             #[cfg(test)]
-            uploads: 0,
+            uploads_made: 0,
         })
     }
 
-    /// The device's copy of `bytes`: the one made for this `Arc`, or one made and uploaded
-    /// now, which the device has finished writing when this returns.
+    /// The device's copy of `bytes`: the one made for this `Arc`, or one made now, which the
+    /// device holds once the uploads are sent (`send`).
     pub fn bind(&mut self, bytes: &Arc<[u8]>) -> Result<Arc<Piece>, Error> {
         self.uses += 1;
         let key = Arc::as_ptr(bytes).cast::<u8>() as usize;
@@ -119,57 +115,37 @@ impl StreamBuffers {
         self.prune_at = prune::next_at(self.held.len());
     }
 
-    /// A new piece holding `bytes`, uploaded and waited for.
+    /// A new piece that holds `bytes` once the uploads are sent.
     fn upload(&mut self, bytes: &[u8]) -> Result<Piece, Error> {
         let piece = self.blocks.take(bytes.len() as u64)?;
         if bytes.is_empty() {
             return Ok(piece);
         }
-        let length = bytes.len() as u64;
-        let mut staging = match self.staging.take() {
-            Some(staging) if staging.size >= length => staging,
-            _ => HostBuffer::create(&self.context, length, vk::BufferUsageFlags::TRANSFER_SRC)?,
-        };
-        staging.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
-        let (device, target) = (&self.context.device, piece.block.buffer);
-        let region = vk::BufferCopy::default()
-            .dst_offset(piece.offset)
-            .size(length);
-        let written = vk::BufferMemoryBarrier::default()
-            .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-            .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ)
-            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .buffer(target)
-            .offset(piece.offset)
-            .size(length);
-        let commands = &mut self.commands;
-        let ran = stream_copies::uploaded(length, || {
-            commands.run(None, None, |buffer| {
-                let (from, to) = (
-                    vk::PipelineStageFlags::TRANSFER,
-                    vk::PipelineStageFlags::VERTEX_INPUT,
-                );
-                // SAFETY: the buffer is recording; the staging buffer holds `length` bytes and the
-                // piece has room for them; both outlive the submission, which `run` waits for. The
-                // barrier orders the copy before every vertex read submitted after it.
-                unsafe {
-                    device.cmd_copy_buffer(buffer, staging.buffer, target, &[region]);
-                    let none = vk::DependencyFlags::empty();
-                    device.cmd_pipeline_barrier(buffer, from, to, none, &[], &[written], &[]);
-                }
-                Ok(())
-            })
-        });
-        if staging.size <= STREAM_BLOCK_BYTES {
-            self.staging = Some(staging);
-        }
-        ran?;
+        let uploads = &mut self.uploads;
+        stream_copies::uploaded(bytes.len() as u64, || uploads.copy(bytes, &piece))?;
         #[cfg(test)]
         {
-            self.uploads += 1;
+            self.uploads_made += 1;
         }
         Ok(piece)
+    }
+
+    /// Sends the uploads recorded since the last send, waiting for nothing. Before a batch
+    /// whose draws bind the copies is submitted. When it fails no copy is held: one of them
+    /// may never have been written.
+    pub fn send(&mut self) -> Result<(), Error> {
+        let sent = self.uploads.send();
+        if sent.is_err() {
+            self.held.clear();
+            self.bytes = 0;
+        }
+        sent
+    }
+
+    /// Whether uploads are recorded that `send` has not sent.
+    #[cfg(test)]
+    pub fn unsent(&self) -> bool {
+        self.uploads.is_open()
     }
 
     /// The copy held for `bytes`, if any. Changes nothing.
