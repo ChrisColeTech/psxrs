@@ -4,11 +4,11 @@
 //! so the whole range is the live memory, not a copy of it.
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
-use os::sections::{GuestSection, GuestSections};
+use os::sections::GuestSections;
 
-use super::guest_import_calls::map_view;
+use super::guest_import_calls::Window;
 use crate::model::Error;
 
 /// The imported host pointer's alignment: both Mac drivers advertise 16 KiB (docs/13 §0.2).
@@ -37,23 +37,9 @@ pub(crate) struct HostSpan {
 /// limit's greatest allowed value), for spans made without a device.
 const MOST_ALIGNMENT: u64 = 256;
 
-/// The live sections as of a generation, and how many times a newer list no longer held
-/// memory an older one did: an import made before that count moved may be of memory gone.
-struct Live {
-    generation: u64,
-    list: Vec<GuestSection>,
-    removals: u64,
-}
-
-/// Whether a section of `list` holds all of `old` (runs grow and join; a view of the same
-/// serial is the same mapping).
-fn covered(old: &GuestSection, list: &[GuestSection]) -> bool {
-    list.iter().any(|new| {
-        new.serial == old.serial
-            && new.address <= old.address
-            && old.address + old.size <= new.address + new.size
-    })
-}
+#[path = "host_span_runs.rs"]
+mod runs;
+use runs::{Live, run};
 
 /// The mapped sections, by their address and serial (a later view at the same address is
 /// another mapping), and the live sections as of a generation.
@@ -62,6 +48,8 @@ pub(crate) struct HostSpans {
     live: Mutex<Option<Live>>,
     /// The alignment a span's `offset` needs to be bound (`binds`).
     alignment: u64,
+    /// This process's reservation of the guest's address span, made at the first view.
+    window: OnceLock<Option<Window>>,
 }
 
 impl Default for HostSpans {
@@ -83,6 +71,7 @@ impl HostSpans {
             mapped: Mutex::default(),
             live: Mutex::default(),
             alignment: alignment.max(1),
+            window: OnceLock::new(),
         }
     }
 
@@ -91,8 +80,8 @@ impl HostSpans {
         span.offset.is_multiple_of(self.alignment)
     }
 
-    /// `bytes` of guest memory at `address`, or `None` when no live section holds all of it
-    /// (there is no memory there to read).
+    /// `bytes` of guest memory at `address`, or `None` when the live sections don't hold all
+    /// of it (there is no memory there to read) or hold it in views that are apart here.
     pub fn range(
         &self,
         sections: &dyn GuestSections,
@@ -102,25 +91,24 @@ impl HostSpans {
         let Some(end) = address.checked_add(bytes) else {
             return Err(Error::Guest(format!("a range {bytes:#x} at {address:#x}")));
         };
-        let holds = |section: &GuestSection| {
-            section.address <= address && end <= section.address + section.size
-        };
-        let Some((section, removals)) = self.holding(sections, holds)? else {
+        let Some((run, removals)) = self.found(sections, |list| run(list, address, end))? else {
             return Ok(None);
         };
-        let view = self.view(sections, &section)?;
+        let Some(view) = self.run_view(sections, &run)? else {
+            return Ok(None);
+        };
+        let start = run.first.address;
         let host = |guest: u64| {
-            usize::try_from(guest - section.address)
+            usize::try_from(guest - start)
                 .map(|offset| view + offset)
                 .map_err(|error| {
                     Error::Driver(format!("a guest offset does not fit this host: {error}"))
                 })
         };
-        // Cells on the guest's own grid, clipped to the section: once a run holds a whole
+        // Cells on the guest's own grid, clipped to the sections: once a run holds a whole
         // cell, that cell's import stays the same however the run grows.
-        let section_end = section.address + section.size;
-        let first = (address / IMPORT_CHUNK * IMPORT_CHUNK).max(section.address);
-        let last = end.next_multiple_of(IMPORT_CHUNK).min(section_end);
+        let first = (address / IMPORT_CHUNK * IMPORT_CHUNK).max(start);
+        let last = end.next_multiple_of(IMPORT_CHUNK).min(run.end());
         let base = host(first)? & !(IMPORT_ALIGNMENT as usize - 1);
         let pointer = host(address)?;
         Ok(Some(HostSpan {
@@ -130,56 +118,6 @@ impl HostSpans {
             import: ((host(last)? - base) as u64).next_multiple_of(IMPORT_ALIGNMENT),
             removals,
         }))
-    }
-
-    /// The live section that `holds` the range. The sections are asked again only when their
-    /// generation moved or the ones kept hold none: asking walks the host's regions, a kernel
-    /// call each (macOS `mach_vm_region`), and was 41% of First Light's GPU thread at one per
-    /// bound buffer (M7.md §26.7). Memory the runner commits itself (a thread's stack) moves no
-    /// generation, so a miss asks again before it is a miss.
-    /// Also answers how many times memory was taken away so far (`Live::removals`).
-    fn holding(
-        &self,
-        sections: &dyn GuestSections,
-        holds: impl Fn(&GuestSection) -> bool,
-    ) -> Result<Option<(GuestSection, u64)>, Error> {
-        let mut live = self
-            .live
-            .lock()
-            .map_err(|_| Error::Driver("the live sections' lock is poisoned".into()))?;
-        let generation = sections.generation();
-        if let Some(kept) = &*live
-            && kept.generation == generation
-            && let Some(section) = kept.list.iter().find(|section| holds(section))
-        {
-            return Ok(Some((*section, kept.removals)));
-        }
-        let list = sections.live();
-        let found = list.iter().find(|section| holds(section)).copied();
-        let removals = live.as_ref().map_or(0, |kept| {
-            kept.removals + u64::from(kept.list.iter().any(|old| !covered(old, &list)))
-        });
-        *live = Some(Live {
-            generation,
-            list,
-            removals,
-        });
-        Ok(found.map(|section| (section, removals)))
-    }
-
-    fn view(&self, sections: &dyn GuestSections, section: &GuestSection) -> Result<usize, Error> {
-        let mut mapped = self
-            .mapped
-            .lock()
-            .map_err(|_| Error::Driver("the guest mappings' lock is poisoned".into()))?;
-        let key = (section.address, section.serial);
-        if let Some(view) = mapped.get(&key) {
-            return Ok(*view);
-        }
-        let handle = sections.open(section).map_err(Error::Driver)?;
-        let view = map_view(handle, section).map_err(Error::Driver)?;
-        mapped.insert(key, view);
-        Ok(view)
     }
 }
 

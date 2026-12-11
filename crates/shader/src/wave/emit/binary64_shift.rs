@@ -162,7 +162,7 @@ pub(super) fn below(
     let far = emitter.nonzero64(both)?;
     let lt64 = emitter.ult64(index, sixty_four)?;
     let lt128 = emitter.ult64(index, emitter.pre.c128)?;
-    let picked = emitter.u64sel(lt64, in_low, above)?;
-    let picked = emitter.u64sel(lt128, picked, far)?;
+    let picked = emitter.bool_sel(lt64, in_low, above)?;
+    let picked = emitter.bool_sel(lt128, picked, far)?;
     emitter.bool_sel(zero_index, emitter.pre.false_bool, picked)
 }

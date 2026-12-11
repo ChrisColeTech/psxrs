@@ -2,10 +2,11 @@
 //! last step of add and multiply. The value is a 128-bit integer `(high, low)` times
 //! `2^elsb`, and `sticky` says a nonzero fraction below its least significant bit remains.
 
-use rspirv::spirv::{GLOp, Op, Word};
+use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
 
+use super::binary64_msb::msb64;
 use super::binary64_shift::{below, bit128, shl_low, shr_low, shr_sticky};
 use crate::model::Error;
 
@@ -32,8 +33,8 @@ fn gt32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
 /// The index of the highest set bit of `(high, low)`, as a signed word.
 fn msb128(emitter: &mut Emitter<'_>, high: Word, low: Word) -> Result<Word, Error> {
     let u32_ty = emitter.ty.u32;
-    let high_msb = emitter.ext(GLOp::FindUMsb, u32_ty, &[high])?;
-    let low_msb = emitter.ext(GLOp::FindUMsb, u32_ty, &[low])?;
+    let high_msb = msb64(emitter, high)?;
+    let low_msb = msb64(emitter, low)?;
     let sixty_four = emitter.pre.c64_32;
     let raised = emitter.uop(Op::IAdd, high_msb, sixty_four)?;
     let high_set = emitter.nonzero64(high)?;

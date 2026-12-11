@@ -48,7 +48,7 @@ static inline uint32_t lx_pcmpstr(Cpu*c,int ar,uint64_t aa,int br,uint64_t ba,in
 static inline uint64_t lx_tsc(void){return __rdtsc();}
 static inline uint64_t lx_tsc_aux(void){unsigned k;__builtin_ia32_rdtscp(&k);return k;}
 static inline void lx_cpuid(uint32_t leaf,uint32_t subleaf,uint32_t out[4]){
- __cpuid_count(leaf,subleaf,&out[0],&out[1],&out[2],&out[3]);}
+ __cpuid_count(leaf,subleaf,out[0],out[1],out[2],out[3]);}
 #else
 uint64_t lx_tsc(void);
 uint64_t lx_tsc_aux(void);

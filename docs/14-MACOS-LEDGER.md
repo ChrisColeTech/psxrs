@@ -607,4 +607,16 @@ start-up) and MoltenVK's `MTLCounterSampleBuffer` messages. Slips reported: the 
 94.5 ms with named costs left because its context ran out; the gpu steps are one commit; one
 heredoc append to the wave doc.
 
+**`origin/gameplay-60fps` merged into `macos`, 2026-12-11 (`c768e52b`, 15 commits, no
+conflicts).** It brings W-FLWIN (First Light on Windows, `docs/waves/FLWIN.md`): images and their
+memory kept for the next image made the same way (`resources/image_pool.rs`, `memory_pool.rs`;
+on every host), a lane dispatch's small ranges copied by choice on a discrete card only
+(`wave_lane_copy_plan.rs`; the Mac's GPU is not one), SPIR-V the validator takes (a 64-bit highest
+bit from two halves, the front face declared once, float views not known past their block), the
+wave model's own views of guest sections, an adaptive mutex's relock by its owner answered
+`EDEADLK` in the lift runner, `__cpuid_count` lvalues. The lead read the source changes and ran
+fmt, workspace clippy, the workspace tests (7215/0, no device) and the style test on the merge.
+Not run on the Mac: the device suite and a game walk with the image pool (FPS2-FL takes the merge
+into its branch and reports). The runner and translator changes need the game image rebuilt.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

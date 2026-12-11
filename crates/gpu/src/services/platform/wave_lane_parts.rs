@@ -10,7 +10,7 @@ use ash::vk;
 
 use super::super::super::compute_objects::Objects;
 use super::super::super::context::{Context, vk_error};
-use super::super::super::resources::HostBuffer;
+use super::super::super::resources::{HostBuffer, LocalBuffer};
 use super::super::super::wave_bank::Kinds;
 use super::super::super::wave_stream::{RUNS, SLOTS};
 use crate::model::Error;
@@ -26,6 +26,7 @@ const BUFFERS_PER_SET: u32 = 32;
 const IMAGES: u32 = 2 * SETS;
 /// The scratch ring's and the word ring's bytes.
 const SCRATCH_BYTES: u64 = 128 << 20;
+const LOCAL_SCRATCH_BYTES: u64 = 256 << 20;
 const WORD_BYTES: u64 = 4 << 20;
 
 pub(in crate::services::platform) struct LaneParts {
@@ -33,7 +34,7 @@ pub(in crate::services::platform) struct LaneParts {
     /// By module key and binding kinds.
     pub pipelines: HashMap<(u64, Kinds), Objects>,
     pool: vk::DescriptorPool,
-    pub scratch: HostBuffer,
+    pub scratch: LocalBuffer,
     scratch_used: u64,
     words: HostBuffer,
     words_used: u64,
@@ -70,8 +71,15 @@ impl LaneParts {
         let copies = vk::BufferUsageFlags::STORAGE_BUFFER
             | vk::BufferUsageFlags::TRANSFER_SRC
             | vk::BufferUsageFlags::TRANSFER_DST;
+        // A card with memory of its own copies what a module only reads (`copy_plan`).
+        let local = context.properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
+        let scratch_bytes = if local {
+            LOCAL_SCRATCH_BYTES
+        } else {
+            SCRATCH_BYTES
+        };
         let made = (
-            HostBuffer::create(context, SCRATCH_BYTES, copies),
+            LocalBuffer::create(context, scratch_bytes, copies),
             HostBuffer::create(context, WORD_BYTES, vk::BufferUsageFlags::UNIFORM_BUFFER),
         );
         let destroy = || {

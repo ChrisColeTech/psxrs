@@ -2,10 +2,11 @@
 //! the addend is aligned exactly when that leaves both within 192 bits; when the addend is far
 //! below, the dropped bits are the sticky. `round_wide` rounds the 192-bit sum once.
 
-use rspirv::spirv::{GLOp, Op, Word};
+use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
 use super::binary64::unpack;
+use super::binary64_msb::msb64 as msb;
 use super::binary64_mul::mul64;
 use super::binary64_round::round128;
 use super::binary64_wide::{pick, shl, shr};
@@ -28,15 +29,10 @@ fn ge32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
     emitter.op(Op::SGreaterThanEqual, ty, &[a, b])
 }
 
-fn msb(emitter: &mut Emitter<'_>, value: Word) -> Result<Word, Error> {
-    let ty = emitter.ty.u32;
-    emitter.ext(GLOp::FindUMsb, ty, &[value])
-}
-
 fn msb128(emitter: &mut Emitter<'_>, high: Word, low: Word) -> Result<Word, Error> {
     let u32_ty = emitter.ty.u32;
-    let high_msb = emitter.ext(GLOp::FindUMsb, u32_ty, &[high])?;
-    let low_msb = emitter.ext(GLOp::FindUMsb, u32_ty, &[low])?;
+    let high_msb = msb(emitter, high)?;
+    let low_msb = msb(emitter, low)?;
     let sixty_four = emitter.pre.c64_32;
     let raised = emitter.uop(Op::IAdd, high_msb, sixty_four)?;
     let high_set = emitter.nonzero64(high)?;

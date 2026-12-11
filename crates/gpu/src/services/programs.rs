@@ -95,7 +95,7 @@ fn dump(hash: u64, address: u64, bytes: &[u8]) {
     if !seen.insert(name.clone()) {
         return;
     }
-    let folder = std::path::Path::new(&folder);
+    let folder = std::path::Path::new(folder);
     let _ = std::fs::create_dir_all(folder);
     let _ = std::fs::write(folder.join(format!("{name}.bin")), bytes);
 }

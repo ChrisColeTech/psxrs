@@ -2,10 +2,11 @@
 //! `floor(2^105 / m)` (54 restoring steps), then rounded once from its exact remainder. A
 //! subnormal result is rounded from that same exact quotient, so there is no double rounding.
 
-use rspirv::spirv::{GLOp, Op, Word};
+use rspirv::spirv::{Op, Word};
 
 use super::Emitter;
 use super::binary64::unpack;
+use super::binary64_msb::msb64 as msb;
 use super::binary64_shift::low6;
 use crate::model::Error;
 
@@ -17,11 +18,6 @@ fn add32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
 fn sub32(emitter: &mut Emitter<'_>, a: Word, b: Word) -> Result<Word, Error> {
     let ty = emitter.ty.i32;
     emitter.op(Op::ISub, ty, &[a, b])
-}
-
-fn msb(emitter: &mut Emitter<'_>, value: Word) -> Result<Word, Error> {
-    let ty = emitter.ty.u32;
-    emitter.ext(GLOp::FindUMsb, ty, &[value])
 }
 
 impl Emitter<'_> {

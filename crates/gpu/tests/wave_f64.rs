@@ -7,9 +7,13 @@
 #[path = "../../shader/tests/support/wave_programs.rs"]
 mod wave_programs;
 
+#[path = "../../shader/tests/support/wave_binary64.rs"]
+mod wave_binary64;
+
 #[path = "support/wave_memory.rs"]
 mod wave_memory;
 
+use wave_binary64::{BINARY64 as PROGRAM, BINARY64_RESOURCES};
 use wave_memory::{GUEST, Memory, POISON, enabled};
 use wave_programs::{buffer, program};
 
@@ -19,50 +23,6 @@ const OUT: u64 = GUEST + 0x8000;
 const INPUT_STRIDE: u64 = 128;
 /// One lane's outputs: the results, in the program's order.
 const OUTPUT_STRIDE: u64 = 128;
-
-/// `v_lshlrev_b32 v1, 6, v0`; load a, b, c; wait; the five operations; six conversions; store.
-const PROGRAM: [u32; 40] = [
-    0x3402_0087,
-    0xe034_1000,
-    0x8000_0201,
-    0xe034_1000,
-    0x8800_0401,
-    0xe034_1000,
-    0x9000_0601,
-    0xbf8c_007f,
-    0xd2c8_0008,
-    0x0002_0902,
-    0xd2ca_000a,
-    0x0002_0902,
-    0xd298_000c,
-    0x041a_0902,
-    0x7e1c_5f02,
-    0x7e20_1f02,
-    0x7e24_0900,
-    0x7e28_2d00,
-    0x7e2c_2100,
-    0xe074_1000,
-    0x8001_0801,
-    0xe074_1000,
-    0x8801_0a01,
-    0xe074_1000,
-    0x9001_0c01,
-    0xe074_1000,
-    0x9801_0e01,
-    0xe070_1000,
-    0xa001_1001,
-    0xe074_1000,
-    0xa801_1201,
-    0xe074_1000,
-    0xb001_1401,
-    0xe074_1000,
-    0xb801_1601,
-    0xe074_1000,
-    0xc001_0601,
-    0xe074_1000,
-    0x8002_0401,
-    0xbf81_0000,
-];
 
 fn put(memory: &mut Memory, address: u64, value: u64) {
     memory.put(address, value as u32);
@@ -127,7 +87,7 @@ fn the_wave_model_computes_binary64_as_the_host_does() {
     user.extend(buffer(OUT, 0x8000));
     user.extend(buffer(OUT + 0x4000, 0x8000));
     let binary = program(&PROGRAM, user);
-    gpu::execute_wave(&binary, 12 << 1, [1, 1, 1], &memory).expect("the f64 wave");
+    gpu::execute_wave(&binary, BINARY64_RESOURCES, [1, 1, 1], &memory).expect("the f64 wave");
     let mut wrong = Vec::new();
     for lane in 0..64u32 {
         let [a, b, c] = inputs(lane);
