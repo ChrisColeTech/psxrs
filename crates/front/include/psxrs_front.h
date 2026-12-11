@@ -57,6 +57,12 @@ typedef struct {
 /* Creates the shared NSApplication and sets its activation policy. Returns the app handle. */
 int psxrs_app_init(PsxrsApp **out);
 
+/* Tells macOS the process is in use for as long as it runs, whether or not its window is in
+ * front or covered: without it App Nap runs a covered game's threads at the background
+ * priority, and First Light's frames took 1.6 times as long (docs/waves/FPS-FL.md step 13).
+ * `psxrs_app_init` calls it. Returns 1 when the activity is held. Any thread. */
+int psxrs_stay_awake(void);
+
 /* Creates a window `width` x `height` points (the content area), titled `title`. */
 int psxrs_window_create(PsxrsApp *app, const char *title, double width, double height,
                         PsxrsWindow **out);
