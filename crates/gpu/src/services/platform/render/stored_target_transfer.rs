@@ -3,12 +3,15 @@ use ash::vk;
 
 use super::super::stored_surfaces::Owned;
 use crate::model::Error;
+use crate::services::completion::Done;
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::{Commands, layers};
+use crate::services::platform::render::held::unwaited::Unwaited;
+use crate::services::platform::resources::layers;
 
+/// Copies each stored part back into its target, sent and not waited for.
 pub(in crate::services::platform::render::stored) fn finish(
     context: &Context,
-    commands: &mut Commands,
+    unwaited: &mut Unwaited,
     owned: &mut [Owned],
 ) -> Result<(), Error> {
     if !owned
@@ -17,18 +20,34 @@ pub(in crate::services::platform::render::stored) fn finish(
     {
         return Ok(());
     }
-    copy(context, commands, owned, true)
+    copy(context, unwaited, owned, true).map(drop)
 }
 
+/// Copies targets into their parts, or stored parts back (`writeback`). The copies are sent
+/// and not waited for: every submission waits on the device for the one before it
+/// (`queue.rs`), so they run after the draws and dispatches sent before and ahead of what is
+/// sent later. Each target is told to outlive them (`Target::pending`); the caller holds the
+/// parts' images.
 pub(super) fn copy(
     context: &Context,
-    commands: &mut Commands,
+    unwaited: &mut Unwaited,
     owned: &mut [Owned],
     writeback: bool,
-) -> Result<(), Error> {
-    // Previous draws/dispatches have completed. Commands::run waits and fail-stops uncertain
-    // submissions, so neither the original image nor its temporary part can drop while in use.
-    commands.run(None, None, |command| {
+) -> Result<Done, Error> {
+    let done = unwaited.run(|command| record(context, command, owned, writeback))?;
+    for surface in owned {
+        if let Owned::Target(target, _, parts) = surface
+            && !parts.is_empty()
+        {
+            target.pending.retain(|it| !it.is_done());
+            target.pending.push(done.clone());
+        }
+    }
+    Ok(done)
+}
+
+fn record(context: &Context, command: vk::CommandBuffer, owned: &mut [Owned], writeback: bool) {
+    {
         let src = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
         let dst = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
         let aspects = [
@@ -68,7 +87,7 @@ pub(super) fn copy(
                         })
                         .collect();
                     // SAFETY: live matching images, one matching aspect, top-left region fits
-                    // both images, and the synchronous submission retains both owners.
+                    // both images; the target and the part are held until the copy has run.
                     unsafe {
                         context.device.cmd_copy_image(
                             command,
@@ -83,6 +102,5 @@ pub(super) fn copy(
                 destination.transition(command, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
             }
         }
-        Ok(())
-    })
+    }
 }

@@ -9,7 +9,8 @@ use super::stored_surfaces::Owned;
 use crate::model::Error;
 use crate::services::measured::draw_path::{self, Part as TimePart};
 use crate::services::platform::context::Context;
-use crate::services::platform::resources::{Commands, Image, Parts};
+use crate::services::platform::render::held::unwaited::Unwaited;
+use crate::services::platform::resources::{Image, Parts};
 use crate::services::renderer::textures::target_views::view_family;
 
 #[path = "stored_target_bindings.rs"]
@@ -30,7 +31,7 @@ pub(super) struct Part {
 
 pub(super) fn prepare(
     context: &Arc<Context>,
-    commands: &mut Commands,
+    unwaited: &mut Unwaited,
     surfaces: &[Surface<'_>],
     owned: &mut [Owned],
 ) -> Result<(), Error> {
@@ -121,5 +122,5 @@ pub(super) fn prepare(
     if !any {
         return Ok(());
     }
-    transfer::copy(context, commands, owned, false)
+    transfer::copy(context, unwaited, owned, false).map(drop)
 }

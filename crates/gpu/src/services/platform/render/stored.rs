@@ -171,8 +171,15 @@ impl RenderDevice {
         }
         let (ran, keep) = self.run_surfaces((samplers, run), &surfaces, &mut owned);
         let after = ran.and_then(|value| {
-            target_parts::finish(&self.context, &mut self.fills, &mut owned).map(|()| value)
+            target_parts::finish(&self.context, &mut self.held.unwaited, &mut owned)?;
+            Ok(value)
         });
+        // The parts are held until the device has run the copies into and out of them.
+        self.held.late.retain(|(done, _)| !done.is_done());
+        let parts = stored_bind::parts(&mut owned);
+        if let Some(done) = self.held.unwaited.latest().filter(|_| !parts.is_empty()) {
+            self.held.late.push((done, parts));
+        }
         self.put_back(owned, after.is_ok());
         (after, keep)
     }

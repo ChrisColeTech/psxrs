@@ -36,6 +36,11 @@ pub(super) struct Held {
     pub(super) unwaited: unwaited::Unwaited,
     /// Targets another replaced, held until the device has finished what may use them.
     pub(super) replaced: Vec<super::targets::Target>,
+    /// Images a copy sent and not waited for still reads (`stored.rs`), each until it is done.
+    pub(super) late: Vec<(
+        crate::services::completion::Done,
+        Vec<crate::services::platform::resources::Image>,
+    )>,
     pub(super) samplers: Samplers,
     pub(super) descriptor_updates: u64,
     /// All sets allocated for this recording slot, retired with its command buffer.
@@ -85,6 +90,7 @@ impl Held {
         Ok(Self {
             unwaited: unwaited::Unwaited::new(context),
             replaced: Vec::new(),
+            late: Vec::new(),
             samplers: Samplers::new(context),
             descriptor_updates: 0,
             descriptors: DescriptorArena::new(context),

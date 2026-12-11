@@ -11,7 +11,7 @@ use super::stored_surfaces::Owned;
 use super::{Bound, DispatchKeep, Held, Ran, target_parts};
 use crate::model::Error;
 use crate::services::platform::compute_images::BoundImage;
-use crate::services::platform::resources::ImageView;
+use crate::services::platform::resources::{Image, ImageView};
 use crate::services::renderer::request::SamplerSpec;
 
 impl RenderDevice {
@@ -24,7 +24,9 @@ impl RenderDevice {
         surfaces: &[Surface<'_>],
         owned: &mut [Owned],
     ) -> (Ran<T>, DispatchKeep) {
-        if let Err(error) = target_parts::prepare(&self.context, &mut self.fills, surfaces, owned) {
+        if let Err(error) =
+            target_parts::prepare(&self.context, &mut self.held.unwaited, surfaces, owned)
+        {
             return (Err(error), DispatchKeep::default());
         }
         let mut views: Vec<Arc<ImageView>> = Vec::new();
@@ -92,4 +94,13 @@ impl RenderDevice {
             .map(|(binding, spec)| Ok((*binding, self.held.samplers.get(spec)?)))
             .collect()
     }
+}
+
+/// Takes the parts' images out of the surfaces, to be held past the dispatch.
+pub(super) fn parts(owned: &mut [Owned]) -> Vec<Image> {
+    let targets = owned.iter_mut().filter_map(|surface| match surface {
+        Owned::Target(_, _, parts) => Some(std::mem::take(parts)),
+        _ => None,
+    });
+    targets.flatten().map(|part| part.image).collect()
 }

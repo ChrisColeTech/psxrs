@@ -21,6 +21,8 @@ pub(in crate::services::platform::render) struct Unwaited {
     /// Sent and not known to be finished, oldest first.
     sent: VecDeque<Commands>,
     spare: Vec<Commands>,
+    /// The last one sent: done once the device has finished everything sent here.
+    latest: Option<Done>,
 }
 
 impl Unwaited {
@@ -29,6 +31,7 @@ impl Unwaited {
             context: Arc::clone(context),
             sent: VecDeque::new(),
             spare: Vec::new(),
+            latest: None,
         }
     }
 
@@ -41,7 +44,13 @@ impl Unwaited {
         // (`commands.rs`): they are dropped, not used again.
         let done = commands.send(None, None)?;
         self.sent.push_back(commands);
+        self.latest = Some(done.clone());
         Ok(done)
+    }
+
+    /// Done once the device has finished everything sent so far; none when that is known.
+    pub fn latest(&self) -> Option<Done> {
+        self.latest.clone().filter(|it| !it.is_done())
     }
 
     /// Waits for everything sent.
