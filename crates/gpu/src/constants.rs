@@ -15,6 +15,7 @@ pub use prepare::{
 };
 pub mod registers;
 pub mod tiling;
+pub mod timestamps;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
 /// A run's GPU by PCI bus, in hex as `nvidia-smi` writes it ("02", "04"); bus 04 when unset.
@@ -123,14 +124,6 @@ pub const MEASURED_PROGRAMS: usize = 1024;
 pub const BATCH_DRAWS: usize = 16;
 #[cfg(target_os = "macos")]
 pub const BATCH_DRAWS: usize = 128;
-/// How many pairs of timestamp queries one query pool holds
-/// (`resources/timestamp_pools.rs`). 1: each `Commands` has a pool of two queries to itself.
-/// On macOS 64: MoltenVK backs a timestamp pool with one `MTLCounterSampleBuffer`, of which
-/// the device makes only so many, so one pool serves many `Commands` (docs/waves/FAULT-FL.md).
-#[cfg(not(target_os = "macos"))]
-pub const TIMESTAMP_PAIRS: u32 = 1;
-#[cfg(target_os = "macos")]
-pub const TIMESTAMP_PAIRS: u32 = 64;
 pub const BATCH_SAMPLERS: usize = 1024;
 pub const BATCH_IMAGES: usize = 256;
 pub const BATCH_BYTES: u64 = 256 << 20;

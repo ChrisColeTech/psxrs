@@ -23,7 +23,7 @@ fn ticks_are_masked_wrapped_and_scaled() {
 #[test]
 #[allow(clippy::expect_used)]
 fn many_commands_share_timestamp_pools_and_each_measures() {
-    use crate::constants::TIMESTAMP_PAIRS;
+    use crate::constants::timestamps::PAIRS as TIMESTAMP_PAIRS;
     use crate::services::platform::context::Context;
     use crate::services::platform::resources::Commands;
     if std::env::var_os("PSXRS_VULKAN").is_none() {

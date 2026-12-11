@@ -3,7 +3,7 @@ use std::cell::Cell;
 use ash::vk::{self, Handle};
 
 use super::{Pair, TimestampPools};
-use crate::constants::TIMESTAMP_PAIRS;
+use crate::constants::timestamps::PAIRS as TIMESTAMP_PAIRS;
 use crate::model::Error;
 
 /// Claims a pair; each pool made is numbered from 1 and has its size written to `sizes`.

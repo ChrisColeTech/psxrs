@@ -1,6 +1,6 @@
 //! The device's timestamp query pools, from which each `Commands` claims the two queries its
-//! `Timestamps` write. A pool holds `TIMESTAMP_PAIRS` pairs, a pair goes back when its
-//! `Commands` is dropped, and a pool none of whose pairs is in use is destroyed.
+//! `Timestamps` write. A pool holds `PAIRS` pairs (`constants/timestamps.rs`), a pair goes
+//! back when its `Commands` is dropped, and a pool none of whose pairs is in use is destroyed.
 //!
 //! Why they are shared (docs/waves/FAULT-FL.md, fault 3): MoltenVK backs every timestamp pool
 //! with one `MTLCounterSampleBuffer`, and the device makes only so many of them. With a pool
@@ -17,7 +17,7 @@ use std::sync::{Mutex, PoisonError};
 
 use ash::vk;
 
-use crate::constants::TIMESTAMP_PAIRS;
+use crate::constants::timestamps::PAIRS;
 use crate::model::Error;
 
 /// Two queries of a pool: `first` and the one after it.
@@ -54,8 +54,8 @@ impl TimestampPools {
                 return Ok(Pair { pool, first });
             }
         }
-        let pool = make(2 * TIMESTAMP_PAIRS)?;
-        let mut used = vec![false; TIMESTAMP_PAIRS as usize];
+        let pool = make(2 * PAIRS)?;
+        let mut used = vec![false; PAIRS as usize];
         if let Some(first) = used.first_mut() {
             *first = true;
         }
