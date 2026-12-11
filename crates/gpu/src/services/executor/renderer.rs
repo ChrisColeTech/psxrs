@@ -49,6 +49,12 @@ pub trait DeviceWrites: Send + Sync {
     /// Returns once the host may read (or, with `write`, write) `length` bytes at `address`:
     /// the device work sent before now that may write them (or, for a write, use them) ended.
     fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error>;
+
+    /// The proof that the device work sent so far has ended; none when none is in flight, or
+    /// when it can't say (then a landing waits through `before_host` for all of it).
+    fn sent(&self) -> Option<Done> {
+        None
+    }
 }
 
 /// What turns a draw into pixels.

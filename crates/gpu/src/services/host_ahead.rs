@@ -24,4 +24,18 @@ impl Host {
     pub fn land(&self, memory: &dyn GuestAccess) -> Result<Vec<GraphicsEvent>, Error> {
         self.executor()?.land(memory)
     }
+
+    /// From here on each end-of-pipe write lands when its draws are done on the device, on a
+    /// thread of its own, and its interrupt goes to `events` then (`executor/lander.rs`). For
+    /// a command thread, before its runs: asked again with the same two it does nothing.
+    pub fn land_as_done(
+        &self,
+        memory: &std::sync::Arc<dyn GuestAccess>,
+        events: &os::GraphicsEvents,
+    ) -> Result<(), RegistryError> {
+        let started = self
+            .executor()
+            .and_then(|mut it| it.land_as_done(memory, events));
+        started.map_err(|error| error.into_registry("land as done"))
+    }
 }

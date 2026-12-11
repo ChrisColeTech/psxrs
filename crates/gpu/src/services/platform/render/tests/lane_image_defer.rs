@@ -186,6 +186,7 @@ fn sample_drawn(
             &run,
             (&memory, &memory),
             Some(&mut device),
+            &mut |_| Ok(()),
         )
         .expect("run lane")
         {

@@ -4,29 +4,27 @@
 //! (`Executor::land`). Each raises its interrupt as it lands, as the console's does when its
 //! end of pipe is reached, not when the packet is read.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use os::{GraphicsEvent, GuestAccess};
 
-use super::super::{DeviceWrites, Executor, memory};
-use super::{Ordered, Pending};
+use super::super::{DeviceWrites, Executor};
+use super::{Entry, Ordered, Pending};
 use crate::constants::opcodes::END_OF_PIPE_EVENT;
-use crate::constants::overlap as words;
 use crate::model::Error;
 
 impl<'a> Ordered<'a> {
     #[cfg(test)]
     pub fn new(memory: &'a dyn GuestAccess) -> Self {
-        Self::carrying(memory, Pending::new())
+        Self::carrying(memory, Pending::default())
     }
 
-    /// With the writes an earlier run left put off, which land first.
+    /// With the writes earlier runs left put off, which land first.
     pub fn carrying(memory: &'a dyn GuestAccess, carried: Pending) -> Self {
         Self {
             memory,
-            pending: AtomicBool::new(!carried.is_empty()),
-            queue: Mutex::new(carried),
+            queue: carried,
             raised: AtomicUsize::new(0),
             device: None,
         }
@@ -34,6 +32,7 @@ impl<'a> Ordered<'a> {
 
     /// With the device work in flight that the host's reads and writes wait for (W3).
     pub fn waiting_for(mut self, device: Option<Arc<dyn DeviceWrites>>) -> Self {
+        self.queue.waiting_for(device.clone());
         self.device = device;
         self
     }
@@ -53,14 +52,8 @@ impl<'a> Ordered<'a> {
     }
 
     /// Writes one put-off write, and counts its interrupt.
-    pub(super) fn land_entry(&self, body: &[u32; 5]) -> Result<(), Error> {
-        // The write comes after every dispatch before it: those still in flight end first.
-        crate::services::platform::because("label landing");
-        self.device_before(0, u64::MAX, true)
-            .map_err(|error| Error::Driver(error.to_string()))?;
-        let interrupt =
-            memory::end_of_pipe(body, self.memory).map_err(|reason| Error::command(0, reason))?;
-        if interrupt {
+    pub(super) fn land_entry(&self, entry: &Entry) -> Result<(), Error> {
+        if super::shared::land(entry, self.memory, self.device.as_ref())? {
             self.raised.fetch_add(1, Ordering::Relaxed);
         }
         Ok(())
@@ -68,8 +61,8 @@ impl<'a> Ordered<'a> {
 }
 
 impl Executor {
-    /// Keeps what a run's memory left put off for the next run, and raises the interrupts of
-    /// the writes it landed.
+    /// Raises the interrupts of the writes a run's memory landed. What it left put off stays
+    /// in `pending`, which it shared, for the next run or the landing thread.
     pub(in crate::services::executor) fn carry(&mut self, memory: Ordered<'_>) {
         let raised = memory.take_raised();
         let ident = END_OF_PIPE_EVENT;
@@ -77,7 +70,6 @@ impl Executor {
             GraphicsEvent::EndOfPipe { ident },
             raised,
         ));
-        self.pending = memory.into_pending();
     }
 
     /// Lands every write the runs left put off, waiting for their batches, and answers the
@@ -88,11 +80,11 @@ impl Executor {
 
     /// As `land`, but the interrupts stay to be taken with the next run's.
     pub fn land_keeping(&mut self, memory: &dyn GuestAccess) -> Result<(), Error> {
-        if self.pending.is_empty() {
+        if !self.pending.is_pending() {
             return Ok(());
         }
-        let ordered = Ordered::carrying(memory, std::mem::take(&mut self.pending))
-            .waiting_for(self.device.clone());
+        let ordered =
+            Ordered::carrying(memory, Arc::clone(&self.pending)).waiting_for(self.device.clone());
         let settled = ordered.settle();
         self.carry(ordered);
         settled
@@ -103,10 +95,7 @@ impl Ordered<'_> {
     /// Lands the writes at the front whose batches are done, waiting for none; stops at the
     /// first that isn't, as a later write never lands before an earlier one.
     pub fn land_done(&self) -> Result<(), Error> {
-        let mut queue = self
-            .queue
-            .lock()
-            .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
+        let mut queue = self.queue.entries()?;
         while let Some(entry) = queue.front() {
             if entry.done.as_ref().is_some_and(|done| !done.is_done()) {
                 break;
@@ -114,17 +103,11 @@ impl Ordered<'_> {
             if let Some(done) = &entry.done {
                 done.wait()?;
             }
-            self.land_entry(&entry.body)?;
+            self.land_entry(entry)?;
             queue.pop_front();
         }
-        self.pending.store(!queue.is_empty(), Ordering::Release);
+        self.queue.changed(&queue);
         Ok(())
-    }
-
-    /// The writes not landed yet, to carry to the next run.
-    pub fn into_pending(self) -> Pending {
-        // A poisoned lock still holds every write: none is dropped.
-        (self.queue.into_inner()).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// How many interrupts the writes landed since the last call raise.

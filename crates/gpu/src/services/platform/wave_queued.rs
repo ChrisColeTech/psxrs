@@ -34,11 +34,21 @@ impl WaveRunner {
     /// another packet came between: the executor lands it in order), or no one import holds
     /// the word. A dispatch already submitted is followed by recording this into the next run.
     pub fn label(&mut self, address: u64, value: u32) -> Result<bool, Error> {
+        self.word(address, value, false)
+    }
+
+    /// As `label`, ahead of a dispatch about to be recorded that reads the word: recorded
+    /// with no dispatch open or sent too, at the head of the run the dispatch goes into.
+    pub fn label_ahead(&mut self, address: u64, value: u32) -> Result<bool, Error> {
+        self.word(address, value, true)
+    }
+
+    fn word(&mut self, address: u64, value: u32, ahead: bool) -> Result<bool, Error> {
         let Some((buffer, offset)) = self.memory.locate(address, 4) else {
             return Ok(false);
         };
         let mut held = self.flight.lock();
-        let Some(stream) = held.as_mut().filter(|stream| stream.follows()) else {
+        let Some(stream) = held.as_mut().filter(|it| ahead || it.follows()) else {
             return Ok(false);
         };
         let command = stream.command()?;

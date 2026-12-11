@@ -2,8 +2,7 @@
 //! a later packet of the same queue sees on the console, where the command processor writes an
 //! end-of-pipe or end-of-shader label in order (`wait_order.rs`).
 
-use super::Ordered;
-use crate::constants::overlap as words;
+use super::{Entry, Ordered};
 use crate::model::Error;
 
 /// The dword at an address in queue order.
@@ -20,7 +19,7 @@ pub(in crate::services::executor) enum InOrder {
 impl Ordered<'_> {
     /// The dword at `address` (4-byte aligned) once the writes put off land.
     pub(in crate::services::executor) fn in_order(&self, address: u64) -> Result<InOrder, Error> {
-        let queue = (self.queue.lock()).map_err(|_| Error::Driver(words::DEFERRED.into()))?;
+        let queue = self.queue.entries()?;
         let mut found = InOrder::Memory;
         for entry in queue.iter().filter(|entry| entry.length != 0) {
             let (start, end) = (entry.address, entry.address.saturating_add(entry.length));
@@ -35,5 +34,54 @@ impl Ordered<'_> {
             };
         }
         Ok(found)
+    }
+
+    /// `GuestAccess::queue_pending`: the put-off writes that reach the range stay put off,
+    /// for the guest and their interrupts, and `queue` writes their words on the device's
+    /// queue, once each, after their batches there (docs/waves/FPS2-FL.md step 3). False
+    /// when one has no proof or writes a clock, or `queue` refuses: those are landed.
+    pub(super) fn queue_words(
+        &self,
+        (address, length): (u64, u64),
+        queue: &mut dyn FnMut(u64, u32) -> bool,
+    ) -> bool {
+        if !self.queue.is_pending() {
+            return true;
+        }
+        let mut found = Vec::new();
+        {
+            let Ok(entries) = self.queue.entries() else {
+                return false;
+            };
+            let reached = |entry: &&Entry| {
+                let end = entry.address.saturating_add(entry.length);
+                entry.length != 0 && address < end && entry.address < address.saturating_add(length)
+            };
+            for entry in entries.iter().filter(reached).filter(|entry| !entry.queued) {
+                let [_, _, control, low, high] = entry.body;
+                let words = match (control >> 29, &entry.done) {
+                    (1, Some(_)) => [Some(low), None],
+                    (2, Some(_)) => [Some(low), Some(high)],
+                    _ => return false,
+                };
+                found.push((entry.serial, entry.address, words, entry.done.clone()));
+            }
+        }
+        for (serial, address, words, done) in found {
+            // Its batch is on the queue before the caller's work is sent.
+            if done.is_some_and(|done| done.sent().is_err()) {
+                return false;
+            }
+            let places = [address, address + 4];
+            let mut words = places.into_iter().zip(words);
+            if !words.all(|(place, word)| word.is_none_or(|word| queue(place, word))) {
+                return false;
+            }
+            if let Ok(mut entries) = self.queue.entries() {
+                let entry = entries.iter_mut().find(|entry| entry.serial == serial);
+                entry.into_iter().for_each(|entry| entry.queued = true);
+            }
+        }
+        true
     }
 }
