@@ -9,6 +9,8 @@ use crate::services::flushes::{self, Flush};
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::{context::Context, resources::Commands};
 use std::sync::Arc;
+#[path = "pass_dump.rs"]
+mod pass_dump;
 
 pub(super) struct Slot {
     commands: Commands,
@@ -61,6 +63,7 @@ impl RenderDevice {
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
         let traced = crate::services::renderer::draw_trace::print(request);
+        self.pass_dump(traced, request)?;
         let alone = crate::services::renderer::draw_trace::alone();
         // A traced draw alone also counts the samples it passed: its coverage.
         let counted = alone && crate::services::renderer::draw_trace::traced();

@@ -8,11 +8,13 @@
 //! keeps what was stored on the device, where draws sample it; any other is written back to
 //! its guest memory after the dispatch, so the memory holds what the console's would.
 
-use ash::vk;
 use os::{GuestAccess, sections::GuestSections};
-use shader::wave_layout::{PARAM_SAMPLER_WORD, PARAM_SLOT_WORDS, PARAM_USER_WORDS};
+use shader::wave_layout::{
+    PARAM_SAMPLER_WORD, PARAM_SLOT_WORDS, PARAM_STORE_ORDER_WORD, PARAM_USER_WORDS,
+};
 use shader::{TexelNumber, WaveModule};
 
+use super::compute_store_orders::wave_order_word;
 use super::request::SamplerSpec;
 use super::samplers;
 use super::stages::words_at;
@@ -22,7 +24,7 @@ use super::wave_texels::TexelCache;
 use super::wave_time::{Phase, Timeline};
 use crate::model::Error;
 use crate::model::descriptors::{Sampler, Texture};
-use crate::services::platform::{DispatchImage, RenderDevice, WaveDispatch, WaveRunner};
+use crate::services::platform::{DispatchImage, RenderDevice, WaveRunner};
 
 #[path = "compute_wave_kept.rs"]
 mod kept;
@@ -81,6 +83,10 @@ fn bound(
         let sampled = kept::sampled_target(&described, image.stored, is_target)?;
         let target = sampled.is_some();
         key.address = sampled.unwrap_or(at);
+        if image.stored {
+            // A stored slot has no S#: its first word is the view's channel order.
+            slot[PARAM_STORE_ORDER_WORD as usize] = wave_order_word(&described, keeps)?;
+        }
         super::wave_tsharps::image(image.binding, &described, sampled, guest);
         let reads = (&mut read, &mut *cache);
         let texels = kept::texels_for(&described, target, keeps, &key, reads, guest)?;
@@ -129,29 +135,10 @@ fn bound(
     })
 }
 
-/// A wave-model dispatch: its module, user data, groups and writes (`compute_wave_writes.rs`).
-pub(crate) struct WaveRun<'a> {
-    pub module: &'a WaveModule,
-    /// Names the module's pipeline across dispatches.
-    pub key: u64,
-    pub user: &'a [u32],
-    pub groups: [u32; 3],
-    pub gds: Option<vk::Buffer>,
-    pub writes: Option<&'a [(u64, u64)]>,
-}
-
-fn dispatch<'a>(run: &'a WaveRun<'_>, params: &'a [u32]) -> WaveDispatch<'a> {
-    WaveDispatch {
-        key: run.key,
-        spirv: &run.module.spirv,
-        invocations: run.module.invocations(),
-        shared_bytes: run.module.shared_bytes,
-        params,
-        groups: run.groups,
-        gds: run.gds,
-        writes: run.writes,
-    }
-}
+#[path = "compute_wave_run.rs"]
+mod run;
+pub(crate) use run::WaveRun;
+use run::dispatch;
 
 /// Runs the dispatch over guest memory; a module that reads images runs with them held by
 /// the render `device`, which only such a module needs.

@@ -93,10 +93,18 @@ impl Translator<'_> {
         if target == ExportTarget::Null {
             return Ok(());
         }
-        // A gfx7 compressed export holds 16-bit floats in every program seen.
+        // A gfx7 compressed export holds 16-bit floats, unless the draw's
+        // `SPI_SHADER_COL_FORMAT` says normalized integers (`v_cvt_pknorm_*` packed them:
+        // First Light's G-buffer normals).
         let format = match (self.binary.generation, target) {
             (Generation::Gfx10, ExportTarget::RenderTarget(_)) if control.enable != 0 => {
                 self.color_format(instruction, control)?
+            }
+            (Generation::Gfx7, ExportTarget::RenderTarget(index)) => {
+                let format = ColorFormat::of(self.binary.registers.color_formats, index);
+                let normalized = [ColorFormat::Unorm16, ColorFormat::Snorm16];
+                let normalized = format.filter(|it| normalized.contains(it));
+                normalized.unwrap_or(ColorFormat::Float16)
             }
             _ => ColorFormat::Float16,
         };

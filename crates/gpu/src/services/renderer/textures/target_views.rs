@@ -16,6 +16,9 @@ use super::{RGBA, channels, format};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
 
+#[path = "store_order.rs"]
+pub(crate) mod store_order;
+
 /// How many of a family's formats are number types of its data format.
 const NUMBER_TYPES: usize = 5;
 

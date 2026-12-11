@@ -1,7 +1,7 @@
 use super::user_reads::UserReads;
 use super::{
-    BufferShape, DispatchEntry, FetchAttribute, ImageShape, MeshShape, TexelNumber, UntypedFormat,
-    WordPath,
+    BufferShape, DispatchEntry, FetchAttribute, ImageShape, MeshShape, StoreOrder, TexelNumber,
+    UntypedFormat, WordPath,
 };
 use crate::constants::gfx10::GEOMETRY_USER_SGPR;
 use crate::constants::{SLICE_WAVE_SIZE, SLICE_WORKGROUP_SIZE};
@@ -28,8 +28,8 @@ pub struct ShaderRegisters {
     pub wave_size: u32,
     /// `SPI_PS_INPUT_ENA`: which inputs the hardware loads into a pixel shader's first VGPRs.
     pub ps_input_enable: u32,
-    /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. gfx7 translation
-    /// does not use it.
+    /// `SPI_SHADER_COL_FORMAT`, which a gfx10 colour export is read by. A gfx7 compressed
+    /// export is of normalized integers where it says so, and of 16-bit floats otherwise.
     pub color_formats: u32,
     /// For each gfx7 colour target, which program channel each of the device format's
     /// channels takes: a target whose component swap the device has no format for is drawn in
@@ -88,6 +88,12 @@ pub struct ShaderRegisters {
     /// instructions say (`da`): a cube is addressed as layers without it. Supplied with the
     /// second compile, as `texel_numbers` are.
     pub image_shapes: Vec<(u32, ImageShape)>,
+    /// Where a stored image's view puts each of the program's channels, by binding, where it
+    /// isn't in order (`store_order.rs`): a storage view has no channel selects of its own.
+    pub store_orders: Vec<(u32, StoreOrder)>,
+    /// The bindings of the samplers whose S# forces sRGB decoding (`FORCE_DEGAMMA`), and of
+    /// the images whose views decode already (`backend/spirv/image_degamma.rs`).
+    pub degamma: Vec<u32>,
     /// What each formatted store through a V# in a table stores for, by the store's
     /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
@@ -140,6 +146,8 @@ impl ShaderRegisters {
             untyped_planning: false,
             texel_numbers: Vec::new(),
             image_shapes: Vec::new(),
+            store_orders: Vec::new(),
+            degamma: Vec::new(),
             store_formats: Vec::new(),
             mesh: None,
             lane_scalars: false,
@@ -150,20 +158,7 @@ impl ShaderRegisters {
     }
 }
 
-/// A shader binary-info record found inside a file, and where its code is.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EmbeddedProgram {
-    /// Byte offset of the record's signature.
-    pub info_offset: usize,
-    /// Byte offset of the first instruction, when the code sits directly before the record.
-    pub code_offset: Option<usize>,
-    pub code_bytes: usize,
-    /// The record's four-bit shader type field, as stored.
-    pub kind: u8,
-    pub version: u8,
-    pub hash: u64,
-    pub crc32: u32,
-}
+pub use super::embedded_program::EmbeddedProgram;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ShaderBinary {

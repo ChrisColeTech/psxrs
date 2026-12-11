@@ -27,6 +27,7 @@ impl Renderer for DeviceRenderer {
             pool.keep_request(request);
             return Err(error);
         }
+        super::dispatch_trace::drew();
         if request.stored_images().next().is_some() {
             let backs = self.recorder.record_stored(request)?;
             for (texture, levels) in backs {

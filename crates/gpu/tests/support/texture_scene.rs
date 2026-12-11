@@ -41,7 +41,7 @@ pub const VERTEX: [u32; 17] = [
 
 /// Samples `v[2:5]`: the coordinates, then `rest` (a layer or depth first, where the texture
 /// has one, then the level).
-fn pixel(rest: [f32; 2], layered: bool) -> Vec<u32> {
+pub fn pixel(rest: [f32; 2], layered: bool) -> Vec<u32> {
     let [first, second] = rest.map(f32::to_bits);
     vec![
         0xbefc_030c, // s_mov_b32 m0, s12

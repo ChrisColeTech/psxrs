@@ -6,9 +6,10 @@ use shader::{
     UntypedFormat, WordPath,
 };
 
-use crate::constants::registers::PRIMITIVE_TYPE;
-use crate::model::Registers;
 use crate::services::kept::Shared;
+
+#[path = "module_key_pixel.rs"]
+mod pixel;
 
 /// The bits of a descriptor word that a module can depend on: a T#'s type, in its fourth
 /// word. Every word keeps them, because any word may be a T#'s fourth. The others only say
@@ -43,6 +44,11 @@ pub(super) struct Key {
     vertex_step_rates: [u32; 2],
     /// The numbers each image's texels hold, from its T# (a second pass, as the tables are).
     texel_numbers: Vec<(u32, shader::TexelNumber)>,
+    /// The samplers that force sRGB decoding and the images that decode already, by binding
+    /// (`stage_second::degamma`).
+    degamma: Vec<u32>,
+    /// A pixel program's normalized 16-bit exports (`module_key_pixel.rs`).
+    color_formats: u32,
 }
 
 impl Key {
@@ -83,6 +89,8 @@ impl Key {
             dual_source: false,
             vertex_step_rates: [0; 2],
             texel_numbers: Vec::new(),
+            degamma: Vec::new(),
+            color_formats: 0,
         }
     }
 
@@ -104,19 +112,16 @@ impl Key {
         self
     }
 
-    /// A pixel program's draw rasterizes primitives of the class its registers say. A gfx7
-    /// draw's target has one layer and one sample, so the rest of the ancillary input is 0.
-    /// Its MRT1 export is target 0's second source when that target blends with one
-    /// (reference-matched: shadPS4 `renderer_vulkan/vk_pipeline_cache.cpp:224-236`, the
-    /// enabled equation's color factors and, when separate, its alpha ones).
-    pub fn with_pixel(mut self, registers: &Registers) -> Self {
-        let class = super::formats::primitive_class(registers.get(PRIMITIVE_TYPE));
-        self.primitive_class = Some(class);
-        let blend = crate::model::pipeline_state::blend(registers, 0);
-        let (color, alpha) = (blend.color, blend.alpha);
-        let factors = [color.0, color.2, alpha.0, alpha.2];
-        self.dual_source = blend.enabled && factors.iter().any(|it| (15..=18).contains(it));
-        self
+    /// The texel numbers and the samplers whose samples the module decodes
+    /// (`stage_second::numbered`).
+    pub fn with_numbered(
+        self,
+        (numbers, degamma): (Vec<(u32, shader::TexelNumber)>, Vec<u32>),
+    ) -> Self {
+        Self {
+            degamma,
+            ..self.with_texel_numbers(numbers)
+        }
     }
 
     /// The second compile, which is given each untyped load's format (`stages.rs`).
@@ -149,6 +154,8 @@ impl Key {
         registers.vertex_step_rates = self.vertex_step_rates;
         registers.dual_source = self.dual_source;
         registers.texel_numbers = self.texel_numbers.clone();
+        registers.degamma = self.degamma.clone();
+        registers.color_formats = self.color_formats;
         if let Some(class) = self.primitive_class {
             registers.primitive_class = Some(class);
             (registers.target_layers, registers.per_sample) = (Some(1), Some(false));
