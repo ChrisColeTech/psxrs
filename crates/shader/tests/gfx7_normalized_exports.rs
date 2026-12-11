@@ -19,6 +19,11 @@ const PACKED: [u32; 2] = [0xffff_8000, 0x0000_3c00];
 
 /// What target 0 receives of `PACKED` when the register's field for it is `format`.
 fn exported(format: u32) -> [f32; 4] {
+    words(format).map(f32::from_bits)
+}
+
+/// The same, as the words the module hands the target.
+fn words(format: u32) -> [u32; 4] {
     let mut words = Vec::new();
     for (register, bits) in (1..).zip(PACKED) {
         words.extend_from_slice(&[vop1(V_MOV_B32, register, LITERAL), bits]);
@@ -44,10 +49,18 @@ fn exported(format: u32) -> [f32; 4] {
     let values = found.unwrap_or_else(|| panic!("no export: {:?}", compiled.ir.block));
     values.map(
         |value| match &compiled.ir.values[value.expect("a channel").0 as usize].kind {
-            ValueKind::Constant(bits) => f32::from_bits(*bits),
+            ValueKind::Constant(bits) => *bits,
             other => panic!("not a constant: {other:?}"),
         },
     )
+}
+
+/// `UINT16_ABGR` (7) and `SINT16_ABGR` (8): what `v_cvt_pk_u16_u32` / `v_cvt_pk_i16_i32`
+/// packed, each word as it is, zero- or sign-extended, to a target of integers.
+#[test]
+fn an_integer_target_takes_each_word_as_it_is() {
+    assert_eq!(words(7), [0x8000, 0xffff, 0x3c00, 0]);
+    assert_eq!(words(8), [0xffff_8000, 0xffff_ffff, 0x3c00, 0]);
 }
 
 #[test]
