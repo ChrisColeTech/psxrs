@@ -186,7 +186,7 @@ impl Drop for Commands {
             return;
         }
         if let Some(timestamps) = &self.timestamps {
-            timestamps.destroy(&self.context.device);
+            timestamps.destroy(&self.context);
         }
         // SAFETY: the handles are owned here and idle: every submission was waited for, and
         // what was only recorded never runs.

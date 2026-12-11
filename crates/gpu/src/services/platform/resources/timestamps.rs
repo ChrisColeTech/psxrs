@@ -7,11 +7,13 @@ use std::time::Duration;
 
 use ash::vk;
 
+use super::timestamp_pools::Pair;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 
 pub(super) struct Timestamps {
-    pool: vk::QueryPool,
+    /// Its two queries, of a pool the device's `Context` keeps (`timestamp_pools.rs`).
+    pair: Pair,
     valid_bits: u32,
     /// Nanoseconds per tick.
     period: f32,
@@ -30,15 +32,19 @@ impl Timestamps {
         if valid_bits == 0 {
             return Ok(None);
         }
-        let info = vk::QueryPoolCreateInfo::default()
-            .query_type(vk::QueryType::TIMESTAMP)
-            .query_count(2);
-        // SAFETY: the info has no chained structures; the owner destroys the pool.
-        let pool = unsafe { context.device.create_query_pool(&info, None) }
-            .map_err(|error| vk_error("timestamp query-pool creation", error))?;
+        let make = |queries| {
+            let info = vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::TIMESTAMP)
+                .query_count(queries);
+            // SAFETY: the info has no chained structures; `destroy` destroys the pool when
+            // its last pair is given back.
+            unsafe { context.device.create_query_pool(&info, None) }
+                .map_err(|error| vk_error("timestamp query-pool creation", error))
+        };
+        let pair = context.timestamps.claim(make)?;
         let period = context.properties.limits.timestamp_period;
         Ok(Some(Self {
-            pool,
+            pair,
             valid_bits,
             period,
         }))
@@ -48,10 +54,12 @@ impl Timestamps {
     /// unavailable, and the first is written when the commands start.
     pub fn start(&self, device: &ash::Device, buffer: vk::CommandBuffer) {
         let top = vk::PipelineStageFlags::TOP_OF_PIPE;
-        // SAFETY: the buffer is recording and in no render pass; the pool has two queries.
+        let Pair { pool, first } = self.pair;
+        // SAFETY: the buffer is recording and in no render pass; the pair's two queries are
+        // the pool's, and no other recording uses them.
         unsafe {
-            device.cmd_reset_query_pool(buffer, self.pool, 0, 2);
-            device.cmd_write_timestamp(buffer, top, self.pool, 0);
+            device.cmd_reset_query_pool(buffer, pool, first, 2);
+            device.cmd_write_timestamp(buffer, top, pool, first);
         }
     }
 
@@ -59,7 +67,7 @@ impl Timestamps {
     pub fn stop(&self, device: &ash::Device, buffer: vk::CommandBuffer) {
         let bottom = vk::PipelineStageFlags::BOTTOM_OF_PIPE;
         // SAFETY: the buffer is recording; the query was reset by `start` in this recording.
-        unsafe { device.cmd_write_timestamp(buffer, bottom, self.pool, 1) };
+        unsafe { device.cmd_write_timestamp(buffer, bottom, self.pair.pool, self.pair.first + 1) };
     }
 
     /// The time between them. **Only after the submit's fence was waited for**, which makes
@@ -67,17 +75,23 @@ impl Timestamps {
     pub fn read(&self, device: &ash::Device) -> Option<Duration> {
         let mut ticks = [0_u64; 2];
         let flags = vk::QueryResultFlags::TYPE_64;
+        let Pair { pool, first } = self.pair;
         // SAFETY: two 64-bit values fit `ticks`; the queries were written by the waited
         // submit.
-        let read = unsafe { device.get_query_pool_results(self.pool, 0, &mut ticks, flags) };
+        let read = unsafe { device.get_query_pool_results(pool, first, &mut ticks, flags) };
         read.ok()?;
         Some(elapsed(ticks, self.valid_bits, self.period))
     }
 
-    /// Releases the pool. **Nothing that uses it may be running.**
-    pub fn destroy(&self, device: &ash::Device) {
-        // SAFETY: the owner's submissions were all waited for.
-        unsafe { device.destroy_query_pool(self.pool, None) };
+    /// Gives the pair back, and destroys its pool when that was the last pair in use.
+    /// **Nothing that uses the pair may be running.**
+    pub fn destroy(&self, context: &Context) {
+        if let Some(pool) = context.timestamps.release(self.pair) {
+            // SAFETY: the pool is out of the context's list, so nobody else has it, and
+            // every owner of one of its pairs waited for its submissions before giving it
+            // back.
+            unsafe { context.device.destroy_query_pool(pool, None) };
+        }
     }
 }
 

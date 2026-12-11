@@ -15,6 +15,7 @@ pub use prepare::{
 };
 pub mod registers;
 pub mod tiling;
+pub mod timestamps;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
 /// A run's GPU by PCI bus, in hex as `nvidia-smi` writes it ("02", "04"); bus 04 when unset.
