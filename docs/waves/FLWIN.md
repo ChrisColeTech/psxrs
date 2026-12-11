@@ -729,4 +729,97 @@ Tests: `a_few_groups_bind_a_large_stored_range_in_place` (new); device tests `la
 The title gains 1.3 ms (one clean B), the light pier 11 to 19 ms of median with the GPU column
 at the pier 43 to 44 % to 36 %. The cutscene's a1 window was faster than both others (median
 39.5 ms), an outlier not explained; the cutscene is otherwise unchanged. This A/B has one clean
-B and is repeated after the `gameplay-60fps` merge (below).
+B; the base after the merge below is measured with C7 in it.
+
+### C1 (a) dropped: FPS-FL does it
+
+`gameplay-60fps` at `c768e52b` (the lead's merge of `macos`: FPS-FL, GFX2-FL) was merged into
+`wave-flwin` as `4ee8c286`, before the next A/B. FPS-FL raises the wave runs to 16 and, with
+every run in flight, waits for the oldest run alone instead of retiring them all
+(`wave_stream_retire.rs::oldest`, docs/waves/FPS-FL.md step 12). That is C1 (a) and more, so
+this wave's own change (the same 16 runs, from a named constant) was dropped before commit.
+The merge put `renderer/bound.rs` at 201 lines; `0943c6b9` shortens a comment.
+
+### C4 (stripe summary) `bfc989fd`, against the merged base `0943c6b9`
+
+A bit per 512-page stripe in the tracking block (`constants::track::CLEAN`, 64 KiB after the
+view log; the runner's `LX_TRACK_CLEAN`) says every page of the stripe is armed. A look sets it
+under the stripe's lock when that holds (`write_watch_summary.rs::settle`); the runner's fault
+handler clears it before it makes an armed page writable, its commits and protections clear
+it with the stripe held (`track_mark`), and a host write clears it before it disarms
+(`summary::disarmed`). A look passes a set stripe with one bit read, without its lock. The
+record of reports keeps the newest report per 16 MiB span too (`WATCH_SPAN_BLOCKS`), so
+"unchanged" passes spans before blocks. Windows only: the macOS tracker
+(`single_process/access/track*.rs`) is not touched. A first build left the hot-page streaks
+of skipped stripes standing, and the diagnosis run showed 390,248 hot pages left unarmed
+(about 15,000 before); a stripe that settles now ends its pages' streaks, and the A/B runs show
+20,847 to 21,184 (base 19,411 to 25,682).
+Tests: `no_look_misses_a_write_and_clean_stripes_are_passed` (4,000 random guest writes, host
+writes and looks over four stripes; every page written since its last report is in the next
+look's report; quiet stripes are passed), `a_stripe_that_settles_ends_its_pages_streaks`, the
+layout check (`LX_TRACK_CLEAN`), and the opt-in real-runner probe
+(`PSXRS_LIFT_PROBE=1`: the runner's fault clears the stripe's bit; passes).
+
+| Run | Host | Title fps, med, p95, p99; GPU | Cutscene fps, med, p95, worst | Pier fps, med, p95 |
+|---|---|---|---|---|
+| a1 | base | 42.1, 23.0, 23.8, 24.4; 47 % | 5.5, 108.6, 364.9, 2,886 | 18.8, 47.7, 73.6 (l) |
+| b1 | C4 | 44.1, 22.0, 22.9, 23.5; 47 % | 5.8, 97.5, 351.7, 3,110 | 8.1, 134.4, 176.2 (h) |
+| a2 | base | 42.4, 23.3, 24.1, 24.4; 43 % | 5.4, 106.7, 371.7, 3,267 | 6.5, 155.0, 242.9 (h) |
+| b2 | C4 | 44.2, 22.0, 23.0, 25.1; 46 % | 5.8, 99.4, 351.1, 2,943 | 7.8, 141.3, 177.3 (h) |
+
+Heavy pier against heavy pier (a2, b1, b2): median 155 to 134 to 141 ms, p95 243 to 177; its
+watch looks fall from 35 to 62 ms a frame (about 19 µs a look) to 7 to 10 ms (about 3 µs), and
+the reads phase from 67 to 121 to 48 to 72 ms. The cutscene's median falls about 9 ms and the
+title's 1.1 ms. The merged base itself (FPS-FL, GFX2-FL, with C2 and C7) runs the title at 23.0
+ms and the light pier at 47.7 ms (18.8 fps).
+
+What the heavy pier is made of now (b1, 201 to 221 s, about 2,300 to 3,100 draws a frame): draw
+packets 10.6 to 15.1 ms, bindings 10.5 to 14.6, pool takes 6.6 to 11.2 (23,000 to 31,000 takes
+a frame: C2's copies come out of the pool one by one), first passes 7 to 10, wave settles 5.7
+to 12.5, watch looks 7 to 10; the per-draw cost (C3) is now the pier's frame.
+
+**Why C4 cannot hand back a stale texture.** A clean bit is set only when every page of the
+stripe is armed, and every path that un-arms a page clears it first: the runner's three
+(`track_fault`, `track_mark` from `commit_guest`, `decommit_guest`, `protect_guest`) and the
+host's one (`disarmed`). So a look that passes a clean stripe answers what the walk would have
+answered at that moment. Writes the old walk could not see (the device's own stores, writes
+through the host's view of a section) are no more and no less visible than before.
+
+### D1 after (picture), at `bfc989fd`
+
+`firstlight-play --seconds 300` on bus 02 (merged base with C2, C7, C4): 42 captures, the
+route got further than the baseline (to the guard's shed), player exit 0, no device loss, the
+watch-check lines 0 disagreements (they compared no bytes in this run). Against the baseline:
+- Brighter, no pale bands (GFX2-FL from the merge); the pier's planks, boat, buoys, shed,
+  railings and the city behind are textured. No surface missing or drawn with a placeholder.
+- **Face apart from its head (D3), seen often now:** captures 028, 032, 035, 041, 042 show
+  Fetch's face drawn below and to the left of her hair, and 042 the hair twice. The baseline's
+  029 to 030 have the same shape, so it predates this phase's changes; now that the pier runs
+  faster the route shows it more. Open, D3.
+- **A face drawn black but for its eyes and teeth:** 015 (Shane, "TWO YEARS EARLIER") and, in
+  the C4 A/B's b1 run, 014. The A1 host (before C2) drew Fetch there with black eye sockets
+  and mouth once (run c2-a2, 017), so a dark-face defect predates C2; whether C2, C7 or C4 made
+  it more frequent is not separated (three runs each side are not enough). Open, D1.
+- Pink hair under the torch (D2) and the torch's bloom wash (017 to 019, 022) as before.
+
+### Shared code: Tetris, the workspace
+
+- `target/packages/tetris-slots` relinked with this branch's host (146 objects compiled again:
+  a header item changed, from the merge), `tetris-smoke --exe <this host>` on bus 04:
+  completed, exit 0, 697 frames from 5 to 27 s, median 16.7 ms, p95 17.3, p99 17.7; the
+  capture is the Gold Master Series card.
+- **Side finding:** a package relinked by this branch has a runner that maps the larger
+  tracking block (`LX_TRACK_BYTES` 0x6e11000). Played by an older host (the harness's default,
+  `dist/psxrs/psxrs-build.exe`), it stops at once ("lift peer exited before DONE with exit code:
+  2"). A relinked package must be played by its own host until `dist` is rebuilt.
+- `cargo test --workspace` at `bfc989fd` plus the doc: 7,714 passed, 0 failed. `cargo fmt` per
+  changed crate, workspace clippy with `-D warnings` and the style test pass at each commit.
+- `games\FirstLight` is relinked with the host built from `bfc989fd` (SHA-256 `bc914531…`).
+
+### Not done in this phase
+
+- C3 (per-draw cost) and C5 (packet runs): not started. The heavy pier now spends about 11 ms
+  a frame in pool takes for C2's copies (30,000 a frame; `READ_POOL_BUFFERS` keeps 256, so most
+  takes allocate), draw packets 11 to 15 and bindings 11 to 15; those are C3's first cuts.
+- B1 (start-up import stall), D1's black face, D2, D3: diagnosed or listed above, not fixed.
+- C6: not reached.
