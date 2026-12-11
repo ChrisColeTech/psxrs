@@ -9,6 +9,7 @@ use std::sync::{Mutex, OnceLock};
 use os::sections::GuestSections;
 
 use super::guest_import_calls::Window;
+use crate::constants::overlap::COPIED_BUFFER_MOST;
 use crate::model::Error;
 
 /// The imported host pointer's alignment: both Mac drivers advertise 16 KiB (docs/13 §0.2).
@@ -48,6 +49,8 @@ pub(crate) struct HostSpans {
     live: Mutex<Option<Live>>,
     /// The alignment a span's `offset` needs to be bound (`binds`).
     alignment: u64,
+    /// The largest read-only range a draw copies instead of binding in place; 0 for none.
+    copied_most: u64,
     /// This process's reservation of the guest's address span, made at the first view.
     window: OnceLock<Option<Window>>,
 }
@@ -71,8 +74,24 @@ impl HostSpans {
             mapped: Mutex::default(),
             live: Mutex::default(),
             alignment: alignment.max(1),
+            copied_most: 0,
             window: OnceLock::new(),
         }
+    }
+
+    /// The same spans, where a draw copies its small read-only ranges (`local`: the device has
+    /// memory of its own, which reads imported host memory across the bus).
+    pub fn copying(self, local: bool) -> Self {
+        let copied_most = if local { COPIED_BUFFER_MOST } else { 0 };
+        Self {
+            copied_most,
+            ..self
+        }
+    }
+
+    /// Whether a draw copies a read-only range of `bytes` instead of binding it in place.
+    pub fn copies(&self, bytes: u64) -> bool {
+        bytes <= self.copied_most
     }
 
     /// Whether a descriptor can show `span` as it is: its offset meets the device's alignment.

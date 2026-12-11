@@ -28,6 +28,8 @@ mod sampler;
 mod serve;
 #[cfg(windows)]
 mod slot_workers;
+#[cfg(windows)]
+mod stop_end;
 pub(crate) mod trace;
 #[cfg(windows)]
 pub(crate) mod transit;

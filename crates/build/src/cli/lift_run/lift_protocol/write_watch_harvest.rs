@@ -31,7 +31,14 @@ pub(crate) trait Block: Send + Sync {
     fn set_plain(&self, page: u64, on: bool);
     /// Read-only, or read-write again, `count` pages from guest page `page`.
     fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool;
+    /// The clean bits of stripes `64 * word` to `64 * word + 63` (`constants::track::CLEAN`).
+    fn clean_word(&self, word: u64) -> u64;
+    fn set_clean(&self, stripe: u64, on: bool);
 }
+
+#[path = "write_watch_summary.rs"]
+mod summary;
+pub(super) use summary::disarmed;
 
 /// Pages found written at several looks of theirs in a row: (looks in a row, looks left
 /// unarmed), and a bit per page that has an entry, so a look finds the armed pages whose streak
@@ -77,9 +84,10 @@ impl Hot {
     }
 }
 
-/// Looks, pages reported written, pages armed, protection calls, hot pages left unarmed.
+/// Looks, pages reported written, pages armed, protection calls, hot pages left unarmed, clean
+/// stripes passed without a walk.
 #[derive(Default)]
-pub(super) struct Counts(pub(super) [u64; 5]);
+pub(super) struct Counts(pub(super) [u64; 6]);
 
 /// Arms the run of pages `run` (first, count). A refused run is armed page by page, and a page
 /// refused alone stops being plain until the runner commits or protects it again.
@@ -125,6 +133,11 @@ pub(super) fn harvest(
     for stripe in start / STRIPE_PAGES..=end / STRIPE_PAGES {
         let low = start.max(stripe * STRIPE_PAGES);
         let high = end.min(stripe * STRIPE_PAGES + STRIPE_PAGES - 1);
+        // Every page of a clean stripe is armed: none was written since (`summary.rs`).
+        if summary::clean(block, stripe) {
+            counts.0[5] += 1;
+            continue;
+        }
         if !block.lock(stripe) {
             written.extend(low..=high);
             counts.0[1] += high - low + 1;
@@ -159,40 +172,7 @@ pub(super) fn harvest(
             page = word * 64 + to + 1;
         }
         arm(block, base, &mut run, counts);
+        summary::settle(block, hot, stripe);
         block.unlock(stripe);
     }
-}
-
-/// Runs `write` with every page of `pages` disarmed and writable, the stripes held through it.
-/// Stripes whose lock can't be had are not disarmed; a write into an armed page there fails.
-pub(super) fn disarmed<T>(
-    block: &dyn Block,
-    (base, pages): (u64, RangeInclusive<u64>),
-    write: impl FnOnce() -> T,
-) -> T {
-    let mut held = Vec::new();
-    for stripe in pages.start() / STRIPE_PAGES..=pages.end() / STRIPE_PAGES {
-        if !block.lock(stripe) {
-            break;
-        }
-        held.push(stripe);
-    }
-    let flush = |run: &mut Option<(u64, u64)>| {
-        if let Some((first, count)) = run.take()
-            && block.protect(base, first, count, true)
-        {
-            (first..first + count).for_each(|page| block.set_armed(page, false));
-        }
-    };
-    let mut run = None;
-    for page in pages.filter(|page| held.contains(&(page / STRIPE_PAGES))) {
-        match block.armed(page) {
-            true => run = extend(run, page),
-            false => flush(&mut run),
-        }
-    }
-    flush(&mut run);
-    let result = write();
-    held.iter().rev().for_each(|stripe| block.unlock(*stripe));
-    result
 }

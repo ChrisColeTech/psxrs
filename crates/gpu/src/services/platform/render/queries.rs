@@ -1,8 +1,11 @@
 //! What the render device answers about itself without changing anything: its kept textures
 //! and whether a read past a buffer reads 0.
 
+use ash::vk;
+
 use super::KeptIndex;
 use super::RenderDevice;
+use crate::services::platform::HostSpans;
 
 impl RenderDevice {
     /// The kept textures, to look at without the device: a look changes nothing, isn't a use,
@@ -23,5 +26,12 @@ impl RenderDevice {
             .properties
             .limits
             .min_storage_buffer_offset_alignment
+    }
+
+    /// The guest spans draws bind on this device: aligned for its storage descriptors, and
+    /// copying small read-only ranges on a card with memory of its own (`HostSpans::copies`).
+    pub fn host_spans(&self) -> HostSpans {
+        let local = self.context.properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
+        HostSpans::aligned(self.storage_alignment()).copying(local)
     }
 }

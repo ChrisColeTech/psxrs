@@ -76,6 +76,8 @@ pub(in crate::cli::lift_run) fn execute(
     )?;
     let mut workers = workers::Workers::new();
     let mut done = None;
+    // Whether the host had begun its stop when main's DONE came (`stop_end.rs`).
+    let mut stopped = false;
     let mut fault = None;
     let routed = (|| -> Result<(), String> {
         loop {
@@ -94,6 +96,7 @@ pub(in crate::cli::lift_run) fn execute(
                 if !continuing && !line.starts_with("DONE 2 1 ") {
                     return Err(format!("lift did not reach deliberate boundary: {line}"));
                 }
+                stopped = registry.lifecycle_stopped();
                 done = Some(line);
                 break;
             }
@@ -154,7 +157,7 @@ pub(in crate::cli::lift_run) fn execute(
     let Some(done) = done else {
         return Err(format!("lift peer exited before DONE with {status}"));
     };
-    if !status.success() {
+    if !status.success() && !super::stop_end::host_stopped(&done, stopped) {
         // DONE halted boundary-hit boundary callsite unsupported class rip source kind.
         return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }

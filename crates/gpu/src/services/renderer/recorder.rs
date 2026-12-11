@@ -61,7 +61,7 @@ impl Recorder {
         Ok(Self {
             thread: Arc::new(CommandThread::new()?),
             robust: device.robust_buffers(),
-            host_spans: HostSpans::aligned(device.storage_alignment()),
+            host_spans: device.host_spans(),
             textures: device.texture_index(),
             table_images: device.table_images(),
             pipelines: device.pipelines(),

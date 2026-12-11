@@ -21,6 +21,11 @@ pub const WATCH_REMEMBERED: usize = 1 << 20;
 /// passes a block nothing listed since its stamp with one compare (`write_watch_blocks.rs`).
 #[cfg(windows)]
 pub const WATCH_BLOCK_PAGES: u64 = 64;
+/// And the newest for each span of this many blocks (16 MiB of pages), so a look over hundreds
+/// of megabytes passes a span with one compare instead of its 64 blocks (docs/waves/FLWIN.md
+/// C4).
+#[cfg(windows)]
+pub const WATCH_SPAN_BLOCKS: u64 = 64;
 /// One draw's looks whose pages are at most this many pages apart share one write-watch report
 /// over their union (`write_watch_many.rs`). Neptunia combat (BATCH.md S7c-1): 66.7% of looks
 /// overlap the previous one, 73.9% are within 64 pages, 77% within 256; 64 more pages cost a
