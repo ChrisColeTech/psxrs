@@ -308,6 +308,18 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "key a~12 ; 13", "shot key-left", "press LRight~12 ; 13", "shot pad-right",
          "key s~12 ; 13", "shot key-back"]
 
+[firstlight-turn]
+extends = "firstlight-stall"
+about = "firstlight-walk's route to the pier, then the two right-stick turns with a run of shots after each (the exposure settling as the flashlight leaves the view), then 30 s of standing still and a shot: no walk"
+seconds = 520
+window = [0, 520]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 10", "shot pier",
+         "press RRight~2 ; 1", "(shot turn ; 0.4) * 12",
+         "press RRight~2 ; 1", "(shot turn-again ; 0.4) * 12",
+         "wait 30", "shot still"]
+
 [firstlight-skipmovie]
 extends = "firstlight-stall"
 about = "firstlight-stall's route to the story cutscene (v_int_therapy), then Options and Cross to skip it, then movement"

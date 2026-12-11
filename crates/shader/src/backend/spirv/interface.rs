@@ -3,8 +3,7 @@ use rspirv::spirv::{BuiltIn, Capability, Decoration, StorageClass, Word};
 
 use super::Emitter;
 use crate::model::{
-    ColorFormat, Error, ExportTarget, Generation, Input, Interpolation, Operation, ShaderStage,
-    ValueKind,
+    ColorFormat, Error, ExportTarget, Input, Interpolation, Operation, ShaderStage, ValueKind,
 };
 
 const LAYER_EXTENSION: &str = "SPV_EXT_shader_viewport_index_layer";
@@ -29,16 +28,14 @@ impl Emitter<'_> {
         variable
     }
 
-    /// The channel type of a colour output that a gfx10 program exports integers to.
+    /// The channel type of a colour output that a program exports integers to: what
+    /// `SPI_SHADER_COL_FORMAT` says of the target (a gfx7 draw gives the register's integer
+    /// fields only for its integer targets, `gpu` `module_key_pixel.rs`).
     pub(super) fn integer_channel(&self, target: ExportTarget) -> Option<Word> {
         let ExportTarget::RenderTarget(index) = target else {
             return None;
         };
-        let format = match self.binary.generation {
-            Generation::Gfx7 => None,
-            Generation::Gfx10 => ColorFormat::of(self.binary.registers.color_formats, index),
-        };
-        match format? {
+        match ColorFormat::of(self.binary.registers.color_formats, index)? {
             ColorFormat::Uint16 => Some(self.types.word),
             ColorFormat::Sint16 => Some(self.types.int),
             _ => None,

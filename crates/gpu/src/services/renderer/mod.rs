@@ -20,6 +20,7 @@ mod compute_store_orders;
 pub(crate) mod compute_wave;
 pub(crate) mod compute_wave_images;
 mod compute_wave_writes;
+mod degamma;
 mod device;
 mod dispatch_trace;
 mod draw_log;
@@ -58,6 +59,8 @@ mod stream_trace;
 mod targets;
 mod texture_reads;
 pub(crate) mod textures;
+#[path = "trace_window.rs"]
+pub(crate) mod trace_window;
 mod vertex_range;
 mod watch;
 pub(crate) mod wave_texels;

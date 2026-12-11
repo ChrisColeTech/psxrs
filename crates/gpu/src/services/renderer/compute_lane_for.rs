@@ -34,6 +34,8 @@ pub(crate) struct LaneFor {
     /// Where each stored image keeps the program's channels, where not in order
     /// (`compute_store_orders.rs`): found with the texel numbers.
     pub orders: Vec<(u32, shader::store_order::StoreOrder)>,
+    /// The bindings the module decodes sRGB for (`degamma.rs`): found with the texel numbers.
+    pub degamma: Vec<u32>,
 }
 
 impl LaneFor {
@@ -56,8 +58,19 @@ impl LaneFor {
         binary.registers.tables = self.tables.clone().unwrap_or_default();
         binary.registers.store_formats = self.stores.clone();
         binary.registers.store_orders = self.orders.clone();
+        binary.registers.degamma = self.degamma.clone();
         binary
     }
+}
+
+/// The bindings a lane module decodes sRGB for, from the S#s and T#s the dispatch binds
+/// (an S# the program builds in registers among them).
+pub(super) fn degamma(inputs: &DispatchInputs<'_>) -> Vec<u32> {
+    let samplers = inputs
+        .samplers
+        .iter()
+        .map(|(binding, words)| (*binding, words[0]));
+    super::degamma::bindings(samplers, inputs.images.iter().copied())
 }
 
 /// The words of each T# the module reaches through a table, from guest memory, or why one
