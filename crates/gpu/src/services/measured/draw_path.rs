@@ -21,9 +21,10 @@ pub(crate) enum Part {
     HazardLock,
     HazardRetire,
     ComputeTexels,
+    ComputeTargetParts,
 }
 
-const NAMES: [&str; 13] = [
+const NAMES: [&str; 14] = [
     "prepare",
     "first-pass",
     "indices",
@@ -37,12 +38,21 @@ const NAMES: [&str; 13] = [
     "hazard-lock",
     "hazard-retire",
     "compute-texels",
+    "compute-target-parts",
 ];
 static TOTALS: [(AtomicU64, AtomicU64); NAMES.len()] =
     [const { (AtomicU64::new(0), AtomicU64::new(0)) }; NAMES.len()];
 static PATCH_BYTES: [(AtomicU64, AtomicU64); 2] =
     [const { (AtomicU64::new(0), AtomicU64::new(0)) }; 2];
 static TEXELS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static TARGET_PARTS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+pub(crate) fn target_part(bytes: u64) {
+    if super::on() {
+        TARGET_PARTS[0].fetch_add(1, Ordering::Relaxed);
+        TARGET_PARTS[1].fetch_add(bytes, Ordering::Relaxed);
+    }
+}
 
 pub(crate) fn texels(bytes_read: u64, skipped: bool, checked_reuse: bool) {
     if super::on() {
@@ -136,6 +146,14 @@ pub(super) fn line() -> Option<String> {
     if uses != 0 {
         values.push(format!(
             "texels {uses} uses {skipped} skips {read} bytes-read {checked} checked-reuses"
+        ));
+    }
+    let [parts, bytes] = TARGET_PARTS
+        .each_ref()
+        .map(|it| it.swap(0, Ordering::Relaxed));
+    if parts != 0 {
+        values.push(format!(
+            "target-part-images {parts} {bytes} allocated-bytes"
         ));
     }
     if values.is_empty() {

@@ -19,6 +19,8 @@ pub(super) mod stored_read;
 mod stored_record;
 #[path = "stored_surfaces.rs"]
 pub(super) mod stored_surfaces;
+#[path = "stored_target_parts.rs"]
+mod target_parts;
 
 use std::sync::Arc;
 
@@ -33,7 +35,7 @@ use crate::services::platform::resources::{Image, ImageView};
 use crate::services::platform::{Binding, Compute};
 use crate::services::renderer::request::{SamplerSpec, StoredKey, TextureView};
 use stored_parts::{Surface, surfaces, upload, view};
-use stored_surfaces::{Owned, shown_target};
+use stored_surfaces::Owned;
 
 /// An image a dispatch binds.
 pub(crate) struct DispatchImage {
@@ -148,17 +150,19 @@ impl RenderDevice {
         surfaces: &[Surface<'_>],
         owned: &mut [Owned],
     ) -> Ran<T> {
+        target_parts::prepare(&self.context, &mut self.fills, surfaces, owned)?;
         let mut views: Vec<Arc<ImageView>> = Vec::new();
         let mut bound = Vec::with_capacity(surfaces.len());
         for ((key, bindings), surface) in surfaces.iter().zip(owned.iter_mut()) {
+            if let Owned::Target(target, _, parts) = surface {
+                bound.extend(target_parts::bind(
+                    self, key, target, parts, bindings, &mut views,
+                )?);
+                continue;
+            }
             let mut shown = Vec::with_capacity(bindings.len());
             for wanted in bindings {
-                let made = match (&*surface, wanted.target) {
-                    (Owned::Target(target, _), Some(texture)) => {
-                        shown_target(&self.context, target, (wanted, &texture))?
-                    }
-                    (surface, _) => view(self, surface.image(), key, wanted)?,
-                };
+                let made = view(self, surface.image(), key, wanted)?;
                 shown.push((wanted.binding, wanted.element, made.handle, wanted.stored));
                 views.push(made);
             }

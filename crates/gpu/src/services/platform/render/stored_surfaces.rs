@@ -42,7 +42,7 @@ pub(super) enum Owned {
     /// Made for this dispatch; kept after it when it stores.
     New(StoredKey, Image, bool),
     /// A drawn target, and whether the dispatch stores to it.
-    Target(Target, bool),
+    Target(Target, bool, Vec<super::target_parts::Part>),
     /// Sampled only, with the texels it holds (`Sampled`); whether they are there already.
     Sampled(StoredKey, Image, Texels, bool),
 }
@@ -51,14 +51,14 @@ impl Owned {
     pub fn image(&self) -> &Image {
         match self {
             Self::Kept(_, image) | Self::New(_, image, _) | Self::Sampled(_, image, ..) => image,
-            Self::Target(target, _) => &target.image,
+            Self::Target(target, ..) => &target.image,
         }
     }
 
     pub fn image_mut(&mut self) -> &mut Image {
         match self {
             Self::Kept(_, image) | Self::New(_, image, _) | Self::Sampled(_, image, ..) => image,
-            Self::Target(target, _) => &mut target.image,
+            Self::Target(target, ..) => &mut target.image,
         }
     }
 
@@ -92,6 +92,7 @@ pub(in crate::services::platform::render) fn storage_usage(
 pub(super) fn shown_target(
     context: &Context,
     target: &Target,
+    image: &Image,
     (wanted, texture): (&DispatchImage, &Texture),
 ) -> Result<Arc<ImageView>, Error> {
     let at = target.spec.address;
@@ -103,7 +104,7 @@ pub(super) fn shown_target(
     if !wanted.stored {
         let (mut key, _) = target_key(context, target, texture)?;
         key.kind = kind;
-        return target.image.sampled_view(key);
+        return image.sampled_view(key);
     }
     let (format, _) = target_view(texture, target.spec.format)?;
     // The view's format stores, and the target was made able to (its family stores).
@@ -122,7 +123,7 @@ pub(super) fn shown_target(
     if format != target.spec.format {
         key.usage = vk::ImageUsageFlags::STORAGE;
     }
-    target.image.sampled_view(key)
+    image.sampled_view(key)
 }
 
 #[cfg(test)]
@@ -142,7 +143,7 @@ impl RenderDevice {
             let target = self.targets.remove(&at);
             let target =
                 target.ok_or_else(|| Error::Driver(format!("no render target at {at:#x}")));
-            return Ok(Owned::Target(target?, stored));
+            return Ok(Owned::Target(target?, stored, Vec::new()));
         }
         let sampled = self.held.sampled.remove(&key.address);
         let kept = self.held.stored.remove(&key.address);
@@ -186,7 +187,7 @@ impl RenderDevice {
                     self.held.sampled.insert(key.address, sampled);
                 }
                 Owned::Sampled(..) => {}
-                Owned::Target(mut target, stored) => {
+                Owned::Target(mut target, stored, _parts) => {
                     if stored && ran {
                         target.fresh = false;
                         target.writes += 1;

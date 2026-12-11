@@ -236,6 +236,6 @@ fn a_32_bit_integer_view_reads_an_srgb_targets_bytes() {
     (read.stored, words.data_format) = (false, 4);
     read.target = Some(words);
     let held = device.targets.remove(&AT).expect("the target");
-    let view = shown_target(&device.context, &held, (&read, &words)).expect("a view");
+    let view = shown_target(&device.context, &held, &held.image, (&read, &words)).expect("a view");
     assert_ne!(view.handle, vk::ImageView::null());
 }

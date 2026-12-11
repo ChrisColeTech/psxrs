@@ -54,8 +54,8 @@ fn clear(device: &mut RenderDevice, stencil: u32) {
     device.draw(&request).expect("clear depth and stencil");
 }
 
-fn module(store_plane: bool, both: bool) -> (DispatchModule, Vec<u32>) {
-    let plane = square(PLANE, (1, 4), SIDE);
+fn module(store_plane: bool, both: bool, side: u32) -> (DispatchModule, Vec<u32>) {
+    let plane = square(PLANE, (1, 4), side);
     let output = if store_plane {
         plane
     } else {
@@ -64,7 +64,7 @@ fn module(store_plane: bool, both: bool) -> (DispatchModule, Vec<u32>) {
     let mut user = [plane, output].concat();
     let mut code = load_and_store();
     if both {
-        user.extend(square(DEPTH, (4, 7), SIDE));
+        user.extend(square(DEPTH, (4, 7), side));
         // Load depth to v6 from s[16:23], then put it in the output's green channel.
         let depth = [0xf000_0100u32, 0x0004_0604, 0xbf8c_0f70];
         code.splice(20..20, depth.into_iter().flat_map(u32::to_le_bytes));
@@ -100,9 +100,8 @@ fn other_work() -> OtherWork {
     }
 }
 
-#[test]
-fn lane_stencil_reads_device_plane_and_shares_depth_ownership() {
-    let (module, user) = module(false, true);
+fn read_both(side: u32) {
+    let (module, user) = module(false, true, side);
     let others = other_work();
     let dispatch = DispatchMemory {
         first_group: [0; 3],
@@ -174,8 +173,18 @@ fn lane_stencil_reads_device_plane_and_shares_depth_ownership() {
 }
 
 #[test]
+fn lane_stencil_reads_device_plane_and_shares_depth_ownership() {
+    read_both(SIDE);
+}
+
+#[test]
+fn lane_stencil_parts_copy_both_planes_and_share_depth_ownership() {
+    read_both(SIDE / 2);
+}
+
+#[test]
 fn lane_stencil_store_is_refused_before_binding_or_writeback() {
-    let (module, user) = module(true, false);
+    let (module, user) = module(true, false, SIDE);
     let others = other_work();
     let dispatch = DispatchMemory {
         first_group: [0; 3],

@@ -63,3 +63,7 @@ pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
 #[cfg(test)]
 #[path = "render/tests/lane_stencil.rs"]
 mod lane_stencil;
+
+#[cfg(test)]
+#[path = "render/tests/compute_target_parts.rs"]
+mod compute_target_parts;
