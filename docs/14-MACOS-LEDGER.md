@@ -333,6 +333,16 @@ with ordered writeback, preserving padding. Sequential 120 s fixture grants:
 cargo test -p gpu --locked --lib compute_target_parts -- --nocapture --test-threads=1`
 under `/usr/bin/python3` with bytecode disabled, MoltenVK then libkosmickrisp.
 Owned fixture PIDs and concurrent load are in those logs.
+Shared-write follow-up `48897df2`: workspace 5692/0, fmt, both clippy targets;
+three target-part and three stencil fixtures per ICD passed, all owned PIDs exited.
+Release host rebuilt. Next lift/arm64 run uses the same supervisor/root, label
+`r18-fl-target-shared`, 780 s outer limit, with named-refusal/fault stop enabled.
+Owned PIDs/load/watch output are recorded in `r18-fl-target-shared-*` under the root.
+That run quit on a named multi-level/layer target-part refusal at `0x908250000`,
+frame 457. Harness/player 93760/93764 exited, no device loss.
+The next increment preserves full mip/layer structure in cropped images and
+copies each subresource. Sequential 120 s `device_run.py` fixture grants continue
+for `compute_target_parts` and `lane_stencil`, both ICDs, under the same output root.
 
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):

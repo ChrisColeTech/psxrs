@@ -40,8 +40,11 @@ renderer on success or refusal. Copies and views live through completion.
 
 Matching sampled/storage extents share one image, copied back after dispatch,
 preserving the target's padding and incrementing its write generation. Conflicting
-storage-alias extents, guest-upload aliases and unsupported partial multi-level/layer
-cases refuse by name rather than silently sampling incoherent snapshots.
+storage-alias extents and guest-upload aliases refuse by name rather than silently
+sampling incoherent snapshots. Parts preserve the target's mip/layer structure,
+copying each mip rectangle across all layers. Storage views use the same layer
+range as sampled views. A logical size too small to hold the target's mip count
+refuses by name.
 Whole targets retain their previous path.
 Aggregate progress reports part-preparation wall time and allocated image bytes.
 
@@ -91,6 +94,25 @@ passed on both ICDs; each also passed all three lane stencil tests after the tra
 refactor. Workspace 5692 passed, 0 failed, 30 ignored; both clippy targets and fmt
 passed. Style initially found 202 lines in `stored.rs`; condensed redundant module
 comments to the 200-line limit, then the workspace style gate passed.
+
+### Mip/layer follow-up
+
+`20261210-191946-r18-fl-target-shared` quit automatically at frame 457 on the
+multi-level/layer refusal for `0x908250000`; harness/player 93760/93764 exited.
+No device loss. The follow-up preserves the original mip count and array layers
+in each logical image and transfers the corresponding rectangle at every level,
+including writeback. Aliased descriptors may select different mips of that image.
+
+New actual-lane fixtures cover a level-one sample/store with level zero and
+padding preserved, and array layer-one sample/store followed by a second sample
+that must see the stored green value, with layer zero untouched. The array fixture
+also exposed a pre-existing storage-view bug: the view always exposed one layer.
+Before correcting its layer range it read red instead of the stored green.
+
+Five target-part tests and three stencil tests pass on each ICD. The mip fixture
+initially used an address with tiled pipe/bank swizzle bits; moved its synthetic
+target to an aligned address before device execution. Both clippy targets and
+style passed; full workspace gate: 5694 passed, 0 failed, 30 ignored.
 
 ## Unproven
 

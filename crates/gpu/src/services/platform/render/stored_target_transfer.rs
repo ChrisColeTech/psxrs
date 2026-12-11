@@ -53,10 +53,20 @@ pub(super) fn copy(
                     .into_iter()
                     .filter(|aspect| source.aspect.contains(*aspect))
                 {
-                    let region = [vk::ImageCopy::default()
-                        .src_subresource(layers(aspect))
-                        .dst_subresource(layers(aspect))
-                        .extent(extent.into())];
+                    let region: Vec<_> = (0..part.levels)
+                        .map(|level| {
+                            let subresource =
+                                layers(aspect).mip_level(level).layer_count(part.layers);
+                            vk::ImageCopy::default()
+                                .src_subresource(subresource)
+                                .dst_subresource(subresource)
+                                .extent(vk::Extent3D {
+                                    width: (extent.width >> level).max(1),
+                                    height: (extent.height >> level).max(1),
+                                    depth: 1,
+                                })
+                        })
+                        .collect();
                     // SAFETY: live matching images, one matching aspect, top-left region fits
                     // both images, and the synchronous submission retains both owners.
                     unsafe {

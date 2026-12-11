@@ -24,6 +24,8 @@ pub(super) struct Part {
     pub bindings: Vec<usize>,
     pub image: Image,
     pub stored: bool,
+    pub levels: u32,
+    pub layers: u32,
 }
 
 pub(super) fn prepare(
@@ -49,11 +51,8 @@ pub(super) fn prepare(
             let at = target.spec.address;
             if *stored
                 && bindings.iter().any(|it| {
-                    it.target.is_none_or(|t| {
-                        t.width != texture.width
-                            || t.height != texture.height
-                            || t.base_level != texture.base_level
-                    })
+                    it.target
+                        .is_none_or(|t| t.width != texture.width || t.height != texture.height)
                 })
             {
                 let aliases: Vec<_> = bindings
@@ -76,9 +75,11 @@ pub(super) fn prepare(
                     "a compute target part at {at:#x} aliases a guest upload"
                 )));
             }
-            if target.spec.layers != 1 || target.spec.levels != 1 || texture.base_level != 0 {
+            let levels = target.spec.levels;
+            if levels > width.max(height).ilog2() + 1 {
                 return Err(Error::Unsupported(format!(
-                    "a compute target part at {at:#x} with multiple levels or layers"
+                    "a compute target part at {at:#x}, {width}x{height}, cannot hold \
+                     the target's {levels} mip levels"
                 )));
             }
             let extent = vk::Extent2D { width, height };
@@ -87,8 +88,8 @@ pub(super) fn prepare(
                 continue;
             }
             let layout = Parts {
-                levels: 1,
-                layers: 1,
+                levels,
+                layers: target.spec.layers,
                 depth: None,
                 line: false,
                 views: view_family(target.spec.format),
@@ -111,6 +112,8 @@ pub(super) fn prepare(
                 bindings: vec![index],
                 image,
                 stored: *stored,
+                levels,
+                layers: target.spec.layers,
             });
             any = true;
         }

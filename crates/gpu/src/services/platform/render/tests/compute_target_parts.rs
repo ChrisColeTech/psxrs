@@ -8,11 +8,11 @@ use shader::{
 };
 
 use super::render::requests;
-use super::{Binding, Compute, Context, DispatchImage, DispatchRun, Kind, RenderDevice};
+use super::{Binding, Compute, Context, DispatchRun, Kind, RenderDevice};
 use crate::services::renderer::compute_lane_images::lane_images;
 use crate::services::renderer::wave_texels::TexelCache;
 
-const SOURCE: u64 = 0x1000;
+const SOURCE: u64 = 0x10000;
 const OUTPUT: u64 = 0x2000;
 const SIDE: u32 = 8;
 
@@ -55,9 +55,16 @@ const SAMPLE: [u32; 10] = [
     0xbf81_0000,
 ];
 
-fn check_target(depth: bool, stored: bool) {
+fn check_target(depth: bool, stored: bool, level: u32, layered: bool) {
+    let mut source = texture(SOURCE, 4, depth);
+    source[3] |= level << 12 | level << 16;
+    if layered {
+        source[3] = (source[3] & 0x0fff_ffff) | 13 << 28;
+        source[4] |= 1;
+        source[5] = 1 << 13;
+    }
     let mut user = vec![OUTPUT as u32, 0, 16, 0x0002_4fac];
-    user.extend(texture(SOURCE, 4, depth));
+    user.extend(source);
     user.extend([2 | 2 << 3 | 2 << 6, 0, 0, 0]); // point, clamp-to-edge
     let mut registers = ShaderRegisters::compute(user.clone());
     registers.workgroup_size = [1; 3];
@@ -67,13 +74,13 @@ fn check_target(depth: bool, stored: bool) {
                 register: 0,
                 hops: vec![64],
             },
-            texture(SOURCE, 4, depth).to_vec(),
+            source.to_vec(),
         ));
     }
     let module = shader::compile_lane(&ShaderBinary {
         generation: Generation::Gfx7,
         stage: ShaderStage::Compute,
-        code: scene::program(stored),
+        code: scene::program(stored, layered),
         registers,
     })
     .expect("lane program");
@@ -88,9 +95,7 @@ fn check_target(depth: bool, stored: bool) {
         .expect("output binding");
     let mut descriptor = |address: u64| {
         let offset = address.checked_sub(OUTPUT + 0x100)?;
-        texture(SOURCE, 4, depth)
-            .get((offset / 4) as usize)
-            .copied()
+        source.get((offset / 4) as usize).copied()
     };
     let dispatch = DispatchMemory {
         first_group: [0; 3],
@@ -117,7 +122,7 @@ fn check_target(depth: bool, stored: bool) {
     } else {
         [[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 1.0]]
     };
-    scene::paint(&mut device, depth, SIDE, back);
+    scene::paint(&mut device, depth, SIDE, back, level, layered);
     let mut cache = TexelCache::default();
     let words: Vec<u8> = inputs
         .words
@@ -147,7 +152,7 @@ fn check_target(depth: bool, stored: bool) {
     let memories = [vec![0; 16], words];
     let mut compute = Compute::create(context).expect("compute");
     for expected in front {
-        scene::paint(&mut device, depth, 4, expected);
+        scene::paint(&mut device, depth, 4, expected, level, layered);
         let found = lane_images(
             &module,
             &inputs,
@@ -162,28 +167,38 @@ fn check_target(depth: bool, stored: bool) {
             samplers: &found.samplers,
             arrays: &[],
         };
-        let output = device
-            .dispatch_with(&found.images, &found.samplers, |images, samplers| {
-                if stored {
-                    assert_eq!(images.len(), 1, "sampled and storage views share one image");
-                    assert_eq!(images[0].views.len(), 2);
-                }
-                compute.run_images(
-                    run.spirv,
-                    (run.bindings, run.memories),
-                    (images, run.arrays, samplers),
-                    run.groups,
-                )
-            })
-            .expect("dispatch");
-        let pixels: Vec<_> = output[0]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|bytes| f32::from_le_bytes(*bytes))
-            .collect();
-        assert_eq!(pixels, expected, "logical texel 3, not padded texel 6");
-        if stored {
+        for repeat in 0..=u32::from(layered && stored) {
+            let output = device
+                .dispatch_with(&found.images, &found.samplers, |images, samplers| {
+                    if stored {
+                        assert_eq!(images.len(), 1, "sampled and storage views share one image");
+                        assert_eq!(images[0].views.len(), 2);
+                    }
+                    compute.run_images(
+                        run.spirv,
+                        (run.bindings, run.memories),
+                        (images, run.arrays, samplers),
+                        run.groups,
+                    )
+                })
+                .expect("dispatch");
+            let pixels: Vec<_> = output[0]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|bytes| f32::from_le_bytes(*bytes))
+                .collect();
+            let sampled = if repeat == 0 {
+                expected
+            } else {
+                [0.0, 1.0, 0.0, 1.0]
+            };
+            assert_eq!(
+                pixels, sampled,
+                "logical texel, including any preceding store"
+            );
+        }
+        if stored && level == 0 && !layered {
             scene::stored_pixels(&mut device, expected);
         }
         assert_eq!(
@@ -191,51 +206,37 @@ fn check_target(depth: bool, stored: bool) {
             Some(SOURCE),
             "original owner returned"
         );
-        // A cropped read cannot silently become an incoherent snapshot of a storage alias.
-        let read = &found.images[0];
-        let alias = DispatchImage {
-            binding: 99,
-            element: 0,
-            key: read.key,
-            view: read.view,
-            stored: true,
-            read: false,
-            atomic: false,
-            target: read.target.map(|mut texture| {
-                texture.width = SIDE;
-                texture
-            }),
-            texels: None,
-        };
-        let mut aliased = found.images;
-        aliased.push(alias);
-        let refused: Result<(), _> = device.dispatch_with(&aliased, &found.samplers, |_, _| {
-            panic!("a storage alias must refuse before dispatch")
-        });
-        let error = refused.expect_err("storage alias refused");
-        assert!(
-            error.to_string().contains("aliases storage writes"),
-            "{error}"
-        );
-        assert_eq!(
-            device.sampled_target(SOURCE),
-            Some(SOURCE),
-            "owner returned on refusal"
-        );
+        scene::refuse_conflicting_extent(&mut device, found);
+    }
+    if stored && level != 0 {
+        scene::mip_pixels(&mut device);
+    }
+    if layered {
+        scene::untouched_layer(&mut device);
     }
 }
 
 #[test]
 fn compute_samples_the_logical_part_instead_of_the_whole_padded_target() {
-    check_target(false, false);
+    check_target(false, false, 0, false);
 }
 
 #[test]
 fn compute_depth_parts_keep_the_depth_aspect_and_target_owner() {
-    check_target(true, false);
+    check_target(true, false, 0, false);
 }
 
 #[test]
 fn compute_target_parts_share_storage_and_preserve_padding_on_writeback() {
-    check_target(false, true);
+    check_target(false, true, 0, false);
+}
+
+#[test]
+fn compute_target_parts_preserve_other_mips_and_write_back_the_selected_level() {
+    check_target(false, true, 1, false);
+}
+
+#[test]
+fn compute_target_parts_preserve_array_layer_reads_and_writes() {
+    check_target(false, true, 0, true);
 }

@@ -1,7 +1,6 @@
 //! The surfaces a dispatch binds (`stored.rs`), each held by the dispatch while it runs: an
 //! image the device keeps from an earlier dispatch's store, a new one, or a drawn colour
-//! target's own image. A target's binding shows the levels its T# names in the T#'s number
-//! type (`sets::target_key`, as a draw samples it); a stored one is one level, with no channel
+//! target's own image. Bindings show the T#'s levels and number type; storage is one level, no
 //! selects, in a format of the target's family the device can store to (targets are made with
 //! storage usage where their format allows it, `storage_usage`). A target stored to is no
 //! longer fresh, and its parts are copied again (`writes`). Every surface goes back where it
@@ -119,7 +118,8 @@ pub(super) fn shown_target(
     }
     let (plain, color) = (vk::ComponentMapping::default(), vk::ImageAspectFlags::COLOR);
     let level = (texture.base_level, 1);
-    let mut key = ViewKey::new(kind, format, plain, color, level, (0, 1));
+    let layers = super::super::parts::array_view(target, texture).1;
+    let mut key = ViewKey::new(kind, format, plain, color, level, layers);
     if format != target.spec.format {
         key.usage = vk::ImageUsageFlags::STORAGE;
     }
