@@ -544,4 +544,12 @@ resume instructions are in `docs/19-MACOS-HANDOFF.md`.
 
 The branch `m7b-bisect-wip` (`00bbc889`) holds an older, unmerged bisect harness.
 
+**CI-MAC, 2026-12-11 (merged).** The hosted `macos` job was red from 11:15Z at `cargo fmt --all
+--check`: four files in commits `706c40d3`, `cc9c8724` and `18eae7e2` were formatted file by file
+and not with `cargo fmt`. Wave `ci` (`5b78dfaf`, `2ed09b09`; `docs/waves/CI-MAC.md`) ran `cargo fmt
+--all`; clippy and the workspace tests needed no change (6606/0, 41 ignored, no device). The lead
+re-ran fmt, workspace clippy and the gpu and translator tests (5031/0) in the wave's worktree. Side
+finding, open: cargo warns of the unused dependency `runtime` in `crates/translator/Cargo.toml`.
+Rule from it: before a push the lead runs what CI runs, `cargo fmt --all --check` first.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
