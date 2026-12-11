@@ -17,6 +17,13 @@ pub(in crate::services::platform) fn checking() -> bool {
     *ON.get_or_init(|| std::env::var("PSXRS_DIAG_WRITE_PLANS").is_ok_and(|it| it == "1"))
 }
 
+/// `PSXRS_DIAG_RUNS_WHOLE=1`, a developer's comparison: with every run in flight the stream is
+/// retired whole, as it was before the oldest run alone was taken back (`oldest`).
+fn whole() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("PSXRS_DIAG_RUNS_WHOLE").is_ok_and(|it| it == "1"))
+}
+
 impl WaveStream {
     /// Sends the open run and waits for every run sent; tells the write watch what they wrote
     /// and refuses by name a flag one of them set. Answers the device's time for them.
@@ -35,11 +42,12 @@ impl WaveStream {
     /// after it stay in flight, and what they all wrote is told at the next retirement: the
     /// stream is still in flight until then, so a host read still waits for it.
     pub(super) fn oldest(&mut self) -> Result<super::Run, Error> {
-        if self.sent.len() < 2 {
+        if self.sent.len() < 2 || whole() {
             self.retire()?;
             let spare = self.spare.pop();
             return spare.ok_or_else(|| Error::Driver("no wave run".into()));
         }
+        super::super::wave_retire_causes::count(true);
         let span = crate::services::measured::Span::WaveSettles;
         crate::services::measured::spent(span, || {
             let started = Instant::now();
@@ -105,3 +113,7 @@ impl WaveStream {
         Ok(gpu)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/wave_stream_oldest.rs"]
+mod tests;

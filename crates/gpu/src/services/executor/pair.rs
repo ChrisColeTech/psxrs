@@ -9,6 +9,23 @@ use crate::model::Error;
 use crate::services::measured::{self, Span, spent};
 
 impl Executor {
+    /// `run_pair`, for one buffer of a submission. With `more` of them to follow, what it drew
+    /// is not sent at its end: the next buffer's draws go on in the same batch (and the same
+    /// render pass, when they draw into the same targets), and the last buffer sends them. The
+    /// console's command processor runs a submission's buffers one after another the same way.
+    pub fn run_one(
+        &mut self,
+        draw: &[u32],
+        (pair, more): ((u64, Vec<u32>), bool),
+        memory: &dyn GuestAccess,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
+        self.more = more;
+        let ran = self.run_pair(draw, pair, memory, renderer);
+        self.more = false;
+        ran
+    }
+
     /// Runs a draw buffer with the constant buffer at `address`; one with no words is none.
     /// After an error, `take_remaining` lists what neither stream ran.
     pub fn run_pair(
@@ -40,7 +57,7 @@ impl Executor {
         if ran.is_err() {
             self.left = left;
         }
-        let result = finished(ran, renderer, memory);
+        let result = finished(ran, renderer, memory, self.more);
         self.carry(ordered);
         if result.is_err() {
             self.events.clear();

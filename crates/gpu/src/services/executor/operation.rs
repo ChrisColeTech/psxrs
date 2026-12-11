@@ -6,6 +6,10 @@ use crate::formats::pm4;
 use crate::model::Error;
 use os::GraphicsEvent;
 
+#[cfg(test)]
+#[path = "tests/gds_queued.rs"]
+mod gds_queued;
+
 impl Executor {
     pub(super) fn operation(
         &mut self,
@@ -25,8 +29,12 @@ impl Executor {
             for (address, bytes) in write.ranges() {
                 memory.land(address, bytes)?;
             }
-            renderer.guest_writing()?;
+            let guest = write.writes_guest();
+            for range in write.ranges().into_iter().filter(|_| guest) {
+                renderer.guest_writing(Some(range))?;
+            }
             if renderer.after_dispatches(write)? {
+                transfers::queued(&write);
                 if opcode == DMA_DATA {
                     renderer.guest_wrote(written(opcode, body));
                 }
@@ -52,7 +60,7 @@ impl Executor {
             _ => false,
         };
         if writes {
-            renderer.guest_writing()?;
+            renderer.guest_writing(written(opcode, body))?;
         }
         if let Some((first, values)) = registers {
             return self

@@ -121,13 +121,14 @@ impl WaveRunner {
             let parts = self.parts()?;
             let layout = parts.pipelines.get(&key).map(|it| it.set_layout);
             let layout = layout.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
-            if parts.fits(copies, words) {
+            let full = parts.full(copies, words);
+            if full.is_none() {
                 set = parts.set(layout);
             }
             if set.is_some() {
                 break;
             }
-            because("lane parts full");
+            because(full.unwrap_or("lane sets full"));
             self.settle()?;
             self.free_parts()?;
         }

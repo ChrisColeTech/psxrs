@@ -32,14 +32,15 @@ pub(super) type Device<'a> = (
 );
 pub(super) type Lookup<'a> = &'a dyn Fn(&TextureKey) -> Option<KeptTexture>;
 
-fn guest_range(span: &crate::services::platform::HostSpan, stored: Option<u64>) -> GuestRange {
+fn guest_range(span: &crate::services::platform::HostSpan, at: u64, stored: bool) -> GuestRange {
     GuestRange {
         base: span.base,
         offset: span.offset,
         bytes: span.bytes,
         import: span.import,
         removals: span.removals,
-        stored,
+        stored: stored.then_some(at),
+        address: at,
     }
 }
 
@@ -115,7 +116,7 @@ fn add(
             })?;
             bound.push((
                 buffer.binding,
-                Bound::Guest(guest_range(&span, Some(address))),
+                Bound::Guest(guest_range(&span, address, true)),
             ));
             continue;
         }
@@ -129,7 +130,10 @@ fn add(
             && host.binds(&span)
         {
             super::list_trace::live(buffer.binding, (address, count), memory);
-            bound.push((buffer.binding, Bound::Guest(guest_range(&span, None))));
+            bound.push((
+                buffer.binding,
+                Bound::Guest(guest_range(&span, address, false)),
+            ));
             continue;
         }
         let mut bytes = match pool.read_this_draw(address, count) {
