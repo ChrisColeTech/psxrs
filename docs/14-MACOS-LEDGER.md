@@ -619,4 +619,23 @@ fmt, workspace clippy, the workspace tests (7215/0, no device) and the style tes
 Not run on the Mac: the device suite and a game walk with the image pool (FPS2-FL takes the merge
 into its branch and reports). The runner and translator changes need the game image rebuilt.
 
+**FPS2-FL, 2026-12-11 (merged; `docs/waves/FPS2-FL.md`).** First Light's pier: 96.0 ms at the
+wave's base (`f2-1-base`), 61.1 ms at its end (`f2-8-final`); 67 ms on the lead's acceptance walk
+(`acc2-fps2`, load average 1.6; the wave saw the same 67 ms level in two of its runs; the walk
+back after the pier about 65 ms; picture compared by the lead). Most of the drop is the merge of
+`gameplay-60fps` (the image and memory pools): one step alone measured 91.65 ms before that merge
+and 61.45 ms after. The wave's own: put-off end-of-pipe labels land from a `gpu-labels` thread
+when their batch and the runs before them are done (about 4 ms at the pier); a lane dispatch that
+only reads a put-off label has the queue write the word ahead (no drop at the pier, about 10 ms in
+the walk back, on few runs); step 1 (lane dispatches send live-read draws only where they store)
+showed no drop and is switched off, its plumbing left in. The lead re-ran fmt, workspace clippy,
+the workspace tests (7221/0) and the style test. The submit thread still bounds the frame and is
+never idle: draws 38 ms a frame over about 1,425 draws, dispatch waits 13%, present 4%. Open:
+`label_ahead` has no device test; device time a frame not measured since the merge; why the pier
+sits at 61 or 67 ms from run to run; `os: mutex unlock refused` still printed at start-up (32
+lines) so every walk ends `failed`; `lift thread halted thread=1 … rip=7fff000000000048` at quit,
+also in runs before this wave; step 1's leftover plumbing. Slips reported: steps not one commit
+each; twenty wait loops left running (`until ! pgrep -f` matched its own shell), stopped by the
+lead by PID.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
