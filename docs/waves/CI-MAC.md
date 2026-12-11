@@ -43,3 +43,43 @@ times):
 
 All three commits are from 2026-12-11 between 06:15 and 06:57 -0500, which matches the first
 failing push.
+
+## Done
+
+**Format.** `cargo fmt --all` rewrote exactly those four files (10 insertions, 7 deletions; no
+other change). Sizes after: 87, 100, 107 and 64 lines, all under the limits. Commit 5b78dfaf.
+
+**Clippy and tests.** Neither had a failure hidden behind the format gate: both exit 0 at
+5b78dfaf with no source change. So the wave's only code change is the formatting.
+
+## Verified (2026-12-11, this Mac, rustc 1.100.1, at 5b78dfaf)
+
+Clippy, the tests and the style test ran under the shared heavy-work lock, with another wave's
+GPU and build work on the machine. `PSXRS_VULKAN` was unset, as on the runner.
+
+| Command | Exit | Tail |
+|---|---|---|
+| `cargo fmt --all --check` | 0 | no output |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 0 | ``Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.46s`` |
+| `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --workspace --no-fail-fast` | 0 | 609 `test result: ok` lines; 6606 passed, 0 failed, 41 ignored |
+| `cargo test --release --locked -p cli --test style` | 0 | `test result: ok. 2 passed; 0 failed; 0 ignored` |
+
+## Side findings (not changed)
+
+- Cargo prints `warning: unused dependency \`runtime\`` for `crates/translator/Cargo.toml` line 9
+  during clippy. It is a manifest warning from cargo, not a rustc or clippy lint, so
+  `-D warnings` does not turn it into an error and the gate passes. The line dates from 7a7933f8
+  (W-X6); no `.rs` file in `crates/translator` names `runtime::`. Left alone: out of scope, and
+  the lead should decide whether the dependency is kept for build order.
+
+## Unproven
+
+- The hosted run itself. The toolchain is identical, so the format and clippy results carry
+  over. The test result can still differ on the runner: it has no GPU, a different macOS
+  (26.7.3, image macos-26-arm64 20261207) and Xcode, fewer cores, and a cold `target/`. Tests
+  that call `xcrun`, `codesign` and `sips` (`crates/translator/tests/arm64_*`,
+  `crates/relinker/tests/arm64_probe`, `crates/build` bundle and lift tests) depend on the
+  runner's Xcode; they were already there at the last green run (a59e9a20). 68 commits and 293
+  files under `crates/` have landed since that run without a hosted clippy or test run.
+- Next step: the lead merges `ci` into `macos`, pushes, and reads the hosted `macos` job. A
+  failure there that does not reproduce here is a runner difference and needs that job's log.
