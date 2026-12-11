@@ -36,6 +36,7 @@ mod vulkan;
 mod wave_bank;
 mod wave_flight;
 mod wave_memory;
+mod wave_program_times;
 mod wave_retire_causes;
 mod wave_run;
 mod wave_status;

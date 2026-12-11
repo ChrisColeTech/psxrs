@@ -79,7 +79,7 @@ impl WaveRunner {
         (images, samplers): WaveImages<'_, '_>,
         defer: bool,
     ) -> Result<Result<LaneRan, String>, Error> {
-        let alone = !defer;
+        let alone = !defer || super::super::wave_program_times::wanted();
         // The pieces may move (nothing in flight may use them), or it runs alone.
         if alone || !self.memory.current(sections) {
             because(if alone { "lane alone" } else { "memory moved" });
@@ -138,7 +138,9 @@ impl WaveRunner {
         let gpu = match alone {
             true => {
                 because("lane alone");
-                self.settle()?
+                let gpu = self.settle()?;
+                super::super::wave_program_times::add("lane", run.key, run.groups, gpu);
+                gpu
             }
             // Submitted before `dispatch_with` copies a stored target part back. A label
             // after it is recorded into the next run (`wave_queued.rs`), whose submit waits

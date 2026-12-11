@@ -781,3 +781,48 @@ Hy4 ties at 35. Ling 3.2 Flash (33), DeepSeek V4.1 Flash 1017 (32), ERNIE
 5.5 Flash Preview (31), Inkling 2 Small (31), and the rows under them are
 on the Hub and score below 35. MiniMax-M4, Qwen4 Max, and GLM-5.4 score
 above 35 and were not downloadable under those names.
+
+## 15. State on 2026-12-11 (after the `gameplay-60fps` merge)
+
+`origin/gameplay-60fps` is merged into `macos` (no textual conflicts). Two tests it brings
+fail on MoltenVK because the device lacks the extensions they assert
+(`extras::a_device_that_has_them_is_made_with_them_on`,
+`depth_bias::a_conservative_draw_is_made_and_covers_what_the_plain_one_does`).
+
+Landed this session, each with its 10 s window medians from `scripts/play.py firstlight-walk`:
+
+| Change | Where | Result |
+|---|---|---|
+| Kept-stream uploads sent with their batch | `render/stream_uploads.rs` | load before the pier: no more 605 ms window |
+| A target replaced, and a new one filled, with no wait | `render/target_starts.rs`, `unwaited.rs` | new targets 686 → 37 ms; pier 142 → 133 ms |
+| The write tracker answers a clean range without walking it | `access/track_clean.rs` | street first passes 3222 → 835 ms; street 250–270 → about 202 ms |
+| A dispatch's target parts copied with no wait | `stored_target_transfer.rs` | part copies 466 → 28 ms; pier 132 → 128 ms |
+| 128 draws a batch on macOS | `constants.rs` | pier 128 → 125 ms; street about 190 → about 160 ms |
+
+### 15.1 What the pier's frame is made of
+
+Measured with Metal's own tools on the 125 ms pier frame, not with our timestamps:
+
+- `MTL_HUD_ENABLED=1 MTL_HUD_LOG_ENABLED=1` (inherited by the player) logs each frame's
+  interval and GPU time: about 80 ms of GPU time a frame.
+- `xcrun xctrace record --template 'Metal System Trace' --attach <pid> --time-limit 4s`,
+  exported with `xctrace export --xpath` for `metal-gpu-intervals`, gives each encoder's
+  time. A frame: compute dispatches about 25 ms, render passes about 21 ms (fragment 13,
+  vertex 8, about 150 passes), image and buffer copies about 5 ms (about 109 of each).
+- `PSXRS_DIAG_DISPATCH_TIMES=1` (`wave_program_times.rs`) names the compute programs: lane
+  `23da689080e24b9c` over groups `[120, 68, 1]` takes about 10 ms once a frame (the tiled
+  lighting pass); about 200 dispatches of one group each take about 8 ms together.
+- `PSXRS_DIAG_PASSES=1` (`pass_causes.rs`): about 170 passes a frame at 16 draws a batch,
+  94 of them at a batch's start, 35 for a part copy, 35 for other attachments.
+- `PSXRS_DIAG_RETIRES=1`: wave settles by cause, most first: runs all in flight, label
+  landing, GDS, lane parts full, wave alone, host write.
+
+So two things hold the pier at 8 fps, and neither alone reaches 60:
+
+1. **The device's work is about 52 ms a frame.** The lighting dispatch (10 ms) and the
+   one-group dispatches (8 ms for about 200) are the first targets; then the copies.
+2. **The CPU and the device still take turns.** The frame is 125 ms against 52 ms of device
+   work: what is left of the waits is the wave stream's settles and the recorder's drains
+   and finishes.
+
+No picture was compared this session beyond the harness sheets; the pink hair is as it was.

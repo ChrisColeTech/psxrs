@@ -161,9 +161,10 @@ impl WaveRunner {
         between(device, command);
         drop(held);
         watch.mark(wave_time::Phase::Submitted);
-        if alone || super::wave_stream::checking() {
+        if alone || super::wave_stream::checking() || super::wave_program_times::wanted() {
             super::because("wave alone");
             let gpu = self.settle()?;
+            super::wave_program_times::add("wave", run.key, run.groups, gpu);
             watch.runner(gpu);
         }
         Ok(())
