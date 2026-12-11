@@ -75,9 +75,9 @@ impl Timestamps {
     pub fn read(&self, device: &ash::Device) -> Option<Duration> {
         let mut ticks = [0_u64; 2];
         let flags = vk::QueryResultFlags::TYPE_64;
+        let Pair { pool, first } = self.pair;
         // SAFETY: two 64-bit values fit `ticks`; the queries were written by the waited
         // submit.
-        let Pair { pool, first } = self.pair;
         let read = unsafe { device.get_query_pool_results(pool, first, &mut ticks, flags) };
         read.ok()?;
         Some(elapsed(ticks, self.valid_bits, self.period))
