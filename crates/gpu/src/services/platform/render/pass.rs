@@ -13,6 +13,9 @@ use std::collections::HashMap;
 
 use ash::vk;
 
+#[path = "pass_causes.rs"]
+pub(super) mod causes;
+
 use super::Target;
 use super::objects::DrawObjects;
 use crate::services::renderer::request::{Bound, DrawRequest};
@@ -68,6 +71,30 @@ impl Pass {
         }
         let mut sampled = objects.sampled_targets.iter().chain(&objects.table_targets);
         !sampled.any(|address| open.attached.contains(address))
+    }
+
+    /// Why the draw does not continue the open pass, or that it does, for the diagnostic
+    /// count (`pass_causes.rs`).
+    pub fn cause(
+        &self,
+        key: &PassKey,
+        request: &DrawRequest,
+        objects: &DrawObjects,
+        targets: &HashMap<u64, Target>,
+    ) -> &'static str {
+        let Some(open) = &self.0 else {
+            return "none open";
+        };
+        let mut sampled = objects.sampled_targets.iter().chain(&objects.table_targets);
+        match () {
+            () if open.wrote => "the draw before wrote memory",
+            () if open.key != *key => "other attachments",
+            () if !objects.parts.is_empty() => "a part copy",
+            () if counts(objects) => "counted",
+            () if outside(request, objects, targets) => "a layout change or storage target",
+            () if sampled.any(|address| open.attached.contains(address)) => "samples its target",
+            () => "continued",
+        }
     }
 
     /// The draw just recorded began this pass or continued it, and leaves it open.

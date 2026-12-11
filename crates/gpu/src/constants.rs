@@ -115,8 +115,14 @@ pub const MEASURED_PROGRAMS: usize = 1024;
 /// allocations, and one draw adds at most 64 of each. 16 draws, not 128: the device starts on
 /// a buffer's draws while the rest are still read, so a wait or an end-of-pipe write finds at
 /// most 16 left to finish (Neptunia combat: end-of-pipe waits 0.97 → 0.25 s in 10 s, the
-/// interpreter 10.5 → 9.9 ms a frame; X9-PRESENT).
+/// interpreter 10.5 → 9.9 ms a frame; X9-PRESENT). On macOS 128: a batch's end ends its
+/// render pass, and a tile GPU loads and stores every attachment at each pass (First Light's
+/// pier began 94 of its 170 passes a frame at a batch's start; 16 → 128 took its median frame
+/// from 142 to 135 ms).
+#[cfg(not(target_os = "macos"))]
 pub const BATCH_DRAWS: usize = 16;
+#[cfg(target_os = "macos")]
+pub const BATCH_DRAWS: usize = 128;
 pub const BATCH_SAMPLERS: usize = 1024;
 pub const BATCH_IMAGES: usize = 256;
 pub const BATCH_BYTES: u64 = 256 << 20;

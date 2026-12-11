@@ -114,6 +114,7 @@ pub(super) fn draw(
     let all = attached(request, objects, targets);
     let key = key(request, &all, targets)?;
     let continued = pass.continues(&key, request, objects, targets);
+    super::pass::causes::count(|| pass.cause(&key, request, objects, targets));
     if !continued {
         pass.close(device, buffer);
         super::record_draw::prepare(device, buffer, request, objects, targets)?;
