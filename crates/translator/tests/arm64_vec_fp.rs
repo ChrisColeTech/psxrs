@@ -30,6 +30,7 @@ fn the_portable_lane_adds_exactly_the_operation_s_flags() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("psxrs_cpu.h"), runtime_header()).unwrap();
     std::fs::write(folder.join("check.c"), CHECK).unwrap();
+    std::fs::write(folder.join("cases.c"), include_str!("arm64_vec_cases.c")).unwrap();
     let compile = Command::new("xcrun")
         .current_dir(&folder)
         .args([
@@ -60,6 +61,7 @@ fn the_portable_lane_adds_exactly_the_operation_s_flags() {
 /// Each case returns its own code: a flag missed, a stale host flag leaked, a mode not honoured.
 const CHECK: &str = r#"#include "psxrs_cpu.h"
 #include <stdio.h>
+#include "cases.c"
 static void put(Cpu*c,int r,float v){memcpy(c->ymm[r].bytes,&v,4);}
 static float get(Cpu*c,int r){float v;memcpy(&v,c->ymm[r].bytes,4);return v;}
 /* As the runner runs guest code: a load on the way in, a fold on the way out. */
@@ -81,5 +83,5 @@ int main(void){static Cpu c;
   c.mxcsr=0x1f80|(2<<13);divide(&c,1,3);float up=get(&c,0);
   if(!(down<up)){printf("modes %a %a\n",down,up);return 7;}
   if(fegetround()!=FE_TONEAREST){printf("host mode %d\n",fegetround());return 8;}
-  return 0;}
+  return check_packed();}
 "#;

@@ -361,6 +361,17 @@ relocks an error-checking mutex, gets EDEADLK, then unlocks twice.
 Next same bounded command uses label `r18-fl-sync-sites` and adds
 `--env PSXRS_DIAG_SYNC_THREAD=18`; rebuilt host, unchanged CPU image.
 This records call sites and condition waits to locate the originating behavior.
+Sync-site trace exited at its 30 s bound, harness/player 3400/3404 gone.
+Diagnostic checkpoint `34014501`; no sync behavior changed. The generated guest
+path locks the same default error-checking mutex twice after condition reacquisition,
+then unlocks twice. Original-instruction/console equivalence remains unproven.
+
+**R18-FL-CPU-FP** continues under standing authority, sequential CPU build/test grant:
+inspect the retained valid trace, then floating-point specialization fixtures,
+workspace gates, release host and a First Light CPU-image rebuild only after gates.
+Forced inlining was rejected and reverted for no benefit. Normal-input arm64 packed
+arithmetic passes initial output/flag comparisons and improves the bounded probe;
+real-game benefit remains unproven. See its wave doc for scope and evidence.
 
 The M7 fix plan of `docs/16-MACOS-M7-DIAGNOSIS.md` §7, owner-approved 2026-12-10. Base `macos`
 `e64a1810`. Three waves at once (lead allocation, 2026-12-10):

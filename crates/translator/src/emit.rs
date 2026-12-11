@@ -11,12 +11,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub fn runtime_header() -> String {
     format!(
-        "{}{HEADER}{}{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
+        "{}{HEADER}{}{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         crate::c_memory::MEMORY_HEADER,
         crate::c_access::ACCESS_HEADER,
         crate::c_watch::WATCH_HEADER,
         crate::c_mxcsr::MXCSR_HEADER,
         crate::c_simd::SIMD_HEADER,
+        crate::c_arm64_fp::ARM64_FP_HEADER,
         crate::c_fp_fast::FP_FAST_HEADER,
         crate::c_permute::PERMUTE_HEADER,
         crate::c_convert::CONVERT_HEADER,

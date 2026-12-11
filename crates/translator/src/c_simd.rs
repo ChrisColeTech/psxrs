@@ -4,6 +4,9 @@ pub const SIMD_HEADER: &str = r#"
 #endif
 enum { LX_VADD, LX_VSUB, LX_VMUL, LX_VDIV, LX_VMIN, LX_VMAX, LX_VSQRT };
 enum { LX_VAND, LX_VANDN, LX_VOR, LX_VXOR };
+#if defined(__aarch64__)
+static inline int lx_normal_ps(Cpu*,int,const uint8_t*,const uint8_t*,uint8_t*,uint32_t);
+#endif
 
 static inline void lx_vec_get(Cpu *c,int r,uint64_t a,uint32_t n,uint8_t *v) {
   if (r>=16) memcpy(v,&c->x87.registers[r-16].significand,n);
@@ -160,16 +163,18 @@ static inline LX_ALWAYS_INLINE void lx_vec_fp(Cpu *c,int op,int d,int ar,
   uint8_t a[32],b[32],z[32]; lx_vec_get(c,ar,aa,n,a); lx_vec_get(c,br,ba,n,b); memcpy(z,a,n);
   uint32_t lanes=scalar?1:n/ew;
 #if defined(__aarch64__)
-  /* The flags stay in FPSR, the guest's since the runner's last load, and reach MXCSR at a fold
-     (`c_mxcsr.rs`), as x86's hardware MXCSR does: reading FPSR waits for every FP operation
-     (~5 ns), twice an operation was most of First Light's busiest thread (M7.md §26.7). Only
-     a rounding mode other than the host's nearest is written, around the lanes. */
+  /* FPSR holds guest flags until a fold (`c_mxcsr.rs`); reading it waits for FP completion.
+     Only non-nearest rounding is written around the lanes (M7.md §26.7). */
   int round=lx_round_mode(c->mxcsr); if(round!=FE_TONEAREST)fesetround(round);
 #elif !defined(__wasm__)
   /* The fold first: the hardware's flags may be the guest's not yet folded. */
   lx_mxcsr_fold(c); int old_round=fegetround(),round=lx_round_mode(c->mxcsr);
   if(round!=old_round)fesetround(round);
   int held=fetestexcept(FE_ALL_EXCEPT); if(held&~lx_fp_flags(c->mxcsr))feclearexcept(held);
+#endif
+#if defined(__aarch64__)
+  int packed=!scalar&&ew==4&&lx_normal_ps(c,op,a,b,z,n);
+  if(!packed)
 #endif
   for(uint32_t i=0;i<lanes;i++) { if(ew==4) { float x,y,r; memcpy(&x,a+i*4,4);
     memcpy(&y,b+i*4,4); r=lx_fp32(c,op,x,y); memcpy(z+i*4,&r,4); }
