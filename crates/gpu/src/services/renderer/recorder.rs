@@ -156,7 +156,7 @@ impl Recorder {
     }
 
     /// Sends the draws so far; their `Done` waits for the queue to send them, then for them.
-    pub fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
+    pub fn send(&self, why: Flush) -> Result<Option<Done>, Error> {
         let sent = Arc::new(Sent {
             thread: Arc::clone(&self.thread),
             done: Mutex::new(None),

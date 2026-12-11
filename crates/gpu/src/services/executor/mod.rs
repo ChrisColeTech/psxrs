@@ -10,6 +10,7 @@ mod constant_packets;
 mod deferred;
 mod dispatch;
 mod draws;
+mod lander;
 mod memory;
 mod operation;
 mod pair;
@@ -53,8 +54,10 @@ pub struct Executor {
     left: Vec<Frame>,
     /// The occlusion count the next pixel-pipe dump writes (`memory::event`).
     occlusion: u64,
-    /// The put-off writes the last run left (`deferred_carry.rs`).
+    /// The put-off writes the runs left (`deferred_carry.rs`), and the thread that lands them
+    /// as their batches end, once there is one (`lander.rs`).
     pending: deferred::Pending,
+    lander: Option<lander::Lander>,
     /// The renderer's device work in flight, which the host's reads and the landing of the
     /// put-off writes wait for (W3); kept from the last run for `land`.
     device: Option<std::sync::Arc<dyn DeviceWrites>>,
@@ -76,7 +79,8 @@ impl Executor {
             stopped: Vec::new(),
             left: Vec::new(),
             occlusion: 0,
-            pending: deferred::Pending::new(),
+            pending: deferred::Pending::default(),
+            lander: None,
             device: None,
             more: false,
         })
@@ -102,8 +106,8 @@ impl Executor {
         self.stopped.clear();
         self.left.clear();
         self.device = renderer.device_writes();
-        let memory = Ordered::carrying(memory, std::mem::take(&mut self.pending))
-            .waiting_for(self.device.clone());
+        let memory =
+            Ordered::carrying(memory, self.pending.clone()).waiting_for(self.device.clone());
         let ran = self.run_nested(words, &memory, renderer, 0);
         let result = finished(ran, renderer, &memory, self.more);
         self.carry(memory);

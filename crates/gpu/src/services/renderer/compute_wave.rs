@@ -12,7 +12,6 @@ use shader::{ImageShape, ShaderBinary, TexelNumber, WaveModule};
 
 use super::compute_state::{DispatchState, Key, Numbers, refused};
 use super::compute_wave_images::{WaveRun, run_wave};
-use super::recorder::Recorder;
 use super::stages::words_at;
 use super::textures::integer_formats::texel_number;
 use crate::constants::tiling::{IMAGE_1D_ARRAY, IMAGE_2D_ARRAY};
@@ -67,9 +66,12 @@ impl DispatchState {
         key: &Key,
         binary: &ShaderBinary,
         groups: [u32; 3],
-        (memory, recorder): (&dyn GuestAccess, &Recorder),
+        (memory, recorder, before): super::live_reads::With<'_>,
         hash: u64,
     ) -> Result<Option<String>, Error> {
+        // The wave model, and the checked path after it, may write guest memory anywhere:
+        // the draws that read it as they run go to the queue first.
+        before(None)?;
         let DispatchState {
             context,
             compute,

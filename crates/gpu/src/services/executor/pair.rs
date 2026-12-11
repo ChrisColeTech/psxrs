@@ -41,8 +41,8 @@ impl Executor {
         self.stopped.clear();
         self.left.clear();
         self.device = renderer.device_writes();
-        let ordered = Ordered::carrying(memory, std::mem::take(&mut self.pending))
-            .waiting_for(self.device.clone());
+        let ordered =
+            Ordered::carrying(memory, self.pending.clone()).waiting_for(self.device.clone());
         let memory = &ordered;
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self

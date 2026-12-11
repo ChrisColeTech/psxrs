@@ -88,6 +88,16 @@ impl WaveFlight {
 }
 
 impl DeviceWrites for WaveFlight {
+    /// The last run sent, while any is in flight: the queue ran every one before it first.
+    fn sent(&self) -> Option<crate::services::completion::Done> {
+        if !self.flying.load(Ordering::Acquire) {
+            return None;
+        }
+        let held = self.lock();
+        let stream = held.as_ref().filter(|stream| stream.in_flight())?;
+        stream.last.clone()
+    }
+
     fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error> {
         // What the last holder of the lock left is what a lock taken now would find; while
         // one holds it, this is set.

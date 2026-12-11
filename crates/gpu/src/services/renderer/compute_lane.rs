@@ -9,13 +9,11 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
-use os::GuestAccess;
 use shader::{DispatchModule, ShaderBinary, compile_lane};
 
 use super::compute_lane_for::COMPILES;
 use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
 use super::compute_state::{DispatchState, Key};
-use super::recorder::Recorder;
 use crate::model::Error;
 use crate::services::platform::{Compute, WaveRunner};
 
@@ -64,10 +62,12 @@ impl DispatchState {
         key: &Key,
         binary: &ShaderBinary,
         groups: [u32; 3],
-        (memory, recorder): (&dyn GuestAccess, &Recorder),
+        (memory, recorder, before): super::live_reads::With<'_>,
         hash: u64,
     ) -> Result<bool, Error> {
-        let Some(sections) = memory.sections() else {
+        // No put-off write lands for this: the device reads only the dispatch's ranges, and
+        // those that reach one of them land before it is recorded (`land_reached`).
+        let Some(sections) = memory.sections_for(0, 0) else {
             self.lane
                 .tell(hash, "guest memory isn't kept as sections here");
             return Ok(false);
@@ -129,12 +129,13 @@ impl DispatchState {
                 compiled: &wanted,
             };
             let images = !module.resources().images.is_empty();
+            // With images it may store to any of them: the draws that read live go first.
             let mut device = match images || !module.resources().built_images.is_empty() {
-                true => Some(recorder.device()?),
+                true => before(None).and_then(|()| recorder.device()).map(Some)?,
                 false => None,
             };
-            let parts = (&mut *runner, &mut *texels);
-            match run_lane(parts, &run, (memory, sections), device.as_deref_mut())? {
+            let (parts, device) = ((&mut *runner, &mut *texels), device.as_deref_mut());
+            match run_lane(parts, &run, (memory, sections), device, &mut *before)? {
                 Lane::Ran { gpu, .. } => {
                     super::compute_lane_times::add(hash, gpu);
                     lane.last.insert(key.clone(), wanted);

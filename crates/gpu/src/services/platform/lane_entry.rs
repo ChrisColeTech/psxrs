@@ -68,8 +68,9 @@ pub fn execute_lane(
             gds,
             compiled: &wanted,
         };
-        let parts = (&mut runner, &mut cache);
-        match run_lane(parts, &run, (guest, sections), Some(&mut device))? {
+        let (parts, device) = ((&mut runner, &mut cache), Some(&mut device));
+        // No draw is queued here: nothing goes before it.
+        match run_lane(parts, &run, (guest, sections), device, &mut |_| Ok(()))? {
             Lane::Ran {
                 direct,
                 copied,

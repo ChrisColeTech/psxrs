@@ -32,6 +32,15 @@ impl Completion for Sent {
         done.map_or(Ok(()), |done| done.wait())
     }
 
+    /// Waits for the recording thread to send the batch, not for the device.
+    fn sent(&self, _: u64) -> Result<(), Error> {
+        let sent = self.done.lock().map(|held| held.is_some());
+        match sent {
+            Ok(true) => Ok(()),
+            _ => self.thread.drain().map_err(Error::from),
+        }
+    }
+
     /// Sent by the queue, and done on the device (or failed, or a lock that can't say: then
     /// `wait` decides).
     fn is_done(&self, _: u64) -> bool {
