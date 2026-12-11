@@ -35,6 +35,30 @@ verification and remaining work. docs/19 is the previous wrap.
 The remaining work packages and falsifiers below still guide the work, but do not
 reopen the completed fixes or treat old source findings as unresolved by default.
 
+### Execution update, 2026-12-11 (end of day): where each package stands
+
+This roadmap is the plan the lead works from. Every brief names its work package, and
+quotes that package's gate and falsifier as the wave's own. The lead did not do that for
+the waves below (owner's correction, 2026-12-11); the mapping was made afterwards. Ledger
+rows in docs/14 hold each wave's numbers. First Light's pier: 133 ms a frame at the day's
+base, 61 to 67 ms on `macos` at `8f471196`.
+
+| Package | Waves, 2026-12-11 | State | Left |
+|---|---|---|---|
+| WP0 | each frame-rate wave's base profile and Metal trace | met for the pier at `8f471196` (`docs/waves/FPS3-FL.md`, `DEV3-FL.md`) | repeat after each merge; the pier's two levels (61 and 67 ms on one binary) are unexplained |
+| WP1 | GFX2-FL (a store through a larger T# remakes the target) | no open resource row known | — |
+| WP2 | lead's own work (uploads, target replace, part copies), FPS-FL, FPS2-FL, the image pools from `gameplay-60fps` | merged; gate not met as written: no run was an interleaved A/B, and lane-pool, ring and run capacities were raised together (FPS-FL), which the falsifier warns about | about 17 ms a frame of waits in dispatches (`hazard-retire` 6.4, fences 2.3, recorder drain 3.0); `label_ahead` has no device test; re-measure whether the raised capacities gain throughput or only residency |
+| WP3 | FPS3-FL (running) | 61.4 to 57.8 ms by the wave, not accepted | draw preparation is spread under 1 ms a part and no draw repeats the frame before's; the wave names preparing draws on more than one thread; pass reasons are counted (`PSXRS_DIAG_PASSES`) but no pass was lengthened |
+| WP4 | DEV3-FL (running) | base trace only: render encoders 18 ms over 133 passes, the lighting lane 9 ms, one-group dispatches 5.5 ms, image copies 3.4 ms | all of it; the full GPU frame must fit 16.7 ms |
+| WP5 | GFX-FL, GFX2-FL | five artifacts fixed with fixtures and captures | the per-title checklist of categories does not exist; only the pier, the opening cutscene and the first street were seen, so later locations, particles, streamed mips and scene changes are unseen; the intro's intermittent Metal hang (ledger) |
+| WP6 | FPS-FL (packed float32 and moves at the call site, no nap), FAULT-FL (running: the refused unlock, the halt at quit, timestamp pools) | guest render thread 42 to 54 ms busy a frame, off the critical path today | direct-memory sharing fixture; import coverage on longer routes; the guest thread becomes the bound once WP3 and WP4 land |
+| WP7 | none | not started | all of it, then §11 on both titles |
+
+Order from here, by this roadmap's own rules: WP4 is mandatory and the furthest from its
+budget; WP3's large step (more than one thread preparing draws) and WP2's remaining waits
+come with it; WP5's checklist is written before any claim that the picture is complete;
+WP7 is last. Second Son stays deferred until First Light meets its gates.
+
 ## 1. Executive status and decision
 
 **Neither title has met the gameplay gate.** First Light is controllable at the pier, with
