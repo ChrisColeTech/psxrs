@@ -45,10 +45,6 @@ pub(super) struct Binds {
     /// Draws are made on the command thread (`PSXRS_DIAG_BIND=0`, or a draw survey, which
     /// goes on past a refused draw).
     inline: bool,
-    /// A job handed off late since the last drain (`hand_off_late`).
-    late: bool,
-    /// A dispatch handed off late whose put-off runs no send behind it covers yet.
-    pub unsent: bool,
 }
 
 fn locked<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -79,8 +75,6 @@ impl Binds {
             looker: Arc::new(Mutex::new(looker)),
             ends,
             inline: off || survey,
-            late: false,
-            unsent: false,
         })
     }
 
@@ -119,14 +113,12 @@ impl Binds {
 
     /// Waits for every draw handed off (for `why`, counted), answering the first refused.
     pub fn drain(&mut self, why: &'static str) -> Result<(), Error> {
-        self.lender.drain(why)?;
-        (self.late, self.unsent) = (false, false);
-        Ok(())
+        self.lender.drain(why)
     }
 
     /// The pool and live reads, once every draw handed off has been made.
     pub fn now(&mut self, why: &'static str) -> Result<MutexGuard<'_, BindState>, Error> {
-        self.drain(why)?;
+        self.lender.drain(why)?;
         Ok(locked(&self.state))
     }
 }
@@ -189,9 +181,6 @@ fn named(error: Error, (vertex, pixel): (u64, u64)) -> Error {
         other => other,
     }
 }
-
-#[path = "binds_late.rs"]
-mod late;
 
 #[cfg(test)]
 #[path = "tests/binds.rs"]

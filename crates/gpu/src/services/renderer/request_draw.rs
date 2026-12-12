@@ -99,7 +99,7 @@ impl DeviceRenderer {
         // contents belong to the guest, never to a host zero.
         let needs_gds = vertex.module.gds.is_some() || pixel.module.gds.is_some();
         let gds = match needs_gds {
-            true => Some(self.compute().gds_buffer()?),
+            true => Some(self.compute.gds_buffer()?),
             false => None,
         };
         // A pixel program with no render-target export writes no colour: its target is there

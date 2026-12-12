@@ -67,7 +67,7 @@ impl DeviceRenderer {
             preserves_special_floats: context.supported.preserves_special_floats,
             rounds_each_operation: context.rounds_each_operation,
             tables: kept_tables::KeptTables::default(),
-            compute: Arc::new(std::sync::Mutex::new(compute)),
+            compute,
             watch: watch::Watch::default(),
             gds_draws: false,
             kept,

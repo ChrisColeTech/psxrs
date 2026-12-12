@@ -132,24 +132,6 @@ impl Lender {
         })
     }
 
-    /// Queues `job` with `memory` on the first thread, after the first stages before it; it
-    /// runs once the second thread has ended every second stage queued before it, so it comes
-    /// after every job handed off before it and before every one after it (ISSREF item 8b).
-    pub fn lend_barrier(
-        &mut self,
-        memory: &dyn GuestAccess,
-        job: impl FnOnce(&dyn GuestAccess) -> Result<(), Error> + Send + 'static,
-    ) -> Result<(), Error> {
-        let second = self.threads.get(1).cloned();
-        let first = move |memory: &dyn GuestAccess| {
-            if let Some(second) = &second {
-                second.drain()?;
-            }
-            job(memory)
-        };
-        self.lend_staged(memory, first, |_, ()| Ok(()))
-    }
-
     /// Returns once every job handed off has ended on every thread, answering the first that
     /// failed (again at each later drain: a thread runs nothing after it). With none handed
     /// off since the last drain, it returns at once.

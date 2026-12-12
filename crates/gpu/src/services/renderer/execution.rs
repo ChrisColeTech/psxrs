@@ -1,4 +1,3 @@
-use super::compute_late::locked;
 use super::{DeviceRenderer, Dispatch, Draw, Error, Registers, Renderer, draw_log};
 use crate::services::completion::Done;
 use crate::services::executor::QueuedWrite;
@@ -35,36 +34,30 @@ impl Renderer for DeviceRenderer {
     /// the queue orders what comes after them, and the host's reads wait for them only where
     /// they may write (`device_writes`). No draw is handed off while a run is open: a dispatch
     /// waits for the draws before it, and this comes before the draws after it.
-    /// After a dispatch made later, this waits for it first (`compute_late.rs`).
     fn dispatches_done(&mut self) -> Result<(), Error> {
-        self.send_dispatches(None)
-    }
-
-    /// As `dispatches_done`, but behind a dispatch made later, as the draw is.
-    fn dispatches_before_draw(&mut self, memory: &dyn GuestAccess) -> Result<(), Error> {
-        self.send_dispatches(Some(memory))
+        self.compute.send()
     }
 
     fn device_writes(&self) -> Option<std::sync::Arc<dyn crate::services::executor::DeviceWrites>> {
         let flight: std::sync::Arc<dyn crate::services::executor::DeviceWrites> =
-            self.compute().flight.clone();
+            self.compute.flight.clone();
         Some(flight)
     }
 
     fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
         self.binds.drain("a queued write")?;
         self.before_queued(&write)?;
-        self.compute().after(write)
+        self.compute.after(write)
     }
 
     fn queued_word(&self, address: u64) -> Option<Option<u32>> {
-        self.compute().queued_word(address)
+        self.compute.queued_word(address)
     }
 
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
         let mut state = self.binds.now("a finish")?;
         crate::services::platform::because("batch finish");
-        locked(&self.compute).settle()?;
+        self.compute.settle()?;
         // A batch's end is a CPU-visible point: no texture read of the next one is the same.
         state.pool.forget_textures();
         state.live.clear();
@@ -92,7 +85,7 @@ impl Renderer for DeviceRenderer {
     /// live stay marked: a later packet's write still waits for them.
     fn end_buffer(&mut self) -> Result<(), Error> {
         self.binds.drain("a buffer's end")?;
-        self.compute().send()?;
+        self.compute.send()?;
         self.send(Flush::BufferEnd).map(|_| ())
     }
 
@@ -117,9 +110,9 @@ impl Renderer for DeviceRenderer {
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
         self.binds.now("a GDS transfer")?.live.clear();
         crate::services::platform::because("gds");
-        self.compute().settle()?;
+        self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
-        self.compute().gds_write(offset, bytes)
+        self.compute.gds_write(offset, bytes)
     }
 
     /// A packet that consumes the GDS: every draw before it is done, then the bytes the shaders
@@ -127,9 +120,9 @@ impl Renderer for DeviceRenderer {
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
         self.binds.now("a GDS transfer")?.live.clear();
         crate::services::platform::because("gds");
-        self.compute().settle()?;
+        self.compute.settle()?;
         self.recorder.finish(Flush::Wait)?;
-        self.compute().gds_read(offset, bytes)
+        self.compute.gds_read(offset, bytes)
     }
 
     /// GNM's compute dispatches (`compute.rs`), once the draws before them have read their
@@ -140,17 +133,19 @@ impl Renderer for DeviceRenderer {
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        // Made here once the draws before it are, or later behind them (`compute_late.rs`).
-        let late = self.late_dispatches();
-        if !late {
-            self.binds.drain("a dispatch")?;
-        }
+        self.binds.drain("a dispatch")?;
         // A dispatch may write guest memory, on the device or after it ends: the draws that
         // read it live where it stores go to the queue first (`LiveReads::before_dispatch`,
         // asked once its stores are known), and each submission waits there for the one
-        // before it (`platform/queue.rs`), so the device runs them first. One that writes
-        // guest memory back leaves no texture read before it good (`Prepared::run`).
-        let ran = self.dispatch_compute(registers, dispatch, memory, late);
+        // before it (`platform/queue.rs`), so the device runs them first.
+        let ran = self.dispatch_compute(registers, dispatch, memory);
+        // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
+        // with no memory write and no stored image leaves every texture read good.
+        if (ran.is_err() || self.compute.wrote)
+            && let Ok(mut state) = self.binds.now("a dispatch")
+        {
+            state.pool.forget_textures();
+        }
         self.watch.check(memory, "a compute dispatch");
         ran
     }
