@@ -11,6 +11,9 @@ use os::{GuestAccess, RegistryError};
 use super::Lender;
 use crate::model::Error;
 
+#[path = "lent_memory_staged.rs"]
+mod staged;
+
 /// Memory that counts reads, and those made after it was told it is gone.
 #[derive(Default)]
 struct Memory {
