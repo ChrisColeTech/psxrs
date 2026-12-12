@@ -97,6 +97,12 @@ pub trait Renderer {
         self.dispatches_done()
     }
 
+    /// Whether the renderer puts a dispatch behind the draws handed off before it itself, so
+    /// the executor need not wait for their reads at the dispatch's packet.
+    fn orders_dispatches(&self) -> bool {
+        false
+    }
+
     /// A packet's write of guest memory after the dispatches put off: true when the device
     /// makes it once they end, in order with them; false when none is put off, and the
     /// executor makes it itself.

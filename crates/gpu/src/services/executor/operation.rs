@@ -22,7 +22,9 @@ impl Executor {
         let stop = |reason: String| Error::command(0, reason);
         let registers = pm4::register_write(opcode, body);
         // Draws handed off read their memory before anything may write it or wait for it.
-        if registers.is_none() && super::reads_order::waits_for_reads(opcode, body) {
+        // A renderer that puts a dispatch behind its draws itself is not waited for here.
+        let ordered = opcode == DISPATCH_DIRECT && renderer.orders_dispatches();
+        if registers.is_none() && !ordered && super::reads_order::waits_for_reads(opcode, body) {
             renderer.reads_done(super::reads_order::why(opcode))?;
         }
         // Dispatches in a row may run together; anything else may read or write what they

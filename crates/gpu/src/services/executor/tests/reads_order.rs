@@ -56,6 +56,8 @@ struct Binding {
     /// The draws not yet read at each dispatch, send and finish.
     pending_at: Vec<(&'static str, usize)>,
     whys: Vec<&'static str>,
+    /// Whether it puts dispatches behind its draws itself (`Renderer::orders_dispatches`).
+    orders: bool,
 }
 
 impl Binding {
@@ -96,6 +98,9 @@ impl Renderer for Binding {
         self.note("send");
         Ok(None)
     }
+    fn orders_dispatches(&self) -> bool {
+        self.orders
+    }
     fn reads_done(&mut self, why: &'static str) -> Result<(), Error> {
         self.whys.push(why);
         self.lender.drain(why)
@@ -122,7 +127,22 @@ fn binding(memory: &Memory) -> Binding {
         seen: Arc::default(),
         pending_at: Vec::new(),
         whys: Vec::new(),
+        orders: false,
     }
+}
+
+/// A renderer that puts a dispatch behind its draws itself is not waited for at its packet.
+#[test]
+fn a_dispatch_the_renderer_orders_itself_does_not_wait_for_the_reads() {
+    let memory = Memory::default();
+    let mut renderer = binding(&memory);
+    renderer.orders = true;
+    let words = [draw(), packet(DISPATCH_DIRECT, &[1, 1, 1, 1]), draw()].concat();
+    let mut executor = Executor::new().unwrap();
+    executor.run(&words, &memory, &mut renderer).unwrap();
+    let end = "a submission's end";
+    assert_eq!(renderer.whys, [end, end]);
+    assert_eq!(renderer.pending_at[0], ("dispatch", 1));
 }
 
 /// A submission's buffers share its memory: the draws of one that more follow are not waited

@@ -84,6 +84,10 @@ impl Renderer for Describing<'_> {
         self.0.dispatches_before_draw(memory)
     }
 
+    fn orders_dispatches(&self) -> bool {
+        self.0.orders_dispatches()
+    }
+
     fn after_dispatches(&mut self, write: super::executor::QueuedWrite) -> Result<bool, Error> {
         self.0.after_dispatches(write)
     }
