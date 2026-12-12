@@ -62,15 +62,13 @@ fn seed(renderer: &mut DeviceRenderer, image: &TargetImage) -> Result<(), Error>
 }
 
 /// Runs `record`'s draw `repeat` times on the selected device, reading guest memory from
-/// `memory` (which must hold the record's blobs at their addresses). A run is `burst` draws
-/// one after another in one batch (at least one), the drawn targets put back only before
-/// the first: an idle device runs a lone pass slower than a title's busy one does, so the
-/// later passes of a burst are the ones to time, and only a burst of one leaves the
+/// `memory` (which must hold the record's blobs at their addresses). A run is the one draw
+/// alone in its batch, the drawn targets put back before it, so every run leaves the
 /// record's own picture.
 pub fn execute_draw_record(
     record: &DrawRecord,
     memory: &dyn GuestAccess,
-    (repeat, burst): (u32, u32),
+    repeat: u32,
 ) -> Result<DrawReplay, Error> {
     let context = Arc::new(Context::create_selected()?);
     let mut renderer = DeviceRenderer::create(&context, &None)?;
@@ -85,9 +83,7 @@ pub fn execute_draw_record(
         }
         take_batch_times();
         let started = Instant::now();
-        for _ in 0..burst.max(1) {
-            Renderer::draw(&mut renderer, &registers, &record.draw, memory)?;
-        }
+        Renderer::draw(&mut renderer, &registers, &record.draw, memory)?;
         Renderer::finish(&mut renderer, Flush::Wait)?;
         let host = started.elapsed();
         let batches = take_batch_times();

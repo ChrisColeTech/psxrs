@@ -16,6 +16,7 @@ mod driver_settings;
 mod extras;
 mod gds;
 mod graphics;
+mod group_memory;
 mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
@@ -65,7 +66,7 @@ pub use vulkan::{execute_compute, execute_wave};
 pub(crate) use wave_bank::WaveBank;
 pub(crate) use wave_flight::WaveFlight;
 pub(crate) use wave_retire_causes::because;
-pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
+pub(crate) use wave_run::{LaneDispatch, LaneRan, LaneRange, WaveDispatch, WaveImages, WaveRunner};
 
 // The tests' own guest memory.
 #[cfg(test)]

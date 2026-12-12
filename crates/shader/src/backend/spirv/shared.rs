@@ -2,9 +2,9 @@
 //! end reads 0 and writes nothing, as the console's LDS does past the group's allocation;
 //! the array is never indexed past its end, which Vulkan leaves undefined.
 
-use rspirv::spirv::{Scope, SelectionControl, StorageClass, Word};
+use rspirv::spirv::{Op, Scope, SelectionControl, StorageClass, Word};
 
-use super::{Emitter, backend_error};
+use super::{Emitter, Half, backend_error};
 use crate::model::{Error, Operation, SharedOp, ValueId, ValueKind};
 
 /// Whether a program touches the group's shared memory (not the Global Data Share).
@@ -44,6 +44,10 @@ impl Emitter<'_> {
                 "shared memory in a group that has none".into(),
             ));
         }
+        // A cut's second half keeps it in the group-memory buffer (`group_memory.rs`).
+        if self.declare_group_buffer(dwords) {
+            return Ok(());
+        }
         let word = self.types.word;
         let length = self.builder.constant_bit32(word, dwords);
         let array = self.builder.type_array(word, length);
@@ -54,7 +58,8 @@ impl Emitter<'_> {
         Ok(())
     }
 
-    /// Whether `dword` is inside the array, and the index to use: `dword`, or 0 past it.
+    /// Whether `dword` is inside the array, and the index to use: `dword`, or 0 past it. In a
+    /// cut's second half, at the group's place in the group-memory buffer (`group_memory.rs`).
     fn shared_place(&mut self, dword: ValueId) -> Result<(Word, Word, Word), Error> {
         let (variable, element, dwords) = self
             .shared
@@ -73,11 +78,16 @@ impl Emitter<'_> {
             .builder
             .select(word, None, inside, index, zero)
             .map_err(backend_error)?;
-        let pointer = self
-            .builder
-            .access_chain(element, None, variable, [index])
-            .map_err(backend_error)?;
-        Ok((inside, pointer, zero))
+        let pointer = match self.half {
+            Some((Half::Second, ..)) => {
+                let start = self.group_start()?;
+                let placed = self.instruction(Op::IAdd, word, &[start, index])?;
+                self.builder
+                    .access_chain(element, None, variable, [zero, placed])
+            }
+            _ => self.builder.access_chain(element, None, variable, [index]),
+        };
+        Ok((inside, pointer.map_err(backend_error)?, zero))
     }
 
     pub(super) fn shared_word(&mut self, index: usize, dword: ValueId) -> Result<(), Error> {

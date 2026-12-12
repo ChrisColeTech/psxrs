@@ -153,6 +153,26 @@ fn only_a_tested_depth_target_is_unchanged() {
     assert_eq!(request.unchanged_depth(), None, "a stencil clear");
 }
 
+/// A colour target is unchanged by a draw whose exports into it are all masked off, with no
+/// start value to fill it with.
+#[test]
+fn only_a_masked_off_colour_target_is_unchanged() {
+    let mut request = into(RED, false);
+    assert_eq!(
+        request.unchanged_colors(),
+        Vec::<u64>::new(),
+        "it writes red"
+    );
+    request.color_mut().blend.write_mask = 0;
+    assert_eq!(request.unchanged_colors(), vec![AT]);
+    request.color_mut().start = Some(GREEN);
+    assert_eq!(
+        request.unchanged_colors(),
+        Vec::<u64>::new(),
+        "a start value fills it"
+    );
+}
+
 /// Two draws that sample the depth they only test against (First Light's sea, DEV5-FL):
 /// where the device copies the plane for the first, the second uses that copy and continues
 /// its render pass; a depth write between them ends both.

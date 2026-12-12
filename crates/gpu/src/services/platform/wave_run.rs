@@ -33,7 +33,7 @@ mod queued;
 
 use batch::{Described, PARAMS, STORAGE, between, write_buffers, write_samplers};
 pub(super) use batch::{stream_barrier, to_host};
-pub(crate) use lane::{LaneDispatch, LaneRange};
+pub(crate) use lane::{LaneDispatch, LaneRan, LaneRange};
 
 /// One dispatch of a wave-model module.
 pub(crate) struct WaveDispatch<'a> {

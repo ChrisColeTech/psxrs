@@ -181,6 +181,7 @@ impl Emitter<'_> {
             let primitive = self.instruction(Op::ULessThan, boolean, &[index, primitives])?;
             self.when(primitive, |this| this.write_primitive(index))?;
         }
+        self.copy_last_state()?; // a cut's first half (`group_memory.rs`)
         self.builder.ret().map_err(backend_error)
     }
 }

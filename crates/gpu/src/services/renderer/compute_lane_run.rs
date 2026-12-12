@@ -13,10 +13,12 @@ use std::time::Duration;
 use ash::vk;
 use os::GuestAccess;
 use os::sections::GuestSections;
-use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, Work};
+use shader::{DispatchMemory, DispatchModule, DispatchSize, OtherWork, Work};
 
-pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
-use super::compute_lane_for::{degamma, image_tables, lane_ranges, lane_stores, untyped_formats};
+use super::compute_lane_cut as cut;
+use super::compute_lane_for::untyped_formats;
+pub(crate) use super::compute_lane_for::{COMPILES, LaneFor, uses_gds};
+use super::compute_lane_for::{degamma, image_tables, known_dwords, lane_ranges, lane_stores};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
 use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
@@ -31,8 +33,9 @@ pub(crate) struct LaneRun<'a> {
     pub key: u64,
     pub user: &'a [u32],
     pub groups: [u32; 3],
-    /// The guest's GDS, for a module that uses it.
+    /// The guest's GDS, for a module that uses it; the group memory, for a cut one.
     pub gds: Option<vk::Buffer>,
+    pub group: Option<vk::Buffer>,
     /// What the module was compiled for.
     pub compiled: &'a LaneFor,
 }
@@ -52,14 +55,6 @@ pub(crate) enum Lane {
     Again(LaneFor),
     /// The lane path can't take this dispatch, and why: it goes to the wave model.
     Refused(String),
-}
-
-/// Whether the module uses the Global Data Share.
-pub(crate) fn uses_gds(module: &DispatchModule) -> bool {
-    let block = module.program().block.iter();
-    block
-        .clone()
-        .any(|op| matches!(op, Operation::Shared { gds: true, .. }))
 }
 
 /// Runs `run` over guest memory. A render `device` is needed only for a module with images.
@@ -91,23 +86,23 @@ pub(crate) fn run_lane(
         Ok(stores) => stores,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
-    let compiled = (
-        &run.compiled.formats,
-        &run.compiled.tables,
-        &run.compiled.stores,
-    );
-    if (&formats, &tables, &stores) != compiled {
-        return Ok(Lane::Again(LaneFor {
-            formats,
-            tables,
-            stores,
-            ..run.compiled.clone()
-        }));
-    }
     let bindings = match module.buffer_memory(run.user, &mut read) {
         Ok(bindings) => bindings,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
+    // Its constant loads proven in range (`known_dwords`): compiled for what is known.
+    let lengths = known_dwords(module, &bindings);
+    let held = run.compiled;
+    let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
+    if (&formats, &tables, &stores, &lengths) != compiled {
+        return Ok(Lane::Again(LaneFor {
+            formats,
+            tables,
+            stores,
+            lengths,
+            ..held.clone()
+        }));
+    }
     let others = OtherWork {
         same_queue: Work::Known(Vec::new()),
         other_queues: Work::Known(Vec::new()),
@@ -128,7 +123,7 @@ pub(crate) fn run_lane(
     let numbers = texel_numbers(module, &inputs);
     let orders = lane_orders(module, &inputs, device.as_deref())?;
     // And for the samplers that force sRGB decoding (`degamma.rs`).
-    let (degamma, held) = (degamma(&inputs), run.compiled);
+    let degamma = degamma(&inputs);
     if (&numbers, &orders, &degamma) != (&held.numbers, &held.orders, &held.degamma) {
         return Ok(Lane::Again(LaneFor {
             numbers,
@@ -137,6 +132,7 @@ pub(crate) fn run_lane(
             stores,
             orders,
             degamma,
+            lengths,
         }));
     }
     let ranges = lane_ranges(module, &inputs);
@@ -157,12 +153,15 @@ pub(crate) fn run_lane(
         ranges: &ranges,
         words: (inputs.resources.words_binding).map(|it| (it, &inputs.words[..])),
         gds,
+        group: None,
     };
+    // Itself, or a cut module's two halves (`compute_lane_cut.rs`).
+    let lanes = &cut::halves(lane, module, run.group)[..];
     let (ran, images) = match device {
         None if inputs.images.is_empty() && inputs.samplers.is_empty() => {
             let defer = !super::compute_lane_times::wanted();
             before(None)?; // By its stores alone measured no drop (FPS2-FL step 1).
-            (runner.run_lane(&lane, sections, (&mut [], &[]), defer)?, 0)
+            (cut::run(runner, lanes, sections, (&mut [], &[]), defer)?, 0)
         }
         None => {
             let text = "a lane-path program that reads images, with no render device to hold them";
@@ -176,7 +175,7 @@ pub(crate) fn run_lane(
             let defer = found.written.is_empty() && !super::compute_lane_times::wanted();
             let (ran, keep) =
                 device.dispatch_kept(&found.images, &found.samplers, |images, samplers| {
-                    runner.run_lane(&lane, sections, (images, samplers), defer)
+                    cut::run(runner, lanes, sections, (images, samplers), defer)
                 });
             if defer {
                 runner.retain(keep);
