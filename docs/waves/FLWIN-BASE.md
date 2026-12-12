@@ -688,3 +688,21 @@ No speed arms or GPU edits. Checkpoint on safety/blocker, proof or 75 min.
   failed writes name file and guest error. Polling keeps front deadlines and
   asynchronous detach; only join finished handle after detach, never treat
   runtime failure as a surface failure.
+* F6 Windows compiled probe `PSXRS_LIFT_PROBE=1 cargo test --locked -p cli
+  --bin psxrs-build f6_distinguishes` (all probes TEMP/TMP under target, 900 s):
+  56612 → 65040 fixture index corrected for sorted host table; 69396 → 65636
+  red missing totals. New CLI reports final paired and unpaired counts after
+  worker shutdown, independent of capped sites; JSON/Markdown carry first sample
+  and totals. Conservative same-thread TLS, same ID/object/epoch, clear on
+  intervening attempt, wait or destroy. Static-unlock EPERM also reported.
+  `-- f6_distinguishes round_trip::mutexes round_trip::cond_races --test-threads=1`
+  65676 → 57128 3 pass: probe exactly 2 paired and 5 raw including second
+  unlock, reacquire, busy try, destroy/reuse and another thread. Both runner and
+  host returned expected errnos. No change to ownership or raw fault matching.
+* `py -m unittest discover -s scripts -p 'test_play*.py'` 134 passed (60 s);
+  `cargo fmt -p <name> --check` via workspace metadata one at a time (900 s)
+  62872 → package 60276, front 68968, config 34408, input 69908, cli 65260,
+  gpu 71184, os 34356, shader 67836, loader 71048, relinker 65780,
+  translator 71020, runtime 66920, runtime_native 68112, all 0.
+  `cargo clippy --workspace --locked --all-targets -- -D warnings` 68820 →
+  62684 0 (1800 s).

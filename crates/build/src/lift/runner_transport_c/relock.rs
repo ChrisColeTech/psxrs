@@ -10,9 +10,15 @@ static _Thread_local Relock relock;
    nested relock can only lose the hint (the ordinary diagnostic then wins). */
 static volatile LONG epochs[LX_THREADS];
 static volatile LONG*epoch_of(uint64_t m){return &epochs[(m>>7)%LX_THREADS];}
+static volatile LONG sync_unpaired,sync_paired;
+static void report_relocks(void){
+ if(!sync_paired&&!sync_unpaired)return;
+ char text[160];DWORD wrote;
+ int n=snprintf(text,sizeof text,"lift image: F6 totals: paired %ld unpaired %ld (EDEADLK, release 0, EPERM; unpaired EPERM)\n",
+  sync_paired,sync_unpaired);
+ WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}
 static void sync_refused(uint64_t id,uint64_t m,uint64_t word,uint64_t caller,uint64_t lock,uint64_t release){
- static volatile LONG ordinary,paired;
- LONG count=InterlockedIncrement(lock?&paired:&ordinary);
+ LONG count=InterlockedIncrement(lock?&sync_paired:&sync_unpaired);
  if(count>32&&(count&(count-1)))return;
  char text[320];DWORD wrote;
  int n=snprintf(text,sizeof text,"lift image: %s (F6): thread %llu mutex %llx word %llx caller %llx count %ld",

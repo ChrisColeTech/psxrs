@@ -90,7 +90,7 @@ pub fn source(manifest: &NativeManifest, entry: u64) -> Result<String, LiftError
          output(\"DONE %u %u %llx %llx %llx %u %llx %llx %u\\n\",c.halted,c.boundary_hit,\
          (unsigned long long)c.boundary_address,(unsigned long long)c.boundary_callsite,\
          (unsigned long long)c.unsupported_address,c.unsupported_class,(unsigned long long)c.rip,\
-         (unsigned long long)c.dispatch_source,c.dispatch_kind);stop_threads();\
+         (unsigned long long)c.dispatch_source,c.dispatch_kind);stop_threads();report_relocks();\
          if(c.halted==1&&c.unsupported_address&&c.unsupported_address<LX_GUEST_SIZE){{fprintf(stderr,\
          \"demand target=%llx source=%llx kind=%u caller=%llx rax=%llx bytes=\",\
          (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,\

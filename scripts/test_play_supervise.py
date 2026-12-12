@@ -8,6 +8,8 @@ from unittest.mock import Mock, patch
 
 import play_lift
 import play_lift_run
+import play_report
+import play_result
 import play_supervise
 import quiet_play
 from play_watch import Stop
@@ -86,6 +88,14 @@ class Safety(unittest.TestCase):
         self.run.process.poll.return_value = 1
         self.guard.check(1000)
         self.pipe.assert_not_called()
+
+    def test_totals_are_not_sample_counts_and_do_not_clear_faults(self):
+        self.output.write_text('lift image: mutex relock sequence (F6): thread 7 count 32\n'
+                               'lift image: mutex unlock refused 80020001 by the image (F6)\n'
+                               'lift image: F6 totals: paired 71 unpaired 1 '
+                               '(EDEADLK, release 0, EPERM; unpaired EPERM)\n')
+        self.assertIn('paired 71 unpaired 1', play_report.relocks(self.folder)[-1])
+        self.assertEqual(len(play_result.runtime_faults(self.folder)), 1)
 
     def test_windows_only_and_not_in_player_environment(self):
         with patch.dict(os.environ, {'PSXRS_FL60_SUPERVISE': '1'}, clear=True):

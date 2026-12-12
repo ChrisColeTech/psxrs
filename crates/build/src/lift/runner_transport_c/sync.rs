@@ -98,9 +98,10 @@ static int answers_sync(Cpu*c,uint32_t x){if(x<sync_low||x>sync_high)return 0;in
  case SY_LOCK:case SY_TRY:case SY_TIMED:got=sync_object(c,c->gpr[7],LX_SYNC_MUTEX,1,0,&a);if(got<0)return 1;
    if(got)result=sync_lock(a,id,call,call==SY_TIMED?sync_deadline((uint32_t)c->gpr[6]):UINT64_MAX);
    if(result==SY_DEADLK)relock=(Relock){id,a,sync_caller(c),0,*epoch_of(a)};
-   else if(!result&&relock.m==a)relock.m=0;break;
+   else if(relock.m==a)relock.m=0;break;
  case SY_UNLOCK:{uint64_t p=c->gpr[7],h=p&&!(p&7)&&p<=LX_GUEST_SIZE-8?*(volatile uint64_t*)(guest_base+p):2;
-   if(h<=1)result=SY_PERM;else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0)result=sync_unlock(a,id,c);break;}
+   if(h<=1){result=SY_PERM;sync_refused(id,h,0,sync_caller(c),0,0);}
+   else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0)result=sync_unlock(a,id,c);break;}
   case SY_DESTROY:if(sync_object(c,c->gpr[7],LX_SYNC_MUTEX,-1,0,&a)<=0)return 0;
    if(!((uint64_t)*sync_word(a)&LX_SYNC_OWNER)){InterlockedIncrement(epoch_of(a));return 0;}result=SY_BUSY;break;
  case SY_WAIT:case SY_TIMEDWAIT:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;
