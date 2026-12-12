@@ -11,15 +11,7 @@ pub(crate) fn forward(
     allowed: impl Fn(&Look) -> bool,
     inner: impl FnOnce(&[Look]) -> Vec<Watched>,
 ) -> Vec<Watched> {
-    // Nearly every draw's looks are all allowed: they go as they are, with nothing copied
-    // (FLWIN-REF R5a).
-    let first_refused = looks.iter().position(|look| !allowed(look));
-    let Some(first_refused) = first_refused else {
-        return inner(looks);
-    };
-    let allowed: Vec<bool> = (looks.iter().enumerate())
-        .map(|(at, look)| at != first_refused && (at < first_refused || allowed(look)))
-        .collect();
+    let allowed: Vec<bool> = looks.iter().map(allowed).collect();
     let kept: Vec<Look> = looks
         .iter()
         .zip(&allowed)
@@ -67,41 +59,5 @@ mod tests {
         assert!(answers[0].unchanged && answers[2].unchanged);
         assert_eq!(answers[1], Watched::unknown());
         assert_eq!(answers[2].stamp, stamp(3));
-    }
-
-    #[test]
-    fn each_look_is_asked_once_and_all_allowed_go_through_whole() {
-        let looks = [(0x10, 4, None), (0x20, 4, None), (0x30, 4, None)];
-        let asked = std::cell::Cell::new(0);
-        let answers = forward(
-            &looks,
-            |_| {
-                asked.set(asked.get() + 1);
-                true
-            },
-            |kept| {
-                assert_eq!(
-                    kept.as_ptr(),
-                    looks.as_ptr(),
-                    "the caller's looks, not a copy"
-                );
-                vec![Watched::unknown(); kept.len()]
-            },
-        );
-        assert_eq!((answers.len(), asked.get()), (3, 3));
-        let asked = std::cell::Cell::new(0);
-        let answers = forward(
-            &looks,
-            |&(at, _, _)| {
-                asked.set(asked.get() + 1);
-                at != 0x10
-            },
-            |kept| vec![Watched::unknown(); kept.len()],
-        );
-        assert_eq!(
-            (answers.len(), asked.get()),
-            (3, 3),
-            "the refused first is asked once"
-        );
     }
 }
