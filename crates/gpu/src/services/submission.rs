@@ -8,15 +8,13 @@ use super::host::Host;
 use super::measured::{self, Span, spent};
 use super::phases::{Phase, timed};
 use super::programs;
-use std::sync::atomic::Ordering;
-
 use crate::constants::registers::{PIXEL_PROGRAM, VERTEX_PROGRAM};
 use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT, FRAME_DUMP_SUBMITS_ENV};
 use crate::formats::pm4;
 use crate::model::{Draw, Error, Registers, color_state, draw_state};
+use std::sync::atomic::Ordering;
 
-/// What the survey adds to a refused draw: its colour output state and its programs' hashes,
-/// read from guest memory.
+/// What the survey adds to a refused draw: its colour output state and its programs' hashes.
 fn surveyed(registers: &Registers, memory: &dyn GuestAccess) -> String {
     let hash = |base: u32| {
         let address = draw_state::stage_program(registers, base).address;
@@ -114,6 +112,10 @@ impl Renderer for Describing<'_> {
 
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
         self.0.gds_read(offset, bytes)
+    }
+
+    fn reads_done(&mut self, why: &'static str) -> Result<(), Error> {
+        self.0.reads_done(why)
     }
 }
 

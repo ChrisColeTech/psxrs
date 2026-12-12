@@ -2,6 +2,7 @@
 //! (targets, pipeline, vertex data and descriptor sets). Unbuilt state is refused by name.
 mod attributes;
 mod bindings;
+mod binds;
 mod bound;
 mod bound_buffer;
 mod bound_texture;
@@ -52,6 +53,7 @@ mod quad_list;
 mod read_plan;
 mod recorder;
 pub(crate) mod request;
+mod request_reads;
 mod samplers;
 mod shader_dump;
 mod sources;
@@ -75,7 +77,6 @@ use crate::model::{Dispatch, Draw, Error, Registers};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
-use pool::Pool;
 pub(crate) struct DeviceRenderer {
     /// The device, on the recorder's thread (`recorder.rs`).
     recorder: recorder::Recorder,
@@ -91,17 +92,15 @@ pub(crate) struct DeviceRenderer {
     preserves_special_floats: bool,
     /// The device rounds each float operation alone; every module is told (F1.md).
     rounds_each_operation: bool,
-    /// The buffers that PS4 draws read into, used again.
-    pool: Pool,
+    /// The binding thread, which reads PS4 draws' memory into its pool of buffers and keeps
+    /// the live-read ranges (`binds.rs`, `docs/waves/FLWIN-BIND.md`).
+    binds: binds::Binds,
     /// PS5 draws' bindless tables as the device keeps them (`kept_tables.rs`).
     tables: kept_tables::KeptTables,
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
     compute: compute_state::DispatchState,
     /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
     watch: watch::Watch,
-    /// The guest memory the draws not yet finished read when they run (`live_reads.rs`): a
-    /// host write there that would run before one on the device finishes it first.
-    live: live_reads::LiveReads,
     /// A draw queued since the draws were last submitted binds the GDS (`gds_order.rs`).
     gds_draws: bool,
     /// What builds programs and pipelines ahead and keeps them across runs (`device.rs`).

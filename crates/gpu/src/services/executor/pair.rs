@@ -47,12 +47,15 @@ impl Executor {
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self
                 .run_nested(draw, memory, renderer, 0)
+                .and_then(|()| renderer.reads_done("the constant engine"))
                 .and_then(|()| spent(Span::ConstantEngine, || self.constants.finish(memory))),
             Err(error) => {
                 self.stopped.push((0, draw.to_vec(), 0));
                 Err(error)
             }
         };
+        // The memory is this run's: no draw handed off reads it past here.
+        let ran = ran.and(renderer.reads_done("a run's end"));
         let left = self.constants.end();
         if ran.is_err() {
             self.left = left;

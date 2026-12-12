@@ -149,6 +149,30 @@ queued draws each find every queued draw's reads finished; a draw's reads see th
 values of its own packet when later packets change them; a refused draw's error is answered at
 the next drain; the lent memory is never used after the run that lent it.
 
+### B1 as built
+
+- `platform/lent_memory.rs`: `Lender`, a `CommandThread` of its own (`gpu-binds`) whose jobs get
+  the lent `&dyn GuestAccess`; the only `unsafe` (the pointer's lifetime) is there, with the
+  rule in the module's comment. `drain(why)` returns at once when nothing was handed off;
+  otherwise it waits (`bind-waits`) and counts the drain by cause (`measured/bind_drains.rs`,
+  a `bind drains:` progress line). A failed job is answered at every later drain.
+- `renderer/request_draw.rs` makes the shell; `renderer/request_reads.rs` is the reads phase,
+  with no `Registers` parameter; `renderer/binds.rs` holds the pool, the live reads and the
+  binding thread's recorder handle (`BindState`), hands shells off, and builds a request from
+  a shell on either thread (`built`). `renderer/execution_here.rs` makes a storing draw (and
+  every draw with `PSXRS_DIAG_BIND=0` or a draw survey) on the command thread after a drain.
+- `renderer/recorder_asks.rs`: the recorder's handle is `Clone`; the command thread's drains
+  the binding thread before it queues, sends, finishes or takes the device (`quiet`); targets
+  and host spans are shared.
+- `renderer/float_pairs/sampled.rs`: the float-pair map is shared copy-on-write; the command
+  thread checks and notes targets and hands each draw the map as it was before it.
+- `executor/reads_order.rs` and `Renderer::reads_done`: the executor drains before every packet
+  but those that only set state or draw (and a DMA, data write or event that writes no
+  memory), before the constant engine's end, and at the end of every run before `finished`.
+  Each `DeviceRenderer` entry point but `draw`, `dispatches_done` and `queued_word` drains too.
+- A wave-run retirement made on the binding thread is counted as "a draw's reads"
+  (`PSXRS_DIAG_RETIRES=1`).
+
 ### Measurement
 
 - Hosts: `cargo build --release -p cli` in this worktree, the exe copied aside per host; before

@@ -13,7 +13,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use super::request::{Bound, DrawRequest, KeptTexture, TextureKey};
+use super::request::{Bound, DrawRequest};
 use super::stencil_planes::DrawnTargets;
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
@@ -26,6 +26,8 @@ use crate::services::platform::{
 #[path = "recorder_sent.rs"]
 mod sent;
 use sent::Sent;
+#[path = "recorder_asks.rs"]
+mod asks;
 #[path = "recorder_stored.rs"]
 mod stored;
 
@@ -34,18 +36,23 @@ const QUEUED_DRAWS: usize = 640;
 
 type Shared<T> = Arc<Mutex<T>>;
 
+/// One handle per thread that queues: the command thread's, and the binding thread's
+/// (`for_binds`, `docs/waves/FLWIN-BIND.md`); both share everything but `binds`.
+#[derive(Clone)]
 pub(crate) struct Recorder {
     thread: Arc<CommandThread>,
     device: Shared<RenderDevice>,
     returned: Shared<Vec<DrawRequest>>,
-    pub host_spans: HostSpans,
+    pub host_spans: Arc<HostSpans>,
     /// The targets of every draw so far and their stencil planes, noted before it is recorded.
-    targets: DrawnTargets,
+    targets: Shared<DrawnTargets>,
     textures: KeptIndex,
     /// The kept tables' images, looked up as `textures` are (`TableImageIndex`).
     table_images: TableImageIndex,
     robust: bool,
     pipelines: Arc<PipelineBank>, // asked for each queued draw's pipeline (`pipeline_bank.rs`)
+    /// The binding thread, ended before this handle queues anything; `None` on its own handle.
+    binds: Option<Arc<CommandThread>>,
 }
 
 fn poisoned() -> Error {
@@ -61,13 +68,14 @@ impl Recorder {
         Ok(Self {
             thread: Arc::new(CommandThread::new()?),
             robust: device.robust_buffers(),
-            host_spans: device.host_spans(),
+            host_spans: Arc::new(device.host_spans()),
             textures: device.texture_index(),
             table_images: device.table_images(),
             pipelines: device.pipelines(),
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
-            targets: DrawnTargets::default(),
+            targets: Arc::default(),
+            binds: None,
         })
     }
 
@@ -95,6 +103,7 @@ impl Recorder {
         mut request: DrawRequest,
         record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
+        self.quiet()?;
         let _queue = draw_path::scope(Part::RecorderQueue);
         let feedback = own_targets(&request);
         request.feedback = feedback;
@@ -110,41 +119,9 @@ impl Recorder {
         })?)
     }
 
-    /// The requests recorded since the last call, for the pool to use again.
-    pub fn returned(&self) -> Vec<DrawRequest> {
-        self.returned
-            .lock()
-            .map(|mut it| std::mem::take(&mut *it))
-            .unwrap_or_default()
-    }
-
-    /// Without the device's lock: every target is made by a draw, and every draw's targets
-    /// are noted here before it is recorded (`note_targets`). The target a texture at
-    /// `address` reads, the draw's own (`drawn`) among them (`DrawnTargets::sampled_target`).
-    pub fn sampled_target(&self, address: u64, drawn: &[u64]) -> Option<u64> {
-        self.targets.sampled_target(address, drawn)
-    }
-
-    /// The targets a draw recorded outside the queue makes (`gfx10.rs`, HTILE draws).
-    pub fn note_targets(&mut self, request: &DrawRequest) {
-        self.targets.note(request);
-    }
-
-    /// Without the device's lock: the cache's own (`KeptIndex`).
-    pub fn kept_texture(&self, key: &TextureKey) -> Option<KeptTexture> {
-        self.textures.kept(key)
-    }
-
-    pub fn table_images(&self) -> &TableImageIndex {
-        &self.table_images
-    }
-
-    pub fn robust_buffers(&self) -> bool {
-        self.robust
-    }
-
     /// Every draw so far is done.
     pub fn finish(&mut self, why: Flush) -> Result<(), Error> {
+        self.quiet()?;
         let device = Arc::clone(&self.device);
         self.thread.push(Box::new(move || {
             let mut device = locked(&device).map_err(|error| error.into_registry("finish"))?;
@@ -157,6 +134,7 @@ impl Recorder {
 
     /// Sends the draws so far; their `Done` waits for the queue to send them, then for them.
     pub fn send(&self, why: Flush) -> Result<Option<Done>, Error> {
+        self.quiet()?;
         let sent = Arc::new(Sent {
             thread: Arc::clone(&self.thread),
             done: Mutex::new(None),
@@ -177,6 +155,7 @@ impl Recorder {
 
     /// The device as it stands, every queued draw recorded: for what needs it now.
     pub fn device(&self) -> Result<MutexGuard<'_, RenderDevice>, Error> {
+        self.quiet()?;
         draw_path::timed(Part::RecorderDrain, || self.thread.drain())?;
         locked(&self.device)
     }

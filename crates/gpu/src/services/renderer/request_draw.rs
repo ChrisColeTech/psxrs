@@ -1,36 +1,58 @@
-//! One PS4 draw in the device's terms (`DeviceRenderer::request`): its targets, programs,
-//! bindings and geometry, read out of the registers and guest memory.
+//! One PS4 draw in the device's terms, the command thread's part (`docs/waves/FLWIN-BIND.md`):
+//! its targets, fixed state and programs, read out of the registers and the programs' memory,
+//! in a `Shell`. Its geometry and bindings are read by `request_reads.rs`, on the binding
+//! thread or here. Everything from a register is taken here, at the draw's own packet.
 
+use ash::vk;
 use os::GuestAccess;
 
-use super::bindings;
-use super::bound;
 use super::color_order;
-use super::draw_looks;
 use super::draw_trace;
-use super::float_pairs;
+use super::float_pairs::{self, Sampled};
 use super::formats;
-use super::quad_list;
 use super::request::{ColorSpec, DrawRequest, StageRequest};
-use super::stages;
+use super::stages::{self, Stage};
 use super::targets;
 use super::targets::Targets;
-use super::vertex_range::Reach;
 use super::{DeviceRenderer, refuse};
 use crate::constants::registers::*;
 use crate::model::{Draw, Error, Registers, pipeline_state};
-use crate::services::measured::Span;
-use crate::services::measured::draw_path::{Part, scope, spent};
 use crate::services::phases::{Phase, timed};
 
+/// A draw as the command thread leaves it: a request whose streams, indices and bindings are
+/// still empty, its two stages, and what its reads need from its packet.
+pub(super) struct Shell {
+    pub request: DrawRequest,
+    pub vertex: Stage,
+    pub pixel: Stage,
+    pub draw: Draw,
+    pub primitive: u32,
+    /// The draw's own targets, which a texture of it may sample.
+    pub drawn: Vec<u64>,
+    pub gds: Option<vk::Buffer>,
+    /// The pixel input and depth-shader registers, when the draw trace prints them.
+    pub traced: Option<[u32; 3]>,
+    /// What the draw's textures over targets of two floats are checked against.
+    pub sampled: Sampled,
+}
+
+impl Shell {
+    /// Whether a stage's program stores to an image: such a draw may write guest memory back,
+    /// so it is made on the command thread (`execution.rs`).
+    pub fn stores(&self) -> bool {
+        let stored = |stage: &Stage| stage.module.resources.images.iter().any(|it| it.stored);
+        stored(&self.vertex) || stored(&self.pixel)
+    }
+}
+
 impl DeviceRenderer {
-    /// The draw in the device's terms; `None` when it has no target or its scissor is empty.
-    pub(super) fn request(
+    /// The draw's shell; `None` when it has no target or its scissor is empty.
+    pub(super) fn shell(
         &mut self,
         registers: &Registers,
         draw: &Draw,
         memory: &dyn GuestAccess,
-    ) -> Result<Option<DrawRequest>, Error> {
+    ) -> Result<Option<Shell>, Error> {
         let Some(targets) = targets::targets(registers)? else {
             return Ok(None);
         };
@@ -64,7 +86,8 @@ impl DeviceRenderer {
         let [(vertex, vertex_words), (pixel, pixel_words)] = programs?;
         // A developer's bisect (`PSXRS_DIAG_SKIP_VERTEX` / `_PIXEL`): leave a program's draws
         // out, to name the one a device hang is in.
-        if super::draw_trace::once::skipped((vertex.hash, pixel.hash)) {
+        let hashes = (vertex.hash, pixel.hash);
+        if super::draw_trace::once::skipped(hashes) {
             return refuse(format!(
                 "a draw of programs {:016x} (vertex) and {:016x} (pixel), \
                  by PSXRS_DIAG_SKIP_VERTEX/_PIXEL",
@@ -93,107 +116,63 @@ impl DeviceRenderer {
                 colors.push(ColorSpec::new(index, target, blend)?);
             }
         }
-        let is_target = |address: u64| self.recorder.sampled_target(address, &drawn);
-        let kept = |key: &super::request::TextureKey| self.recorder.kept_texture(key);
-        let device: bound::Device = (&is_target, &kept, &self.recorder.host_spans, gds);
-        timed(Phase::Reads, || {
-            let _prepare = scope(Part::Prepare);
-            self.pool.draw_begins();
-            let robust = self.recorder.robust_buffers();
-            // One look for every range the draw will read, before any is read (cut 1).
-            let (stages, pool) = ((&vertex, &pixel), &mut self.pool);
-            spent(Span::FirstPasses, || {
-                draw_looks::look_once(draw, stages, memory, (device, robust), pool)
-            });
-            let primitive = registers.get(PRIMITIVE_TYPE);
-            let indices = || quad_list::indices(draw, memory, &mut self.pool, primitive);
-            let prepared = spent(Span::Indices, indices)?;
-            // A developer's bisect (`PSXRS_DIAG_INDEX`): one window of a program's indices.
-            let hashes = (vertex.hash, pixel.hash);
-            if draw_trace::traced() {
-                let (enable, address) = (
-                    registers.get(PIXEL_INPUT_ENABLE),
-                    registers.get(PIXEL_INPUT_ADDRESS),
-                );
-                let control = registers.get(crate::constants::registers::DEPTH_SHADER_CONTROL);
-                eprintln!(
-                    "draw trace pixel {:016x} inputs ENA {enable:#x} ADDR {address:#x} \
-                     DB_SHADER_CONTROL {control:#x} extent {}x{} viewport {:?}",
-                    pixel.hash, extent.width, extent.height, viewport
-                );
-            }
-            let (indices, ends, count) = super::index_window::narrowed(hashes, prepared);
-            if super::index_window::point_scissor(hashes) {
-                scissor.right = scissor.left + 1;
-                scissor.bottom = scissor.top + 1;
-            }
-            let offset = bindings::vertex_offset(&vertex)?;
-            let reach = Reach::indexed(ends, offset, draw.instances);
-            let pool = &mut self.pool;
-            let streams = spent(Span::Streams, || {
-                bindings::streams(&vertex, (memory, &mut *pool), &reach, robust)
-            })?;
-            // In the order the request's fields were refused before they were timed apart.
-            let topology = formats::topology(primitive)?;
-            let vertex_offset = reach.lowered(offset)?;
-            let vertex_bound = spent(Span::Bindings, || {
-                bindings::bound(&vertex, memory, device, &mut *pool)
-            })?;
-            let pixel_bound = spent(Span::Bindings, || {
-                bindings::bound(&pixel, memory, device, pool)
-            })?;
-            let _tail = scope(Part::Tail);
-            // Diagnostic refusal at the request boundary, before the draw is recorded.
-            if crate::services::renderer::draw_trace::refuse_own_depth()
-                && let Some(depth) = &depth
-                && !depth_test.write
-                && depth.clear.is_none()
-            {
-                let address = depth.target.address;
-                let sampled = vertex_bound.iter().chain(&pixel_bound).any(|(_, bound)| {
-                    matches!(bound, super::request::Bound::Target(at, _) if *at == address)
-                });
-                if sampled {
-                    return refuse(format!(
-                        "a draw that samples its own read-only depth at {address:#x} \
-                         (PSXRS_DIAG_REFUSE_OWN_DEPTH)"
-                    ));
-                }
-            }
-            let state = (raster, depth_test, stencil);
-            let (raster, depth_test, stencil) = super::draw_override::overridden(hashes, state);
-            Ok(Some(DrawRequest {
-                colors,
-                feedback: Vec::new(),
-                depth_start: None,
-                depth,
-                extent,
-                stencil,
-                streams,
-                indices,
-                topology,
-                count,
-                instances: draw.instances,
-                vertex_offset,
-                viewport,
-                scissor,
-                raster,
-                blend_constants: [0, 1, 2, 3]
-                    .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
-                depth_test,
-                vertex: StageRequest {
-                    bound: vertex_bound,
-                    spirv: vertex_words,
-                    trace: draw_trace::stage_trace(vertex.hash, &vertex.user_data),
-                },
-                mesh: None,
-                geometry: None,
-                pixel: Some(StageRequest {
-                    bound: pixel_bound,
-                    spirv: pixel_words,
-                    trace: draw_trace::stage_trace(pixel.hash, &pixel.user_data),
-                }),
-            }))
-        })
+        let primitive = registers.get(PRIMITIVE_TYPE);
+        let topology = formats::topology(primitive)?;
+        if super::index_window::point_scissor(hashes) {
+            scissor.right = scissor.left + 1;
+            scissor.bottom = scissor.top + 1;
+        }
+        let traced = draw_trace::traced().then(|| {
+            let inputs = [
+                PIXEL_INPUT_ENABLE,
+                PIXEL_INPUT_ADDRESS,
+                DEPTH_SHADER_CONTROL,
+            ];
+            inputs.map(|register| registers.get(register))
+        });
+        let state = (raster, depth_test, stencil);
+        let (raster, depth_test, stencil) = super::draw_override::overridden(hashes, state);
+        let stage = |words, stage: &Stage| StageRequest {
+            bound: Vec::new(),
+            spirv: words,
+            trace: draw_trace::stage_trace(stage.hash, &stage.user_data),
+        };
+        let request = DrawRequest {
+            colors,
+            feedback: Vec::new(),
+            depth_start: None,
+            depth,
+            extent,
+            stencil,
+            streams: Vec::new(),
+            indices: None,
+            topology,
+            count: 0,
+            instances: draw.instances,
+            vertex_offset: 0,
+            viewport,
+            scissor,
+            raster,
+            blend_constants: [0, 1, 2, 3]
+                .map(|index| f32::from_bits(registers.get(BLEND_CONSTANTS + index))),
+            depth_test,
+            vertex: stage(vertex_words, &vertex),
+            mesh: None,
+            geometry: None,
+            pixel: Some(stage(pixel_words, &pixel)),
+        };
+        let (pairs, modules) = (&mut self.float_pairs, &mut self.modules);
+        let sampled = pairs.targets(&request, registers, modules, memory)?;
+        Ok(Some(Shell {
+            request,
+            vertex,
+            pixel,
+            draw: *draw,
+            primitive,
+            drawn,
+            gds,
+            traced,
+            sampled,
+        }))
     }
 }

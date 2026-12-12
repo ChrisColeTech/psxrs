@@ -176,6 +176,20 @@ fn an_address_holds_the_last_target_drawn_there() {
     }
 }
 
+/// A draw handed to the binding thread checks its textures against the targets as they were
+/// at its packet: a later draw's note doesn't reach the map it holds.
+#[test]
+fn a_draws_targets_are_the_ones_before_it_whatever_later_draws_note() {
+    let mut pairs = used(all());
+    let held = pairs.now();
+    let mut other = spec(FORMAT);
+    other.width += 8;
+    pairs.note(other, Some(10), true).expect("a new target");
+    assert!(pairs.sampled(&stage(whole(), 0)).is_err(), "the new target");
+    held.sampled(&stage(whole(), 0))
+        .expect("the target before it");
+}
+
 #[test]
 fn a_missing_device_feature_is_refused_by_name() {
     used(all()).drawn().expect("every feature");

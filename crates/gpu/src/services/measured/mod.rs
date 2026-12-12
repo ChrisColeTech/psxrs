@@ -3,6 +3,7 @@
 //! decides what is drawn. A submit's measurements stay with its thread, and are added to the
 //! shared totals when it ends, so a line has whole submits only. PS5 submits aren't measured.
 
+pub(crate) mod bind_drains;
 pub(crate) mod draw_path;
 mod kinds;
 mod level;
@@ -66,7 +67,8 @@ pub fn take_measures() -> Vec<String> {
     match on() {
         true => {
             let mut lines = std::mem::take(&mut done().0).lines();
-            lines.extend(draw_path::line().into_iter().chain(reuse::line()));
+            let others = reuse::line().into_iter().chain(bind_drains::line());
+            lines.extend(draw_path::line().into_iter().chain(others));
             lines
         }
         false => Vec::new(),
@@ -100,8 +102,7 @@ pub(super) fn enter_phase() -> Option<Frame> {
     with(|open| open.enter(None))
 }
 
-/// A phase that took `all` has ended. Answers how much of that was spent on measuring, which
-/// the phase's own line leaves out.
+/// A phase that took `all` ended: the part of it spent measuring, which its line leaves out.
 pub(super) fn leave_phase(outer: Option<Frame>, all: Duration) -> Duration {
     let cost = outer.and_then(|outer| with(|open| open.leave(outer, all)));
     cost.unwrap_or_default()
@@ -152,8 +153,7 @@ pub(crate) fn pixel_program(hash: u64) {
 /// This thread's submit, until it is dropped, on every path.
 pub(crate) struct Submit(Instant);
 
-/// Starts measuring a submit. It must hold the renderer's lock, so waiting for that isn't
-/// part of its time.
+/// Starts measuring a submit, under the renderer's lock (waiting for that isn't its time).
 pub(crate) fn submit() -> Option<Submit> {
     on().then(|| {
         let before = std::mem::take(&mut done().1);

@@ -32,6 +32,19 @@ pub type Idle = std::sync::Arc<dyn Fn() -> Result<(), RegistryError> + Send + Sy
 pub type Told = std::sync::Arc<dyn Fn(&RegistryError) + Send + Sync>;
 
 impl super::CommandThread {
+    /// Sets the hook told of the first failure; told at once if it has happened.
+    pub fn on_failure(&self, hook: super::FailureHook) {
+        let Ok(mut queue) = self.shared.lock() else {
+            return;
+        };
+        queue.hook = Some(std::sync::Arc::from(hook));
+        let told = queue.failed.clone().zip(queue.hook.clone());
+        drop(queue);
+        if let Some((error, hook)) = told {
+            hook(&error);
+        }
+    }
+
     /// Sets what the thread does after a job when no other is queued, before that job counts
     /// as ended, so a drain or a frame wait sees it done. Replaces the one set before.
     pub fn on_idle(&self, idle: Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>) {

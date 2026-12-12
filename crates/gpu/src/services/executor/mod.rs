@@ -14,6 +14,7 @@ mod lander;
 mod memory;
 mod operation;
 mod pair;
+mod reads_order;
 mod remaining;
 mod renderer;
 mod transfers;
@@ -109,6 +110,8 @@ impl Executor {
         let memory =
             Ordered::carrying(memory, self.pending.clone()).waiting_for(self.device.clone());
         let ran = self.run_nested(words, &memory, renderer, 0);
+        // The memory is this run's: no draw handed off reads it past here.
+        let ran = ran.and(renderer.reads_done("a run's end"));
         let result = finished(ran, renderer, &memory, self.more);
         self.carry(memory);
         if result.is_err() {

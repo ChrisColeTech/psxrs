@@ -12,7 +12,6 @@ use super::float_pairs;
 use super::gfx10;
 use super::kept_tables;
 use super::modules::Modules;
-use super::pool::Pool;
 use super::watch;
 use crate::constants::cache::KEPT_PIPELINES as KEPT;
 use crate::constants::cache::PIPELINE_WORKERS;
@@ -56,8 +55,10 @@ impl DeviceRenderer {
         };
         kept.preload(context);
         kept.save_while_made(context);
+        let mut recorder = super::recorder::Recorder::new(device)?;
         Ok(Self {
-            recorder: super::recorder::Recorder::new(device)?,
+            binds: super::binds::Binds::new(&mut recorder)?,
+            recorder,
             modules,
             gfx10_modules,
             float_pairs: float_pairs::FloatPairs::new(context.format_features(float_pairs::FORMAT)),
@@ -65,11 +66,9 @@ impl DeviceRenderer {
             cleared: gfx10::htile::Cleared::default(),
             preserves_special_floats: context.supported.preserves_special_floats,
             rounds_each_operation: context.rounds_each_operation,
-            pool: Pool::default(),
             tables: kept_tables::KeptTables::default(),
             compute,
             watch: watch::Watch::default(),
-            live: Default::default(),
             gds_draws: false,
             kept,
         })
