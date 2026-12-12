@@ -98,3 +98,29 @@ changes.
 has one sample in `Executor::indirect_draw` and 8 (0.3 ms a frame) of its 1.0 ms of host-read
 waits come from reads through `os::GuestAccess::read`; nothing at the pier waits on
 indirect-argument reads. It is a cutscene item (FLWIN-REF R12) and is not built here.
+
+**Merge gates** (on the merge commit alone, in a separate worktree): fmt, clippy
+`-D warnings`, workspace tests with `PSXRS_SPIRV_VAL` (7,929 passed, 0 failed, 41 ignored),
+the style test: all passed.
+
+### Step 0b: R12's packet names off the command thread (`80c26a8a`): kept
+
+Walk `bind-0b-r12` (run `20261212-064017-bind-0b-r12`): pier median **48.5 ms** (48.1 to
+48.9), against 49.4. Busy ms a frame (`sample` at 300 s): command thread 33.4 → **18.3**
+(`opcode_name` gone), recorder 16.9 → 17.8, binding thread 22.7 → **28.6**, guest render 31.6
+→ 27.8, lift-run 18.5 → 16.5. Renderer rows: bind-waits 2.24 → **12.04** ms a frame (11.7
+drains), batch-waits 9.21, reads 12.58, binds 5.02, hand-offs 2.16. The capture sheet's pier
+frames match the base (the earlier frames differ only in when the scenes were reached). The
+command thread no longer sets the frame: it now waits on the binding thread, which is the
+frame's thread, as REC-FL found. Kept: the pier is shorter and the picture the same.
+
+### Step 1: the binding thread in two pipelined stages (`f4998610`): kept
+
+Walk `bind-1-staged` (run `20261212-064933-bind-1-staged`): pier median **45.9 ms** (45.4 to
+46.1), against 48.5 after step 0b. Busy ms a frame: `gpu-looks` (stage A: the first pass,
+the batched looks) **16.2**, `gpu-binds` (stage B: reads, binds, the recorder hand-off)
+**22.9** (28.6 as one thread), command thread 20.5, recorder 20.4, guest render 28.7, lift-run
+19.5. Renderer rows: looks 11.47 (now on stage A), reads 8.96 (12.58), binds 4.64, hand-offs
+1.00, bind-waits **7.00** (12.04), batch-waits 11.32, programs 7.00, textures 7.92. Watch check
+line: 0 disagreements. The capture sheet's pier frames match (the later frames differ in where
+the walk's camera was, as between any two walks). Kept.
