@@ -124,6 +124,31 @@ The dispatch timer (window 31, `dispatches`): 42,568 for 2,399 ms (56.4 us each)
 at 449 dispatches (220,624 draws, 961 ms) against 436 (216,592 draws, 998 ms): the two a
 frame the change was for still drain. Why is measured next (`feed-2d-diag`).
 
+`feed-2d-diag` (counters for each dispatch's outcome, stopped at window 25): per window
+about 40,000 dispatches take the lane path (`compute_lane.rs`), which change 2 does not
+touch, and about 212 wave-model dispatches with images write guest memory, which it refuses
+by design (a host read would not wait for a write still on the binding stage). None was made
+later. `feed-2e-diag` split the drain at a dispatch by path: per window, 213 lane-path
+dispatches waited for 210,365 draws, 838 ms (one a frame, about 985 draws, **3.9 ms**); 212
+wave-model ones waited for 1,272 draws, 19 ms (0.09 ms a frame). So the frame's wait at a
+dispatch is one lane-path dispatch, not the wave-model one the change records later. Walk 2's
+0.8 ms is not the change's (it made nothing later). The fix in the same change would be the
+lane path made later the same way, which needs its compiled modules shareable across threads
+(`DispatchState::lane.modules` holds them by value), its checks against the last compile
+split from its run, and its stored targets' channel order (`lane_orders`) known without the
+device; not built in this wave. **Change 2 reverted** (`42f01dd9`), with its counters.
+
+### 3. The interval that holds the frame, named
+
+With 1 and 2 reverted, the tree is the base plus the driver choice below. The largest
+named interval in the submission and wait path, from `feed-2e-diag` and the base:
+the one lane-path dispatch a frame that waits for the binding stages' backlog, 3.9 ms a frame
+of the base's 7.3 ms `bind-waits` (Windows measured the same wait as 13 to 16 us of each
+dispatch). Its fix: that dispatch made in stream order on the recorder's thread, as change 2
+did for wave-model ones, or, where its stored ranges do not meet what the pending draws read,
+not waited for at all. Next are the batch waits (14.5 ms a frame), which are waits for the
+device (busy 28.1 ms of the 45.0 ms frame), not for the host. Not built here.
+
 ### Lead's item: the hold and the join chosen from the driver
 
 Windows (RTX 5090) measured WAIT-FL's hold and join costing frames there: pier 29.4 to 29.7
