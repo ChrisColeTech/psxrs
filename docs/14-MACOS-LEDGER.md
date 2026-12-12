@@ -656,4 +656,26 @@ Windows runner's own copy of the watch (`runner_transport_c/sync.rs`) prints the
 same sequence; `VK_INCOMPLETE` pipeline-cache lines at a run's end (not scanned); longer routes
 not run.
 
+**Second merge of `origin/gameplay-60fps` (2026-12-11, at `874e833e`, 30 commits: W-FLWIN rounds
+2 to 4).** Brings the read pool by size class, lane ranges bound in place across the import
+grid, one scratch slot for a range bound twice, compute programs keyed by number, fine timers
+only with `PSXRS_LIFT_PROGRESS=2`, the device-fault record, a host-stopped run ending clean,
+and the Windows-only write-watch and mimalloc changes. One conflict, the imports of
+`renderer/compute_state.rs` (theirs taken, less `os::GuestAccess`, which `macos`'s signature no
+longer uses). Lead's gates on the merged tree: fmt 0, clippy 0, workspace tests 7,542/0, style
+0; binary and First Light image rebuilt in the main tree. Walks: `acc-merge2` (cold modules,
+load 8.3) ended `failed` on two `game capture unavailable` lines, pier 58.7 ms; `acc-merge2b`
+(load 4.6) ended `"success": true`, no runtime faults, pier median 58.5 ms (windows 58.0 to
+69.2), picture as before. The pier was 62.2 ms on the same day's `acc-fault2` before the merge;
+one run each side, so the 3.7 ms is not an interleaved A/B.
+
+**DEV3-FL (2026-12-11, roadmap WP4; branch `dev3`, not merged; `docs/waves/DEV3-FL.md` there).**
+No reduction in device time: 34.1 ms a frame by encoder unions against 16.7 ms. Step A (lane
+dispatches recorded together) and step B (a thread leaves a loop where its lane bit is clear;
+254 exits in 289 loops) both disproved by Metal traces of the running game and reverted; step
+B's gain existed only on a blank-input bench (WP4's falsifier). Kept: `PSXRS_DIAG_PASS_LIST`
+(`cd218c29`). Named for the next wave: render passes 18.8 ms, five passes 9.8 ms of it, two
+single draws of a 42,648-word pixel module 1.9 to 2.4 and 4.9 to 5.5 ms; the lighting lane
+9.2 ms; neither timed with the game's real inputs yet.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
