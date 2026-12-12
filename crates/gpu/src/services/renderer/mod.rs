@@ -29,6 +29,9 @@ mod dispatch_trace;
 mod draw_log;
 mod draw_looks;
 mod draw_override;
+mod draw_record;
+mod draw_record_noting;
+pub(crate) mod draw_replay;
 #[path = "draw_trace.rs"]
 pub(crate) mod draw_trace;
 mod draw_words;

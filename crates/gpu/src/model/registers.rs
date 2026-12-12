@@ -22,6 +22,22 @@ impl Registers {
         Ok(registers)
     }
 
+    /// Every register, in order, as a draw's record keeps them (`formats/draw_record.rs`).
+    pub fn words(&self) -> &[u32] {
+        &self.words
+    }
+
+    /// The file a record kept, whole: any other length is refused.
+    pub fn from_words(words: &[u32]) -> Result<Self, Error> {
+        if words.len() != COUNT {
+            let text = format!("{} registers, the file has {COUNT}", words.len());
+            return Err(Error::Request(text));
+        }
+        Ok(Self {
+            words: words.to_vec(),
+        })
+    }
+
     /// The register's value; a register outside the file reads 0.
     pub fn get(&self, register: u32) -> u32 {
         self.words.get(register as usize).copied().unwrap_or(0)

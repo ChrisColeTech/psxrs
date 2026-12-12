@@ -8,6 +8,11 @@
 //! it records nothing outside rendering (no layout change, part copy, storage target or count),
 //! it samples no target the pass draws into, and the draw before it wrote no memory but its
 //! attachments (a later draw may read what it stored, which needs a barrier).
+//!
+//! A depth target a draw tests against and samples through a copy (`depth_read::copied_depth`)
+//! is not sampled itself, so it neither changes layout nor is a target the pass draws into
+//! that the draw samples: when the copy is one an earlier draw made (`shared_parts.rs`), the
+//! draw continues the pass. First Light's ten sea draws were a pass each (DEV5-FL).
 
 use std::collections::HashMap;
 
@@ -17,6 +22,7 @@ use ash::vk;
 pub(super) mod causes;
 
 use super::Target;
+use super::depth_read::copied_depth;
 use super::objects::DrawObjects;
 use crate::services::renderer::request::{Bound, DrawRequest};
 
@@ -35,6 +41,20 @@ struct Open {
     attached: Vec<u64>,
     /// A draw in it wrote memory besides its attachments.
     wrote: bool,
+}
+
+impl Open {
+    /// Whether the draw samples a target this pass draws into, itself and not a copy of it.
+    fn sampled_by(
+        &self,
+        request: &DrawRequest,
+        objects: &DrawObjects,
+        targets: &HashMap<u64, Target>,
+    ) -> bool {
+        let copied = copied_depth(request, objects, targets);
+        let mut sampled = objects.sampled_targets.iter().chain(&objects.table_targets);
+        sampled.any(|address| Some(*address) != copied && self.attached.contains(address))
+    }
 }
 
 /// The batch's open pass, if any.
@@ -69,8 +89,7 @@ impl Pass {
         if open.wrote || open.key != *key || outside(request, objects, targets) {
             return false;
         }
-        let mut sampled = objects.sampled_targets.iter().chain(&objects.table_targets);
-        !sampled.any(|address| open.attached.contains(address))
+        !open.sampled_by(request, objects, targets)
     }
 
     /// Why the draw does not continue the open pass, or that it does, for the diagnostic
@@ -85,14 +104,13 @@ impl Pass {
         let Some(open) = &self.0 else {
             return "none open";
         };
-        let mut sampled = objects.sampled_targets.iter().chain(&objects.table_targets);
         match () {
             () if open.wrote => "the draw before wrote memory",
             () if open.key != *key => "other attachments",
             () if !objects.parts.is_empty() => "a part copy",
             () if counts(objects) => "counted",
             () if outside(request, objects, targets) => "a layout change or storage target",
-            () if sampled.any(|address| open.attached.contains(address)) => "samples its target",
+            () if open.sampled_by(request, objects, targets) => "samples its target",
             () => "continued",
         }
     }
@@ -119,7 +137,9 @@ fn outside(request: &DrawRequest, objects: &DrawObjects, targets: &HashMap<u64, 
     // As `record::draw` samples them (a conservative superset: any change ends the pass).
     let feedback_loop = objects.context.supported.feedback_loop;
     let read_depth = objects.sampled_depth(request).filter(|_| feedback_loop);
-    let moved = (objects.sampled_targets.iter().chain(&objects.table_targets)).any(|address| {
+    let copied = copied_depth(request, objects, targets);
+    let sampled = objects.sampled_targets.iter().chain(&objects.table_targets);
+    let moved = sampled.filter(|it| Some(**it) != copied).any(|address| {
         targets.get(address).is_none_or(|target| {
             let wanted = target.sampled_by(read_depth == Some(*address));
             target.image.layout != wanted

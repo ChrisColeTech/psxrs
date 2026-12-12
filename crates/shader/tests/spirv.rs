@@ -65,7 +65,9 @@ fn module_has_stable_slice_structure() -> Result<(), shader::Error> {
     let fingerprint = words.iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, word| {
         (hash ^ u64::from(*word)).wrapping_mul(0x0000_0100_0000_01b3)
     });
-    assert_eq!(fingerprint, 0x32a6_4a1f_9b78_de7b);
+    // DEV5-FL: the length is asked at the function's entry (`draw_lengths.rs`), before the
+    // store's index is made; the same 193 words in another order.
+    assert_eq!(fingerprint, 0xe843_ab0a_060b_3ed7);
     Ok(())
 }
 

@@ -40,7 +40,7 @@ pub(crate) struct Recorder {
     returned: Shared<Vec<DrawRequest>>,
     pub host_spans: HostSpans,
     /// The targets of every draw so far and their stencil planes, noted before it is recorded.
-    targets: DrawnTargets,
+    pub(super) targets: DrawnTargets,
     textures: KeptIndex,
     /// The kept tables' images, looked up as `textures` are (`TableImageIndex`).
     table_images: TableImageIndex,

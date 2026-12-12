@@ -694,4 +694,49 @@ loop turns, branches put back (lighting kernel and the heaviest pixel module), f
 bench exists), the lighting dispatch's 2.5 ms (cut at its last barrier) and 5.4 ms of
 straight-line work, one-group dispatches 4.4 ms, image copies 3.6 ms.
 
+**Third `gameplay-60fps` merge (2026-12-11; `origin/gameplay-60fps` at `15328f22`, the W-FLWIN
+stall and draw waves, `docs/waves/FLWIN-STALL.md`, `FLWIN-DRAW.md`).** No conflict. Read by
+the lead: the two wave docs and the two mechanisms that also run here, imports ahead
+(`render/guest_prefetch.rs`) and the upload slots (`render/texture_uploads.rs`: on this host
+each upload is still waited for); the rest was not read line by line. Lead's gate on the
+merged tree: fmt, clippy, 7,639 tests with 0 failed, style; binary and image rebuilt. Walk
+`acc-merge3` (cold module store) ended failed on the known `game capture unavailable: no
+retained game frame`; `acc-merge3b` on the same binary `"success": true`, no runtime faults.
+Pier windows 21 to 40: 55.3 to 56.1 ms in 19 of 20 in both walks (one level, not two), against
+58.5 ms on `acc-merge2b` and 59.7 and 64.3 ms on `acc-dev4`; one binary each side, not an
+interleaved A/B, and the render-pass wave's builds ran beside them. `016-pier` beside
+`acc-merge2b`'s: the same picture.
+
+**FPS3-FL closed, not merged (2026-12-11, roadmap WP3; branch `fps3` kept as the record,
+`docs/waves/FPS3-FL.md` there).** Step 1 (`2121f1ff`, a draw's request) conflicts with the
+third merge's draw wave in `bound.rs`, `draw_looks.rs` and `pool.rs`, which covers the same
+ground (copied buffers kept through the write watch, one `Shared` a distinct module); dropped.
+Step 2 (`15c599c1`, the command thread looks for its next job before it sleeps) was carried
+alone onto `17a9f472` (gates passed: 7,642 tests, 0 failed) and walked beside the base on one
+image, back to back: step 55.9 ms (`fps4-a`, windows 55.6 to 56.4, load 4.7), base 56.7 ms
+(`fps4-b`, 56.2 to 57.3, load 4.6), and the same base 55.8 ms an hour before (`acc-merge3b`).
+The step is inside the base's own spread, so by its own falsifier (the pier's median does not
+fall) it is not kept; its cost was a core kept busy. The wave's 1.9 ms was measured on
+`8f471196`, before the draw wave.
+
+**DEV5-FL (2026-12-12, roadmap WP4; branch `dev5`, merged; `docs/waves/DEV5-FL.md`).** By the
+wave's traces at 285 and 345 s: render passes 19.18 and 18.63 to 14.26 and 14.53 ms, the
+lighting lane 8.84 and 8.71 to about 7.7, image copies 3.60 and 3.51 to 3.25 and 3.31, the
+device busy 34.25 and 33.25 to 29.14 and 29.45 ms a frame (budget 16.7). Kept: a draw record
+and replay bench (`21486deb`; within 6% a draw of the game, used for differences of 15% or
+more); one `OpArrayLength` a buffer at entry and each buffer load in a block entered only
+inside its range (`a7f3082e`, every module of every stage; bench colour digests equal); a
+depth target a draw only tests against keeps its copy (`f7a0af20`); a draw that samples a
+shared copy of its depth continues the pass (`5d498c35`). Lead's gate, with `macos`
+(`03c54a81`) merged in and one test of the wave's fitted to the merged `StreamBytes`: fmt,
+clippy, 7,732 tests with 0 failed, style. Walks back to back, each `"success": true` with
+no runtime faults, pier windows 22 to 40: the wave 49.7 to 50.3 (cold), 49.5 to 50.3 and
+49.7 to 50.7 ms; `macos` between them 54.8 to 55.6 ms (`acc-dev5-base`). Sheets of
+`acc-dev5-b` and `acc-dev5-base` read side by side: title, loading, both faces, the pier;
+the same. Open from the wave: the pass step joined 17 passes a frame where about 9 were
+expected, the others not named; five `platform::render` device tests fail on MoltenVK and
+were not run on the base; `PSXRS_DIAG_DRAW_BURST` did not help and is still in the code;
+KosmicKrisp not run. Next, named by the wave: stores, atomic updates and guest or shared words
+still use the two-select guard (the lighting lane and the dispatches).
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

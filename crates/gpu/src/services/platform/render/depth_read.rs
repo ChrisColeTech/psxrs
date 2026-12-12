@@ -5,6 +5,8 @@
 //! reference-matched: shadPS4 `renderer_vulkan/vk_rasterizer.cpp:1196-1213` (a depth target
 //! with stencil writes and no depth writes is attached in `DepthReadOnlyStencilAttachment`).
 
+use std::collections::HashMap;
+
 use ash::vk;
 
 use super::Target;
@@ -38,6 +40,20 @@ impl DrawObjects {
         let read = request.read_only_depth();
         read.filter(|address| self.sampled_targets.contains(address))
     }
+}
+
+/// The depth target the draw tests against and samples through a copy (`sets::target`): its
+/// read-only depth on a device with no attachment feedback loop, unless a kept table shows
+/// it. The target itself is then never sampled: it stays attached in the ordinary layout.
+pub(super) fn copied_depth(
+    request: &DrawRequest,
+    objects: &DrawObjects,
+    targets: &HashMap<u64, Target>,
+) -> Option<u64> {
+    let feedback_loop = objects.context.supported.feedback_loop;
+    let shown = |address: &u64| targets.get(address).is_some_and(|target| target.in_table);
+    let read = request.read_only_depth();
+    read.filter(|address| !feedback_loop && !shown(address))
 }
 
 /// Refuses a draw that samples a target it writes, unless the recorder has marked it

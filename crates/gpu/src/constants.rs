@@ -1,6 +1,7 @@
 pub mod cache;
 pub mod compute_record;
 pub mod descriptors;
+pub mod draw_record;
 pub mod draw_trace;
 pub mod gfx10;
 pub mod gfx10_dispatch;

@@ -152,9 +152,13 @@ pub(super) fn line(number: u64, request: &DrawRequest) -> String {
     )
 }
 
-/// What a trace keeps of one stage's program: its hash and the leading user data words.
+/// What a trace keeps of one stage's program: its hash and the leading user data words. A
+/// draw's record chooses its draws by the hash too (`draw_record.rs`), so its folder's
+/// variable keeps them as well.
 pub(super) fn stage_trace(hash: u64, user: &[u32]) -> Option<super::request::StageTrace> {
-    traced().then(|| super::request::StageTrace {
+    static RECORDED: OnceLock<bool> = OnceLock::new();
+    let recorded = || asked(crate::constants::draw_trace::DRAW_RECORD_FOLDER);
+    (traced() || *RECORDED.get_or_init(recorded)).then(|| super::request::StageTrace {
         hash,
         user: user.iter().copied().take(DRAW_TRACE_WORDS).collect(),
     })

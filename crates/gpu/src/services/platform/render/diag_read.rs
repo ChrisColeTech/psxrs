@@ -13,7 +13,7 @@ use crate::services::flushes::Flush;
 
 /// The bytes of a colour texel of `format` a copy writes, for the formats a G-buffer uses;
 /// `None` for any other (the read is then refused, not guessed).
-fn colour_bytes(format: vk::Format) -> Option<u64> {
+pub(in crate::services::platform::render) fn colour_bytes(format: vk::Format) -> Option<u64> {
     use vk::Format as F;
     let bytes = match format {
         F::R8_UNORM | F::R8_UINT | F::R8_SNORM | F::A8_UNORM_KHR => 1,
