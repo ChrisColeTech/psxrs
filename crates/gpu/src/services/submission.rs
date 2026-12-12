@@ -5,18 +5,16 @@ use os::{CommandBuffer, GraphicsEvent, GuestAccess};
 use super::executor::Renderer;
 use super::flushes::Flush;
 use super::host::Host;
-use super::measured::{self, Span, spent};
+use super::measured;
 use super::phases::{Phase, timed};
 use super::programs;
-use std::sync::atomic::Ordering;
-
 use crate::constants::registers::{PIXEL_PROGRAM, VERTEX_PROGRAM};
 use crate::constants::{DRAW_SURVEY_ENV, FRAME_DUMP_LIMIT, FRAME_DUMP_SUBMITS_ENV};
 use crate::formats::pm4;
 use crate::model::{Draw, Error, Registers, color_state, draw_state};
+use std::sync::atomic::Ordering;
 
-/// What the survey adds to a refused draw: its colour output state and its programs' hashes,
-/// read from guest memory.
+/// What the survey adds to a refused draw: its colour output state and its programs' hashes.
 fn surveyed(registers: &Registers, memory: &dyn GuestAccess) -> String {
     let hash = |base: u32| {
         let address = draw_state::stage_program(registers, base).address;
@@ -36,6 +34,8 @@ mod overlap_carry;
 #[cfg(test)]
 #[path = "tests/overlap_executor.rs"]
 mod overlap_executor;
+#[path = "submission_runs.rs"]
+mod runs;
 
 /// The device renderer, with what the draw used added to a refusal.
 struct Describing<'a>(&'a mut dyn Renderer);
@@ -115,6 +115,10 @@ impl Renderer for Describing<'_> {
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
         self.0.gds_read(offset, bytes)
     }
+
+    fn reads_done(&mut self, why: &'static str) -> Result<(), Error> {
+        self.0.reads_done(why)
+    }
 }
 
 /// The first submission whose drawn targets a frame dump writes (`FRAME_DUMP_SUBMITS_ENV`).
@@ -155,27 +159,11 @@ impl Host {
         let mut renderer = timed(Phase::Waits, || self.renderer())?;
         let _queue = self.lock()?;
         let _measured = measured::submit();
-        for (index, (draw, constant)) in buffers.iter().enumerate() {
-            let named = |error: Error| {
-                let address = draw.address;
-                Error::Submitted(format!(
-                    "draw command buffer {index} at {address:#x}: {error}"
-                ))
-            };
-            let constants = spent(Span::CommandReads, || read_constants(constant, memory));
-            let constants = constants.map_err(named)?;
-            let words = spent(Span::CommandReads, || read(draw, memory))?;
-            let pair = ((constant.address, constants), index + 1 < buffers.len());
-            let ran = spent(Span::Packets, || {
-                executor.run_one(&words, pair, memory, &mut Describing(&mut *renderer))
-            });
-            if ran.is_err() {
-                for line in executor.take_remaining(memory) {
-                    eprintln!("not run: {line}");
-                }
-            }
-            ran.map_err(named)?;
-        }
+        // One memory for all the buffers: a draw's reads may go on past its buffer's end.
+        let mut describing = Describing(&mut *renderer);
+        let submission = executor.begin_submission(memory, &describing);
+        let ran = runs::run_all(&mut executor, buffers, &submission, &mut describing, memory);
+        executor.end_submission(submission, &mut describing, ran)?;
         let submit = self.submits.fetch_add(1, Ordering::Relaxed);
         if let Some(folder) = &self.frame_dump
             && submit

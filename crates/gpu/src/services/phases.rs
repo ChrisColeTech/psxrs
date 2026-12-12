@@ -46,9 +46,16 @@ pub(crate) enum Phase {
     ReleaseOthers,
     /// The fps limit's wait after a flip's present (`pacing.rs`), before the flip completes.
     Limit,
+    /// The command thread handing a draw to the binding thread, with any wait for room
+    /// (`platform/lent_memory.rs`, `docs/waves/FLWIN-BIND.md`).
+    HandOffs,
+    /// The command thread waiting for the binding thread to end the draws handed to it.
+    BindWaits,
+    /// The binding thread's work on a draw outside its reads: recording it, its checks.
+    Binds,
 }
 
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 21] = [
     "programs",
     "reads",
     "textures",
@@ -67,6 +74,9 @@ const NAMES: [&str; 18] = [
     "release-samplers",
     "release-others",
     "limit",
+    "hand-offs",
+    "bind-waits",
+    "binds",
 ];
 
 /// Each phase's count and nanoseconds.

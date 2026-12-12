@@ -4,7 +4,7 @@ use os::GuestAccess;
 
 use super::constant_engine::Frame;
 use super::deferred::Ordered;
-use super::{Executor, Renderer, finished, remaining};
+use super::{Executor, Renderer, Submission, finished, remaining};
 use crate::model::Error;
 use crate::services::measured::{self, Span, spent};
 
@@ -20,8 +20,21 @@ impl Executor {
         memory: &dyn GuestAccess,
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
+        let submission = self.begin_submission(memory, renderer);
+        let ran = self.run_in(draw, (pair, more), &submission, renderer);
+        self.end_submission(submission, renderer, ran)
+    }
+
+    /// `run_one` on the memory of the submission it is a buffer of (`submission.rs`).
+    pub fn run_in(
+        &mut self,
+        draw: &[u32],
+        (pair, more): ((u64, Vec<u32>), bool),
+        memory: &Submission<'_>,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
         self.more = more;
-        let ran = self.run_pair(draw, pair, memory, renderer);
+        let ran = self.run_pair_in(draw, pair, &memory.0, renderer);
         self.more = false;
         ran
     }
@@ -31,38 +44,43 @@ impl Executor {
     pub fn run_pair(
         &mut self,
         draw: &[u32],
-        (address, constant): (u64, Vec<u32>),
+        pair: (u64, Vec<u32>),
         memory: &dyn GuestAccess,
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
+        let submission = self.begin_submission(memory, renderer);
+        let ran = self.run_pair_in(draw, pair, &submission.0, renderer);
+        self.end_submission(submission, renderer, ran)
+    }
+
+    fn run_pair_in(
+        &mut self,
+        draw: &[u32],
+        (address, constant): (u64, Vec<u32>),
+        memory: &Ordered<'_>,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
         if constant.is_empty() {
-            return self.run(draw, memory, renderer);
+            return self.run_ordered(draw, memory, renderer);
         }
         self.stopped.clear();
         self.left.clear();
-        self.device = renderer.device_writes();
-        let ordered =
-            Ordered::carrying(memory, self.pending.clone()).waiting_for(self.device.clone());
-        let memory = &ordered;
         let ran = match self.constants.begin(address, constant) {
             Ok(()) => self
                 .run_nested(draw, memory, renderer, 0)
+                .and_then(|()| renderer.reads_done("the constant engine"))
                 .and_then(|()| spent(Span::ConstantEngine, || self.constants.finish(memory))),
             Err(error) => {
                 self.stopped.push((0, draw.to_vec(), 0));
                 Err(error)
             }
         };
+        let ran = self.last_reads(ran, renderer);
         let left = self.constants.end();
         if ran.is_err() {
             self.left = left;
         }
-        let result = finished(ran, renderer, memory, self.more);
-        self.carry(ordered);
-        if result.is_err() {
-            self.events.clear();
-        }
-        result
+        finished(ran, renderer, memory, self.more)
     }
 
     /// `operation`, measured.
