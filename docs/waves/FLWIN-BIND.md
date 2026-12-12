@@ -199,3 +199,105 @@ the next drain; the lent memory is never used after the run that lent it.
 - Gates before each commit, with no timing run going: `cargo fmt -p gpu --check`, `cargo
   clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo test -p
   cli --test style`.
+
+## Results
+
+Hosts: **base** = `gameplay-60fps` at `737448e2` (DEV5-FL merged), built in a detached worktree
+of it; **B1** = `wave-flbind` at `95e89cc7` (the same tree plus B1). Runs on bus 04,
+`firstlight-play --seconds 240`, interleaved base, B1, base, B1 twice (m-1 to m-8), after one
+untimed base run that compiled the DEV5-FL shader modules cold. Load 4 to 23 %, mean 15 to
+18 %. Frames over 250 ms: 8 to 10 in every run on both hosts.
+
+µs a draw over the window's renderer and timer rows: the base's command thread is programs +
+reads + the `draw packets` timer. B1's command thread is programs + `draw packets` (its own
+work), plus `hand-offs` (a queue push, 0.3 µs, and any wait for room) and `bind-waits` (its
+drains). B1's binding thread is reads + `binds`.
+
+| Run | Host | Title fps, med, p95, p99 | Cutscene fps, med, p95, p99 (draws) | Pier fps, med, p95, p99 (draws) | Pier µs a draw |
+|---|---|---|---|---|---|
+| m-1 | base | 54.2, 16.8, 29.2, 43.4 | 19.7, 43.7, 95.2, 158 (1,375) | 17.7, 54.8, 86.0, 89.6 (2,483 heavy) | command 18.3 |
+| m-2 | B1 | 54.9, 16.8, 28.8, 42.1 | 24.6, 36.8, 77.1, 120 (1,307) | 38.7, 23.4, 34.6, 36.9 (1,173 light) | command 5.4 own + 0.3 hand-off + 6.5 waits; binding 12.4 |
+| m-3 | base | 53.4, 16.9, 32.4, 44.8 | 24.3, 37.5, 73.9, 142 (1,297) | 41.7, 22.1, 31.3, 33.5 (1,063 light) | command 15.1 |
+| m-4 | B1 | 54.4, 16.8, 30.0, 42.6 | 22.5, 38.8, 83.4, 120 (1,407) | **22.0, 38.6, 71.0, 75.8 (2,409 heavy)** | command 5.6 own + 2.9 hand-off + 5.1 waits; binding 13.2 |
+| m-5 | base | 53.7, 16.8, 32.3, 44.4 | 19.6, 43.7, 98.6, 157 (1,376) | 17.4, 59.9, 78.9, 84.4 (2,559 heavy) | command 18.2 |
+| m-6 | B1 | 54.4, 16.8, 30.9, 43.3 | 24.9, 36.6, 73.6, 121 (1,310) | 39.8, 22.6, 33.2, 34.9 (1,131 light) | command 5.4 own + 0.3 hand-off + 6.4 waits; binding 12.5 |
+| m-7 | base | 53.8, 16.8, 32.1, 44.7 | 19.7, 43.6, 95.7, 158 (1,376) | 17.3, 51.1, 88.4, 94.7 (2,586 heavy) | command 18.3 |
+| m-8 | B1 | 54.2, 16.8, 30.5, 43.3 | 22.3, 39.3, 84.6, 121 (1,423) | **19.9, 46.7, 71.4, 75.4 (2,685 heavy)** | command 5.7 own + 3.4 hand-off + 4.7 waits; binding 13.3 |
+
+**Heavy pier** (compared within the state): base 17.3 to 17.7 fps, median 51.1 to 59.9 ms at
+2,483 to 2,586 draws (20.6 to 23.4 µs of frame a draw); B1 19.9 and 22.0 fps, median 38.6 and
+46.7 ms at 2,409 and 2,685 draws (16.0 and 17.4 µs of frame a draw), p95 71 against 79 to 88 ms.
+About **+15 to +25 % fps and −25 % frame time a draw**.
+
+- The command thread's own work fell from 18.2 to 18.3 µs a draw to 5.6 to 5.7 (programs 4.6,
+  the rest of the draw packet 1.0): the plan's target of about 5 µs, met.
+- The frame is now set by the binding thread: 13.2 to 13.3 µs a draw (reads 11.6 to 11.7,
+  `binds` 1.6), more than the base's reads phase (11.1 to 11.2) by the recorder queueing it
+  took over and about 0.5 µs of reads (another core's caches). 2,409 × 13.2 µs = 32 ms of a
+  38.6 ms median. The command thread's `hand-offs` (2.9 to 3.4 µs a draw at the heavy pier,
+  0.3 at the light) are its waits for room in the binding thread's queue: it is ahead.
+- The drains: at the heavy pier about 3,600 labels and 2,400 to 2,600 dispatches a minute,
+  with 400 to 470 draws handed off before each on average, and 6.5 to 7.6 s of the
+  minute waited at each kind. Draws come in long runs between dispatches, so draining at a
+  dispatch costs little overlap: **B2 (draining where a run is sent instead of at the
+  dispatch) is not needed** and was not built.
+
+**Light pier** (about 1,060 to 1,170 draws): base 41.7 fps (22.1 ms at 1,063 draws, 20.8 µs of
+frame a draw); B1 38.7 and 39.8 fps (23.4 and 22.6 ms at 1,173 and 1,131 draws, 19.9 and 20.0 µs a
+draw). Equal a draw: the light pier is not bound by the command thread (its 15 µs × 1,063 =
+16 ms of 22), so moving work off it does not show.
+
+**Cutscene:** it has two route states as well. At about 1,300 draws a frame: base 24.3, B1 24.6
+and 24.9 fps. At 1,375 to 1,425: base 19.6 to 19.7 (43.6 to 43.7 ms), B1 22.3 and 22.5 (38.8 and
+39.3 ms; p95 83 to 85 against 96 to 99 ms, p99 120 against 157). About +14 % in the heavier
+state. In the cutscene the binding thread costs 16.8 µs a draw, and the command thread waits
+for it at dispatches (13 s a run's window), labels (5 s) and the label-and-copy writes queued
+after dispatches (7 s).
+
+**The cutscene's compute waits with B1** (run diag-b1, B1 host, `PSXRS_DIAG_RETIRES=1`, bus 04,
+66 to 170 s, about 5,000 retirements as before):
+
+| Cause | Count | Thread |
+|---|---|---|
+| a draw's reads: a run stores there | 2,585 | binding |
+| host read: a queued label or copy writes there | 1,491 | command |
+| runs all in flight | 606 | command |
+| label landing: a queued label or copy writes there | 316 | command |
+| host read: a run stores there | 0 | command |
+
+The base's "host read: a run stores there" (39 % of the cutscene's retirements) were all draws'
+reads of what a dispatch had just stored (skinned vertices and the like): they now wait on the
+binding thread while the command thread parses on. The command thread still waits for the
+host reads of bytes a queued end-of-shader label or DMA copy writes (30 %; not a draw's: a
+program, descriptor or wait packet's read) and for the run limit. These are real
+read-after-write orders; nothing here is small and separate, so none was changed.
+
+**Picture:** run pic-b1 (B1 host, bus 02, `firstlight-play` 240 s) against m-3 (base): the same
+title, cutscene shots (Shane and Fetch, faces whole and textured, hair, the boat) and pier (the
+torch light, the LIGHTSPEED boat, buoys, the HUD); nothing missing, stale or misplaced. Its log
+has no refusal and no device fault (the one "refused" line is the presentation's normal close).
+
+**Title:** unchanged (53.4 to 54.9 fps on both); its 270 draws a frame are not the limit.
+
+**Load and stalls:** start-up and loading frames are unchanged; 8 to 10 frames over 250 ms in
+every run of both hosts.
+
+### Kept, and what is next
+
+B1 is kept: heavy pier 17.3–17.7 → 19.9–22.0 fps, cutscene (heavier state) 19.6–19.7 → 22.3–22.5,
+no picture change, title and light pier unchanged. The 30 fps target at the heavy pier is not
+reached, because the frame is now the binding thread's 13.2 µs a draw, not the command thread's.
+In order:
+
+1. **The binding thread's reads** (11.6 µs a draw). This is the reference's other half: binding
+   guest buffers from a device-resident cache instead of copying bytes (FLWIN-REF R5). It now
+   moves the frame directly.
+2. **Its `binds` (1.6 µs a draw):** the recorder queueing it took over (pipeline ask, target
+   note, the job box); push descriptors and skipped unchanged binds on the recorder
+   (FLWIN-REF item 7) leave it unchanged.
+3. The command thread has room: at the heavy pier it waits 3 µs a draw for queue room and 5 µs
+   in drains. A second binding thread is not possible as is (draws must read in order against
+   the shared pool), so the reads themselves must get cheaper.
+
+Run folders of this wave were deleted after their numbers were taken; `games\FirstLight` is
+relinked with the B1 host (`95e89cc7`).
