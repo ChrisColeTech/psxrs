@@ -63,3 +63,54 @@ What would disprove it: the hook's guest call deadlocking against the thread's o
 (the call is served by the same worker, as callbacks are now); a hook from a thread that has no
 slot yet (the post opens it as an import does); the particle settle waiting for work the guest
 thread itself must submit first (the Mac runs the same wait).
+
+## Results (2026-12-12)
+
+Built as planned (commit `0b261d71`). The callback loop of an import's slot post is now one
+function (`slot_serve`) shared by imports and hooks.
+
+**Tests.** Default run: `slot_hooks` (5): registers in a post, registers changed and answered with
+a guest call in the middle, a halted guest call is no result, no hook answers 0 with the registers
+kept, First Light's frame wait through a slot (rbx 9 → 8, answer 1). Opt-in `PSXRS_LIFT_PROBE=1`:
+the real C runner's `lx_hook` against the Rust slots (registers out and back, a guest call on the
+hooking thread, the host's registers and answer seen by the next import; an `ERROR` answer ends
+main with `DONE 1`), and the five existing slot probes, all pass. `cargo fmt -p cli --check`,
+`cargo test --workspace`, `cargo test -p cli --test style` pass; workspace clippy is clean except
+six `dead_code` errors in `crates/gpu/src/services/platform/gpu_keepalive.rs` on Windows, which
+came with the issref merge base (`712bfaaf`, ISSREF item 0) and are not in this wave's crates.
+
+**Build.** `games\FirstLightHook` (copy of `games\FirstLight`), lifted with this worktree's release
+`psxrs-build build E:\...\CUSA00575 --outdir ...\games\FirstLightHook -o FirstLight --backend lift
+--machine`, `CARGO_TARGET_DIR=D:\Projects\psxrs\target` so the lift cache is the main tree's:
+"frames ahead for CUSA00575: 5 hooks", 23 cache hits, 94 misses (the issref translator changes in
+the merge base touch more than the five sites' chunks), image `410802897dcf…`.
+
+**Runs** (bus 02, `firstlight-play`, 320 s of steps; `firstlight-walk`, 521 s of steps; host
+`a0751ee65fe3…`; fps from `frames.csv`, bus 02, not timings):
+
+| Run | Frames ahead | Window frames | 8–20 s | 60–100 | 120–175 | 175–235 | 235–317 |
+|---|---|---|---|---|---|---|---|
+| hook-on-1 | on | 3,910 (see below) | 22.4 | 30.9 | 22.0 | 25.0 | 24.2 |
+| hook-off-1 | off | 10,828 | 22.4 | 30.9 | 20.9 | 30.3 | 40.9 |
+| hook-on-2 | on | 10,784 | 24.8 | 30.9 | 20.9 | 31.1 | 40.4 |
+| hook-on-long | on | 10,930 | | | | | |
+| hook-walk-on | on | 15,652 | | | | 33.8 over 175–519 s (median 29.2 ms) | |
+
+- Every ON run logs "frames ahead: two frames in flight" and "third slots ready (56.2 MB)": the
+  rotate hook's three guest calls of the game's pool allocator ran on the hooking thread through
+  its slot. No device loss, no hang, every step done, exit 0, in all five runs.
+- hook-on-1: the window got the focus at 97.98 s and lost it at 99.62 s (run.log; a quiet run
+  never takes it itself), and from about 98 s the presenter showed no frame in the window (no
+  "present split" after 110 s), while the game went on: frame rows to 317 s, captures through
+  the cutscenes to the pier. hook-on-2, hook-on-long and the walk, with frames ahead on and no
+  focus change, presented to the end. The stop follows the focus change, not the hooks; its
+  cause in the presenter is not diagnosed (`crates/gpu`, not this wave's). Its pier fps is lower
+  for the same reason unknown.
+- Pictures: the sheets of hook-on-2 and hook-off-1 show the same route and scenes; the pier's
+  torch dust and rain particles are drawn with frames ahead on (hook-on-2 capture 043, walk
+  capture 024). No missing smoke or particles seen.
+- The walk's frames over 100 ms are loading and capture phases ("outside submit" looks, captures),
+  the kinds the ledger lists open on this route; no OFF walk was run to compare their count.
+
+**Timing.** Not measured: the bus 04 interleaved A/B (frames ahead `=1` against `=0`, same
+build) waits for the lead's slot.
