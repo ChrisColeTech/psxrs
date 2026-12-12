@@ -67,6 +67,8 @@ impl Queue {
     fn settled(&self) -> MutexGuard<'_, Order> {
         let order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let pending = |order: &mut Order| order.sent < order.value;
+        // The submit thread may hold one (`command_waiters.rs`): it is sent once it knows.
+        let _waiting = (order.sent < order.value).then(super::resources::waiting);
         let settled = self.sent.wait_while(order, pending);
         settled.unwrap_or_else(PoisonError::into_inner)
     }
@@ -108,13 +110,15 @@ impl Queue {
 
     /// Submits the reservation `chain` once those before it are submitted. `work` must signal
     /// the chain's value, even when its submission fails (with an empty one): later
-    /// submissions wait for it.
+    /// submissions wait for it. The lock is not held while `work` runs (MoltenVK encodes in
+    /// it), so a reservation is not held up meanwhile: every other use of the queue waits
+    /// until this one counts as made, and a later reserved one until those before it are.
     pub fn submit_reserved<T>(&self, chain: Chain, work: impl FnOnce(vk::Queue) -> T) -> T {
         let order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let earlier = |order: &mut Order| order.sent < chain.1;
-        let mut order =
-            (self.sent.wait_while(order, earlier)).unwrap_or_else(PoisonError::into_inner);
+        drop((self.sent.wait_while(order, earlier)).unwrap_or_else(PoisonError::into_inner));
         let done = work(self.queue);
+        let mut order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         order.sent = order.sent.max(chain.2);
         self.sent.notify_all();
         done

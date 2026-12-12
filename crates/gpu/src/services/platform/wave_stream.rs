@@ -191,7 +191,8 @@ impl WaveStream {
         super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
         super::wave_run::to_host(&self.context.device, run.commands.buffer);
         self.queued = 0;
-        let sent = run.commands.send(None, None);
+        // Held for the draw batch after it, to go with it (`command_joined.rs`).
+        let sent = run.commands.send_held();
         self.sent.push(run);
         self.last = Some(sent?);
         Ok(())

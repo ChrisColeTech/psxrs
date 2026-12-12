@@ -20,13 +20,23 @@ thread_local! {
 
 /// Names the packet this thread is running by its opcode (`None` once it is done): a
 /// retirement made while it runs is counted under it too (FLWIN-REF R12). The name is looked
-/// up only when retirements are counted: the lookup reads the opcode table's text, which at
-/// every packet was 14.7 ms of the command thread's pier frame (`docs/waves/BIND-FL.md`).
+/// up only when retirements are counted, and from a table made once: the opcode table's text,
+/// read at every packet, was 14.7 ms of the command thread's pier frame (`docs/waves/BIND-FL.md`)
+/// and made the counted walk unlike the uncounted one (`docs/waves/WAIT-FL.md`).
 pub(crate) fn because_packet(opcode: Option<u8>) {
     if wanted() {
-        let name = |opcode| crate::formats::pm4::opcode_name(opcode).unwrap_or("a packet");
-        PACKET.with(|it| it.set(opcode.map(name)));
+        PACKET.with(|it| it.set(opcode.map(packet_name)));
     }
+}
+
+/// The packet's name, from a table of every opcode's made on first use.
+fn packet_name(opcode: u8) -> &'static str {
+    static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let name = |opcode| crate::formats::pm4::opcode_name(opcode).unwrap_or("a packet");
+        (0..=u8::MAX).map(name).collect()
+    });
+    names[usize::from(opcode)]
 }
 
 fn wanted() -> bool {
@@ -87,7 +97,17 @@ pub(super) fn count(retired: bool) {
 
 #[cfg(test)]
 mod tests {
-    use super::key;
+    use super::{key, packet_name};
+    use crate::constants::opcodes::{DISPATCH_DIRECT, NOP};
+
+    #[test]
+    fn a_packet_is_named_from_the_table_as_the_opcode_list_names_it() {
+        for opcode in [DISPATCH_DIRECT, NOP, 0xff] {
+            let listed = crate::formats::pm4::opcode_name(opcode).unwrap_or("a packet");
+            assert_eq!(packet_name(opcode), listed);
+        }
+        assert_eq!(packet_name(DISPATCH_DIRECT), "DispatchDirect");
+    }
 
     #[test]
     fn a_retirement_is_counted_by_its_cause_and_what_reached_it() {
