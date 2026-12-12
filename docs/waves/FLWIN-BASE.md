@@ -781,3 +781,16 @@ one heavy command at a time. No change to driver policy, shaders or presentation
   66240 → 67864 exit 0, 2 passed. This corrects attribution, not a TDR cause.
   `record_draw.rs` records pipeline changes and large draws only: 13 bindings
   do **not** imply exactly 13 draws. Prior log cannot rule out additional draws.
+* `cargo test --locked -p gpu --lib flight::preflight` (600 s): 60480 →
+  67408 exit 101, 3 red against the existing address/readonly-alignment
+  conditions factored into a new request gate. 59332 → 68520 exit 0, 3 green.
+  Pure CPU shader/request fixtures, synthetic invalid final inputs. Before
+  `RenderDevice::add` check 16/32-bit index containment (Vulkan binds an offset
+  into shared memory without a slice end), nonempty imported storage, offset
+  alignment including stores, checked ends and device range limit. In
+  `bound.rs:104–125` stored ranges bypass the read-only alignment fallback;
+  `held.rs` uses offset plus a whole aligned import displacement and passes
+  bytes directly to the descriptor. No assertion these cases occurred in 13910.
+  In particular the **reported** zero-record V# was a copied read error:
+  `bound_buffer::copied` pads a successful zero-byte read to four, not an
+  empty imported descriptor. No shader input or output substitution.

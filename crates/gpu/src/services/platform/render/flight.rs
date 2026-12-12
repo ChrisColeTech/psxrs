@@ -14,6 +14,8 @@ use std::sync::Arc;
 mod label_event;
 #[path = "pass_dump.rs"]
 mod pass_dump;
+#[path = "draw_preflight.rs"]
+mod preflight;
 
 pub(super) struct Slot {
     commands: Commands,
@@ -56,6 +58,7 @@ impl RenderDevice {
         &mut self,
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
+        preflight::check(request, &self.context.properties.limits)?;
         let traced = crate::services::renderer::draw_trace::print(request);
         self.pass_dump(traced, request)?;
         let alone = crate::services::renderer::draw_trace::alone();
