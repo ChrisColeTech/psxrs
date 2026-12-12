@@ -37,7 +37,7 @@ fn one_at_a_time(surface: &Surface, bytes: &[u8], level: usize, swizzle: u32) ->
 
 fn memory(bytes: u64) -> Vec<u8> {
     (0..bytes as usize)
-        .map(|index| (index * 31 ^ index >> 9) as u8)
+        .map(|index| ((index * 31) ^ (index >> 9)) as u8)
         .collect()
 }
 
