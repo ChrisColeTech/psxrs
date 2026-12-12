@@ -92,12 +92,12 @@ impl Emitter<'_> {
         self.builder
             .store(slot, mine, None, [])
             .map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         let from = self.builder.access_chain(element, None, slots, [there]);
         let from = from.map_err(backend_error)?;
         let found = self.builder.load(word, None, from, None, []);
         let found = found.map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         Ok(found)
     }
 
@@ -143,10 +143,10 @@ impl Emitter<'_> {
         self.builder
             .store(mine, own, None, [])
             .map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         let found = self.builder.load(word, None, theirs, None, []);
         let found = found.map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         Ok(found)
     }
 
@@ -180,12 +180,12 @@ impl Emitter<'_> {
         self.builder
             .store(place, answer, None, [])
             .map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         let there = self.builder.access_chain(element, None, slots, [other]);
         let there = there.map_err(backend_error)?;
         let theirs = self.builder.load(word, None, there, None, []);
         let theirs = theirs.map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         let set = self.builder.i_not_equal(boolean, None, theirs, zero);
         let set = set.map_err(backend_error)?;
         self.builder

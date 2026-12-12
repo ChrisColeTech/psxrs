@@ -165,7 +165,7 @@ impl Emitter<'_> {
     pub(super) fn end_program(&mut self) -> Result<(), Error> {
         if self.binary.stage == ShaderStage::Mesh {
             let shape = self.mesh_shape()?;
-            self.group_barrier()?;
+            self.group_barrier(false)?;
             let counts = match self.outputs.get(&ExportTarget::MeshCounts).copied() {
                 Some(variable) => (self.builder.load(self.types.word, None, variable, None, []))
                     .map_err(backend_error)?,

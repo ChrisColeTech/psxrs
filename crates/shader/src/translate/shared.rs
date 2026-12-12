@@ -121,7 +121,13 @@ impl Translator<'_> {
         }
         let after = u32::try_from(self.program.values.len())
             .map_err(|_| Error::InvalidIr("value arena exceeds u32 indices".into()))?;
-        self.program.block.push(Operation::Barrier { after, group });
+        // One the translator adds is there for shared memory's lockstep alone.
+        let shared_only = !explicit;
+        self.program.block.push(Operation::Barrier {
+            after,
+            group,
+            shared_only,
+        });
         self.new_stretch();
         self.shared.restore((false, None));
         if group {

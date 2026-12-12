@@ -64,6 +64,35 @@ fn conflicting_accesses_are_ordered_by_group_barriers() {
     valid(&module);
 }
 
+/// The program's own `s_barrier` makes buffer and image writes seen too; a barrier the
+/// translator adds for shared memory's lockstep names shared memory alone, which the device
+/// does less for (docs/waves/DEV4-FL.md).
+#[test]
+fn an_added_barrier_names_shared_memory_alone() {
+    let module = module(&shared_program::binary(RESOURCES));
+    let block = &module.program().block;
+    let shared_only = |wanted: bool| {
+        let found = block.iter().filter(|operation| {
+            matches!(operation, Operation::Barrier { group: true, shared_only, .. }
+                if *shared_only == wanted)
+        });
+        found.count()
+    };
+    assert_eq!(shared_only(false), 1, "the program has one s_barrier");
+    assert!(shared_only(true) >= 11);
+    // In the module: AcquireRelease with WorkgroupMemory (0x108), and with UniformMemory and
+    // ImageMemory as well (0x948) for the program's own.
+    let words = module.words_to_validate();
+    let semantics = |value: u32| {
+        let constant = |it: &&[u32]| it[0] == (4 << 16 | 43) && it[3] == value;
+        let ids: Vec<u32> = (words.windows(4).filter(constant).map(|it| it[2])).collect();
+        let barrier = |it: &&[u32]| it[0] == (4 << 16 | 224) && ids.contains(&it[3]);
+        words.windows(4).filter(barrier).count()
+    };
+    assert_eq!(semantics(0x948), shared_only(false));
+    assert_eq!(semantics(0x108), shared_only(true));
+}
+
 /// `ds_*_addtid_b32` from one known base in a group of one wave: every lane has its own
 /// dwords, so only the thread's own accesses are ordered.
 #[test]
