@@ -1,8 +1,10 @@
-//! Opt-in (`PSXRS_DUMP_PS4_FOLDER` = First Light's CUSA00575 folder, macOS): the story
-//! cutscene's first seconds through this machine's decoder, alone and behind the display
-//! order. The host answers each access unit with that unit's picture (decode order); behind
-//! the wrapper the pictures come in display order, which the pictures themselves show:
-//! neighbours on screen differ less than neighbours in decode order (docs/waves/MOV-FL.md).
+//! Opt-in (`PSXRS_DUMP_PS4_FOLDER` = First Light's CUSA00575 folder): the story cutscene's
+//! first seconds through this machine's decoder, alone and behind the display order. On macOS
+//! the host answers each access unit with that unit's picture (decode order); behind the
+//! wrapper the pictures come in display order, which the pictures themselves show: neighbours
+//! on screen differ less than neighbours in decode order (docs/waves/MOV-FL.md). On Windows
+//! the host already gives the display order, the same one the wrapper works out from the
+//! slice headers (docs/waves/FLWIN-MOVIE.md).
 #![allow(clippy::expect_used)]
 
 use std::time::Instant;
@@ -107,19 +109,25 @@ fn the_cutscene_is_decoded_in_decode_order_and_shown_in_display_order() {
 
     let host = videodec_host();
     let mut raw = host.create(1920, 1080).expect("host decoder");
+    let reorders = raw.display_order();
     let (raw_order, raw_mean, mut costs) = play(raw.as_mut(), &units);
-    assert_eq!(
-        raw_order,
-        (0..UNITS as u64).collect::<Vec<_>>(),
-        "the host: decode order"
-    );
 
     let mut shown = in_display_order(host.create(1920, 1080).expect("host decoder"));
     let (order, mean, _) = play(shown.as_mut(), &units);
     let mut sorted = order.clone();
     sorted.sort_unstable();
-    assert_eq!(sorted, raw_order, "every picture once");
-    assert_ne!(order, raw_order, "B-frames: display order differs");
+    assert_eq!(
+        sorted,
+        (0..UNITS as u64).collect::<Vec<_>>(),
+        "every picture once"
+    );
+    if reorders {
+        // Media Foundation: already the order the slice headers give (the wrapper keeps it).
+        assert_eq!(raw_order, order, "the host: display order");
+    } else {
+        assert_eq!(sorted, raw_order, "the host: decode order");
+        assert_ne!(order, raw_order, "B-frames: display order differs");
+    }
     costs.sort_unstable();
     eprintln!(
         "decode order: neighbour luma difference {raw_mean:.2}; display order {mean:.2}; \
@@ -129,5 +137,8 @@ fn the_cutscene_is_decoded_in_decode_order_and_shown_in_display_order() {
         costs[costs.len() - 1],
         &order[..24]
     );
-    assert!(mean < raw_mean, "display order is the smoother sequence");
+    assert!(
+        reorders || mean < raw_mean,
+        "display order is the smoother sequence"
+    );
 }

@@ -11,6 +11,7 @@
 //! by address, which it doesn't, so MoltenVK may start a command buffer before the one before
 //! it ends (docs/waves/W3.md §7). The console's command processor runs them in order.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use ash::vk;
@@ -48,6 +49,10 @@ pub(crate) struct Queue {
     lock: Mutex<Order>,
     /// Woken when a reserved submission is made.
     sent: Condvar,
+    /// Whether the submit thread holds and joins reserved submissions (`command_joined.rs`),
+    /// chosen from the driver at the device's creation (`driver_settings::joins_submissions`).
+    /// Without, each reservation is its own `vkQueueSubmit`, made at once.
+    joins: AtomicBool,
 }
 
 /// What an ordered submission waits for and signals: the timeline, the value before it and
@@ -55,12 +60,24 @@ pub(crate) struct Queue {
 pub(crate) type Chain = (vk::Semaphore, u64, u64);
 
 impl Queue {
-    pub fn new(queue: vk::Queue) -> Self {
+    pub fn new(queue: vk::Queue, joins: bool) -> Self {
         Self {
             queue,
             lock: Mutex::new(Order::default()),
             sent: Condvar::new(),
+            joins: AtomicBool::new(joins),
         }
+    }
+
+    /// Whether reserved submissions are held and joined (`joins`).
+    pub fn joins(&self) -> bool {
+        self.joins.load(Ordering::Relaxed)
+    }
+
+    /// A test runs both forms on one device.
+    #[cfg(test)]
+    pub fn set_joins(&self, joins: bool) {
+        self.joins.store(joins, Ordering::Relaxed);
     }
 
     /// The lock, once every reserved submission is submitted (`reserve`).
@@ -68,7 +85,8 @@ impl Queue {
         let order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let pending = |order: &mut Order| order.sent < order.value;
         // The submit thread may hold one (`command_waiters.rs`): it is sent once it knows.
-        let _waiting = (order.sent < order.value).then(super::resources::waiting);
+        let held = order.sent < order.value && self.joins();
+        let _waiting = held.then(super::resources::waiting);
         let settled = self.sent.wait_while(order, pending);
         settled.unwrap_or_else(PoisonError::into_inner)
     }

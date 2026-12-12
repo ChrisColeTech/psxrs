@@ -1,6 +1,6 @@
 //! `sceVideodecDecode`, `Flush`, `Reset` and `DeleteDecoder`: the calls that use a decoder.
 //! The picture info's AVC fields are the copy's crops: the padded pitch and height less the
-//! decoded size. reference-matched: shadPS4 `libraries/videodec/videodec_impl.cpp:98-131`.
+//! decoded size. reference-matched.
 
 use super::memory::{int, put_u8, put_u32, put_u64, u64_at};
 use super::{
@@ -52,7 +52,7 @@ pub(super) fn decode(state: &State, args: &dyn Args) -> Result<Value, RegistryEr
 }
 
 /// `sceVideodecFlush(ctrl, frame buffer, picture info)`: no input, one held picture a call.
-/// reference-matched: shadPS4 `libraries/videodec/videodec.h:99-101`, `videodec.cpp:109-131`.
+/// reference-matched (the three arguments and the one-picture answer).
 pub(super) fn flush(state: &State, args: &dyn Args) -> Result<Value, RegistryError> {
     let (ctrl, frame, out) = (int(args, 0), int(args, 1), int(args, 2));
     if ctrl == 0 || frame == 0 || out == 0 {

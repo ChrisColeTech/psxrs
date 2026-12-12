@@ -71,10 +71,10 @@ pub(super) fn stream(media_type: &IMFMediaType, duration_ms: u64) -> MediaStream
 /// chroma, of which `width` x `height` is the picture.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Shape {
-    stride: usize,
-    rows: usize,
-    width: usize,
-    height: usize,
+    pub(super) stride: usize,
+    pub(super) rows: usize,
+    pub(super) width: usize,
+    pub(super) height: usize,
     full_range: bool,
 }
 
