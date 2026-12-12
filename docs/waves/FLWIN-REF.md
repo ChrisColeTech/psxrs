@@ -877,3 +877,36 @@ Each item is measured as before:
 - load.
 
 Pictures are checked on bus 02 for each kept item.
+
+### R5 profile: where the binding thread's 13.2 µs a draw go
+
+**Runs.** Run `prof` on the base host (`4e7a0650`) reached the light pier. It took 40 cdb
+samples, 23 of them with `gpu-binds` busy. Run `fine` (`PSXRS_LIFT_PROGRESS=2`) reached the
+heavy pier: binding thread reads 13.4 µs and binds 1.9 µs a draw; command thread programs
+6.2 µs. A second profile was stopped (lead).
+
+**Where the busy samples go** (inclusive, of 23):
+
+| Function | Samples | Share |
+|---|---|---|
+| the draw's batched write-watch look (`draw_looks::look_once`) | 13 | 57 % |
+| — `watch_many` through the tracker | 7 | 30 % |
+| — re-arming pages (`ZwProtectVirtualMemory`) | 3 | 13 % |
+| — kept-range lookups (`kept_streams::watched_range`, `Pool::all`) | 5 | 22 % |
+| copying buffer bytes (`bound::bound`, `bound_buffer::copied`) | 3 | 13 % |
+| streams | 2 | 9 % |
+| recorder queueing | 2 | 9 % |
+
+Five leaves are allocator frames (`mi_page_malloc_zero`, `_mi_malloc_generic`), under the
+look batch's and the tracker's per-call vectors.
+
+**Finding.**
+
+- The binding thread is bound by its looks, not by copying guest bytes. A device-resident
+  buffer cache would still need the same look for every binding, so it would take about 13 %
+  at most.
+- So R5 is built in two steps:
+  - **R5a**, what the profile names: the look path without per-draw and per-call
+    allocations (the look list, the answers, the tracker's groups and page ranges, reused
+    across draws);
+  - **R5b**, the device buffer cache, measured after it.
