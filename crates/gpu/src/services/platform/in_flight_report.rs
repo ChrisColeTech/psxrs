@@ -24,11 +24,13 @@ pub(in crate::services::platform) fn lost() {
 
 pub(super) fn text(state: &State) -> String {
     let mut out = format!(
-        "in flight at the loss: the last {} submissions, oldest first \
-         (finished: its fence was seen signalled)\n",
+        "in flight at the loss: the last {} submissions, in the queue's order, then those \
+         not yet on it (finished: its fence was seen signalled)\n",
         state.sent.len()
     );
-    for submission in &state.sent {
+    let mut ordered: Vec<&Submission> = state.sent.iter().collect();
+    ordered.sort_by_key(|it| (it.queued.unwrap_or(u64::MAX), it.number));
+    for submission in ordered {
         submission_text(&mut out, state, submission);
     }
     out
@@ -37,6 +39,7 @@ pub(super) fn text(state: &State) -> String {
 fn submission_text(out: &mut String, state: &State, submission: &Submission) {
     let Submission {
         number,
+        queued,
         buffer,
         recording,
         done,
@@ -45,11 +48,12 @@ fn submission_text(out: &mut String, state: &State, submission: &Submission) {
         true => "finished",
         false => "NOT FINISHED",
     };
+    let place = queued.map_or("not on the queue".to_owned(), |it| format!("queue {it}"));
     let kept = recording.bindings.len();
     let _ = writeln!(
         out,
-        "  submission {number} (command buffer {buffer:#x}): {finished}, {} bindings, \
-         the last {kept} distinct in a row:",
+        "  submission {number}, {place} (command buffer {buffer:#x}): {finished}, {} \
+         bindings, the last {kept} distinct in a row:",
         recording.total
     );
     for (binding, times) in &recording.bindings {

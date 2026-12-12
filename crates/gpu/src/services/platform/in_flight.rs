@@ -56,6 +56,10 @@ struct Recording {
 
 struct Submission {
     number: u64,
+    /// Its place in the queue's order, once `vkQueueSubmit` has taken it: a submission is
+    /// numbered when it is handed over, and the submit thread may hold it or put another
+    /// first.
+    queued: Option<u64>,
     buffer: u64,
     recording: Recording,
     done: Done,
@@ -66,6 +70,7 @@ struct State {
     open: HashMap<u64, Recording>,
     sent: VecDeque<Submission>,
     numbered: u64,
+    queued: u64,
     /// A draw pipeline's vertex and pixel modules, by a hash of their SPIR-V.
     modules: HashMap<u64, [u64; 2]>,
 }
@@ -150,9 +155,23 @@ pub(crate) fn sent(buffer: vk::CommandBuffer, done: &Done) {
         }
         state.sent.push_back(Submission {
             number: state.numbered,
+            queued: None,
             buffer: buffer.as_raw(),
             recording,
             done: done.clone(),
         });
+    });
+}
+
+/// `vkQueueSubmit` took `buffers`: each one's latest submission gets the queue's next place.
+pub(crate) fn submitted(buffers: &[vk::CommandBuffer]) {
+    with(|state| {
+        for buffer in buffers.iter().map(|it| it.as_raw()) {
+            let latest = state.sent.iter_mut().rev().find(|it| it.buffer == buffer);
+            if let Some(submission) = latest.filter(|it| it.queued.is_none()) {
+                state.queued += 1;
+                submission.queued = Some(state.queued);
+            }
+        }
     });
 }

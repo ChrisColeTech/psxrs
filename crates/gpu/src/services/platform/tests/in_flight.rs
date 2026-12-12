@@ -51,11 +51,13 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
         program: 0,
         groups: [0; 3],
     });
-    for (number, recording, done) in [(1, first, true), (2, second, false)] {
+    let held = (1, None, first, false);
+    for (number, queued, recording, done) in [held, (2, Some(7), second, true)] {
         let done = Done::new(Arc::new(Fixed(done)), 0);
         let buffer = 0x100 + number;
         let submission = Submission {
             number,
+            queued,
             buffer,
             recording,
             done,
@@ -63,11 +65,15 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
         state.sent.push_back(submission);
     }
     let report = text(&state);
-    assert!(report.contains("submission 1 (command buffer 0x101): finished, 1 bindings"));
+    let queued = "submission 2, queue 7 (command buffer 0x102): finished, 1 bindings";
+    let held = "submission 1, not on the queue (command buffer 0x101): NOT FINISHED";
+    let (Some(first), Some(second)) = (report.find(queued), report.find(held)) else {
+        panic!("both submissions named: {report}");
+    };
+    assert!(first < second, "the queue's order first: {report}");
     assert!(report.contains(
         "wave key 0000000000000abc program 00000000929b8015 groups [9, 1, 1] pipeline 0x10 x1"
     ));
-    assert!(report.contains("submission 2 (command buffer 0x102): NOT FINISHED"));
     assert!(report.contains(
         "draw pipeline 0x20 vertex module 0000000000000011 pixel module 0000000000000022 x1"
     ));
