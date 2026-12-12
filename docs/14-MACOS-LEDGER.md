@@ -739,4 +739,26 @@ were not run on the base; `PSXRS_DIAG_DRAW_BURST` did not help and is still in t
 KosmicKrisp not run. Next, named by the wave: stores, atomic updates and guest or shared words
 still use the two-select guard (the lighting lane and the dispatches).
 
+**Fourth `gameplay-60fps` merge (`0d648f14`):** W-FLWIN write-back, reference and binding-thread
+waves (`docs/waves/FLWIN-BACK.md`, `FLWIN-REF.md`, `FLWIN-BIND.md`): a draw's reads on a
+binding thread, device-kept lane copies, `fragmentStoresAndAtomics` and
+`vertexPipelineStoresAndAtomics` on where supported. Clean merge; fmt, clippy, 7,821 tests with
+0 failed, style. Pier windows 22 to 40: 50.3 and 51.1 ms against 49.5 to 50.7 before, so no
+change on the Mac (its limit is not the command thread). The lead ran these gates and two
+walks while DEV6-FL waited on the machine; the owner objected, and later merges of this kind go
+to the running agent.
+
+**MOV-FL (merged):** First Light's movies stuttered because VideoToolbox returns pictures in
+decode order and the game shows each as it arrives: before, about two picture changes in three
+went backward or skipped ahead (boot film 128 / 120 / 118 forward / backward / skip; cutscene
+550 / 519 / 524). `videodec::in_display_order` reads the H.264 headers (SPS, VUI, picture order
+count) and holds back the stream's reorder depth; after, 365 / 0 / 1 and 1,592 / 0 / 1 (the one
+skip is each film's last picture, never sent by the game). The flush call now reads its own
+arguments, so the end of each film is no longer lost. Frame intervals unchanged (about 33 ms
+median). 17 new tests, an opt-in test on the real cutscene file; the wave's gates on its final
+tree, which merges into `macos` with no change of base: fmt, clippy, 7,839 passed 0 failed,
+style. Second Son's films play through the new path. Open: the remaining 0.1 to 6% of frames
+shown twice or skipped follow the flip completing on present rather than on the vblank
+(`video_out_flip/pacing.rs`); audio not heard; MMCO 5 and interlaced streams not handled.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
