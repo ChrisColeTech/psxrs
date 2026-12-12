@@ -27,10 +27,12 @@ pub(super) type Generation = [u64; 5];
 /// A look as a key: its range and the stamp it compares with.
 type Key = (u64, u64, u64, u64);
 
+/// Each answer with the generation it was made at: one of another generation is not taken,
+/// so a moved generation costs nothing until the answer is asked for again.
 #[derive(Default)]
 pub(super) struct Memo {
     generation: Option<Generation>,
-    answers: HashMap<Key, Watched>,
+    answers: HashMap<Key, (Generation, Watched)>,
 }
 
 fn key(&(address, length, since): &Look) -> Option<Key> {
@@ -39,34 +41,36 @@ fn key(&(address, length, since): &Look) -> Option<Key> {
 }
 
 impl Memo {
-    /// The answers kept are those of generation `now`: any others are dropped.
+    /// The answers taken from here on are those of generation `now`.
     pub(super) fn at(&mut self, now: Generation) {
-        if self.generation != Some(now) {
-            self.answers.clear();
-            self.generation = Some(now);
-        }
+        self.generation = Some(now);
     }
 
     pub(super) fn get(&self, look: &Look) -> Option<Watched> {
-        self.answers.get(&key(look)?).copied()
+        let (made, answer) = self.answers.get(&key(look)?)?;
+        (Some(*made) == self.generation).then_some(*answer)
     }
 
-    /// Keeps an answer when it is unchanged.
-    pub(super) fn keep(&mut self, look: &Look, answer: Watched) {
+    /// Keeps an answer made at generation `made` when it is unchanged.
+    pub(super) fn keep(&mut self, look: &Look, (made, answer): (Generation, Watched)) {
         let Some(key) = key(look).filter(|_| answer.unchanged && answer.stamp.is_some()) else {
             return;
         };
         if self.answers.len() >= MOST {
             self.answers.clear();
         }
-        self.answers.insert(key, answer);
+        self.answers.insert(key, (made, answer));
     }
 }
 
 impl Tracker {
-    /// The generation now, with the push model's block ready; none otherwise.
+    /// The generation now, with the push model's block ready; none otherwise, or with
+    /// `PSXRS_DIAG_WATCH_MEMO=0` (a developer's A/B: every look is reported).
     fn generation(&self) -> Option<Generation> {
-        let push = self.push.as_ref().filter(|push| push.ready())?;
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        let off =
+            *OFF.get_or_init(|| std::env::var("PSXRS_DIAG_WATCH_MEMO").is_ok_and(|v| v == "0"));
+        let push = self.push.as_ref().filter(|push| push.ready() && !off)?;
         let load = |count: &std::sync::atomic::AtomicU64| count.load(Ordering::SeqCst);
         Some([
             push.changes(),
@@ -88,9 +92,12 @@ impl Tracker {
         let Some(now) = self.generation() else {
             return self.report_many(memory, base, looks);
         };
-        let mut memo = self.memo.lock().unwrap_or_else(PoisonError::into_inner);
-        memo.at(now);
-        let mut answers: Vec<Option<Watched>> = looks.iter().map(|it| memo.get(it)).collect();
+        let lock = || self.memo.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut answers: Vec<Option<Watched>> = {
+            let mut memo = lock();
+            memo.at(now);
+            looks.iter().map(|it| memo.get(it)).collect()
+        };
         let asked: Vec<Look> = (looks.iter().zip(&answers))
             .filter(|(_, answer)| answer.is_none())
             .map(|(look, _)| *look)
@@ -98,11 +105,13 @@ impl Tracker {
         if asked.is_empty() {
             return answers.into_iter().flatten().collect();
         }
+        // The report is made without the memo's lock, so other threads' kept answers go on.
         let mut fresh = self.report_many(memory, base, &asked).into_iter();
+        let mut memo = lock();
         for (look, answer) in looks.iter().zip(answers.iter_mut()) {
             if answer.is_none() {
                 let made = fresh.next().unwrap_or_else(Watched::unknown);
-                memo.keep(look, made);
+                memo.keep(look, (now, made));
                 *answer = Some(made);
             }
         }
