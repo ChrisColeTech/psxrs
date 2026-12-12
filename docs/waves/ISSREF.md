@@ -563,3 +563,51 @@ applied as they are (adapted only where the SDK version needs it); its C++ is tr
 Rust line by line into psxrs's structure. Each item's record names the reference file and
 function ported, and which parts are new because the reference has nothing there or psxrs's
 structure has no counterpart.
+
+## 10. The work and its walks
+
+Every walk: `scripts/play.py firstlight-walk` under the machine lock, this worktree's image
+(`games/FirstLight`, built once), `--env PSXRS_DIAG_GPU_GAPS=1 --env PSXRS_DIAG_GPU_PSTATE=1`,
+stopped by PID once window 41 is written. Pier: windows 22 to 40, median of the windows' median
+frame times (range). Per frame over the same windows: queue submits, device busy and idle (the
+gap line), the GPU's mean performance state (the clock line, of 15). Picture: `016-pier.png`
+against the base's.
+
+| walk | commit | driver | pier ms | submits | busy ms | idle ms | GPU state |
+|---|---|---|---|---|---|---|---|
+| base | `fb94df9a` (macos `4adb6671` + item 0's line) | SDK | 44.9 (43.4 to 46.8) | 21.7 | 27.8 | 17.2 | 7.6 (6.4 to 8.0) |
+| item4-prefill | `40283279` | SDK | 43.7 (42.5 to 44.0) | 22.1 | 27.8 | 15.6 | 8.0 |
+
+### Item 0, the clock (`faf69f5e`)
+
+Ported: `tools/gpu_probes/gpu_pstate.c` `main`'s IOReport reading (`IOReportCopyChannelsIn
+Group("GPU Stats", "GPU Performance States")`, the subscription, `IOReportCreateSamplesDelta`,
+the `GPUPH` channel's residency) into `platform/gpu_pstate_reader.rs`; its per-second line
+(active share, mean state) into `gpu_pstate.rs` as a progress line. New: the line per progress
+window, the share at the top state and in the lower half.
+
+Finding (base walk): at the pier the GPU is 99 to 100% active and its mean state is 6.4 to 8.0
+of 15, never at the top. The clock drops, so the filler follows (below).
+
+### Step M, psxrs's own MoltenVK (`85fb8640`)
+
+The reference's 22 patches, applied as they are to MoltenVK v1.4.2 (the reference's name taken
+out of their comments, nothing else), and one of psxrs's own (`psxrs-driver-info`: the
+`driverInfo` ends in " psxrs"). `scripts/build/moltenvk_mac.sh` (from the reference's
+`build_moltenvk.sh`; new: the output under `build/moltenvk/`, an ICD json, a stamp of the patch
+set). Built with Xcode; every patch applies in order. Its behaviours are off until psxrs turns
+one on (`platform/patched_driver.rs`, from item 2).
+
+### Item 4, prefill for PS4 titles (`40283279`), kept
+
+New code (the reference has no kept tables to turn off, and sets prefill in `run_macos.sh`):
+a PS4 title's device on MoltenVK leaves update-after-bind off (`driver_settings::keeps_tables`)
+and asks for `MVK_CONFIG_PREFILL_METAL_COMMAND_BUFFERS=2` (`driver_settings::values`); a PS5
+title's, and every other driver's, are as before. The title's console comes from its package
+(`lift_run::execute`, `memory.any_direct_type`) to `HostOptions::ps4`. Tests: both values forms;
+device test: a PS4 device's prefilled one-time buffers write their words sent at once, reserved
+(joined and apart) and held.
+
+Walk: pier 44.9 to 43.7 ms (range 43.4-46.8 to 42.5-44.0); idle 17.2 to 15.6 ms a frame, busy
+the same: batches reach the device sooner. Picture: the same frame and lighting (signature
+distance 0.024 / 4.5; the character's idle pose differs).
