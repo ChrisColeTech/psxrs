@@ -131,6 +131,9 @@ pub(in crate::services::platform) fn forget_shared() {
     prefetch::forget();
 }
 
+#[cfg(test)]
+#[path = "tests/guest_import_cover.rs"]
+mod cover;
 #[path = "guest_prefetch.rs"]
 pub(in crate::services::platform) mod prefetch;
 
