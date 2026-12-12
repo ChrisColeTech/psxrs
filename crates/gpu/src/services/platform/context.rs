@@ -64,6 +64,8 @@ pub(crate) struct Context {
     /// Lane dispatches wait only where their ranges meet (`wave_order.rs`), chosen from the
     /// driver (`driver_settings::orders_by_range`).
     pub orders_by_range: bool,
+    /// Labels land by an event (`render/label_event.rs`, `driver_settings::lands_by_event`).
+    pub lands_by_event: bool,
     /// The mesh draw's command, where `supported.mesh` is.
     pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
     pub place: Place,
@@ -130,6 +132,7 @@ impl Context {
                     layered,
                 ),
                 orders_by_range: super::driver_settings::orders_by_range(&instance, parts.physical),
+                lands_by_event: super::driver_settings::lands_by_event(&instance, parts.physical),
                 queue: super::queue::Queue::new(
                     parts.queue,
                     super::driver_settings::joins_submissions(&instance, parts.physical),

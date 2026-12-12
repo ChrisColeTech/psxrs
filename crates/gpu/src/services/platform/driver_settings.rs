@@ -113,6 +113,13 @@ pub(super) fn orders_by_range(instance: &Instance, physical: vk::PhysicalDevice)
     driver_id(instance, physical) == vk::DriverId::MOLTENVK
 }
 
+/// Whether a label lands when the device passes an event at its batch's end, and the command
+/// thread with nothing queued leaves the labels to their thread (`render/label_event.rs`,
+/// ISSREF.md item 5): on MoltenVK, whose fences are signalled after the completion handlers.
+pub(super) fn lands_by_event(instance: &Instance, physical: vk::PhysicalDevice) -> bool {
+    driver_id(instance, physical) == vk::DriverId::MOLTENVK
+}
+
 fn driver_id(instance: &Instance, physical: vk::PhysicalDevice) -> vk::DriverId {
     driver(instance, physical).0
 }
