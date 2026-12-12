@@ -43,6 +43,21 @@ pub(super) fn detail(what: &'static str) {
     }
 }
 
+/// The most host writes logged with the stored span that reached them.
+const LOGGED: u64 = 40;
+
+/// Logs a host write at `address` that a run's stored span reached, the first `LOGGED` times.
+pub(super) fn reached(address: u64, span: Option<(u64, u64)>) {
+    static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let Some((from, bytes)) = span.filter(|_| wanted()) else {
+        return;
+    };
+    let cause = CAUSE.with(Cell::get);
+    if SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < LOGGED {
+        eprintln!("diag retires: {cause} at {address:#x} in a stored span {from:#x} + {bytes:#x}");
+    }
+}
+
 /// The key a retirement is counted under: its cause, and what made it necessary.
 fn key(cause: &'static str, detail: Option<&'static str>) -> String {
     match detail {

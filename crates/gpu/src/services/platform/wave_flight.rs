@@ -114,6 +114,30 @@ impl DeviceWrites for WaveFlight {
                 super::wave_retire_causes::because_unless_named(cause);
             }
             super::wave_retire_causes::detail(why);
+            let span = stream.writes.stored_span(address);
+            super::wave_retire_causes::reached(address, span.filter(|_| write));
+            draw_path::timed(Part::HazardRetire, || stream.retire())?;
+        }
+        Ok(())
+    }
+
+    fn before_label(&self, address: u64, length: u64) -> Result<(), Error> {
+        self.label_lands(address, length)
+    }
+}
+
+impl WaveFlight {
+    /// A put-off label whose proof is done (`DeviceWrites::before_label`, FLWIN-REF R2).
+    fn label_lands(&self, address: u64, length: u64) -> Result<(), Error> {
+        if !self.flying.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        let mut held = draw_path::timed(Part::HazardLock, || self.lock());
+        let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) else {
+            return Ok(());
+        };
+        if let Some(why) = stream.writes.reaches_label(address, length) {
+            super::wave_retire_causes::detail(why);
             draw_path::timed(Part::HazardRetire, || stream.retire())?;
         }
         Ok(())

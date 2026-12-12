@@ -108,3 +108,26 @@ fn a_lane_dispatchs_stores_are_planned_and_kept_to_be_told() {
     assert_eq!(writes.queued_word(0x6000), None);
     assert_eq!(writes.lane_ranges().collect::<Vec<_>>(), [(0x5000, 0x80)]);
 }
+
+#[test]
+fn a_proven_label_waits_only_for_a_later_fence_or_an_unbounded_writer() {
+    let mut writes = Writes::default();
+    writes.stored(0x1000, 0x1_0000);
+    writes.read(Some((0x2000, 0x100)));
+    writes.read(None);
+    assert_eq!(
+        writes.reaches_label(0x1010, 8),
+        None,
+        "a stored V# and reads don't"
+    );
+    assert_eq!(writes.stored_span(0x1010), Some((0x1000, 0x1_0000)));
+    writes.queue(0x1010, 4, Some(3));
+    let why = writes.reaches_label(0x1010, 8);
+    assert_eq!(why, Some("a queued label or copy writes there"));
+    assert_eq!(writes.reaches_label(0x1018, 8), None);
+    writes.add(None);
+    assert_eq!(
+        writes.reaches_label(0x9000, 4),
+        Some("a run may write any memory")
+    );
+}

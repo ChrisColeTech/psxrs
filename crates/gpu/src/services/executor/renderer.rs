@@ -50,6 +50,13 @@ pub trait DeviceWrites: Send + Sync {
     /// the device work sent before now that may write them (or, for a write, use them) ended.
     fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error>;
 
+    /// As `before_host` for a write, for a put-off end-of-pipe label whose proof is done: every
+    /// dispatch the guest issued before it has ended, so of the work in flight it waits only
+    /// for what writes its own bytes for sure (FLWIN-REF R2).
+    fn before_label(&self, address: u64, length: u64) -> Result<(), Error> {
+        self.before_host(address, length, true)
+    }
+
     /// The proof that the device work sent so far has ended; none when none is in flight, or
     /// when it can't say (then a landing waits through `before_host` for all of it).
     fn sent(&self) -> Option<Done> {
