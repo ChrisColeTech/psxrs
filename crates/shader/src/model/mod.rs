@@ -5,6 +5,7 @@ mod binary;
 mod buffer_shape;
 mod built_buffers;
 mod color;
+mod cut_forms;
 mod dispatch;
 mod dispatch_approval;
 mod dispatch_bindings;
@@ -71,6 +72,7 @@ pub use agc::{
 pub use binary::{EmbeddedProgram, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 pub use buffer_shape::{BufferShape, ChannelSelect, RangeCheck};
 pub use color::ColorFormat;
+pub use cut_forms::CutForms;
 pub use dispatch::DispatchEntry;
 pub(crate) use dispatch::check_group;
 pub use dispatch_approval::{CheckedDispatch, DispatchInputs};

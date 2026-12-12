@@ -113,7 +113,8 @@ impl RenderDevice {
             .close(&self.context.device, self.commands.buffer);
         let sent = timed(Phase::Batches, || {
             self.held.streams.send()?;
-            self.commands.send(None, None)
+            // Its submit, which MoltenVK encodes in, on the submit thread (REC-FL change 1).
+            self.commands.send_ahead()
         });
         let done = match sent {
             Ok(done) => done,

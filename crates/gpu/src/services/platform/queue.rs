@@ -11,22 +11,43 @@
 //! by address, which it doesn't, so MoltenVK may start a command buffer before the one before
 //! it ends (docs/waves/W3.md §7). The console's command processor runs them in order.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use ash::vk;
 
 use crate::model::Error;
 
-/// The timeline the stream's submissions are chained on, and the value the last one signals.
+/// The timeline the stream's submissions are chained on, the value the last one signals, and
+/// the last value whose submission was made (less than `value` while one reserved is not).
 #[derive(Default)]
 struct Order {
     semaphore: vk::Semaphore,
     value: u64,
+    sent: u64,
+}
+
+impl Order {
+    /// The timeline, made at its first use.
+    fn timeline(&mut self, device: &ash::Device) -> Result<vk::Semaphore, Error> {
+        if self.semaphore == vk::Semaphore::null() {
+            let mut kind = vk::SemaphoreTypeCreateInfo::default()
+                .semaphore_type(vk::SemaphoreType::TIMELINE)
+                .initial_value(0);
+            let create = vk::SemaphoreCreateInfo::default().push_next(&mut kind);
+            // SAFETY: the device is live and the create info points to live values.
+            let made = unsafe { device.create_semaphore(&create, None) };
+            let made = made.map_err(|error| super::context::vk_error("stream timeline", error));
+            self.semaphore = made?;
+        }
+        Ok(self.semaphore)
+    }
 }
 
 pub(crate) struct Queue {
     queue: vk::Queue,
     lock: Mutex<Order>,
+    /// Woken when a reserved submission is made.
+    sent: Condvar,
 }
 
 /// What an ordered submission waits for and signals: the timeline, the value before it and
@@ -38,13 +59,22 @@ impl Queue {
         Self {
             queue,
             lock: Mutex::new(Order::default()),
+            sent: Condvar::new(),
         }
     }
 
+    /// The lock, once every reserved submission is submitted (`reserve`).
+    fn settled(&self) -> MutexGuard<'_, Order> {
+        let order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let pending = |order: &mut Order| order.sent < order.value;
+        let settled = self.sent.wait_while(order, pending);
+        settled.unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Runs `work` with the queue while no other use of it runs: a submit, a present or a
-    /// wait for the device to be idle.
+    /// wait for the device to be idle; after every reserved submission.
     pub fn with<T>(&self, work: impl FnOnce(vk::Queue) -> T) -> T {
-        let _held = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let _held = self.settled();
         work(self.queue)
     }
 
@@ -55,23 +85,39 @@ impl Queue {
         device: &ash::Device,
         work: impl FnOnce(vk::Queue, Chain) -> Result<(), vk::Result>,
     ) -> Result<Result<(), vk::Result>, Error> {
-        let mut order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
-        if order.semaphore == vk::Semaphore::null() {
-            let mut kind = vk::SemaphoreTypeCreateInfo::default()
-                .semaphore_type(vk::SemaphoreType::TIMELINE)
-                .initial_value(0);
-            let create = vk::SemaphoreCreateInfo::default().push_next(&mut kind);
-            // SAFETY: the device is live and the create info points to live values.
-            let made = unsafe { device.create_semaphore(&create, None) };
-            let made = made.map_err(|error| super::context::vk_error("stream timeline", error));
-            order.semaphore = made?;
-        }
-        let chain = (order.semaphore, order.value, order.value + 1);
+        let mut order = self.settled();
+        let chain = (order.timeline(device)?, order.value, order.value + 1);
         let submitted = work(self.queue, chain);
         if submitted.is_ok() {
             order.value += 1;
+            order.sent = order.value;
         }
         Ok(submitted)
+    }
+
+    /// The next place in the stream's order, for a submission made later on another thread
+    /// (`submit_reserved`, `resources/command_handoff.rs`). Every other use of the queue waits
+    /// until it is submitted, so the host submits in the stream's order and no submission
+    /// waits on the device for one not yet submitted.
+    pub fn reserve(&self, device: &ash::Device) -> Result<Chain, Error> {
+        let mut order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let chain = (order.timeline(device)?, order.value, order.value + 1);
+        order.value += 1;
+        Ok(chain)
+    }
+
+    /// Submits the reservation `chain` once those before it are submitted. `work` must signal
+    /// the chain's value, even when its submission fails (with an empty one): later
+    /// submissions wait for it.
+    pub fn submit_reserved<T>(&self, chain: Chain, work: impl FnOnce(vk::Queue) -> T) -> T {
+        let order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
+        let earlier = |order: &mut Order| order.sent < chain.1;
+        let mut order =
+            (self.sent.wait_while(order, earlier)).unwrap_or_else(PoisonError::into_inner);
+        let done = work(self.queue);
+        order.sent = order.sent.max(chain.2);
+        self.sent.notify_all();
+        done
     }
 
     /// Frees the timeline; the device must be idle (`Context`'s drop).

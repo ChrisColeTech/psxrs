@@ -14,23 +14,21 @@ impl Recorder {
     /// The binding thread's handle: it queues the draws handed to it, ending nothing first.
     pub fn for_binds(&self) -> Self {
         Self {
-            binds: None,
+            binds: Vec::new(),
             ..self.clone()
         }
     }
 
-    /// From now on this handle ends the draws handed to `binds` before it queues anything or
-    /// takes the device, so nothing of this thread reaches the queue ahead of them.
-    pub fn drains(&mut self, binds: Arc<CommandThread>) {
-        self.binds = Some(binds);
+    /// From now on this handle ends the draws handed to `binds` (first stage first) before
+    /// it queues anything or takes the device, so nothing of this thread reaches the queue
+    /// ahead of them.
+    pub fn drains(&mut self, binds: Vec<Arc<CommandThread>>) {
+        self.binds = binds;
     }
 
-    /// Ends the binding thread's draws, when this handle has one to wait for.
+    /// Ends the binding threads' draws, when this handle has any to wait for.
     pub(super) fn quiet(&self) -> Result<(), Error> {
-        match &self.binds {
-            Some(binds) => Ok(binds.drain()?),
-            None => Ok(()),
-        }
+        crate::services::platform::drained(&self.binds)
     }
 
     /// The requests recorded since the last call, for the pool to use again.

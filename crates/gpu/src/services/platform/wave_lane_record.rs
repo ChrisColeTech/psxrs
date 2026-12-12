@@ -68,8 +68,8 @@ impl WaveRunner {
             let uniform = vk::DescriptorType::UNIFORM_BUFFER;
             write_buffer(device, set, (binding, uniform), parts.word_slot(&words));
         }
-        if let Some((binding, gds)) = run.gds {
-            write_buffer(device, set, (binding, STORAGE), (gds, 0, vk::WHOLE_SIZE));
+        for (binding, buffer) in run.gds.into_iter().chain(run.group) {
+            write_buffer(device, set, (binding, STORAGE), (buffer, 0, vk::WHOLE_SIZE));
         }
         for image in images.iter() {
             image.write(device, set);

@@ -61,12 +61,29 @@ pub fn execute_lane(
             true => Some(compute.gds_buffer()?),
             false => None,
         };
+        let cut = crate::services::renderer::compute_lane_cut::wanted(&module, groups);
+        // What the bench runs (`diag_hot_pair.rs`): the halves' bytes, or why it is whole.
+        let made = module
+            .cut()
+            .map(|it| (it.bytes(groups), it.dwords, it.carried));
+        println!("lane cut {pass}: {made:?} (bytes, shared dwords, carried values)");
+        if let Ok(cut) = module.cut() {
+            use crate::services::renderer::shader_dump::dump;
+            let words = module.words_to_validate();
+            dump(pass, "bench-lane", words);
+            dump(pass, "bench-lane-first", &cut.first);
+            dump(pass, "bench-lane-second", &cut.second);
+        }
+        let group = cut
+            .map(|cut| compute.group_memory(cut.bytes(groups)))
+            .transpose()?;
         let run = LaneRun {
             module: &module,
             key: pass,
             user: &binary.registers.user_sgprs,
             groups,
             gds,
+            group,
             compiled: &wanted,
         };
         let (parts, device) = ((&mut runner, &mut cache), Some(&mut device));

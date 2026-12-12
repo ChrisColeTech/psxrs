@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use os::watch::{Stamp, Watched};
 use os::{GuestAccess, RegistryError};
 
-use super::LookBatch;
+use super::{LookBatch, answered};
 
 /// Memory that counts single and batched looks and answers each with a new stamp.
 #[derive(Default)]
@@ -94,5 +94,72 @@ fn answers_never_reach_the_next_draw() {
     batch.begin();
     let mine = batch.look(&memory, (0x10, 4, None));
     assert_eq!(mine.stamp, stamp(100 + 0x10), "a look of its own");
+    assert_eq!(memory.singles(), 1);
+}
+
+/// A look made a stage ahead (`docs/waves/BIND-FL.md`) since an older stamp than the use's:
+/// "unchanged since X" at the look's stamp holds for any stamp from X up to before it.
+#[test]
+fn an_answer_since_an_older_stamp_is_taken_only_when_it_says_as_much() {
+    let unchanged = |epoch| Watched {
+        stamp: stamp(epoch),
+        unchanged: true,
+    };
+    let changed = |epoch| Watched {
+        stamp: stamp(epoch),
+        unchanged: false,
+    };
+    let at = |since| (0x10, 4, since);
+    // Since 3, unchanged at 9: so since 5 too, and since 3 itself.
+    assert_eq!(
+        answered(at(stamp(3)), unchanged(9), at(stamp(5))),
+        Some(unchanged(9))
+    );
+    assert_eq!(
+        answered(at(stamp(3)), unchanged(9), at(stamp(3))),
+        Some(unchanged(9))
+    );
+    // Not since a stamp before the look's, nor one made at or after the look.
+    assert_eq!(answered(at(stamp(3)), unchanged(9), at(stamp(2))), None);
+    assert_eq!(answered(at(stamp(3)), unchanged(9), at(stamp(9))), None);
+    assert_eq!(answered(at(stamp(3)), unchanged(9), at(stamp(12))), None);
+    // A change since 3 says nothing of 5; a look since nothing says nothing of 5.
+    assert_eq!(answered(at(stamp(3)), changed(9), at(stamp(5))), None);
+    assert_eq!(answered(at(None), changed(9), at(stamp(5))), None);
+    // Another layout: a mapping changed between the two stamps.
+    let moved = Some(Stamp {
+        epoch: 5,
+        layout: 1,
+    });
+    assert_eq!(answered(at(stamp(3)), unchanged(9), at(moved)), None);
+    // A use since nothing takes any answer's stamp, never "unchanged".
+    assert_eq!(
+        answered(at(stamp(3)), unchanged(9), at(None)),
+        Some(changed(9))
+    );
+    // Another range: never.
+    assert_eq!(
+        answered(at(stamp(3)), unchanged(9), (0x10, 8, stamp(5))),
+        None
+    );
+}
+
+#[test]
+fn a_use_takes_an_older_answer_for_its_range_once_and_looks_otherwise() {
+    let (memory, mut batch) = (Looks::default(), LookBatch::default());
+    batch.begin();
+    // The batch answers "unchanged" at the address's stamp (0x20 here).
+    batch.put(vec![(
+        (0x20, 4, stamp(3)),
+        Watched {
+            stamp: stamp(0x20),
+            unchanged: true,
+        },
+    )]);
+    let taken = batch.look(&memory, (0x20, 4, stamp(7)));
+    assert_eq!((taken.stamp, taken.unchanged), (stamp(0x20), true));
+    assert_eq!(memory.singles(), 0);
+    let again = batch.look(&memory, (0x20, 4, stamp(7)));
+    assert_eq!(again.stamp, stamp(100 + 0x20), "taken once");
     assert_eq!(memory.singles(), 1);
 }

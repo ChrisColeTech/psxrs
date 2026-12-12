@@ -739,4 +739,71 @@ were not run on the base; `PSXRS_DIAG_DRAW_BURST` did not help and is still in t
 KosmicKrisp not run. Next, named by the wave: stores, atomic updates and guest or shared words
 still use the two-select guard (the lighting lane and the dispatches).
 
+**Fourth `gameplay-60fps` merge (`0d648f14`):** W-FLWIN write-back, reference and binding-thread
+waves (`docs/waves/FLWIN-BACK.md`, `FLWIN-REF.md`, `FLWIN-BIND.md`): a draw's reads on a
+binding thread, device-kept lane copies, `fragmentStoresAndAtomics` and
+`vertexPipelineStoresAndAtomics` on where supported. Clean merge; fmt, clippy, 7,821 tests with
+0 failed, style. Pier windows 22 to 40: 50.3 and 51.1 ms against 49.5 to 50.7 before, so no
+change on the Mac (its limit is not the command thread). The lead ran these gates and two
+walks while DEV6-FL waited on the machine; the owner objected, and later merges of this kind go
+to the running agent.
+
+**MOV-FL (merged):** First Light's movies stuttered because VideoToolbox returns pictures in
+decode order and the game shows each as it arrives: before, about two picture changes in three
+went backward or skipped ahead (boot film 128 / 120 / 118 forward / backward / skip; cutscene
+550 / 519 / 524). `videodec::in_display_order` reads the H.264 headers (SPS, VUI, picture order
+count) and holds back the stream's reorder depth; after, 365 / 0 / 1 and 1,592 / 0 / 1 (the one
+skip is each film's last picture, never sent by the game). The flush call now reads its own
+arguments, so the end of each film is no longer lost. Frame intervals unchanged (about 33 ms
+median). 17 new tests, an opt-in test on the real cutscene file; the wave's gates on its final
+tree, which merges into `macos` with no change of base: fmt, clippy, 7,839 passed 0 failed,
+style. Second Son's films play through the new path. Open: the remaining 0.1 to 6% of frames
+shown twice or skipped follow the flip completing on present rather than on the vblank
+(`video_out_flip/pacing.rs`); audio not heard; MMCO 5 and interlaced streams not handled.
+
+**DEV6-FL (merged):** the first agent was stopped by the owner after steps 1 to 5 (store and
+atomic guard forms disproved; the small dispatches' cost is their bodies; the cut designed);
+a fresh agent took over on the merged base and built three changes, each checked by one trace
+walk. (1) The lighting kernel cut at its last barrier into two dispatches: the first half
+stores the values the second needs and the group's shared memory to a kept buffer (577 MB,
+1 GiB rounded), the second runs with no barrier; lane plus joined encoder 11.9 to 10.3 ms; light
+lists hold the same indices in another order (atomic append order), all else identical.
+(2) A colour target a draw masks off keeps its copy: image copies 3.3 to 3.05 ms.
+(3) Lane loads at a constant dword the binding holds are unguarded: lane −0.2 ms, the frame
+within the walks' spread. Native subgroup forms not built (already used; 64-lane waves on a
+32-wide subgroup need the exchange). Whole device frame 28.9 to 26.8 ms; pier 50.7 to 49.5 ms;
+picture within base-to-base difference. Lead's gate on `macos` with MOV-FL merged: fmt,
+clippy, 7,874 passed 0 failed, style. Slips: the agent rewrote files with `sed -i` and a
+python one-off against the editing rule; the lead did the same for two roadmap lines (MOV-FL).
+Open: the cut's buffer memory pressure; whether a later draw depends on light-list order.
+
+**REC-FL (merged):** WP3. Base walk (`sample` at the pier): the command thread is the only one
+with no idle time (17.9 ms busy, 30.6 waiting, `bind-waits` 11.0 of it on the binding thread,
+26.4 busy); recorder 22.7, guest render thread 24.9. Kept: a batch's `vkQueueSubmit`
+(MoltenVK's encoding) on a gpu-submit thread, its place in the queue order reserved on the
+recorder; recorder 22.7 to 17.7 ms, pier 49.1 to 48.4 ms, GPU frame 27.15 to 26.67, picture
+unchanged. Encoding on worker threads is not possible here: MoltenVK's prefill is off on a
+device with update-after-bind, and with it on one-time buffers submit empty. Reverted with
+numbers: the pipeline resolved once as a draw is queued (recorder pipeline 1.68 to 0.27 ms, pier
+unchanged); equal binds skipped plus the pixel set pushed (`VK_KHR_push_descriptor`): the
+device hung about 15 s into the walk, half not bisected, not retried (at most 0.5 ms on a
+thread that does not set the frame). The wave's gates on its final tree, merged with no change
+of base: fmt, clippy, workspace tests, style. Slip: one `sed -i` on `driver_settings.rs`,
+discarded with the prefill code, in no commit.
+
+**BIND-FL (merged):** WP3, with `gameplay-60fps` round 3 merged in (FLWIN-REF R7 kept: unchanged
+pipeline, scissor and blend not bound again in a pass). Pier 49.4 to 45.7 ms (repeat 45.9).
+(0b) The R12 diagnostic named every packet on the command thread (14.7 ms a frame); a packet is
+named only when retirements are counted: command thread 33.4 to 18.3 ms busy, pier 48.5.
+(1) The binding thread in two pipelined stages, `gpu-looks` (first pass, batched looks) and
+`gpu-binds` (reads, binds, hand-off), stream order, a 512-draw queue, drains wait on both:
+bind-waits 12.0 to 7.0 ms a frame, pier 45.9. Reverted with numbers: one look per armed texture
+range per frame (23.1 M uses took a kept answer, the pier unchanged: asking the guard costs what
+the Mac's look did); docs/09 §6.2 left as it was, the code in `fa46f612`. Indirect draws on the
+device not the pier's (0.3 ms). Wave's gates on its final tree, merged with no change of base:
+fmt, clippy, 7,936 passed 0 failed, style; watch check 0 disagreements. Open: `bind-final`
+ended on `lift guest halted (exit 1)` at quit after all steps (seen before, `g9-walk`; the
+repeat was clean); no thread is near full (busiest 24 to 26 of 45.7 ms), the frame is a chain
+of waits: 11.2 ms a frame on sent batches, 7.3 on binding drains.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

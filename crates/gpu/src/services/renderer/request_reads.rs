@@ -2,12 +2,16 @@
 //! memory, its indices, vertex streams and both stages' bindings, which complete its request.
 //! It reads no register: what it needs of them is in the shell, taken at the draw's packet.
 
+use std::sync::Mutex;
+
 use os::GuestAccess;
 
 use super::bindings;
+use super::bindings::index_range;
 use super::bound;
 use super::draw_looks;
 use super::draw_trace;
+use super::first_pass::{IndexEnds, Looked};
 use super::pool::Pool;
 use super::quad_list;
 use super::recorder::Recorder;
@@ -21,10 +25,11 @@ use crate::services::measured::draw_path::{Part, scope, spent};
 use crate::services::phases::{Phase, timed};
 
 /// The draw's request, its reads made into buffers of `pool`. `recorder` says which textures
-/// are targets and kept images.
+/// are targets and kept images. `looked` is its first pass when the looking stage made it
+/// (`docs/waves/BIND-FL.md`), with where to leave the ends of the index bytes kept for it.
 pub(super) fn reads(
     shell: Shell,
-    pool: &mut Pool,
+    (pool, looked): (&mut Pool, Option<(Looked, &Mutex<IndexEnds>)>),
     recorder: &Recorder,
     memory: &dyn GuestAccess,
 ) -> Result<DrawRequest, Error> {
@@ -46,13 +51,30 @@ pub(super) fn reads(
         let _prepare = scope(Part::Prepare);
         pool.draw_begins();
         let robust = recorder.robust_buffers();
-        // One look for every range the draw will read, before any is read (cut 1).
+        // One look for every range the draw will read, before any is read (cut 1), made here
+        // or by the looking stage before this draw's reads began.
         let stages = (&vertex, &pixel);
-        spent(Span::FirstPasses, || {
-            draw_looks::look_once(&draw, stages, memory, (device, robust), pool)
-        });
+        let ends = match looked {
+            Some((looked, ends)) => {
+                pool.looks.put(looked.answers);
+                pool.draw_words.put_draw(looked.words);
+                Some(ends)
+            }
+            None => {
+                let device = (device, robust);
+                spent(Span::FirstPasses, || {
+                    draw_looks::look_once(&draw, stages, memory, device, pool)
+                });
+                None
+            }
+        };
         let indices = || quad_list::indices(&draw, memory, pool, primitive);
         let prepared = spent(Span::Indices, indices)?;
+        if let Some(((at, kind), shared)) = index_range(&draw).zip(ends)
+            && let Some(kept) = pool.kept_index_ends(at, kind)
+        {
+            IndexEnds::kept(shared, at, kind, kept);
+        }
         // A developer's bisect (`PSXRS_DIAG_INDEX`): one window of a program's indices.
         let hashes = (vertex.hash, pixel.hash);
         if let Some([enable, address, control]) = traced {

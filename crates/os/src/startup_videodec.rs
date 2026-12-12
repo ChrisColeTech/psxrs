@@ -1,6 +1,7 @@
 //! libSceVideodec's calls: query the resource sizes a sequence needs, create and delete a
 //! decoder, decode one Annex-B access unit into NV12, flush and reset. The decoder itself is
-//! the host's (`crate::videodec`).
+//! the host's (`crate::videodec`), behind `in_display_order`: the title gets its pictures in
+//! display order, as from the console's decoder.
 //!
 //! reference-matched: shadPS4 `libraries/videodec/videodec.cpp:52-195` (the checks, their order
 //! and the resource sizes), `videodec_impl.cpp:36-131` (the picture fields and the NV12 copy),
@@ -8,6 +9,9 @@
 
 mod memory;
 mod run;
+#[cfg(test)]
+mod tests;
+mod trace;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -132,6 +136,9 @@ fn create(state: &State, args: &dyn Args) -> Result<Value, RegistryError> {
     let Some(decoder) = state.host.create(width, height).ok() else {
         return Ok(Value::Integer(API_FAIL));
     };
+    // The console's decoder hands pictures back in display order; the host's come in decode
+    // order (docs/waves/MOV-FL.md).
+    let decoder = crate::videodec::in_display_order(decoder);
     let handle = state.next.fetch_add(1, Ordering::SeqCst);
     state
         .decoders

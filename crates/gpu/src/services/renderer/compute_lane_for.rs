@@ -3,8 +3,8 @@
 //! where they are, then for them.
 
 use os::GuestAccess;
+use shader::{BoundMemory, FetchedWord, UntypedFormat, WordPath};
 use shader::{DispatchInputs, DispatchModule, FetchedBuffer, ShaderBinary, TexelNumber};
-use shader::{FetchedWord, UntypedFormat, WordPath};
 
 use super::stages::words_at;
 use crate::services::platform::LaneRange;
@@ -12,6 +12,12 @@ use crate::services::platform::LaneRange;
 /// The compiles a lane dispatch may need: planning (or, refused, `unassumed`), for its
 /// descriptors, for its T#s' texel numbers (read from a module compiled for the T#s).
 pub(crate) const COMPILES: usize = 3;
+
+/// Whether the module uses the Global Data Share.
+pub(crate) fn uses_gds(module: &DispatchModule) -> bool {
+    let mut block = module.program().block.iter();
+    block.any(|op| matches!(op, shader::Operation::Shared { gds: true, .. }))
+}
 
 /// A T#'s first word's place, and its words.
 type Table = (WordPath, Vec<u32>);
@@ -36,6 +42,9 @@ pub(crate) struct LaneFor {
     pub orders: Vec<(u32, shader::store_order::StoreOrder)>,
     /// The bindings the module decodes sRGB for (`degamma.rs`): found with the texel numbers.
     pub degamma: Vec<u32>,
+    /// The dwords of each binding the module loads constant dwords of, as far as its loads
+    /// reach (`known_dwords`): those loads are compiled unguarded.
+    pub lengths: Vec<(u32, u32)>,
 }
 
 impl LaneFor {
@@ -59,8 +68,24 @@ impl LaneFor {
         binary.registers.store_formats = self.stores.clone();
         binary.registers.store_orders = self.orders.clone();
         binary.registers.degamma = self.degamma.clone();
+        binary.registers.buffer_dwords = self.lengths.clone();
         binary
     }
+}
+
+/// For each binding the module loads constant dwords of (`DispatchModule::constant_reach`),
+/// the dwords the dispatch binds of it (its V#'s range), no more than those loads reach: a
+/// dispatch whose ranges cover the loads gives the same, so the module stays; a load past a
+/// shorter range stays guarded and reads 0, as the console's does.
+pub(super) fn known_dwords(module: &DispatchModule, bindings: &[BoundMemory]) -> Vec<(u32, u32)> {
+    let reach = module.constant_reach().into_iter();
+    let bound = |binding: u32| bindings.iter().find(|it| it.binding == binding);
+    reach
+        .filter_map(|(binding, end)| {
+            let dwords = u32::try_from(bound(binding)?.range.bytes / 4).unwrap_or(u32::MAX);
+            Some((binding, dwords.min(end)))
+        })
+        .collect()
 }
 
 /// The bindings a lane module decodes sRGB for, from the S#s and T#s the dispatch binds

@@ -7,6 +7,15 @@
 //! (`QueryResourceInfo`'s sizes), `videodec_impl.cpp:36-131` (`Decode`), `video_utils.cpp:15-47`
 //! (the NV12 copy).
 
+mod bits;
+mod h264;
+mod poc;
+mod reorder;
+mod stream;
+#[cfg(test)]
+pub(crate) mod tests;
+mod vui;
+
 use std::sync::Arc;
 
 use crate::RegistryError;
@@ -23,7 +32,9 @@ pub struct Picture {
     pub attached: u64,
 }
 
-/// The host's H.264 decoder for one stream, fed Annex-B access units.
+/// The host's H.264 decoder for one stream, fed Annex-B access units. A host may hand its
+/// pictures back in decode order, one per access unit (VideoToolbox does);
+/// [`in_display_order`] puts them in the order the console's decoder gives them.
 pub trait VideoDecoder: Send {
     /// Decodes one access unit, filling `frame` with NV12 at the padded pitch and height.
     /// `None`: no picture is ready yet (the decoder buffers for reordering).
@@ -46,6 +57,13 @@ pub trait VideoDecoder: Send {
 pub trait VideoDecoderHost: Send + Sync {
     /// A decoder whose sequence is at most `width` by `height`.
     fn create(&self, width: i32, height: i32) -> Result<Box<dyn VideoDecoder>, RegistryError>;
+}
+
+/// `host` behind the console's output order: the pictures in display order (each access
+/// unit's POC, bumped past the SPS's reorder depth), each with its own unit's pts and attached
+/// value, the rest at the flush.
+pub fn in_display_order(host: Box<dyn VideoDecoder>) -> Box<dyn VideoDecoder> {
+    Box::new(reorder::DisplayOrder::new(host))
 }
 
 /// This machine's video decoder (`VideoToolbox` on macOS).

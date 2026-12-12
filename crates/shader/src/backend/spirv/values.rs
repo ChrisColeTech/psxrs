@@ -63,7 +63,7 @@ impl Emitter<'_> {
     pub(super) fn values(&mut self, range: std::ops::Range<usize>) -> Result<(), Error> {
         let program = self.program;
         for (index, value) in program.values.iter().enumerate().take(range.end) {
-            if index < range.start || !self.is_live(index) {
+            if index < range.start || !self.is_live(index) || self.carried_value(index)? {
                 continue;
             }
             if let Some(id) = self.bit(value)? {
@@ -170,6 +170,6 @@ impl Emitter<'_> {
                 }
             }
         }
-        Ok(())
+        self.store_carried(false) // a cut's first half (`group_memory.rs`)
     }
 }
