@@ -174,6 +174,7 @@ fn sample_drawn(
             user: &binary.registers.user_sgprs,
             groups: [1, 1, 1],
             gds: None,
+            group: None,
             compiled: &wanted,
         };
         match run_lane(

@@ -13,6 +13,12 @@ use crate::services::platform::LaneRange;
 /// descriptors, for its T#s' texel numbers (read from a module compiled for the T#s).
 pub(crate) const COMPILES: usize = 3;
 
+/// Whether the module uses the Global Data Share.
+pub(crate) fn uses_gds(module: &DispatchModule) -> bool {
+    let mut block = module.program().block.iter();
+    block.any(|op| matches!(op, shader::Operation::Shared { gds: true, .. }))
+}
+
 /// A T#'s first word's place, and its words.
 type Table = (WordPath, Vec<u32>);
 

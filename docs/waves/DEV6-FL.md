@@ -307,6 +307,122 @@ two dispatches, each with tests; the measurements above were what this wave's ti
 bought. The bench can now judge it (ratios to 1%), and its outputs can be compared with
 the base's to within the base's own run-to-run difference (2 dwords of 7.47 million).
 
+## Takeover (second agent, 2026-12-12)
+
+The first agent was stopped after steps 1 to 5 above. Base: `dev6` at `4997dcaa`, which merges
+`macos` `0d648f14` (draw reads on a binding thread; `fragmentStoresAndAtomics` and
+`vertexPipelineStoresAndAtomics` on; device-kept lane copies). Gates on it: 7,837 passed,
+0 failed; binary and image rebuilt from it (03:04). The stopped walk
+`build/play/20261212-030452-dev6-m-base` is incomplete and not used.
+
+WP4's gate, as the wave works to it: "measured reduction in kernel/encoder and whole-scene
+GPU work, unchanged validated outputs, no new artifacts." Falsifier: "fewer
+instructions/registers/barriers fail to reduce device time, or only blank-input records
+improve. Stop that approach and profile the actual limiter. The full GPU frame must
+ultimately fit the 16.7 ms throughput budget; CPU overlap cannot substitute for this."
+
+Plan:
+
+- **A, the merged base.** One walk with two traces (`walk2.sh`, as step 1; a second walk if
+  the first ends on `game capture unavailable: no retained game frame`), the pier median and
+  the per-encoder table against step 1's; whether the merge changed an encoder, the pass
+  count or the picture (sheets beside `dev6-0-base`'s). The lead then cut the bench re-run
+  (the merge did not touch the lighting kernel; step 4's ratios stand), so it was not run.
+
+**A, measured.** `build/play/20261212-030900-dev6-m-base1` (`build/s1fl/dev6-m-base1/`), no
+diagnostics, two traces; load 1.9 at the start, 4.1 and 3.7 at the traces (the player 300%
+of a core). `completed`, `"success": true`. Pier windows 22 to 40: median **50.7 ms** (50.2
+to 51.7; step 1: 49.9). Device ms a frame, at 285 s and 345 s (78 and 77 frames):
+
+| Encoders | step 1 (`89b0c747`) | merged (`4997dcaa`) |
+|---|---:|---:|
+| render passes | 14.20, 14.52 | 14.11, 14.02 |
+| render encoders a frame | 126.4, 129.0 | 128.1, 128.0 |
+| the lighting lane | 7.51, 7.70 | 7.57, 7.56 |
+| the long encoder of small dispatches | 4.35, 4.50 | 4.34, 4.38 |
+| image copies | 3.19, 3.29 | 3.09, 3.08 |
+| the other dispatch encoders | 1.80, 1.86 | 2.01, 1.92 |
+| **the device busy** | **28.90, 29.67** | **28.94, 28.83** |
+
+The merge changed no encoder beyond the traces' spread, nor the pass count (the render
+encoders a frame). Sheets read beside `dev6-0-base`'s: title, loading, the pier frames 009
+to 015 the same; frames 007 and 008 are other shots of the same cutscene (its timing, 2 s
+apart in the harness). The pier median is 0.8 ms above step 1's with the same device frame.
+
+The lead then added, after the cut, three changes in this branch, one commit and one trace
+walk each, kept only if the device frame shortens: buffer bounds checks dropped where the
+translator proves the access in range; a sampled colour target bound directly where its pass
+does not write it; the small programs' cross-lane operations through shared memory as native
+subgroup operations.
+- **B, the cut (design above, items 1 to 4).** In the translator: a planner that finds the
+  last group barrier outside every loop, builds the second half's program (the first half's
+  effects and its loops no value needs left out), and checks the soundness rules (item 3)
+  on what that program keeps live; the emitter's two forms (the first: the program to the
+  barrier, then the group's shared memory copied to a buffer at the group's base; the second:
+  no barrier, every shared access in that buffer). In the lane path: the module carries the
+  two forms; a dispatch of a cut module is two dispatches over the same bindings and a
+  group-memory buffer, one after the other in the run. Bench with real inputs first
+  (`dev6-0-rec3`, against the base's 9.35 ms and the outputs' run-to-run difference), then a
+  walk with traces; kept only if the gate holds.
+
+Files expected: `crates/shader/src/passes/cut.rs` (planner, new), its rules in a second file
+if it outgrows 200 lines, `crates/shader/src/backend/spirv/shared.rs` and a new
+`group_memory.rs` beside it (the copy and the buffer form), `crates/shader/src/backend/spirv/
+mod.rs`, `crates/shader/src/model/dispatch_module.rs` (the two forms), tests under
+`crates/shader/tests/`; `crates/gpu/src/services/renderer/compute_lane_run.rs`,
+`compute_lane.rs`, `platform/lane_entry.rs`, `platform/wave_lane.rs` and `wave_lane_record.rs`
+(the second binding), the buffer beside the GDS's (`platform/gds.rs` or `compute_objects.rs`).
+
+**B, built and measured (kept).** The design's item 2 (the second half computes the first
+half's values again) is not sound for the lighting kernel: the values its second half needs
+depend on what first-half updates found (the light lists' counters, `ds_add_rtn`, values 557,
+573, 591 and 928 of its 4,953), which no second run gives again. A first form with snapshots
+of shared memory at phase starts was refused there for that reason and dropped. What is
+built instead (`passes/cut.rs`, `cut_rules.rs`): the second half computes again only what is
+local and reads nothing the first dispatch changed (constants, arithmetic, compares and
+selects, inputs, user data, descriptors, reads through a kind of resource the program never
+writes, outside every loop); every other first-half value it needs is **carried**: the first
+half stores it to the group-memory buffer as soon as it is made (a loop's each turn, so the
+last turn's stays), the second loads it where it was made (`backend/spirv/group_carry.rs`).
+Group `g` holds its shared memory at the barrier, then value `k` of thread `t` at
+`dwords + k·threads + t`. That is sound for any program; the soundness rules on shared loads
+are gone with the snapshots. The lighting kernel: 1,792 dwords of shared memory, **62
+carried values** a thread, 256 threads a group, 8,160 groups: a 577 MB buffer (made once,
+kept; a 1 GiB power of two).
+
+Bench (`diag_hot_pair`, record `a2fcc356`, Metal trace, 4 runs each, lighting dispatches
+alone): whole **8.93 to 9.37 ms** (median 9.34); cut, first half **2.00 to 2.17**, second
+**3.63 to 4.37** (5.6 to 6.5 together). The bench's own GPU total per run rose from 32 to
+66 ms: the fresh 1 GiB buffer's first touch in each new process (the game makes it once).
+Outputs against the uncut run of the same binary: one buffer differs, 3,421 dwords in
+2,300 of its 256-byte records, and **every one is a permutation of the uncut record** (the
+16-bit light indices of a tile in another order: the order list appends land in, which the
+console leaves to the hardware too); every image and every other buffer is the same. The
+base's own run-to-run difference is 2 dwords, so this is outside it by order alone.
+
+Game, `build/play/20261212-035646-dev6-b-cut` (`build/s1fl/dev6-b-cut/`), image rebuilt,
+cold caches: ended `failed` on the known side fault after the pier (`game capture
+unavailable: no retained game frame`, one, at 167 s); 49 of 49 steps. Pier windows 21 to 40:
+median **49.9 ms** (48.8 to 52.4; A: 50.7). Device ms a frame at 285 s and 345 s:
+
+| Encoders | A (`dev6-m-base1`) | cut |
+|---|---:|---:|
+| render passes | 14.11, 14.02 | 14.60, 14.60 |
+| the lighting lane (now its first half) | 7.57, 7.56 | **3.80, 3.77** |
+| the long dispatch encoders (`bigdisp`: now with the second half) | 4.34, 4.38 | 6.51, 6.49 |
+| image copies | 3.09, 3.08 | 3.34, 3.31 |
+| the other dispatch encoders | 2.01, 1.92 | 1.93, 1.86 |
+| **the device busy** | **28.94, 28.83** | **27.81, 27.69** |
+
+The lane and the encoder the second half joined: 11.91 and 11.94 ms before, 10.31 and
+10.26 after (**-1.6 ms**); the device frame **-1.1 ms**. The render passes are 0.5 ms more
+in both traces (the same modules; not looked into). Pictures: `016-pier.png` differs from
+A's by a mean 9.2 of 255 a byte (A from `dev6-0-base`'s: 4.7; the cut from that: 7.3); read
+side by side, the three show one scene, the swinging lamp's pool on the floor and the light
+on the character's hair at another place in each; nothing new on screen. The look frames
+(017 to 019) are other camera positions between any two walks (30 to 42 between the two
+bases), so they are not compared.
+
 ### Step 3: the small dispatches
 
 Nothing built; the limiter was found and it is not the one expected.

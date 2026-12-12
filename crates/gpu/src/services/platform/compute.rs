@@ -61,6 +61,8 @@ pub(crate) struct Compute {
     pub(super) context: Arc<Context>,
     commands: Commands,
     pub(super) gds: Option<HostBuffer>,
+    /// Cut lane dispatches' group memory, the last the largest (`group_memory.rs`).
+    pub(super) group_memory: Vec<HostBuffer>,
 }
 
 impl Compute {
@@ -70,6 +72,7 @@ impl Compute {
             context,
             commands,
             gds: None,
+            group_memory: Vec::new(),
         })
     }
 

@@ -2,6 +2,9 @@ mod arithmetic;
 mod convert;
 mod draw;
 mod effects;
+mod emitter;
+mod group_carry;
+mod group_memory;
 mod guest;
 mod guest_word;
 mod image_atomics;
@@ -39,6 +42,7 @@ use rspirv::spirv::{Capability, FunctionControl, MemoryModel, Word};
 use crate::constants::{ENTRY_POINT, SPIRV_MAJOR, SPIRV_MINOR};
 use crate::model::{Error, ExportTarget, Interpolation, Program, ShaderBinary, ValueId};
 use crate::passes::Analysis;
+pub(crate) use group_memory::{CutHalf, Half};
 
 pub(super) fn backend_error(error: impl std::fmt::Debug) -> Error {
     Error::Spirv(format!("builder rejected the IR: {error:?}"))
@@ -61,6 +65,10 @@ pub(super) struct Emitter<'a> {
     pub program: &'a Program,
     pub analysis: &'a Analysis,
     pub binary: &'a ShaderBinary,
+    pub live: &'a [bool], // the values emitted: the analysis's, or a half's (`group_memory.rs`)
+    pub half: Option<CutHalf<'a>>, // a cut's half (`group_memory.rs`)
+    pub group_buffer: Option<[Word; 3]>, // that buffer, the group's first dword, the thread
+    pub carried_out: Vec<bool>, // which carried values a first half has stored
     /// The SPIR-V id of each emitted IR value: a word, a vector, or a resource variable.
     pub ids: Vec<Option<Word>>,
     /// Float views of word values, so a value used as a float twice is cast once.
@@ -112,7 +120,7 @@ impl Emitter<'_> {
     }
 
     pub fn is_live(&self, index: usize) -> bool {
-        self.analysis.live.get(index).copied().unwrap_or(false)
+        self.live.get(index).copied().unwrap_or(false)
     }
 }
 
@@ -121,6 +129,16 @@ pub(crate) fn emit(
     binary: &ShaderBinary,
     program: &Program,
     analysis: &Analysis,
+) -> Result<Vec<u32>, Error> {
+    emit_form(binary, (program, analysis), (&analysis.live, None))
+}
+
+/// As `emit`, with the values `live` and, for a cut's half, that half, the binding of its
+/// group-memory buffer and the values the first carries to the second (`group_memory.rs`).
+pub(crate) fn emit_form<'a>(
+    binary: &'a ShaderBinary,
+    (program, analysis): (&'a Program, &'a Analysis),
+    (live, half): (&'a [bool], Option<CutHalf<'a>>),
 ) -> Result<Vec<u32>, Error> {
     let mut builder = Builder::new();
     builder.set_version(SPIRV_MAJOR, modes::minor_version(binary.stage, SPIRV_MINOR));
@@ -138,39 +156,8 @@ pub(crate) fn emit(
         vec4: builder.type_vector(float, 4),
         word3: builder.type_vector(word, 3),
     };
-    let mut emitter = Emitter {
-        builder,
-        types,
-        program,
-        analysis,
-        binary,
-        ids: vec![None; program.values.len()],
-        floats: HashMap::new(),
-        interface: Vec::new(),
-        thread_id: None,
-        group_id: None,
-        global_id: None,
-        vertex_index: None,
-        attributes: HashMap::new(),
-        outputs: HashMap::new(),
-        mesh_outputs: HashMap::new(),
-        buffer_types: None,
-        words: None,
-        fragment_position: None,
-        instance_index: None,
-        subgroup_lane: None,
-        layer: None,
-        front_face: None,
-        vertex_words: HashMap::new(),
-        barycentrics: HashMap::new(),
-        vertex_inputs: HashMap::new(),
-        glsl: None,
-        lengths: HashMap::new(),
-        carried: HashMap::new(),
-        shared: None,
-        gds: None,
-        guest_map: None,
-    };
+    let parts = (program, analysis, binary);
+    let mut emitter = Emitter::new((builder, types), parts, (live, half));
     emitter.declare_resources()?;
     emitter.declare_guest_map();
     emitter.declare_shared()?;
@@ -188,6 +175,7 @@ pub(crate) fn emit(
     emitter.declare_carried()?;
     emitter.declare_lengths()?;
     emitter.end_threads_past_limits()?;
+    emitter.group_base()?;
     emitter.region(0..program.values.len(), 0..program.block.len())?;
     emitter.builder.end_function().map_err(backend_error)?;
     let model = modes::execution_model(binary.stage);
