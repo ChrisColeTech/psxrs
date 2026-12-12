@@ -195,6 +195,7 @@ disagreements in each.
 | `join-1` (`1e399912`) | 44.6 (43.8 to 47.1) | 39.1 | 46.8 | 27.2 | 18.2 |
 | `join-2` (`2a13ce5d`) | 44.4 (43.8 to 45.6) | 38.4 | 20.5 | 28.7 | 16.3 |
 | `join-3` (`cff39c3f`, reverted) | 45.5 (44.3 to 46.3) | 38.6 | 24.8 | 28.4 | 17.6 |
+| `join-4` (`c2577dec`, kept) | 43.8 (43.0 to 45.6) | 38.7 | 21.5 | 28.2 | 16.4 |
 
 `1e399912`: the submit thread joins every submission reserved in the stream's order while
 the device still has two joined submissions to run into one `vkQueueSubmit` of several
@@ -228,13 +229,30 @@ encoding, and the submit thread waiting on the timeline (up to 100 µs) instead 
 Worse: it saw the device end sooner, so joined less (24.8 submits), and a waiter's wake
 was seen only after that wait. Reverted; the lock release is walked alone next.
 
+`c2577dec` (the lock release alone): pier 43.8 ms, 21.5 queue submits, idle 16.4 ms. Kept.
+Its renderer rows against `wait-0-base-b`: `batch-waits` 13.8 ms a frame against 11.1 (the
+same 24 a frame), `bind-waits` 7.2 against 7.4, the dispatch drain 4.6 against 4.6. A
+waited batch now waits for the last fence of the submission it was joined into: for the
+submissions joined after it and for MoltenVK's completion handlers, which signal the fence
+after the device has ended (the timeline is signalled before them). That wait is longer
+than before by 2.7 ms a frame; the device's shorter idle more than pays for it.
+
+Not reached: under 10 queue submits a frame. What is left goes alone because the device has
+nothing to run when it is reserved: holding it then would put off work the frame waits
+for, and the frame is a chain of hand-offs, not a full thread. The image dispatch on the
+recorder's thread (lead's item 3) was not built: its drain is still 4.6 ms a frame, two a
+frame.
+
 ## Result
 
 No wait change is kept: each of the four removed the wait it aimed at and the frame did not
-shorten (45.5; 46.1, 45.9, 45.7, 46.6). Kept: the retire-cause table (`9a201027`) and the
-gap diagnostic (`f3d87d02`), both off unless asked for. The device is idle about 19 ms a
-frame in ~0.5 ms gaps, one before nearly each of 39 submissions a frame. The next change
-this points to is fewer submissions a frame: a wave run sent in the same submission as the
-draw batch after it (15 runs a frame each pay a gap now), and the image dispatch recorded in
-its place on the recorder's thread (step 1's finding). No capacity was raised: no
-retirement or batch-wait was for a full stream or slot.
+shorten (45.5; 46.1, 45.9, 45.7, 46.6). Kept: the retire-cause table (`9a201027`), the gap
+diagnostic (`f3d87d02`), and step 5's fewer submissions (`1e399912`, `2a13ce5d`,
+`c2577dec`): pier 43.8 ms against 45.5, `vkQueueSubmit` calls 21.5 a frame against about 47,
+device idle 16.4 ms a frame against 19.5. No capacity was raised.
+
+Final walk `wait-final` (`c2577dec`, full walk, `PSXRS_WATCH_CHECK=1`): 49 of 49 steps, quit
+with exit 0; the same "lift guest halted (exit 1)" at the quit that `wait-0-base-b` has; 0
+disagreements in every watch-check line; no device loss. With the full watch check the walk
+ran at 7 to 10 fps against the base's 15 to 22, so its captures are of other moments of the
+same scenes: each renders whole, but they are not a scene-matched comparison.
