@@ -583,6 +583,7 @@ against the base's.
 | item3 | `c2b48b50` (image re-lifted) | psxrs's | 40.9 (40.3 to 41.6) | 22.8 | 23.2 | 17.5 | 8.0 (7.7 to 8.0) |
 | item3-fill2 | `c2b48b50`, `PSXRS_GPU_KEEPALIVE=2` | psxrs's | 41.9 (41.7 to 42.7) | 22.4 | 24.5 | 17.1 | 8.0 |
 | item5 | `785c19bf` (filler reverted, `c857972c`) | psxrs's | 40.1 (39.9 to 40.5) | 22.7 | 23.0 | 16.7 | 8.0 |
+| item1 | `5ee9a4f0` (driver with `chain-render`) | psxrs's | 39.6 (38.8 to 40.2) | 23.1 | 23.1 | 16.3 | 8.0 |
 
 ### Item 0, the clock (`faf69f5e`)
 
@@ -729,3 +730,24 @@ pier, its particles and bokeh (the camera a little elsewhere in the idle animati
 left: the recorder's batch waits, 2.0 s in 10 s (full batches 1.15 s and wave dispatches
 0.94 s), and the device idle before full batches: the recording thread, at about 9 s busy in
 10 s, sets the frame.
+
+### Item 1, the encoder chain in place of the timeline wait (`5ee9a4f0`), kept
+
+Ported: the reference's MoltenVK patch `compute-queue` as it is (`MVKCommandBuffer.mm`
+`tlgChainFence`, `MVKQueue.mm` `initMTLCommandQueue`: every compute and blit encoder of
+`MVK_TLG_CHAIN_QUEUE_FAMILY`'s queue waits for the one before it through one `MTLFence`), in
+psxrs's build since step M and now switched on, for psxrs's queue family
+(`patched_driver::switch_on`). New: the patch `chain-render` (`MVK_TLG_CHAIN_RENDER=1`), by
+which render encoders join the chain (wait before the vertex, object and mesh stages, update
+after the fragments): the reference chained only its compute queue, its render encoders left to
+Metal's hazard tracking, and psxrs's draws and wave runs reach guest memory by address. With
+both on, `Queue::chained`: a stream submission signals the timeline (the host's looks read it)
+and no longer waits for it on the device (`command_chain.rs` `Parts::of`); elsewhere, or with
+either variable set off, as before. Tests: both forms of `Parts` and of the switch; the device
+test of the submit thread's order runs both forms on psxrs's driver.
+
+Walk (`item1`, against `item5`): pier 40.1 to 39.6 ms (38.8 to 40.2); idle 16.7 to 16.3 ms a
+frame, busy 23.0 to 23.1. Smaller than the reference's 0.4 ms a command buffer: psxrs's
+submissions are joined (WAIT-FL), about 23 a frame, so the waits it removed were few. Picture:
+the pier and the boat, particles and haze present (the boat shot's flashlight elsewhere, as the
+walk's timing moved).
