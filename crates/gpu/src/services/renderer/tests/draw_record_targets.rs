@@ -1,6 +1,6 @@
 use ash::vk;
 
-use super::super::super::request::{Bound, DepthSpec, StageRequest, TargetSpec};
+use super::super::super::request::{Bound, DepthSpec, StageRequest, StreamBytes, TargetSpec};
 use super::{kinds, listed};
 use crate::services::kept::Shared;
 
@@ -57,8 +57,8 @@ fn a_stages_bindings_are_counted_by_kind() {
         spirv: Shared::from(Vec::<u32>::new()),
         bound: vec![
             (0, Bound::Words(vec![0; 16])),
-            (1, Bound::Storage(vec![0; 8])),
-            (2, Bound::Storage(vec![0; 8])),
+            (1, Bound::Storage(StreamBytes::Read(vec![0; 8]))),
+            (2, Bound::Storage(StreamBytes::Read(vec![0; 8]))),
         ],
         trace: None,
     };
