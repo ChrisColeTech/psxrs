@@ -114,19 +114,7 @@ impl DeviceWrites for WaveFlight {
                 super::wave_retire_causes::because_unless_named(cause);
             }
             super::wave_retire_causes::detail(why);
-            // The runs are sent and waited for without the lock, so another thread's look or
-            // read that they don't reach goes on meanwhile (FLWIN-REF F2); the retirement that
-            // tells the write watch what they wrote is made after, under it, before this access.
-            stream.send()?;
-            let last = stream.last.clone();
-            drop(held);
-            if let Some(last) = last {
-                draw_path::timed(Part::HazardRetire, || last.wait())?;
-            }
-            let mut held = self.lock();
-            if let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) {
-                draw_path::timed(Part::HazardRetire, || stream.retire())?;
-            }
+            draw_path::timed(Part::HazardRetire, || stream.retire())?;
         }
         Ok(())
     }
