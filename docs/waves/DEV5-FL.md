@@ -207,3 +207,145 @@ What it says:
   keep the bound exactly (a load past the range reads 0 and touches nothing) measure
   faster: the length asked once a buffer at entry (-23%), and that with the load in a
   block entered only inside the range (**-32% and -30%**).
+
+With a constant-colour module and the colour target read back
+(`PSXRS_DIAG_DRAW_OUT`; the blend leaves 0.25, 0.375, 0.4375... for one, two, three layers)
+the second draw covers 77,500 pixels with 138,500 blended fragments (1.69 layers a pixel,
+up to 11) and the first 12,617 pixels with 15,882 fragments, from 14,474 triangles each. The
+first draw's fragments cost 3.5 times the second's each (70 ns against 20 after step 3): its
+triangles are about a pixel each, and a triangle is shaded in 2x2 blocks. So what is left
+of these draws is the module's own work for each block the mesh touches: overdraw of 1.3 to
+1.7 that the title asks for (blended, no depth write), and no lost early test.
+
+### Step 3: one length a buffer and a branch on the bound (commit `a7f3082e`, kept)
+
+`crates/shader/src/backend/spirv/draw_lengths.rs`: `OpArrayLength` once for each buffer the
+program loads from or stores to, in the entry block; `buffer_word` loads in a block entered
+only when the dword is inside the buffer and gives 0 by `OpPhi` outside it. Stores and
+atomic updates keep `bounded` (the index selected, the store under the condition) with the
+length asked at entry. Every module of every stage changes (the lighting dispatch's 272
+guarded loads too: it was not the aim and is not held against the wave's scope, the emitter
+is one). Tests: `crates/shader/tests/buffer_load_bounds.rs` (one length before any branch,
+both loads compared with it; no select, each load in the block its compare branches to, the
+phi's other value a zero), `tests/spirv.rs` fingerprint (same 193 words, another order).
+
+Bench, the record's own modules translated by the new emitter (no swap): **2.92 and
+1.35 ms** (were 4.37 and 1.95), colour digests equal to the base's
+(`5059fecd621fb86c`, `86e2718fe25d178c`).
+
+Game, image rebuilt, two walks. `dev5-2-bounds` was the first on the new modules (cold
+module and pipeline cache): the harness ended `failed` on the known side fault (`game
+capture unavailable: no retained game frame`, three times while modules compiled, and one
+24 s window); its traces: render passes 15.74 and 15.74 ms, the device busy 30.88 and
+30.88. `dev5-2-bounds-b`, warm, ended
+`completed`, `"success": true`, no runtime faults. Device ms a frame, base (`dev5-0-base`)
+and step (`dev5-2-bounds-b`), at 285 s and 345 s:
+
+| Encoders | base | step 3 | passes a frame |
+|---|---:|---:|---:|
+| render passes | 19.18, 18.63 | **15.67, 15.15** | 140.0, 136.3 and 143.1, 140.2 |
+| the lighting lane | 8.84, 8.71 | 7.69, 7.61 | 1 |
+| one compute encoder of small dispatches | 4.54, 4.36 | 4.63, 4.49 | 1.1 |
+| image copies | 3.60, 3.51 | 3.90, 3.82 | 108.3, 106.3 and 110.4, 108.9 |
+| the other dispatch encoders | 2.03, 1.95 | 1.98, 1.97 | 10 |
+| **the device busy** | **34.25, 33.25** | **30.72, 29.99** | |
+
+The two sea passes, median of 22 frames of the 345 s trace: 4.12 and 2.21 ms before,
+**2.67 and 1.28 ms** after (the bench said 2.92 and 1.35). The mean render pass is 108 to
+110 us where it was 137. Pier windows 21 to 40: median 54.5 ms (54.0 to 63.1) against
+59.55, but the base walk ran with the pass and draw diagnostics on and this one without,
+so the frame time is compared in step 5's walk, which has them on.
+
+Pictures: `016-pier.png` of both walks shows the same scene (mean difference 4.6 of 255 a
+channel byte; two walks of the base code differ by 4.4 to 5.1 on the captures both have, the
+bokeh and the sea move). `024-key_back.png` differs more (22.6) and is darker; the same
+capture of six earlier walks of other waves' unchanged code differs from the base's by 11.9
+to 42.6 (the torch sweeps and the camera's place depends on the frame rate), so it says
+nothing either way.
+
+### Step 4: a depth target a draw only tests against keeps its copy (commit `f7a0af20`, kept)
+
+`attach.rs` counted every attached draw as a write of the target, so the copy of a depth
+plane an earlier draw of the batch had made was never found again. A draw with no depth
+write or clear and no stencil test or clear (`DrawRequest::unchanged_depth`) is no longer
+counted. Tests (`render/tests/barriers.rs`, the second on the device, MoltenVK): the
+predicate; two such draws share one copy and a depth write between gives a new one.
+
+`dev5-3-depthcopy` (`completed`, success, no faults), at 285 s and 345 s:
+
+| Encoders | step 3 | step 4 | a frame |
+|---|---:|---:|---:|
+| image copies | 3.90, 3.82 | **3.38, 3.32** | 110.4, 108.9 and **95.2, 94.0** |
+| render passes | 15.67, 15.15 | 15.81, 15.56 | 143.1, 140.2 and 144.7, 142.8 |
+| the lighting lane | 7.69, 7.61 | 7.75, 7.72 | |
+| **the device busy** | 30.72, 29.99 | **30.30, 29.86** | |
+
+Fifteen fewer whole-plane copies a frame, 0.5 ms of copy time; the render passes are the
+same passes (within the two traces' spread), and the device is busy 0.1 to 0.4 ms less.
+Pier windows: median 53.3 ms. `016-pier.png` differs from the base's by 4.3.
+
+### Step 5: a draw that samples a shared copy of its depth continues the pass (commit `5d498c35`, kept)
+
+`pass.rs`: the depth target a draw tests against and samples through a copy
+(`depth_read::copied_depth`, the predicate `record_draw::prepare` already had) is not
+sampled itself, so it is neither a layout change nor "a target the pass draws into that the
+draw samples". A draw whose copy is new still ends the pass (`parts` is not empty); one that
+uses an earlier draw's copy continues it. Test (`render/tests/barriers.rs`, on the device):
+the second such draw records no barrier for its depth target (it is in the first's pass),
+and after a depth write the third copies and begins a pass again.
+
+`dev5-4-seapass` (`completed`, success, no faults), run with the base walk's diagnostics
+(`PSXRS_DIAG_PASSES`, `PSXRS_DIAG_PASS_LIST`, `PSXRS_DIAG_DRAW_TRACE`, a module swap
+folder), at 285 s and 345 s:
+
+| Encoders | step 4 | step 5 | a frame |
+|---|---:|---:|---:|
+| render passes | 15.81, 15.56 | **14.26, 14.53** | 144.7, 142.8 and **126.4, 126.8** |
+| image copies | 3.38, 3.32 | 3.25, 3.31 | 95.2, 94.0 and 92.7, 94.0 |
+| the lighting lane | 7.75, 7.72 | 7.63, 7.61 | |
+| **the device busy** | 30.30, 29.86 | **29.14, 29.45** | |
+
+The pass list of the pier frame: the ten sea draws are one pass (4.13 ms in frame 30 of the
+345 s trace, where the two heavy ones and the eight after them were 2.67 + 1.28 + about
+0.9), and "a part copy" begins 33 passes where it began 47. Pier windows 21 to 40, with the
+same diagnostics as the base walk: median **51.75 ms** (50.2 to 57.3) against 59.55.
+
+Pictures: `016-pier.png` shows the same scene with the torch's glare at another phase (mean
+difference 9.0); `019-before_walk.png` and `024-key_back.png` show the boat and the sea
+with the torch on the other side of its sweep, as `acc-merge2b`'s (another wave's walk of
+unchanged code) does. No artifact is seen in any of them, but **the walk's captures cannot
+show two builds leave the same texels**: the scene moves with the frame rate. What does:
+the bench digests for step 3, the device tests for steps 4 and 5.
+
+## Where the wave ends
+
+Device ms a frame at the pier, base against the last step (285 s, 345 s):
+
+| | base `4de3b2d3` | `5d498c35` | |
+|---|---:|---:|---:|
+| render passes | 19.18, 18.63 | 14.26, 14.53 | -4.5 ms, -24% |
+| the lighting lane | 8.84, 8.71 | 7.63, 7.61 | -1.2 ms |
+| image copies | 3.60, 3.51 | 3.25, 3.31 | -0.3 ms |
+| small dispatches (two rows) | 6.57, 6.31 | 6.30, 6.35 | |
+| **the device busy** | **34.25, 33.25** | **29.14, 29.45** | **-4.5 ms, -13%** |
+| pier frame, median (same diagnostics) | 59.55 | 51.75 | -13% |
+
+The frame's device time is still 29 ms against the 16.7 ms budget. What the render passes
+are now, from frame 30 of the last trace (135 passes, 15.2 ms):
+
+- the sea pass, 4.1 ms: the module's own work for each 2x2 block the mesh touches
+  (step 2). With no bound at all on its loads the bench says 13% less than step 3's form;
+  the 36 samples are about 16%. Nothing else in it was found to be avoidable;
+- four vertex-bound passes of 0.4 to 1.1 ms (3.3 ms, 2.3 of it vertex time): by their
+  place in the pass list the shadow maps, 9 to 128 draws each (inferred, not matched draw
+  by draw). Not looked into: whether that is geometry or a cost a draw;
+- two fragment-bound passes of 0.7 and 0.5 ms; then the rest, under 0.4 ms each. In step
+  3's frame 66 passes were under 30 us (1.15 ms together), so the fixed cost of a pass is
+  about 17 us and merging more passes is worth little.
+
+Leads this wave leaves, in order of size: the same Metal behaviour in the other guarded
+forms the emitter writes (`bounded` for stores and atomic updates, `guest_word`,
+`shared_word`: two selects each), which the lighting lane and the dispatches use and which
+step 3 did not touch (the lane fell 1.2 ms from its loads alone); the shadow passes' vertex
+time; the 93 image copies a frame (3.3 ms), most of them a padded target's part copied for
+a texture a few rows shorter (`parts.rs`).
