@@ -174,9 +174,15 @@ pub(crate) fn run_wave(
     watch.mark(Phase::Bound);
     super::wave_tsharps::drawn_stencil(device, &found.images);
     let params = found.params;
-    let ran = device.dispatch_with(&found.images, &found.samplers, |images, samplers| {
-        runner.run(&dispatch(&params), sections, (images, samplers), false)
+    // One whose stored images are all drawn targets is not waited for: its views, uploads and
+    // samplers are held until its run retires (WAIT-FL step 3). One written back is.
+    let defer = found.written.is_empty();
+    let (ran, keep) = device.dispatch_kept(&found.images, &found.samplers, |images, samplers| {
+        runner.run(&dispatch(&params), sections, (images, samplers), defer)
     });
+    if defer {
+        runner.retain(keep);
+    }
     watch.mark(Phase::Waited);
     ran?;
     for texture in &found.written {

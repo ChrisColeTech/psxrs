@@ -7,7 +7,7 @@
 //! program names (`shader::dispatch_reads`), each from its base to its size past the largest
 //! constant `soffset`. A program with a `flat_*` write, a store whose `soffset` is a register,
 //! or a V# no path names may write any memory (`None`). Its images are not memory here: a
-//! dispatch with images runs alone and is waited for (`compute_wave_images.rs`).
+//! dispatch that writes an image back to memory is waited for (`compute_wave_images.rs`).
 
 use std::collections::HashMap;
 

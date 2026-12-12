@@ -121,8 +121,8 @@ pub(super) fn write_samplers(
             .dst_binding(binding)
             .descriptor_type(vk::DescriptorType::SAMPLER)
             .image_info(&info)];
-        // SAFETY: the set and the sampler are live, and no recorded work uses the set: a
-        // dispatch with images runs alone, after every run has retired.
+        // SAFETY: the set and the sampler are live, and no recorded work uses the set: a set
+        // a dispatch with images or samplers rewrites is retired first (`wave set busy`).
         unsafe { device.update_descriptor_sets(&write, &[]) };
     }
 }
