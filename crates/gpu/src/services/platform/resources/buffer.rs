@@ -41,6 +41,20 @@ fn for_reading(memory: &vk::PhysicalDeviceMemoryProperties, bits: u32) -> vk::Me
     }
 }
 
+/// What memory a buffer the device uses heavily must have: device-local and written, when a
+/// type in `bits` has both. A card without a host-visible window into its memory (and a
+/// device whose memory is the host's, where the first written type is already device-local)
+/// keeps `WRITTEN`'s choice.
+fn near(memory: &vk::PhysicalDeviceMemoryProperties, bits: u32) -> vk::MemoryPropertyFlags {
+    let local = WRITTEN | vk::MemoryPropertyFlags::DEVICE_LOCAL;
+    let types = memory.memory_types_as_slice().iter().enumerate();
+    let mut usable = types.filter(|(index, _)| bits & (1 << index) != 0);
+    match usable.any(|(_, kind)| kind.property_flags.contains(local)) {
+        true => local,
+        false => WRITTEN,
+    }
+}
+
 impl HostBuffer {
     /// A buffer the CPU fills.
     pub fn create(
@@ -49,6 +63,17 @@ impl HostBuffer {
         usage: vk::BufferUsageFlags,
     ) -> Result<Self, Error> {
         Self::with(context, size, usage, |_| WRITTEN)
+    }
+
+    /// A buffer the CPU fills now and then and the device's programs use all the time: in the
+    /// device's own memory when a type of it is host-visible (a card's resizable window), so
+    /// the programs' atomics stay on the card; else as `create` makes one.
+    pub fn device_near(
+        context: &Arc<Context>,
+        size: u64,
+        usage: vk::BufferUsageFlags,
+    ) -> Result<Self, Error> {
+        Self::with(context, size, usage, |bits| near(&context.memory, bits))
     }
 
     /// A buffer the device fills and the CPU reads.

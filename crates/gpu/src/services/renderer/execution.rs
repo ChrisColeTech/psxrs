@@ -6,8 +6,9 @@ use os::GuestAccess;
 
 impl Renderer for DeviceRenderer {
     /// Prepares the draw here and queues it for the recorder (`recorder.rs`). A draw whose
-    /// pixel program stores texels to an image is drawn alone and its image written back to
-    /// guest memory before anything else reads it (`docs/waves/M7.md` §20).
+    /// pixel program stores texels to an image in guest memory is drawn alone and its image
+    /// written back before anything else reads it (`docs/waves/M7.md` §20); one that stores
+    /// only to render targets is queued like any other (`docs/waves/FLWIN-BACK.md`).
     fn draw(
         &mut self,
         registers: &Registers,
@@ -29,7 +30,11 @@ impl Renderer for DeviceRenderer {
         }
         super::dispatch_trace::drew();
         self.gds_draws |= super::gds_order::uses_gds(&request);
-        if request.stored_images().next().is_some() {
+        // A store to a render target goes to the device's image there and writes nothing back
+        // (`bound_texture::stored_image`): such a draw is recorded with the batch, as any draw
+        // is; the batch's barriers order it against the target's other uses. Only a store to
+        // guest memory is drawn alone and written back.
+        if request.writes_back() {
             let backs = self.recorder.record_stored(request)?;
             for (texture, levels) in backs {
                 super::compute_wave_images::write_levels(memory, &texture, &levels)?;
@@ -166,3 +171,9 @@ impl DeviceRenderer {
         Ok(())
     }
 }
+
+// Here, not beside `StageRequest::writes_back`: `tests/services` compiles `request.rs` without
+// the renderer the test builds its stages with.
+#[cfg(test)]
+#[path = "tests/stored_request.rs"]
+mod writes_back;
