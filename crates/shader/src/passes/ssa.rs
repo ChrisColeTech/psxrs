@@ -2,14 +2,10 @@ use crate::model::{Error, Operation, Program, Value, ValueId, ValueKind, ValueTy
 
 fn require(program: &Program, id: ValueId, expected: ValueType) -> Result<(), Error> {
     let actual = program.value(id)?.ty;
-    if actual == expected {
-        Ok(())
-    } else {
-        Err(Error::InvalidIr(format!(
-            "value {} has type {actual:?}, expected {expected:?}",
-            id.0
-        )))
-    }
+    let text = || format!("value {} has type {actual:?}, expected {expected:?}", id.0);
+    (actual == expected)
+        .then_some(())
+        .ok_or_else(|| Error::InvalidIr(text()))
 }
 
 /// The type a value produces and the types it needs from its operands, in operand order.
@@ -57,6 +53,7 @@ fn signature(value: &Value) -> (ValueType, Vec<ValueType>) {
         ValueKind::ImageInfo { .. } => (WORD, vec![ValueType::Image, WORD]),
         ValueKind::Extract { .. } => (WORD, vec![ValueType::Vector4]),
         ValueKind::Ternary { .. } => (WORD, vec![WORD, WORD, WORD]),
+        ValueKind::Double(..) => (WORD, vec![WORD; 6]),
         ValueKind::BufferWord { .. } => (WORD, vec![ValueType::Buffer, WORD]),
         ValueKind::GuestWord { .. } => (WORD, vec![WORD, WORD]),
         ValueKind::GuestBufferWord { .. } => (WORD, vec![WORD, WORD, BIT, BIT]),

@@ -142,6 +142,7 @@ fn only_the_supported_extensions_are_turned_on() {
                 compute_derivatives: false,
                 conservative_raster: false,
             },
+            doubles: barycentric,
         };
         let expected = [
             (range, RANGE),
@@ -191,6 +192,12 @@ fn only_the_supported_extensions_are_turned_on() {
             read,
             u32::from(clamp),
             "a stored image's read is on only when supported"
+        );
+        let doubles = supported.features().shader_float64;
+        assert_eq!(
+            doubles,
+            u32::from(barycentric),
+            "doubles are on only when supported"
         );
     }
 }

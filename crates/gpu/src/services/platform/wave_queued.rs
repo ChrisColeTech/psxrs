@@ -34,6 +34,7 @@ impl WaveRunner {
     /// another packet came between: the executor lands it in order), or no one import holds
     /// the word. A dispatch already submitted is followed by recording this into the next run.
     pub fn label(&mut self, address: u64, value: u32) -> Result<bool, Error> {
+        self.memory.reach(address, 4)?;
         let Some((buffer, offset)) = self.memory.locate(address, 4) else {
             return Ok(false);
         };
@@ -58,6 +59,8 @@ impl WaveRunner {
     /// A dispatch already submitted is followed the same way `label` follows one.
     pub fn copy(&mut self, source: u64, target: u64, bytes: u64) -> Result<bool, Error> {
         let apart = source + bytes <= target || target + bytes <= source;
+        self.memory.reach(source, bytes)?;
+        self.memory.reach(target, bytes)?;
         let from = self.memory.locate(source, bytes);
         let to = self.memory.locate(target, bytes);
         let (Some(from), Some(to), true) = (from, to, apart) else {

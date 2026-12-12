@@ -79,6 +79,7 @@ impl Emitter<'_> {
                 ValueKind::Unary { op, value } => self.unary(index, *op, *value)?,
                 ValueKind::Binary { op, left, right } => self.binary(index, *op, *left, *right)?,
                 ValueKind::Ternary { op, operands } => self.ternary(index, *op, *operands)?,
+                ValueKind::Double(op, words, high) => self.double(index, *op, *words, *high)?,
                 ValueKind::Attribute {
                     index: attribute,
                     channel,
