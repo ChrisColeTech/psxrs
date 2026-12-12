@@ -1,6 +1,12 @@
 use super::Graphics;
 
 impl Graphics {
+    /// Whether the title is a PS4's, known from its package before its first draw makes the
+    /// device; a device made already keeps what it was made with.
+    pub fn set_ps4(&self, ps4: bool) {
+        self.ps4.store(ps4, std::sync::atomic::Ordering::Relaxed);
+    }
+
     pub fn set_fps_limit(&self, fps: u32) {
         self.pacing.set(fps);
     }

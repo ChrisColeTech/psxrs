@@ -121,6 +121,9 @@ impl WaveRunner {
             stream.send()?;
         }
         let command = stream.command()?;
+        if (stream.order).before_whole(self.context.orders_by_range, stream.opened) {
+            between(&self.context.device, command);
+        }
         let offset = stream.place(run.params)?;
         stream.checked.push(run.key);
         stream.writes.add(run.writes);

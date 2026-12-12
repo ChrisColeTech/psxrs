@@ -49,6 +49,14 @@ pub const CALL: u32 = 3;
 /// whether it halted (`integers[1]`), rather than an import.
 #[cfg(windows)]
 pub const RESULT: u32 = u32::MAX;
+/// The `index` of a title's hook (`lift::title_hooks`) rather than an import: its id in
+/// `integers[0]`, the sixteen general registers in the sixteen vector words. The host writes the
+/// registers back there and answers `INTEGER` with the hook's answer (0 or 1).
+#[cfg(windows)]
+pub const HOOK: u32 = u32::MAX - 1;
+/// Where a slot's vector words start, which carry a hook's registers.
+#[cfg(windows)]
+pub const VECTORS: usize = 96;
 /// How long either side spins on the other before it sleeps on the slot's event. A call that is
 /// answered within this costs no system call on either side; a thread that waits longer costs
 /// nothing more than an event wait.

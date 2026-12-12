@@ -22,15 +22,16 @@ use joined::{Message, Reserved, submitter};
 
 /// One submission of the stream: the early recording first, if any, then the main one.
 pub(super) fn submit(
-    device: &ash::Device,
+    context: &crate::services::platform::context::Context,
     queue: vk::Queue,
     (chain, wait, signal): (Chain, Option<vk::Semaphore>, Option<vk::Semaphore>),
     early: Option<vk::CommandBuffer>,
     main: &[vk::CommandBuffer],
     fence: vk::Fence,
 ) -> Result<(), vk::Result> {
+    let (device, chained) = (&context.device, context.queue.chained());
     let early = early.map(|buffer| [buffer]);
-    let parts = Parts::of(wait, signal, chain, early.is_some());
+    let parts = Parts::of(wait, signal, chain, early.is_some(), chained);
     let mut first_values =
         vk::TimelineSemaphoreSubmitInfo::default().wait_semaphore_values(&parts.first_values);
     let mut values = vk::TimelineSemaphoreSubmitInfo::default()
@@ -64,9 +65,9 @@ fn apart(job: Reserved) {
     let made = context.queue.submit_reserved(chain, |queue| {
         let parts = (chain, None, None);
         crate::services::gpu_gaps::submitted();
-        let sent = submit(&context.device, queue, parts, early, &[main], fence);
+        let sent = submit(context, queue, parts, early, &[main], fence);
         sent.map_err(|error| {
-            let emptied = submit(&context.device, queue, parts, None, &[], fence);
+            let emptied = submit(context, queue, parts, None, &[], fence);
             let what = match emptied {
                 Ok(()) => "queue submit (on the submit thread)",
                 Err(_) => "queue submit and its empty replacement (on the submit thread)",

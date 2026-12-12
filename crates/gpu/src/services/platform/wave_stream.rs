@@ -1,9 +1,8 @@
 //! The wave-model runs in the stream (docs/waves/W3.md §3): dispatches are recorded into the
 //! open run's command buffer, each with its params in the run's window of one ring (a dynamic
 //! offset); `send` submits the run with no wait, and `retire` waits for every run sent, reads
-//! the status they reported (flags, written pages) and tells the write watch. The status is
-//! shared by the runs of one stretch between retirements, so its flags and its page log are
-//! theirs together. At most `RUNS` runs are owned; the next one waits for the others. Each run
+//! the status they reported (flags, written pages) and tells the write watch. The status (flags,
+//! page log) is shared by the runs between retirements. At most `RUNS` runs are owned. Each run
 //! opens and closes with a barrier over the whole queue, so the stream's order with the draw
 //! batches is the order of their submissions, with no wait on the host.
 
@@ -25,9 +24,8 @@ pub(crate) use writes::Writes;
 
 /// The most dispatches one run holds.
 pub(super) const SLOTS: u64 = 256;
-/// The most runs owned at once: the open one and those sent. A run is sent at each batch's
-/// end, and First Light's pier has 27 batches a frame: with four runs the recording thread
-/// stopped for the oldest more than four times a frame (docs/waves/FPS-FL.md step 12).
+/// The most runs owned at once: the open one and those sent. A run is sent at each batch's end;
+/// with four, the recorder stopped for the oldest 4+ times a frame (FPS-FL.md step 12).
 pub(super) const RUNS: u64 = 16;
 
 /// One run's command buffer and its window of the params ring.
@@ -64,6 +62,7 @@ pub(crate) struct WaveStream {
     pending: Vec<Box<dyn Send>>,
     /// Runs begun so far: names the open run (`wave_lane_kept.rs`).
     pub opened: u64,
+    pub order: super::wave_order::Order, // where lane dispatches wait (`wave_order.rs`)
 }
 
 impl WaveStream {
@@ -93,6 +92,7 @@ impl WaveStream {
             checked: Vec::new(),
             pending: Vec::new(),
             opened: 0,
+            order: Default::default(),
         })
     }
 

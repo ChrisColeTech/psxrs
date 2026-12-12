@@ -25,9 +25,10 @@ pub struct HostOptions {
     pub window: Option<isize>,
     /// A folder that receives the first flips as PNG files.
     pub frame_dump: Option<PathBuf>,
-    /// The file the device's pipeline cache is kept in, per title (docs/12 F9). Its folder
-    /// also holds the module store (`module_store.rs`, `docs/waves/W3c.md`).
+    /// The title's pipeline cache file (docs/12 F9); its folder holds the module store too.
     pub pipeline_cache: Option<PathBuf>,
+    /// A PS4 title's run: no PS5 bindless tables to keep (`platform::driver_settings::values`).
+    pub ps4: bool,
 }
 
 /// Locks are taken in the order executor, renderer, presenter; whoever uses the device's
@@ -52,7 +53,7 @@ impl Host {
         options: HostOptions,
         pacing: Arc<super::pacing::Pacer>,
     ) -> Result<Self, Error> {
-        let presenter = Presenter::create(options.window)?;
+        let presenter = Presenter::create(options.window, !options.ps4)?;
         if let Some(path) = &options.pipeline_cache {
             eprintln!("{}", presenter.context().keep_pipeline_cache(path));
         }

@@ -25,6 +25,8 @@ pub struct Graphics {
     queue: queue::Queue,
     /// The title's pipeline-cache file (docs/12 F9), when the run has a package.
     pipeline_cache: Option<std::path::PathBuf>,
+    /// The run is a PS4 title's (`gpu::HostOptions::ps4`), set before the device is made.
+    ps4: std::sync::atomic::AtomicBool,
 }
 
 pub fn create(window: Option<isize>) -> Arc<Graphics> {
@@ -45,6 +47,7 @@ pub fn create_kept(
         close_stop: close_stop::CloseStop::default(),
         queue: queue::Queue::default(),
         pipeline_cache,
+        ps4: std::sync::atomic::AtomicBool::new(false),
     })
 }
 
@@ -117,6 +120,7 @@ impl Graphics {
                     window: self.window,
                     frame_dump: std::env::var_os(play::FRAME_DUMP_ENV).map(Into::into),
                     pipeline_cache: self.pipeline_cache.clone(),
+                    ps4: self.ps4.load(std::sync::atomic::Ordering::Relaxed),
                 };
                 let host = gpu::Host::create_with_pacer(options, self.pacing.clone())
                     .map_err(|error| error.to_string())?;

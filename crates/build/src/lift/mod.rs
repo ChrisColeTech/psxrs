@@ -35,6 +35,7 @@ mod runner_unwind_c;
 mod runtime;
 mod schedule;
 mod stage;
+pub mod title_hooks;
 mod toolchain;
 mod translate;
 mod unlifted;

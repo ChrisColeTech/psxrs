@@ -164,6 +164,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&batches(&gpu::take_flushes()));
         line.push_str(&super::batch_times::line(&gpu::take_batch_times()));
         line.push_str(&gpu::gpu_gaps_line());
+        line.push_str(&gpu::gpu_pstate_line());
         let times = taken.unwrap_or_else(gpu::take_gfx10_times);
         let repeats = gpu::take_gfx10_textures();
         line.push_str(&super::gfx10_times::line(&times, &repeats));

@@ -16,6 +16,12 @@ pub trait Completion: Send + Sync {
     fn sent(&self, _serial: u64) -> Result<(), Error> {
         Ok(())
     }
+
+    /// How long a thread that looks for `is_done` again and again sleeps between looks, when
+    /// this completion asks for a shorter one than the looker's own (an event's).
+    fn look(&self) -> Option<std::time::Duration> {
+        None
+    }
 }
 
 #[derive(Clone)]
@@ -40,6 +46,10 @@ impl Done {
         self.owner.sent(self.serial)
     }
 
+    pub fn look(&self) -> Option<std::time::Duration> {
+        self.owner.look()
+    }
+
     /// Both proofs as one: `earlier`'s submission first, then this one's.
     pub fn after(self, earlier: Done) -> Done {
         Done::new(Arc::new(Both(earlier, self)), 0)
@@ -62,5 +72,9 @@ impl Completion for Both {
     fn sent(&self, _: u64) -> Result<(), Error> {
         self.0.sent()?;
         self.1.sent()
+    }
+
+    fn look(&self) -> Option<std::time::Duration> {
+        self.1.look().or_else(|| self.0.look())
     }
 }

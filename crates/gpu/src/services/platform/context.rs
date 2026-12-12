@@ -61,6 +61,11 @@ pub(crate) struct Context {
     /// The device's compiler rounds each float operation alone, so modules compiled for it
     /// leave `NoContraction` off (`ShaderRegisters::rounds_each_operation`, F1.md).
     pub rounds_each_operation: bool,
+    /// Lane dispatches wait only where their ranges meet (`wave_order.rs`), chosen from the
+    /// driver (`driver_settings::orders_by_range`).
+    pub orders_by_range: bool,
+    /// Labels land by an event (`render/label_event.rs`, `driver_settings::lands_by_event`).
+    pub lands_by_event: bool,
     /// The mesh draw's command, where `supported.mesh` is.
     pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
     pub place: Place,
@@ -76,7 +81,7 @@ pub(crate) struct Context {
 
 impl Context {
     pub fn create(index: usize) -> Result<Self, Error> {
-        Self::create_for(index, false)
+        Self::create_for(index, false, true)
     }
 
     /// On the card `PSXRS_GPU_BUS` names (`device_order::selected_index`).
@@ -85,8 +90,9 @@ impl Context {
         Self::create(super::device_order::selected_index()?)
     }
 
-    /// `presenting` adds the surface and swapchain extensions a window needs.
-    pub fn create_for(index: usize, presenting: bool) -> Result<Self, Error> {
+    /// `presenting` adds the surface and swapchain extensions a window needs; `kept_tables`
+    /// asks for PS5 bindless tables (`driver_settings::keeps_tables`).
+    pub fn create_for(index: usize, presenting: bool, kept_tables: bool) -> Result<Self, Error> {
         let entry = super::loader::load().map_err(Error::Loader)?;
         let application = vk::ApplicationInfo::default()
             .application_name(APPLICATION_NAME)
@@ -105,7 +111,7 @@ impl Context {
         if layered {
             extensions.push(ash::ext::layer_settings::NAME.as_ptr());
         }
-        let values = super::driver_settings::VALUES;
+        let values = super::driver_settings::values(kept_tables);
         let settings = super::driver_settings::settings(&values);
         let mut settings = vk::LayerSettingsCreateInfoEXT::default().settings(&settings);
         let mut create = vk::InstanceCreateInfo::default()
@@ -118,16 +124,19 @@ impl Context {
         // SAFETY: create points to live Rust values and static extension names.
         let instance = unsafe { entry.create_instance(&create, None) }
             .map_err(|error| vk_error("instance creation", error))?;
-        match Self::create_device(&instance, index, presenting) {
+        match Self::create_device(&instance, index, presenting, kept_tables) {
             Ok(parts) => Ok(Self {
                 rounds_each_operation: super::driver_settings::rounds_each_operation(
                     &instance,
                     parts.physical,
                     layered,
                 ),
+                orders_by_range: super::driver_settings::orders_by_range(&instance, parts.physical),
+                lands_by_event: super::driver_settings::lands_by_event(&instance, parts.physical),
                 queue: super::queue::Queue::new(
                     parts.queue,
                     super::driver_settings::joins_submissions(&instance, parts.physical),
+                    parts.chained,
                 ),
                 mesh_tasks: parts
                     .supported

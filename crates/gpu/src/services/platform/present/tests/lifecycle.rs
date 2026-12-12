@@ -73,7 +73,7 @@ fn repeated_present_resize_and_panel() {
     let index = crate::services::platform::device_order::selected_index().expect("the bus");
     let expected = std::env::var("PSXRS_PRESENT_PCI").expect("explicit granted PCI address");
     let _watchdog = Watchdog::start();
-    let context = Arc::new(Context::create_for(index, true).expect("context"));
+    let context = Arc::new(Context::create_for(index, true, true).expect("context"));
     let place = context.place;
     let pci = format!(
         "{:08x}:{:02x}:{:02x}.{}",

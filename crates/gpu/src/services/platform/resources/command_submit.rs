@@ -31,7 +31,7 @@ impl Commands {
         let submitted = self.context.queue.ordered(device, |queue, chain| {
             crate::services::gpu_gaps::submitted();
             let parts = (chain, wait, signal);
-            handoff::submit(device, queue, parts, early, &buffers, fence)
+            handoff::submit(&self.context, queue, parts, early, &buffers, fence)
         });
         let submitted =
             submitted.and_then(|it| it.map_err(|error| vk_error("queue submit", error)));

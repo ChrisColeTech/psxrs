@@ -154,6 +154,15 @@ mod windows {
             }
         }
 
+        /// Answers slot `slot`'s hook (`words::HOOK`): its registers, then `INTEGER` `answer`.
+        pub fn answer_hook(&self, slot: usize, registers: &[u64; 16], answer: u64) {
+            assert!(slot < words::SLOTS);
+            for (index, register) in registers.iter().enumerate() {
+                self.write(slot, words::VECTORS + index * 8, *register);
+            }
+            self.answer(slot, words::INTEGER, answer);
+        }
+
         /// Asks slot `slot`'s waiting thread to call `entry` with `arguments`, on itself
         /// (`words::CALL`); it posts the result as a `words::RESULT` request.
         pub fn call(&self, slot: usize, entry: u64, arguments: [u64; 4]) {
@@ -169,7 +178,14 @@ mod windows {
     mod tests {
         include!("tests/slots.rs");
     }
+
+    #[cfg(test)]
+    pub mod guest {
+        include!("slots/guest.rs");
+    }
 }
 
 #[cfg(windows)]
 pub use windows::SlotRequest;
+#[cfg(all(windows, test))]
+pub use windows::guest::Answer as GuestAnswer;

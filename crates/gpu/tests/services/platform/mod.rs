@@ -39,6 +39,8 @@ mod host_spans;
 mod loader;
 #[path = "../../../src/services/platform/mesh.rs"]
 mod mesh;
+#[path = "../../../src/services/platform/patched_driver.rs"]
+mod patched_driver;
 #[path = "../../../src/services/platform/pipeline_cache.rs"]
 mod pipeline_cache;
 #[path = "../../../src/services/platform/present_support.rs"]

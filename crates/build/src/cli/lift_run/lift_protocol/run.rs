@@ -73,6 +73,7 @@ pub(in crate::cli::lift_run) fn execute(
             faults: Arc::clone(&faults),
             channel: channel.clone(),
             access: Arc::clone(&access),
+            hook: super::slot_hooks::install(manifest, &access, devices),
         },
     )?;
     let mut workers = workers::Workers::new();

@@ -1,0 +1,14 @@
+diff --git a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
+--- a/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
++++ b/MoltenVK/MoltenVK/GPUObjects/MVKDevice.mm
+@@ -833,7 +833,9 @@
+ 	supportedProps12.pNext = nullptr;
+ 	supportedProps12.driverID = VK_DRIVER_ID_MOLTENVK;
+ 	strcpy(supportedProps12.driverName, kMVKMoltenVKDriverLayerName);
+-	strcpy(supportedProps12.driverInfo, MVK_VERSION_STRING);
++	// psxrs's build: its patched behaviours are switched on only for a driver that says so.
++	strcpy(supportedProps12.driverInfo, MVK_VERSION_STRING);
++	strcat(supportedProps12.driverInfo, " psxrs");
+ 	supportedProps12.conformanceVersion = testedCTSVer;
+ 	supportedProps12.denormBehaviorIndependence = VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_NONE;
+ 	supportedProps12.roundingModeIndependence = VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_NONE;

@@ -31,6 +31,7 @@ impl DeviceRenderer {
         registers: &Registers,
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
+        late: bool,
     ) -> Result<(), Error> {
         let low = u64::from(registers.get(COMPUTE_PROGRAM));
         let high = u64::from(registers.get(COMPUTE_PROGRAM + 1) & 0xff);
@@ -43,7 +44,8 @@ impl DeviceRenderer {
             return Err(Error::Unsupported(text));
         }
         let resources = registers.get(COMPUTE_RESOURCES);
-        let (program, number) = self.compute.codes.program(address, memory)?;
+        // Found here, without the compute state a dispatch made later may be holding.
+        let (program, number) = self.codes.program(address, memory)?;
         let mut binary = compute_binary(registers, &program).map_err(|error| {
             Error::Unsupported(format!(
                 "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
@@ -59,9 +61,11 @@ impl DeviceRenderer {
             &binary.registers.user_sgprs,
         );
         let (groups, hash) = (dispatch.groups, program.hash);
-        if let Some(count) = super::compute_record::wanted(hash) {
+        let recorded = super::compute_record::wanted(hash);
+        if let Some(count) = recorded {
             // What it reads is what the put-off wave dispatches leave.
-            self.compute.settle()?;
+            self.binds.drain("a recorded dispatch")?;
+            self.compute().settle()?;
             let words = (resources, groups);
             let wanted = super::compute_record_device::wanted();
             let mut device = wanted.then(|| self.recorder.device().ok()).flatten();
@@ -70,12 +74,15 @@ impl DeviceRenderer {
         }
         super::dispatch_trace::dispatched(hash, groups);
         self.watch.dispatch(hash);
-        // The draws before it were made before it began (`execution.rs`).
-        let mut state = self.binds.now("a dispatch")?;
-        let (live, recorder) = (&mut state.live, &self.recorder);
-        let mut before = |stored: Option<&[(u64, u64)]>| live.before_dispatch(stored, recorder);
-        let with: super::live_reads::With<'_> = (memory, recorder, &mut before);
-        (self.compute).dispatch(&binary, (resources, number), groups, with, hash)
+        // Made after the draws before it: here, or later behind them (`compute_late.rs`).
+        let prepared = super::compute_late::Prepared {
+            binary,
+            resources,
+            number,
+            groups,
+            hash,
+        };
+        self.make(prepared, memory, late && recorded.is_none())
     }
 }
 
