@@ -124,3 +124,99 @@ PS4Recomp studied for design only); First Light only.
   --all-targets -- -D warnings`, `cargo test -p <crate>`, `cargo test -p cli --test style`;
   `cargo test --workspace` before the report. No gate beside a timing run.
 - End: `games\FirstLight` relinked to the last commit; run folders deleted.
+
+## Results
+
+Runs: `firstlight-play --seconds 240` on bus 04 from `D:\Projects\psxrs`, each host built in
+this worktree and relinked into `games\FirstLight` just before its run. Windows: title 8 to
+20 s, cutscene 60 to 175 s, pier 175 to 235 s (`play.py frames`); draws a frame and µs a draw
+(the renderer's reads plus programs rows over draws, the command thread's own work on a
+draw) over 195 to 235 s from `play.py summary`; GPU busy and machine load are the harness's
+10 s columns over each window. Every pier window of this round landed in the light state
+(about 1,040 draws a frame) but one (d23-6, 2,440). The stall wave built and ran on bus 02
+throughout; its builds show as load spikes, named where they hit a window.
+
+### D1, copied buffers through the write watch `8f529a2f`
+
+| Run | Host | Title fps, med, p95, p99 | Cutscene fps, med, p95, p99, worst | Pier fps, med, p95, p99 (draws) | GPU % t/c/p | µs a draw (pier) |
+|---|---|---|---|---|---|---|
+| d1-1 | base | 51.3, 18.9, 20.8, 22.5 | 9.9, 81.0, 227, 581, 3,775 | 14.3, 36.2, 65.7, 1,013 (1,107) | 55/59/22 | 31.3 (a 5.5 s stall, load 50 %) |
+| d1-2 | D1 | 53.3, 18.6, 19.3, 19.7 | 11.8, 82.7, 147, 264, 1,821 | 26.4, 34.3, 53.8, 59.1 (1,038) | 55/60/45 | 17.5 |
+| d1-3 | base | 32.2, 34.4, 38.1, 44.6 | 11.1, 86.4, 154, 254, 2,012 | 24.8, 35.7, 56.5, 67.8 (1,064) | 72/59/48 | 18.6 |
+| d1-4 | D1 | 50.4, 19.6, 21.3, 22.7 | 12.1, 77.6, 130, 300, 2,410 | 25.0, 36.3, 56.3, 59.6 (1,046) | 51/51/45 | 18.2 |
+
+- Reuse: 83 % of copied-buffer uses shared kept bytes over the run (watch check: 2,770,105
+  skipped of 3,363,268 by 150 s; at the pier 83 to 84 % a 10 s line). Of the uses the watch
+  called changed, 81 % had the same bytes (pages written around them).
+- The reads phase at the pier: 12.1 µs a draw against 13.2 (d1-2 against d1-3, the clean
+  base): about 1 µs a draw, not the 2 to 3 µs the 4.4 GB of copies suggested; the copies
+  were cheaper than their bytes implied. Pier median 34.3 and 36.3 against 35.7 ms: inside
+  the run-to-run spread. d1-1's pier had a 5.5 s stall at load 50 % (another build), and
+  d1-3's title came out bimodal (34 ms frames), as round 3 saw on its base; neither is read
+  as a D1 effect.
+
+### D2, a dispatch's program kept `1fcbfc06`; D3 first form `14e7f44a`
+
+Runs d23-1 to d23-6, interleaved D1, D2, D3, D1, D2, D3. My dev build overlapped d23-4's
+first 70 s (its title is not used); d23-5's pier had stalls to 5.1 s at load 83 % (not
+used).
+
+| Run | Host | Title fps, med, p95, p99 | Cutscene fps, med, p95, p99, worst | Pier fps, med, p95, p99 (draws) | GPU % t/c/p | µs a draw (pier) |
+|---|---|---|---|---|---|---|
+| d23-1 | D1 | 53.3, 18.7, 19.4, 20.1 | 11.5, 81.3, 152, 278, 1,953 | 26.0, 34.4, 53.8, 56.0 (1,051) | 53/58/47 | 17.1 |
+| d23-2 | D2 | 53.8, 18.5, 19.3, 19.7 | 12.8, 74.6, 130, 252, 1,889 | 26.7, 33.6, 51.9, 53.6 (1,035) | 54/52/44 | 17.6 |
+| d23-3 | D3a | 52.8, 18.9, 19.6, 19.9 | 12.0, 78.4, 135, 258, 1,886 | 21.6, 46.5, 71.2, 85.0 (1,062) | 53/54/54 | 18.9 |
+| d23-4 | D1 | (build overlap) | 11.3, 80.3, 151, 285, 2,105 | 26.9, 34.0, 52.5, 54.3 (1,050) | 55/66/44 | 17.3 |
+| d23-5 | D2 | 49.9, 19.9, 20.9, 28.5 | 11.3, 77.6, 170, 286, 1,866 | (stalls, load 83 %) | 52/52/20 | - |
+| d23-6 | D3a | 49.8, 19.7, 21.2, 24.8 | 10.6, 83.0, 145, 358, 4,249 | 12.5, 73.9, 121, 142 (2,440 h) | 52/52/39 | 19.1 |
+
+- **D2:** every dispatch at the pier found its program kept (100 %, 34,000 to 38,000 a
+  10 s line). The dispatch timer went from 37.3 to 36.4 µs a dispatch (d23-1 against d23-2,
+  pier lines): the program load and hash were about 1 µs of the 37; the rest is the lane
+  path's own work (below). Cutscene median 74.6 against 81.3 ms, title unchanged.
+- **D3, first form** (a stage kept only when every user-data word equals the last draw's):
+  21 % of stage loads reused at the pier, and the programs phase rose from 5.2 to 6.1 µs a
+  draw: the check (a guest-memory look per stage, the inputs built per draw) cost more than
+  the few reuses saved. Not kept as is (next).
+
+### D3, second and third forms: disproved, reverted `6b93c981`
+
+Second form `e426c96a`: a held load compares only the user data it read (every word's shape
+bits, which the module key keeps; the words of each image, sampler and untyped V# place in
+the first pass's module, or the pointer to them; the fetch shader's pair), and each stage
+keeps the last load of each program (up to 512), not only the last draw's. Runs d3-1 to d3-4
+interleaved D2, D3, D2, D3 (load 15 to 30 %; d3-2's pier had one 3.2 s stall):
+
+| Run | Host | Title fps, med, p95, p99 | Cutscene fps, med, p95, p99, worst | Pier fps, med, p95, p99 (draws) | Programs µs a draw (pier rows) |
+|---|---|---|---|---|---|
+| d3-1 | D2 | 50.4, 19.8, 21.0, 21.7 | 11.9, 84.7, 141, 270, 1,830 | 26.0, 34.6, 53.8, 56.4 (1,046) | 5.1 to 5.4 |
+| d3-2 | D3 | 52.7, 18.8, 19.5, 20.0 | 12.5, 75.6, 129, 267, 1,887 | 21.5, 35.4, 55.0, 159 (1,044) | 6.1 to 6.7 |
+| d3-3 | D2 | 51.9, 19.2, 20.2, 21.0 | 11.7, 79.1, 148, 290, 1,885 | 23.7, 37.3, 57.5, 80.2 (1,045) | 4.9 to 5.6 |
+| d3-4 | D3 | 48.3, 20.1, 21.4, 39.8 | 11.4, 81.7, 139, 289, 2,219 | 23.6, 38.3, 59.2, 77.1 (1,036) | 6.4 to 6.8 |
+
+Reuse rose to 66 to 69 % of stage loads at the pier, above the 50 % bar, and the programs
+phase still rose by 1.0 to 1.3 µs a draw. A third form (inputs built without allocating,
+reads under `PROGRAM_WATCH_BYTES` compared by reading instead of a look; one run, d3d-1)
+measured 5.6 to 6.1 µs, still above D2; it was not committed. So the hypothesis fails for
+the stage load: what a reuse must still prove (the program's and fetch shader's bytes, the
+descriptor words behind user-data pointers, about 40 register words) costs about what the
+load itself does, about 2.5 µs a stage. The load is not rebuilding much that a check can
+skip. Sheets of d3-1 (D2) and d3-2 (D3) read side by side: the same scenes, faces whole and
+textured, nothing missing. d3d-1's (the third form) are darker at the pier and show another
+cutscene shot at 124 s (no warm light on Fetch's hair): camera and timing differ from run to
+run, so that is not separated from a wrong reuse. None of D3 is in the branch.
+
+### What the command thread does after D1 and D2 (run prof-head, `6b93c981`)
+
+cdb, 81 samples of the PM4 thread at the light pier (190 to 290 s, about 1,050 draws a
+frame; the sampled frames are not used for timings):
+
+| Where | Samples | Of it |
+|---|---|---|
+| draws | 40 | request 34: first pass 16 (kept-range lookups 7, the batched write-watch look 6, texture set-ups 5), stage load 9 (the link key's SPIR-V compared word by word 4, program checks 2), streams 5, bindings 3; the recorder queue 4 (pipeline ask 2) |
+| waiting at a buffer's end for wave and lane runs (`finished` -> `land_done` -> `WaveFlight::before_host` -> `retire`) | 20 | the device's compute work the guest's labels wait for |
+| dispatches | 19 | waiting for the recorder to submit the draws that read guest memory live (`send_live_reads` -> `Recorder::device`) 8; the lane path 11 (its descriptor reads, copy plan, ranges, frees) |
+| other packets | 2 | |
+
+Two of the draw items are lookups in structures sized for the whole cache, paid at every
+draw, and became D4 and D5.
