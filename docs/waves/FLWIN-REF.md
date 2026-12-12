@@ -519,3 +519,274 @@ Not recommended from their experience:
 - skipping draws whose pipeline is still building, which their background pipeline path does
   and our rule forbids;
 - engine hooks keyed to CUSA00897 addresses.
+
+## Implementation round (lead, owner's request, 2026-12-11)
+
+Branch `wave-flref` recreated from `gameplay-60fps` at `176d1dd6`, worktree
+`D:\Projects\psxrs-flref`. Title CUSA00575, `lift` backend, build `games\FirstLight`, RTX 5090
+on PCI bus 04 only (the write-back wave, `wave-flback`, holds bus 02 and owns
+`platform/wave_lane*.rs`, `wave_stream.rs` and the shot-change burst: edits there stay
+minimal). Owned: `crates/gpu` (renderer, executor, platform) and its tests, this doc.
+
+### Plan, in order; each item measured alone against the commit before it
+
+**What the code says before any change** (read at `176d1dd6`):
+
+- A wave run is one guest stretch without a sync packet. The executor sends the open run
+  (`renderer.dispatches_done`) before every packet that is not a dispatch, a NOP or a
+  register write, and before every indirect-buffer call (`executor/operation.rs`,
+  `executor/mod.rs`). The exceptions are an end-of-shader label or DMA copy queued after the
+  dispatches (`after_dispatches`, recorded in the run between a compute→transfer and a
+  transfer→compute barrier, `wave_queued.rs`) and a wait met in queue order. So between two
+  dispatches of one run the guest issued no EVENT_WRITE, ACQUIRE_MEM, RELEASE_MEM, unmet
+  WAIT_REG_MEM or draw: on the console, nothing orders them.
+- Yet each lane dispatch is followed by a compute→compute barrier (`wave_batch.rs`
+  `between`, from `wave_lane_record.rs`), as is each wave-model dispatch (`wave_run.rs`).
+- A put-off end-of-pipe write lands (`executor/deferred_shared.rs` `land`) only after its
+  batch and the runs sent before it are done, and then asks
+  `WaveFlight::before_host(address, length, write)`. That retires every run in flight when
+  any of them may read or write the label's bytes, or when a wave-model run (reads any
+  memory) is in flight. This is the "end-of-buffer compute wait".
+
+**R1. Dispatch barriers by guest order** (hurdle 2, item 1).
+
+- Inside a run, a lane dispatch no longer gets a barrier after it. The run is one guest sync
+  epoch, so the guest put nothing between its dispatches that orders them.
+- What stays:
+  - the run's opening barrier (every earlier submission) and its closing barriers;
+  - the barriers around each queued label or copy, which chain the dispatches before a
+    queued label to those after it;
+  - the barriers of a lane dispatch's scratch copies (they wait for every compute shader
+    before them, so a scratch slot is never overwritten under a running dispatch);
+  - image transitions;
+  - the wave model's barrier after each of its dispatches (it reads and writes any memory
+    and shares one status block).
+- A diagnostic switch restores the barrier after every lane dispatch, for a picture bisect.
+- Files: `platform/wave_lane_record.rs` (one call), a new `platform/wave_order.rs` (the rule
+  and the switch).
+- Disproved if the pier, cutscene and shot change show no device-time gain, or the picture
+  changes (faces, hair, particles, lighting).
+
+**R2. A label waits only for what can touch its bytes** (hurdle 2, item 2).
+
+- First measure the cause of each retirement under the label landing:
+  - a wave-model run in flight (reads any memory);
+  - a lane binding reading the label's bytes;
+  - a stored range or a queued label or copy writing them;
+  - a run sent before the label.
+  
+  Use `PSXRS_DIAG_RETIRES=1` with finer causes named in `WaveFlight::before_host`, which
+  today overwrites the "label landing" cause with "host write".
+- Then wait only for the runs whose own ranges reach the label, not every run in flight.
+  The runs sent before the label are already done (its proof says so); runs sent after it
+  that only read its bytes are console-equivalent (the label's write and a later dispatch's
+  read are unordered there too); a run that writes the bytes must end first, or the older
+  label would undo the newer write.
+- The change follows from the cause breakdown. If the waits are reads-only, drop the read
+  test for labels. If they come from the wave model's "reads any memory", bound the wave
+  model's reads (or, if it is no longer on the path, nothing). If they are real writes, the
+  item is disproved.
+- Files: `platform/wave_flight.rs`, `platform/wave_stream_writes.rs`,
+  `executor/deferred_shared.rs`.
+
+**R4. Dispatches recorded by the recorder, in the draws' stream** (hurdle 2, item 3).
+
+- Today a dispatch whose stores reach a range a queued draw reads live makes the recorder
+  submit and waits (`renderer/live_reads.rs`, `execution.rs`): 10 % of the command thread.
+- Instead, the dispatch is queued on the recorder's queue behind those draws. The recorder
+  ends the open batch and records the dispatch into the wave stream in its turn, so the
+  queue's order replaces the wait.
+- The host hazards (`WaveFlight`) must know the dispatch's ranges when it is queued, not
+  when it is recorded.
+- Files: `renderer/compute_lane_run.rs`, `renderer/live_reads.rs`, `renderer/recorder*.rs`,
+  and the lane recorder's entry (minimal, the other wave owns it).
+- If the hazard bookkeeping cannot be made exact within the round, it is reported, not
+  forced.
+
+**R3. A binding thread** (hurdle 1, item 1): the request's reads phase off the PM4 thread
+with a register replica. This is a restructure; it is attempted only after R1, R2 and R4
+are measured, and it is reported as far as it got.
+
+**R5. A device-local guest buffer cache** (hurdle 3, item 1): only if time allows after R3.
+
+**R10. Mode-2 fast-clear elimination.**
+
+- Census first: `renderer/targets.rs` refuses any colour-control mode but 0 and 1, and a
+  refused draw stops the run with its reason. Every base run's output is searched for
+  "colour control mode". If CUSA00575 never issues mode 2 on the route, the item is closed
+  as not reached.
+- Otherwise the draw applies the target's pending clear colour where CMASK marks the
+  texels cleared, instead of refusing.
+
+### Measurement
+
+- **Hosts.** Each host is built in this worktree (`cargo build --release -p cli`) and copied
+  aside. Before each run, `games\FirstLight` is relinked with that host
+  (`psxrs-build.exe relink --outdir games\FirstLight -o FirstLight --machine`).
+- **Runs.** From `D:\Projects\psxrs`: `py scripts/play.py firstlight-play --exe
+  games/FirstLight/FirstLight.exe --bus 04 --seconds 240`, interleaved A, B, A, B against the
+  commit before.
+- **Windows.** Title 8–20 s, cutscene 60–175 s, pier 175–235 s, read with `play.py frames`
+  and `play.py summary`. The pier is compared only within one state (light about 1,050
+  draws, heavy 2,200–2,800).
+- **Read from each run:**
+  - fps, median, p95 and p99 frame time;
+  - frames over 250 ms;
+  - µs a draw (reads plus programs rows over draws);
+  - the command thread's buffer-end waits and dispatch times (coarse timers);
+  - GPU busy and machine load.
+- **Picture.** Each kept item's sheets are read side by side against its base.
+- **Gates.** Before each commit, with no timing run going:
+  - `cargo fmt -p gpu --check`;
+  - `cargo clippy --workspace --all-targets -- -D warnings`;
+  - `cargo test --workspace`;
+  - `cargo test -p cli --test style`.
+
+### Results
+
+Runs are `firstlight-play --seconds 240` on bus 04 from `D:\Projects\psxrs`. Each host was
+built in this worktree and relinked into `games\FirstLight` just before its run. "Settles" is
+the command thread's wait for the wave runs (the coarse `wave settles` timer, ms in 10 s).
+"Dispatch" is the `dispatches` timer per dispatch. µs a draw is the renderer's reads plus
+programs rows over draws.
+
+#### Before the write-back wave's merge: R1 alone (base `176d1dd6`, hosts base / r1)
+
+Nine runs, interleaved. One base run (r1-1) stopped answering at 108 s under 89–99 % machine
+load from outside the wave, so it has no pier.
+
+| Run | Host | Title fps | Cutscene fps, median | Pier fps, median (draws) | Cutscene runs: GPU ms each, settles |
+|---|---|---|---|---|---|
+| r1-3 | base | 51.5 | 13.1, 71.4 | 20.0, 48.1 (1,738) | 1.02, 1,558 |
+| r1b-1 | base | 43.7 | 11.9, 78.9 | 14.8, 64.5 (2,748 heavy) | 1.05, 1,492 |
+| r1b-3 | base | 52.8 | 12.7, 74.8 | 14.8, 68.1 (2,702 heavy) | 1.04, 1,575 |
+| r1-2 | r1 | 18.8 (a stall at the title) | 13.5, 69.5 | 30.9, 29.0 (1,039 light) | 1.00, 1,583 |
+| r1-4 | r1 | 47.1 | 13.2, 73.9 | 28.0, 32.8 (1,045 light) | 1.02, 1,531 |
+| r1b-2 | r1 | 51.9 | 14.4, 67.9 | 29.2, 30.3 (1,139 light) | 1.00, 1,663 |
+| r1b-4 | r1 | 52.7 | 15.2, 64.5 | 34.4, 26.1 (1,053 light) | 1.00, 1,857 |
+
+- The cutscene looked a little faster with R1 (13.2 to 15.2 fps against 11.9 to 13.1). But
+  the wave runs' device time per run (1.00 against 1.02 to 1.05 ms) and the command thread's
+  settles did not change.
+- Every R1 run reached the light pier and every base run the heavy one, so the piers cannot be
+  compared.
+- Sheets of r1b-3 against r1b-4: the same scenes, faces whole and textured, nothing missing.
+
+**Retirement causes** (`PSXRS_DIAG_RETIRES=1`, run diag-1, r1 host, whole run, 7,000
+retirements). These were read for R2:
+
+| Cause | Count |
+|---|---|
+| label landing: a run stores there | 2,819 |
+| host read: a run stores there | 1,523 |
+| host read: a queued label or copy writes there | 1,470 |
+| runs all in flight | 1,020 |
+| lane scratch full | 148 |
+| label landing: a queued label or copy writes there | 16 |
+| host write: a run reads there | 3 |
+
+A put-off label was retiring the runs because a later run's stored V#, which is the whole
+binding, covered its bytes. Reads of those bytes did not cause any of these retirements. R2 was
+built to drop that test for a label whose proof is done.
+
+#### After the write-back wave's merge (`e8802410`): R1, R2 and R4, each measured alone
+
+The lead merged the write-back wave (`e8802410`) during this round. These hosts are built on
+`e8802410` and add the items one at a time:
+
+- **mbase**: `e8802410` itself.
+- **mr1**: R1 (`37c4cc8a`) merged with it.
+- **mr2**: R1, the store feature (below) and R2 (`e5a84e38`) merged with it.
+- **mr4**: all of these plus R4 (the merge commit `6e887429`).
+
+They were run in three rotations: mbase, mr1, mr2, mr4, then the same again twice (runs m-1 to
+m-12). Load was 12 to 25 %. After this merge the route replays almost frame for frame.
+
+| Host | Title fps | Cutscene fps, median, p95 | Heavy pier fps, median (draws) | Cutscene settles | Pier settles | Dispatch µs (cutscene) |
+|---|---|---|---|---|---|---|
+| mbase (m-1, m-5, m-9) | 53.3, 53.4, 53.2 | 19.6, 19.6, 19.2; 44.0, 44.0, 45.2; 98.7, 97.0, 103.9 | 17.3, 17.1 (2,564, 2,606); m-5 19.7 at 2,228 | 890, 894, 869 | 85, 99, 82 | 30.8, 31.0, 31.5 |
+| mr1 (m-2, m-6, m-10) | 53.5, 53.4, 53.4 | 20.2, 19.5, 19.5; 43.2, 43.9, 44.0 | 17.0, 16.9 (2,681, 2,607); m-2 22.0 at 1,948 | 893, 901, 895 | 109, 80, 79 | 31.0, 30.8, 30.6 |
+| mr2 (m-3, m-7, m-11) | 53.5, 54.2, 53.2 | 19.7, 24.1*, 19.5; 43.6, 37.4*, 44.0 | 17.3, 17.0 (2,623, 2,589); m-7* light 42.3 at 1,058 | 897, 1,108*, 886 | 80, 254*, 79 | 30.6, 27.6*, 31.1 |
+| mr4 (m-4, m-8, m-12) | 53.9, 53.5, 53.5 | 19.6, 19.7, 19.6; 43.6, 43.6, 43.8 | 17.7, 16.9, 17.5 (2,567, 2,669, 2,646) | 905, 907, 904 | 86, 77, 80 | 30.3, 30.5, 30.5 |
+
+\* In run m-7 the route went another way after the cutscene's first shots, to the light pier.
+That run is not compared.
+
+**Frames over 250 ms:** 3 or 4 in every run on every host.
+
+**µs a draw:** 15.0 to 15.4 at the heavy pier and 19.2 to 19.5 in the cutscene, whatever the
+host.
+
+- **R1 (no barrier between a run's lane dispatches): disproved, reverted (`7df793b2`).** Every
+  window equals its base within 0.6 fps. The wave runs' device time is unchanged too: 0.50 ms a
+  run in the cutscene and 0.32 to 0.34 ms at the heavy pier, against 0.50 and 0.34 for the base.
+  The barriers between a run's dispatches were not what the runs cost on this device. That is
+  unlike the reference's measurement on an RTX 2060 with its own memory model.
+- **R2 (a proven label waits only for a later fence or an unbounded writer): disproved,
+  reverted (`4fa27ac1`).** After the write-back wave, the heavy pier's settles are 80 ms in 10 s
+  on every host, so there is little left for R2 to take. The cutscene's settles (about 900 ms in
+  10 s) did not move.
+- **R4 (a dispatch after live-read draws not waiting for the recorder): disproved, reverted
+  (`0a889a55`).** The dispatch time stays 30 to 31 µs in the cutscene and 36 to 37 µs at the
+  pier. Neither window changed.
+- **Picture:** the sheets of m-9 (mbase) and m-12 (mr4) were read side by side. They show the
+  same scenes at the same seconds: faces whole and textured, Fetch's hair, the pier, the boats
+  and the HUD. Nothing is missing or stale.
+
+**R10 (mode-2 fast-clear elimination): not reached, closed.** A colour-control mode other than
+0 or 1 is refused by name (`renderer/targets.rs`), and a refused draw stops the run. None of the
+21 runs of this round has a "colour control mode" line or any draw refusal, and every one runs
+its 240 s. CUSA00575's route (title, boat cutscene, pier) issues no eliminate-fast-clear draw.
+
+**Lead item: draw stages may store (`86a064ed`): kept.**
+
+- `fragmentStoresAndAtomics` and `vertexPipelineStoresAndAtomics` are turned on at device
+  creation where the device supports them. Test: `only_the_supported_extensions_are_turned_on`
+  now also checks both features follow support.
+- It was in mr2 and mr4, which equal mbase. Correctness only.
+
+**Diagnostic kept (`6a4e7f08`).** `PSXRS_DIAG_RETIRES=1` names, for each retirement a host
+access makes, the test that held, and keeps the caller's own cause.
+
+#### R3 and R5: not built
+
+What the merged tree's runs say:
+
+- At the heavy pier, the frame is the command thread's per-draw work: 15.3 µs × about 2,600
+  draws = 40 ms of a 57 ms median.
+- Settles are 8 ms of 10 s (0.8 %), and dispatches 1 s of 10 s.
+- So R3 (the request's reads phase on a second thread) is the item that can still move the
+  heavy pier. Moving about 11 µs a draw of reads off the PM4 thread would bound the frame near
+  2,600 × 11 µs ≈ 29 ms [inferred].
+
+It was not started in this round, for two reasons found in the code:
+
+1. **Guest memory.** Guest memory reaches the executor only as a `&dyn GuestAccess` borrowed for
+   one submit (`os::GraphicsHost::submit`, `services/host.rs`). Reads also go through the
+   executor's `Ordered` wrapper, which lands put-off writes and waits for wave runs. A second
+   thread therefore needs either a scoped thread per submit, or an owned handle plumbed from
+   `crates/build`'s lift protocol through `os`.
+2. **Ordering.** The binding thread must finish every queued draw's reads before any of these:
+   - a host write of guest memory (the `guest_writing` and `guest_wrote` hooks, RELEASE_MEM,
+     DMA, WRITE_DATA, labels);
+   - a dispatch, whose run could otherwise overwrite what an earlier draw had yet to read;
+   - a batch's send or finish, which are CPU-visible points that the write watch's looks must
+     not cross (`os::GuestAccess::watch_many`);
+   - stored-image draws and the PS5 path.
+   
+   It must also take over the request's other per-draw users: the pool, the live reads, the
+   recorder's `record` and target notes, and `float_pairs.check`, which needs the program
+   modules the PM4 thread loads.
+
+This is the reference's P4.10 change, which needed a stabilisation round of its own. It is
+the next wave, with this list as its plan. R5 (the device-local buffer cache) waits behind it.
+
+#### Ranked list, revised by this round
+
+1. **R3, the binding thread.** It is now the only measured lever at the heavy pier (16.9 to
+   17.7 fps, per-draw bound).
+2. **The cutscene's wave settles.** About 900 ms in 10 s; the next step is
+   `PSXRS_DIAG_RETIRES=1` on the merged tree to name their causes now.
+3. **R5,** after R3.
+
+R1, R2 and R4 are dropped: measured neutral on this device and tree.
