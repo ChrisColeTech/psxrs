@@ -54,48 +54,93 @@ impl Drop for GuestChunk {
 type Shared = BTreeMap<(u64, usize, u64), Weak<GuestChunk>>;
 static SHARED: Mutex<Shared> = Mutex::new(BTreeMap::new());
 
-/// The import of `bytes` at `pointer` on this device: the one something still holds, else a
-/// new one.
+fn device_of(context: &Context) -> u64 {
+    use ash::vk::Handle;
+    context.device.handle().as_raw()
+}
+
+/// A live import on `device` that holds `bytes` at `pointer`, and the offset of `pointer` in it:
+/// the same span, or a larger one over it (a run imported ahead, `guest_prefetch.rs`).
+fn covering(
+    live: &Shared,
+    device: u64,
+    pointer: usize,
+    bytes: u64,
+) -> Option<(Arc<GuestChunk>, u64)> {
+    let end = (pointer as u64).checked_add(bytes)?;
+    let mut over = live
+        .range((device, 0, 0)..=(device, pointer, u64::MAX))
+        .rev();
+    over.find_map(|((_, at, length), held)| {
+        let inside = *at as u64 + length >= end;
+        inside
+            .then(|| held.upgrade())
+            .flatten()
+            .map(|it| (it, (pointer - at) as u64))
+    })
+}
+
+/// The import that holds `bytes` at `pointer` on this device, and the offset of `pointer` in
+/// it: one something still holds (the same span, or a run imported ahead over it), else a
+/// new one. Nothing is imported twice that a live import already holds.
 pub(in crate::services::platform) fn shared(
     context: &Arc<Context>,
     host: &ash::ext::external_memory_host::Device,
     pointer: usize,
     bytes: u64,
-) -> Result<Arc<GuestChunk>, Error> {
-    use ash::vk::Handle;
-    let mut live = (SHARED.lock()).map_err(|_| Error::Driver("the shared imports' lock".into()))?;
-    let key = (context.device.handle().as_raw(), pointer, bytes);
-    if let Some(chunk) = live.get(&key).and_then(Weak::upgrade) {
-        return Ok(chunk);
+) -> Result<(Arc<GuestChunk>, u64), Error> {
+    let lock = || (SHARED.lock()).map_err(|_| Error::Driver("the shared imports' lock".into()));
+    let device = device_of(context);
+    if let Some(found) = covering(&*lock()?, device, pointer, bytes) {
+        return Ok(found);
     }
+    // Not held while importing: a run imported ahead may take a second. The worker importing
+    // ahead waits while this does (`prefetch::FOREGROUND`).
+    prefetch::FOREGROUND.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+    let piece = import(context, host, pointer, bytes);
+    prefetch::FOREGROUND.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
+    let chunk = Arc::new(GuestChunk::of(context, piece?));
+    let mut live = lock()?;
     live.retain(|_, held| held.strong_count() > 0);
-    let piece = import(context, host, pointer, bytes)?;
-    let chunk = Arc::new(GuestChunk {
-        context: Arc::clone(context),
-        buffer: piece.buffer,
-        address: piece.address,
-        memory: piece.memory,
-        imported: piece.imported,
-    });
-    live.insert(key, Arc::downgrade(&chunk));
-    Ok(chunk)
+    live.insert((device, pointer, bytes), Arc::downgrade(&chunk));
+    Ok((chunk, 0))
+}
+
+impl GuestChunk {
+    fn of(
+        context: &Arc<Context>,
+        piece: crate::services::platform::guest_import_calls::Piece,
+    ) -> Self {
+        Self {
+            context: Arc::clone(context),
+            buffer: piece.buffer,
+            address: piece.address,
+            memory: piece.memory,
+            imported: piece.imported,
+        }
+    }
 }
 
 /// Memory was taken away: the imports made so far are found no more (their holders keep
-/// them until they let go), so a later ask imports the memory there now.
+/// them until they let go), so a later ask imports the memory there now; the runs imported
+/// ahead are let go of too.
 pub(in crate::services::platform) fn forget_shared() {
     if let Ok(mut live) = SHARED.lock() {
         live.clear();
     }
+    prefetch::forget();
 }
+
+#[path = "guest_prefetch.rs"]
+pub(in crate::services::platform) mod prefetch;
 
 pub(in crate::services::platform) struct GuestImports {
     context: Arc<Context>,
     host: ash::ext::external_memory_host::Device,
     /// The removal count the kept imports were made at.
     removals: u64,
-    /// By (import base, bytes).
-    spans: BTreeMap<(usize, u64), Arc<GuestChunk>>,
+    /// By (import base, bytes): the import that holds it, and where `base` is in it.
+    spans: BTreeMap<(usize, u64), (Arc<GuestChunk>, u64)>,
 }
 
 impl GuestImports {
@@ -113,8 +158,9 @@ impl GuestImports {
         })
     }
 
-    /// The import holding `range`, made once until memory is taken away.
-    pub fn chunk(&mut self, range: &GuestRange) -> Result<Arc<GuestChunk>, Error> {
+    /// The import holding `range`, made once until memory is taken away, and where the
+    /// range's `base` is in it (a run imported ahead holds many ranges' cells).
+    pub fn chunk(&mut self, range: &GuestRange) -> Result<(Arc<GuestChunk>, u64), Error> {
         if range.removals != self.removals {
             forget_shared();
         }
@@ -124,11 +170,11 @@ impl GuestImports {
             self.removals = range.removals;
         }
         let key = (range.base, range.import);
-        if let Some(chunk) = self.spans.get(&key) {
-            return Ok(Arc::clone(chunk));
+        if let Some((chunk, at)) = self.spans.get(&key) {
+            return Ok((Arc::clone(chunk), *at));
         }
-        let chunk = shared(&self.context, &self.host, range.base, range.import)?;
-        self.spans.insert(key, Arc::clone(&chunk));
-        Ok(chunk)
+        let found = shared(&self.context, &self.host, range.base, range.import)?;
+        self.spans.insert(key, (Arc::clone(&found.0), found.1));
+        Ok(found)
     }
 }

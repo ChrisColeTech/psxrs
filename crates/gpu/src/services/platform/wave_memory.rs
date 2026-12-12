@@ -24,11 +24,13 @@ use super::wave_views::WaveViews;
 use crate::model::Error;
 
 /// One imported piece: its bytes, the section's host pointer (an address it moved from is
-/// imported again), and the import (freed when neither this nor a draw holds it).
+/// imported again), and the import that holds it (freed when neither this nor a draw holds
+/// it) with the piece's offset in it (not 0 when a run imported ahead holds it).
 struct Entry {
     bytes: u64,
     pointer: u64,
     piece: Arc<GuestChunk>,
+    offset: u64,
 }
 
 pub(super) struct WaveMemory {
@@ -110,7 +112,8 @@ impl WaveMemory {
     pub fn locate(&self, address: u64, bytes: u64) -> Option<(vk::Buffer, u64)> {
         let (start, entry) = self.pieces.range(..=address).next_back()?;
         let offset = address - start;
-        let found = (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, offset));
+        let at = entry.offset + offset;
+        let found = (offset + bytes <= entry.bytes).then_some((entry.piece.buffer, at));
         found.or_else(|| self.straddled(address, bytes))
     }
 
@@ -167,6 +170,7 @@ impl WaveMemory {
         }
         // Every piece of a section that is gone was removed above: its view goes now.
         self.views.keep(&present);
+        super::render::prefetch::ask(&self.context, &reach::ahead(&live));
         self.cut = live;
         self.complete = false;
         self.generation = Some(generation);

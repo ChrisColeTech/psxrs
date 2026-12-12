@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use super::over;
+use super::{over, runs};
 
 const CELL: u64 = 256 << 20;
 
@@ -40,6 +40,18 @@ fn memory_no_section_holds_and_empty_ranges_reach_nothing() {
     assert!(over(&cut(), 0x7_0000_0000, 0x1000).is_empty());
     assert!(over(&cut(), 0x8_0000_1000, 0).is_empty());
     assert!(over(&cut(), u64::MAX - 4, 0x10).is_empty());
+}
+
+#[test]
+fn neighbours_in_the_guest_and_the_host_make_one_run_and_lone_pieces_none() {
+    // The first section's three pieces are neighbours in the host too; the lone piece is not
+    // a run of several.
+    assert_eq!(runs(&cut()), vec![(0x1000_0000, 2 * CELL + 0x10_0000)]);
+    // Neighbours in the guest whose views are apart here make no run.
+    let mut apart = cut();
+    apart.insert(0x8_0000_0000 + CELL, (CELL, 0x7000_0000));
+    apart.remove(&(0x8_0000_0000 + 2 * CELL));
+    assert!(runs(&apart).is_empty());
 }
 
 #[test]

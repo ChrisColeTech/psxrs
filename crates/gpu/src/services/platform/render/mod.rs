@@ -60,7 +60,7 @@ use crate::services::renderer::request::DrawRequest;
 use batch::Batch;
 use held::Held;
 #[allow(unused_imports)]
-pub(in crate::services::platform) use held::{GuestChunk, forget_shared, shared};
+pub(in crate::services::platform) use held::{GuestChunk, forget_shared, prefetch, shared};
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
 pub(crate) use pipeline_bank::PipelineBank;

@@ -21,7 +21,7 @@ impl WaveMemory {
         let end = address.checked_add(bytes)?;
         let mut held = self.straddles.iter();
         let (at, entry) = held.find(|(at, it)| **at <= address && end <= **at + it.bytes)?;
-        Some((entry.piece.buffer, address - at))
+        Some((entry.piece.buffer, entry.offset + address - at))
     }
 
     /// Imports a piece over `bytes` at `address` when no one piece holds them and the two grid
@@ -52,13 +52,14 @@ impl WaveMemory {
         if self.straddles.len() >= LANE_STRADDLES {
             self.straddles.clear();
         }
-        let piece = shared(&self.context, &self.host, pointer as usize, high - low)
+        let (piece, offset) = shared(&self.context, &self.host, pointer as usize, high - low)
             .map_err(|error| imported(low, high - low, error))?;
         let bytes = high - low;
         let entry = Entry {
             bytes,
             pointer,
             piece,
+            offset,
         };
         self.straddles.insert(low, entry);
         Ok(())
