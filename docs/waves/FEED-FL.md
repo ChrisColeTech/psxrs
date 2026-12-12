@@ -63,3 +63,59 @@ completion, fence_state}.rs`, a new `completion` sibling if a file passes 200 li
 compute_wave, compute_wave_images, binds}.rs`, their tests.
 
 ## Steps
+
+All per pier frame, windows 22 to 40, median (range); `PSXRS_DIAG_GPU_GAPS=1`; each walk
+stopped by PID once window 41 was written. "Batch GPU" sums the `batch times` rows' GPU time.
+
+### 0. Base walk
+
+`feed-0-base` (run `20261212-111236-feed-0-base`, `04819695`'s binary, window 41 at 452 s):
+pier **45.0 ms** (43.5 to 45.9) on today's machine (WAIT-FL's `join-4` read 43.8). 38.7
+submissions in 21.7 `vkQueueSubmit` calls; device busy 28.1 ms, idle 16.9 ms; `batch-waits`
+14.5 ms, `bind-waits` 7.3 ms. Window 31's binding drains: 436 at a dispatch (216,592 draws,
+998 ms: two a frame of about 497 draws, 4.6 ms), 403 at a DMA write (393 ms), 464 at a label,
+218 at a wait, 806 at an event's write.
+
+### 1. Joined batches proved by their timeline value (`287ef766`)
+
+`feed-1-timeline` (window 41 at 416 s): pier **47.2 ms** (46.8 to 47.9), worse by 2.2 ms.
+`batch-waits` 18.1 ms (+3.7), `bind-waits` 6.3 ms (-1.0); 38.4 submissions in 20.9 queue
+submits (both slightly fewer); busy 27.8 ms, idle 19.4 ms (+2.5). Why: window 31's label waits
+(`fences`) rose from 237 to 755 ms and the idle before `end of pipe` batches from 165 to 656
+ms; the batch waits moved off the fence (`target replaced` waited 899 to 114 ms, `full` 1220
+to 508 ms) but labels, now waiting on the timeline, waited longer. On MoltenVK
+`vkWaitSemaphores` on a timeline value is woken through the shared event's listener, which
+answered later than the fence's completion. Fix in the same change (`5d57f348`): the wait reads
+the counter (`vkGetSemaphoreCounterValue`), yielding 200 us, then napping 20 us. Walked again
+as 1b.
+
+`feed-1b-counter` (`287ef766` + `5d57f348`, window 41 at 417 s): pier **46.8 ms** (46.5 to
+47.1), flat against 1a; label waits 735 ms a window, unchanged. So the host wait was not it.
+What else changed: each joined member had become its own `VkSubmitInfo` to signal its own
+value, and MoltenVK makes a Metal command buffer, committed alone, of each `VkSubmitInfo`:
+the join's one commit a group became one a member again (idle +2.3 ms, end-of-pipe batches'
+idle before them 165 to 657 ms), which is the cost WAIT-FL joined to remove. Fix
+(`c463baf3`): the group is one `VkSubmitInfo` again and its one timeline value proves every
+member's results; the last member's fence still settles them all before reuse. The counter
+read is undone (no gain). Walked as 1c, with change 2 off (`PSXRS_DIAG_IMAGES_LATER=0`, the
+dispatch then waits for the draws' reads in `compute.rs`, as before).
+
+### Lead's item: the hold and the join chosen from the driver
+
+Windows (RTX 5090) measured WAIT-FL's hold and join costing frames there: pier 29.4 to 29.7
+fps with both, 30.9 to 31.4 with the join only, 31.8 to 32.2 with neither; buffer-end waits
+129 to 140 ms per 10 s with both, 3 to 4 with neither. `c463baf3` makes them one choice,
+`Queue::joins`, set once at device creation by `driver_settings::joins_submissions`: on for
+`VK_DRIVER_ID_MOLTENVK` (read from the device's driver properties), off elsewhere,
+KosmicKrisp included (not measured on). No cfg. Off, the submit thread submits each
+reservation at once, alone (`apart`): early recording in its own `VkSubmitInfo`, its own
+fence, which proves it; no hold; no thread counts itself waiting. That is the submit path of
+before WAIT-FL. Change 1's timeline proof applies only where the join is on. Test:
+`submissions_reserved_together_run_in_their_order_and_each_is_proved_done` runs both forms on
+one device (`Queue::set_joins`, test only): order kept in each; joined, each proved by the
+timeline; apart, each by its own fence.
+
+Also merged at a clean point between the changes, as the lead asked: `origin/gameplay-60fps`
+at `154c9aca` (wave-flmovie: the Windows Media Foundation sceVideodec decoder,
+`VideoDecoder::display_order()`), merge `7ce5e640`, no conflicts. It touches only `os`'s
+videodec (Windows code and the display-order wrapper's default), docs and `AGENTS.md`.
