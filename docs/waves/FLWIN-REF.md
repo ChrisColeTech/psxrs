@@ -1336,6 +1336,43 @@ and its pier are starved, so they are not compared.
 - From here on every run goes through a catcher that samples the player's threads with cdb
   the moment it stops answering (`ab2.sh`). F3 reproduces it with that.
 
+### WAIT-FL's hold and join on Windows: both cost; neither is reverted on this branch
+
+**Setup.** `gameplay-60fps` with macos WAIT-FL and the Windows movie decoder was merged here
+(`cd41935f`). Three hosts, two of them scratch builds on a detached HEAD that are not on this
+branch (the lead's instruction):
+
+- **mw:** the merged tree (join `1e399912` and hold `2a13ce5d`);
+- **nohold:** `2a13ce5d` reverted (join only);
+- **nojoin:** both reverted (neither).
+
+**Runs w-1 to w-6:** two rotations mw, nohold, nojoin, bus 04, load 14 to 25 %. Every
+run's pier reached the same state (1,274 to 1,323 draws a frame). The title now plays its
+movie (2 draws a frame), so it is not compared.
+
+| Host | Cutscene fps | Pier fps, median ms | Pier buffer-end waits, ms in 10 s | Dispatch µs (pier) | Pier µs a draw: looks; reads + binds |
+|---|---|---|---|---|---|
+| mw (join + hold) | 25.1, 25.0 | 29.4, 29.7; 33.4, 32.9 | 129, 140 | 47.7, 47.9 | 11.3, 11.1; 10.8 + 1.7 |
+| nohold (join) | 26.2, 25.9 | 30.9, 31.4; 32.4, 31.6 | 25, 29 | 43.6, 43.5 | 10.6, 10.6; 10.1 + 1.7 |
+| nojoin (neither) | 25.9, 26.0 | **31.8, 32.2; 31.7, 31.0** | 4, 3 | 44.0, 43.7 | 10.0, 10.3; 10.0 + 1.7 |
+
+- **The 1 ms hold costs on Windows.**
+  - The pier: −1.5 fps, about −5 %.
+  - The cutscene: −1 fps.
+  - The command thread's buffer-end waits rise from 25 to 29 ms to 129 to 140 ms in 10 s.
+  - NVIDIA's submits are cheap, as the macos lead feared, so holding a run 1 ms only delays
+    the batch after it.
+- **The join costs a little more at the pier.** Pier −0.9 fps without the hold; cutscene
+  equal; buffer-end waits 25 to 29 → 3 to 4 ms.
+- **Best on Windows: neither,** +2.5 fps (+8 %) at the pier against the merged tree.
+- Frames over 250 ms are 8 to 12 a run on every host, at the same moments, so WAIT-FL has no
+  part in the long frames.
+- **WAIT-FL explains about 4 µs of the dispatch timer's rise** (47.7 to 47.9 → 43.5 to
+  44.0 µs), its waits at a buffer's end and at the run hold. With F1's 13 to 16 µs of binding
+  drains, that leaves the dispatch at about 28 to 31 µs of its own work, the pre-merge cost.
+- **Not reverted on `wave-flfix`.** The lead relays this to macos first, since FEED-FL is
+  built on the same files.
+
 ### Movies on Windows (lead's question): refused, no decoder
 
 **They do not play.** Windows has no video decoder: `os/src/services/platform/videodec_gone.rs`
