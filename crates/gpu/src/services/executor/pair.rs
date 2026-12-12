@@ -94,8 +94,7 @@ impl Executor {
     ) -> Result<(), Error> {
         // `PSXRS_DIAG_RETIRES=1`: a retirement the packet makes is counted under its name
         // (FLWIN-REF R12); one with a cause of its own keeps that.
-        let name = crate::formats::pm4::opcode_name(opcode).unwrap_or("a packet");
-        crate::services::platform::because_packet(Some(name));
+        crate::services::platform::because_packet(Some(opcode));
         let run = || self.operation(opcode, predicated, body, memory, renderer);
         let ran = measured::packet(opcode, body, run);
         crate::services::platform::because_packet(None);
