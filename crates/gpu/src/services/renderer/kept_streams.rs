@@ -5,7 +5,6 @@
 //! read.
 //! Only a range read after a look that could say anything is kept.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use os::GuestAccess;
@@ -14,6 +13,7 @@ use os::watch::Stamp;
 use super::Pool;
 use crate::constants::STREAM_CACHE_BYTES;
 use crate::model::Error;
+use crate::services::kept::KeyMap;
 use crate::services::measured::{Kind, Span, spent};
 use crate::services::renderer::bindings::read;
 use crate::services::renderer::request::StreamBytes;
@@ -46,8 +46,10 @@ impl Held {
 
 #[derive(Default)]
 pub(in crate::services::renderer) struct KeptStreams {
-    /// By address, then length, so the ranges a new one overlaps are found in order.
-    held: BTreeMap<Range, Held>,
+    /// By exact range, in a hash map: a draw asks several times for each of its ranges, and a
+    /// search of an ordered map of the whole cache's ranges was 7 of 81 command-thread samples
+    /// at First Light's pier (FLWIN-DRAW D4). Nothing asks for ranges in order.
+    held: KeyMap<Range, Held>,
     bytes: usize,
     uses: u64,
     /// The submissions sent so far.
