@@ -4,6 +4,7 @@
 //! each gap is named by the reason of the submission that ended it: what the device was
 //! waiting for the host to send.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::services::flushes::{Flush, NAMES};
@@ -18,6 +19,14 @@ pub(crate) fn on() -> bool {
 }
 
 static SPANS: Mutex<Vec<(Flush, [u64; 2])>> = Mutex::new(Vec::new());
+
+/// The stream's `vkQueueSubmit` calls since the last line.
+static SUBMITS: AtomicU64 = AtomicU64::new(0);
+
+/// One `vkQueueSubmit` of the stream's, however many submissions it joins.
+pub(crate) fn submitted() {
+    SUBMITS.fetch_add(1, Ordering::Relaxed);
+}
 
 /// One waited submission's span, ended for `flush`.
 pub(crate) fn note(flush: Flush, span: [u64; 2]) {
@@ -70,9 +79,10 @@ pub fn gpu_gaps_line() -> String {
         .iter()
         .map(|(name, (ns, n))| format!("{name} {:.1} ms ({n})", ms(*ns)))
         .collect();
+    let submits = SUBMITS.swap(0, Ordering::Relaxed);
     format!(
-        "lift progress gpu gaps: {count} submissions, busy {:.1} ms, idle {:.1} ms; idle \
-         before: {}\n",
+        "lift progress gpu gaps: {count} submissions in {submits} queue submits, busy {:.1} \
+         ms, idle {:.1} ms; idle before: {}\n",
         ms(busy),
         ms(idle),
         each.join(", ")

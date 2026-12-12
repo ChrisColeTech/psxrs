@@ -29,6 +29,7 @@ impl Commands {
             .filter(|_| std::mem::take(&mut self.early_recorded));
         let fence = self.fence.handle;
         let submitted = self.context.queue.ordered(device, |queue, chain| {
+            crate::services::gpu_gaps::submitted();
             let parts = (chain, wait, signal);
             handoff::submit(device, queue, parts, early, &buffers, fence)
         });

@@ -5,12 +5,26 @@ use crate::constants::overlap as words;
 use crate::model::Error;
 use crate::services::completion::{Completion, Done};
 use ash::vk;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 pub(super) struct Fence {
     context: Arc<Context>,
     pub handle: vk::Fence,
     state: Mutex<State>,
+    /// Whose fence proves this generation: work joined with others' into one submission
+    /// (`command_joined.rs`) is proved by the last one's fence, the one that submission signals.
+    /// Not the timeline: on MoltenVK it is signalled before the command buffer's completion
+    /// handlers have run, which still read its query pools.
+    proxy: Mutex<Proxy>,
+    joined: Condvar,
+}
+
+#[derive(Clone)]
+enum Proxy {
+    Own,
+    /// Reserved, not yet joined: the submit thread names the fence.
+    Pending,
+    Other(Arc<Fence>, u64),
 }
 
 impl Fence {
@@ -33,7 +47,35 @@ impl Fence {
             context: Arc::clone(context),
             handle,
             state: Mutex::new(State::default()),
+            proxy: Mutex::new(Proxy::Own),
+            joined: Condvar::new(),
         }))
+    }
+
+    /// This generation is reserved for a joined submission; `joined_to` names its fence.
+    pub fn joining(&self) {
+        *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = Proxy::Pending;
+    }
+
+    /// This generation is proved by `last`'s generation (its own fence when `None`).
+    pub fn joined_to(&self, last: Option<(Arc<Fence>, u64)>) {
+        let proxy = last.map_or(Proxy::Own, |(fence, serial)| Proxy::Other(fence, serial));
+        *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = proxy;
+        self.joined.notify_all();
+    }
+
+    /// The generation last armed.
+    pub fn serial(&self) -> u64 {
+        self.state.lock().map_or(0, |state| state.sent())
+    }
+
+    /// Whose fence proves this generation, once it is named.
+    fn proxy(&self) -> Proxy {
+        let proxy = self.proxy.lock().unwrap_or_else(PoisonError::into_inner);
+        let named = self
+            .joined
+            .wait_while(proxy, |it| matches!(it, Proxy::Pending));
+        named.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     pub fn arm(self: &Arc<Self>) -> Result<Done, Error> {
@@ -42,6 +84,7 @@ impl Fence {
             .lock()
             .map_err(|_| Error::Driver(words::LOCK.into()))?;
         let serial = state.arm(|| {
+            *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = Proxy::Own;
             // SAFETY: the prior generation completed, and every waiter holds this mutex.
             unsafe { self.context.device.reset_fences(&[self.handle]) }
                 .map_err(|error| vk_error("fence reset", error))
@@ -60,16 +103,39 @@ impl Fence {
             .state
             .lock()
             .map_err(|_| Error::Driver(words::LOCK.into()))?;
-        state.wait(serial, || {
+        let proxy = self.proxy();
+        state.wait(serial, || match proxy {
+            Proxy::Other(fence, serial) => fence.wait(serial),
             // SAFETY: this generation was submitted; mutex excludes reset and other waiters.
-            unsafe {
+            Proxy::Own | Proxy::Pending => unsafe {
                 self.context
                     .device
                     .wait_for_fences(&[self.handle], true, u64::MAX)
             }
-            .map_err(|error| vk_error("fence wait", error))
+            .map_err(|error| vk_error("fence wait", error)),
         })
     }
+}
+
+/// Waits until the timeline `semaphore` reaches `value`.
+pub(super) fn timeline_wait(
+    device: &ash::Device,
+    semaphore: vk::Semaphore,
+    value: u64,
+) -> Result<(), Error> {
+    let (semaphores, values) = ([semaphore], [value]);
+    let info = vk::SemaphoreWaitInfo::default()
+        .semaphores(&semaphores)
+        .values(&values);
+    // SAFETY: the semaphore is the stream's live timeline; the arrays outlive the call.
+    unsafe { device.wait_semaphores(&info, u64::MAX) }
+        .map_err(|error| vk_error("timeline wait", error))
+}
+
+/// Whether the timeline `semaphore` has reached `value`; an error is "not yet".
+pub(super) fn timeline_reached(device: &ash::Device, semaphore: vk::Semaphore, value: u64) -> bool {
+    // SAFETY: the semaphore is the stream's live timeline.
+    unsafe { device.get_semaphore_counter_value(semaphore) }.is_ok_and(|reached| reached >= value)
 }
 
 impl Completion for Fence {
@@ -81,10 +147,15 @@ impl Completion for Fence {
         let Ok(mut state) = self.state.lock() else {
             return true;
         };
-        state.poll(serial, || {
-            // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile. An
-            // error is not "signalled": the next `wait` reports it.
-            unsafe { self.context.device.get_fence_status(self.handle) }.unwrap_or(false)
+        let proxy = self.proxy.lock().map_or(Proxy::Pending, |it| it.clone());
+        state.poll(serial, || match proxy {
+            Proxy::Other(fence, serial) => fence.is_done(serial),
+            Proxy::Pending => false,
+            Proxy::Own => {
+                // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile.
+                // An error is not "signalled": the next `wait` reports it.
+                unsafe { self.context.device.get_fence_status(self.handle) }.unwrap_or(false)
+            }
         })
     }
 }
