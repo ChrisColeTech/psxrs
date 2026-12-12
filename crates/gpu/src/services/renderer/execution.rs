@@ -45,10 +45,6 @@ impl Renderer for DeviceRenderer {
         self.send_dispatches(Some(memory))
     }
 
-    fn orders_dispatches(&self) -> bool {
-        self.late_dispatches()
-    }
-
     fn device_writes(&self) -> Option<std::sync::Arc<dyn crate::services::executor::DeviceWrites>> {
         let flight: std::sync::Arc<dyn crate::services::executor::DeviceWrites> =
             self.compute().flight.clone();
@@ -61,11 +57,7 @@ impl Renderer for DeviceRenderer {
         self.compute().after(write)
     }
 
-    /// Behind a dispatch made later and not yet run, what it queues is not known: can't say.
     fn queued_word(&self, address: u64) -> Option<Option<u32>> {
-        if self.binds.late() {
-            return Some(None);
-        }
         self.compute().queued_word(address)
     }
 

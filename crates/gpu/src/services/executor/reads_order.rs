@@ -25,6 +25,7 @@ pub(super) fn waits_for_reads(opcode: u8, body: &[u32]) -> bool {
     }
 }
 
+/// What the wait is counted under (`measured/bind_drains.rs`).
 /// Whether the packet reads and writes no guest memory on the command thread, so it may go
 /// behind a dispatch made later (`Renderer::dispatches_before_draw`, ISSREF item 8b): a
 /// direct draw, a packet that only sets state, an event that writes nothing.
@@ -38,7 +39,6 @@ pub(super) fn behind_dispatches(opcode: u8, body: &[u32]) -> bool {
     }
 }
 
-/// What the wait is counted under (`measured/bind_drains.rs`).
 pub(super) fn why(opcode: u8) -> &'static str {
     match opcode {
         DISPATCH_DIRECT => "a dispatch",
