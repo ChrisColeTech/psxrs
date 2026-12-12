@@ -45,8 +45,24 @@ impl Emitter<'_> {
         Ok(())
     }
 
+    /// Whether a load of `dword` of `buffer` is proven in range: the dword is a constant below
+    /// the dwords the dispatch's binding is known to hold (`ShaderRegisters::buffer_dwords`).
+    fn in_range(&self, buffer: ValueId, dword: ValueId) -> bool {
+        let kind = self.program.values.get(dword.0 as usize).map(|it| &it.kind);
+        let Some(ValueKind::Constant(dword)) = kind else {
+            return false;
+        };
+        let mut buffers = self.analysis.discovery.resources.buffers.iter();
+        let Some(binding) = buffers.find(|it| it.value == buffer).map(|it| it.binding) else {
+            return false;
+        };
+        let mut known = self.binary.registers.buffer_dwords.iter();
+        known.any(|(at, dwords)| *at == binding && dword < dwords)
+    }
+
     /// Loads one dword of a buffer, in a block entered only when the dword is inside the
-    /// buffer; a dword past it reads 0 (`bounded`).
+    /// buffer; a dword past it reads 0 (`bounded`). A load proven in range (`in_range`) is
+    /// loaded unguarded.
     pub(in super::super) fn buffer_word(
         &mut self,
         buffer: ValueId,
@@ -54,9 +70,17 @@ impl Emitter<'_> {
     ) -> Result<Word, Error> {
         let word = self.types.word;
         let (_, element_pointer) = self.buffer_types();
+        let proven = self.in_range(buffer, dword);
         let (buffer, index) = (self.id(buffer)?, self.id(dword)?);
         let (addressed, inside) = self.within(buffer, index)?;
         let zero = self.builder.constant_bit32(word, 0);
+        if proven {
+            let pointer =
+                self.builder
+                    .access_chain(element_pointer, None, buffer, [zero, addressed]);
+            let pointer = pointer.map_err(backend_error)?;
+            return (self.builder.load(word, None, pointer, None, [])).map_err(backend_error);
+        }
         let before = self.current_label()?;
         let (then, merge) = (self.builder.id(), self.builder.id());
         (self.builder.selection_merge(merge, SelectionControl::NONE)).map_err(backend_error)?;

@@ -16,8 +16,9 @@ use os::sections::GuestSections;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, OtherWork, Work};
 
 use super::compute_lane_cut as cut;
+use super::compute_lane_for::untyped_formats;
 pub(crate) use super::compute_lane_for::{COMPILES, LaneFor, uses_gds};
-use super::compute_lane_for::{degamma, image_tables, lane_ranges, lane_stores, untyped_formats};
+use super::compute_lane_for::{degamma, image_tables, known_dwords, lane_ranges, lane_stores};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
 use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
@@ -85,19 +86,23 @@ pub(crate) fn run_lane(
         Ok(stores) => stores,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
-    let held = run.compiled;
-    if (&formats, &tables, &stores) != (&held.formats, &held.tables, &held.stores) {
-        return Ok(Lane::Again(LaneFor {
-            formats,
-            tables,
-            stores,
-            ..held.clone()
-        }));
-    }
     let bindings = match module.buffer_memory(run.user, &mut read) {
         Ok(bindings) => bindings,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
+    // Its constant loads proven in range (`known_dwords`): compiled for what is known.
+    let lengths = known_dwords(module, &bindings);
+    let held = run.compiled;
+    let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
+    if (&formats, &tables, &stores, &lengths) != compiled {
+        return Ok(Lane::Again(LaneFor {
+            formats,
+            tables,
+            stores,
+            lengths,
+            ..held.clone()
+        }));
+    }
     let others = OtherWork {
         same_queue: Work::Known(Vec::new()),
         other_queues: Work::Known(Vec::new()),
@@ -127,6 +132,7 @@ pub(crate) fn run_lane(
             stores,
             orders,
             degamma,
+            lengths,
         }));
     }
     let ranges = lane_ranges(module, &inputs);
