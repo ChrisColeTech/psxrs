@@ -1144,3 +1144,58 @@ its reads, the batched write-watch look is the largest part.
      recording), each on its own thread.
 
   None of these is on the reference's list. Each needs its own wave.
+
+## Round 4: the binding thread in two stages, then indirect draws (lead, 2026-12-12)
+
+The branch was `wave-flvram`, fast-forwarded to `gameplay-60fps` at `f5c078ea`. The lead
+declined lever 1 (one texture look a frame): docs/09 §6.2 rejects "unchanged" shortcuts across
+draws. This round builds lever 3, then lever 2, each measured alone against a base on the same
+tree.
+
+### Plan
+
+**L3. Two binding stages.** Each stage runs on its own thread, through its own `Lender`.
+
+- **Stage 1, `gpu-looks`,** makes a draw's first pass (`draw_looks::look_once`):
+  - the descriptor words it reads for both passes;
+  - the T# set-ups;
+  - the kept-texture lookups;
+  - the batched write-watch look.
+  
+  It hands its results to stage 2 with the shell: the draw's words, set-ups and answers.
+- **Stage 2, `gpu-binds`,** does the rest as today: indices, streams, bindings, kept-range
+  bookkeeping, the float-pair check, the live reads, and recording.
+- **The one state the stages share.** A look compares a range with the stamp its kept bytes
+  have, and stage 2 sets those stamps (it keeps or shares bytes under a look's stamp). So:
+  - stage 2 publishes each kept range's stamp, and each kept index range's least and greatest
+    index, to a small shared index under its own lock;
+  - stage 1 reads that index for its looks' stamps;
+  - a stamp that moved meanwhile makes stage 2's use look by itself, as today. Stage 2 takes a
+    batched answer only for exactly its range and stamp, so a stale stamp costs a lone look,
+    never a wrong answer.
+- **Ordering.** As FLWIN-BIND's:
+  - every drain point drains stage 1 first, then stage 2;
+  - both run inside the lent memory's submission;
+  - both are drained at its end;
+  - the command thread's recorder handle drains both before it acts.
+- **Disproved if** the heavy pier's per-draw frame cost does not fall toward the larger
+  stage's cost, or the lone looks from moved stamps eat the gain.
+
+**L2. Indirect draws on the device,** if the cutscene shows a gain to take.
+
+- A `DrawIndirect` or `DrawIndexIndirect` whose arguments a queued label or copy behind the
+  compute runs writes is recorded as `vkCmdDrawIndirect` or `vkCmdDrawIndexedIndirect`, from
+  the imported guest buffer.
+- Its streams must then be bound in place (`Bound::Guest`), since their reach is unknown on
+  the host.
+- Whether that holds for First Light's indirect draws is checked first: what they bind, and
+  whether their streams can be bound in place.
+
+Measured as before:
+
+- fps, median, p95 and p99 per window;
+- frames over 250 ms;
+- µs a draw per thread;
+- load.
+
+Pictures are checked on bus 02 for a kept item.
