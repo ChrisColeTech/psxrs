@@ -1627,3 +1627,62 @@ opened on its thread at those moments, the frames' 3 submits).
 them, not their cause. What is left on the renderer's side is the reads of a load's textures
 (0.4 to 0.7 s a load); the rest is the title's own load time [inferred], which a console also
 shows as a loading frame.
+
+### The device loss named: one 13-draw shadow batch after the splash, no loop in it
+
+**The record** (`2f177c1a`, `2dfe9193`, then the per-draw counts): always on. Each pipeline
+a command buffer binds is noted, with a dispatch's module key, guest program and groups, and
+a draw's vertex and pixel modules (a hash of their SPIR-V), count and instances. Each
+submission keeps its command buffer's last 48 of these, and its place in the queue once
+`vkQueueSubmit` has taken it. On `ERROR_DEVICE_LOST` the last 24 submissions are printed
+after the device fault report, in the queue's order. A submission whose fence was seen
+signalled is finished, and with it every submission before it on the queue (a fence's
+signal covers all earlier work in submission order). With `PSXRS_DIAG_SHADER_SPIRV` each draw
+module is also written under the name the report gives it.
+
+**Plain runs on bus 04, 45 to 60 s each (merged head plus the record):**
+
+| Record | Runs | Losses |
+|---|---|---|
+| pipeline binds only | lo1 to lo9, lo21 to lo29 | lo9, lo29 |
+| every draw (one lock a draw) | lo41 to lo80 | **none in 40** |
+| pipeline binds, plus each draw's counts at its bind | lo81 to lo93 | lo93 |
+
+Every draw under the record's lock hid the loss: 0 in 40 runs, where about 1 in 10 is
+expected (a chance of about 1 % [inferred]). So the loss needs the recorder's timing as it is,
+which makes it a race on the host's side, not a fixed property of a shader [inferred].
+
+**All three reports name the same place.**
+
+- The queue held, in order:
+  - five lane submissions (`a16fa93a`, `4f62c46c` twice, `929b8015` as 2 and 68 dispatches);
+  - one lane submission `d7fe6238`, **finished**;
+  - then one draw batch of 13 draws, **not finished**;
+  - then a 5-draw batch, not finished (on the queue in lo93, not yet in lo29).
+- Since `d7fe6238`'s submission finished, everything before it finished: no lane or wave
+  dispatch was running. **The device was in the 13-draw batch** or the 5-draw one after it.
+- The 13 draws, the same each time (lo93's counts):
+  - 2 of vertex `df12508f` with pixel `dfefec4a`, 3 vertices each (a full-screen triangle);
+  - **7 of vertex `67899446` with pixel `40e45257`: 35,136, 10,092, 6,219, 6,921, 6,990,
+    5,286 and 13,809 vertices**, two pipelines alternating;
+  - 1 of `df12508f` with `0a946e5b`, 3 vertices;
+  - 3 of `d45e5495` with `cc9b7844`: 246, 18 and 504 × 2 vertices.
+- **No module of the batch has a loop:** none of the seven has an `OpLoopMerge`
+  (disassembled from the run's dump). Neither does the 5-draw batch's pixel side. So it is
+  not ISSREF gap 6 (a vertex-stage loop), and not a lane or wave program.
+- No draw is large: the most is 35,136 vertices, one instance.
+- `67899446` is guest vertex program `506f6d8a` or `fb2b730d` (the same SPIR-V). It is 1,580
+  lines with no loop. It reads three storage buffers and three `vec4` inputs, a skinned
+  mesh's shape, under a 38-line pixel program: a depth or shadow pass [inferred].
+
+**What fits [inferred]:** a draw with no loop and an ordinary count can still run for
+seconds when its positions are garbage. The skinned draws' 35,000-vertex triangles, spread
+across a whole shadow target each, would do it. That would happen if one of their storage
+buffers (the bone matrices) held what the guest had not written yet. The timing-dependence
+points that way, as does the 100 % busy card for seconds before the reset.
+
+**Next (not done):**
+
+- A bisect that needs about 30 runs an arm: `PSXRS_DIAG_SKIP_VERTEX=506f6d8a,fb2b730d`
+  against unset, to confirm the skinned draws.
+- Then which of their three buffers is read before it is written.

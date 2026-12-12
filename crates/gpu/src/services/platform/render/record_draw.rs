@@ -8,6 +8,7 @@ use ash::vk;
 use super::Target;
 use super::objects::DrawObjects;
 use crate::model::Error;
+use crate::services::platform::in_flight;
 use crate::services::renderer::request::DrawRequest;
 
 /// Records what the draw needs outside rendering: its sampled targets' layouts, part copies
@@ -131,10 +132,13 @@ pub(super) fn commands(
             device.cmd_bind_vertex_buffers2(buffer, 0, &vertex_buffers, &offsets, sizes, None);
         }
         let (count, instances) = (request.count, request.instances);
-        // Each draw, with its counts (a run of equal ones is one line of the loss report).
-        let shape = (0, [count, instances, u32::from(mesh.is_some())]);
-        let work = crate::services::platform::in_flight::Work::Draw;
-        crate::services::platform::in_flight::bound(buffer, work, pipeline.pipeline, shape);
+        // A draw that binds its pipeline, or a large one, with its counts: not every draw,
+        // whose lock moved the recorder's timing enough to hide the loss (FLWIN-REF).
+        let large = u64::from(count) * u64::from(instances) >= in_flight::LARGE_DRAW;
+        if needed.pipeline || large {
+            let shape = (0, [count, instances, u32::from(mesh.is_some())]);
+            in_flight::bound(buffer, in_flight::Work::Draw, pipeline.pipeline, shape);
+        }
         match (&objects.index_buffer, &request.indices) {
             _ if let Some((tasks, grid)) = mesh => super::mesh_draw::record(tasks, buffer, grid),
             (Some(indices), Some((_, width))) => {

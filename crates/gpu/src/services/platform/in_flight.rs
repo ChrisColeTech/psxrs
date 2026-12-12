@@ -26,6 +26,9 @@ mod tests;
 const KEPT_SUBMISSIONS: usize = 24;
 /// The bindings kept of one submission: its last ones.
 const KEPT_BINDINGS: usize = 48;
+/// A draw of at least this many vertices (count times instances) is noted even when it binds
+/// no pipeline of its own.
+pub(crate) const LARGE_DRAW: u64 = 1 << 20;
 
 /// What a binding runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
