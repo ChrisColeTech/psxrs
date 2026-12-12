@@ -758,3 +758,26 @@ No speed arms or GPU edits. Checkpoint on safety/blocker, proof or 75 min.
   generations and retirements. Compare ordered fresh bytes and validate with
   synthetic delayed producer/reuse. No GPU changes yet. After safety review
   only, seek separate short instrumented 02 startup grant before any route.
+
+### E safety continuation 18:38, 451a076b — CPU only
+
+Lead ledger 57–62: all GPU grants suspended. No game, dump, device/window
+tests or heavy game builds. Preserve 183605 evidence. Read the 13909→13911
+handoff against FLWIN-REF 1655ff, follow read planning, producer ordering,
+buffer snapshots and descriptor ownership through completion. Test CPU-only
+boundary arithmetic, delayed producers, stale generations, command reuse and
+report attribution. Refuse proven invalidity before submission; do not infer
+invalidity from timing, a changed guest byte alone or robust out-of-range reads.
+Expected under `crates/gpu/src/services`: `renderer/request_reads.rs` and
+adjacent probe/tests, `platform/in_flight{,_report}.rs`, `platform/render/flight.rs`,
+`platform/resources/command_handoff.rs` and adjacent modules/tests as needed.
+Opt-in, bounded diagnostics only. Focused CPU regression, fmt gpu and clippy,
+one heavy command at a time. No change to driver policy, shaders or presentation.
+
+* `cargo test --locked -p gpu --lib platform::in_flight::tests` (600 s)
+  53528 → 34408 exit 101: after recycling pipeline handle 0x20 the deferred
+  report lost the old 0x11/0x22 module pair. Capture it at bind in the two
+  dispatch-only fields, without enlarging the ring; exercise actual State::bind.
+  66240 → 67864 exit 0, 2 passed. This corrects attribution, not a TDR cause.
+  `record_draw.rs` records pipeline changes and large draws only: 13 bindings
+  do **not** imply exactly 13 draws. Prior log cannot rule out additional draws.

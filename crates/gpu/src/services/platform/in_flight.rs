@@ -43,9 +43,9 @@ pub(crate) enum Work {
 struct Binding {
     work: Work,
     pipeline: u64,
-    /// A dispatch's module key; none for a draw.
+    /// A dispatch's module key or a draw's vertex module.
     key: u64,
-    /// A dispatch's guest program, as the dispatch trace names it; none for a draw.
+    /// A dispatch's guest program or a draw's pixel module.
     program: u64,
     groups: [u32; 3],
 }
@@ -138,7 +138,7 @@ pub(crate) fn bound(
         program,
         groups,
     };
-    with(|state| state.open.entry(buffer.as_raw()).or_default().add(binding));
+    with(|state| state.bind(buffer.as_raw(), binding));
 }
 
 impl Recording {
