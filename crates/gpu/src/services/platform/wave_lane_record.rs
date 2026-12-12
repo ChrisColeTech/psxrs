@@ -8,7 +8,7 @@ use std::sync::Arc;
 use ash::vk;
 
 use super::super::super::wave_bank::Kinds;
-use super::super::batch::{STORAGE, between, write_samplers};
+use super::super::batch::{STORAGE, write_samplers};
 use super::super::{WaveImages, WaveRunner};
 use super::copies::{copy_back, copy_in};
 use super::places::Place;
@@ -105,7 +105,8 @@ impl WaveRunner {
         let stored = (run.ranges.iter()).zip(places).filter(|(it, _)| it.stored);
         let back: Vec<&Place> = stored.clone().map(|(_, place)| place).collect();
         copy_back(device, command, scratch, &back);
-        between(device, command);
+        // No barrier: nothing the guest issued orders the run's dispatches (`wave_order.rs`).
+        super::super::order::after_lane(device, command);
         // Its writes are bounded by its stored bindings: the host's reads there wait for its
         // run, and the write watch is told of them when it retires (`wave_stream_writes.rs`);
         // its reads by all its bindings, which the host's writes wait for.
