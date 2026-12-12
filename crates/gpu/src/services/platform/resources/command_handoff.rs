@@ -8,27 +8,16 @@
 //! Every other use of the queue waits until it is made (`Queue::settled`), so submissions
 //! reach the device in the stream's order, as before.
 
-use std::sync::mpsc::{Sender, channel, sync_channel};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::mpsc::sync_channel;
+use std::sync::{Arc, PoisonError};
 
 use super::chain::Parts;
-use super::{Commands, Done, Error, vk, vk_error};
-use crate::services::platform::context::Context;
+use super::{Commands, Done, Error, vk};
 use crate::services::platform::queue::Chain;
 
-type Job = Box<dyn FnOnce() + Send>;
-
-/// The submit thread's queue of jobs, started at the first use.
-fn submitter() -> &'static Mutex<Sender<Job>> {
-    static SUBMITTER: OnceLock<Mutex<Sender<Job>>> = OnceLock::new();
-    SUBMITTER.get_or_init(|| {
-        let (jobs, received) = channel::<Job>();
-        let thread = std::thread::Builder::new().name("gpu-submit".into());
-        // A thread that can't start leaves the jobs unreceived: each send then fails by name.
-        let _ = thread.spawn(move || received.into_iter().for_each(|job| job()));
-        Mutex::new(jobs)
-    })
-}
+#[path = "command_joined.rs"]
+mod joined;
+use joined::{Message, Reserved, submitter};
 
 /// One submission of the stream: the early recording first, if any, then the main one.
 pub(super) fn submit(
@@ -64,59 +53,53 @@ pub(super) fn submit(
     unsafe { device.queue_submit(queue, &submit, fence) }
 }
 
-/// The reserved submission, on the submit thread. One that fails is replaced by an empty one
-/// that signals its fence and its place in the order, so nothing waits for it forever.
-fn submit_reserved(
-    context: &Context,
-    chain: Chain,
-    buffers: [vk::CommandBuffer; 2],
-    fence: vk::Fence,
-) -> Result<(), Error> {
-    let [early, main] = buffers;
-    let early = (early != vk::CommandBuffer::null()).then_some(early);
-    let device = &context.device;
-    context.queue.submit_reserved(chain, |queue| {
-        let parts = (chain, None, None);
-        let sent = submit(device, queue, parts, early, &[main], fence);
-        sent.map_err(|error| {
-            let emptied = submit(device, queue, parts, None, &[], fence);
-            let what = match emptied {
-                Ok(()) => "queue submit (on the submit thread)",
-                Err(_) => "queue submit and its empty replacement (on the submit thread)",
-            };
-            vk_error(what, error)
-        })
-    })
-}
-
 impl Commands {
-    /// As `send` with no semaphores, the submit made on the submit thread; a failure is
-    /// reported by the next `check` or wait.
+    /// As `send` with no semaphores, the submit made on the submit thread, joined with the
+    /// others reserved meanwhile (`command_joined.rs`). A failure is reported by the next
+    /// `check` or wait.
     pub fn send_ahead(&mut self) -> Result<Done, Error> {
+        self.hand_over(false)
+    }
+
+    /// As `send_ahead`, for a wave run: held for the draw batch after it, to go with it.
+    pub fn send_held(&mut self) -> Result<Done, Error> {
+        self.hand_over(true)
+    }
+
+    fn hand_over(&mut self, hold: bool) -> Result<Done, Error> {
         self.check()?;
         if let Some(timestamps) = &self.timestamps {
             timestamps.stop(&self.context.device, self.buffer);
         }
         self.end()?;
         let done = self.fence.arm()?;
+        let serial = self.fence.serial();
         self.pending = Some(done.clone());
         let early = self
             .early
             .filter(|_| std::mem::take(&mut self.early_recorded));
         let context = Arc::clone(&self.context);
-        let reserved = context.queue.reserve(&context.device);
-        let chain = reserved.inspect_err(|_| self.fail_sent())?;
-        let buffers = [early.unwrap_or_default(), self.buffer];
-        let fence = self.fence.handle;
-        let (answer, answered) = sync_channel(1);
-        let job: Job = Box::new(move || {
-            let _ = answer.send(submit_reserved(&context, chain, buffers, fence));
-        });
+        // Reserved and handed over under the queue's lock: it holds them in the order.
         let jobs = submitter().lock().unwrap_or_else(PoisonError::into_inner);
-        // Without the thread the submit is made here, as `send` makes it: the reservation is
-        // made either way, or every later use of the queue would wait for it.
-        if let Err(unsent) = jobs.send(job) {
-            (unsent.0)();
+        let reserved = context.queue.reserve(&context.device);
+        let chain: Chain = reserved.inspect_err(|_| self.fail_sent())?;
+        self.fence.joining();
+        let buffers = [early.unwrap_or_default(), self.buffer];
+        let (answer, answered) = sync_channel(1);
+        let job = Reserved {
+            context,
+            chain,
+            buffers,
+            fence: (Arc::clone(&self.fence), serial),
+            hold,
+            answer,
+        };
+        // Without the thread the submit is made here, alone: the reservation is made either
+        // way, or every later use of the queue would wait for it.
+        if let Err(unsent) = jobs.send(Message::Job(job))
+            && let Message::Job(job) = unsent.0
+        {
+            joined::alone(job);
         }
         self.handed = Some(answered);
         #[cfg(test)]
@@ -132,7 +115,12 @@ impl Commands {
             return Ok(());
         };
         let dropped = || Err(Error::Driver("the submit thread dropped a submit".into()));
-        let made = answered.recv().unwrap_or_else(|_| dropped());
+        // One the thread holds is sent once it knows a thread waits.
+        let made = answered.try_recv().or_else(|_| {
+            let _waiting = crate::services::platform::resources::waiting();
+            answered.recv()
+        });
+        let made = made.unwrap_or_else(|_| dropped());
         made.inspect_err(|_| self.failed = true)
     }
 

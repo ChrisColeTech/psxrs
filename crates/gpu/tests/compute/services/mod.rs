@@ -12,6 +12,9 @@ pub mod completion;
 #[path = "../../../src/services/flushes.rs"]
 pub mod flushes;
 #[allow(dead_code)]
+#[path = "../../../src/services/gpu_gaps.rs"]
+pub mod gpu_gaps;
+#[allow(dead_code)]
 #[path = "../../../src/services/host_imports.rs"]
 pub mod host_imports;
 #[allow(dead_code)]
