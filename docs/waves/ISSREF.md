@@ -472,6 +472,47 @@ read-only depth passes and the stage split (already matched).
 - That First Light keeps one frame at the GPU the way Second Son does (item 3).
 - Whether First Light issues targetless draws or in-wave buffer exchanges (gaps 1, 2).
 
+## 8. Lead's review (2026-12-12): the plan to implement
+
+Checked against the reference tree and psxrs `macos`. The items are sound and cite their
+sources. Corrections, answers and order:
+
+- **Licence (Q1), owner's decision:** working functionality is ported properly, the reference's
+  code included; psxrs stays MIT; no credit or LICENSES steps. Port the reference's code where
+  it fits (MoltenVK patches applied as patches; C++ translated to Rust) rather than re-deriving
+  it from behaviour. The no-citation rule for comments in psxrs source still holds.
+- **Own MoltenVK (Q2): yes.** It is the prerequisite for items 1, 2, 6 and gap 7, so it is
+  step M below. Build it from source, the SDK's version or the reference's 1.4.2, whichever
+  its patches apply to, with the reference's patches. Use `scripts/build/moltenvk_mac.sh`,
+  output under `build/moltenvk/`, and an ICD json that walks select through
+  `VK_DRIVER_FILES`. The SDK's MoltenVK stays the fallback. Every psxrs switch that needs a
+  patched behaviour is read from the driver at device creation (as FEED-FL's join switch is),
+  so Windows and the SDK driver are unchanged.
+- **Per-title patch (Q3): allowed.** docs/00 forbids nothing of the kind. A table keyed by
+  title and the original bytes refuses by name on a mismatch. It lives with the lift, not in
+  `front` or `build`'s console-neutral code.
+- **Fast pixel math (Q4):** build it last, behind a switch, default off. It is kept on only
+  if the pier, cutscene and title captures show no visible difference. The goal is correct
+  graphics.
+- **Item 7 stays exact.** psxrs's lane policy requires outputs equal to the base on real
+  inputs; the reference's "no visible change" does not carry over.
+- **Missing from the plan, added:**
+  - Gap 3 (`OpArrayLength` on MoltenVK) is a correctness check of DEV5-FL's guards. It comes
+    first among the gaps: a device test comparing `OpArrayLength` with the bound range's size
+    for every buffer form the translator emits (offsets, small ranges, rounding).
+  - Gap 6 (a vertex-loop cap) is tested against the intro's intermittent Metal hang.
+  - FEED-FL (submission path) merges before items 1, 5 and 8 start. They change the same
+    files (`platform/resources/`, `executor/deferred_*`).
+
+**Order of work:** 0 (P-state diagnostic; if the clock drops, the filler), M (own MoltenVK),
+4 (prefill with update-after-bind off for gfx7), 2 (concurrent dispatch), 1 (fence chain),
+5 (labels by event), 8 (deferred readback), 6 (framebuffer fetch), then the gaps 3, 6, 1, 2,
+4, 5 (each a census or test first, a fix where First Light hits it), 7 (bench first, exact),
+3 (two frames in flight), 10 (push templates), 9 (fast pixel math, off unless invisible).
+Each item: one commit, built and tested before its walk; one walk with the pier windows 22 to
+40, stopped by PID after window 41; picture against the base. A flat result is diagnosed and
+fixed in the same item before any revert.
+
 ## 7. Questions
 
 1. Licence: reimplementation from behaviour (this plan), psxrs relicensed to GPL-2-or-later, or
