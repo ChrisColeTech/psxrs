@@ -4,6 +4,8 @@
 //! handlers (docs/waves/FEED-FL.md, change 1). Vulkan 1.3, "Semaphore Waiting": a host wait on
 //! a timeline value has the memory dependency a fence wait has.
 
+use std::time::{Duration, Instant};
+
 use ash::vk;
 
 use super::{Fence, Named, Proxy};
@@ -22,16 +24,29 @@ pub(in crate::services::platform::resources) fn timeline_reached(
     unsafe { device.get_semaphore_counter_value(semaphore) }.is_ok_and(|reached| reached >= value)
 }
 
-/// Waits until the timeline `semaphore` has reached `value`.
+/// How long a wait for a timeline value only yields between its reads, then how long it
+/// sleeps between them.
+const YIELDING: Duration = Duration::from_micros(200);
+const NAP: Duration = Duration::from_micros(20);
+
+/// Waits until the timeline `semaphore` has reached `value`, reading its counter: on MoltenVK
+/// `vkWaitSemaphores` is woken through a shared event's listener, which walk `feed-1-timeline`
+/// measured slower than the fence it replaced (docs/waves/FEED-FL.md); the counter is the
+/// event's value, read at once.
 fn wait_timeline(device: &ash::Device, semaphore: vk::Semaphore, value: u64) -> Result<(), Error> {
-    let (semaphores, values) = ([semaphore], [value]);
-    let info = vk::SemaphoreWaitInfo::default()
-        .semaphores(&semaphores)
-        .values(&values);
-    // SAFETY: the semaphore is the stream's live timeline, signalled by a submission made
-    // (`Fence::named` waits until it is); the arrays live through the call.
-    unsafe { device.wait_semaphores(&info, u64::MAX) }
-        .map_err(|error| vk_error("timeline wait", error))
+    let started = Instant::now();
+    loop {
+        // SAFETY: the semaphore is the stream's live timeline, signalled by a submission made
+        // (`Fence::named` waits until it is).
+        let reached = unsafe { device.get_semaphore_counter_value(semaphore) };
+        if reached.map_err(|error| vk_error("timeline wait", error))? >= value {
+            return Ok(());
+        }
+        match started.elapsed() < YIELDING {
+            true => std::thread::yield_now(),
+            false => std::thread::sleep(NAP),
+        }
+    }
 }
 
 impl Completion for Fence {
