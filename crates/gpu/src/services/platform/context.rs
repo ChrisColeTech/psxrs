@@ -61,6 +61,9 @@ pub(crate) struct Context {
     /// The device's compiler rounds each float operation alone, so modules compiled for it
     /// leave `NoContraction` off (`ShaderRegisters::rounds_each_operation`, F1.md).
     pub rounds_each_operation: bool,
+    /// Lane dispatches wait only where their ranges meet (`wave_order.rs`), chosen from the
+    /// driver (`driver_settings::orders_by_range`).
+    pub orders_by_range: bool,
     /// The mesh draw's command, where `supported.mesh` is.
     pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
     pub place: Place,
@@ -126,6 +129,7 @@ impl Context {
                     parts.physical,
                     layered,
                 ),
+                orders_by_range: super::driver_settings::orders_by_range(&instance, parts.physical),
                 queue: super::queue::Queue::new(
                     parts.queue,
                     super::driver_settings::joins_submissions(&instance, parts.physical),

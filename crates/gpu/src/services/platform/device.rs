@@ -58,6 +58,7 @@ impl Context {
         // that disables clipping refuses by name on a driver without it.
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
+        super::patched_driver::switch_on(instance, physical);
         let mut supported = Supported::query(instance, physical);
         if !super::driver_settings::keeps_tables(instance, physical, kept_tables) {
             supported.kept_tables = None;

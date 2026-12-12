@@ -106,13 +106,28 @@ pub(super) fn joins_submissions(instance: &Instance, physical: vk::PhysicalDevic
     driver_id(instance, physical) == vk::DriverId::MOLTENVK
 }
 
+/// Whether lane dispatches wait only where their ranges meet (`wave_order.rs`, docs/waves/
+/// ISSREF.md item 2): on MoltenVK, whose compute encoders psxrs's own build runs concurrently
+/// (`patched_driver.rs`). Elsewhere every lane dispatch is followed by a barrier, as before.
+pub(super) fn orders_by_range(instance: &Instance, physical: vk::PhysicalDevice) -> bool {
+    driver_id(instance, physical) == vk::DriverId::MOLTENVK
+}
+
 fn driver_id(instance: &Instance, physical: vk::PhysicalDevice) -> vk::DriverId {
+    driver(instance, physical).0
+}
+
+/// The driver's id and its `driverInfo` text.
+pub(super) fn driver(instance: &Instance, physical: vk::PhysicalDevice) -> (vk::DriverId, String) {
     let mut driver = vk::PhysicalDeviceDriverProperties::default();
     let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
     // SAFETY: physical belongs to instance, which is for Vulkan 1.3 (driver properties are
     // core 1.2), and the chained structure lives through the call.
     unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
-    driver.driver_id
+    let info = driver
+        .driver_info_as_c_str()
+        .map(|it| it.to_string_lossy().into_owned());
+    (driver.driver_id, info.unwrap_or_default())
 }
 
 #[cfg(test)]
