@@ -977,6 +977,28 @@ stamp in the same generation takes the kept answer, with no report, harvest or r
   The hashing then costs more than the hits save.
 - The answers were exact throughout: the watch check found 0 disagreements.
 
+### R5b: kept storage buffers in device memory: neutral, reverted (`56458f3a`)
+
+**What it did.** A storage binding whose bytes are kept (an `Arc` the write watch vouched
+for) was bound from the device-local copy that kept streams already use
+(`render/stream_buffers.rs`), instead of being copied into host draw memory every draw. That
+is the reference's buffer cache, reduced to what psxrs's kept bytes allow: the binding thread
+still looks at every range, as R5's profile said it would have to.
+
+**Runs r5b-1 to r5b-4,** host `138d7fbd` against `f1aca814`, bus 04:
+
+| Run | Host | Title fps | Cutscene fps | Pier fps (draws) | Pier ms of frame per 1,000 draws |
+|---|---|---|---|---|---|
+| r5b-1 | before | 53.2 | 22.7 | 35.3 (1,182) | 21.9 |
+| r5b-2 | R5b | 53.6 | 22.8 | 36.7 (1,114) | 22.2 |
+| r5b-3 | before | 53.1 | 22.5 | 34.1 (1,231) | 21.8 |
+| r5b-4 | R5b | 53.0 | 22.5 | 35.9 (1,146) | 22.1 |
+
+- Every window is equal within its spread, and the binding thread's reads are 11.8 to 11.9 µs
+  a draw on both hosts.
+- The device reading these bytes over the bus was not what a frame waits for. The GPU has
+  room at the pier.
+
 ### R7: skip unchanged binds and state within a pass, kept (`8abd1772`)
 
 **What it does.** A draw records its pipeline, scissor and blend constants only when they
@@ -1076,3 +1098,49 @@ their dominant phase:
   descriptor reads. R5c targets those.
 - A GPU detiler would take only part of the 182 ms "outside submit" frames' texture work.
 - R8 is not built. If the stalls remain after R5c, it is the item to measure next.
+
+### Picture and final state
+
+**Picture.** Run pic-final on bus 02 used the branch's final host: `56458f3a` code, with R7
+and the R12 diagnostic, relinked into `games\FirstLight` (exe `c5d6eea5`).
+
+- Its sheet was read against r5b-3 (bus 04, a host without R7). They show the same title,
+  boat shots (Shane and Fetch: faces whole and textured, hair), the pier (torch light,
+  LIGHTSPEED boat, buoys) and the HUD. Nothing is missing, stale or misplaced.
+- No refusal and no device fault. The one "refused" line is the presentation's normal close.
+- The run ends at step 117 of 175 at the 240 s limit, as every run of this round does.
+
+`games\FirstLight` stays relinked with that host, and the round's run folders are deleted.
+
+### Round 3: where it stands
+
+| Item | What | Result | In the branch |
+|---|---|---|---|
+| R5 profile | where the binding thread's 13.2 µs go | the batched write-watch look 57 %, byte copies 13 % | doc |
+| R5a | the look path without per-draw vectors | neutral (−0.4 µs a draw, fps equal) | reverted `ac079498` |
+| R5c, R5c' | unchanged answers kept across draws | exact, but slower (+0.6 to 0.8 µs a draw) | reverted `323998e4` |
+| R5b | kept storage buffers in device memory | neutral | reverted `56458f3a` |
+| R6 | dense device outputs for dispatches | already built (FLWIN C2/C7) | — |
+| R7 | skip unchanged pipeline, scissor, blend in a pass | title +1 to 2 fps, rest equal | **kept** `8abd1772` |
+| R8 | GPU detile | stalls are looks and descriptor reads, not detile | not built |
+| R11 | `v_fma_f64`, subgroup pin | no wave-model program on First Light; subgroups fixed at 32 | not built |
+| R12 | the cutscene's compute waits | indirect draws reading GPU-built arguments; about 1 % of the cutscene | diagnostic kept `c72418ce` |
+
+**What is left between the heavy pier's 20 to 22 fps and 60.** The frame is the binding
+thread: 11.8 to 12 µs a draw of reads and 1.7 µs of binds, at about 2,200 to 2,800 draws. Of
+its reads, the batched write-watch look is the largest part.
+
+- Every cheaper look this round was tried and lost: fewer vectors, kept answers, fewer
+  copies. What a look costs is the tracker's report per range under its lock, and the
+  stream, buffer and texture bookkeeping around it.
+- The next levers are structural:
+  1. **Fewer ranges looked at per draw.** Look at a texture once per frame rather than once
+     per use while its pages stay armed, with the arming made by a frame-start sweep. This
+     would change the look contract (docs/09 §6.2), so it needs the owner's or lead's
+     decision.
+  2. **Indirect draws executed on the device.** This removes the cutscene's remaining
+     command-thread waits.
+  3. **Splitting the binding thread's work into two pipelined stages** (looks, then reads and
+     recording), each on its own thread.
+
+  None of these is on the reference's list. Each needs its own wave.
