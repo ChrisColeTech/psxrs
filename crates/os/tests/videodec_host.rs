@@ -1,6 +1,6 @@
 //! This machine's video decoder (Media Foundation on Windows) over a small known stream:
 //! `data/flat_200x90.h264`, 8 flat pictures (luma 16 + 24 x display index, chroma 128) coded
-//! I P B B P B B P with no SEI (ffmpeg's libx264 at qp 8; ffmpeg decodes it to exactly those
+//! I P B B P B B P with no SEI (encoded at qp 8; a reference decoder gives exactly those
 //! values). The pictures come back in display order, each with its own unit's pts and attached
 //! value, at the console's pitch (align 64) and padded height (align 16).
 #![cfg(windows)]
