@@ -170,6 +170,10 @@ impl Writes {
     }
 }
 
+#[path = "wave_stream_planned.rs"]
+mod planned;
+pub(crate) use planned::{Newest, Planned};
+
 #[cfg(test)]
 #[path = "tests/wave_stream_writes.rs"]
 mod tests;
