@@ -168,3 +168,24 @@ Also merged at a clean point between the changes, as the lead asked: `origin/gam
 at `154c9aca` (wave-flmovie: the Windows Media Foundation sceVideodec decoder,
 `VideoDecoder::display_order()`), merge `7ce5e640`, no conflicts. It touches only `os`'s
 videodec (Windows code and the display-order wrapper's default), docs and `AGENTS.md`.
+
+### Final
+
+Tree `6211c343`: the base, the merge, and the driver choice of the hold and the join (on
+MoltenVK, so the same submit path as the base here). Gates: `cargo fmt --all --check` clean;
+`cargo clippy --workspace --all-targets -- -D warnings` clean; the workspace tests with
+`spirv-val`, under the lock, failed one test only: the style test's line limit
+(`commands.rs` at 201), fixed in `6211c343`, and the style test then passed
+(`cargo test --release --locked -p cli --test style`, 2 passed). The workspace tests were not
+run again after that comment-only fix.
+
+`feed-final` (window 41 at 417 s): pier **44.8 ms** (43.2 to 45.4) against the base's 45.0
+(43.5 to 45.9), the same code path, so this is the walks' spread. `batch-waits` 14.5 ms,
+`bind-waits` 6.7 ms, 38.6 submissions in 21.3 queue submits, busy 27.6 ms, idle 17.1 ms.
+No fault, no device loss. `016-pier.png` matches the base's: same frame, same lighting,
+same HUD; only Delsin's pose differs slightly, from when the capture fell in the animation.
+
+Gate: labels, `WAIT_REG_MEM` results, coherency and shutdown are those of the base (the
+code path is the base's on MoltenVK); no new fault or image difference. No change reduced
+the identified critical path: both were reverted. The wait that holds the frame is named
+in step 3, not built.
