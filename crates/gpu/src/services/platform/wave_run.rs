@@ -16,6 +16,7 @@ use shader::wave_layout::{GDS_BINDING, MAP_BINDING, PARAMS_BINDING, STATUS_BINDI
 use super::compute_images::{BoundImage, image_kinds};
 use super::compute_objects::Objects;
 use super::context::Context;
+use super::in_flight::Work;
 use super::wave_bank::WaveBank;
 use super::wave_flight::WaveFlight;
 use super::wave_memory::WaveMemory;
@@ -157,6 +158,7 @@ impl WaveRunner {
         // the run retires (pieces and sets change only after `settle`).
         unsafe {
             device.cmd_bind_pipeline(command, point, pipeline);
+            super::in_flight::bound(command, Work::Wave, pipeline, (run.key, run.groups));
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[offset]);
             device.cmd_dispatch(command, x, y, z);
         }

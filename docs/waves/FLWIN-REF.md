@@ -1259,3 +1259,460 @@ code) against the merged host `7e8bb847`, interleaved, bus 04, load 10 to 24 %.
 - macos BIND-FL reached the same verdict for the pier.
 - **Not built.** It is listed for the cutscene only if a later profile puts it on the
   critical path.
+
+## Round 5: the three open issues (lead, 2026-12-12)
+
+Worktree `D:\Projects\psxrs-flfix`, branch `wave-flfix` from `gameplay-60fps` at `ebe7cee0`.
+Same rules and grants. Each issue is fixed, not only diagnosed, in this order.
+
+### Plan
+
+**F1. The dispatch cost (29 to 34 → 40 to 69 µs a dispatch since the macos merge).**
+
+- The suspect is DEV6-FL's lighting-kernel cut. A cut module's dispatch is two dispatches
+  over the same bindings and a 1 GiB group-memory buffer
+  (`renderer/compute_lane_cut.rs`).
+- **A/B on one host,** the merged `ebe7cee0`, with `PSXRS_DIAG_NO_CUT=1` (every module whole)
+  against the default, interleaved twice. Compare the dispatch timer, the wave runs' device
+  time, the cutscene and the pier.
+- **If the cut costs more than it saves on Windows,** it does not apply here: off by default
+  on a discrete card with its own memory, kept where it was measured (the Mac's unified
+  memory). This gets its own commit and a unit test for the choice.
+- **If the cut is not the cause,** the counters split the dispatch timer by what changed:
+  the binding stages' drains at a dispatch, REC-FL's submit thread. The fix follows from
+  what they name.
+
+**F2. The heavy pier on the merged tree.**
+
+- The same runs give heavy-pier windows when the route reaches the heavy state (2,200+ draws
+  a frame); more runs are added until two of each host do.
+- Measure each stage's µs a draw.
+- If the reads stage (about 9.5 µs a draw on the light pier) sets the frame, cdb samples of
+  `gpu-binds` in a heavy window name what to fix, and it is fixed and measured.
+
+**F3. The long frames** (m4-2: a 2.2 s cutscene frame and 8 frames over 250 ms).
+
+- Every run of F1 and F2 is checked for frames over 250 ms with `play.py stalls`, which gives
+  each one's dominant phase.
+- A frame over 1 s that repeats is reproduced on its own with the stall's diagnostics. Its
+  cause is fixed and measured by the count of long frames over the same runs.
+
+Measured as before: fps, median, p95, p99 per window; frames over 250 ms; µs a draw per stage;
+the dispatch timer; load. A kept change's picture is checked on bus 02.
+
+### F1 first A/B: the lighting cut is not the cause, and it gains in the cutscene
+
+Runs nocut1, cut1, nocut2 and cut2: the merged `ebe7cee0` host, interleaved, with
+`PSXRS_DIAG_NO_CUT=1` (no cut) against the default (cut). Load was 9 to 36 %, except cut2, where
+the machine went to 75 to 99 % from 105 s on (another agent's builds). Its cutscene's last third
+and its pier are starved, so they are not compared.
+
+| Run | Cut | Cutscene fps (dispatch µs) | Pier fps (draws), dispatch µs | Pier µs a draw: looks; reads + binds |
+|---|---|---|---|---|
+| nocut1 | off | 24.5 (41.5) | 23.8 (2,559 heavy), 63.8 | 8.8; 8.0 + 1.7 |
+| cut1 | on | **26.3** (43.2) | 39.0 (1,287), 67.1 | 7.9; 7.8 + 1.6 |
+| nocut2 | off | 24.4 (42.7) | 27.2 (2,060 heavy), 63.3 | 9.0; 8.3 + 1.7 |
+| cut2 | on | 19.1 (49.5, starved) | starved | — |
+
+- **The dispatch timer is 63 to 67 µs at the pier with or without the cut,** so the cut is
+  not what raised it.
+- **The cutscene is about +1.8 fps with the cut,** so the cut stays.
+- **What the dispatch timer holds now.** The binding stages' drain at each dispatch
+  (`binds.drain("a dispatch")`). At the pier the `bind drains:` lines give 506 to 613 drains
+  at dispatches a 10 s, waiting 537 to 635 ms, over 40,000 dispatches. That is 13 to 16 µs a
+  dispatch of waiting for the binding stages to finish the draws queued before it: their
+  backlog, met at the dispatch.
+- About half the rise from 29 to 34 µs is therefore not the dispatch's own work. The rest is
+  measured against WAIT-FL's submission changes below.
+
+### A hang at about 97 s (profile run `prof`, base host)
+
+- The player's frames stopped at 3,707 (about 97 s) and never resumed: GPU 0 %, the control
+  pipe unanswered.
+- The harness quit it at 129 s. The presentation could not detach within 20 s, and the
+  process ended by its handle (exit `0xC0000409`).
+- Machine load was 75 to 81 % at the time, from another agent's builds.
+- No stack was taken: the process was gone when it was looked at.
+- From here on every run goes through a catcher that samples the player's threads with cdb
+  the moment it stops answering (`ab2.sh`). F3 reproduces it with that.
+
+### WAIT-FL's hold and join on Windows: both cost; neither is reverted on this branch
+
+**Setup.** `gameplay-60fps` with macos WAIT-FL and the Windows movie decoder was merged here
+(`cd41935f`). Three hosts, two of them scratch builds on a detached HEAD that are not on this
+branch (the lead's instruction):
+
+- **mw:** the merged tree (join `1e399912` and hold `2a13ce5d`);
+- **nohold:** `2a13ce5d` reverted (join only);
+- **nojoin:** both reverted (neither).
+
+**Runs w-1 to w-6:** two rotations mw, nohold, nojoin, bus 04, load 14 to 25 %. Every
+run's pier reached the same state (1,274 to 1,323 draws a frame). The title now plays its
+movie (2 draws a frame), so it is not compared.
+
+| Host | Cutscene fps | Pier fps, median ms | Pier buffer-end waits, ms in 10 s | Dispatch µs (pier) | Pier µs a draw: looks; reads + binds |
+|---|---|---|---|---|---|
+| mw (join + hold) | 25.1, 25.0 | 29.4, 29.7; 33.4, 32.9 | 129, 140 | 47.7, 47.9 | 11.3, 11.1; 10.8 + 1.7 |
+| nohold (join) | 26.2, 25.9 | 30.9, 31.4; 32.4, 31.6 | 25, 29 | 43.6, 43.5 | 10.6, 10.6; 10.1 + 1.7 |
+| nojoin (neither) | 25.9, 26.0 | **31.8, 32.2; 31.7, 31.0** | 4, 3 | 44.0, 43.7 | 10.0, 10.3; 10.0 + 1.7 |
+
+- **The 1 ms hold costs on Windows.**
+  - The pier: −1.5 fps, about −5 %.
+  - The cutscene: −1 fps.
+  - The command thread's buffer-end waits rise from 25 to 29 ms to 129 to 140 ms in 10 s.
+  - NVIDIA's submits are cheap, as the macos lead feared, so holding a run 1 ms only delays
+    the batch after it.
+- **The join costs a little more at the pier.** Pier −0.9 fps without the hold; cutscene
+  equal; buffer-end waits 25 to 29 → 3 to 4 ms.
+- **Best on Windows: neither,** +2.5 fps (+8 %) at the pier against the merged tree.
+- Frames over 250 ms are 8 to 12 a run on every host, at the same moments, so WAIT-FL has no
+  part in the long frames.
+- **WAIT-FL explains about 4 µs of the dispatch timer's rise** (47.7 to 47.9 → 43.5 to
+  44.0 µs), its waits at a buffer's end and at the run hold. With F1's 13 to 16 µs of binding
+  drains, that leaves the dispatch at about 28 to 31 µs of its own work, the pre-merge cost.
+- **Not reverted on `wave-flfix`.** The lead relays this to macos first, since FEED-FL is
+  built on the same files.
+
+### F2 and F3: what the samples inside the long frames and at the pier show
+
+**Profile p1** (merged host `cd41935f`, cdb samples at fixed times) and **catch run c1** (a
+cdb sample whenever the frame rows stop for 0.6 s). Both ran with the hang catcher. The hang
+did not repeat in either run, nor in w-1 to w-6.
+
+**F2: the binding stages wait on the wave flight's lock.**
+
+- Of 18 busy `gpu-binds` samples at the pier, 5 wait for `WaveFlight::lock`.
+- In each of those 5, `gpu-commands` waits for the same lock. The holder is `gpu-looks`,
+  inside `WaveStream::retire` → `retire_now` → `Commands::wait_sent`: a look whose range a
+  run in flight stores, waiting for the device to finish the runs **while holding the lock**.
+- The waiting stage's own access may not touch those runs at all. Every other thread's
+  hazard check queues behind one stage's wait for the device.
+
+**F3: the long frames.**
+
+- **Start-up frame,** about 2.0 to 2.7 s, at 18 to 23 s after the title movie:
+  - `gpu-commands` detiles a compute image's levels on the CPU (`wave_texels::detiled` →
+    `Surface::read_level`, already banded on 8 threads);
+  - `gpu-import-ahead` makes its first big imports (`NtGdiDdDDICreateAllocation`);
+  - the frame row: reads 518 ms (268 MB of textures in 193 ms).
+  
+  This is the level's first load.
+- **A 5.4 s frame at 66.9 s,** seen once (c1):
+  - the recorder thread (named `gpu-commands`) is in `Image::with_parts_in` for a new render
+    target (`RenderDevice::ensure_targets`), blocked on an SRW lock inside `nvoglv64`;
+  - a driver worker thread of its own is running;
+  - every renderer stage is idle, and the command thread drains them.
+  
+  It is the driver's own work behind a lock our image creation needs. Not caught in the other
+  runs.
+- **The cutscene's loading frame,** about 1.1 to 1.4 s at 115 to 123 s: reads 693 to 749 ms
+  in the frame row. The sample landed after it ended.
+- **Shot changes:** 0.8 s at about 129 s and 0.5 s at about 171 s, as in round 4: the compute
+  burst (FLWIN-STALL).
+
+### F2 fix: wait for the runs without the flight's lock (`35de5582`)
+
+**The change.** `WaveFlight::before_host` (`platform/wave_flight.rs`) still sends the runs
+under the lock. It now waits for the device without the lock, then retires under it before
+the access goes on, so the write watch hears of their writes first.
+
+**Runs lk-1 to lk-4,** merged host `cd41935f` against the change, bus 04, interleaved,
+load 14 to 19 %:
+
+| Host | Cutscene fps | Pier fps (draws) | Binding reads µs a draw | Looks µs a draw | Command programs µs a draw | Buffer-end waits, ms in 10 s |
+|---|---|---|---|---|---|---|
+| merged | 25.2, 25.2 | 30.2 (1,289), 29.7 (1,301) | 10.5, 10.4 | 11.0, 11.1 | 6.8, 7.0 | 142, 134 |
+| change | 25.3, 25.2 | 30.0 (1,310), 30.0 (1,301) | **8.1, 7.9** | 11.0, 10.9 | **4.6, 4.6** | 1,409, 1,421 |
+
+- **The stages.** The binding stage's reads fall 2.5 µs a draw (−24 %), and the command
+  thread's programs 2.3 µs.
+- **The frame rate is equal,** at the same draws.
+- Frames over 250 ms: 8 a run on both hosts, at the same moments.
+- **Picture:** the sheets of lk-3 and lk-4 show the same title, the films (now playing), the
+  cutscene faces and the pier. Nothing is missing.
+
+**Why the frame did not move.** Since the films play, 175 to 235 s is the in-engine cutscene
+(about 1,300 draws), not the pier. The summary over 195 to 235 s (lk-2):
+
+| What | Share of the window |
+|---|---|
+| looks stage busy | 39 % |
+| reads stage busy | 30 % |
+| wave runs on the device | 27 % |
+| draw batches on the device | 24 % |
+| full batches' waits | 10 s of 40 |
+
+- No stage is saturated. The title keeps one frame in flight, and the frame is the CPU's
+  work then the device's, one after the other.
+- The waits the lock used to hide moved to the command thread's buffer end (134 → 1,409 ms
+  in 10 s), which is also off the frame's path.
+- The pier proper was measured next.
+
+**The pier proper, runs hv-1 to hv-4,** 340 s each, the same hosts. Since the films play, the
+pier's gameplay is at 240 to 335 s.
+
+| Run | Host | Late-window fps, median (draws) | Looks µs a draw | Reads + binds µs a draw | Load |
+|---|---|---|---|---|---|
+| hv-1 | merged | 40.8, 22.9 ms (1,068 light) | 8.5 | 8.6 + 1.6 | 21 % |
+| hv-2 | change | 39.5, 23.3 ms (1,054 light) | 8.8 | 7.8 + 1.6 | 21 % |
+| hv-3 | merged | 36.5, 25.6 ms (1,046 light) | 9.9 | 10.2 + 1.9 | 48 % (another agent's build) |
+| hv-4 | change | **23.1, 40.2 ms (2,580 heavy)** | 9.0 | 8.0 + 1.7 | 22 % |
+
+- **Light pier:** 39.5 fps with the change, against 40.8 (and 36.5 under load) without. No
+  gain.
+- **Heavy pier:** reached once (hv-4, with the change), at **23.1 fps**, 15.6 µs of frame a
+  draw. Each stage costs about 9 to 9.7 µs a draw there. Even the slower stage (2,580 × 9.7
+  µs ≈ 25 ms) is less than the frame (40 ms), so the heavy pier is not set by a binding
+  stage either. It is the CPU-then-device chain of the one frame in flight, as at the middle
+  pier.
+- **F2's change is disproved and reverted (`179ff045`):** the stages' cost fell, but no
+  frame rate moved.
+
+**F2 result.** On the merged tree the heavy pier runs at 23 fps (it was 20 to 22 in round 4),
+and neither binding stage sets its frame. What sets it is the frame's serial chain: the title
+waits for each frame's end of pipe before it builds the next, so the CPU's work and the
+device's do not overlap across frames.
+
+### FEED-FL merged (`666951c2`): Windows matches "neither", no regression
+
+**Runs fd-1 to fd-6,** 340 s, bus 04, interleaved twice, load 14 to 25 %:
+
+- **pre:** `309ebe2d`, the head before the merge (code = the merged `cd41935f`, WAIT-FL on);
+- **post:** `666951c2`, after the merge;
+- **nojoin:** the "neither" scratch host from the WAIT-FL A/B.
+
+| Run | Host | Cutscene fps | Pier fps, median (draws) | Late fps, median (draws) | Buffer-end waits (pier, ms in 10 s) | Dispatch µs (pier) |
+|---|---|---|---|---|---|---|
+| fd-1 | pre | 25.0 | 29.9, 32.8 (1,273) | 39.7, 23.5 (1,062) | 150 | 49.0 |
+| fd-2 | post | 25.9 | **32.6, 30.3 (1,271)** | **42.9, 21.6 (1,067)** | 4 | 42.7 |
+| fd-3 | nojoin | 25.9 | 25.7 (1,763) | 24.2, 37.9 (2,569 heavy) | 3 | 41.0 |
+| fd-4 | pre | 25.1 | 29.6, 33.1 (1,296) | 39.2, 23.8 (1,067) | 137 | 47.9 |
+| fd-5 | post | 26.0 | **32.6, 30.4 (1,278)** | **42.6, 21.7 (1,062)** | 4 | 43.1 |
+| fd-6 | nojoin | device lost at about 30 s (below) | — | — | — | — |
+
+- **The merged tree is the "neither" result,** with no regression:
+  - the about-1,300-draw window: 32.6 fps, against 31.8 and 32.2 for "neither" in w-3 and
+    w-6;
+  - against the head before the merge: +2.7 to 3.0 fps (+9 to 10 %);
+  - the light pier: +3.2 to 3.4 fps;
+  - the cutscene: +0.9 fps.
+- Buffer-end waits fall back to 4 ms in 10 s, and the dispatch timer to 42.7 to 43.1 µs.
+- Frames over 250 ms: 8 a run on both hosts, at the same moments.
+- **The heavy pier with neither:** fd-3 reached it at 24.2 fps (2,569 draws). Round 4's heavy
+  pier was 20 to 22 fps; the lock change's hv-4 was 23.1.
+
+**A device loss (fd-6, "nojoin" scratch host).**
+
+- The title movie played, then fps fell to 1 at 20 s, the device sat at 100 % busy at 30 s,
+  and the log reads `device lost at fence wait` (a fault address `0x201096520`, precision
+  `0x10`).
+- After the loss, `gpu bind` refused "a draw reads 0x21dfe000 bytes at 0x848022000; binding
+  7": the 542 MiB V# of FLWIN round 1, now as a consequence of the loss.
+- The catcher's cdb could not attach (the process was exiting).
+- It is the first device loss of this reference work. F3 reproduces it next, on the merged
+  head.
+
+### Movies on Windows (lead's question): refused, no decoder
+
+**They do not play.** Windows has no video decoder: `os/src/services/platform/videodec_gone.rs`
+refuses to create one ("only the macOS VideoToolbox decoder exists"), and
+`sceVideodecCreateDecoder` answers the title with the console's own failure. That has been so
+since M6 (`d6fb5e1c7`, 2026-12-08), before every Windows base of this reference work.
+
+**What run nocut1-1 shows** (`ebe7cee0` host, 240 s):
+
+- The title opens `art/movies/cutscene/splash_america.bsf` once and `v_int_therapy.bsf` once:
+  the intro and the first cutscene. Each is given up at its decoder's refusal, and the screen
+  shows what the title draws without the movie (the black "loading" shot at 75 s).
+- It opens `art/movies/tv/tv_default_feed_2x2.bsf` **3,386 times**, about every 100 ms from
+  about 95 s on: the in-world TV feed retrying its movie after each refused decoder.
+- The log has no refusal line for these. The refusal is the title's own error code, so
+  nothing stops and nothing is printed.
+
+**What is missing:** a Windows `VideoDecoderHost` (H.264 access units in, NV12 frames out in
+display order) behind `os::videodec`, as macOS's VideoToolbox arm is. Media Foundation's H.264
+decoder is the platform's own. Not built in this round.
+
+**The title-shot shift is not from this path.**
+
+- The refusal is the same on every Windows host since 12-08: the base `ac04957d` and the
+  merged `7e8bb847` alike.
+- MOV-FL's change to how `sceVideodecFlush` reads its arguments is reached only with a
+  decoder, which Windows never creates.
+- Only one merged run of two (m4-2) had its title shots shifted; m4-4 had none. It is the
+  route's own timing variance [inferred]. The TV feed's 10 opens a second are file opens on
+  the title's thread, the same on every host.
+
+### The device loss on the merged head: a shader timeout, not a memory fault
+
+**Runs:** dl-1 to dl-3, c2, mpd1, mpn1 (merged head `666951c2`, 240 to 340 s each): no
+loss. mpd2 and mpn2 (the same host, back to back, 13:37 and 13:38): **both lost the device**,
+at 27 s and 20.5 s. With fd-6 (13:09, the nojoin scratch host), three losses in about 20 runs
+since the Windows movie decoder (`c301e3301`) entered the tree. None in the rounds 2 to 4 runs
+before it.
+
+**What each loss shows:**
+
+- The title's splash movie plays (1 to 13 s); the title world loads (the 2 s frame at about
+  18 s); then fps falls to 5 with the card at 100 % (clean runs: 60 fps and 33 to 60 % busy at
+  20 s).
+- Windows' System log: `nvlddmkm` event 153 ("error occurred on GPUID 400", bus 04) every
+  second for 3 s, then event 4101, "display driver stopped responding and has successfully
+  recovered": a **timeout detection and recovery**, the same at 13:10:24 (fd-6) and 13:38:14
+  (mpd2).
+- `VK_EXT_device_fault` reports one address each time, of type **instruction pointer
+  unknown**, precision 0x10: `0x201096520` (fd-6), `0x2010d9fd0` (mpd2), `0x2010b8d50` (mpn2).
+  That type is the program counter of a shader that was running when the device was lost, not
+  a read, write or execute fault. No memory-fault record was given in any of the three.
+- The three addresses lie within 280 KiB of each other: the same region of shader code each
+  time [inferred: the same program or a few programs of one pass].
+- What follows the loss is a consequence: `fence wait failed with VkResult -4`, then the bind
+  refusals ("a draw reads 0x21dfe000 bytes at 0x848022000; binding 7") as the title reads
+  buffers the lost device never wrote.
+
+**So:** a runaway or very long shader at the first title-world frames after the splash
+movie, long enough for Windows to reset the card; not a memory fault [inferred from the fault
+type, the TDR and the 100 % busy card; which program is not yet known].
+
+**Which draw or dispatch: not caught.** 14 runs with the draw trace on the merged head
+(tr1 to tr4 with `PSXRS_DIAG_BATCH_SYNC`, tr5 to tr8 the trace alone, tr9 to tr14 the trace
+from 14 s on with `PSXRS_DIAG_AT=14:60000`) did not reproduce it. The trace's own cost moves
+the timing (CPU load 20 to 70 % against 11 %). The catcher's cdb could not attach to either
+loss (the process was already exiting). The programs the title world runs then are the same in
+the clean trace runs: the light-list compute `929b8015` (groups 2 to 198) and some
+single-group programs, one wave pipeline made at its first dispatch at 17.6 to 18.4 s in every
+run, lost or not.
+
+**Next:** a cheaper record that survives the loss: the last batch's programs kept in memory
+and printed by the device-fault report itself, with no per-draw printing. Not built in this
+round; the lead decides whether it is the next row.
+
+### F3 on the merged head: the long frames are loads; freeing off the thread disproved
+
+**Where they fall** (c2, the catcher on the merged head, cdb at each frame over 300 ms): the
+same moments on every host and run: about 18 s (1.9 to 2.3 s), 115 s (1.1 to 1.7 s), 129 s
+(0.7 to 0.9 s), 150 s (0.3 to 0.5 s), 170 s (0.5 to 0.6 s), each a load in the title (files
+opened on its thread at those moments, the frames' 3 submits).
+
+**What their columns and samples show:**
+
+- The 18 s frame: 2.1 to 2.5 s, of which the renderer's timers hold about 0.6 s (reads 0.43 s,
+  268 MB of textures read in 0.17 s, programs 0.05 s, looks 0.04 s). Batch waits are under
+  1 ms: it is not the device. The rest is outside the GPU threads' timers: the title's own
+  loading in the lift image's process [inferred: the samples are of the player's process and
+  show its GPU threads idle or freeing].
+- The 115 s frame: reads 0.47 to 0.71 s (looks 0.11 to 0.13 s, 216 MB of textures), batch
+  waits 0.07 to 0.09 s.
+- Samples inside them: `gpu-commands` freeing device memory (`NtGdiDdDDIDestroyAllocation2`
+  from the uploads' `release_done`, `NtGdiDdDDIFreeGpuVirtualAddress` from an image's drop),
+  `ReleaseTextures` dropping images, `gpu-binds` in mimalloc's purge (`ZwFreeVirtualMemory`),
+  and CPU detiling (`tiling::layout::Surface::band`) at 19 s.
+
+**Two fixes measured, neither kept:**
+
+| Change | Runs | 18 s frame (ms) | 115 s frame (ms) | Frames over 250 ms |
+|---|---|---|---|---|
+| merged head | rp1-1, rp1-3 | 2,091, 2,127 | 1,321, 1,395 | 9, 8 |
+| images and staging dropped on a thread of their own | rp1-2, rp1-4 | 1,983, 2,154 | 1,234, 1,661 | 9, 8 |
+| merged head | mpd1 | 2,288 | 1,256 | 14 |
+| mimalloc purges off (`MIMALLOC_PURGE_DELAY=-1`) | mpn1 | 1,914 | 1,138 | 8 |
+
+- The reaper thread (uploads' kept staging buffers and images, and a finished batch's
+  textures, dropped in order on `gpu-reaper`) moved nothing past the run-to-run spread; the
+  pier and cutscene fps were the same. Removed, not committed.
+- The purge setting: one pair only, inside the spread of the rp1 runs (1.9 to 2.2 s). Its
+  second pair was lost to the device losses above. Not pursued.
+
+**So:** the long frames are the title's loads. The freeing the samples showed is a part of
+them, not their cause. What is left on the renderer's side is the reads of a load's textures
+(0.4 to 0.7 s a load); the rest is the title's own load time [inferred], which a console also
+shows as a loading frame.
+
+### The device loss named: one 13-draw shadow batch after the splash, no loop in it
+
+**The record** (`2f177c1a`, `2dfe9193`, then the per-draw counts): always on. Each pipeline
+a command buffer binds is noted, with a dispatch's module key, guest program and groups, and
+a draw's vertex and pixel modules (a hash of their SPIR-V), count and instances. Each
+submission keeps its command buffer's last 48 of these, and its place in the queue once
+`vkQueueSubmit` has taken it. On `ERROR_DEVICE_LOST` the last 24 submissions are printed
+after the device fault report, in the queue's order. A submission whose fence was seen
+signalled is finished, and with it every submission before it on the queue (a fence's
+signal covers all earlier work in submission order). With `PSXRS_DIAG_SHADER_SPIRV` each draw
+module is also written under the name the report gives it.
+
+**Plain runs on bus 04, 45 to 60 s each (merged head plus the record):**
+
+| Record | Runs | Losses |
+|---|---|---|
+| pipeline binds only | lo1 to lo9, lo21 to lo29 | lo9, lo29 |
+| every draw (one lock a draw) | lo41 to lo80 | **none in 40** |
+| pipeline binds, plus each draw's counts at its bind | lo81 to lo93 | lo93 |
+
+Every draw under the record's lock hid the loss: 0 in 40 runs, where about 1 in 10 is
+expected (a chance of about 1 % [inferred]). So the loss needs the recorder's timing as it is,
+which makes it a race on the host's side, not a fixed property of a shader [inferred].
+
+**All three reports name the same place.**
+
+- The queue held, in order:
+  - five lane submissions (`a16fa93a`, `4f62c46c` twice, `929b8015` as 2 and 68 dispatches);
+  - one lane submission `d7fe6238`, **finished**;
+  - then one draw batch of 13 draws, **not finished**;
+  - then a 5-draw batch, not finished (on the queue in lo93, not yet in lo29).
+- Since `d7fe6238`'s submission finished, everything before it finished: no lane or wave
+  dispatch was running. **The device was in the 13-draw batch** or the 5-draw one after it.
+- The 13 draws, the same each time (lo93's counts):
+  - 2 of vertex `df12508f` with pixel `dfefec4a`, 3 vertices each (a full-screen triangle);
+  - **7 of vertex `67899446` with pixel `40e45257`: 35,136, 10,092, 6,219, 6,921, 6,990,
+    5,286 and 13,809 vertices**, two pipelines alternating;
+  - 1 of `df12508f` with `0a946e5b`, 3 vertices;
+  - 3 of `d45e5495` with `cc9b7844`: 246, 18 and 504 × 2 vertices.
+- **No module of the batch has a loop:** none of the seven has an `OpLoopMerge`
+  (disassembled from the run's dump). Neither does the 5-draw batch's pixel side. So it is
+  not ISSREF gap 6 (a vertex-stage loop), and not a lane or wave program.
+- No draw is large: the most is 35,136 vertices, one instance.
+- `67899446` is guest vertex program `506f6d8a` or `fb2b730d` (the same SPIR-V). It is 1,580
+  lines with no loop. It reads three storage buffers and three `vec4` inputs, a skinned
+  mesh's shape, under a 38-line pixel program: a depth or shadow pass [inferred].
+
+**What fits [inferred]:** a draw with no loop and an ordinary count can still run for
+seconds when its positions are garbage. The skinned draws' 35,000-vertex triangles, spread
+across a whole shadow target each, would do it. That would happen if one of their storage
+buffers (the bone matrices) held what the guest had not written yet. The timing-dependence
+points that way, as does the 100 % busy card for seconds before the reset.
+
+**Next (not done):**
+
+- A bisect that needs about 30 runs an arm: `PSXRS_DIAG_SKIP_VERTEX=506f6d8a,fb2b730d`
+  against unset, to confirm the skinned draws.
+- Then which of their three buffers is read before it is written.
+- The movie A/B (`PSXRS_VIDEODEC=0`, `bb4b6172`) against unset, with the record on, so a
+  loss in either arm names its batch.
+
+**A fourth loss** (ldoff1, below, the issref scratch host with late dispatch off): the same
+13-draw batch with the same counts, 27 s in. No submission was seen finished in that report,
+so it names the batch only as the last one on the queue.
+
+### ISSREF 8b (late dispatch) on Windows: it loses here too
+
+**Host:** a scratch merge of this branch's head with `origin/issref` at `0d6b50c9` (8b with
+`c1c1a96b`'s fix, off by default; wave-flhook's `61e2af7e` included). It was built in a scratch
+worktree and deleted after. **Runs:** 340 s, bus 04, interleaved:
+`PSXRS_LATE_DISPATCH` unset, then `=1`, then unset, then `=1`.
+
+| Run | Late dispatch | Cutscene fps | Pier fps (draws) | Late fps (draws) | Dispatch µs | Bind waits µs/draw (pier) |
+|---|---|---|---|---|---|---|
+| ldoff1 | off | device lost at 27 s (above) | — | — | — | — |
+| ldon1 | on | 25.7 | 31.8 (1,310) | 41.2 (1,049) | 1.6 | 11.1 |
+| ldoff2 | off | 26.1 | **33.3** (1,299) | **43.3** (1,062) | 39.0 | 3.2 |
+| ldon2 | on | 25.9 | 24.5 (1,809, heavy pier) | 23.3 (2,628, heavy) | 1.6 | 9.4 |
+
+- The dispatch timer falls from 39 to 43 µs to 1.6 µs: the command thread no longer drains.
+- The wait moves to the binding stages: bind waits go from 3 to 11 µs a draw.
+- On the comparable pair (ldon1 against ldoff2, the same light pier): **on is 1.5 fps slower at
+  the pier (−4.5 %), 2.1 slower in the late window, 0.4 in the cutscene.** That matches the
+  Mac (38.9 against 47 to 50 ms).
+- ldon2 took the heavy pier (route variance), so it is not comparable.
+- No device loss with 8b on (2 runs). The one loss was with it off, and it is this round's
+  known loss, not 8b's.
+- **Verdict: keep it off on Windows too.**

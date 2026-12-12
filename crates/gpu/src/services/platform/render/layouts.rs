@@ -110,6 +110,9 @@ impl Pipeline {
             }
         }
         created.pipeline = super::pipeline::create(context, key, created.layout, &stages)?;
+        let pixel_words = (key.pixel.as_ref()).map(|(words, _)| &words[..]);
+        let stages = [Some(&key.vertex.0[..]), pixel_words];
+        crate::services::platform::in_flight::pipeline_made(created.pipeline, stages);
         created.release_modules();
         Ok(created)
     }

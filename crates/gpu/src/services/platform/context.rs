@@ -12,6 +12,7 @@ use crate::model::Error;
 pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
     if error == vk::Result::ERROR_DEVICE_LOST {
         super::device_fault::lost(operation);
+        super::in_flight::lost();
     }
     Error::Vulkan {
         operation,

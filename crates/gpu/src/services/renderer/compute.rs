@@ -73,6 +73,7 @@ impl DeviceRenderer {
             super::compute_record::record((hash, count), &binary, words, memory, device);
         }
         super::dispatch_trace::dispatched(hash, groups);
+        crate::services::platform::dispatching(hash);
         self.watch.dispatch(hash);
         // Made after the draws before it: here, or later behind them (`compute_late.rs`).
         let prepared = super::compute_late::Prepared {

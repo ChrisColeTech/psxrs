@@ -71,7 +71,25 @@ pub fn in_display_order(host: Box<dyn VideoDecoder>) -> Box<dyn VideoDecoder> {
     Box::new(reorder::DisplayOrder::new(host))
 }
 
-/// This machine's video decoder (`VideoToolbox` on macOS, Media Foundation on Windows).
+/// **Diagnostic, never for play.** `PSXRS_VIDEODEC=0` refuses every decoder, as before a host
+/// decoder existed: the title gets the console's failure and plays without its movies.
+const OFF_ENV: &str = "PSXRS_VIDEODEC";
+
+/// The host with its decoders turned off.
+struct Off;
+
+impl VideoDecoderHost for Off {
+    fn create(&self, _width: i32, _height: i32) -> Result<Box<dyn VideoDecoder>, RegistryError> {
+        let reason = "the host's decoder is turned off (PSXRS_VIDEODEC=0)";
+        Err(RegistryError::new("libSceVideodec", "decoder", reason))
+    }
+}
+
+/// This machine's video decoder (`VideoToolbox` on macOS, Media Foundation on Windows), or
+/// none with `PSXRS_VIDEODEC=0`.
 pub fn videodec_host() -> Arc<dyn VideoDecoderHost> {
+    if std::env::var(OFF_ENV).is_ok_and(|value| value == "0") {
+        return Arc::new(Off);
+    }
     crate::services::platform::videodec::host()
 }

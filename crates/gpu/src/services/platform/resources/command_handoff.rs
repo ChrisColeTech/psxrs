@@ -30,7 +30,7 @@ pub(super) fn submit(
     fence: vk::Fence,
 ) -> Result<(), vk::Result> {
     let (device, chained) = (&context.device, context.queue.chained());
-    let early = early.map(|buffer| [buffer]);
+    let (early, buffers) = (early.map(|buffer| [buffer]), main);
     let parts = Parts::of(wait, signal, chain, early.is_some(), chained);
     let mut first_values =
         vk::TimelineSemaphoreSubmitInfo::default().wait_semaphore_values(&parts.first_values);
@@ -52,7 +52,11 @@ pub(super) fn submit(
         .signal_semaphores(&parts.signals);
     submit.push(main.push_next(&mut values));
     // SAFETY: arrays live through the call, the fence is armed and the queue lock covers it.
-    unsafe { device.queue_submit(queue, &submit, fence) }
+    let made = unsafe { device.queue_submit(queue, &submit, fence) };
+    if made.is_ok() {
+        crate::services::platform::in_flight::submitted(buffers);
+    }
+    made
 }
 
 /// One reservation submitted alone, as the queue does without joining (`Queue::joins`): its
@@ -100,6 +104,7 @@ impl Commands {
         let done = self.fence.arm()?;
         let serial = self.fence.serial();
         self.pending = Some(done.clone());
+        crate::services::platform::in_flight::sent(self.buffer, &done);
         let early = self
             .early
             .filter(|_| std::mem::take(&mut self.early_recorded));
