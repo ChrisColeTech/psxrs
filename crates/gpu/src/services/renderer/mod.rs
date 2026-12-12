@@ -7,6 +7,7 @@ mod bound_texture;
 mod color_order;
 mod color_specs;
 mod compute;
+mod compute_codes;
 mod compute_dump;
 mod compute_lane;
 mod compute_lane_for;

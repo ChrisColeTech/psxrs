@@ -80,8 +80,15 @@ pub const LOG_ENTRY_BYTES: usize = 48;
 /// good). The block's pages are touched only as entries are used.
 #[cfg(windows)]
 pub const LOG_ENTRIES: usize = 0x4_0000;
+/// The stripe summary (docs/waves/FLWIN.md C4): one bit per stripe, set by a look only while it
+/// holds the stripe's lock and finds every page of the stripe armed, and cleared before any page
+/// of the stripe is disarmed or made writable (the runner's fault, its commits and protections,
+/// the host's own writes). A look passes a stripe whose bit is set without walking it: none of
+/// its pages was written since. The block starts zeroed, so every stripe starts walked.
 #[cfg(windows)]
-pub const BLOCK_BYTES: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
+pub const CLEAN: usize = LOG + LOG_ENTRIES * LOG_ENTRY_BYTES;
+#[cfg(windows)]
+pub const BLOCK_BYTES: usize = CLEAN + (STRIPES / 8) as usize;
 /// Hot pages: one found written at this many looks in a row is left unarmed (always reported
 /// written, as it would be) for the next `HOT_SKIP` looks of it, so a page rewritten every
 /// frame costs no fault and no re-arm. Both hosts.

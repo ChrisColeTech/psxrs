@@ -21,6 +21,11 @@ pub const WATCH_REMEMBERED: usize = 1 << 20;
 /// passes a block nothing listed since its stamp with one compare (`write_watch_blocks.rs`).
 #[cfg(windows)]
 pub const WATCH_BLOCK_PAGES: u64 = 64;
+/// And the newest for each span of this many blocks (16 MiB of pages), so a look over hundreds
+/// of megabytes passes a span with one compare instead of its 64 blocks (docs/waves/FLWIN.md
+/// C4).
+#[cfg(windows)]
+pub const WATCH_SPAN_BLOCKS: u64 = 64;
 /// One draw's looks whose pages are at most this many pages apart share one write-watch report
 /// over their union (`write_watch_many.rs`). Neptunia combat (BATCH.md S7c-1): 66.7% of looks
 /// overlap the previous one, 73.9% are within 64 pages, 77% within 256; 64 more pages cost a
@@ -35,6 +40,10 @@ pub const MAP_PAGE: u64 = 0x4000;
 /// half goes, and a look from before them is "changed".
 #[cfg(windows)]
 pub const WATCH_MOVED_KEPT: usize = 4096;
+/// A range the device wrote of more pages than this (16 MiB) is recorded as one changed range,
+/// not page by page (`write_watch_device.rs`): a full wave log names every imported range.
+#[cfg(windows)]
+pub const WATCH_DEVICE_PAGES: u64 = 4096;
 /// Maximum retained write-watch output allocation, in bytes (not number of pages).
 #[cfg(windows)]
 pub const WATCH_SCRATCH_BYTES: usize = 1 << 20;

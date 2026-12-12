@@ -18,6 +18,8 @@ pub mod overlap;
 pub mod present;
 #[path = "../../src/constants/tiling.rs"]
 pub mod tiling;
+#[path = "../../src/constants/timestamps.rs"]
+pub mod timestamps;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
 pub const GPU_BUS_ENV: &str = "PSXRS_GPU_BUS";

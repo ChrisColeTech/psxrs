@@ -10,7 +10,7 @@
 //! type at `KIND_AT` (the guest's own `m_flags` at +0x20 can gain flag bits). The words sit past
 //! FreeBSD libthr's `pthread_mutex` fields.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::startup_attributes::read_pointer;
 use crate::startup_sync::{Objects, State, objects};
@@ -31,19 +31,38 @@ pub(crate) fn seal(args: &dyn Args, address: u64, kind: u32) -> Result<(), Regis
 
 /// How many refused unlocks are reported (G44: a title asserts on one).
 const REFUSALS_SHOWN: u32 = 32;
-static REFUSALS: AtomicU32 = AtomicU32::new(0);
+/// Whether the first unlock a title's own relock left over has been said.
+static LEFT_OVER_SAID: AtomicBool = AtomicBool::new(false);
 
-/// An unlock by a thread that doesn't hold the mutex: INVALID for no mutex, else NOT_PERMITTED,
-/// reported with what the host holds for it (G44).
-pub(crate) fn refused(values: &Objects, address: u64, thread: u64) -> u64 {
-    let object = values.mutexes.get(&address);
-    let code = object.map_or(super::INVALID, |_| super::NOT_PERMITTED);
-    if REFUSALS.fetch_add(1, Ordering::Relaxed) < REFUSALS_SHOWN {
-        let held = object.map(|o| (o.owner, o.depth));
+/// An unlock by a thread that doesn't hold the mutex: INVALID for no mutex, else NOT_PERMITTED.
+/// One that the thread's own relock left over is the title's doing and the console's answer
+/// (`object.rs`), said once a process. Any other is reported with what the host holds for it
+/// (G44), the first `REFUSALS_SHOWN` of a run.
+pub(crate) fn refused(state: &State, values: &mut Objects, address: u64, thread: u64) -> u64 {
+    let Some(object) = values.mutexes.get_mut(&address) else {
+        report(state, super::INVALID, address, thread, None);
+        return super::INVALID;
+    };
+    if object.left_over(thread) {
+        if !LEFT_OVER_SAID.swap(true, Ordering::Relaxed) {
+            eprintln!(
+                "os: mutex {address:#x}: thread {thread} unlocks it once more than it holds \
+                 it, after its relock was answered EDEADLK; each is answered EPERM, as the \
+                 console answers (said once)"
+            );
+        }
+        return super::NOT_PERMITTED;
+    }
+    let held = Some((object.owner, object.depth));
+    report(state, super::NOT_PERMITTED, address, thread, held);
+    super::NOT_PERMITTED
+}
+
+fn report(state: &State, code: u64, address: u64, thread: u64, held: Option<(u64, u32)>) {
+    if state.refusals.fetch_add(1, Ordering::Relaxed) < REFUSALS_SHOWN {
         let mutex = format!("mutex {address:#x} thread {thread} held {held:?}");
         eprintln!("os: mutex unlock refused {code:#x}: {mutex}");
     }
-    code
 }
 
 fn traced() -> Option<u64> {

@@ -126,3 +126,94 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
         }
     }
 }
+
+/// Guest memory the test writes between two draws, as the guest's CPU does.
+struct Changing(Mutex<Vec<u8>>);
+impl GuestAccess for Changing {
+    fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        let held = self.0.lock().expect("memory");
+        let at = address as usize;
+        bytes.copy_from_slice(&held[at..at + bytes.len()]);
+        Ok(())
+    }
+    fn write(&self, _: u64, _: &[u8]) -> Result<(), RegistryError> {
+        unreachable!()
+    }
+}
+
+/// FLWIN C2 (docs/waves/FLWIN.md R2.5): a small read-only buffer is copied as its draw is
+/// built. Two draws of one submission read the same constant buffer, and the guest writes it
+/// between them: each draw holds the bytes as they were when it was built, and the second's
+/// copy is not the first's again.
+#[test]
+fn a_copied_buffer_is_each_draws_own_snapshot_across_a_guest_write() {
+    let mut resources = ResourcePlan::default();
+    resources.buffers.push(shader::BufferResource {
+        value: ValueId(0),
+        location: WordPath::user_data(0),
+        stored: false,
+        descriptor: None,
+        descriptor_set: 0,
+        binding: 3,
+    });
+    let module = Arc::new(Module {
+        reads: Plan::bindings(&resources),
+        image_reads: Plan::images(&resources),
+        stream_reads: Plan::default(),
+        untyped_reads: Plan::default(),
+        resources,
+        gds: None,
+        writes_color: false,
+        spirv: Vec::<u32>::new().into(),
+        inputs: Vec::new(),
+    });
+    // A V# of 64 bytes at 0x1000 (no stride: `records` bytes).
+    let stage = Stage {
+        module,
+        hash: 0,
+        user_data: vec![0x1000, 0, 64, 0],
+        fetch: None,
+    };
+    let memory = Changing(Mutex::new(vec![0x11; 0x2000]));
+    let host = crate::services::platform::HostSpans::new().copying(true);
+    assert!(
+        host.copies(64),
+        "a 64-byte buffer is copied on a card with its own memory"
+    );
+    let mut pool = Pool::default();
+    let mut built = Vec::new();
+    for fill in [0x11u8, 0x22] {
+        memory.0.lock().expect("memory")[0x1000..0x1040].fill(fill);
+        // Each draw begins as `request_draw` begins it.
+        pool.draw_begins();
+        let device: bound::Device = (&|_| None, &|_| None, &host, None);
+        let bound = bound::bound(&stage, &memory, device, &mut pool).expect("bindings");
+        let [(3, Bound::Storage(bytes))] = bound.as_slice() else {
+            panic!("the buffer is copied: {:?}", bound.len())
+        };
+        built.push(bytes.clone());
+    }
+    assert_eq!(
+        built[0],
+        vec![0x11; 64],
+        "the first draw keeps the bytes before the write"
+    );
+    assert_eq!(
+        built[1],
+        vec![0x22; 64],
+        "the second draw sees the guest's write"
+    );
+}
+
+#[test]
+fn only_a_card_with_its_own_memory_copies_and_only_small_buffers() {
+    use crate::constants::overlap::COPIED_BUFFER_MOST;
+    let spans = |local| crate::services::platform::HostSpans::new().copying(local);
+    assert!(spans(true).copies(COPIED_BUFFER_MOST));
+    assert!(!spans(true).copies(COPIED_BUFFER_MOST + 1));
+    assert!(
+        !spans(false).copies(64),
+        "a device sharing the host's memory binds in place"
+    );
+    assert!(!crate::services::platform::HostSpans::new().copies(64));
+}

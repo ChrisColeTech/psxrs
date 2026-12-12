@@ -9,6 +9,14 @@ mod constants;
 mod lift;
 mod services;
 
+/// The GPU command thread makes and frees tens of thousands of small buffers a frame, and the
+/// recorder thread frees what it made; with the system heap that was 9 of 38 samples of the
+/// command thread at First Light's pier (docs/waves/FLWIN-SPEED.md C3d). Windows only: the
+/// Mac's allocator is not the one measured.
+#[cfg(windows)]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let exe = std::env::current_exe().ok();

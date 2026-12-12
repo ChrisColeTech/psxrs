@@ -5,11 +5,14 @@ use ash::{Entry, Instance, vk};
 use super::device_features::Supported;
 use super::device_order::Place;
 use super::pipeline_cache::PipelineCache;
-use super::resources::{ImagePool, MemoryPool};
+use super::resources::{ImagePool, MemoryPool, TimestampPools};
 use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
 pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
+    if error == vk::Result::ERROR_DEVICE_LOST {
+        super::device_fault::lost(operation);
+    }
     Error::Vulkan {
         operation,
         code: error.as_raw(),
@@ -67,6 +70,8 @@ pub(crate) struct Context {
     /// (`resources/image_pool.rs`, `memory_pool.rs`).
     pub images: ImagePool,
     pub image_memory: MemoryPool,
+    /// The timestamp query pools its `Commands` share (`resources/timestamp_pools.rs`).
+    pub timestamps: TimestampPools,
 }
 
 impl Context {
@@ -138,6 +143,7 @@ impl Context {
                 pipeline_cache: parts.pipeline_cache,
                 images: ImagePool::default(),
                 image_memory: MemoryPool::default(),
+                timestamps: TimestampPools::default(),
             }),
             Err(error) => {
                 // SAFETY: instance was created above and no device escaped on failure.

@@ -15,6 +15,7 @@ pub use prepare::{
 };
 pub mod registers;
 pub mod tiling;
+pub mod timestamps;
 
 pub const PHYSICAL_DEVICE_INDEX: usize = 1;
 /// A run's GPU by PCI bus, in hex as `nvidia-smi` writes it ("02", "04"); bus 04 when unset.
@@ -143,8 +144,13 @@ pub const FULL_DRAW_BYTES: u64 = KEPT_DRAW_BYTES - DRAW_CHUNK_BYTES;
 
 /// The most memory that buffers kept for draws' reads may hold, counted by their capacity.
 pub const READ_POOL_BYTES: usize = 256 << 20;
-/// And the most buffers it keeps, so that finding one stays short.
-pub const READ_POOL_BUFFERS: usize = 256;
+/// And the most buffers it keeps. Sized for First Light's heavy pier frame (FLWIN-SPEED C3):
+/// about 2,700 draws and 25,000 takes a frame, about 10 a draw, and up to 640 queued draws
+/// (`recorder.rs`) hold theirs until they are recorded, so about 6,400 are out at once and as
+/// many come back together. 256 kept made most takes allocate and most returns free.
+pub const READ_POOL_BUFFERS: usize = 16_384;
+/// The least capacity the pool makes or keeps: smaller buffers are size class 6 (64 bytes).
+pub const READ_POOL_SMALLEST: usize = 64;
 
 /// The full-screen copy: RGBA8 in, RGBA8 out, one triangle.
 pub const COPY_FORMAT: ash::vk::Format = ash::vk::Format::R8G8B8A8_UNORM;

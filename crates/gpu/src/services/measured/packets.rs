@@ -16,6 +16,11 @@ pub(crate) fn packet<T>(opcode: u8, body: &[u32], work: impl FnOnce() -> T) -> T
         EVENT_WRITE_END_OF_PIPE | EVENT_WRITE_END_OF_SHADER => Span::Fences,
         WAIT_REGISTER_OR_MEMORY => Span::MemoryWaits,
         INCREMENT_DRAW_COUNTER | WAIT_ON_CONSTANT_COUNTER => Span::ConstantEngine,
+        DISPATCH_DIRECT => Span::Dispatches,
+        SET_CONFIG_REGISTER
+        | SET_SHADER_REGISTER
+        | SET_CONTEXT_REGISTER
+        | SET_USER_CONFIG_REGISTER => Span::RegisterWrites,
         ACQUIRE_MEMORY | EVENT_WRITE | PFP_SYNC_ME => {
             let point = match opcode {
                 ACQUIRE_MEMORY => Point::Cache,

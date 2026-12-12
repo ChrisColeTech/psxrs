@@ -90,7 +90,7 @@ impl DispatchState {
             store::compile(store.as_deref(), binary, key.2)
                 .map_err(|error| format!("the wave model refuses it: {error}"))
         };
-        let compiled = waves.entry(key.clone()).or_insert_with(|| compile(binary));
+        let compiled = waves.entry(*key).or_insert_with(|| compile(binary));
         let mut module = match compiled {
             Ok(module) => &*module,
             Err(refusal) => return Ok(Some(refusal.clone())),
@@ -102,7 +102,7 @@ impl DispatchState {
         // waits for it there (`platform/wave_flight.rs`).
         let numbers = texel_numbers(module, user, memory)?;
         if !numbers.0.is_empty() || !numbers.1.is_empty() {
-            let wanted = (key.clone(), numbers);
+            let wanted = (*key, numbers);
             let compiled = numbered.entry(wanted.clone()).or_insert_with(|| {
                 let mut binary = binary.clone();
                 (

@@ -13,7 +13,8 @@ fn range(address: u64, bytes: u64, stored: bool) -> LaneRange {
 
 #[test]
 fn copied_writable_overlap_is_rejected_in_either_direction() {
-    for (at, bytes) in [(100, 100), (120, 20), (50, 75), (190, 20)] {
+    // The same range (100, 100) shares one slot: `the_same_range_twice_is_not_an_alias`.
+    for (at, bytes) in [(100, 96), (120, 20), (50, 75), (190, 20)] {
         let read = range(100, 100, false);
         let write = range(at, bytes, true);
         assert!(copied_alias(&read, &write, true));
@@ -46,4 +47,21 @@ fn an_overflow_cannot_disguise_a_copied_writable_alias() {
         &range(0, 16, true),
         true
     ));
+}
+
+/// One range bound twice, read and stored, shares one slot when copied: no alias to refuse.
+#[test]
+fn the_same_range_twice_is_not_an_alias() {
+    let (read, stored) = (range(100, 100, false), range(100, 100, true));
+    assert!(!copied_alias(&read, &stored, true));
+    assert!(!copied_alias(&stored, &stored, true));
+    assert!(
+        copied_alias(&read, &range(100, 96, true), true),
+        "not the same range"
+    );
+    // Their shared slot is copied once each way: only its first place copies.
+    let mut seen = Vec::new();
+    let first = [0x100, 0x200, 0x100, 0x300, 0x200]
+        .map(|slot| super::super::copies::first_at(&mut seen, slot));
+    assert_eq!(first, [true, true, false, true, false]);
 }
