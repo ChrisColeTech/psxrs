@@ -18,6 +18,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### FLWIN-BASE — 2026-12-12, Windows lead
+
+Bus 04 released after all PIDs exited. FLWIN-BASE, First Light lift, 340 s (420 s outer limit):
+`py scripts/play.py firstlight-play --exe games/FirstLight/FirstLight.exe --bus 04 --seconds 340 --label flwin-base`
+with `PYTHONDONTWRITEBYTECODE=1`. Own only the launched harness and its player and lift
+children: py 65104, Python 66120, player 27432, lift 61236. Stop on hang/device loss.
+`78774cb75`: 175/175 steps, player exit 0, harness exit 1 (32 F6 unlock refusals and
+lift-image exit 1). Light pier gameplay 259–319 s: 41.68 fps, median/p95 22.25/31.51 ms,
+~1,058 draws/frame. No heavy-pier claim. See `waves/FLWIN-BASE.md`.
+
 ### Active resource allocation — core gameplay roadmap (docs/11), 2026-12-03
 
 **FPS goal (owner, 2026-12-03): 60 fps for both Neptunia (CUSA29604) and Tetris Forever
