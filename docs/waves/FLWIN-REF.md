@@ -1446,7 +1446,32 @@ load 14 to 19 %:
   work then the device's, one after the other.
 - The waits the lock used to hide moved to the command thread's buffer end (134 → 1,409 ms
   in 10 s), which is also off the frame's path.
-- **Kept:** the stages' cost falls and nothing regresses. The pier proper is measured next.
+- The pier proper was measured next.
+
+**The pier proper, runs hv-1 to hv-4,** 340 s each, the same hosts. Since the films play, the
+pier's gameplay is at 240 to 335 s.
+
+| Run | Host | Late-window fps, median (draws) | Looks µs a draw | Reads + binds µs a draw | Load |
+|---|---|---|---|---|---|
+| hv-1 | merged | 40.8, 22.9 ms (1,068 light) | 8.5 | 8.6 + 1.6 | 21 % |
+| hv-2 | change | 39.5, 23.3 ms (1,054 light) | 8.8 | 7.8 + 1.6 | 21 % |
+| hv-3 | merged | 36.5, 25.6 ms (1,046 light) | 9.9 | 10.2 + 1.9 | 48 % (another agent's build) |
+| hv-4 | change | **23.1, 40.2 ms (2,580 heavy)** | 9.0 | 8.0 + 1.7 | 22 % |
+
+- **Light pier:** 39.5 fps with the change, against 40.8 (and 36.5 under load) without. No
+  gain.
+- **Heavy pier:** reached once (hv-4, with the change), at **23.1 fps**, 15.6 µs of frame a
+  draw. Each stage costs about 9 to 9.7 µs a draw there. Even the slower stage (2,580 × 9.7
+  µs ≈ 25 ms) is less than the frame (40 ms), so the heavy pier is not set by a binding
+  stage either. It is the CPU-then-device chain of the one frame in flight, as at the middle
+  pier.
+- **F2's change is disproved and reverted (`179ff045`):** the stages' cost fell, but no
+  frame rate moved.
+
+**F2 result.** On the merged tree the heavy pier runs at 23 fps (it was 20 to 22 in round 4),
+and neither binding stage sets its frame. What sets it is the frame's serial chain: the title
+waits for each frame's end of pipe before it builds the next, so the CPU's work and the
+device's do not overlap across frames.
 
 ### Movies on Windows (lead's question): refused, no decoder
 
