@@ -142,6 +142,8 @@ drawn target itself (a depth image, padded sides, and for `0x8fd9d0000` a new ta
 zeros, `stored_larger.rs`; that one and `0x8fc9e0000` are only written by the module).
 Until the two agree, differences are judged in the game through `PSXRS_DIAG_MODULE_SWAP`
 (a walk an experiment) and the bench's numbers below are given as the bench's only.
+(Step 4 found later that on `dev6-0-rec3` the bench is the game's time times 1.225 for
+three modules of very different cost: its ratios hold, its milliseconds do not.)
 
 **The dispatch's output is not the same from run to run on one binary.** Two runs of the
 base module on `dev6-0-rec2` with `PSXRS_DIAG_D2_DUMP`: the two images it writes
@@ -150,3 +152,263 @@ the runs in 2 dwords, and the buffer it updates atomically (`0x8edc0c000`, 25,68
 changed) in 3,221. So "bit-equal to the base's" cannot be shown for this kernel beyond
 "no further apart than two runs of the base"; the lists are built by atomic counters in
 the order the device runs the threads.
+
+### Step 2: the guards on stores, atomic updates and shared words
+
+What the emitter writes today (`draw.rs`, `updates.rs`, `shared.rs`):
+
+- a buffer store (`store_dword`) and a buffer's atomic update (`update_dword`): the index
+  selected (the dword inside the range, else 0), then the store or update in a block
+  entered where the guard and the bound hold. One select;
+- a shared word (`shared_word`): the index selected, the load, the value selected (two
+  selects, as a buffer load was before DEV5-FL); a shared store or update
+  (`shared_effect`): the index selected, the access chain outside the block;
+- a guest word (`guest_word.rs`): no module the pier's frame runs has one (no
+  `PhysicalStorageBuffer` in any of the 74 compute modules or the draw modules of the
+  walk's swap folder), so no form of it can be measured on real inputs here. Not touched.
+
+The candidate forms keep D4 exactly (an access past the range touches nothing, a load
+reads 0): **shared loads** in a block entered only inside the array, 0 by `OpPhi`, no
+select; **stores and updates** with the index not selected and the access chain inside the
+block the condition already guards. Both are edits of the module's SPIR-V (scratch
+`dev6/guardedit.py`, each output through `spirv-val`), so nothing was built for them
+before they measured.
+
+What the modules hold. The lighting module (`cc8675341bf06826.spv`, 58,282 words: 8
+loops, 17 barriers, 881 selects of which the forms above are 63): 20 shared loads, 17
+shared stores, 6 shared updates, 20 buffer updates (`OpAtomicAnd`/`OpAtomicOr`), no buffer
+store. Of the 881 modules of the walk's swap folder, 78 hold a store or update with a
+selected index (3 to 91 each); only the two lighting modules and two others hold a shared
+load of this form.
+
+On the bench (lighting record `dev6-0-rec3`, ten runs each, the bench's own numbers):
+
+| Module | dispatch, median ms |
+|---|---:|
+| as translated (two runs of ten) | 9.35, 9.35 |
+| stores and updates without the select, shared loads in a block | 9.40 |
+
+and on `dev6-0-rec2` (base 9.33, 9.33): shared loads in a block 9.40; shared loads with no
+bound at all 9.19; stores and updates without the select 9.35; both forms 9.39. **No form
+is faster on the bench**, and no bound at all on the 20 shared loads is 1.5% (inside two
+runs' spread of one module here: 9.03 to 9.44).
+
+In the game, which decides: `dev6-2-forms`, the base binary and image with both forms
+swapped into all 78 modules (`PSXRS_DIAG_MODULE_SWAP`; the log has `lane swap: ...
+replaced` for 78 distinct modules), two traces. Device ms a frame, base (`dev6-0-base`)
+and the forms, at 285 s and 345 s:
+
+| Encoders | base | both forms |
+|---|---:|---:|
+| the lighting lane (sum a frame) | 7.51, 7.70 | 7.75, 7.57 |
+| the lighting lane (median encoder) | 7.61, 7.62 | 7.67, 7.64 |
+| the long run of small dispatches (median encoder) | 4.24, 4.26 | 4.28, 4.31 |
+| the other dispatch encoders | 1.80, 1.86 | 1.91, 1.88 |
+| render passes | 14.20, 14.52 | 14.63, 14.12 |
+| **the device busy** | 28.90, 29.67 | 29.81, 28.72 |
+
+**Disproved: no encoder is shorter** (the lane and the long run are each 0.02 to 0.06 ms
+longer by their medians, inside the traces' spread). By the wave's own falsifier nothing
+was built: the emitter keeps its forms, and no image was made with them. The walk did its
+49 steps and its pier median was 50.05 ms (base 49.9); it ended `failed` on `lift guest
+halted (exit 1)` in `game/lift-run.log` at the close, which the base walk did not show
+(not looked into: the swapped modules were an experiment's, not a build's).
+
+Why the load's form helped DEV5-FL and these do not is not shown; what differs is that
+DEV5-FL's gain needed the buffer's length asked once at entry as well as the branch (its
+step 2: the branch alone 4.50 against 4.36 ms), and these accesses already use the entry
+length or a constant one.
+
+### Step 4 (measured before step 3's records were in): the lighting kernel and its barriers
+
+Not built. What was measured, in the game and on the bench, and the design it supports.
+
+The module edited as SPIR-V (scratch `dev6/spvedit.py`, each through `spirv-val`) and run
+in the game by swap, one 4 s trace at 300 s each, the player stopped after it
+(`dev6-x-nobar`, `dev6-x-trunc`: the picture of those walks is wrong by intent), beside
+the bench on `dev6-0-rec3`:
+
+| The lighting module | the game, median encoder | bench, median | bench / game |
+|---|---:|---:|---:|
+| as translated | 7.63 ms | 9.35 ms | 1.225 |
+| no barrier at all | **4.79 ms** | 5.86 ms | 1.223 |
+| nothing run after its last barrier (the cull and lists) | **1.32 ms** | 1.62 ms | 1.227 |
+| that, with no barrier | | 1.21 ms | |
+| one barrier kept (the 1st) | | 8.98 ms | |
+| the per-pixel loops (5 to 8) left after one turn | | 7.33 ms | |
+| every loop left after one turn | | 6.83 ms | |
+
+- **The bench is the game's dispatch times 1.225**, the same factor for three modules
+  whose times differ fivefold (1.223 to 1.227). So on a record that holds the frame's
+  targets the bench is good for ratios to under 1%, and its 22% is the bench's own (not
+  found; the device is idle between its runs, where the game keeps it busy 29 of 50 ms).
+  The earlier 5% under was that factor and too little work together.
+- **The barriers are 2.84 ms of the lane's 7.63 in the game** (DEV4-FL: 3.6 of 8.9 on its
+  bench). Any one of them costs nearly all of it (bench: 8.98 with one, 9.35 with 17).
+- **The cost is in the half that has no barrier.** The cull and lists, which hold all 17
+  barriers, are 1.32 ms; without them 1.21 / 1.225 = 0.99 ms: their barriers cost them
+  0.3 ms. The per-pixel half is 7.63 - 1.32 = 6.31 ms in the kernel as it is and
+  4.79 - 0.99 = 3.80 ms in a kernel with no barrier: **2.5 ms is what the per-pixel half
+  pays for sharing a kernel with a barrier**, as DEV4-FL inferred. It is not the live
+  values kept across a barrier (the first barrier, 270 lines into the function, costs what
+  the last does).
+- **With the frame's targets the per-pixel loops do turn**: left after one turn the
+  dispatch is 7.33 ms on the bench, 22% less. DEV4-FL's "leaving every per-pixel loop
+  after one turn changes nothing" was the record without the G-buffer. (DEV3-FL's step B,
+  early exits in the game, stands: it was measured in the game.)
+
+So a kernel cut at the last barrier is worth, in the game's milliseconds: the first
+dispatch 1.32, the second 3.80 if it starts from carried values (**5.1 ms against 7.6,
+-2.5 ms**), or 4.79 if it runs the first half again without its effects (**6.1 ms,
+-1.5 ms**), less what the carrying costs.
+
+**What the cut has to carry** (the module's last barrier is at line 6,793 of 12,994 of
+its listing; scratch `dev6/live.py`, `impure.py`):
+
+- 111 values made before the cut are used after it, and 159 of the function's 189
+  variables. Of the 111, 32 depend on nothing the kernel writes, 17 on loop phis alone,
+  and **62 on a load of shared memory**. Carried as they are that is 62 dwords for each
+  of 2.09 million threads, 518 MB a frame: not a buffer to write and read in a frame.
+- The group's shared memory is 1,792 dwords (7 KiB a group, 58 MB for the 8,160 groups).
+  Its accesses by barrier phase: counters at dwords 0, 123, 128, 255 (atomic adds in
+  phases 9 and 10), depth bounds at 384 and 385 (atomic min and max, phases 6 and 7), 386,
+  four lists at byte offsets 4, 496, 516 and 1,024 (stored in phases 9 and 11), and five
+  runs of one dword a thread at 1,548, 2,572, 3,596, 4,620 and 5,644. After the cut the
+  kernel loads the lists, a counter and its own thread's dwords, and stores only its own
+  thread's dwords (5,644 and 4,620).
+- Every load of shared memory before the cut is in a later phase than every store or
+  update of the dwords it reads (phase 5 and 14 read the thread's dword stored in phase
+  4; phase 9 reads 384 to 386, last written in phases 6 to 8; phase 12 reads the counters
+  and lists of phase 9), and no value used after the cut depends on what an atomic update
+  found. No barrier is inside a loop.
+
+**The design this supports** (for the next wave; nothing of it is in the tree):
+
+1. Two dispatches for a program whose last barrier is outside every loop and branch.
+   The first is the program up to that barrier, then each thread copies its share of the
+   group's shared memory into a scratch buffer (group index times the array's dwords).
+2. The second is the whole program with no barrier, the first half's stores, updates and
+   image writes left out, and every access of shared memory an access of that buffer at
+   the group's base. Values the second half needs are computed again by the first half's
+   own instructions; nothing a thread holds is carried.
+3. It is sound only where each shared load before the cut that the second half depends on
+   reads dwords no later or same-phase store or update can touch, and where no needed
+   value depends on an update's result. That needs the barrier phase of every shared
+   access (straight-line here), a slice of the first half by what the second needs, and
+   a proof that two shared indices differ (constants; one dword a thread at different
+   bases; a list index against a thread's dword cannot be told apart statically, so a
+   load like that must be outside the slice or the program is not cut). A program that
+   fails any of it stays one dispatch.
+4. Cost by the table: 1.32 + 4.79 ms and the copy of 58 MB, against 7.63.
+
+Why it was not built here: it is a translator pass (phases, slice, alias rule), a second
+module and pipeline a program, a scratch binding in the lane path and the ordering of the
+two dispatches, each with tests; the measurements above were what this wave's time
+bought. The bench can now judge it (ratios to 1%), and its outputs can be compared with
+the base's to within the base's own run-to-run difference (2 dwords of 7.47 million).
+
+### Step 3: the small dispatches
+
+Nothing built; the limiter was found and it is not the one expected.
+
+**What a frame holds** (`dev6-0-disp`, `PSXRS_DIAG_DISPATCH_TIMES=1`, each dispatch
+alone): about 400 dispatches a frame. Program `5b1e2375` 93 to 130 a frame (groups 1 to
+11 by 1 by 1, 51 us alone); `e7705c9f`, `211503c1`, `53062fec`, `3b94cbd9` about 32 a
+frame each (42 to 48 us alone); `929b8015`, `ed937c25`, `1418d3f2` and two more 15 to 18
+each; one wave-model dispatch of 15 by 15 groups, 0.7 ms. All 73 small modules are
+`LocalSize 64 1 1`. The long encoder of the trace is `vkCmdDispatch` alone.
+
+**Each of the eight most frequent, recorded at the pier and run alone on the bench**
+(`dev6-3-recsmall`, records `rec-small/`; 30 runs, median us; "trivial" is the module with
+its body skipped after the entry's variables, so the dispatch, its bindings and the
+pipeline are all still there):
+
+| Program | module | words | barriers | loops | as translated | no barrier | loops left after one turn | trivial |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `5b1e2375` | `9284ccf4f6620fb8` | 10,345 | 0 | 1 | 56.5 | 57.6 | 26.7 | 4.3 |
+| `e7705c9f` | `9a516d4f1a9f0b5c` | 23,589 | 6 | 3 | 56.5 | 55.5 | 52.7 | 9.5 |
+| `211503c1` | `40aa99339ec293da` | 23,610 | 4 | 2 | 50.8 | 53.1 | | 10.4 |
+| `53062fec` | `92ae92a8886122da` | 19,609 | 8 | 2 | 48.6 | 45.1 | | 6.7 |
+| `3b94cbd9` | `3b3517c47e8c962e` | 19,592 | 8 | 2 | 44.3 | 45.0 | | 6.2 |
+| `929b8015` | `2cb6084746a92ad9` | 13,673 | 0 | 0 | 30.7 | 30.0 | | 6.1 |
+| `ed937c25` | `556ff5d9ffd00d5d` | 23,237 | 10 | 3 | 53.6 | 56.7 | | 6.5 |
+| `1418d3f2` | `6994316c438d10ac` | 22,049 | 6 | 2 | 50.0 | 46.9 | | 10.2 |
+
+(The bench's times alone are the game's times alone to about 10%: 56.5 against 51 us for
+the first.)
+
+- **The time is the body's**: a dispatch that binds the same and runs nothing is 4 to
+  10 us, the body 25 to 50 us more. The fixed cost of a dispatch, which the summary of
+  the dispatch times suggested (every program near 50 us whatever its size), is a fifth
+  or less.
+- **Barriers are not it here**: with none, each is within its own spread (-3.5 to
+  +3.1 us). DEV4-FL's barrier finding belongs to the lighting kernel's 256-thread groups.
+- **Loops are half of one program and little of another**: `5b1e2375` 56.5 to 26.7,
+  `e7705c9f` 56.5 to 52.7.
+- Without loops the time follows the module's size, 2.2 to 2.6 us for 1,000 words of
+  SPIR-V (26.7 for 10,345; 30.7 for 13,673; 52.7 for 23,589), for one group of 64 threads
+  as for eleven. That is what a thread running every instruction of a flattened body
+  costs, or one cache miss a buffer load; which of the two was not separated.
+
+**In the game** (`dev6-x-smalltriv`: 72 of the 73 modules given the trivial body by
+swap, one trace at 300 s; the picture is wrong by intent): the long dispatch encoder is
+gone (none over the threshold), all dispatch encoders but the lane are 0.95 ms a frame
+against 4.3 + 1.8 = 6.1, and **the device is busy 23.82 ms a frame against 28.90 and
+29.67**: the small programs' bodies are 5.2 to 5.5 ms of the device frame, and what is
+left of them with no body, under 1 ms.
+
+So for the 4.5 + 2 ms the limiter is neither the number of dispatches, their barriers,
+nor the form of their guards (step 2 swapped these same modules): it is how long one
+thread takes through a body of 10 to 24 thousand words. The next step is to cut what a
+body executes: which half of a body is the cost (buffer loads against arithmetic) by
+cutting one module at points along it on the bench, which now answers in a minute a
+program, then the translator change that removes it. Not started here.
+
+### Step 5: DEV5-FL's leftovers
+
+**(a) The passes its pass-continuation step joined.** From the two pass lists DEV5-FL's
+walks left (`PSXRS_DIAG_PASS_LIST=312:1500`, about one pier frame each:
+`build/play/20261211-220150-dev5-0-base`, 143 passes listed, and
+`20261212-001537-dev5-4-seapass`, 132). A pass that began for "a part copy" whose one
+part is the draw's own depth target (`parts [(86b218000, 780, 438, n)]` with
+`depth Some(86b218000)` and `86b218000` among the sampled targets) is a draw sampling a
+copy of the depth it tests against. In the base's list those are, by the words of the
+draw's vertex and pixel modules:
+
+| Draws | colour targets | passes before | after | joined |
+|---|---|---:|---:|---:|
+| 1,319 with 2,125, 2,125, 1,269, 1,269 | the five G-buffer targets | 4 | 1 | 3 |
+| 9,102 with 29,786 | `8fc9e0000` | 1 | 0 (in the pass before) | 1 |
+| 3,096 with 25,916 (two draws) | `8fc9e0000` | 2 | 1 | 1 |
+| the sea: 40,598 with 42,573 (two), 34,794 with 42,586 (eight) | `8fd9d0000` | 10 | 1 | 9 |
+
+**14 named**, each of that kind by its list line, and in the base's list each copy's
+write count is one more than the draw before's (`12d`, `12e`, `12f`, `130`: step 4's
+defect, every attached draw counted as a write), so after step 4 they share one copy and
+after step 5 one pass. The last walk's list has one such pass where the first group's
+four were, none for the 29,786-word draw, one for the 25,916-word pair and none for the
+sea (it is inside the pass before). Not joined, as they should not be: two draws of 2,396
+with 3,387 and eight of 1,276 with 6,128, whose copies are of a target they also write
+(a new count each), and the pair 5,610 with 2,454 (a depth write between them).
+The traces' 17 (144.7 and 142.8 passes a frame before, 126.4 and 126.8 after) is 14 and
+the difference between two walks' frames: the two listed frames differ by 11, with three
+more passes for "other attachments" in the later one (68, 71), and DEV4-FL saw 1 to 4
+passes between walks of one binary. No draw of another kind was joined.
+
+**(b) The five `platform::render` device tests that fail on MoltenVK.** Run on this
+base (`PSXRS_VULKAN=1 cargo test -p gpu --lib platform::render`, MoltenVK): 107 passed,
+5 failed. Each read with `git log` and `git blame`; none was run on 4de3b2d3.
+
+| Test | fails at | what it asserts | did DEV5-FL touch it |
+|---|---|---|---|
+| `depth_ranges::draws_that_differ_only_in_their_depth_range_have_their_own_pipelines` | `tests/depth_ranges.rs:68`, `assertion failed: first.context.supported.unrestricted_depth_range` | the device has `VK_EXT_depth_range_unrestricted` | no: MoltenVK does not offer it; test last changed a28f6d4c (12-10) |
+| `depth_ranges::draws_that_differ_only_in_their_depth_clamp_have_their_own_pipelines` | `tests/depth_ranges.rs:78`, `...supported.depth_clamp_control` | the device has `VK_EXT_depth_clamp_control` | no: the same |
+| `depth_bias::a_conservative_draw_is_made_and_covers_what_the_plain_one_does` | `tests/depth_bias.rs:55`, `...supported.extras.conservative_raster` | the device has conservative rasterisation | no: the same; test last changed a15a36c9 (a merge, 12-11) |
+| `stored_surfaces::tests::a_store_through_the_srgb_view_is_refused_by_name` | `tests/stored_srgb.rs:224`, `refused: []` | a dispatch's store to an `R8G8B8A8_SRGB` target is an error | no: the dispatch is not refused on MoltenVK; `stored_surfaces.rs`, `storage_images.rs` and the test are the same files at 4de3b2d3 and here |
+| `barriers::a_draw_samples_its_own_depth_only_read_only` | `tests/barriers.rs:46`, `sampling its own depth: [Recorded { ... layouts: [DEPTH_STENCIL_ATTACHMENT_OPTIMAL, TRANSFER_SRC_OPTIMAL] ...` | a draw sampling the depth it tests against moves the target to `DEPTH_STENCIL_READ_ONLY_OPTIMAL` | the test's 18 lines are b2d9f0e2's, unchanged; it fails because on Metal the plane is copied instead (`part_shown.rs`, M7, 8e92bf15), which is before DEV5-FL. DEV5-FL changed which draws share that copy and continue the pass (`attach.rs`, `depth_read.rs`, `pass.rs`), not that the first such draw copies: by reading, not by a run of the older tree |
+
+Three assert a device feature MoltenVK lacks and would be skips, not failures, if the
+tests asked first; two assert the path of a device that is not Metal's. None is DEV5-FL's.
+
+**(c) `PSXRS_DIAG_DRAW_BURST` removed** (commit `4ff0769a`): `execute_draw_record` takes
+the repeat count alone, a run is the one draw.
