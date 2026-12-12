@@ -55,6 +55,19 @@ pub trait GuestAccess: Send + Sync {
     fn sections_for(&self, _address: u64, _length: u64) -> Option<&dyn sections::GuestSections> {
         self.sections()
     }
+
+    /// For device work that only reads `[address, address + length)` and is sent after this
+    /// call: has `queue` put each pending 32-bit write that reaches the range (address, word)
+    /// on the device's queue ahead of that work, in order, in place of settling them. False
+    /// when one can't be, or `queue` refuses one: the caller takes `sections_for`.
+    fn queue_pending(
+        &self,
+        _address: u64,
+        _length: u64,
+        _queue: &mut dyn FnMut(u64, u32) -> bool,
+    ) -> bool {
+        false
+    }
 }
 
 /// A registered display buffer: where its texels are and how they are stored.

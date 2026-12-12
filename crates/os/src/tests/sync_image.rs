@@ -54,6 +54,39 @@ fn a_new_mutex_is_a_sealed_free_slot_the_console_names_never_mark() {
     assert_eq!(word(&fixture, address, WORD), 0);
 }
 
+/// inFAMOUS First Light's start-up (docs/waves/FAULT-FL.md, fault 1): a function that locks and
+/// unlocks a mutex is called by a thread that holds it, and no answer is read. The console's
+/// answers, which are these, end in EPERM for the outer unlock: the title's own, so it is
+/// not counted among the refusals that are reported (32 lines at every start-up before). An
+/// unlock no relock explains is still counted.
+#[test]
+fn the_unlock_a_refused_relock_leaves_over_is_the_titles_own() {
+    const DEADLOCK: u64 = 0x8002_000b;
+    let fixture = Fixture::new();
+    fixture.ok(1, MUTEX_INIT, &[HANDLE, 0]);
+    let unlock = |thread| fixture.call(thread, UNLOCK, &[HANDLE]).unwrap();
+    let refusals = || fixture.1.refusals.load(Ordering::SeqCst);
+    for _ in 0..40 {
+        fixture.ok(18, LOCK, &[HANDLE]);
+        assert_eq!(fixture.call(18, LOCK, &[HANDLE]).unwrap(), DEADLOCK);
+        fixture.ok(18, UNLOCK, &[HANDLE]);
+        // The mutex is free from here, as on the console: another thread takes it.
+        fixture.ok(1, LOCK, &[HANDLE]);
+        assert_eq!(unlock(18), NOT_PERMITTED, "the outer unlock");
+        fixture.ok(1, UNLOCK, &[HANDLE]);
+    }
+    assert_eq!(refusals(), 0);
+    // One more unlock than the relock left over, another thread's, and one after a trylock
+    // (BUSY, which leaves none): each is reported.
+    assert_eq!(unlock(18), NOT_PERMITTED);
+    assert_eq!(unlock(7), NOT_PERMITTED);
+    fixture.ok(18, LOCK, &[HANDLE]);
+    assert_eq!(fixture.call(18, TRYLOCK, &[HANDLE]).unwrap(), BUSY);
+    fixture.ok(18, UNLOCK, &[HANDLE]);
+    assert_eq!(unlock(18), NOT_PERMITTED);
+    assert_eq!(refusals(), 3);
+}
+
 #[test]
 fn a_condition_is_a_sealed_slot_that_destroy_frees() {
     let fixture = Fixture::new();

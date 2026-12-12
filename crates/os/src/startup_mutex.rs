@@ -9,6 +9,7 @@
 
 pub mod image;
 pub mod make;
+pub(crate) mod object;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -147,7 +148,12 @@ fn lock(
             if deadline.is_none()
                 && (!blocking || object.kind == ERROR_CHECK || object.kind == ADAPTIVE)
             {
-                return Ok(Value::Integer(if blocking { DEADLOCK } else { BUSY }));
+                if !blocking {
+                    return Ok(Value::Integer(BUSY));
+                }
+                // A title that goes on to unlock twice gets EPERM for the second (`object.rs`).
+                object.relocked(thread);
+                return Ok(Value::Integer(DEADLOCK));
             }
         }
         if !blocking {
@@ -174,7 +180,8 @@ fn unlock_mutex(args: &dyn Args, state: &State) -> Result<Value, RegistryError> 
     let mut values = objects(state, "scePthreadMutexUnlock")?;
     let holds = |object: &&mut crate::startup_sync::MutexObject| object.owner == thread;
     let Some(object) = values.mutexes.get_mut(&address).filter(holds) else {
-        return Ok(Value::Integer(image::refused(&values, address, thread)));
+        let code = image::refused(state, &mut values, address, thread);
+        return Ok(Value::Integer(code));
     };
     object.depth -= 1;
     if object.depth == 0 {

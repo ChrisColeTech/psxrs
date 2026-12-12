@@ -46,6 +46,8 @@ pub(crate) struct WaveStream {
     /// Dispatches recorded in the open run.
     pub queued: u64,
     sent: Vec<Run>,
+    /// The last run sent: its proof says every run sent so far has ended (`queue.rs`).
+    pub last: Option<crate::services::completion::Done>,
     spare: Vec<Run>,
     made: u64,
     /// What every run since the last retirement may write, and their labels and copies.
@@ -79,6 +81,7 @@ impl WaveStream {
             open: None,
             queued: 0,
             sent: Vec::new(),
+            last: None,
             spare: Vec::new(),
             made: 0,
             writes: Writes::default(),
@@ -186,6 +189,7 @@ impl WaveStream {
         self.queued = 0;
         let sent = run.commands.send(None, None);
         self.sent.push(run);
-        sent.map(drop)
+        self.last = Some(sent?);
+        Ok(())
     }
 }

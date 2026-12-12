@@ -137,6 +137,24 @@ pub(crate) fn lane_ranges(module: &DispatchModule, inputs: &DispatchInputs<'_>) 
     ranges.collect()
 }
 
+/// Where a dispatch of `module` over `ranges` stores, as (address, bytes), for the draws that
+/// read guest memory as they run (`live_reads.rs`): none when one of its stores has no stored
+/// range of its own to name (a formatted store, or the Global Data Share with `gds`), which
+/// may then be anywhere.
+pub(crate) fn lane_stores(
+    module: &DispatchModule,
+    ranges: &[LaneRange],
+    gds: bool,
+) -> Option<Vec<(u64, u64)>> {
+    let named = |binding: u32| ranges.iter().any(|it| it.stored && it.binding == binding);
+    let mut stores = module.accesses().iter().filter(|it| it.stores);
+    if gds || !stores.all(|it| named(it.binding)) {
+        return None;
+    }
+    let reach = |it: &LaneRange| (it.address, it.padded.unwrap_or(0).max(it.bytes));
+    Some(ranges.iter().filter(|it| it.stored).map(reach).collect())
+}
+
 /// The word that tells the module how far before its range `binding` starts, and the step:
 /// a formatted load's start (any byte), or a buffer's offset word (whole dwords).
 fn before_word(module: &DispatchModule, binding: u32) -> Option<(u32, u64)> {

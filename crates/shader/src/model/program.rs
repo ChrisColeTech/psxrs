@@ -71,9 +71,12 @@ pub enum Operation {
     /// Every thread of the group gets here before any goes on, when `group`; otherwise only
     /// this thread's own shared-memory accesses are ordered. The values from `after` on are
     /// computed after it.
+    /// `shared_only`: a group barrier the translator added for shared memory's lockstep
+    /// (`translate/shared.rs`), which need not make buffer and image writes seen.
     Barrier {
         after: u32,
         group: bool,
+        shared_only: bool,
     },
     End,
 }

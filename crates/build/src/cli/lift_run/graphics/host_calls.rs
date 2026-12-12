@@ -83,6 +83,8 @@ pub(super) fn submit(
         Ok(())
     }));
     let job = move || {
+        // What a run puts off lands when its draws are done, not when a later run asks.
+        host.land_as_done(&guest, &events)?;
         for event in host.submit_ahead(&buffers, &*guest)? {
             events(event)?;
         }

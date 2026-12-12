@@ -142,6 +142,7 @@ impl Translator<'_> {
         self.program.block.push(Operation::Barrier {
             after,
             group: false,
+            shared_only: false,
         });
         self.new_stretch();
         Ok(())

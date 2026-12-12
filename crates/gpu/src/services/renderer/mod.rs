@@ -12,6 +12,7 @@ mod compute_dump;
 mod compute_lane;
 mod compute_lane_for;
 pub(crate) mod compute_lane_images;
+mod compute_lane_labels;
 pub(crate) mod compute_lane_run;
 mod compute_lane_times;
 mod compute_record;

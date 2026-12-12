@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use os::GuestAccess;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork};
 use shader::{ShaderBinary, Work, compile_dispatch};
 
@@ -86,17 +85,17 @@ impl DispatchState {
         binary: &ShaderBinary,
         resources: u32,
         groups: [u32; 3],
-        (memory, recorder): (&dyn GuestAccess, &super::recorder::Recorder),
+        (memory, recorder, before): super::live_reads::With<'_>,
         hash: u64,
     ) -> Result<(), Error> {
         let size = binary.registers.workgroup_size;
         let key = (self.codes.number(&binary.code), size, resources);
         self.wrote = true;
         let lane = super::compute_lane::wanted();
-        if lane && self.lane(&key, binary, groups, (memory, recorder), hash)? {
+        if lane && self.lane(&key, binary, groups, (memory, recorder, &mut *before), hash)? {
             return Ok(());
         }
-        let waved = match self.wave(&key, binary, groups, (memory, recorder), hash)? {
+        let waved = match self.wave(&key, binary, groups, (memory, recorder, before), hash)? {
             None => return Ok(()),
             Some(refusal) => refusal,
         };

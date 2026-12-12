@@ -16,8 +16,9 @@ use os::sections::GuestSections;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork, Work};
 
 pub(crate) use super::compute_lane_for::{COMPILES, LaneFor};
-use super::compute_lane_for::{degamma, image_tables, lane_ranges, untyped_formats};
+use super::compute_lane_for::{degamma, image_tables, lane_ranges, lane_stores, untyped_formats};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
+use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
@@ -67,6 +68,7 @@ pub(crate) fn run_lane(
     run: &LaneRun<'_>,
     (guest, sections): (&dyn GuestAccess, &dyn GuestSections),
     device: Option<&mut RenderDevice>,
+    before: super::live_reads::Before<'_>,
 ) -> Result<Lane, Error> {
     let module = run.module;
     let formats = match untyped_formats(module, run.user, guest) {
@@ -145,6 +147,9 @@ pub(crate) fn run_lane(
         }
         None => None,
     };
+    let stored = lane_stores(module, &ranges, gds.is_some());
+    let plain = inputs.images.is_empty() && inputs.samplers.is_empty() && stored.is_some();
+    land_reached((&ranges, plain), guest, runner)?;
     let lane = LaneDispatch {
         key: run.key,
         spirv: inputs.spirv,
@@ -156,6 +161,7 @@ pub(crate) fn run_lane(
     let (ran, images) = match device {
         None if inputs.images.is_empty() && inputs.samplers.is_empty() => {
             let defer = !super::compute_lane_times::wanted();
+            before(None)?; // By its stores alone measured no drop (FPS2-FL step 1).
             (runner.run_lane(&lane, sections, (&mut [], &[]), defer)?, 0)
         }
         None => {

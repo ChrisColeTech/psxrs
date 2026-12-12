@@ -53,6 +53,8 @@ mod resources;
 mod subgroups;
 #[path = "../../../src/services/platform/table_limits.rs"]
 mod table_limits;
+#[path = "../../../src/services/platform/wave_swap.rs"]
+mod wave_swap;
 
 #[allow(unused_imports)]
 pub(crate) use compute::{Binding, Compute};

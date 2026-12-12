@@ -1,6 +1,6 @@
 use super::*;
 use crate::services::completion::Completion;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
 struct Probe(Mutex<Vec<String>>);
@@ -53,9 +53,9 @@ fn overlap_read_and_watch_drain_only_the_required_ordered_prefix() {
             "read 4", "wait 1", "write 8", "read 11", "wait 2", "write 16", "watch 19"
         ]
     );
-    assert_eq!(ordered.queue.lock().unwrap().len(), 1);
+    assert_eq!(ordered.queue.entries().unwrap().len(), 1);
     ordered.settle().unwrap();
-    assert!(!ordered.pending.load(Ordering::Acquire));
+    assert!(!ordered.queue.is_pending());
 }
 
 #[test]
@@ -67,7 +67,7 @@ fn overlap_failed_wait_preserves_unpublished_suffix_and_blocks_memory_access() {
     add(&ordered, &probe, 24, 3, false);
     assert!(ordered.read(24, &mut [0; 4]).is_err());
     assert_eq!(*probe.0.lock().unwrap(), ["wait 1", "write 8", "wait 2"]);
-    assert_eq!(ordered.queue.lock().unwrap().len(), 2);
+    assert_eq!(ordered.queue.entries().unwrap().len(), 2);
     ordered.watch(16, 4, None);
     assert_eq!(probe.0.lock().unwrap().last().unwrap(), "wait 2");
     assert!(ordered.write(24, &[1]).is_err());
@@ -87,9 +87,9 @@ fn overlap_deferred_storage_is_bounded_even_without_draws_or_dependencies() {
     let ordered = Ordered::new(&*probe);
     for serial in 1..=words::DEFERRED_LIMIT + 1 {
         add(&ordered, &probe, 8, serial as u64, false);
-        assert!(ordered.queue.lock().unwrap().len() <= words::DEFERRED_LIMIT);
+        assert!(ordered.queue.entries().unwrap().len() <= words::DEFERRED_LIMIT);
     }
-    assert_eq!(ordered.queue.lock().unwrap().len(), 1);
+    assert_eq!(ordered.queue.entries().unwrap().len(), 1);
     assert_eq!(probe.0.lock().unwrap().len(), words::DEFERRED_LIMIT * 2);
     ordered.settle().unwrap();
 }
@@ -102,15 +102,17 @@ fn overlap_deferred_queue_past_its_limit_still_settles() {
     let ordered = Ordered::new(&*probe);
     for serial in 1..=words::DEFERRED_LIMIT as u64 + 1 {
         let done = Done::new(Arc::new(Fence(probe.clone(), false)), serial);
-        ordered.queue.lock().unwrap().push_back(Entry {
+        ordered.queue.entries().unwrap().push_back(Entry {
             body: [0x504, 8, 1 << 29, serial as u32, 0],
             address: 8,
             length: 4,
             done: Some(done),
+            serial: 0,
+            queued: false,
         });
     }
     add(&ordered, &probe, 8, 1000, false);
-    let left = ordered.queue.lock().unwrap().len();
+    let left = ordered.queue.entries().unwrap().len();
     assert_eq!(left, 1, "settled, then pushed");
     ordered.settle().unwrap();
 }
@@ -134,7 +136,7 @@ fn sections_for_a_range_lands_only_the_writes_that_reach_it() {
         *probe.0.lock().unwrap(),
         ["wait 1", "write 8", "wait 2", "write 64"]
     );
-    assert_eq!(ordered.queue.lock().unwrap().len(), 1);
+    assert_eq!(ordered.queue.entries().unwrap().len(), 1);
     let _ = ordered.sections();
-    assert!(ordered.queue.lock().unwrap().is_empty());
+    assert!(ordered.queue.entries().unwrap().is_empty());
 }

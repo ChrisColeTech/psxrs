@@ -607,4 +607,91 @@ start-up) and MoltenVK's `MTLCounterSampleBuffer` messages. Slips reported: the 
 94.5 ms with named costs left because its context ran out; the gpu steps are one commit; one
 heredoc append to the wave doc.
 
+**`origin/gameplay-60fps` merged into `macos`, 2026-12-11 (`c768e52b`, 15 commits, no
+conflicts).** It brings W-FLWIN (First Light on Windows, `docs/waves/FLWIN.md`): images and their
+memory kept for the next image made the same way (`resources/image_pool.rs`, `memory_pool.rs`;
+on every host), a lane dispatch's small ranges copied by choice on a discrete card only
+(`wave_lane_copy_plan.rs`; the Mac's GPU is not one), SPIR-V the validator takes (a 64-bit highest
+bit from two halves, the front face declared once, float views not known past their block), the
+wave model's own views of guest sections, an adaptive mutex's relock by its owner answered
+`EDEADLK` in the lift runner, `__cpuid_count` lvalues. The lead read the source changes and ran
+fmt, workspace clippy, the workspace tests (7215/0, no device) and the style test on the merge.
+Not run on the Mac: the device suite and a game walk with the image pool (FPS2-FL takes the merge
+into its branch and reports). The runner and translator changes need the game image rebuilt.
+
+**FPS2-FL, 2026-12-11 (merged; `docs/waves/FPS2-FL.md`).** First Light's pier: 96.0 ms at the
+wave's base (`f2-1-base`), 61.1 ms at its end (`f2-8-final`); 67 ms on the lead's acceptance walk
+(`acc2-fps2`, load average 1.6; the wave saw the same 67 ms level in two of its runs; the walk
+back after the pier about 65 ms; picture compared by the lead). Most of the drop is the merge of
+`gameplay-60fps` (the image and memory pools): one step alone measured 91.65 ms before that merge
+and 61.45 ms after. The wave's own: put-off end-of-pipe labels land from a `gpu-labels` thread
+when their batch and the runs before them are done (about 4 ms at the pier); a lane dispatch that
+only reads a put-off label has the queue write the word ahead (no drop at the pier, about 10 ms in
+the walk back, on few runs); step 1 (lane dispatches send live-read draws only where they store)
+showed no drop and is switched off, its plumbing left in. The lead re-ran fmt, workspace clippy,
+the workspace tests (7221/0) and the style test. The submit thread still bounds the frame and is
+never idle: draws 38 ms a frame over about 1,425 draws, dispatch waits 13%, present 4%. Open:
+`label_ahead` has no device test; device time a frame not measured since the merge; why the pier
+sits at 61 or 67 ms from run to run; `os: mutex unlock refused` still printed at start-up (32
+lines) so every walk ends `failed`; `lift thread halted thread=1 … rip=7fff000000000048` at quit,
+also in runs before this wave; step 1's leftover plumbing. Slips reported: steps not one commit
+each; twenty wait loops left running (`until ! pgrep -f` matched its own shell), stopped by the
+lead by PID.
+
+**FAULT-FL (2026-12-11, merged `d973308c`; roadmap WP6's fault triage; `docs/waves/FAULT-FL.md`).**
+The three faults that made every First Light walk end `failed`. (1) `os: mutex unlock refused`:
+the title relocks an error-checking mutex it holds (EDEADLK), unlocks in the inner function, and
+its outer unlock is EPERM; the console answers the same (FreeBSD libthr; reference-matched
+shadPS4 `mutex.cpp`), the answers are unchanged, and that one sequence is no longer reported as a
+lost owner (`os/src/startup_mutex/object.rs`); any other refused unlock still is. (2) `lift
+thread halted thread=1` at quit: main ended by the host inside an import is not a halt of its
+own (`runner_macos_c/entry.rs`, `transport.rs`). (3) MoltenVK's `MTLCounterSampleBuffer`
+errors: Commands share timestamp query pools on macOS (`resources/timestamp_pools.rs`). Lead's
+gates on `f5302917`: fmt 0, clippy 0, workspace tests 7,426/0, style 0. Lead's walks: the first
+in the wave's folder ended `failed` on two `game capture unavailable: no retained game frame`
+(cold cache), none of the three faults; the second, `acc-fault2`, ended `"success": true` with no
+runtime faults, pier 62.2 ms, picture as the base's. The wave's agent was stopped by the owner
+before its final walk; the lead finished acceptance. Open: the capture fault on a cold cache; the
+Windows runner's own copy of the watch (`runner_transport_c/sync.rs`) prints the refusal for the
+same sequence; `VK_INCOMPLETE` pipeline-cache lines at a run's end (not scanned); longer routes
+not run.
+
+**Second merge of `origin/gameplay-60fps` (2026-12-11, at `874e833e`, 30 commits: W-FLWIN rounds
+2 to 4).** Brings the read pool by size class, lane ranges bound in place across the import
+grid, one scratch slot for a range bound twice, compute programs keyed by number, fine timers
+only with `PSXRS_LIFT_PROGRESS=2`, the device-fault record, a host-stopped run ending clean,
+and the Windows-only write-watch and mimalloc changes. One conflict, the imports of
+`renderer/compute_state.rs` (theirs taken, less `os::GuestAccess`, which `macos`'s signature no
+longer uses). Lead's gates on the merged tree: fmt 0, clippy 0, workspace tests 7,542/0, style
+0; binary and First Light image rebuilt in the main tree. Walks: `acc-merge2` (cold modules,
+load 8.3) ended `failed` on two `game capture unavailable` lines, pier 58.7 ms; `acc-merge2b`
+(load 4.6) ended `"success": true`, no runtime faults, pier median 58.5 ms (windows 58.0 to
+69.2), picture as before. The pier was 62.2 ms on the same day's `acc-fault2` before the merge;
+one run each side, so the 3.7 ms is not an interleaved A/B.
+
+**DEV3-FL (2026-12-11, roadmap WP4; branch `dev3`, merged with DEV4-FL below; `docs/waves/DEV3-FL.md`).**
+No reduction in device time: 34.1 ms a frame by encoder unions against 16.7 ms. Step A (lane
+dispatches recorded together) and step B (a thread leaves a loop where its lane bit is clear;
+254 exits in 289 loops) both disproved by Metal traces of the running game and reverted; step
+B's gain existed only on a blank-input bench (WP4's falsifier). Kept: `PSXRS_DIAG_PASS_LIST`
+(`cd218c29`). Named for the next wave: render passes 18.8 ms, five passes 9.8 ms of it, two
+single draws of a 42,648-word pixel module 1.9 to 2.4 and 4.9 to 5.5 ms; the lighting lane
+9.2 ms; neither timed with the game's real inputs yet.
+
+**DEV4-FL (2026-12-11, roadmap WP4; branch `dev3`, merged with DEV3-FL's diagnostic;
+`docs/waves/DEV4-FL.md`).** The device's frame is still 33.6 to 34.7 ms against 16.7. Kept:
+`PSXRS_DIAG_MODULE_SWAP` (`98661b1b`, a hand-edited module run in the game with its real
+inputs) and `0ebc9f63` (a barrier the translator adds names workgroup memory alone): the
+lighting lane 9.3 to 8.85 ms in six of six traces; the device's union at an equal pass count
+34.00 and 33.59 against 34.36 and 33.82 ms, one walk each side; frame time not lower. WP4's
+gate is met for the encoder and only weakly for the whole scene; kept because nothing got
+slower and the pictures match by eye (bit-exact outputs unproven). Disproved with real inputs:
+loop turns, branches put back (lighting kernel and the heaviest pixel module), fewer barriers
+(any one group barrier costs about 2.5 ms, the other sixteen about 1 ms). Lead's gate on
+`0ebc9f63`: fmt, clippy, 7,588 tests with 0 failed, style; walk `acc-dev4` (same binary)
+`"success": true`, no runtime faults, pier windows at two levels again (about 59.7 and
+64.3 ms), picture as before. Left for WP4: render passes 18.6 to 19.3 ms (no draw record or
+bench exists), the lighting dispatch's 2.5 ms (cut at its last barrier) and 5.4 ms of
+straight-line work, one-group dispatches 4.4 ms, image copies 3.6 ms.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

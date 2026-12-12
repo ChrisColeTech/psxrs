@@ -156,7 +156,8 @@ impl Pipeline {
                         of 32 invocations";
             return Err(Error::Unsupported(what.to_owned()));
         }
-        let info = vk::ShaderModuleCreateInfo::default().code(spirv);
+        let spirv = super::super::wave_swap::swapped(spirv);
+        let info = vk::ShaderModuleCreateInfo::default().code(&spirv);
         // SAFETY: the words are aligned and live through the call; released below or in Drop.
         let module = unsafe { self.context.device.create_shader_module(&info, None) }
             .map_err(|error| vk_error("shader-module creation", error))?;

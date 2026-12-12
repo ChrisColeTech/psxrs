@@ -7,26 +7,26 @@ use crate::services::phases::{Phase, timed_uncounted};
 use os::{GuestAccess, RegistryError, watch};
 /// Guest byte ranges (address, length).
 type Ranges = Vec<(u64, u64)>;
-use std::collections::VecDeque;
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::Arc;
 
 pub(super) struct Entry {
     body: [u32; 5],
     address: u64,
     length: u64,
     done: Option<Done>,
+    /// Its place in the packets' order (`Shared::push`).
+    serial: u64,
+    /// The device's queue writes its words too, after its batch (`deferred_value.rs`).
+    queued: bool,
 }
 
-/// The writes a run left put off, carried to the next run (`deferred_carry.rs`).
-pub(super) type Pending = VecDeque<Entry>;
+/// The writes put off, kept from run to run (`deferred_carry.rs`) and shared with the thread
+/// that lands them as their batches end (`deferred_shared.rs`).
+pub(super) type Pending = Arc<Shared>;
 
 pub(super) struct Ordered<'a> {
     pub memory: &'a dyn GuestAccess,
-    queue: Mutex<VecDeque<Entry>>,
-    pending: AtomicBool,
+    queue: Pending,
     /// The end-of-pipe interrupts of the writes landed so far, to be raised.
     raised: std::sync::atomic::AtomicUsize,
     /// The device work in flight the host's own reads and writes wait for (W3).
@@ -50,13 +50,7 @@ impl Ordered<'_> {
 
     pub fn push(&self, body: [u32; 5], done: Option<Done>) -> Result<(), Error> {
         let synchronous = done.is_none();
-        if self
-            .queue
-            .lock()
-            .map_err(|_| Error::Driver(words::DEFERRED.into()))?
-            .len()
-            >= words::DEFERRED_LIMIT
-        {
+        if self.queue.entries()?.len() >= words::DEFERRED_LIMIT {
             self.settle()?;
         }
         let [_, low, control, _, _] = body;
@@ -66,18 +60,19 @@ impl Ordered<'_> {
             1 => 4,
             _ => 8,
         };
-        let mut queue = self
-            .queue
-            .lock()
-            .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
-        queue.push_back(Entry {
+        // Its batch's proof, and that of the dispatches sent before it, which the queue runs
+        // first: with both done, everything before the packet has ended on the device.
+        let sent = self.device.as_ref().and_then(|device| device.sent());
+        let done = done.map(|batch| sent.map_or(batch.clone(), |runs| batch.after(runs)));
+        let entry = Entry {
             body,
             address,
             length,
             done,
-        });
-        self.pending.store(true, Ordering::Release);
-        drop(queue);
+            serial: 0,
+            queued: false,
+        };
+        self.queue.push(entry)?;
         if synchronous {
             self.settle()?;
         }
@@ -89,21 +84,22 @@ impl Ordered<'_> {
         self.through(None)
     }
 
-    fn through(&self, last: Option<usize>) -> Result<(), Error> {
-        let mut queue = self
-            .queue
-            .lock()
-            .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
-        let count = last.map_or(queue.len(), |index| index + 1);
-        for _ in 0..count {
-            let Some(entry) = queue.front() else { break };
+    /// Lands the writes put off, the oldest first, up to the one with serial `last` (every
+    /// one, for `None`), waiting for each one's batch. The landing thread may have landed
+    /// some of them already.
+    fn through(&self, last: Option<u64>) -> Result<(), Error> {
+        let mut queue = self.queue.entries()?;
+        while let Some(entry) = queue.front() {
+            if last.is_some_and(|last| entry.serial > last) {
+                break;
+            }
             if let Some(done) = &entry.done {
                 timed_uncounted(Phase::BatchWaits, || done.wait())?;
             }
-            self.land_entry(&entry.body)?;
+            self.land_entry(entry)?;
             queue.pop_front();
         }
-        self.pending.store(!queue.is_empty(), Ordering::Release);
+        self.queue.changed(&queue);
         Ok(())
     }
 
@@ -122,20 +118,18 @@ impl Ordered<'_> {
     }
 
     fn landed(&self, address: u64, length: u64) -> Result<(), RegistryError> {
-        if !self.pending.load(Ordering::Acquire) {
+        if !self.queue.is_pending() {
             return Ok(());
         }
         let check = || {
-            let queue = self
-                .queue
-                .lock()
-                .map_err(|_| Error::Driver(words::DEFERRED.into()))?;
-            let last = queue.iter().rposition(|entry| {
+            let queue = self.queue.entries()?;
+            let reached = |entry: &&Entry| {
                 entry.length != 0
                     && length != 0
                     && address < entry.address.saturating_add(entry.length)
                     && entry.address < address.saturating_add(length)
-            });
+            };
+            let last = queue.iter().rfind(reached).map(|entry| entry.serial);
             drop(queue);
             if let Some(last) = last {
                 use crate::services::measured::{Span, spent};
@@ -149,6 +143,9 @@ impl Ordered<'_> {
 
 #[path = "deferred_carry.rs"]
 mod carry;
+#[path = "deferred_shared.rs"]
+mod shared;
+pub(super) use shared::Shared;
 #[cfg(test)]
 #[path = "tests/overlap_deferred.rs"]
 mod tests;
@@ -196,5 +193,8 @@ impl GuestAccess for Ordered<'_> {
     fn sections_for(&self, address: u64, length: u64) -> Option<&dyn os::sections::GuestSections> {
         self.landed(address, length).ok()?;
         self.memory.sections()
+    }
+    fn queue_pending(&self, at: u64, bytes: u64, queue: &mut dyn FnMut(u64, u32) -> bool) -> bool {
+        self.queue_words((at, bytes), queue)
     }
 }

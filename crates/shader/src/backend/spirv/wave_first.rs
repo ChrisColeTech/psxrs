@@ -98,7 +98,7 @@ impl Emitter<'_> {
                 .store(place, stored, None, [])
                 .map_err(backend_error)?;
         }
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         // The wave is subgroups `2k` and `2k + 1`; the low half's answer wins.
         let all = self.builder.constant_bit32(word, !1);
         let low = self.builder.bitwise_and(word, None, id, all);
@@ -124,7 +124,7 @@ impl Emitter<'_> {
         let fallback = fallback.map_err(backend_error)?;
         let result = self.builder.select(word, None, low_set, low_mine, fallback);
         let result = result.map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         Ok(result)
     }
 
@@ -174,7 +174,7 @@ impl Emitter<'_> {
         self.builder
             .store(place, mine, None, [])
             .map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         // The wave is subgroups `2k` and `2k + 1`; `half` picks the low or the high one.
         let all = self.builder.constant_bit32(word, !1);
         let half = self.builder.constant_bit32(word, u32::from(half));
@@ -186,7 +186,7 @@ impl Emitter<'_> {
         let from = from.map_err(backend_error)?;
         let found = self.builder.load(word, None, from, None, []);
         let found = found.map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         Ok(found)
     }
 }

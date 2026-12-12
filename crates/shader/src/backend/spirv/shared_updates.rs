@@ -88,14 +88,18 @@ impl Emitter<'_> {
     }
 
     /// A group barrier: every thread waits for the group, and what each wrote to shared
-    /// memory, buffers and images before it is seen after it.
-    pub(super) fn group_barrier(&mut self) -> Result<(), Error> {
+    /// memory before it is seen after it; to buffers and images too unless `shared_only`
+    /// (a barrier that is there for shared memory alone: the device does less for it).
+    pub(super) fn group_barrier(&mut self, shared_only: bool) -> Result<(), Error> {
         let word = self.types.word;
         let scope = self.builder.constant_bit32(word, Scope::Workgroup as u32);
-        let seen = MemorySemantics::ACQUIRE_RELEASE
-            | MemorySemantics::WORKGROUP_MEMORY
-            | MemorySemantics::UNIFORM_MEMORY
-            | MemorySemantics::IMAGE_MEMORY;
+        let rest = MemorySemantics::UNIFORM_MEMORY | MemorySemantics::IMAGE_MEMORY;
+        let rest = if shared_only {
+            MemorySemantics::NONE
+        } else {
+            rest
+        };
+        let seen = MemorySemantics::ACQUIRE_RELEASE | MemorySemantics::WORKGROUP_MEMORY | rest;
         let seen = self.builder.constant_bit32(word, seen.bits());
         self.builder
             .control_barrier(scope, scope, seen)

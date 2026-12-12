@@ -10,6 +10,12 @@ pub trait Completion: Send + Sync {
     fn is_done(&self, _serial: u64) -> bool {
         true
     }
+
+    /// Waits until the submission is on the device's queue, not until it ends: what is sent
+    /// after this runs after it. A proof made at the submit has nothing to wait for.
+    fn sent(&self, _serial: u64) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -28,5 +34,33 @@ impl Done {
 
     pub fn is_done(&self) -> bool {
         self.owner.is_done(self.serial)
+    }
+
+    pub fn sent(&self) -> Result<(), Error> {
+        self.owner.sent(self.serial)
+    }
+
+    /// Both proofs as one: `earlier`'s submission first, then this one's.
+    pub fn after(self, earlier: Done) -> Done {
+        Done::new(Arc::new(Both(earlier, self)), 0)
+    }
+}
+
+/// Two submissions' proofs: done when both are, waited for in their order.
+struct Both(Done, Done);
+
+impl Completion for Both {
+    fn wait(&self, _: u64) -> Result<(), Error> {
+        self.0.wait()?;
+        self.1.wait()
+    }
+
+    fn is_done(&self, _: u64) -> bool {
+        self.0.is_done() && self.1.is_done()
+    }
+
+    fn sent(&self, _: u64) -> Result<(), Error> {
+        self.0.sent()?;
+        self.1.sent()
     }
 }

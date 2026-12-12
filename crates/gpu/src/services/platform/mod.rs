@@ -42,6 +42,7 @@ mod wave_retire_causes;
 mod wave_run;
 mod wave_status;
 mod wave_stream;
+mod wave_swap;
 mod wave_table;
 mod wave_views;
 
