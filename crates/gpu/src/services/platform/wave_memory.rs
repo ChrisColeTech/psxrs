@@ -4,7 +4,9 @@
 //! reads them through (`wave_table.rs`, `shader::wave_layout`). A generation move costs what
 //! changed: a piece neither added nor removed maps no page again, and the table is kept across
 //! dispatches instead of being rebuilt (docs/waves/M7.md §21). A run that is gone has its pieces
-//! freed and its pages cleared at the next sync; every dispatch has been waited for by then.
+//! freed and its pages cleared at the next `follow`; every dispatch has been waited for by then.
+//! The lane path imports only the pieces its ranges reach (`wave_memory_reach.rs`); the wave
+//! model's `sync` imports the rest.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -32,7 +34,13 @@ struct Entry {
 pub(super) struct WaveMemory {
     context: Arc<Context>,
     host: ash::ext::external_memory_host::Device,
+    /// The sections' generation the pieces were last checked against (moved ones removed).
     generation: Option<u64>,
+    /// Every piece the live sections cut into at that generation, by guest address: bytes and
+    /// host pointer. A lane dispatch imports only the ones its ranges reach (`reach`).
+    cut: BTreeMap<u64, (u64, u64)>,
+    /// Whether every piece of `cut` is imported, as the wave model's page table needs.
+    complete: bool,
     /// By guest address: bytes, host pointer, and the import.
     pieces: BTreeMap<u64, Entry>,
     /// Pieces over grid boundaries, for lane ranges (`wave_memory_straddle.rs`).
@@ -55,6 +63,8 @@ impl WaveMemory {
             context,
             host,
             generation: None,
+            cut: BTreeMap::new(),
+            complete: false,
             pieces: BTreeMap::new(),
             straddles: BTreeMap::new(),
             table: None,
@@ -84,13 +94,10 @@ impl WaveMemory {
     }
 
     /// Follows the guest's committed memory, moving only what changed, and answers the page
-    /// table's buffer and bytes.
+    /// table's buffer and bytes: every piece imported, as the wave model reads any address.
     pub fn sync(&mut self, sections: &dyn GuestSections) -> Result<(vk::Buffer, u64), Error> {
-        let generation = sections.generation();
-        if self.generation != Some(generation) {
-            self.follow(sections)?;
-            self.generation = Some(generation);
-        }
+        self.follow(sections)?;
+        self.fill()?;
         let table = match &self.table {
             Some(table) => table,
             None => return Err(Error::Driver("the page table was not made".into())),
@@ -107,21 +114,6 @@ impl WaveMemory {
         found.or_else(|| self.straddled(address, bytes))
     }
 
-    /// The imported pieces that hold `bytes` at `address`, one span each (buffer, offset,
-    /// bytes), in address order; `None` when some byte isn't imported.
-    pub fn spans(&self, address: u64, bytes: u64) -> Option<Vec<(vk::Buffer, u64, u64)>> {
-        let (mut at, end, mut found) = (address, address.checked_add(bytes)?, Vec::new());
-        while at < end {
-            let (start, entry) = self.pieces.range(..=at).next_back()?;
-            let offset = at - start;
-            let taken = entry.bytes.checked_sub(offset).filter(|it| *it > 0)?;
-            let taken = taken.min(end - at);
-            found.push((entry.piece.buffer, offset, taken));
-            at += taken;
-        }
-        Some(found)
-    }
-
     /// Every imported range of guest memory: address and bytes.
     pub fn ranges(&self) -> Vec<(u64, u64)> {
         self.pieces
@@ -135,7 +127,13 @@ impl WaveMemory {
         self.generation == Some(sections.generation())
     }
 
-    fn follow(&mut self, sections: &dyn GuestSections) -> Result<(), Error> {
+    /// Removes the pieces whose memory moved since the last generation seen, and cuts the
+    /// live sections again; imports nothing. Nothing in flight may use the pieces it removes.
+    pub fn follow(&mut self, sections: &dyn GuestSections) -> Result<(), Error> {
+        let generation = sections.generation();
+        if self.generation == Some(generation) {
+            return Ok(());
+        }
         let present = sections.live();
         let wanted = self.wanted(sections, &present)?;
         if self.table.is_none() {
@@ -169,25 +167,15 @@ impl WaveMemory {
         }
         // Every piece of a section that is gone was removed above: its view goes now.
         self.views.keep(&present);
-        for (at, bytes, pointer) in wanted {
-            if self.pieces.contains_key(&at) {
-                continue;
-            }
-            let piece = shared(&self.context, &self.host, pointer as usize, bytes)
-                .map_err(|error| imported(at, bytes, error))?;
-            table.map(at, bytes, piece.address)?;
-            self.pieces.insert(
-                at,
-                Entry {
-                    bytes,
-                    pointer,
-                    piece,
-                },
-            );
-        }
+        self.cut = live;
+        self.complete = false;
+        self.generation = Some(generation);
         Ok(())
     }
 }
+
+#[path = "wave_memory_reach.rs"]
+mod reach;
 
 #[path = "wave_memory_straddle.rs"]
 mod straddle;

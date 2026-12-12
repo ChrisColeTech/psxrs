@@ -87,7 +87,12 @@ impl WaveRunner {
             because(if alone { "lane alone" } else { "memory moved" });
             self.settle()?;
         }
-        self.memory.sync(sections)?;
+        // Only the pieces its ranges reach: a lane module reads no other memory.
+        self.memory.follow(sections)?;
+        for range in run.ranges {
+            let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
+            self.memory.reach(range.address, bytes)?;
+        }
         if self.lane.is_none() {
             self.lane = Some(LaneParts::create(&self.context)?);
         }
