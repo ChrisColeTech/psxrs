@@ -77,12 +77,19 @@ impl DrawObjects {
         stored: &[(StoredKey, &Image)],
     ) -> Result<(Self, Load), Error> {
         let data = held.memory.begin(lengths(request))?;
-        // Built ahead on a worker when the command thread asked for it (`pipeline_bank.rs`);
-        // a wait for one being built is counted here.
+        // Resolved as the draw was queued, or built ahead on a worker when it was asked for
+        // (`pipeline_bank.rs`); a wait for one being built is counted here.
+        let resolved = held.resolved.take();
         let pipeline = timed(Phase::Pipelines, || {
-            let mut key = PipelineKey::new(request);
-            key.feedback = super::pipeline_key::feedback(request, targets);
-            held.pipelines.take(key)
+            let feedback = super::pipeline_key::feedback(request, targets);
+            match resolved {
+                Some(resolved) => held.pipelines.take_resolved(resolved, feedback),
+                None => {
+                    let mut key = PipelineKey::new(request);
+                    key.feedback = feedback;
+                    held.pipelines.take(key)
+                }
+            }
         })?;
         let rectangles = super::rectangles::Count::create(context, request)?.map(Arc::new);
         let stages = [Some(&request.vertex), request.pixel.as_ref()];

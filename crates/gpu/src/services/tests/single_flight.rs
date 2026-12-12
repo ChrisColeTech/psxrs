@@ -156,3 +156,23 @@ fn the_first_asker_to_find_a_key_has_its_copy_held() {
         .unwrap();
     assert_eq!((*value, built, held_copy(&flight)), (70, false, "draw"));
 }
+
+/// A queued draw's one look (`pipeline_resolved.rs`): it queues a missing key once, finds
+/// nothing while it is queued or built, then the finished value itself.
+#[test]
+fn a_look_ahead_queues_a_missing_key_once_and_then_finds_its_value() {
+    let flight = Flight::new(8);
+    assert!(matches!(flight.ready_or_queue(&1), (None, true)));
+    assert!(
+        matches!(flight.ready_or_queue(&1), (None, false)),
+        "queued twice"
+    );
+    assert!(flight.start(&1));
+    assert!(
+        matches!(flight.ready_or_queue(&1), (None, false)),
+        "being built"
+    );
+    let built = flight.done(1, "one");
+    let (found, queue) = flight.ready_or_queue(&1);
+    assert!(!queue && Arc::ptr_eq(&found.unwrap(), &built));
+}

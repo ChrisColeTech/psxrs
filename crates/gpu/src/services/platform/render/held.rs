@@ -50,6 +50,9 @@ pub(super) struct Held {
     pub(super) streams: StreamBuffers,
     /// Shared with the command thread, which asks for a draw's pipeline ahead of it.
     pub(super) pipelines: Arc<PipelineBank>,
+    /// The pipeline the draw being recorded had resolved as it was queued
+    /// (`RenderDevice::record_resolved`), taken by its objects.
+    pub(super) resolved: Option<super::Resolved>,
     /// Images for parts of targets whose batches have finished.
     pub(super) parts: PartImages,
     /// The images dispatches stored to, by guest address (`stored.rs`).
@@ -99,6 +102,7 @@ impl Held {
             streams: StreamBuffers::create(context)?,
             // No workers, no store: each pipeline is built at its draw (`with_pipelines`).
             pipelines: PipelineBank::new(context, Arc::new(WorkerPool::new(0, "")), None, KEPT),
+            resolved: None,
             parts: PartImages::default(),
             stored: HashMap::new(),
             sampled: HashMap::new(),

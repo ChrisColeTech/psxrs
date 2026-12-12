@@ -59,8 +59,8 @@ pub use lane_entry::{LaneBound, execute_lane};
 pub(crate) use lent_memory::Lender;
 pub(crate) use present::Presenter;
 pub(crate) use render::{
-    DispatchImage, DispatchRun, KeptIndex, KeptTexture, PipelineBank, RenderDevice, TableImage,
-    TableImageIndex,
+    DispatchImage, DispatchRun, KeptIndex, KeptTexture, PipelineBank, RenderDevice, Resolved,
+    TableImage, TableImageIndex,
 };
 pub use vulkan::{execute_compute, execute_wave};
 pub(crate) use wave_bank::WaveBank;

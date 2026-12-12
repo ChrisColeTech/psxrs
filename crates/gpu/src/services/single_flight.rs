@@ -1,9 +1,8 @@
 //! One build per key, however many threads ask at once: the first asker builds, the others
-//! wait for its value instead of building it again. A build may also be queued for a worker
-//! (`queue`, then `start` on the worker); an asker that finds it still queued builds it
-//! itself, and the worker then finds it taken. A failed build keeps nothing, so the next asker
-//! builds again and gets its own error. Finished values are kept up to a limit, the longest
-//! unused going first; one being built is never dropped.
+//! wait for its value. A build may be queued for a worker (`queue`, then `start`); an asker
+//! that finds it still queued builds it itself, and the worker finds it taken. A failed build
+//! keeps nothing: the next asker builds again and gets its own error. Finished values are kept
+//! up to a limit, the longest unused going first; one being built is never dropped.
 
 use std::hash::Hash;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -87,14 +86,22 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
 
     /// Notes `key` as queued when nobody has it: true when the caller is to queue its build.
     pub fn queue(&self, key: K) -> bool {
+        self.ready_or_queue(&key).1
+    }
+
+    /// One look ahead of a use: the finished value, counted as a use; else `key` is noted as
+    /// queued when nobody has it, cloned only then (`true`: the caller is to queue its build).
+    pub fn ready_or_queue(&self, key: &K) -> (Option<Arc<V>>, bool) {
         let mut slots = self.lock();
-        if slots.held.contains_key(&key) {
-            Self::adopt(&mut slots, &key);
-            return false;
+        if let Found::Ready(value) = Self::found(&mut slots, key) {
+            return (Some(value), false);
+        }
+        if slots.held.contains_key(key) {
+            return (None, false);
         }
         let uses = slots.uses;
-        slots.held.insert(key, (Slot::Queued, uses, false));
-        true
+        slots.held.insert(key.clone(), (Slot::Queued, uses, false));
+        (None, true)
     }
 
     /// A worker takes a queued build: true when it is still queued, and the caller builds it
@@ -112,8 +119,7 @@ impl<K: Clone + Eq + Hash, V> Flight<K, V> {
 
     /// Ends the caller's build with its value, and wakes those waiting for it.
     pub fn done(&self, key: K, value: V) -> Arc<V> {
-        let mut slots = self.lock();
-        self.keep(&mut slots, key, value)
+        self.keep(&mut self.lock(), key, value)
     }
 
     /// Ends the caller's build with nothing; a waiter then builds it itself.

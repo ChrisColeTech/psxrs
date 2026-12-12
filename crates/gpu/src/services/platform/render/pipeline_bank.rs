@@ -26,6 +26,9 @@ use crate::services::platform::context::Context;
 use crate::services::renderer::request::DrawRequest;
 use crate::services::single_flight::Flight;
 use crate::services::worker_pool::WorkerPool;
+#[path = "pipeline_resolved.rs"]
+mod resolved;
+pub(crate) use resolved::Resolved;
 
 pub(crate) struct PipelineBank {
     context: Arc<Context>,
@@ -65,22 +68,20 @@ impl PipelineBank {
 
     /// Queues `key`'s build unless it is built, being built or queued.
     fn ask(self: &Arc<Self>, key: PipelineKey, soon: bool) {
-        if self.pool.threads() == 0 || !self.flight.queue(key.clone()) {
-            return;
+        if self.pool.threads() > 0 && self.flight.queue(key.clone()) {
+            self.build_on_worker(key, soon);
         }
+    }
+
+    /// Builds a key just queued on a worker. A queued draw's ask is `resolve`
+    /// (`pipeline_resolved.rs`).
+    fn build_on_worker(self: &Arc<Self>, key: PipelineKey, soon: bool) {
         let bank: Weak<Self> = Arc::downgrade(self);
         self.pool.submit(soon, move || {
             if let Some(bank) = bank.upgrade() {
                 bank.build_queued(key);
             }
         });
-    }
-
-    /// The command thread's ask for a queued draw's pipeline. The key's feedback layouts are
-    /// the recorder's to know (`pipeline_key::feedback`); a draw whose differ is built then.
-    pub fn ask_for(self: &Arc<Self>, request: &DrawRequest) {
-        self.counts[0].fetch_add(1, Ordering::Relaxed);
-        self.ask(PipelineKey::new(request), true);
     }
 
     fn build_queued(self: &Arc<Self>, key: PipelineKey) {
