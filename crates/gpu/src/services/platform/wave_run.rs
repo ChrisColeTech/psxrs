@@ -2,8 +2,7 @@
 //! words, the T#s and S#s it binds, and the stream's status bound with the page table of the
 //! guest's memory (`wave_memory.rs`), the GDS, and its images and samplers (held by the render
 //! device, `render/stored.rs`). Dispatches without images go into the stream's open run and
-//! are sent with no wait (`wave_stream.rs`); a deferred one with images is sent at once, with
-//! no wait (WAIT-FL step 3), and one not deferred runs alone and is waited for. The
+//! are sent with no wait (`wave_stream.rs`); one with images runs alone and is waited for. The
 //! module reads and writes guest memory itself, so nothing is copied back; a flag the module
 //! set in the status words is refused by name (`wave_status.rs`) when its run retires.
 
@@ -82,7 +81,7 @@ impl WaveRunner {
     ) -> Result<(), Error> {
         self.fits(run)?;
         let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
-        let alone = !defer || wave_time::alone();
+        let alone = !defer || !images.is_empty() || wave_time::alone();
         let moved = !self.memory.current(sections);
         // The page table changes: nothing may use it.
         if moved {
@@ -169,10 +168,6 @@ impl WaveRunner {
             let gpu = self.settle()?;
             super::wave_program_times::add("wave", run.key, run.groups, gpu);
             watch.runner(gpu);
-        } else if !images.is_empty() {
-            // Sent with no wait, as a deferred lane dispatch with images is (`wave_lane.rs`):
-            // the draws after it are queued after it, and its views are held until it retires.
-            self.send()?;
         }
         Ok(())
     }
