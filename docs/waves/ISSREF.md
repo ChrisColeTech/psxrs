@@ -763,7 +763,12 @@ Not built. The renderer row's read-backs in the pier windows of `item5` and `ite
 at the pier to put off. The reference's gain (34 to 43) came in an interior, so the item goes
 back at the end of the list, for a cutscene or interior that shows read-backs.
 
-### Item 8b, dispatches made later behind the binding threads (`d4b41c06`, `c1c1a96b`, `312418e5`): off by default
+### Item 8b, dispatches made later behind the binding threads (`d4b41c06`, `c1c1a96b`, `312418e5`): reverted
+
+Reverted on `macos` after the merge: it lost on Windows too (bus 04, on against off: pier 31.8
+against 33.3 fps, late window 41.2 against 43.3, cutscene 25.7 against 26.1; bind waits per draw
+11.1 against 3.2 µs). The record below is kept. Making it pay needs a dispatch thread of its own,
+which the looks wait for only when a dispatch writes what they read.
 
 New code: the reference has no binding threads. A dispatch's program and words are found at its
 packet (`compute.rs`). The dispatch is handed to the binding threads as a barrier job
