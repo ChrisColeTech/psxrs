@@ -43,15 +43,17 @@ static int slot_callback(Cpu*c,LxSlot*s,uint64_t*result){Cpu saved;memcpy(&saved
  uint64_t entry=s->value,a[4]={s->integers[0],s->integers[1],s->integers[2],s->integers[3]};InterlockedExchange(&s->state,0);
  c->gpr[4]=(c->gpr[4]-128)&~15ull;c->gpr[7]=a[0];c->gpr[6]=a[1];c->gpr[2]=a[2];c->gpr[1]=a[3];run_at(c,entry);*result=c->gpr[0];
  if(c->halted)return 1;memcpy(c,&saved,sizeof(Cpu));return 0;}
+/* Posts the filled slot and runs the host's callbacks until its answer. Each callback's result is
+   posted as a request of its own; the answer ends the call. Nonzero: the run is stopping. */
+static int slot_serve(Cpu*c,LxSlot*s,uint64_t thread){
+ for(;;){if(slot_post(s,thread))return 1;if(s->kind!=LX_SLOT_CALL)return 0;uint64_t result=0;int halted=slot_callback(c,s,&result);
+  s->index=LX_SLOT_RESULT;s->request=(uint64_t)InterlockedIncrement64(&next_request);s->thread=thread;s->integers[0]=result;s->integers[1]=(uint64_t)halted;}}
 static int slot_call(Cpu*c,uint32_t x,uint64_t caller,uint64_t rsp,uint64_t*value,uint32_t*kind){uint64_t thread=current_thread_id();
  if(InterlockedCompareExchange(&lx_slots->stop,0,0)||!thread||thread>=LX_THREADS||!slot_ready(thread))return 1;LxSlot*s=&lx_slots->slot[thread];
  s->index=x;s->request=(uint64_t)InterlockedIncrement64(&next_request);s->thread=thread;s->caller=caller;
  unsigned r[]={7,6,2,1,8,9};for(int i=0;i<6;i++)s->integers[i]=c->gpr[r[i]];for(int i=0;i<8;i++)memcpy(&s->xmm[i*2],c->ymm[i].bytes,16);
  for(int i=0;i<4;i++)s->stack[i]=lx_load(c,rsp+8+i*8,8);s->thread_pointer=c->fs_base;
- /* Each callback's result is posted as a request of its own; the import's answer ends the call. */
- for(;;){if(slot_post(s,thread))return 1;if(s->kind!=LX_SLOT_CALL)break;uint64_t result=0;int halted=slot_callback(c,s,&result);
-  s->index=LX_SLOT_RESULT;s->request=(uint64_t)InterlockedIncrement64(&next_request);s->thread=thread;s->integers[0]=result;s->integers[1]=(uint64_t)halted;}
- *value=s->value;*kind=s->kind;InterlockedExchange(&s->state,0);return 0;}
+ if(slot_serve(c,s,thread))return 1;*value=s->value;*kind=s->kind;InterlockedExchange(&s->state,0);return 0;}
 /* The thread has finished: its worker ends. */
 static void retire_slot(uint64_t thread){if(lx_slots&&thread<LX_THREADS&&slot_events[thread][0]){InterlockedExchange(&lx_slots->slot[thread].active,2);SetEvent(slot_events[thread][0]);CloseHandle(slot_events[thread][0]);CloseHandle(slot_events[thread][1]);slot_events[thread][0]=slot_events[thread][1]=0;}}
 "#

@@ -7,6 +7,8 @@ mod gnm;
 #[macro_use]
 mod ending;
 #[macro_use]
+mod hooks;
+#[macro_use]
 mod host_call;
 #[macro_use]
 mod mappings;
@@ -26,6 +28,7 @@ mod slots;
 pub const TRANSPORT: &str = concat!(
     ending!(),
     slots!(),
+    hooks!(),
     r#"/* A request claims any free slot (a waiting import such as a condition wait holds its slot until
    answered, so slot id%LX_PENDING may stay taken); the reader finds the slot by its id. */
 static Pending*find_slot(uint64_t id){for(size_t i=0;i<LX_PENDING;i++){Pending*q=&pending[(id+i)%LX_PENDING];if(q->id==id)return q;}return 0;}

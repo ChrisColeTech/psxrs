@@ -5,9 +5,11 @@
 //! are held one frame more, the late particle read waits for the queued GPU work, and the
 //! particle manager's join waits for the previous frame's chain.
 //!
-//! On by default on the Mac (the patch's platform setting); `PSXRS_FRAMES_AHEAD=0` turns it off,
-//! `=1` on. Its sites' bytes are checked again in guest memory at the first hook. The Windows
-//! runner answers no hook yet (`lift::runner_c`), so there the guest runs its own code.
+//! On by default on the Mac, off on Windows (the patch's platform setting);
+//! `PSXRS_FRAMES_AHEAD=0` turns it off, `=1` on. Its sites' bytes are checked again in guest
+//! memory at the first hook. The Mac's image calls the hooks in its own process; the Windows
+//! runner sends each through its thread's import slot (`lift_protocol::slot_hooks`). Both reach
+//! the guest through the same `Guest`.
 
 #[path = "frames_ahead/particles.rs"]
 mod particles;
@@ -67,6 +69,7 @@ pub(super) fn install(title: &str, base: u64, guest: Guest) -> Option<Hook> {
     let on = match std::env::var("PSXRS_FRAMES_AHEAD").as_deref() {
         Ok("0") => false,
         Ok("1") => true,
+        _ if cfg!(windows) => FRAMES_AHEAD.platforms.windows,
         _ => FRAMES_AHEAD.platforms.macos,
     };
     if !on {
