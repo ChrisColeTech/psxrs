@@ -27,13 +27,6 @@ pub(in crate::services::platform) struct Commands {
     pub buffer: vk::CommandBuffer,
     fence: Arc<Fence>,
     pending: Option<Done>,
-    /// The last submission's results were waited for, its fence not yet (`command_submit.rs`):
-    /// its generation, the host's wait so far, and the reason its times count for.
-    unsettled: Option<(
-        u64,
-        std::time::Duration,
-        Option<crate::services::flushes::Flush>,
-    )>,
     /// A submission or its wait failed: nothing more is recorded or waited for.
     failed: bool,
     /// Around each recording, when the queue family can write them.
@@ -68,7 +61,6 @@ impl Commands {
             buffer: vk::CommandBuffer::null(),
             fence,
             pending: None,
-            unsettled: None,
             failed: false,
             timestamps: None,
             timing: None,
@@ -134,8 +126,6 @@ impl Commands {
         if self.pending.is_some() {
             return Err(Error::Driver(crate::constants::overlap::BUSY.into()));
         }
-        // The command buffer and its queries are used again: the driver is done with them.
-        self.settle()?;
         let begin = vk::CommandBufferBeginInfo::default()
             .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
         // SAFETY: pending is empty only before submission or after its successful wait.
@@ -157,6 +147,35 @@ impl Commands {
             .map_err(|error| vk_error("command-buffer end", error))
     }
 
+    /// Submits what was recorded since `begin` and blocks until the device has finished.
+    /// Only Ok proves completion. On Err the best-effort idle result is discarded: callers
+    /// must quarantine/fail-stop before releasing anything the submission could reference.
+    pub fn submit(
+        &mut self,
+        wait: Option<vk::Semaphore>,
+        signal: Option<vk::Semaphore>,
+    ) -> Result<(), Error> {
+        self.submit_timed(wait, signal, |_, work| work())
+    }
+
+    /// As `submit`, with `time` around each step, for a caller that times them apart.
+    pub fn submit_timed(
+        &mut self,
+        wait: Option<vk::Semaphore>,
+        signal: Option<vk::Semaphore>,
+        time: impl Fn(Step, &mut dyn FnMut() -> Result<(), Error>) -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        let started = std::time::Instant::now();
+        let sent = time(Step::Send, &mut || self.send(wait, signal).map(drop));
+        let result = sent.and_then(|()| time(Step::Wait, &mut || self.wait_sent()));
+        if result.is_ok()
+            && let Some(timing) = &mut self.timing
+        {
+            timing.waited = started.elapsed();
+        }
+        super::uncertain::synchronous(result, self.pending.is_some())
+    }
+
     /// As after a submission that failed.
     #[cfg(test)]
     pub fn fail(&mut self) {
@@ -166,7 +185,7 @@ impl Commands {
 
 impl Drop for Commands {
     fn drop(&mut self) {
-        if self.settle().is_err() {
+        if self.wait_sent().is_err() {
             std::mem::forget(Arc::clone(&self.context));
             return;
         }

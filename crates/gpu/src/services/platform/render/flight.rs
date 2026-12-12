@@ -166,21 +166,15 @@ impl RenderDevice {
         {
             let finished = timed(Phase::BatchWaits, || slot.commands.wait_sent());
             finished?;
-            // A query pool is read and released only once the driver is done with it.
-            if slot.draws.iter().any(DrawObjects::queries) {
-                slot.commands.settle()?;
-            }
-            let timing = slot.commands.count_timing(slot.why, None);
+            let timing = slot.commands.take_timing();
             if let Some(timing) = timing {
                 crate::services::renderer::list_trace::batch(&timing);
+                crate::services::batch_times::add(slot.why, timing);
             }
             #[cfg(test)]
             self.batch.timed.extend(timing);
             let queried = super::ending::queries(&slot.draws);
-            // Its command buffer is reset once settled; else by its next `begin`.
-            if slot.commands.sent_done() {
-                retirement::discard(&self.context, slot.commands.buffer)?;
-            }
+            retirement::discard(&self.context, slot.commands.buffer)?;
             objects::release(std::mem::take(&mut slot.draws), &mut self.held.parts);
             slot.memory.restart();
             let recycled = slot

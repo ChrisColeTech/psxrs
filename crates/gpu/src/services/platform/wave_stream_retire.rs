@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use super::{WaveStream, Writes};
 use crate::model::Error;
+use crate::services::batch_times::{self, Timing};
 use crate::services::flushes::Flush;
 use crate::services::platform::wave_status::{status_flags, written_pages};
 
@@ -50,10 +51,11 @@ impl WaveStream {
         let span = crate::services::measured::Span::WaveSettles;
         crate::services::measured::spent(span, || {
             let started = Instant::now();
-            let commands = &mut self.sent[0].commands;
-            commands.wait_sent()?;
-            let waited = Some(started.elapsed());
-            commands.count_timing(Flush::WaveDispatches, waited);
+            self.sent[0].commands.wait_sent()?;
+            if let Some(timing) = self.sent[0].commands.take_timing() {
+                let waited = started.elapsed();
+                batch_times::add(Flush::WaveDispatches, Timing { waited, ..timing });
+            }
             Ok(self.sent.remove(0))
         })
     }
@@ -65,15 +67,15 @@ impl WaveStream {
             let run = &mut self.sent[0];
             let started = Instant::now();
             let waited = run.commands.wait_sent();
+            let timing = run.commands.take_timing();
             let waited = waited.map(|()| started.elapsed());
-            if let Ok(waited) = &waited {
-                // Read now when settled; else counted once settled, at its next use.
-                let timing = run
-                    .commands
-                    .count_timing(Flush::WaveDispatches, Some(*waited));
-                if let Some(timing) = timing {
-                    gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
-                }
+            if let (Ok(waited), Some(timing)) = (&waited, timing) {
+                let time = Timing {
+                    waited: *waited,
+                    ..timing
+                };
+                batch_times::add(Flush::WaveDispatches, time);
+                gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
             }
             waited?;
             let run = self.sent.remove(0);

@@ -67,11 +67,6 @@ pub(super) struct DrawObjects {
 }
 
 impl DrawObjects {
-    /// Whether it holds a query pool, which the driver may fill after the device ends.
-    pub fn queries(&self) -> bool {
-        self.rectangles.is_some() || self.samples.is_some()
-    }
-
     /// The draw's objects and what its batch must hold. Its data goes into the held memory,
     /// which holds it until the batch has finished.
     pub fn build(

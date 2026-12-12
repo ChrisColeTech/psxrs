@@ -82,10 +82,6 @@ impl Batch {
     /// The batch's command buffer, which is recording.
     pub fn record(&mut self, commands: &mut Commands) -> Result<vk::CommandBuffer, Error> {
         if !self.open {
-            // A wait for the driver to be done with the buffer is a wait for a sent batch.
-            if !commands.sent_done() {
-                timed(Phase::BatchWaits, || commands.settle())?;
-            }
             commands.begin()?;
             self.open = true;
         }

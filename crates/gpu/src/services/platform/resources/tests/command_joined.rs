@@ -25,8 +25,8 @@ fn fill(context: &Context, buffer: vk::CommandBuffer, target: vk::Buffer, value:
     }
 }
 
-/// In both forms of the queue (`Queue::joins`): joined, each is proved by the timeline; apart,
-/// as on a driver that does not join, each by its own fence.
+/// In both forms of the queue (`Queue::joins`): joined, those sent together are proved by the
+/// group's last fence; apart, as on a driver that does not join, each by its own.
 #[test]
 fn submissions_reserved_together_run_in_their_order_and_each_is_proved_done() {
     if std::env::var_os("PSXRS_VULKAN").is_none() {
@@ -35,11 +35,15 @@ fn submissions_reserved_together_run_in_their_order_and_each_is_proved_done() {
     for joins in [true, false] {
         let context = Arc::new(Context::create_selected().expect("device"));
         context.queue.set_joins(joins);
-        in_order(&context, joins);
+        // Apart, none is ever proved by another's fence; joined, some are (a group's first).
+        let joined = in_order(&context);
+        assert_eq!(joined > 0, joins, "joins: {joins}, {joined} joined");
     }
 }
 
-fn in_order(context: &Arc<Context>, joins: bool) {
+/// Ten rounds of eight submissions; answers how many were proved by another's fence.
+fn in_order(context: &Arc<Context>) -> usize {
+    let mut joined = 0;
     let target = HostBuffer::read_back(context, 16).expect("a buffer");
     let mut each: Vec<Commands> = (0..8)
         .map(|_| Commands::create(context).expect("commands"))
@@ -58,51 +62,12 @@ fn in_order(context: &Arc<Context>, joins: bool) {
             commands.wait_sent().expect("its answer");
         }
         assert!(dones.iter().all(|done| done.is_done()));
-        let proofs = each.iter().map(|commands| commands.fence.by_timeline());
-        assert!(proofs.into_iter().all(|it| it == joins), "joins: {joins}");
+        joined += each.iter().filter(|it| it.fence.by_other()).count();
         let words = target.bytes().as_chunks::<4>().0.iter();
         let words: Vec<u32> = words.map(|it| u32::from_le_bytes(*it)).collect();
         assert_eq!(words, [round * 8 + 7; 4], "the last reserved ran last");
     }
-}
-
-/// Each submission joined with others has its results proved by its own timeline value, and
-/// its timestamps, read once its fence is waited for, counted for the reason it was given:
-/// every one is measured, none lost to the later read.
-#[test]
-fn joined_submissions_times_are_counted_once_settled() {
-    use crate::services::batch_times::take_batch_times;
-    use crate::services::flushes::Flush;
-    if std::env::var_os("PSXRS_VULKAN").is_none() {
-        return;
-    }
-    let context = Arc::new(Context::create_selected().expect("device"));
-    let target = HostBuffer::read_back(&context, 16).expect("a buffer");
-    let mut each: Vec<Commands> = (0..8)
-        .map(|_| Commands::create(&context).expect("commands"))
-        .collect();
-    let before = take_batch_times();
-    let row = |times: &[crate::services::batch_times::BatchTimes]| {
-        let found = times.iter().find(|it| it.reason == "target cleared");
-        found.map_or((0, 0), |it| (it.batches, it.measured))
-    };
-    drop(before);
-    for (at, commands) in each.iter_mut().enumerate() {
-        let buffer = commands.begin().expect("begun");
-        fill(&context, buffer, target.buffer, at as u32);
-        commands.send_ahead().expect("handed over");
-    }
-    for commands in &mut each {
-        commands.wait_sent().expect("its results");
-        commands.count_timing(Flush::TargetCleared, None);
-    }
-    assert_eq!(words(&target), [7; 4], "the last joined ran last");
-    for commands in &mut each {
-        commands.settle().expect("settled");
-    }
-    let (batches, measured) = row(&take_batch_times());
-    assert!(batches >= 8, "{batches} counted");
-    assert_eq!(batches, measured, "every one measured");
+    joined
 }
 
 fn words(target: &HostBuffer) -> Vec<u32> {
