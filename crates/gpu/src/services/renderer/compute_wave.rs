@@ -19,8 +19,6 @@ use crate::model::Error;
 use crate::model::descriptors::Texture;
 use crate::services::platform::{Compute, WaveRunner};
 
-#[path = "compute_wave_labels.rs"]
-mod labels;
 #[path = "compute_wave_store.rs"]
 mod store;
 
@@ -118,6 +116,11 @@ impl DispatchState {
                 Err(refusal) => return Ok(Some(refusal.clone())),
             };
         }
+        let sections = memory.sections().ok_or_else(|| {
+            let text = "the wave model reads guest memory by address, which isn't kept as \
+                        sections here";
+            refused(hash, text.to_owned())
+        })?;
         let runner = match runner {
             Some(runner) => runner,
             empty => {
@@ -130,13 +133,6 @@ impl DispatchState {
             }
         };
         let writes = plans.writes(key, binary, memory)?;
-        let stores = module.images.iter().any(|image| image.stored);
-        let planned = (writes.as_deref(), stores);
-        let sections = labels::sections(memory, planned, runner)?.ok_or_else(|| {
-            let text = "the wave model reads guest memory by address, which isn't kept as \
-                        sections here";
-            refused(hash, text.to_owned())
-        })?;
         let gds = match module.uses_gds {
             true => {
                 let compute = match compute {
@@ -177,6 +173,7 @@ impl DispatchState {
             }
         };
         ran.map_err(|error| refused(hash, format!("the wave model's run: {error}")))?;
+        let stores = module.images.iter().any(|image| image.stored);
         *wrote = module.writes_memory || stores;
         Ok(None)
     }
