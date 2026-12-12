@@ -27,6 +27,8 @@ mod device_order;
 mod driver_settings;
 #[path = "../../../../src/services/platform/extras.rs"]
 mod extras;
+#[path = "../../../../src/services/platform/in_flight.rs"]
+mod in_flight;
 #[path = "../../../../src/services/platform/loader.rs"]
 mod loader;
 #[path = "../../../../src/services/platform/mesh.rs"]

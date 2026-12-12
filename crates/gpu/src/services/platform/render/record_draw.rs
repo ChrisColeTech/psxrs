@@ -118,6 +118,13 @@ pub(super) fn commands(
         // Only what differs from the last draw's in this pass (`pass_bound.rs`, R7).
         if needed.pipeline {
             device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
+            let work = crate::services::platform::in_flight::Work::Draw;
+            crate::services::platform::in_flight::bound(
+                buffer,
+                work,
+                pipeline.pipeline,
+                (0, [0; 3]),
+            );
         }
         if needed.scissor {
             device.cmd_set_scissor(buffer, 0, &[rect]);

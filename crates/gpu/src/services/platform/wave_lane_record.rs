@@ -97,6 +97,13 @@ impl WaveRunner {
         // its run retires (the parts' sets and slots are freed only with nothing in flight).
         unsafe {
             device.cmd_bind_pipeline(command, point, pipeline);
+            let work = crate::services::platform::in_flight::Work::Lane;
+            crate::services::platform::in_flight::bound(
+                command,
+                work,
+                pipeline,
+                (run.key, run.groups),
+            );
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[]);
             device.cmd_dispatch(command, x, y, z);
         }

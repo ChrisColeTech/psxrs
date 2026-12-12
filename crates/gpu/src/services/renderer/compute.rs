@@ -69,6 +69,7 @@ impl DeviceRenderer {
             super::compute_record::record((hash, count), &binary, words, memory, device);
         }
         super::dispatch_trace::dispatched(hash, groups);
+        crate::services::platform::dispatching(hash);
         self.watch.dispatch(hash);
         // The draws before it were made before it began (`execution.rs`).
         let mut state = self.binds.now("a dispatch")?;

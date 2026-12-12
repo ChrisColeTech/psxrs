@@ -35,6 +35,8 @@ mod guest_import_calls;
 mod guest_map_buffer;
 #[path = "../../../src/services/platform/host_spans.rs"]
 mod host_spans;
+#[path = "../../../src/services/platform/in_flight.rs"]
+mod in_flight;
 #[path = "../../../src/services/platform/loader.rs"]
 mod loader;
 #[path = "../../../src/services/platform/mesh.rs"]

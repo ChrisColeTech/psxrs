@@ -1,0 +1,74 @@
+use std::sync::Arc;
+
+use super::report::text;
+use super::{Binding, Recording, State, Submission, Work};
+use crate::model::Error;
+use crate::services::completion::{Completion, Done};
+
+struct Fixed(bool);
+
+impl Completion for Fixed {
+    fn wait(&self, _: u64) -> Result<(), Error> {
+        Ok(())
+    }
+    fn is_done(&self, _: u64) -> bool {
+        self.0
+    }
+}
+
+fn wave(program: u64) -> Binding {
+    Binding {
+        work: Work::Wave,
+        pipeline: 0x10,
+        key: 0xabc,
+        program,
+        groups: [9, 1, 1],
+    }
+}
+
+#[test]
+fn the_same_binding_in_a_row_is_counted_not_kept_again() {
+    let mut recording = Recording::default();
+    for program in [0x929b_8015, 0x929b_8015, 0x929b_8015, 0x1] {
+        recording.add(wave(program));
+    }
+    assert_eq!(recording.total, 4);
+    let times: Vec<u32> = recording.bindings.iter().map(|it| it.1).collect();
+    assert_eq!(times, [3, 1]);
+}
+
+#[test]
+fn the_report_names_each_submission_its_state_and_its_programs() {
+    let mut state = State::default();
+    state.modules.insert(0x20, [0x11, 0x22]);
+    let mut first = Recording::default();
+    first.add(wave(0x929b_8015));
+    let mut second = Recording::default();
+    second.add(Binding {
+        work: Work::Draw,
+        pipeline: 0x20,
+        key: 0,
+        program: 0,
+        groups: [0; 3],
+    });
+    for (number, recording, done) in [(1, first, true), (2, second, false)] {
+        let done = Done::new(Arc::new(Fixed(done)), 0);
+        let buffer = 0x100 + number;
+        let submission = Submission {
+            number,
+            buffer,
+            recording,
+            done,
+        };
+        state.sent.push_back(submission);
+    }
+    let report = text(&state);
+    assert!(report.contains("submission 1 (command buffer 0x101): finished, 1 bindings"));
+    assert!(report.contains(
+        "wave key 0000000000000abc program 00000000929b8015 groups [9, 1, 1] pipeline 0x10 x1"
+    ));
+    assert!(report.contains("submission 2 (command buffer 0x102): NOT FINISHED"));
+    assert!(report.contains(
+        "draw pipeline 0x20 vertex module 0000000000000011 pixel module 0000000000000022 x1"
+    ));
+}

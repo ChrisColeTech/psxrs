@@ -1,0 +1,81 @@
+//! The report of what was in flight at a device loss (`in_flight.rs`). Printed once, after the
+//! device fault report, on a thread of its own: the loss is seen inside fence and queue calls
+//! whose locks the report's checks of each submission's fence take too.
+
+use std::fmt::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::{Binding, State, Submission, Work, with};
+
+static REPORTED: AtomicBool = AtomicBool::new(false);
+
+/// Prints the kept submissions once, the first time a loss is seen.
+pub(in crate::services::platform) fn lost() {
+    if REPORTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let printed = std::thread::Builder::new()
+        .name("gpu-lost".into())
+        .spawn(|| eprint!("{}", with(|state| text(state))));
+    if printed.is_err() {
+        eprintln!("in flight at the loss: the report's thread could not be started");
+    }
+}
+
+pub(super) fn text(state: &State) -> String {
+    let mut out = format!(
+        "in flight at the loss: the last {} submissions, oldest first \
+         (finished: its fence was seen signalled)\n",
+        state.sent.len()
+    );
+    for submission in &state.sent {
+        submission_text(&mut out, state, submission);
+    }
+    out
+}
+
+fn submission_text(out: &mut String, state: &State, submission: &Submission) {
+    let Submission {
+        number,
+        buffer,
+        recording,
+        done,
+    } = submission;
+    let finished = match done.is_done() {
+        true => "finished",
+        false => "NOT FINISHED",
+    };
+    let kept = recording.bindings.len();
+    let _ = writeln!(
+        out,
+        "  submission {number} (command buffer {buffer:#x}): {finished}, {} bindings, \
+         the last {kept} distinct in a row:",
+        recording.total
+    );
+    for (binding, times) in &recording.bindings {
+        let _ = writeln!(out, "    {} x{times}", binding_text(state, binding));
+    }
+}
+
+fn binding_text(state: &State, binding: &Binding) -> String {
+    let Binding {
+        work,
+        pipeline,
+        key,
+        program,
+        groups,
+    } = binding;
+    match work {
+        Work::Draw => {
+            let [vertex, pixel] = state.modules.get(pipeline).copied().unwrap_or_default();
+            format!(
+                "draw pipeline {pipeline:#x} vertex module {vertex:016x} pixel module \
+                 {pixel:016x}"
+            )
+        }
+        _ => format!(
+            "{} key {key:016x} program {program:016x} groups {groups:?} pipeline {pipeline:#x}",
+            format!("{work:?}").to_lowercase()
+        ),
+    }
+}

@@ -172,6 +172,8 @@ impl Compute {
                     image.before(device, command);
                 }
                 device.cmd_bind_pipeline(command, point, objects.pipeline);
+                let work = super::in_flight::Work::Compute;
+                super::in_flight::bound(command, work, objects.pipeline, (0, groups));
                 device.cmd_bind_descriptor_sets(command, point, objects.layout, 0, &sets, &[]);
                 device.cmd_dispatch(command, x, y, z);
                 for image in images.iter_mut() {

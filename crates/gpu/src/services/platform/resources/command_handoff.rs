@@ -99,6 +99,7 @@ impl Commands {
         let done = self.fence.arm()?;
         let serial = self.fence.serial();
         self.pending = Some(done.clone());
+        crate::services::platform::in_flight::sent(self.buffer, &done);
         let early = self
             .early
             .filter(|_| std::mem::take(&mut self.early_recorded));
