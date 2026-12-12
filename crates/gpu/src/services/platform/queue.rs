@@ -67,6 +67,8 @@ impl Queue {
     fn settled(&self) -> MutexGuard<'_, Order> {
         let order = self.lock.lock().unwrap_or_else(PoisonError::into_inner);
         let pending = |order: &mut Order| order.sent < order.value;
+        // The submit thread may hold one (`command_waiters.rs`): it is sent once it knows.
+        let _waiting = (order.sent < order.value).then(super::resources::waiting);
         let settled = self.sent.wait_while(order, pending);
         settled.unwrap_or_else(PoisonError::into_inner)
     }

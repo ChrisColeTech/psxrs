@@ -42,7 +42,8 @@ impl Unwaited {
         record(commands.begin()?);
         // A send that failed leaves its commands holding what the device may still use
         // (`commands.rs`): they are dropped, not used again.
-        let done = commands.send(None, None)?;
+        // Joined with the submissions reserved around it (`command_joined.rs`).
+        let done = commands.send_ahead()?;
         self.sent.push_back(commands);
         self.latest = Some(done.clone());
         Ok(done)

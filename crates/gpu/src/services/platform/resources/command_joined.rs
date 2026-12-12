@@ -1,86 +1,116 @@
 //! The submit thread joins the submissions reserved in the stream's order
 //! (`command_handoff.rs`) into one `vkQueueSubmit` (docs/waves/WAIT-FL.md, fewer submissions):
 //! each `vkQueueSubmit` costs the device a gap of about half a millisecond on this driver while
-//! Metal hands it to the kernel. While the device has `AHEAD` joined submissions to run, the
-//! next waits, and those reserved meanwhile go with it, in their order, as one batch of command
-//! buffers that waits for the timeline's value before the first, signals the last one's and
-//! signals the last one's fence, which proves the others done too (`Fence::joined_to`).
+//! Metal hands it to the kernel. What is reserved while the device still runs the last joined
+//! submission is held; once the device has run it, or a thread waits (`command_waiters.rs`),
+//! what is held goes, in its order, as one batch of command buffers that waits for the
+//! timeline's value before the first, signals the last one's and signals the last one's fence,
+//! which proves the others done too (`Fence::joined_to`). A wave run held alone waits for the
+//! draw batch after it (up to `ALONE`), so that they go together.
 
-use std::collections::VecDeque;
-use std::sync::mpsc::{Receiver, Sender, SyncSender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::time::{Duration, Instant};
 
 use super::submit;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::queue::Chain;
-use crate::services::platform::resources::completion::{Fence, timeline_reached, timeline_wait};
+use crate::services::platform::resources::command_waiters::{waited, wake_with};
+use crate::services::platform::resources::completion::{Fence, timeline_reached};
 
-/// Joined submissions the device may have before the next waits for the oldest to end.
-const AHEAD: usize = 2;
 /// The most reserved submissions joined into one.
 const MOST: usize = 32;
+/// How often a thread that holds submissions looks whether the device has run the last.
+const LOOK: Duration = Duration::from_micros(100);
+/// The longest a wave run is held for a draw batch to go with, while the device has nothing.
+const ALONE: Duration = Duration::from_millis(1);
 
 /// One reserved submission: its place in the order, its early and main command buffers (an
-/// early one may be null), and where its answer goes.
+/// early one may be null), its fence, and where its answer goes. `hold`: a wave run, which
+/// waits for the draw batch after it.
 pub(super) struct Reserved {
     pub context: Arc<Context>,
     pub chain: Chain,
     pub buffers: [ash::vk::CommandBuffer; 2],
     /// Its fence and the generation armed for it.
     pub fence: (Arc<Fence>, u64),
+    pub hold: bool,
     pub answer: SyncSender<Result<(), Error>>,
 }
 
+pub(super) enum Message {
+    Job(Reserved),
+    /// A thread waits (`command_waiters.rs`).
+    Wake,
+}
+
+type Jobs = std::sync::mpsc::Sender<Message>;
+
 /// The submit thread's queue, started at the first use. Its lock is held while a submission
 /// is reserved and handed over, so the queue holds them in the order reserved.
-pub(super) fn submitter() -> &'static Mutex<Sender<Reserved>> {
-    static SUBMITTER: OnceLock<Mutex<Sender<Reserved>>> = OnceLock::new();
+pub(super) fn submitter() -> &'static Mutex<Jobs> {
+    static SUBMITTER: OnceLock<Mutex<Jobs>> = OnceLock::new();
     SUBMITTER.get_or_init(|| {
-        let (jobs, received) = channel::<Reserved>();
+        let (jobs, received) = channel::<Message>();
         let thread = std::thread::Builder::new().name("gpu-submit".into());
         // A thread that can't start leaves the jobs unreceived: each send then fails by name.
-        let _ = thread.spawn(move || run(&received));
+        if thread.spawn(move || run(&received)).is_ok() {
+            let waker = jobs.clone();
+            wake_with(Box::new(move || drop(waker.send(Message::Wake))));
+        }
         Mutex::new(jobs)
     })
 }
 
-fn run(received: &Receiver<Reserved>) {
-    let mut flight: VecDeque<(Weak<Context>, ash::vk::Semaphore, u64)> = VecDeque::new();
-    let mut next: Option<Reserved> = None;
+/// The last joined submission's device, timeline and value.
+type Flight = (Weak<Context>, ash::vk::Semaphore, u64);
+
+fn run(received: &Receiver<Message>) {
+    let mut held: Vec<Reserved> = Vec::new();
+    let mut since = Instant::now();
+    let mut flight: Option<Flight> = None;
     loop {
-        let first = match next.take() {
-            Some(first) => first,
-            None => match received.recv() {
-                Ok(first) => first,
-                Err(_) => return,
-            },
+        let message = match held.is_empty() {
+            true => received.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            false => received.recv_timeout(LOOK),
         };
-        // A device that is gone has nothing in flight (a test's, dropped).
-        flight.retain(|(context, timeline, value)| {
-            context
-                .upgrade()
-                .is_some_and(|it| !timeline_reached(&it.device, *timeline, *value))
-        });
-        while flight.len() >= AHEAD {
-            let oldest = flight.pop_front();
-            if let Some((context, timeline, value)) = oldest
-                && let Some(context) = context.upgrade()
-            {
-                // A wait that fails is the device's: the submissions' own waits report it.
-                let _ = timeline_wait(&context.device, timeline, value);
+        match message {
+            Ok(Message::Job(job)) => {
+                if !held.is_empty() && (!follows(&held, &job) || held.len() >= MOST) {
+                    flight = Some(joined(std::mem::take(&mut held)));
+                }
+                if held.is_empty() {
+                    since = Instant::now();
+                }
+                held.push(job);
+            }
+            Ok(Message::Wake) | Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => {
+                if !held.is_empty() {
+                    joined(held);
+                }
+                return;
             }
         }
-        let mut group = vec![first];
-        while group.len() < MOST && next.is_none() {
-            match received.try_recv() {
-                Ok(more) if follows(&group, &more) => group.push(more),
-                Ok(other) => next = Some(other),
-                Err(_) => break,
-            }
+        if !held.is_empty() && due(&held, flight.as_ref(), since) {
+            flight = Some(joined(std::mem::take(&mut held)));
         }
-        flight.push_back(joined(group));
     }
+}
+
+/// Whether what is held goes now: a thread waits, or the device has run the last joined
+/// submission (of a device that is gone, a test's, nothing runs) and a draw batch is held or
+/// the wave runs held have waited `ALONE`.
+fn due(held: &[Reserved], flight: Option<&Flight>, since: Instant) -> bool {
+    if waited() {
+        return true;
+    }
+    let ran = flight.is_none_or(|(context, timeline, value)| {
+        let context = context.upgrade();
+        context.is_none_or(|it| timeline_reached(&it.device, *timeline, *value))
+    });
+    ran && (held.iter().any(|job| !job.hold) || since.elapsed() >= ALONE)
 }
 
 /// Whether `more` is the next place on the same device's timeline as the group's last: one of
@@ -100,7 +130,7 @@ pub(super) fn alone(job: Reserved) {
 
 /// Submits `group`, consecutive in the order, as one; answers each. One that fails is
 /// replaced by an empty one that signals the last place, so nothing waits for it forever.
-fn joined(group: Vec<Reserved>) -> (Weak<Context>, ash::vk::Semaphore, u64) {
+fn joined(group: Vec<Reserved>) -> Flight {
     let context = Arc::clone(&group[0].context);
     let (timeline, before, _) = group[0].chain;
     let after = group.last().map_or(before, |last| last.chain.2);

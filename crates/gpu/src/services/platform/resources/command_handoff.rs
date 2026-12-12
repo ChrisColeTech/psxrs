@@ -17,7 +17,7 @@ use crate::services::platform::queue::Chain;
 
 #[path = "command_joined.rs"]
 mod joined;
-use joined::{Reserved, submitter};
+use joined::{Message, Reserved, submitter};
 
 /// One submission of the stream: the early recording first, if any, then the main one.
 pub(super) fn submit(
@@ -55,9 +55,18 @@ pub(super) fn submit(
 
 impl Commands {
     /// As `send` with no semaphores, the submit made on the submit thread, joined with the
-    /// others reserved meanwhile (`command_joined.rs`); its proof is the timeline's. A failure
-    /// is reported by the next `check` or wait.
+    /// others reserved meanwhile (`command_joined.rs`). A failure is reported by the next
+    /// `check` or wait.
     pub fn send_ahead(&mut self) -> Result<Done, Error> {
+        self.hand_over(false)
+    }
+
+    /// As `send_ahead`, for a wave run: held for the draw batch after it, to go with it.
+    pub fn send_held(&mut self) -> Result<Done, Error> {
+        self.hand_over(true)
+    }
+
+    fn hand_over(&mut self, hold: bool) -> Result<Done, Error> {
         self.check()?;
         if let Some(timestamps) = &self.timestamps {
             timestamps.stop(&self.context.device, self.buffer);
@@ -82,12 +91,15 @@ impl Commands {
             chain,
             buffers,
             fence: (Arc::clone(&self.fence), serial),
+            hold,
             answer,
         };
         // Without the thread the submit is made here, alone: the reservation is made either
         // way, or every later use of the queue would wait for it.
-        if let Err(unsent) = jobs.send(job) {
-            joined::alone(unsent.0);
+        if let Err(unsent) = jobs.send(Message::Job(job))
+            && let Message::Job(job) = unsent.0
+        {
+            joined::alone(job);
         }
         self.handed = Some(answered);
         #[cfg(test)]
@@ -103,7 +115,12 @@ impl Commands {
             return Ok(());
         };
         let dropped = || Err(Error::Driver("the submit thread dropped a submit".into()));
-        let made = answered.recv().unwrap_or_else(|_| dropped());
+        // One the thread holds is sent once it knows a thread waits.
+        let made = answered.try_recv().or_else(|_| {
+            let _waiting = crate::services::platform::resources::waiting();
+            answered.recv()
+        });
+        let made = made.unwrap_or_else(|_| dropped());
         made.inspect_err(|_| self.failed = true)
     }
 

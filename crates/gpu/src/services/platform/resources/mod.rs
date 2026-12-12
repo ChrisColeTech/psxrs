@@ -4,6 +4,7 @@
 mod barriers;
 mod blocks;
 mod buffer;
+mod command_waiters;
 mod commands;
 mod completion;
 mod fence_state;
@@ -31,6 +32,7 @@ pub(super) use barriers::{RECORDED, Recorded};
 pub(super) use barriers::{layers, range, transition};
 pub(super) use blocks::{Block, Blocks, Piece};
 pub(super) use buffer::HostBuffer;
+pub(super) use command_waiters::waiting;
 pub(super) use commands::{Commands, Step};
 pub(super) use image::{Image, Parts};
 pub(super) use image_blocks::ImageBlocks;

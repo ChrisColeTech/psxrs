@@ -54,3 +54,68 @@ fn submissions_reserved_together_run_in_their_order_and_each_is_proved_done() {
         assert_eq!(words, [round * 8 + 7; 4], "the last reserved ran last");
     }
 }
+
+fn words(target: &HostBuffer) -> Vec<u32> {
+    let chunks = target.bytes().as_chunks::<4>().0.iter();
+    chunks.map(|it| u32::from_le_bytes(*it)).collect()
+}
+
+/// A wave run is held for the draw batch after it. One waited for alone, its proof waited for,
+/// or a submission made at once on the queue after it: each is answered, never left waiting
+/// for a batch that doesn't come, and the run still runs first.
+#[test]
+fn a_held_run_is_sent_when_waited_for_or_when_the_queue_is_used_after_it() {
+    if std::env::var_os("PSXRS_VULKAN").is_none() {
+        return;
+    }
+    let context = Arc::new(Context::create_selected().expect("device"));
+    let target = HostBuffer::read_back(&context, 16).expect("a buffer");
+    let mut run = Commands::create(&context).expect("commands");
+    let mut after = Commands::create(&context).expect("commands");
+    for round in 0..10_u32 {
+        let buffer = run.begin().expect("begun");
+        fill(&context, buffer, target.buffer, round);
+        let done = run.send_held().expect("held");
+        match round % 3 {
+            0 => run.wait_sent().expect("sent when waited for"),
+            1 => done.wait().expect("its proof, waited for"),
+            _ => {
+                let buffer = after.begin().expect("begun");
+                fill(&context, buffer, target.buffer, 100 + round);
+                after
+                    .submit(None, None)
+                    .expect("a submission at once after it");
+                run.wait_sent().expect("its answer");
+                assert_eq!(words(&target), [100 + round; 4], "the run ran first");
+                continue;
+            }
+        }
+        run.wait_sent().expect("its answer");
+        assert_eq!(words(&target), [round; 4]);
+    }
+}
+
+/// A held run and the draw batch sent after it go together, in their order.
+#[test]
+fn a_held_run_goes_with_the_batch_after_it_in_its_order() {
+    if std::env::var_os("PSXRS_VULKAN").is_none() {
+        return;
+    }
+    let context = Arc::new(Context::create_selected().expect("device"));
+    let target = HostBuffer::read_back(&context, 16).expect("a buffer");
+    let mut run = Commands::create(&context).expect("commands");
+    let mut batch = Commands::create(&context).expect("commands");
+    for round in 0..10_u32 {
+        let buffer = run.begin().expect("begun");
+        fill(&context, buffer, target.buffer, round);
+        let ran = run.send_held().expect("held");
+        let buffer = batch.begin().expect("begun");
+        fill(&context, buffer, target.buffer, 100 + round);
+        let drawn = batch.send_ahead().expect("handed over");
+        batch.wait_sent().expect("the batch's answer");
+        assert!(ran.is_done(), "the run went with the batch, before it");
+        run.wait_sent().expect("the run's answer");
+        assert!(drawn.is_done());
+        assert_eq!(words(&target), [100 + round; 4]);
+    }
+}

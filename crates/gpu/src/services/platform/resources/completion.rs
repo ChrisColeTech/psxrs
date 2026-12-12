@@ -72,6 +72,8 @@ impl Fence {
     /// Whose fence proves this generation, once it is named.
     fn proxy(&self) -> Proxy {
         let proxy = self.proxy.lock().unwrap_or_else(PoisonError::into_inner);
+        // One the submit thread holds is sent once it knows a thread waits.
+        let _waiting = matches!(*proxy, Proxy::Pending).then(super::command_waiters::waiting);
         let named = self
             .joined
             .wait_while(proxy, |it| matches!(it, Proxy::Pending));
@@ -115,21 +117,6 @@ impl Fence {
             .map_err(|error| vk_error("fence wait", error)),
         })
     }
-}
-
-/// Waits until the timeline `semaphore` reaches `value`.
-pub(super) fn timeline_wait(
-    device: &ash::Device,
-    semaphore: vk::Semaphore,
-    value: u64,
-) -> Result<(), Error> {
-    let (semaphores, values) = ([semaphore], [value]);
-    let info = vk::SemaphoreWaitInfo::default()
-        .semaphores(&semaphores)
-        .values(&values);
-    // SAFETY: the semaphore is the stream's live timeline; the arrays outlive the call.
-    unsafe { device.wait_semaphores(&info, u64::MAX) }
-        .map_err(|error| vk_error("timeline wait", error))
 }
 
 /// Whether the timeline `semaphore` has reached `value`; an error is "not yet".
