@@ -92,26 +92,6 @@ impl Emitter<'_> {
             .map_err(backend_error)
     }
 
-    /// Loads one dword of a buffer; a dword past the buffer reads 0 (`bounded`).
-    pub(super) fn buffer_word(&mut self, buffer: ValueId, dword: ValueId) -> Result<Word, Error> {
-        let word = self.types.word;
-        let (_, element_pointer) = self.buffer_types();
-        let (buffer, index) = (self.id(buffer)?, self.id(dword)?);
-        let (index, inside) = self.bounded(buffer, index)?;
-        let zero = self.builder.constant_bit32(word, 0);
-        let pointer = self
-            .builder
-            .access_chain(element_pointer, None, buffer, [zero, index])
-            .map_err(backend_error)?;
-        let loaded = self
-            .builder
-            .load(word, None, pointer, None, [])
-            .map_err(backend_error)?;
-        self.builder
-            .select(word, None, inside, loaded, zero)
-            .map_err(backend_error)
-    }
-
     /// Stores one dword of a buffer at a byte offset, only when the guard holds; a dword past
     /// the buffer is dropped (`bounded`).
     pub(super) fn store_dword(
@@ -155,16 +135,8 @@ impl Emitter<'_> {
     /// spirv_emit_context.cpp:228-245` (`GetBufferSize`, the same range). A binding that starts
     /// before the V#'s base is that much longer, and is addressed past it (`offsets.rs`).
     pub(super) fn bounded(&mut self, buffer: Word, index: Word) -> Result<(Word, Word), Error> {
-        let (word, boolean) = (self.types.word, self.boolean());
-        let length = self
-            .builder
-            .array_length(word, None, buffer, 0)
-            .map_err(backend_error)?;
-        let (limit, addressed) = self.offset_by_binding(buffer, index, length)?;
-        let inside = self
-            .builder
-            .u_less_than(boolean, None, index, limit)
-            .map_err(backend_error)?;
+        let word = self.types.word;
+        let (addressed, inside) = self.within(buffer, index)?;
         let zero = self.builder.constant_bit32(word, 0);
         let index = self
             .builder
@@ -172,7 +144,25 @@ impl Emitter<'_> {
             .map_err(backend_error)?;
         Ok((index, inside))
     }
+
+    /// The index that addresses `buffer`'s dword `index` when it is inside the buffer, and
+    /// whether it is. The length is the one asked at entry (`draw_lengths.rs`).
+    pub(super) fn within(&mut self, buffer: Word, index: Word) -> Result<(Word, Word), Error> {
+        let (word, boolean) = (self.types.word, self.boolean());
+        let length = match self.lengths.get(&buffer) {
+            Some(length) => *length,
+            None => (self.builder.array_length(word, None, buffer, 0)).map_err(backend_error)?,
+        };
+        let (limit, addressed) = self.offset_by_binding(buffer, index, length)?;
+        let inside = self
+            .builder
+            .u_less_than(boolean, None, index, limit)
+            .map_err(backend_error)?;
+        Ok((addressed, inside))
+    }
 }
 
+#[path = "draw_lengths.rs"]
+mod lengths;
 #[path = "draw_offsets.rs"]
 mod offsets;

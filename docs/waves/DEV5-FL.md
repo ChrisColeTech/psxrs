@@ -126,3 +126,84 @@ So DEV3-FL's and DEV4-FL's "2.09 million pixels at 1 to 2.6 ns" was an assumptio
 full-screen quad): the draws are blended meshes whose shaded pixel count was never
 measured, and each is preceded by a whole-plane depth copy and begins a pass that loads
 and stores the colour target and the depth target.
+
+### Step 1: the draw record and its bench (commit `21486deb`)
+
+`PSXRS_DIAG_DRAW_RECORD=<folder>` with `PSXRS_DIAG_DRAW_RECORD_PIXEL=<program hash, hex>`
+writes `<hash>-<n>.drec` for the chosen pixel program's draws: the draw's registers, every
+guest range its request reads (the request is built a second time on a memory that notes its
+reads, with the submission's texture reads forgotten first so none is skipped), and the
+texels of every target it draws into or samples, read from the game's device.
+`PSXRS_DIAG_DRAW_RECORD_EVERY=<seconds>:<draws>` records a group of consecutive draws again
+every so many seconds, each group over the last, so a player stopped at the pier leaves the
+pier's. `crates/gpu/tests/diag_draw_record.rs` (`PSXRS_VULKAN=1`,
+`PSXRS_DIAG_DRAW_REPLAY=<file>`, `PSXRS_DIAG_DRAW_REPEAT`, `PSXRS_DIAG_DRAW_BURST`,
+`PSXRS_DIAG_DRAW_OUT`) makes the targets on a device of its own with those texels and runs
+the draw through the renderer's own draw path, one pass a run, and prints a digest of the
+colour target after it. `PSXRS_DIAG_MODULE_SWAP` works there as in the game.
+
+Two things the first records lacked, found by the replay refusing: a V# of no records is
+still read (0 bytes), and textures the submission had already read were not read again by
+the second request. A record is 252 MB (198 MB of textures in 23 ranges, 51 MB of targets).
+
+**Agreement with the game**, same run, same seconds (`dev5-1-recval`: one 4 s trace at
+335 s, the records the last group written before the player was stopped, 66 frames):
+
+| The pass | game, median of 20 frames | bench, median of 12 runs | |
+|---|---:|---:|---:|
+| first sea draw, encoder union | 2.076 ms | 1.951 ms | -6% |
+| first sea draw, fragment sum  | 1.889 ms | 1.714 ms | -9% |
+| second sea draw, encoder union | 4.167 ms | 4.368 ms | +5% |
+| second sea draw, fragment sum  | 3.661 ms | 4.135 ms | +13% |
+| both, encoder union | 6.243 ms | 6.319 ms | +1.2% |
+
+In the game one pass varies from frame to frame by more than that (first 1.16 to 2.44 ms,
+second 3.72 to 5.22 ms over the 20 frames); the bench's runs are within 3% of their median
+for the first draw and within 10% for the second. So the bench is the game's draw to about
+6% a draw and 1% for the pair: **not DEV4's 4%**, and it is used here only for differences
+of 15% and more, each then checked in the game. A burst of eight draws back to back
+(`PSXRS_DIAG_DRAW_BURST=8`) does not tighten it: the passes overlap on the device and an
+encoder's union grows to 4 to 10 ms while its fragment sum stays (2.32 and 4.35 ms).
+
+### Step 2: where the two draws' time goes (bench, module swap, load 4 to 6)
+
+The pixel module (`4673ed031828ee1b.spv`, 42,573 words: 4 loops, 245 guarded buffer loads
+of which 109 have a constant index, 36 samples, one discard, `EarlyFragmentTests` declared)
+edited as SPIR-V assembly (`pixedit.py` in the scratch folder), each variant through
+`spirv-val`, 8 or 10 runs each. Encoder union, median, ms; "same" = the colour target's
+digest equals the unedited module's:
+
+| Module | second draw | first draw | texels |
+|---|---:|---:|---|
+| as translated (four runs of it) | 4.36 to 4.88 | 1.95 | |
+| the body replaced by a constant colour | under 0.3 | under 0.3 | |
+| every sample a constant | 3.63 | 1.64 | differ |
+| the discard never taken | 4.38 | 1.95 | same |
+| the implicit-lod samples at lod 0 | 4.50 | 2.03 | differ |
+| every guard true (no bound at all) | 2.54 | 1.20 | same |
+| the 109 constant-index guards true | 4.17 | 1.87 | same |
+| the 136 computed-index guards true | 2.70 | 1.27 | same |
+| guards kept, the value's select dropped | 2.38 | 1.14 | |
+| guards kept, the index's select dropped | 4.39 | 1.96 | |
+| the value's select as an AND with a mask | 4.40 | 1.91 | same |
+| one `OpArrayLength` a buffer, at entry | 3.29 to 3.71 | 1.50 | same |
+| that, and the mask | 4.32 | 1.92 | same |
+| each load in a branch on its bound, 0 by phi | 4.50 | 1.87 | same |
+| **the branch and the one length a buffer** | **2.95** | **1.36** | same |
+
+What it says:
+
+- **The draws are fragment-bound and the pixels are few.** With a constant colour the pass
+  is under 0.3 ms, and the colour target then holds 373,385 and 50,868 non-zero bytes (4 a
+  blended pixel): about 93,000 and 12,700 pixels pass the depth test, of 2.09 million. So
+  the second draw costs about 45 ns a visible pixel; there is no full-screen cost to cut,
+  and neither the discard nor lost early depth is the cost.
+- **The guards of the buffer loads are 40% of it.** With no bound at all both draws take
+  0.58 to 0.61 of their time and leave the same texels (no load of these draws is outside
+  its buffer). The 36 samples are 16%.
+- It is not the guard's arithmetic: which rewriting helps does not follow the instruction
+  count (a mask in place of the select changes nothing, and undoes the gain of the one
+  length). It is what Metal's compiler makes of the whole function. Two rewritings that
+  keep the bound exactly (a load past the range reads 0 and touches nothing) measure
+  faster: the length asked once a buffer at entry (-23%), and that with the load in a
+  block entered only inside the range (**-32% and -30%**).
