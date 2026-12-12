@@ -111,7 +111,7 @@ impl WaveRunner {
             self.settle()?;
         }
         let imported = (moved || !described).then(|| self.memory.ranges());
-        let mut held = self.flight.lock();
+        let mut held = self.flight.lock_to_record()?;
         let stream = held.as_mut();
         let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
         if let Some(imported) = imported {

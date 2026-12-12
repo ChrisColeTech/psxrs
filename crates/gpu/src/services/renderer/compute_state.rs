@@ -99,7 +99,9 @@ impl DispatchState {
             None => return Ok(()),
             Some(refusal) => refusal,
         };
-        // The checked path reads guest memory a wave-model dispatch put off may write.
+        // The checked path reads guest memory a wave-model dispatch put off may write, and
+        // writes it: the draws handed off before it read theirs first (`dispatch_group.rs`).
+        self.flight.gated()?;
         crate::services::platform::because("checked path");
         self.settle()?;
         let DispatchState {

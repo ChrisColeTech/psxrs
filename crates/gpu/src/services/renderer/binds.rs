@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use os::GuestAccess;
 
+use super::dispatch_group::Group;
 use super::first_pass::{IndexEnds, Looked, Looking};
 use super::live_reads::LiveReads;
 use super::pool::Pool;
@@ -20,7 +21,7 @@ use super::request_draw::Shell;
 use super::{dispatch_trace, draw_log, draw_looks, request_reads};
 use crate::model::Error;
 use crate::services::phases::{Phase, timed};
-use crate::services::platform::Lender;
+use crate::services::platform::{Lender, WaveFlight};
 
 /// What draws are made with, on whichever thread makes them.
 pub(super) struct BindState {
@@ -40,6 +41,7 @@ struct Looker {
 pub(super) struct Binds {
     lender: Lender,
     state: Arc<Mutex<BindState>>,
+    group: Arc<Group>,
     looker: Arc<Mutex<Looker>>,
     ends: Arc<Mutex<IndexEnds>>,
     /// Draws are made on the command thread (`PSXRS_DIAG_BIND=0`, or a draw survey, which
@@ -52,30 +54,40 @@ fn locked<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Binds {
-    /// The threads, with `recorder` made to wait for them before it queues anything.
-    pub fn new(recorder: &mut Recorder) -> Result<Self, Error> {
+    /// The threads, with `recorder` made to wait for them and the dispatch group after them
+    /// before it queues anything, and `flight` before it sends a run (`dispatch_group.rs`).
+    pub fn new(recorder: &mut Recorder, flight: &WaveFlight) -> Result<Self, Error> {
         let lender = Lender::staged("gpu-looks", "gpu-binds")?;
-        let state = BindState {
+        let state = Arc::new(Mutex::new(BindState {
             pool: Pool::default(),
             live: LiveReads::default(),
             recorder: recorder.for_binds(),
-        };
+        }));
         let looking = Looking::default();
         let ends = Arc::clone(&looking.ends);
         let looker = Looker {
             looking,
             recorder: recorder.for_binds(),
         };
-        recorder.drains(lender.threads());
+        let group = Arc::new(Group::new(lender.drainer(), Arc::clone(&state)));
+        let (quiet, sending) = (Arc::clone(&group), Arc::clone(&group));
+        recorder.drains(Arc::new(move || quiet.settled("the recorder")));
+        flight.gate(Arc::new(move || sending.settle("a run's send")));
         let off = std::env::var("PSXRS_DIAG_BIND").is_ok_and(|it| it == "0");
         let survey = std::env::var_os(crate::constants::DRAW_SURVEY_ENV).is_some();
         Ok(Self {
             lender,
-            state: Arc::new(Mutex::new(state)),
+            state,
+            group,
             looker: Arc::new(Mutex::new(looker)),
             ends,
             inline: off || survey,
         })
+    }
+
+    /// The dispatches recorded since the draws were last waited for (`dispatch_group.rs`).
+    pub fn group(&self) -> &Group {
+        &self.group
     }
 
     /// Whether draws are made on the command thread.
@@ -111,14 +123,15 @@ impl Binds {
         self.lender.lend_staged(memory, first, second)
     }
 
-    /// Waits for every draw handed off (for `why`, counted), answering the first refused.
+    /// Waits for every draw handed off (for `why`, counted), answering the first refused,
+    /// and settles the dispatches recorded after them.
     pub fn drain(&mut self, why: &'static str) -> Result<(), Error> {
-        self.lender.drain(why)
+        self.group.settled(why)
     }
 
     /// The pool and live reads, once every draw handed off has been made.
     pub fn now(&mut self, why: &'static str) -> Result<MutexGuard<'_, BindState>, Error> {
-        self.lender.drain(why)?;
+        self.group.settled(why)?;
         Ok(locked(&self.state))
     }
 }

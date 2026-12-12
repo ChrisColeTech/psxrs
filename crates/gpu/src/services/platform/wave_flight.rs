@@ -9,7 +9,7 @@
 
 use std::ops::{Deref, DerefMut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use super::wave_stream::WaveStream;
@@ -17,11 +17,17 @@ use crate::model::Error;
 use crate::services::executor::DeviceWrites;
 use crate::services::measured::draw_path::{self, Part};
 
+/// What settles the work handed off before the open run, before the run is sent
+/// (`renderer/dispatch_group.rs`).
+pub(crate) type Gate = Arc<dyn Fn() -> Result<(), Error> + Send + Sync>;
+
 #[derive(Default)]
 pub(crate) struct WaveFlight {
     stream: Mutex<Option<WaveStream>>,
     /// Whether the stream had a run recorded or sent when its lock was last let go.
     flying: AtomicBool,
+    /// Called, without the lock, before the thread recording the open run sends it.
+    gate: OnceLock<Gate>,
 }
 
 /// The stream, locked. Letting it go notes whether anything is in flight (`flying`).
@@ -64,13 +70,37 @@ impl WaveFlight {
         }
     }
 
+    /// From now on `gate` is called before the thread that records the open run sends it:
+    /// the draws handed off before the run read their memory first (WAIT-FL step 1).
+    pub fn gate(&self, gate: Gate) {
+        let _ = self.gate.set(gate);
+    }
+
+    /// What was handed off before the open run is settled (`gate`): for the recording thread
+    /// before it sends the run, or writes guest memory itself (`compute_state.rs`).
+    pub fn gated(&self) -> Result<(), Error> {
+        self.gate.get().map_or(Ok(()), |gate| gate())
+    }
+
+    /// The stream, locked, for the recording thread to record a dispatch into: a full open
+    /// run, which is sent before the next is begun, is gated first (`gated`).
+    pub(super) fn lock_to_record(&self) -> Result<Held<'_>, Error> {
+        let full = self.lock().as_ref().is_some_and(WaveStream::full);
+        if full {
+            self.gated()?;
+        }
+        Ok(self.lock())
+    }
+
     /// Sends the open run, waiting for nothing.
     pub fn send(&self) -> Result<(), Error> {
+        self.gated()?;
         self.lock().as_mut().map_or(Ok(()), WaveStream::send)
     }
 
     /// Every run ended, told and checked (`WaveStream::retire`).
     pub fn retire(&self) -> Result<Option<Duration>, Error> {
+        self.gated()?;
         self.lock().as_mut().map_or(Ok(None), WaveStream::retire)
     }
 
@@ -108,16 +138,41 @@ impl DeviceWrites for WaveFlight {
         let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) else {
             return Ok(());
         };
-        if let Some(why) = stream.writes.reaches(address, length, write) {
-            if length != u64::MAX {
-                let cause = if write { "host write" } else { "host read" };
-                super::wave_retire_causes::because_unless_named(cause);
-            }
-            super::wave_retire_causes::detail(why);
-            draw_path::timed(Part::HazardRetire, || stream.retire())?;
+        // Another thread's access (a draw handed off before the open run, a label landing)
+        // comes before the open run: it waits only for the runs sent (WAIT-FL step 1).
+        if !stream.recording_here() {
+            let Some(why) = stream.sent_writes.reaches(address, length, write) else {
+                return Ok(());
+            };
+            caused(why, length, write);
+            return draw_path::timed(Part::HazardRetire, || stream.retire_sent());
         }
+        let Some(why) = stream.writes.reaches(address, length, write) else {
+            return Ok(());
+        };
+        if stream.open_begun() && self.gate.get().is_some() {
+            // The open run is sent: what was handed off before it is settled first, with
+            // the lock let go (the binding threads take it).
+            drop(held);
+            self.gated()?;
+            held = draw_path::timed(Part::HazardLock, || self.lock());
+        }
+        let Some(stream) = held.as_mut() else {
+            return Ok(());
+        };
+        caused(why, length, write);
+        draw_path::timed(Part::HazardRetire, || stream.retire())?;
         Ok(())
     }
+}
+
+/// Names the retirement a host access makes (`PSXRS_DIAG_RETIRES`).
+fn caused(why: &'static str, length: u64, write: bool) {
+    if length != u64::MAX {
+        let cause = if write { "host write" } else { "host read" };
+        super::wave_retire_causes::because_unless_named(cause);
+    }
+    super::wave_retire_causes::detail(why);
 }
 
 #[cfg(test)]

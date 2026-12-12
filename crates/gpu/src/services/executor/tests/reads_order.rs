@@ -56,6 +56,8 @@ struct Binding {
     /// The draws not yet read at each dispatch, send and finish.
     pending_at: Vec<(&'static str, usize)>,
     whys: Vec<&'static str>,
+    /// The draws not yet read as each dispatch began: the executor left them reading.
+    dispatched: Vec<usize>,
 }
 
 impl Binding {
@@ -84,7 +86,11 @@ impl Renderer for Binding {
             Ok(())
         })
     }
+    /// The executor does not wait for the reads before a dispatch: a renderer that reads on
+    /// threads of its own orders the dispatch's work after them itself, as this one does.
     fn dispatch(&mut self, _: &Registers, _: &Dispatch, _: &dyn GuestAccess) -> Result<(), Error> {
+        self.dispatched.push(self.pending.load(Ordering::SeqCst));
+        self.lender.drain("the dispatch's own")?;
         self.note("dispatch");
         Ok(())
     }
@@ -122,6 +128,7 @@ fn binding(memory: &Memory) -> Binding {
         seen: Arc::default(),
         pending_at: Vec::new(),
         whys: Vec::new(),
+        dispatched: Vec::new(),
     }
 }
 
@@ -181,12 +188,13 @@ fn writes_dispatches_labels_and_the_runs_end_wait_for_the_reads_before_them() {
     assert!(writes.iter().all(|pending| *pending == 0), "{writes:?}");
     assert!(renderer.pending_at.iter().all(|(_, pending)| *pending == 0));
     assert_eq!(memory.pending.load(Ordering::SeqCst), 0);
-    // Only the write, the dispatch, the label and the run's end waited: no register write
-    // and no draw did.
-    // The submission's end is asked at its last buffer and when it ends.
+    // Only the write, the label and the run's end waited: no register write, no draw and no
+    // dispatch did. The dispatch found its draw still reading (the draw sleeps), and ordered
+    // itself after it. The submission's end is asked at its last buffer and when it ends.
     let end = "a submission's end";
-    let whys = ["a data write", "a dispatch", "a label", end, end];
+    let whys = ["a data write", "a label", end, end];
     assert_eq!(renderer.whys, whys);
+    assert_eq!(renderer.dispatched, [1]);
 }
 
 #[test]
@@ -198,14 +206,11 @@ fn only_packets_that_may_write_or_wait_wait_for_the_reads() {
         INDEX_BASE,
         NUM_INSTANCES,
         SET_BASE,
+        DISPATCH_DIRECT,
     ] {
         assert!(!waits_for_reads(opcode, &[]), "{opcode:#x}");
     }
-    for opcode in [
-        DISPATCH_DIRECT,
-        EVENT_WRITE_END_OF_PIPE,
-        WAIT_REGISTER_OR_MEMORY,
-    ] {
+    for opcode in [EVENT_WRITE_END_OF_PIPE, WAIT_REGISTER_OR_MEMORY] {
         assert!(waits_for_reads(opcode, &[]), "{opcode:#x}");
     }
     // A data write waits; a DMA into registers and an event with no dump write nothing.

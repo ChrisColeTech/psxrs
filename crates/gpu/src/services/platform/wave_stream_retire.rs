@@ -61,26 +61,7 @@ impl WaveStream {
     }
 
     fn retire_now(&mut self) -> Result<Option<Duration>, Error> {
-        let mut gpu: Option<Duration> = None;
-        // Oldest first; a run whose wait fails stays sent with those after it, never reused.
-        while !self.sent.is_empty() {
-            let run = &mut self.sent[0];
-            let started = Instant::now();
-            let waited = run.commands.wait_sent();
-            let timing = run.commands.take_timing();
-            let waited = waited.map(|()| started.elapsed());
-            if let (Ok(waited), Some(timing)) = (&waited, timing) {
-                let time = Timing {
-                    waited: *waited,
-                    ..timing
-                };
-                batch_times::add(Flush::WaveDispatches, time);
-                gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
-            }
-            waited?;
-            let run = self.sent.remove(0);
-            self.spare.push(run);
-        }
+        let gpu = self.wait_sent()?;
         // The GPU has finished the runs that name these views and uploads.
         self.pending.clear();
         self.retired += 1;
@@ -102,14 +83,100 @@ impl WaveStream {
         written.extend(self.writes.queued_ranges());
         written.extend(self.writes.lane_ranges());
         os::watch::device_wrote(&written);
-        let flags = status_flags(bytes);
         let runs = std::mem::take(&mut self.runs);
-        self.status.bytes_mut().fill(0);
         self.writes = Writes::default();
+        self.sent_writes = Writes::default();
+        self.status_checked(runs)?;
+        Ok(gpu)
+    }
+
+    /// For another thread than the one recording the open run (`WaveFlight::before_host`):
+    /// every run sent is waited for and what they wrote is told, as `retire` does, and the
+    /// open run is left recording. Its sets, views and uploads stay held, and what it may
+    /// write stays planned, until a whole retirement.
+    pub fn retire_sent(&mut self) -> Result<(), Error> {
+        super::super::wave_retire_causes::count(!self.sent.is_empty());
+        if self.sent.is_empty() {
+            return Ok(());
+        }
+        let span = crate::services::measured::Span::WaveSettles;
+        crate::services::measured::spent(span, || {
+            self.wait_sent()?;
+            let bytes = self.status.bytes();
+            let mut written = written_pages(bytes).unwrap_or_else(|| self.imported.clone());
+            written.extend(self.sent_writes.queued_ranges());
+            written.extend(self.sent_writes.lane_ranges());
+            os::watch::device_wrote(&written);
+            self.sent_writes = Writes::default();
+            self.status_checked(self.runs)
+        })
+    }
+
+    /// The flags the runs waited for set, refused by name, and their status cleared for the
+    /// runs after them.
+    fn status_checked(&mut self, runs: u64) -> Result<(), Error> {
+        let flags = status_flags(self.status.bytes());
+        self.status.bytes_mut().fill(0);
         flags.map_err(|error| match runs {
             0 | 1 => error,
             _ => Error::Unsupported(format!("one of {runs} dispatches run together: {error}")),
-        })?;
+        })
+    }
+
+    /// Submits the open run, if it recorded anything, and waits for nothing. What it may
+    /// write is from now on what the runs sent may write.
+    pub fn send(&mut self) -> Result<(), Error> {
+        let Some((mut run, begun)) = self.open.take() else {
+            return Ok(());
+        };
+        if !begun {
+            self.open = Some((run, false));
+            return Ok(());
+        }
+        // Every submission after it in the queue, a draw batch's too, sees what it wrote.
+        super::super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
+        super::super::wave_run::to_host(&self.context.device, run.commands.buffer);
+        self.queued = 0;
+        self.sent_writes = self.writes.clone();
+        let sent = run.commands.send(None, None);
+        self.sent.push(run);
+        self.last = Some(sent?);
+        Ok(())
+    }
+
+    /// Whether a run is open and recording.
+    pub fn open_begun(&self) -> bool {
+        self.open.as_ref().is_some_and(|(_, begun)| *begun)
+    }
+
+    /// Whether this thread began the open run, or none is recording: then every run, the open
+    /// one too, comes before what this thread does.
+    pub fn recording_here(&self) -> bool {
+        !self.open_begun() || self.recording == Some(std::thread::current().id())
+    }
+
+    /// Waits for every run sent, oldest first, and answers the device's time for them.
+    fn wait_sent(&mut self) -> Result<Option<Duration>, Error> {
+        let mut gpu: Option<Duration> = None;
+        // Oldest first; a run whose wait fails stays sent with those after it, never reused.
+        while !self.sent.is_empty() {
+            let run = &mut self.sent[0];
+            let started = Instant::now();
+            let waited = run.commands.wait_sent();
+            let timing = run.commands.take_timing();
+            let waited = waited.map(|()| started.elapsed());
+            if let (Ok(waited), Some(timing)) = (&waited, timing) {
+                let time = Timing {
+                    waited: *waited,
+                    ..timing
+                };
+                batch_times::add(Flush::WaveDispatches, time);
+                gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
+            }
+            waited?;
+            let run = self.sent.remove(0);
+            self.spare.push(run);
+        }
         Ok(gpu)
     }
 }

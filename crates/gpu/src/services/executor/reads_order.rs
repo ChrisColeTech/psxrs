@@ -1,8 +1,9 @@
 //! Which packets wait until every draw handed off has read its guest memory
 //! (`Renderer::reads_done`, `docs/waves/FLWIN-BIND.md`): a renderer may read a draw's memory on
 //! a thread of its own while the packets after the draw run. Every packet waits but those that
-//! only set state, read guest memory or draw; a packet that may write guest memory waits only
-//! when it writes some.
+//! only set state, read guest memory, draw or dispatch; a packet that may write guest memory
+//! waits only when it writes some. A renderer that reads draws on its own threads orders a
+//! dispatch's device work after them itself.
 
 use super::written::written;
 use crate::constants::opcodes::*;
@@ -15,6 +16,9 @@ pub(super) fn waits_for_reads(opcode: u8, body: &[u32]) -> bool {
         INDEX_TYPE | INDEX_BASE | INDEX_BUFFER_SIZE | NUM_INSTANCES => false,
         DRAW_INDEX_2 | DRAW_INDEX_OFFSET_2 | DRAW_INDEX_AUTO => false,
         DRAW_INDIRECT | DRAW_INDEX_INDIRECT => false,
+        // A dispatch is recorded while the draws are read; the renderer settles them before
+        // its run is sent (`renderer/dispatch_group.rs`, WAIT-FL step 1).
+        DISPATCH_DIRECT => false,
         // Only an occlusion dump writes; other events don't touch memory.
         EVENT_WRITE => written(opcode, body).is_some(),
         // A transfer into registers or the GDS writes no guest memory (the GDS waits itself).

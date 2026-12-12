@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 const MOST_RANGES: usize = 4096;
 
 /// Disjoint guest ranges, start to end, merged as they are added: a look is logarithmic.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Spans(BTreeMap<u64, u64>);
 
 impl Spans {
@@ -41,7 +41,7 @@ impl Spans {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Writes {
     /// Some run may write any guest memory.
     any: bool,
