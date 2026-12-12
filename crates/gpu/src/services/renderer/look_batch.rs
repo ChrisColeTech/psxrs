@@ -17,6 +17,9 @@ pub(in crate::services::renderer) type Look = (u64, u64, Option<Stamp>);
 #[derive(Default)]
 pub(in crate::services::renderer) struct LookBatch {
     answers: Vec<(Look, Watched)>,
+    /// The next draw's look list, kept empty between draws so it is not made again for each
+    /// one (FLWIN-REF R5a).
+    list: Vec<Look>,
 }
 
 impl LookBatch {
@@ -25,13 +28,22 @@ impl LookBatch {
         self.answers.clear();
     }
 
+    /// An empty list for a draw's looks, to hand back to `batch`.
+    pub fn list(&mut self) -> Vec<Look> {
+        let mut list = std::mem::take(&mut self.list);
+        list.clear();
+        list
+    }
+
     /// Looks at every range of `looks` in one call.
-    pub fn batch(&mut self, memory: &dyn GuestAccess, looks: Vec<Look>) {
-        if looks.is_empty() {
-            return;
+    pub fn batch(&mut self, memory: &dyn GuestAccess, mut looks: Vec<Look>) {
+        if !looks.is_empty() {
+            let answers = spent(Span::Looks, || memory.watch_many(&looks));
+            self.answers.clear();
+            self.answers.extend(looks.iter().copied().zip(answers));
         }
-        let answers = spent(Span::Looks, || memory.watch_many(&looks));
-        self.answers = looks.into_iter().zip(answers).collect();
+        looks.clear();
+        self.list = looks;
     }
 
     /// The answer for one use: the batched one for exactly this range and stamp, taken once,

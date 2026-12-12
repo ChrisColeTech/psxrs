@@ -33,7 +33,7 @@ pub(super) fn look_once(
     (device, robust): (Device<'_>, bool),
     pool: &mut Pool,
 ) {
-    let mut looks = Vec::new();
+    let mut looks = pool.looks.list();
     let ends = match index_range(draw) {
         Some((at, kind)) => {
             looks.push((at.0, at.1, pool.streams.since(at)));
