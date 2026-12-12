@@ -64,7 +64,7 @@ pub(crate) use render::{
 pub use vulkan::{execute_compute, execute_wave};
 pub(crate) use wave_bank::WaveBank;
 pub(crate) use wave_flight::WaveFlight;
-pub(crate) use wave_retire_causes::because;
+pub(crate) use wave_retire_causes::{because, because_packet};
 pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
 
 // The tests' own guest memory.

@@ -790,3 +790,357 @@ the next wave, with this list as its plan. R5 (the device-local buffer cache) wa
 3. **R5,** after R3.
 
 R1, R2 and R4 are dropped: measured neutral on this device and tree.
+
+## Round 3: the rest of the ranked list (lead, owner's request, 2026-12-12)
+
+Worktree `D:\Projects\psxrs-flvram`, branch `wave-flvram` from `6bbe151c`, with
+`gameplay-60fps` (`2b16b895`) merged first (`063e3587`). R3 (the binding thread, `gpu-binds`) was
+built and merged in its own wave (`docs/waves/FLWIN-BIND.md`). After it:
+
+- the command thread costs 5.7 µs a draw, and the binding thread 13.2 µs (reads 11.6, binds
+  1.6), which now sets the heavy pier (20 to 22 fps);
+- the cutscene's compute waits split into 35 % host reads where a queued label or copy writes,
+  16 % label landings and 10 % the run limit.
+
+R9 is moot: First Light makes no draw store to guest memory.
+
+Same rules as before:
+
+- bus 04 for timing, interleaved A, B, A, B against a base built from the same tree;
+- bus 02 for pictures only;
+- relinks of `games\FirstLight`;
+- each item kept or reverted on its numbers, and its result committed in this doc as it lands.
+
+### Plan, in order
+
+**R5. The binding thread's reads.**
+
+- **Profile first.** cdb samples of `gpu-binds` at the heavy pier, plus one run with the fine
+  timers (`PSXRS_LIFT_PROGRESS=2`), to name where its 13.2 µs a draw go.
+- **If they are the copies of guest bytes** (pool takes, `memmove`, watch looks of copied
+  buffers), build the device-local guest buffer cache:
+  - device-local blocks (64 KiB), found by guest address through a flat table, each with a
+    bitmap of valid pages;
+  - a binding's invalid pages filled by a device copy from the existing guest imports, after
+    which the binding is an offset into the cache's buffer;
+  - pages invalidated by the write watch (a look that says "changed", and the device's own
+    writes as they are told to the watch).
+- **If the time goes elsewhere,** build what the profile names instead.
+- Disproved if the binding thread's µs a draw does not fall, or the heavy pier does not gain.
+
+**R6. Dense device-memory outputs for real dispatches.** A lane dispatch of 8 or more
+workgroups stores bindings of up to 256 KiB into device-local scratch and copies them back,
+instead of storing in place in imported host memory. First count which stored bindings are
+in place, and their sizes. Disproved if the compute runs' device time does not fall.
+
+**R7. Push descriptors; skip unchanged binds and state.** On the recorder thread:
+
+- push each stage's set (`VK_KHR_push_descriptor`) where the device has it and the binding
+  count fits;
+- skip `vkCmdBindPipeline`, scissor, blend constants and vertex/index buffers when they equal
+  the last draw's in the command buffer.
+
+The recorder is not the limit today, so the gain is expected only where it is. It is kept
+only if a window gains and nothing regresses.
+
+**R8. Detile textures on the GPU** (the loading and shot-change stalls).
+
+- First count the CPU detile time in those stalls (`texture_batch.rs`).
+- If it is a real share, detile the dominant tile modes on the device with a compute kernel:
+  the guest bytes are copied in from the imports, then detiled into the image. All other
+  modes keep the CPU path.
+- Disproved if the stalls don't shorten.
+
+**R11.**
+
+- (a) Check whether any program still takes the wave model's software `v_fma_f64`. If one
+  does, route it to the lane path, whose SPIR-V doubles match the host.
+- (b) Pin `requiredSubgroupSize` to 32 through subgroup size control in the stages that allow
+  it. This changes nothing on the RTX 5090 (fixed 32); it is for portability. It gets a unit
+  test for the choice and a timing check that it is neutral.
+
+**R12. The cutscene's compute waits.**
+
+- Name which reads wait on queued labels and copies: a program, a descriptor walk or a wait
+  packet.
+- Then reorder only where the guest's order allows. For example, a label or copy queued after
+  the runs, which a host read waits for, could be landed from the stream's own completion
+  instead of retiring every run.
+- Look at the run limit too.
+
+Each item is measured as before:
+
+- fps, median, p95 and p99 per window;
+- frames over 250 ms;
+- µs a draw on each thread;
+- the compute waits;
+- load.
+
+Pictures are checked on bus 02 for each kept item.
+
+### R5 profile: where the binding thread's 13.2 µs a draw go
+
+**Runs.** Run `prof` on the base host (`4e7a0650`) reached the light pier. It took 40 cdb
+samples, 23 of them with `gpu-binds` busy. Run `fine` (`PSXRS_LIFT_PROGRESS=2`) reached the
+heavy pier: binding thread reads 13.4 µs and binds 1.9 µs a draw; command thread programs
+6.2 µs. A second profile was stopped (lead).
+
+**Where the busy samples go** (inclusive, of 23):
+
+| Function | Samples | Share |
+|---|---|---|
+| the draw's batched write-watch look (`draw_looks::look_once`) | 13 | 57 % |
+| — `watch_many` through the tracker | 7 | 30 % |
+| — re-arming pages (`ZwProtectVirtualMemory`) | 3 | 13 % |
+| — kept-range lookups (`kept_streams::watched_range`, `Pool::all`) | 5 | 22 % |
+| copying buffer bytes (`bound::bound`, `bound_buffer::copied`) | 3 | 13 % |
+| streams | 2 | 9 % |
+| recorder queueing | 2 | 9 % |
+
+Five leaves are allocator frames (`mi_page_malloc_zero`, `_mi_malloc_generic`), under the
+look batch's and the tracker's per-call vectors.
+
+**Finding.**
+
+- The binding thread is bound by its looks, not by copying guest bytes. A device-resident
+  buffer cache would still need the same look for every binding, so it would take about 13 %
+  at most.
+- So R5 is built in two steps:
+  - **R5a**, what the profile names: the look path without per-draw and per-call
+    allocations (the look list, the answers, the tracker's groups and page ranges, reused
+    across draws);
+  - **R5b**, the device buffer cache, measured after it.
+
+### R5a result: neutral, reverted (`ac079498`)
+
+Runs r5a-1 to r5a-4, base `4e7a0650` against `8c5cb7b2`, bus 04, load 12 to 21 %.
+
+| Run | Host | Title fps | Cutscene fps, median | Pier fps, median (draws) | Binding thread µs a draw (pier): reads + binds |
+|---|---|---|---|---|---|
+| r5a-1 | base | 54.2 | 23.9, 37.2 | 30.3, 32.9 (1,615 middle) | 11.2 + 1.6 |
+| r5a-2 | R5a | 55.0 | 22.9, 38.5 | 20.3, 47.5 (2,708 heavy) | 11.3 + 1.6 |
+| r5a-3 | base | 54.9 | 23.2, 37.8 | 20.3, 50.0 (2,646 heavy) | 11.7 + 1.6 |
+| r5a-4 | R5a | 55.0 | 22.9, 38.4 | 20.4, 50.4 (2,698 heavy) | 11.3 + 1.6 |
+
+- At the heavy pier R5a takes about 0.4 µs a draw off the binding thread's reads, but the
+  frame rate is the same: 20.3 to 20.4 fps on both hosts.
+- The cutscene is within its spread.
+- Frames over 250 ms: 2 to 5 on both hosts.
+- The vectors were not what the looks cost. The tracker's report per look is (R5c).
+
+### R5c: unchanged answers kept across draws (`c0f64591`)
+
+**What it is.** The write watch's tracker (`crates/build`, `write_watch_memo.rs`) keeps each
+unchanged answer with a generation: the runner's faults, host writes made disarmed, device
+writes told to it, and `MAP`/`UNMAP`/`PROTECT` requests. A later look of the same range and
+stamp in the same generation takes the kept answer, with no report, harvest or re-arming.
+
+**Exact.** Run check-1 (`PSXRS_WATCH_CHECK=1`, bus 04) compared every use against memory:
+
+| Uses | Unchanged | Disagreements |
+|---|---|---|
+| buffers | 3,659,810 | 0 |
+| streams | 2,906,095 | 0 |
+| programs | 983,721 | 0 |
+| indices | 942,197 | 0 |
+
+**First form: slower, not kept.** Runs r5c-1 to r5c-4, base `4e7a0650` against `c72418ce`:
+
+| Window | Base | R5c |
+|---|---|---|
+| title fps | 54.4, 54.5 | 52.4, 52.2 |
+| cutscene fps | 22.5, 22.9 | 22.4, 20.9 |
+| heavy pier, µs of frame a draw | 16.3, 18.4 | 21.2 |
+| binding thread reads, µs a draw | 11.7 | 12.1 to 12.3 |
+
+- The command thread's own work fell (title programs 13.5 → 6 to 7.6 µs a draw, cutscene
+  6.5 → 5.0): its program looks are now answered from the memo.
+- The binding thread got slower. Two causes in the code:
+  - every generation change cleared the whole map, and a fault comes about every 25 draws;
+  - the memo's lock was held through each report, so the two threads queued on it.
+- **Second form (R5c', `138d7fbd`):** each answer keeps its own generation and is not taken
+  in another, so nothing is ever cleared; and the report is made without the memo's lock.
+
+**R5c': disproved, both forms reverted (`323998e4`).** Same host `138d7fbd`, with
+`PSXRS_DIAG_WATCH_MEMO=0` (off) against the memo on, interleaved off, on, off, on:
+
+| Run | Memo | Title fps | Cutscene fps | Pier fps (draws) | Binding thread reads, µs a draw (pier) |
+|---|---|---|---|---|---|
+| memo-off1 | off | 53.8 | 23.3 | 38.3 (1,064 light) | 10.9 |
+| memo-on1 | on | 53.7 | 22.9 | 36.1 (1,158 light) | 11.7 |
+| memo-off2 | off | 53.7 | 21.6 | 22.3 (2,227 heavy) | 11.4 |
+| memo-on2 | on | 53.7 | 23.0 | 37.6 (1,067 light) | 12.0 |
+
+- With the memo the binding thread is 0.6 to 0.8 µs a draw slower, and the light pier 1 to
+  2 fps slower.
+- A fault arrives about every 25 draws, so most looks come back in a later generation and miss.
+  The hashing then costs more than the hits save.
+- The answers were exact throughout: the watch check found 0 disagreements.
+
+### R5b: kept storage buffers in device memory: neutral, reverted (`56458f3a`)
+
+**What it did.** A storage binding whose bytes are kept (an `Arc` the write watch vouched
+for) was bound from the device-local copy that kept streams already use
+(`render/stream_buffers.rs`), instead of being copied into host draw memory every draw. That
+is the reference's buffer cache, reduced to what psxrs's kept bytes allow: the binding thread
+still looks at every range, as R5's profile said it would have to.
+
+**Runs r5b-1 to r5b-4,** host `138d7fbd` against `f1aca814`, bus 04:
+
+| Run | Host | Title fps | Cutscene fps | Pier fps (draws) | Pier ms of frame per 1,000 draws |
+|---|---|---|---|---|---|
+| r5b-1 | before | 53.2 | 22.7 | 35.3 (1,182) | 21.9 |
+| r5b-2 | R5b | 53.6 | 22.8 | 36.7 (1,114) | 22.2 |
+| r5b-3 | before | 53.1 | 22.5 | 34.1 (1,231) | 21.8 |
+| r5b-4 | R5b | 53.0 | 22.5 | 35.9 (1,146) | 22.1 |
+
+- Every window is equal within its spread, and the binding thread's reads are 11.8 to 11.9 µs
+  a draw on both hosts.
+- The device reading these bytes over the bus was not what a frame waits for. The GPU has
+  room at the pier.
+
+### R7: skip unchanged binds and state within a pass, kept (`8abd1772`)
+
+**What it does.** A draw records its pipeline, scissor and blend constants only when they
+differ from the last draw's in the same open pass (`render/pass_bound.rs`). Another pipeline
+sets its dynamic state again; a new pass starts with nothing bound.
+
+**Runs r7-1 to r7-4,** R5c host `c72418ce` against R7 `8abd1772` (R7 does not depend on
+R5c), bus 04, load 13 to 22 %:
+
+| Run | Host | Title fps, p95 | Cutscene fps, median | Pier fps, median (draws) | Pier ms of frame per 1,000 draws |
+|---|---|---|---|---|---|
+| r7-1 | before | 50.9, 35.1 | 22.3, 40.7 | 35.3, 26.0 (1,159) | 22.4 |
+| r7-2 | R7 | 52.8, 33.0 | 22.6, 40.1 | 36.4, 25.1 (1,091) | 23.0 |
+| r7-3 | before | 51.9, 33.2 | 22.2, 40.8 | 34.5, 26.6 (1,191) | 22.3 |
+| r7-4 | R7 | 52.7, 32.7 | 22.1, 40.7 | 31.8, 29.5 (1,338) | 22.0 |
+
+- **Title:** +1 to +2 fps in both pairs, p95 down 0.5 to 2 ms.
+- **Cutscene and pier:** equal within their spread.
+- Frames over 250 ms: 2 to 4 on both hosts.
+- The recorder is not the frame's limit, so only the title, where it shares the CPU, shows the
+  gain.
+- **Kept** on the rule: a window gains and none regresses.
+- **Push descriptors** (the other half of R7) were not built. The recorder has room, so
+  cheaper set writes there would not move the frame.
+
+### R12: the cutscene's compute waits, by packet
+
+Run diag-1 (R7 host, `PSXRS_DIAG_RETIRES=1`) counts every retirement under the packet that
+made it (`c72418ce`). Its machine load was 62 % in the cutscene from the gates beside it, so
+its timings are not used; its counts are.
+
+| Packet: cause: what reached it | Count |
+|---|---|
+| (binding thread) a draw's reads: a run stores there | 2,925 |
+| DrawIndirect: host read: a queued label or copy writes there | 943 |
+| DrawIndirect: label landing: a queued label or copy writes there | 546 |
+| DmaData: runs all in flight | 349 |
+| DispatchDirect: runs all in flight | 111 |
+| EventWriteEos: runs all in flight | 65 |
+| DrawIndirect: host read / label landing: a run stores there | 50 |
+
+**Command thread.** Every one of its read waits is an indirect draw reading its arguments,
+which a DMA copy or label queued behind the compute runs writes. The game builds draw
+arguments on the GPU. These are true read-after-write orders: the draw's request needs its
+count, and for its vertex streams' reach, its index range. Only executing the indirect draw on
+the device from the guest's own buffer would remove them, and then every stream such a draw
+reads would have to be bound in place. That is a change of how a draw is built, not a wait
+rule.
+
+**The run limit's waits** (525) are oldest-run waits of about the runs' device time.
+
+**Binding thread.** Its waits are draws reading vertex bytes a dispatch had just stored
+(skinning): real orders, waited off the command thread since R3.
+
+**Size.** On the merged tree with R3, the cutscene's settles are 100 to 130 ms in 10 s (about
+1 to 1.3 %) and the command thread's drains and waits 1.7 to 1.8 µs a draw. Nothing in this
+breakdown would move the cutscene's frame rate. **R12 is closed with no change.** Executing
+indirect draws on the device is recorded as a possible later item.
+
+### R6: already in the tree, nothing to build
+
+Lane dispatches already store into device-local scratch and copy back, rather than into
+imported host memory. `platform/wave_lane_copy_plan.rs` `copy_plan_for`, from FLWIN rounds 1
+and 2 (C2, C7 `45984886`), copies on a discrete card every range that:
+
+- fits the limits: up to 8 MiB a range, 32 MiB a dispatch;
+- aliases no other range of the dispatch;
+- if stored, is at most 64 KiB per workgroup the dispatch runs.
+
+That is the reference's design, with a byte limit per workgroup where the reference uses a
+workgroup count. First Light's skinning dispatch (198 groups, 152 KiB stored) is already
+copied. Nothing is left to build, and no A/B is run.
+
+### R11: nothing to change on First Light
+
+- **(a)** No run of this round has a "goes to the wave model" line. Every First Light compute
+  program takes the lane path, so the wave model's software `v_fma_f64` never runs for this
+  title. Its two wrong lanes (FLWIN-STALL) stay a known defect of the wave model alone.
+- **(b)** The RTX 5090's subgroups are fixed at 32, so pinning `requiredSubgroupSize` cannot
+  change anything here. It matters only on a device whose default size is not 32 (RDNA). That
+  device today fails `subgroups::of_32` and turns the subgroup features off. Pinning the size
+  would let such a device use them, which is portability work. Not built in this round, whose
+  goal is First Light's frame rate.
+
+### R8: the stalls are not detiling
+
+`play.py stalls` over the `fine` run (base host, whole run) splits the frames over 100 ms by
+their dominant phase:
+
+| Dominant phase | Frames | What their reads are |
+|---|---|---|
+| the reads phase | 80 | looks 2,306 ms, descriptor reads 1,823 ms, buffer reads 298 ms, textures 631 MB in 80 ms |
+| outside a submit | 9 | textures 286 MB in 182 ms |
+| captures, present, programs | 19 | — |
+
+- Texture bytes are read fast, and the stall frames are spent in the write-watch looks and
+  descriptor reads. R5c targets those.
+- A GPU detiler would take only part of the 182 ms "outside submit" frames' texture work.
+- R8 is not built. If the stalls remain after R5c, it is the item to measure next.
+
+### Picture and final state
+
+**Picture.** Run pic-final on bus 02 used the branch's final host: `56458f3a` code, with R7
+and the R12 diagnostic, relinked into `games\FirstLight` (exe `c5d6eea5`).
+
+- Its sheet was read against r5b-3 (bus 04, a host without R7). They show the same title,
+  boat shots (Shane and Fetch: faces whole and textured, hair), the pier (torch light,
+  LIGHTSPEED boat, buoys) and the HUD. Nothing is missing, stale or misplaced.
+- No refusal and no device fault. The one "refused" line is the presentation's normal close.
+- The run ends at step 117 of 175 at the 240 s limit, as every run of this round does.
+
+`games\FirstLight` stays relinked with that host, and the round's run folders are deleted.
+
+### Round 3: where it stands
+
+| Item | What | Result | In the branch |
+|---|---|---|---|
+| R5 profile | where the binding thread's 13.2 µs go | the batched write-watch look 57 %, byte copies 13 % | doc |
+| R5a | the look path without per-draw vectors | neutral (−0.4 µs a draw, fps equal) | reverted `ac079498` |
+| R5c, R5c' | unchanged answers kept across draws | exact, but slower (+0.6 to 0.8 µs a draw) | reverted `323998e4` |
+| R5b | kept storage buffers in device memory | neutral | reverted `56458f3a` |
+| R6 | dense device outputs for dispatches | already built (FLWIN C2/C7) | — |
+| R7 | skip unchanged pipeline, scissor, blend in a pass | title +1 to 2 fps, rest equal | **kept** `8abd1772` |
+| R8 | GPU detile | stalls are looks and descriptor reads, not detile | not built |
+| R11 | `v_fma_f64`, subgroup pin | no wave-model program on First Light; subgroups fixed at 32 | not built |
+| R12 | the cutscene's compute waits | indirect draws reading GPU-built arguments; about 1 % of the cutscene | diagnostic kept `c72418ce` |
+
+**What is left between the heavy pier's 20 to 22 fps and 60.** The frame is the binding
+thread: 11.8 to 12 µs a draw of reads and 1.7 µs of binds, at about 2,200 to 2,800 draws. Of
+its reads, the batched write-watch look is the largest part.
+
+- Every cheaper look this round was tried and lost: fewer vectors, kept answers, fewer
+  copies. What a look costs is the tracker's report per range under its lock, and the
+  stream, buffer and texture bookkeeping around it.
+- The next levers are structural:
+  1. **Fewer ranges looked at per draw.** Look at a texture once per frame rather than once
+     per use while its pages stay armed, with the arming made by a frame-start sweep. This
+     would change the look contract (docs/09 §6.2), so it needs the owner's or lead's
+     decision.
+  2. **Indirect draws executed on the device.** This removes the cutscene's remaining
+     command-thread waits.
+  3. **Splitting the binding thread's work into two pipelined stages** (looks, then reads and
+     recording), each on its own thread.
+
+  None of these is on the reference's list. Each needs its own wave.
