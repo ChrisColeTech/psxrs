@@ -163,7 +163,7 @@ pub(super) fn draw(
         unsafe { device.cmd_begin_rendering(buffer, &rendering) };
     }
     pass.opened(key, request, objects);
-    super::record_draw::commands(device, buffer, request, objects)?;
+    super::record_draw::commands(device, buffer, request, objects, pass)?;
     if counts(objects) {
         pass.close(device, buffer);
         if let Some(samples) = &objects.samples {

@@ -74,6 +74,7 @@ pub(super) fn commands(
     buffer: vk::CommandBuffer,
     request: &DrawRequest,
     objects: &DrawObjects,
+    pass: &mut super::pass::Pass,
 ) -> Result<(), Error> {
     let clears = clears(request);
     let area = &request.scissor;
@@ -96,6 +97,17 @@ pub(super) fn commands(
         .unzip();
     let (offsets, sizes): (Vec<_>, Vec<_>) = places.into_iter().unzip();
     let mesh = super::mesh_draw::grid(request, &objects.context)?;
+    let rect = cleared[0].rect;
+    let needed = pass.binding(super::pass::bound::Bound {
+        pipeline: pipeline.pipeline,
+        scissor: (
+            rect.offset.x,
+            rect.offset.y,
+            rect.extent.width,
+            rect.extent.height,
+        ),
+        blend: request.blend_constants.map(f32::to_bits),
+    });
     // SAFETY: the buffer is recording inside rendering; the pipeline, sets and views are owned
     // by `objects` and the targets, and the buffer by the draw memory, which all outlive the
     // submission; the arrays above live through the calls that read them.
@@ -103,9 +115,16 @@ pub(super) fn commands(
         if !clears.is_empty() {
             device.cmd_clear_attachments(buffer, &clears, &cleared);
         }
-        device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
-        device.cmd_set_scissor(buffer, 0, &[cleared[0].rect]);
-        device.cmd_set_blend_constants(buffer, &request.blend_constants);
+        // Only what differs from the last draw's in this pass (`pass_bound.rs`, R7).
+        if needed.pipeline {
+            device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
+        }
+        if needed.scissor {
+            device.cmd_set_scissor(buffer, 0, &[rect]);
+        }
+        if needed.blend {
+            device.cmd_set_blend_constants(buffer, &request.blend_constants);
+        }
         device.cmd_bind_descriptor_sets(buffer, graphics, pipeline.layout, 0, &objects.sets, &[]);
         if !vertex_buffers.is_empty() {
             let sizes = Some(sizes.as_slice());
