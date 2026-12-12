@@ -777,4 +777,18 @@ clippy, 7,874 passed 0 failed, style. Slips: the agent rewrote files with `sed -
 python one-off against the editing rule; the lead did the same for two roadmap lines (MOV-FL).
 Open: the cut's buffer memory pressure; whether a later draw depends on light-list order.
 
+**REC-FL (merged):** WP3. Base walk (`sample` at the pier): the command thread is the only one
+with no idle time (17.9 ms busy, 30.6 waiting, `bind-waits` 11.0 of it on the binding thread,
+26.4 busy); recorder 22.7, guest render thread 24.9. Kept: a batch's `vkQueueSubmit`
+(MoltenVK's encoding) on a gpu-submit thread, its place in the queue order reserved on the
+recorder; recorder 22.7 to 17.7 ms, pier 49.1 to 48.4 ms, GPU frame 27.15 to 26.67, picture
+unchanged. Encoding on worker threads is not possible here: MoltenVK's prefill is off on a
+device with update-after-bind, and with it on one-time buffers submit empty. Reverted with
+numbers: the pipeline resolved once as a draw is queued (recorder pipeline 1.68 to 0.27 ms, pier
+unchanged); equal binds skipped plus the pixel set pushed (`VK_KHR_push_descriptor`): the
+device hung about 15 s into the walk, half not bisected, not retried (at most 0.5 ms on a
+thread that does not set the frame). The wave's gates on its final tree, merged with no change
+of base: fmt, clippy, workspace tests, style. Slip: one `sed -i` on `driver_settings.rs`,
+discarded with the prefill code, in no commit.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
