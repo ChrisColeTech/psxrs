@@ -63,7 +63,7 @@ use held::Held;
 pub(in crate::services::platform) use held::{GuestChunk, forget_shared, prefetch, shared};
 pub(crate) use kept_texture::{KeptIndex, KeptTexture};
 use objects::DrawObjects;
-pub(crate) use pipeline_bank::{PipelineBank, Resolved};
+pub(crate) use pipeline_bank::PipelineBank;
 use retirement::{Retained, Retention};
 use std::collections::HashMap;
 use std::sync::Arc;

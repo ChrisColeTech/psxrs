@@ -21,7 +21,7 @@ use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 use crate::services::measured::draw_path::{self, Part};
 use crate::services::platform::{
-    HostSpans, KeptIndex, PipelineBank, RenderDevice, Resolved, TableImageIndex,
+    HostSpans, KeptIndex, PipelineBank, RenderDevice, TableImageIndex,
 };
 #[path = "recorder_sent.rs"]
 mod sent;
@@ -51,8 +51,6 @@ pub(crate) struct Recorder {
     table_images: TableImageIndex,
     robust: bool,
     pipelines: Arc<PipelineBank>, // asked for each queued draw's pipeline (`pipeline_bank.rs`)
-    /// The last pipeline this handle resolved (`pipeline_resolved.rs`).
-    last: Option<Resolved>,
     /// The binding thread, ended before this handle queues anything; `None` on its own handle.
     binds: Option<Arc<CommandThread>>,
 }
@@ -74,7 +72,6 @@ impl Recorder {
             textures: device.texture_index(),
             table_images: device.table_images(),
             pipelines: device.pipelines(),
-            last: None,
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: Arc::default(),
@@ -86,41 +83,36 @@ impl Recorder {
     /// while too many are queued.
     pub fn record(&mut self, request: DrawRequest) -> Result<(), Error> {
         let returned = Arc::clone(&self.returned);
-        self.queue(request, move |device, request, resolved| {
+        self.queue(request, move |device, request| {
             let kept = |it| {
                 if let Ok(mut returned) = returned.lock() {
                     returned.push(it);
                 }
             };
-            let record = |it: &DrawRequest| device.record_resolved(it, resolved);
-            crate::services::measured::draw(request, record, kept)
+            crate::services::measured::draw(request, |it| device.record_overlapped(it), kept)
         })
     }
 
     /// Queues a PS5 draw that neither tests nor clears HTILE (`gfx10.rs`).
     pub fn record_gfx10(&mut self, request: DrawRequest) -> Result<(), Error> {
-        self.queue(request, |device, request, _| device.record(&request))
+        self.queue(request, |device, request| device.record(&request))
     }
 
     fn queue(
         &mut self,
         mut request: DrawRequest,
-        record: impl FnOnce(&mut RenderDevice, DrawRequest, Resolved) -> Result<(), Error>
-        + Send
-        + 'static,
+        record: impl FnOnce(&mut RenderDevice, DrawRequest) -> Result<(), Error> + Send + 'static,
     ) -> Result<(), Error> {
         self.quiet()?;
         let _queue = draw_path::scope(Part::RecorderQueue);
         let feedback = own_targets(&request);
         request.feedback = feedback;
         self.note_targets(&request);
-        // Resolved once here, and kept for the draws after it (`pipeline_resolved.rs`).
-        let resolved = self.pipelines.resolve(&request, &mut self.last);
+        self.pipelines.ask_for(&request);
         let device = Arc::clone(&self.device);
         self.thread.push_frame(Box::new(move || {
             let mut device = locked(&device).map_err(|error| error.into_registry("record"))?;
-            let recorded = record(&mut device, request, resolved);
-            recorded.map_err(|error| error.into_registry("record"))
+            record(&mut device, request).map_err(|error| error.into_registry("record"))
         }))?;
         Ok(draw_path::timed(Part::RecorderAhead, || {
             self.thread.wait_ahead(QUEUED_DRAWS)
