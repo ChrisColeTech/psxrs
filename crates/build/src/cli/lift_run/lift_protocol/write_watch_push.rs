@@ -20,6 +20,7 @@ pub(crate) struct Push {
     hot: Mutex<Hot>,
     counts: Mutex<Counts>,
     printed: AtomicU64,
+    host_writes: AtomicU64, // host writes made disarmed, each counted once done (`changes`)
 }
 
 impl Push {
@@ -31,7 +32,13 @@ impl Push {
             hot,
             counts,
             printed,
+            host_writes: AtomicU64::new(0),
         }
+    }
+
+    /// Every disarm so far: the runner's faults and the host's writes (`write_watch_memo.rs`).
+    pub(super) fn changes(&self) -> u64 {
+        (self.block.faults()).wrapping_add(self.host_writes.load(Ordering::SeqCst))
     }
 
     /// Whether the runner has the block mapped and its handler installed. An image linked
@@ -74,7 +81,11 @@ impl Push {
         write: impl FnOnce() -> T,
     ) -> T {
         match self.block.ready() {
-            true => disarmed(&*self.block, (base, pages), write),
+            true => {
+                let written = disarmed(&*self.block, (base, pages), write);
+                self.host_writes.fetch_add(1, Ordering::SeqCst); // after: its pages are unarmed
+                written
+            }
             false => write(),
         }
     }
@@ -153,42 +164,5 @@ impl Block for crate::services::platform::TrackBlock {
     }
 }
 
-/// The block shared with the guest-memory mirror (`GuestView`).
-impl<T: Block> Block for std::sync::Arc<T> {
-    fn ready(&self) -> bool {
-        T::ready(self)
-    }
-    fn faults(&self) -> u64 {
-        T::faults(self)
-    }
-    fn lock(&self, stripe: u64) -> bool {
-        T::lock(self, stripe)
-    }
-    fn unlock(&self, stripe: u64) {
-        T::unlock(self, stripe)
-    }
-    fn armed(&self, page: u64) -> bool {
-        T::armed(self, page)
-    }
-    fn armed_word(&self, word: u64) -> u64 {
-        T::armed_word(self, word)
-    }
-    fn plain(&self, page: u64) -> bool {
-        T::plain(self, page)
-    }
-    fn set_armed(&self, page: u64, on: bool) {
-        T::set_armed(self, page, on)
-    }
-    fn set_plain(&self, page: u64, on: bool) {
-        T::set_plain(self, page, on)
-    }
-    fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool {
-        T::protect(self, base, page, count, writable)
-    }
-    fn clean_word(&self, word: u64) -> u64 {
-        T::clean_word(self, word)
-    }
-    fn set_clean(&self, stripe: u64, on: bool) {
-        T::set_clean(self, stripe, on)
-    }
-}
+#[path = "write_watch_push_shared.rs"]
+mod shared;
