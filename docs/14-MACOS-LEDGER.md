@@ -865,4 +865,9 @@ fails no device test the SDK passes. Slips: one `sed -i`; a test build and one s
 outside the rules; two files over the line limit until the final gate. Owner stopped the wave
 at about four hours.
 
+**8b reverted:** the lane-path dispatch made later lost on Windows too (bus 04 pier 33.3 to
+31.8 fps with it on; bind waits per draw 3.2 to 11.1 µs), so its four commits are reverted on
+`macos`, with `binds_late.rs` from the wrap-up's line split. The gpu crate matches its pre-8b
+tree apart from one shortened doc comment.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

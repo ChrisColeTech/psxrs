@@ -14,9 +14,6 @@ use crate::model::Error;
 #[path = "lent_memory_staged.rs"]
 mod staged;
 
-#[path = "lent_memory_barrier.rs"]
-mod barrier;
-
 /// Memory that counts reads, and those made after it was told it is gone.
 #[derive(Default)]
 struct Memory {

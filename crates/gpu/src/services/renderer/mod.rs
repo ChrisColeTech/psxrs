@@ -82,7 +82,6 @@ use crate::model::{Dispatch, Draw, Error, Registers};
 use float_pairs::FloatPairs;
 use gfx10::htile::Cleared;
 use modules::Modules;
-use std::sync::{Arc, Mutex};
 pub(crate) struct DeviceRenderer {
     /// The device, on the recorder's thread (`recorder.rs`).
     recorder: recorder::Recorder,
@@ -103,11 +102,8 @@ pub(crate) struct DeviceRenderer {
     binds: binds::Binds,
     /// PS5 draws' bindless tables as the device keeps them (`kept_tables.rs`).
     tables: kept_tables::KeptTables,
-    /// The PS4's compute modules and the device's compute objects (`compute_state.rs`),
-    /// shared with a dispatch made later on the binding threads (`compute_late.rs`).
-    compute: Arc<Mutex<compute_state::DispatchState>>,
-    /// The compute programs' numbers, found at each dispatch's packet (`compute_codes.rs`).
-    codes: compute_codes::Codes,
+    /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
+    compute: compute_state::DispatchState,
     /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
     watch: watch::Watch,
     /// A draw queued since the draws were last submitted binds the GDS (`gds_order.rs`).
@@ -119,7 +115,5 @@ fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
     Err(Error::Unsupported(what.into()))
 }
 
-#[path = "compute_late.rs"]
-mod compute_late;
 #[path = "request_draw.rs"]
 mod request_draw;
