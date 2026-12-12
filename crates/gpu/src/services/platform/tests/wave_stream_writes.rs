@@ -69,17 +69,27 @@ fn a_host_write_waits_for_the_runs_that_read_or_write_its_bytes() {
     let mut writes = Writes::default();
     writes.read(Some((0x1000, 0x100)));
     writes.stored(0x8000, 0x10);
-    assert!(writes.before_write(0x10fc, 4), "read by a run");
-    assert!(writes.before_write(0x8008, 4), "written by a run");
-    assert!(!writes.before_write(0x1100, 0x100));
+    assert_eq!(writes.reaches(0x10fc, 4, true), Some("a run reads there"));
+    assert_eq!(writes.reaches(0x8008, 4, true), Some("a run stores there"));
+    assert_eq!(writes.reaches(0x1100, 0x100, true), None);
     assert!(
         !writes.touch(0x1000, 4),
         "a host read of what runs only read waits for nothing"
     );
+    assert_eq!(writes.reaches(0x1000, 4, false), None);
+    assert_eq!(writes.reaches(0x8000, 4, false), Some("a run stores there"));
     writes.read(None);
-    assert!(
-        writes.before_write(0xdead_0000, 4),
-        "a wave-model run may read any memory"
+    assert_eq!(
+        writes.reaches(0xdead_0000, 4, true),
+        Some("a run may read any memory")
+    );
+    writes.queue(0x2000, 4, Some(1));
+    let why = writes.reaches(0x2000, 4, true);
+    assert_eq!(why, Some("a queued label or copy writes there"));
+    writes.add(None);
+    assert_eq!(
+        writes.reaches(0x10, 4, false),
+        Some("a run may write any memory")
     );
 }
 
