@@ -6,13 +6,15 @@
 //! what is held goes, in its order, as one batch of command buffers that waits for the
 //! timeline's value before the first, signals the last one's and signals the last one's fence,
 //! which proves the others done too (`Fence::joined_to`). A wave run held alone waits for the
-//! draw batch after it (up to `ALONE`), so that they go together.
+//! draw batch after it (up to `ALONE`), so that they go together. Where the queue does not
+//! join (`Queue::joins`, chosen from the driver), each reservation is submitted at once,
+//! alone, with its own fence (`apart`).
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use super::submit;
+use super::{apart, submit};
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::queue::Chain;
@@ -36,6 +38,8 @@ pub(super) struct Reserved {
     /// Its fence and the generation armed for it.
     pub fence: (Arc<Fence>, u64),
     pub hold: bool,
+    /// Whether the queue joins it (`Queue::joins`, read at its reservation); else `apart`.
+    pub joins: bool,
     pub answer: SyncSender<Result<(), Error>>,
 }
 
@@ -77,8 +81,13 @@ fn run(received: &Receiver<Message>) {
         };
         match message {
             Ok(Message::Job(job)) => {
-                if !held.is_empty() && (!follows(&held, &job) || held.len() >= MOST) {
+                let joins = job.joins;
+                if !held.is_empty() && (!joins || !follows(&held, &job) || held.len() >= MOST) {
                     flight = Some(joined(std::mem::take(&mut held)));
+                }
+                if !joins {
+                    apart(job);
+                    continue;
                 }
                 if held.is_empty() {
                     since = Instant::now();
@@ -125,7 +134,10 @@ fn follows(group: &[Reserved], more: &Reserved) -> bool {
 
 /// A reserved submission made on the calling thread, with no submit thread.
 pub(super) fn alone(job: Reserved) {
-    joined(vec![job]);
+    match job.joins {
+        true => drop(joined(vec![job])),
+        false => apart(job),
+    }
 }
 
 /// Submits `group`, consecutive in the order, as one; answers each. One that fails is

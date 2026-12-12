@@ -1,8 +1,8 @@
 //! Movies through Windows Media Foundation: a source reader over the file's bytes demuxes the
 //! container and runs the system's decoders (H.264 to NV12, AAC to 16-bit PCM), one sample
 //! per call, in presentation order. Whatever container or codec the reader refuses is
-//! reported with its own message. The startup (COM per thread, Media Foundation once) is
-//! nxrs's (`PROVENANCE.tsv`).
+//! reported with its own message. The startup (COM per thread, Media Foundation once) also
+//! serves the libSceVideodec decoder (`videodec_windows.rs`).
 
 use std::sync::{Arc, OnceLock};
 

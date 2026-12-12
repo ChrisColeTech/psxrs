@@ -66,8 +66,7 @@ crates/
   shader/    GCN (gfx7) and RDNA (gfx10) decoders → one IR → SPIR-V   (X3+)
 ```
 
-Pieces ported from nxrs are copied once at a recorded commit (a `PROVENANCE.tsv` row each; no git or path
-dependency). Everything else is written new against the references.
+Pieces ported from nxrs are copied once (no git or path dependency). Everything else is written new against the references.
 
 ## 2. The slices
 

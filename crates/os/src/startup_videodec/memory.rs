@@ -1,5 +1,5 @@
 //! The little-endian fields of libSceVideodec's structs, and the sizes `QueryResourceInfo`
-//! derives from a configuration. reference-matched: shadPS4 `libraries/videodec/videodec.cpp:15-49`.
+//! derives from a configuration. reference-matched.
 
 use crate::{Args, RegistryError};
 

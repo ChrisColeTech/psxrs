@@ -61,5 +61,5 @@ This builds the app into `dist/psxrs`. Contributors: read `AGENTS.md` and
 ## Credits
 
 Built with what we learned from PS4Recomp, shadPS4, AnyPS5, rps5e, pkg-to-anyps5, OpenOrbis and
-ps4libdoc, and on nxrs; see [LICENSES](LICENSES/) and `PROVENANCE.tsv`. psxrs is MIT licensed and not
+ps4libdoc, and on nxrs; see [LICENSES](LICENSES/). psxrs is MIT licensed and not
 affiliated with Sony Interactive Entertainment.

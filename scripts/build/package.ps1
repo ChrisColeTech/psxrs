@@ -24,7 +24,7 @@ function New-ReleasePackage([string]$Root, [string]$Artifacts, [string]$Llvm,
     foreach ($name in 'psxrs.exe', 'psxrs-build.exe', 'native-run.exe') {
         Copy-VerifiedFile (Join-Path $Artifacts $name) (Join-Path $Destination $name)
     }
-    foreach ($name in 'LICENSE', 'PROVENANCE.tsv', 'README.md', 'Cargo.lock') {
+    foreach ($name in 'LICENSE', 'README.md', 'Cargo.lock') {
         Copy-VerifiedFile (Join-Path $Root $name) (Join-Path $Destination $name)
     }
     Copy-VerifiedTree (Join-Path $Root 'LICENSES') (Join-Path $Destination 'LICENSES')

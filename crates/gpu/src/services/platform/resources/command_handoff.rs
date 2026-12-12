@@ -13,6 +13,7 @@ use std::sync::{Arc, PoisonError};
 
 use super::chain::Parts;
 use super::{Commands, Done, Error, vk};
+use crate::services::platform::context::vk_error;
 use crate::services::platform::queue::Chain;
 
 #[path = "command_joined.rs"]
@@ -53,6 +54,29 @@ pub(super) fn submit(
     unsafe { device.queue_submit(queue, &submit, fence) }
 }
 
+/// One reservation submitted alone, as the queue does without joining (`Queue::joins`): its
+/// early recording and its main one, its own fence, which proves it. One that fails is
+/// replaced by an empty one that signals its fence and its place in the order.
+fn apart(job: Reserved) {
+    let [early, main] = job.buffers;
+    let early = (early != vk::CommandBuffer::null()).then_some(early);
+    let (context, chain, fence) = (&job.context, job.chain, job.fence.0.handle);
+    let made = context.queue.submit_reserved(chain, |queue| {
+        let parts = (chain, None, None);
+        crate::services::gpu_gaps::submitted();
+        let sent = submit(&context.device, queue, parts, early, &[main], fence);
+        sent.map_err(|error| {
+            let emptied = submit(&context.device, queue, parts, None, &[], fence);
+            let what = match emptied {
+                Ok(()) => "queue submit (on the submit thread)",
+                Err(_) => "queue submit and its empty replacement (on the submit thread)",
+            };
+            vk_error(what, error)
+        })
+    });
+    let _ = job.answer.send(made);
+}
+
 impl Commands {
     /// As `send` with no semaphores, the submit made on the submit thread, joined with the
     /// others reserved meanwhile (`command_joined.rs`). A failure is reported by the next
@@ -83,7 +107,11 @@ impl Commands {
         let jobs = submitter().lock().unwrap_or_else(PoisonError::into_inner);
         let reserved = context.queue.reserve(&context.device);
         let chain: Chain = reserved.inspect_err(|_| self.fail_sent())?;
-        self.fence.joining();
+        // Apart, its own fence proves it, as before the queue joined (`Queue::joins`).
+        let joins = context.queue.joins();
+        if joins {
+            self.fence.joining();
+        }
         let buffers = [early.unwrap_or_default(), self.buffer];
         let (answer, answered) = sync_channel(1);
         let job = Reserved {
@@ -91,7 +119,8 @@ impl Commands {
             chain,
             buffers,
             fence: (Arc::clone(&self.fence), serial),
-            hold,
+            hold: hold && joins,
+            joins,
             answer,
         };
         // Without the thread the submit is made here, alone: the reservation is made either
@@ -101,7 +130,7 @@ impl Commands {
         {
             joined::alone(job);
         }
-        self.handed = Some(answered);
+        self.handed = Some((answered, joins));
         #[cfg(test)]
         {
             self.submissions += 1;
@@ -111,13 +140,13 @@ impl Commands {
 
     /// Waits until a submit handed to the submit thread was made, and reports its failure.
     pub(super) fn handed_over(&mut self) -> Result<(), Error> {
-        let Some(answered) = self.handed.take() else {
+        let Some((answered, joins)) = self.handed.take() else {
             return Ok(());
         };
         let dropped = || Err(Error::Driver("the submit thread dropped a submit".into()));
-        // One the thread holds is sent once it knows a thread waits.
+        // One the thread holds is sent once it knows a thread waits; apart, none is held.
         let made = answered.try_recv().or_else(|_| {
-            let _waiting = crate::services::platform::resources::waiting();
+            let _waiting = joins.then(crate::services::platform::resources::waiting);
             answered.recv()
         });
         let made = made.unwrap_or_else(|_| dropped());

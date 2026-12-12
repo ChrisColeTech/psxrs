@@ -71,8 +71,7 @@ Enforced by CI (`.github/workflows/ci.yml`) and by `crates/build/tests/style.rs`
   verification that did not happen. A function with no defensible behavior at all fails by name; a CLI
   verb that has not landed refuses and says why.
 - No per-file copyright, SPDX or "ported from" headers: credits live in the README's Credits table and
-  `LICENSES/`. Files ported from nxrs gain one row each in `PROVENANCE.tsv` (psxrs path, nxrs path, the
-  nxrs commit they were copied at).
+  `LICENSES/`.
 - Git commits use the configured person's real identity, never an agent alias. A commit message may end
   with one attribution trailer naming the model that actually did the work; the line is supplied per
   session (delegation prompt), never hardcoded in a document or copied from history. Unknown means
