@@ -104,6 +104,7 @@ fn one_look_before_any_read_and_none_after() {
         short_descriptor: false,
         shape: ImageShape::Plane,
         stored: false,
+        own_pixel: false,
         descriptor: None,
         descriptor_set: 0,
         binding: 0,

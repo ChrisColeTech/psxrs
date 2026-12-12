@@ -36,7 +36,7 @@ impl Emitter<'_> {
     }
 
     /// A texel read as `texel` (a vector of floats or of integers), as floats.
-    fn as_floats(&mut self, read: Word, texel: Word) -> Result<Word, Error> {
+    pub(super) fn as_floats(&mut self, read: Word, texel: Word) -> Result<Word, Error> {
         let vec4 = self.types.vec4;
         match texel == vec4 {
             true => Ok(read),

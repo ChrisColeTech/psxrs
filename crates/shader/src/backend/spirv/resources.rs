@@ -82,10 +82,12 @@ impl Emitter<'_> {
         let built = built.map(|it| (it.value, it.shape, it.descriptor_set, it.binding));
         for (value, shape, set, binding) in images.chain(built) {
             // The translator took the shape from the T#'s type field and the instruction.
-            let image_type = match (self.stored(value), self.atomic(value)) {
-                (_, true) => self.atomic_image_type(value, shape)?,
-                (true, false) => self.storage_image_type(value, shape),
-                (false, false) => self.bound_image_type(value, shape),
+            let fetched = self.fetched(value);
+            let image_type = match (self.stored(value), self.atomic(value), fetched) {
+                (_, true, _) => self.atomic_image_type(value, shape)?,
+                (true, false, _) => self.storage_image_type(value, shape),
+                (false, false, Some(_)) => self.subpass_image_type(value),
+                (false, false, None) => self.bound_image_type(value, shape),
             };
             let pointer =
                 self.builder
@@ -94,6 +96,10 @@ impl Emitter<'_> {
                 self.builder
                     .variable(pointer, None, StorageClass::UniformConstant, None);
             self.bind(variable, value, set, binding);
+            if let Some(index) = fetched {
+                let index = [Operand::LiteralBit32(index)];
+                (self.builder).decorate(variable, Decoration::InputAttachmentIndex, index);
+            }
         }
         let samplers = plan.samplers.iter();
         let samplers = samplers.map(|it| (it.value, it.descriptor_set, it.binding));

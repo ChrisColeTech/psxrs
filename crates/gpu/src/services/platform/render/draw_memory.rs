@@ -59,6 +59,7 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
         Bound::Guest(..) | Bound::Gds(_) => None,
         Bound::Texture(_)
         | Bound::Target(..)
+        | Bound::Attachment(_)
         | Bound::Stored(..)
         | Bound::StorageImage(_)
         | Bound::Sampler(_)

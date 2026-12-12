@@ -39,6 +39,9 @@ pub(super) struct Module {
     /// Whether the pixel program exports any render target (`exp` to a target, not `exp null`):
     /// a draw whose program writes no colour has no colour attachment.
     pub writes_color: bool,
+    /// Its images read at the own pixel of a colour attachment, by binding, with the
+    /// attachment's index (`ShaderRegisters::fetched`, `stage_fetched.rs`).
+    pub fetched: Vec<(u32, u32)>,
     spirv: Shared<u32>,
     /// The location of each input, in the order that `spirv::relink` asks for them.
     pub(super) inputs: Vec<u32>,
@@ -56,6 +59,7 @@ impl Module {
             resources,
             gds: None,
             writes_color: false,
+            fetched: Vec::new(),
             spirv: Vec::<u32>::new().into(),
             inputs: Vec::new(),
         }
@@ -69,6 +73,8 @@ pub(super) struct Modules {
     pub preserves_special_floats: bool,
     /// The device rounds each float operation alone (`Context::rounds_each_operation`).
     pub rounds_each_operation: bool,
+    /// A pixel program may read its attachment's own pixel (`Context::reads_attachments`).
+    pub reads_attachments: bool,
     programs: Sources<Program>,
     calls: Kept<Shared<u8>, Option<u8>>,
     exports: Kept<Shared<u8>, Vec<ExportControl>>,
@@ -113,6 +119,7 @@ impl Modules {
             read_scratch: Scratch::default(),
             preserves_special_floats,
             rounds_each_operation: false,
+            reads_attachments: false,
             programs: Sources::new(KEPT_PROGRAMS),
             calls: Kept::new(KEPT_PROGRAMS),
             exports: Kept::new(KEPT_PROGRAMS),

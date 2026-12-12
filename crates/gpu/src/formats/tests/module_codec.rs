@@ -27,6 +27,7 @@ fn plan() -> ResourcePlan {
             short_descriptor: true,
             shape: ImageShape::Layers,
             stored: false,
+            own_pixel: true,
             descriptor: None,
             descriptor_set: 1,
             binding: 1,

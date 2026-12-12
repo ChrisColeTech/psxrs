@@ -8,15 +8,23 @@ use super::super::module_key::SHAPE_BITS;
 use super::super::modules::{Module, Modules};
 use super::super::textures::integer_formats::texel_number;
 use super::words_at;
-use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::model::{Error, Registers};
+
+#[path = "stage_fetched.rs"]
+mod fetched;
 
 /// Each image's texel numbers, and the bindings the module decodes sRGB for (`degamma`).
 pub(in crate::services::renderer) type Numbered = (Vec<(u32, TexelNumber)>, Vec<u32>);
 
-/// What a second pass is given: image tables' words, untyped formats, and `Numbered`.
-pub(in crate::services::renderer) type Second =
-    (Vec<(WordPath, Vec<u32>)>, Vec<UntypedFormat>, Numbered);
+/// What a second pass is given: image tables' words, untyped formats, `Numbered`, and the
+/// images read from colour attachments (`stage_fetched.rs`).
+pub(in crate::services::renderer) type Second = (
+    Vec<(WordPath, Vec<u32>)>,
+    Vec<UntypedFormat>,
+    Numbered,
+    Vec<(u32, u32)>,
+);
 
 /// The bindings the module decodes sRGB for (`degamma.rs`): its samplers whose S# forces
 /// it, and its images whose views decode already.
@@ -43,14 +51,20 @@ fn degamma(
     Ok(bindings(samplers.into_iter(), images.into_iter()))
 }
 
-/// The texel numbers and the decoded samplers of a module's second pass.
+/// The texel numbers and the decoded samplers of a module's second pass; and, for a pixel
+/// program on a device that reads attachments (`pixel`), the images it reads from them.
 pub(super) fn numbered(
     module: &Module,
     user_data: &[u32],
     memory: &dyn GuestAccess,
-) -> Result<Numbered, Error> {
+    pixel: Option<&Registers>,
+) -> Result<(Numbered, Vec<(u32, u32)>), Error> {
     let numbers = texel_numbers(module, user_data, memory)?;
-    Ok((numbers, degamma(module, user_data, memory)?))
+    let fetched = match pixel {
+        Some(registers) => fetched::fetched(module, registers, user_data, memory)?,
+        None => Vec::new(),
+    };
+    Ok(((numbers, degamma(module, user_data, memory)?), fetched))
 }
 
 /// The words of each image descriptor behind a pointer, held to the bits a module is compiled

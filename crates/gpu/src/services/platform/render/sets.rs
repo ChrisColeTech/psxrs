@@ -88,6 +88,14 @@ impl DrawObjects {
                     let (view, layout) = self.target((target, texture), &mut held.parts)?;
                     writes.image(*binding, kind(bound), image(view).image_layout(layout));
                 }
+                // Read from the tile (`stage_fetched.rs`): no copy, no layout change.
+                Bound::Attachment(address) => {
+                    let Some(target) = targets.get(address) else {
+                        return Err(Error::Driver(format!("no target at {address:#x}")));
+                    };
+                    let info = image(target.image.view()).image_layout(vk::ImageLayout::GENERAL);
+                    writes.image(*binding, kind(bound), info);
+                }
                 Bound::Stored(key, shown) => {
                     let view = self.stored(key, shown, &held.stored)?;
                     writes.image(*binding, kind(bound), image(view));

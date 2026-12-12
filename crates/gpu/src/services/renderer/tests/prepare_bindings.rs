@@ -60,6 +60,7 @@ fn prepare_integrated_ps4_bindings_reduce_64_reads_to_one_and_follow_new_root() 
         resources,
         gds: None,
         writes_color: false,
+        fetched: Vec::new(),
         spirv: Vec::<u32>::new().into(),
         inputs: Vec::new(),
     });
@@ -164,6 +165,7 @@ fn a_copied_buffer_is_each_draws_own_snapshot_across_a_guest_write() {
         resources,
         gds: None,
         writes_color: false,
+        fetched: Vec::new(),
         spirv: Vec::<u32>::new().into(),
         inputs: Vec::new(),
     });

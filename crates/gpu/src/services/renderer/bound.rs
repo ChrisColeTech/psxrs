@@ -151,6 +151,16 @@ fn add(
             _ if image.stored => stored_image(&described, image.shape, is_target, (memory, pool))?,
             _ => {
                 let target = is_target(described.address);
+                // Read from the attachment itself (`stage_fetched.rs`).
+                let fetched = stage
+                    .module
+                    .fetched
+                    .iter()
+                    .any(|(it, _)| *it == image.binding);
+                if let Some(target) = target.filter(|_| fetched) {
+                    bound.push((image.binding, Bound::Attachment(target)));
+                    continue;
+                }
                 texture(&described, image.shape, (target, kept), (memory, pool))?
             }
         };

@@ -117,6 +117,9 @@ pub(crate) enum Bound {
     Texture(TextureSpec),
     /// A render target drawn earlier, by its guest address, as the descriptor shows it.
     Target(u64, Texture),
+    /// A colour target the draw draws into, read at its own pixel from the attachment itself
+    /// (an input attachment, `stage_fetched.rs`): no copy, no layout change.
+    Attachment(u64),
     /// An image a dispatch stored to, which the device keeps (`platform/render/stored.rs`),
     /// as the descriptor shows it (its channel selects, levels and layers).
     Stored(StoredKey, TextureView),

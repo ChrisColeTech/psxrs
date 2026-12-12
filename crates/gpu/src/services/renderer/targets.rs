@@ -26,7 +26,7 @@ fn refuse<T>(what: impl Into<String>) -> Result<T, Error> {
 
 /// Every bound colour target, by its index, or none when colour output is off (a draw into
 /// depth and stencil only).
-fn colors(registers: &Registers) -> Result<Vec<(u32, TargetSpec)>, Error> {
+pub(super) fn colors(registers: &Registers) -> Result<Vec<(u32, TargetSpec)>, Error> {
     match registers.get(COLOR_CONTROL) >> 4 & 7 {
         0 => return Ok(Vec::new()),
         1 => {}

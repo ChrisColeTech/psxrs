@@ -97,10 +97,12 @@ pub use ir::ValueKind;
 pub use memory_access::{MemoryAccess, Place};
 pub(crate) use memory_access::{accesses, writes_memory};
 mod embedded_program;
+mod own_pixel;
 pub mod store_order;
 mod stored_values;
 pub use mesh::MeshShape;
 pub use ops::{BinaryOp, Domain, LogicOp, SharedOp, SubgroupOp, TernaryOp, UnaryOp};
+pub(crate) use own_pixel::own_pixel_images;
 pub use packed::{Half, HalfInterpolation, Packed};
 pub(crate) use plan::descriptor;
 pub use plan::{

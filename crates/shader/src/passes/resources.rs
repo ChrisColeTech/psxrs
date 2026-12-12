@@ -35,6 +35,7 @@ pub(crate) fn discover(
     // The images the program stores texels to, and the buffers it stores dwords to: a draw binds
     // each (an image as a storage image, a buffer as its guest memory itself).
     let (stored, written) = crate::model::stored_values(program);
+    let own_pixel = crate::model::own_pixel_images(program);
     let (descriptor_set, binding) = (STORAGE_DESCRIPTOR_SET, 0);
     for (index, value) in program.values.iter().enumerate() {
         if !live.get(index).copied().unwrap_or(false) {
@@ -102,6 +103,7 @@ pub(crate) fn discover(
                     short_descriptor: *short_descriptor,
                     shape: *shape,
                     stored: stored.contains(&id),
+                    own_pixel: own_pixel.contains(&id),
                     descriptor: descriptor(registers, location, count),
                     location: location.clone(),
                     descriptor_set,

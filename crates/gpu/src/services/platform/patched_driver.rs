@@ -68,6 +68,24 @@ pub(super) fn switch_on(instance: &Instance, physical: vk::PhysicalDevice, famil
     )
 }
 
+/// Apple's PCI vendor number: the GPUs whose tile a shader reads (programmable blending).
+const APPLE: u32 = 0x106b;
+
+/// Whether a pixel program may read its colour attachment at its own pixel as a subpass input
+/// (ISSREF item 6): the patched build reads it from the tile on an Apple GPU (its patch
+/// `framebuffer-fetch`), in draw order, with no copy and no end to the pass.
+pub(super) fn reads_attachments(driver: vk::DriverId, info: &str, vendor: u32) -> bool {
+    is_patched(driver, info) && vendor == APPLE
+}
+
+/// `reads_attachments` for the device.
+pub(super) fn device_reads_attachments(instance: &Instance, physical: vk::PhysicalDevice) -> bool {
+    let (driver, info) = super::driver_settings::driver(instance, physical);
+    // SAFETY: physical belongs to instance.
+    let vendor = unsafe { instance.get_physical_device_properties(physical) }.vendor_id;
+    reads_attachments(driver, &info, vendor)
+}
+
 #[cfg(test)]
 #[path = "tests/patched_driver.rs"]
 mod tests;

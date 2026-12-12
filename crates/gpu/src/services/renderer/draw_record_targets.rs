@@ -70,7 +70,7 @@ pub(super) fn kinds(stage: &StageRequest) -> String {
             Bound::Guest(_) => 1,
             Bound::Words(_) => 2,
             Bound::Texture(_) => 3,
-            Bound::Target(..) => 4,
+            Bound::Target(..) | Bound::Attachment(_) => 4,
             Bound::Stored(..) => 5,
             Bound::StorageImage(_) => 6,
             Bound::Gds(_) => 7,

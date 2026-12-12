@@ -43,6 +43,7 @@ impl DeviceRenderer {
         let mut modules = Modules::new(context.supported.preserves_special_floats);
         modules.store = store.clone();
         modules.rounds_each_operation = context.rounds_each_operation;
+        modules.reads_attachments = context.reads_attachments;
         let mut gfx10_modules = gfx10::modules::Modules::default();
         gfx10_modules.rounds_each_operation = context.rounds_each_operation;
         let mut compute = compute_state::DispatchState::new(Arc::clone(context));

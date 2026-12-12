@@ -175,6 +175,9 @@ impl Emitter<'_> {
         if self.stored(image) {
             return self.read_stored(image, coordinates, lod);
         }
+        if self.fetched(image).is_some() {
+            return self.fetch_own(image);
+        }
         let component = self.texel_component(image);
         let (image, ..) = self.loaded_image(image)?;
         let at = self.word_vector(coordinates)?;
@@ -185,16 +188,11 @@ impl Emitter<'_> {
         if self.binary.stage == ShaderStage::Compute {
             return self.fetch_inside((image, component), coordinates, lod);
         }
-        let lod = [Operand::IdRef(lod)];
-        self.builder
-            .image_fetch(
-                self.types.vec4,
-                None,
-                image,
-                at,
-                Some(ImageOperands::LOD),
-                lod,
-            )
-            .map_err(backend_error)
+        let (vec4, lod) = (self.types.vec4, [Operand::IdRef(lod)]);
+        let operands = Some(ImageOperands::LOD);
+        let fetched = self
+            .builder
+            .image_fetch(vec4, None, image, at, operands, lod);
+        fetched.map_err(backend_error)
     }
 }

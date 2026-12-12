@@ -40,6 +40,9 @@ pub struct ImageResource {
     /// The program stores texels to it (`Operation::StoreTexel`), so a draw binds it as a
     /// storage image and writes it back (`renderer/bound.rs`, `docs/waves/M7.md` §20).
     pub stored: bool,
+    /// Every read of it is a texel load at the pixel's own position (`own_pixel.rs`): a draw
+    /// that draws into it may read the attachment itself (`ShaderRegisters::fetched`).
+    pub own_pixel: bool,
     pub descriptor: Option<[u32; 8]>,
     pub descriptor_set: u32,
     pub binding: u32,

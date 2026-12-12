@@ -119,12 +119,11 @@ fn stage(
         }
     };
     let first = modules.module(&key(), program.found.hash)?;
-    let (images, untyped) = (
-        !first.resources.images.is_empty(),
-        !first.resources.untyped.is_empty(),
-    );
-    let numbers = match images {
-        true => second::numbered(&first, &user_data, memory)?,
+    let images = !first.resources.images.is_empty();
+    let untyped = !first.resources.untyped.is_empty();
+    let pixel = (kind == ShaderStage::Pixel && modules.reads_attachments).then_some(registers);
+    let (numbers, fetched) = match images {
+        true => second::numbered(&first, &user_data, memory, pixel)?,
         false => Default::default(),
     };
     let mut module = Arc::clone(&first);
@@ -137,7 +136,7 @@ fn stage(
             true => untyped_formats(&first, modules, &user_data, memory)?,
             false => Vec::new(),
         };
-        let wanted = (tables, formats, numbers);
+        let wanted = (tables, formats, numbers, fetched);
         // The same words as this module's last second pass: the same key, so its module.
         let held = modules.seconds.get(&(Arc::as_ptr(&first) as usize));
         match held.filter(|(held, words, _)| Arc::ptr_eq(held, &first) && *words == wanted) {
@@ -151,6 +150,7 @@ fn stage(
                     second = second.with_untyped(wanted.1.clone());
                 }
                 second = second.with_numbered(wanted.2.clone());
+                second = second.with_fetched(wanted.3.clone());
                 module = modules.module(&second, program.found.hash)?;
                 if modules.seconds.len() >= KEPT_MODULES {
                     modules.seconds.clear();

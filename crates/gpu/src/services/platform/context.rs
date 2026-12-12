@@ -66,6 +66,8 @@ pub(crate) struct Context {
     pub orders_by_range: bool,
     /// Labels land by an event (`render/label_event.rs`, `driver_settings::lands_by_event`).
     pub lands_by_event: bool,
+    /// A pixel program reads its attachment's own pixel (`patched_driver::reads_attachments`).
+    pub reads_attachments: bool,
     /// The mesh draw's command, where `supported.mesh` is.
     pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
     pub place: Place,
@@ -133,6 +135,10 @@ impl Context {
                 ),
                 orders_by_range: super::driver_settings::orders_by_range(&instance, parts.physical),
                 lands_by_event: super::driver_settings::lands_by_event(&instance, parts.physical),
+                reads_attachments: super::patched_driver::device_reads_attachments(
+                    &instance,
+                    parts.physical,
+                ),
                 queue: super::queue::Queue::new(
                     parts.queue,
                     super::driver_settings::joins_submissions(&instance, parts.physical),

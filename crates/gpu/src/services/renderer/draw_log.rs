@@ -84,6 +84,9 @@ fn stage(name: &str, stage: &StageRequest) -> String {
                     surface.width, surface.height, surface.levels, surface.mode
                 )
             }
+            Bound::Attachment(address) => {
+                format!("{binding}: render target {address:#x} as its attachment")
+            }
             Bound::Target(address, texture) => format!(
                 "{binding}: render target {address:#x} as {}x{}",
                 texture.width, texture.height

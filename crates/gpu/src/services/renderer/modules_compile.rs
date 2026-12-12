@@ -113,7 +113,8 @@ impl Module {
             spirv,
             inputs,
         } = module;
-        let fetch = key.binary().registers.fetch;
+        let registers = key.binary().registers;
+        let (fetch, fetched) = (registers.fetch, registers.fetched);
         Self {
             reads: Plan::bindings(&resources),
             image_reads: Plan::images(&resources),
@@ -122,6 +123,7 @@ impl Module {
             resources,
             gds,
             writes_color,
+            fetched,
             spirv: spirv.into(),
             inputs,
         }

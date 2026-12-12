@@ -3,6 +3,7 @@ mod convert;
 mod draw;
 mod effects;
 mod emitter;
+mod fetched;
 mod group_carry;
 mod group_memory;
 mod guest;

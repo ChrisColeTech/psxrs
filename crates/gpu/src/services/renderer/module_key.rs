@@ -47,6 +47,8 @@ pub(super) struct Key {
     /// The samplers that force sRGB decoding and the images that decode already, by binding
     /// (`stage_second::degamma`).
     degamma: Vec<u32>,
+    /// A pixel program's images read from a colour attachment (`stage_fetched.rs`).
+    fetched: Vec<(u32, u32)>,
     /// A pixel program's normalized 16-bit exports (`module_key_pixel.rs`).
     color_formats: u32,
 }
@@ -90,6 +92,7 @@ impl Key {
             vertex_step_rates: [0; 2],
             texel_numbers: Vec::new(),
             degamma: Vec::new(),
+            fetched: Vec::new(),
             color_formats: 0,
         }
     }
@@ -124,6 +127,11 @@ impl Key {
         }
     }
 
+    /// The images read from a colour attachment (`stage_fetched.rs`).
+    pub fn with_fetched(self, fetched: Vec<(u32, u32)>) -> Self {
+        Self { fetched, ..self }
+    }
+
     /// The second compile, which is given each untyped load's format (`stages.rs`).
     pub fn with_untyped(mut self, formats: Vec<UntypedFormat>) -> Self {
         self.untyped = formats;
@@ -155,6 +163,7 @@ impl Key {
         registers.dual_source = self.dual_source;
         registers.texel_numbers = self.texel_numbers.clone();
         registers.degamma = self.degamma.clone();
+        registers.fetched = self.fetched.clone();
         registers.color_formats = self.color_formats;
         if let Some(class) = self.primitive_class {
             registers.primitive_class = Some(class);

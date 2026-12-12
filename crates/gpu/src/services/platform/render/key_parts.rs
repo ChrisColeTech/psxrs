@@ -73,6 +73,7 @@ pub(super) fn kind(bound: &Bound) -> vk::DescriptorType {
         Bound::Texture(_) | Bound::Target(..) | Bound::Stored(..) => {
             vk::DescriptorType::SAMPLED_IMAGE
         }
+        Bound::Attachment(_) => vk::DescriptorType::INPUT_ATTACHMENT,
         Bound::StorageImage(_) => vk::DescriptorType::STORAGE_IMAGE,
         Bound::Sampler(_) => vk::DescriptorType::SAMPLER,
         Bound::Table(used) => table_kind(used.key.kind),

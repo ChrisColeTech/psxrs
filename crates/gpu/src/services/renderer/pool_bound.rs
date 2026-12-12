@@ -27,6 +27,7 @@ impl Pool {
                     }
                 }
                 Bound::Target(..)
+                | Bound::Attachment(_)
                 | Bound::Stored(..)
                 | Bound::Gds(_)
                 | Bound::Sampler(_)

@@ -95,6 +95,9 @@ pub struct ShaderRegisters {
     /// The bindings of the samplers whose S# forces sRGB decoding (`FORCE_DEGAMMA`), and of
     /// the images whose views decode already (`backend/spirv/image_degamma.rs`).
     pub degamma: Vec<u32>,
+    /// A pixel program's images read at the own pixel of a colour attachment, by binding, with
+    /// the attachment's index: read from the attachment itself (`backend/spirv/fetched.rs`).
+    pub fetched: Vec<(u32, u32)>,
     /// What each formatted store through a V# in a table stores for, by the store's
     /// byte offset: the V#'s swizzle bit and fourth word (`BuiltFormat::words`). A store not
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
@@ -107,11 +110,9 @@ pub struct ShaderRegisters {
     /// A gfx7 vertex program's two instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`): v1 and
     /// v2 read the instance index divided by them, 0 without one.
     pub vertex_step_rates: [u32; 2],
-    /// A pixel program whose MRT0 and MRT1 exports are target 0's two blend sources: both are
-    /// declared at location 0, with indices 0 and 1 (dual-source blending).
+    /// MRT0 and MRT1 are target 0's two blend sources: location 0, indices 0 and 1.
     pub dual_source: bool,
-    /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try, when
-    /// the wave's view needs a vote in a program that reads other lanes).
+    /// A pixel or vertex program's scalars keep the lane's view (`compile`'s second try).
     pub lane_scalars: bool,
     /// Which user words a compile has looked at (`user_reads.rs`), by the binary and its clones.
     pub user_reads: UserReads,
@@ -152,6 +153,7 @@ impl ShaderRegisters {
             image_shapes: Vec::new(),
             store_orders: Vec::new(),
             degamma: Vec::new(),
+            fetched: Vec::new(),
             store_formats: Vec::new(),
             buffer_dwords: Vec::new(),
             mesh: None,
@@ -183,10 +185,8 @@ impl ShaderBinary {
         }
     }
 
-    /// Whether a refusal is tried again with the lane's view of scalars (`lane_view`): a gfx10
-    /// pixel or vertex program the wave's view refuses (a vote in a program that reads other
-    /// lanes, the quads or whole-quad mode it makes a scalar depend on). The refusal of scalars
-    /// the wave may hold otherwise checks that view; the first reason stands when it fails.
+    /// Whether a gfx10 pixel or vertex program the wave's view refuses is tried again with the
+    /// lane's view of scalars (`lane_view`); the first reason stands when that fails too.
     pub(crate) fn second_try(&self) -> bool {
         let graphics = matches!(self.stage, ShaderStage::Pixel | ShaderStage::Vertex);
         graphics && self.generation == Generation::Gfx10 && !self.registers.lane_scalars

@@ -47,6 +47,7 @@ pub(super) fn put_image(out: &mut WordWriter, it: &ImageResource) {
         short_descriptor,
         shape,
         stored,
+        own_pixel,
         descriptor,
         descriptor_set,
         binding,
@@ -56,6 +57,7 @@ pub(super) fn put_image(out: &mut WordWriter, it: &ImageResource) {
     out.flag(*short_descriptor);
     put_shape(out, *shape);
     out.flag(*stored);
+    out.flag(*own_pixel);
     put_descriptor(out, descriptor);
     out.word(*descriptor_set);
     out.word(*binding);
@@ -68,6 +70,7 @@ pub(super) fn take_image(input: &mut WordReader) -> Read<ImageResource> {
         short_descriptor: input.flag()?,
         shape: take_shape(input)?,
         stored: input.flag()?,
+        own_pixel: input.flag()?,
         descriptor: take_descriptor(input)?,
         descriptor_set: input.word()?,
         binding: input.word()?,
