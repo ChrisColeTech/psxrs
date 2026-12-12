@@ -791,4 +791,19 @@ thread that does not set the frame). The wave's gates on its final tree, merged 
 of base: fmt, clippy, workspace tests, style. Slip: one `sed -i` on `driver_settings.rs`,
 discarded with the prefill code, in no commit.
 
+**BIND-FL (merged):** WP3, with `gameplay-60fps` round 3 merged in (FLWIN-REF R7 kept: unchanged
+pipeline, scissor and blend not bound again in a pass). Pier 49.4 to 45.7 ms (repeat 45.9).
+(0b) The R12 diagnostic named every packet on the command thread (14.7 ms a frame); a packet is
+named only when retirements are counted: command thread 33.4 to 18.3 ms busy, pier 48.5.
+(1) The binding thread in two pipelined stages, `gpu-looks` (first pass, batched looks) and
+`gpu-binds` (reads, binds, hand-off), stream order, a 512-draw queue, drains wait on both:
+bind-waits 12.0 to 7.0 ms a frame, pier 45.9. Reverted with numbers: one look per armed texture
+range per frame (23.1 M uses took a kept answer, the pier unchanged: asking the guard costs what
+the Mac's look did); docs/09 §6.2 left as it was, the code in `fa46f612`. Indirect draws on the
+device not the pier's (0.3 ms). Wave's gates on its final tree, merged with no change of base:
+fmt, clippy, 7,936 passed 0 failed, style; watch check 0 disagreements. Open: `bind-final`
+ended on `lift guest halted (exit 1)` at quit after all steps (seen before, `g9-walk`; the
+repeat was clean); no thread is near full (busiest 24 to 26 of 45.7 ms), the frame is a chain
+of waits: 11.2 ms a frame on sent batches, 7.3 on binding drains.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
