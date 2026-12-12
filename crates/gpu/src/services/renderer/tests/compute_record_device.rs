@@ -15,6 +15,13 @@ fn fitted_rows_land_at_the_levels_pitch_and_the_rest_is_zero() {
 }
 
 #[test]
+fn a_padded_targets_rows_give_the_level_its_top_left() {
+    // 4 x 3 texels of one byte (a target wider and taller than its T#) into a 2 x 2 level.
+    let texels: Vec<u8> = (1..=12).collect();
+    assert_eq!(fitted(&texels, (4, 3), (2, 2), 1), vec![1, 2, 5, 6]);
+}
+
+#[test]
 fn a_surface_over_two_blobs_is_read_and_written_where_each_holds_it() {
     let mut blobs = vec![(0x100, vec![1u8; 4]), (0x108, vec![2u8; 4])];
     let mut out = vec![9u8; 12];

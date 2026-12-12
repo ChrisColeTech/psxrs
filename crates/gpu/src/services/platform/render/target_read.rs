@@ -127,7 +127,18 @@ pub(in crate::services::platform::render) fn copy_out(
     device: &mut RenderDevice,
     address: u64,
     extents: &[vk::Extent2D],
+    read: (vk::ImageAspectFlags, u64),
+) -> Result<Vec<u8>, Error> {
+    copy_layers(device, address, extents, read, 1)
+}
+
+/// `copy_out` of the target's first `count` layers: each level's layers one after the other.
+pub(in crate::services::platform::render) fn copy_layers(
+    device: &mut RenderDevice,
+    address: u64,
+    extents: &[vk::Extent2D],
     (aspect, texel): (vk::ImageAspectFlags, u64),
+    count: u32,
 ) -> Result<Vec<u8>, Error> {
     let missing = || Error::Driver(format!("the device keeps no target at {address:#x}"));
     let target: &mut Target = device.targets.get_mut(&address).ok_or_else(missing)?;
@@ -136,7 +147,7 @@ pub(in crate::services::platform::render) fn copy_out(
     let mut regions = Vec::with_capacity(extents.len());
     let (mut parts, mut bytes) = (Vec::with_capacity(extents.len()), 0);
     for (level, extent) in (0..).zip(extents) {
-        let subresource = layers(aspect).mip_level(level);
+        let subresource = layers(aspect).mip_level(level).layer_count(count);
         regions.push(
             vk::BufferImageCopy::default()
                 .buffer_offset(bytes)
@@ -144,6 +155,7 @@ pub(in crate::services::platform::render) fn copy_out(
                 .image_extent((*extent).into()),
         );
         let size = u64::from(extent.width) * u64::from(extent.height) * texel;
+        let size = size * u64::from(count);
         parts.push((bytes as usize, size as usize));
         bytes = (bytes + size).next_multiple_of(16);
     }
