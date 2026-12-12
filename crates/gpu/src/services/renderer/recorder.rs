@@ -51,8 +51,9 @@ pub(crate) struct Recorder {
     table_images: TableImageIndex,
     robust: bool,
     pipelines: Arc<PipelineBank>, // asked for each queued draw's pipeline (`pipeline_bank.rs`)
-    /// The binding thread, ended before this handle queues anything; `None` on its own handle.
-    binds: Option<Arc<CommandThread>>,
+    /// The binding threads, first stage first, ended before this handle queues anything;
+    /// none on their own handle.
+    binds: Vec<Arc<CommandThread>>,
 }
 
 fn poisoned() -> Error {
@@ -75,7 +76,7 @@ impl Recorder {
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: Arc::default(),
-            binds: None,
+            binds: Vec::new(),
         })
     }
 

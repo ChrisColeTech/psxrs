@@ -23,6 +23,12 @@ type Found = (Texture, ImageShape, SetUp, Option<KeptTexture>);
 /// What the second pass takes of it.
 pub(in crate::services::renderer) type Taken = (SetUp, Option<KeptTexture>);
 
+/// One draw's words and found textures, as its first pass left them (`take_draw`).
+pub(in crate::services::renderer) struct DrawPart {
+    held: Vec<(usize, Vec<u32>, Scratch)>,
+    textures: Vec<Found>,
+}
+
 #[derive(Default)]
 pub(in crate::services::renderer) struct DrawWords {
     /// Prepared words by plan (its address) and the user data they were read with; the
@@ -95,6 +101,23 @@ impl DrawWords {
         if let Some(held) = self.held.get_mut(index) {
             held.2 = scratch;
         }
+    }
+
+    /// What this draw's first pass worked out, taken, for its second pass on another thread
+    /// (`docs/waves/BIND-FL.md`): nothing of it is left here.
+    pub fn take_draw(&mut self) -> DrawPart {
+        let mut held = std::mem::take(&mut self.held);
+        held.truncate(self.used);
+        self.used = 0;
+        let textures = std::mem::take(&mut self.textures);
+        DrawPart { held, textures }
+    }
+
+    /// What the draw's first pass worked out on another thread, for its second pass here.
+    pub fn put_draw(&mut self, part: DrawPart) {
+        self.used = part.held.len();
+        self.held = part.held;
+        self.textures = part.textures;
     }
 
     /// Keeps a texture's set-up, and the kept texture its look was made since, for this

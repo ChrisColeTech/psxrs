@@ -56,7 +56,7 @@ pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
 pub(crate) use host_spans::{HostSpan, HostSpans};
 pub use lane_entry::{LaneBound, execute_lane};
-pub(crate) use lent_memory::Lender;
+pub(crate) use lent_memory::{Lender, drained};
 pub(crate) use present::Presenter;
 pub(crate) use render::{
     DispatchImage, DispatchRun, KeptIndex, KeptTexture, PipelineBank, RenderDevice, TableImage,
