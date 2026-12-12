@@ -16,6 +16,8 @@ mod label_event;
 mod pass_dump;
 #[path = "draw_preflight.rs"]
 mod preflight;
+#[path = "draw_snapshot.rs"]
+mod snapshot;
 
 pub(super) struct Slot {
     commands: Commands,
@@ -59,6 +61,7 @@ impl RenderDevice {
         request: &crate::services::renderer::request::DrawRequest,
     ) -> Result<(), Error> {
         preflight::check(request, &self.context.properties.limits)?;
+        let snapshot = snapshot::prepare(request, self.robust_buffers())?;
         let traced = crate::services::renderer::draw_trace::print(request);
         self.pass_dump(traced, request)?;
         let alone = crate::services::renderer::draw_trace::alone();
@@ -66,6 +69,7 @@ impl RenderDevice {
         let counted = alone && crate::services::renderer::draw_trace::traced();
         let token = counted.then(|| self.counts.token());
         self.add(request, token)?;
+        snapshot::record(self, snapshot);
         // A developer's bisect: every draw alone, waited for, so the trace's last number is
         // the draw a device hang is in.
         if alone {
@@ -169,6 +173,7 @@ impl RenderDevice {
     fn retire_slot(&mut self, slot: &mut Slot) -> Result<(), Error> {
         {
             let finished = timed(Phase::BatchWaits, || slot.commands.wait_sent());
+            snapshot::waited(slot.commands.buffer, finished.is_ok());
             finished?;
             let timing = slot.commands.take_timing();
             if let Some(timing) = timing {

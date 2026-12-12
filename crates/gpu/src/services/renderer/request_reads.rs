@@ -24,6 +24,10 @@ use crate::services::measured::Span;
 use crate::services::measured::draw_path::{Part, scope, spent};
 use crate::services::phases::{Phase, timed};
 
+#[cfg(test)]
+#[path = "tests/delayed_inputs.rs"]
+mod delayed_inputs;
+
 /// The draw's request, its reads made into buffers of `pool`. `recorder` says which textures
 /// are targets and kept images. `looked` is its first pass when the looking stage made it
 /// (`docs/waves/BIND-FL.md`), with where to leave the ends of the index bytes kept for it.

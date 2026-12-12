@@ -794,3 +794,98 @@ one heavy command at a time. No change to driver policy, shaders or presentation
   In particular the **reported** zero-record V# was a copied read error:
   `bound_buffer::copied` pads a successful zero-byte read to four, not an
   empty imported descriptor. No shader input or output substitution.
+
+#### Correction to 183605 and FLWIN-REF interpretation (CPU audit)
+
+**Withdraw the inference that 13909 completed or the fault was necessarily
+in a draw.** `resources/fence_state.rs:43–51,69–74` poll returns true for
+failed as well as completed generations. `resources/completion.rs:111–126`
+holds the state mutex during the wait, while `context::vk_error` schedules
+the asynchronous report. The reporting thread's poll can see `failed` after
+the mutex releases. `in_flight_report` called that "finished". Synthetic
+failed `Done::wait()` plus ready poll reproduced exactly `submission 13909,
+queue 13909 ... finished`. This establishes a false-positive mechanism, not
+which fence failed. Other polls can say false after loss even for earlier
+completed work (Vulkan status error → false). No extra waits in diagnostics.
+13904–13909 remain candidates, especially the last four `d7fe6238` dispatch
+bindings and preceding `929b8015`; 13910's repeated seven draws are still
+interesting. 13911 has **no queue confirmation**, not proof it never entered
+the call. Successful empty replacement would not prove original work.
+
+* `cargo test --locked -p gpu --lib platform::in_flight` 68020 → 63440
+  exit 101, 3 passed/1 red. New output says ready-or-failed, not observed
+  ready, queue unconfirmed. `-- platform::in_flight flight::snapshot
+  flight::preflight` 25584 → 63476 exit 0, 10 passed. `delayed_inputs`
+  66576 → 61244 exit 0, 2 passed (all 600 s). `cargo fmt -p gpu` 820 →
+  70928 and 70456 → 42452 exit 0, 120 s. `cargo clippy --locked -p gpu
+  --all-targets -- -D warnings` 70640 → 49736 exit 101 (fixture chunk
+  iterator lint), switched to `as_chunks_mut`, 57420 → 39992 exit 0 (900 s).
+* `PSXRS_DIAG_FLIGHT=1` only: independently scan at most 65,536 indices
+  per PS4 draw, do signed lowered vertex/instance byte arithmetic and name
+  definite non-robust overreach before `add`. Robust outside is reported,
+  not refused; larger index scans/unknown widths are unchecked. Last 16
+  draws including pipeline repeats per retained command recording, first
+  8 streams / set entries per stage, first/last 32 bytes fingerprinted per
+  copied input, actual buffer places, import handles and removal counts,
+  arena epoch and sets. No guest reread or extra resource references.
+  Record submit entry, timeline values, chain mode, fence, failed result,
+  and draw slot wait outcome where observed. Evidence follows the existing
+  24-submission loss ring, not a continuous log. Queue and retirement
+  annotations use try-lock, report lock misses; absent observations and
+  fingerprint matches are not proofs. No forced barriers or device calls.
+  Probe can perturb timing and is not for FPS comparisons.
+* Regression `cargo test --locked -p gpu --lib -- platform::in_flight
+  flight::snapshot flight::preflight delayed_inputs descriptor_arena::tests
+  slots::tests::overlap_ fence_state::tests wave_stream::writes::tests
+  submission::chain::tests live_reads::tests bound_buffer::tests
+  first_pass::tests look_batch::tests vertex_range::tests
+  host_spans::tests::only_memory device_writes::` 71328 → 66880 exit 0,
+  65 passed (600 s). `device_writes::` not the internal module name; use
+  `deferred::carry::tests` separately. No Vulkan/dump environment.
+* Same test command with `-- deferred::carry::tests only_the_explicit_probe`
+  45764 → 67656 exit 0, 5 passed (70 distinct CPU cases total). Separate
+  process `PSXRS_DIAG_FLIGHT=1` with `-- platform::in_flight flight::snapshot`
+  66228 → 68756 exit 0, 8 passed (600 s each). New switch fixture needed
+  assertion wrapping: `cargo fmt -p gpu --check` 33916 → 62620 exit 1,
+  64788 → 61448 exit 0 (120 s); final same Clippy 69860 → 49644 exit 0.
+  Read-only rehash of 183605 player output, runtime log and JSON matches
+  the recorded SHA prefixes. No title, device, window, dump or release build.
+
+#### Producer/consumer and lifetime audit, 18:57
+
+* `wave_lane_record.rs:124–140` copy-back, padded read spans, **logical**
+  stored spans. `wave_stream::send` ends with all-command write→read/write
+  and shader/transfer→host barriers (`wave_batch.rs:143–166`). The normal
+  unchained queue waits on the preceding timeline value at ALL_COMMANDS,
+  early batch first when present, then signals its own. `command_handoff`
+  reservations and successful queue returns are distinct. No evidence of
+  a missing barrier in these paths; actual range coverage remains unverified.
+* `Ordered::before` → `WaveFlight::before_host` → `Writes::reaches` →
+  `WaveStream::retire_now`: a zero-length read still probes one byte
+  (`length.max(1)`), so this observer can surface a prior wait failure.
+  Failed waits leave owners sent; only after success are the lane/queued
+  ranges and status pages published to the watch. `watch_many` failure gives
+  unknown, forcing the read path. CPU fixtures publish a delayed final
+  halfword on overlap through real `Looking` → `Pool` → indices and copied
+  V# use: high index 122→245, both caches refreshed, prior Arc bytes intact.
+  Same address with changed layout rereads, failed producer propagates;
+  observer 0x868020000 length 0 propagates failure or pads success to 4.
+  Mock visibility assumes correct producer bounds; no replay of actual data.
+* `live_reads` orders overlapping later stores; imported reads use queue
+  order, not copied snapshots. `host_span_runs` keys views by address and
+  serial, invalidates imports on removals. `DrawObjects` holds chunks,
+  pipeline, kept streams and descriptor lease. Flight swaps memory and
+  arena with the command owner. `retire_slot` waits successfully before
+  discard, object release, memory restart and completed/reset; pending
+  arena or remaining lease blocks reset. Failed retire quarantines. No
+  premature recycle demonstrated. Poll readiness is not the retirement gate.
+* **Next request: CPU only**, coordinate `platform/resources/{completion,
+  fence_state,command_submit}.rs` and `platform/wave_lane_record.rs` for
+  explicit serial-specific successful/failed wait evidence (including proxy)
+  and bounded producer read/write spans. Verify delayed, failed, reused,
+  joined and empty-replacement generations with synthetic fixtures
+  `cargo test --locked -p gpu --lib -- fence_state::tests platform::in_flight
+  wave_stream::writes::tests delayed_inputs` (600 s, Vulkan/dump unset).
+  No title retry recommended. Preflight cannot prove shader-dependent
+  indices or workload cost, identify which producer wrote actual guest
+  values, or prevent a further TDR. GPU grants remain suspended.

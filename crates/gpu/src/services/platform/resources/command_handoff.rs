@@ -14,6 +14,7 @@ use std::sync::{Arc, PoisonError};
 use super::chain::Parts;
 use super::{Commands, Done, Error, vk};
 use crate::services::platform::context::vk_error;
+use crate::services::platform::in_flight::probe;
 use crate::services::platform::queue::Chain;
 
 #[path = "command_joined.rs"]
@@ -51,10 +52,15 @@ pub(super) fn submit(
         .wait_dst_stage_mask(&parts.stages)
         .signal_semaphores(&parts.signals);
     submit.push(main.push_next(&mut values));
+    if probe::enabled() {
+        probe::entering(buffers, chain, chained, early.is_some(), fence);
+    }
     // SAFETY: arrays live through the call, the fence is armed and the queue lock covers it.
     let made = unsafe { device.queue_submit(queue, &submit, fence) };
-    if made.is_ok() {
-        crate::services::platform::in_flight::submitted(buffers);
+    match made {
+        Ok(()) => crate::services::platform::in_flight::submitted(buffers),
+        Err(error) if probe::enabled() => probe::failed(buffers, error),
+        Err(_) => {}
     }
     made
 }

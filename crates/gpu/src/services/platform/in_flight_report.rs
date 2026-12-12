@@ -13,7 +13,11 @@ impl State {
     pub(super) fn bind(&mut self, buffer: u64, mut binding: Binding) {
         // A pipeline handle may name a different pair by the time a loss is reported.
         if binding.work == Work::Draw {
-            let pair = self.modules.get(&binding.pipeline).copied().unwrap_or_default();
+            let pair = self
+                .modules
+                .get(&binding.pipeline)
+                .copied()
+                .unwrap_or_default();
             [binding.key, binding.program] = pair;
         }
         self.open.entry(buffer).or_default().add(binding);
@@ -36,10 +40,17 @@ pub(in crate::services::platform) fn lost() {
 pub(super) fn text(state: &State) -> String {
     let mut out = format!(
         "in flight at the loss: the last {} submissions, in the queue's order, then those \
-         not yet on it (finished: its fence was seen signalled)\n",
+         without queue confirmation (ready includes failed waits; no completion proof)\n",
         state.sent.len()
     );
     let mut ordered: Vec<&Submission> = state.sent.iter().collect();
+    if super::probe::enabled() {
+        let missed = super::probe::MISSED.load(Ordering::Relaxed);
+        let _ = writeln!(
+            out,
+            "  queue probe lock misses {missed}; missing events are unknown"
+        );
+    }
     ordered.sort_by_key(|it| (it.queued.unwrap_or(u64::MAX), it.number));
     for submission in ordered {
         submission_text(&mut out, submission);
@@ -55,21 +66,22 @@ fn submission_text(out: &mut String, submission: &Submission) {
         recording,
         done,
     } = submission;
-    let finished = match done.is_done() {
-        true => "finished",
-        false => "NOT FINISHED",
+    let readiness = match done.is_done() {
+        true => "ready or failed",
+        false => "not observed ready",
     };
-    let place = queued.map_or("not on the queue".to_owned(), |it| format!("queue {it}"));
+    let place = queued.map_or("queue unconfirmed".to_owned(), |it| format!("queue {it}"));
     let kept = recording.bindings.len();
     let _ = writeln!(
         out,
-        "  submission {number}, {place} (command buffer {buffer:#x}): {finished}, {} \
+        "  submission {number}, {place} (command buffer {buffer:#x}): {readiness}, {} \
          bindings, the last {kept} distinct in a row:",
         recording.total
     );
     for (binding, times) in &recording.bindings {
         let _ = writeln!(out, "    {} x{times}", binding_text(binding));
     }
+    recording.details(out);
 }
 
 fn binding_text(binding: &Binding) -> String {

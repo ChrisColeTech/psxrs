@@ -43,13 +43,16 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
     state.modules.insert(0x20, [0x11, 0x22]);
     let mut first = Recording::default();
     first.add(wave(0x929b_8015));
-    state.bind(0x102, Binding {
-        work: Work::Draw,
-        pipeline: 0x20,
-        key: 0,
-        program: 0,
-        groups: [72, 1, 0],
-    });
+    state.bind(
+        0x102,
+        Binding {
+            work: Work::Draw,
+            pipeline: 0x20,
+            key: 0,
+            program: 0,
+            groups: [72, 1, 0],
+        },
+    );
     let second = state.open.remove(&0x102).unwrap();
     let held = (1, None, first, false);
     for (number, queued, recording, done) in [held, (2, Some(7), second, true)] {
@@ -67,8 +70,8 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
     // The pipeline handle was recycled before the asynchronous report took its lock.
     state.modules.insert(0x20, [0x33, 0x44]);
     let report = text(&state);
-    let queued = "submission 2, queue 7 (command buffer 0x102): finished, 1 bindings";
-    let held = "submission 1, not on the queue (command buffer 0x101): NOT FINISHED";
+    let queued = "submission 2, queue 7 (command buffer 0x102): ready or failed, 1 bindings";
+    let held = "submission 1, queue unconfirmed (command buffer 0x101): not observed ready";
     let (Some(first), Some(second)) = (report.find(queued), report.find(held)) else {
         panic!("both submissions named: {report}");
     };

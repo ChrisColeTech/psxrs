@@ -2,8 +2,8 @@
 //! each pipeline a command buffer binds is noted with its program (a draw's two modules, a
 //! dispatch's module key and guest program), in a short ring per command buffer; a submission
 //! moves its buffer's ring into the last few submissions. On `ERROR_DEVICE_LOST` the device
-//! fault report is followed by these submissions, oldest first, each marked finished or not.
-//! No printing, no waits and no syncs before a loss: one lock and a few words per binding.
+//! fault report is followed by these submissions, oldest first, each marked by poll readiness.
+//! Normally one lock and a few words per binding. Optional details: `in_flight_probe.rs`.
 
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
@@ -17,6 +17,8 @@ use crate::services::completion::Done;
 #[path = "in_flight_report.rs"]
 mod report;
 pub(super) use report::lost;
+#[path = "in_flight_probe.rs"]
+pub(super) mod probe;
 
 #[cfg(test)]
 #[path = "tests/in_flight.rs"]
@@ -52,6 +54,7 @@ struct Binding {
 
 #[derive(Default)]
 struct Recording {
+    probe: Option<Box<probe::Trace>>,
     /// The last bindings, each with the times it was bound in a row.
     bindings: VecDeque<(Binding, u32)>,
     total: u64,
@@ -159,7 +162,7 @@ impl Recording {
 }
 
 /// `buffer` was submitted, finished when `done` is: its bindings since the last submission
-/// become this submission's. The oldest kept ones the device has finished are let go.
+/// become this submission's. Drop poll-ready history only; this never retires actual owners.
 pub(crate) fn sent(buffer: vk::CommandBuffer, done: &Done) {
     with(|state| {
         let recording = state.open.remove(&buffer.as_raw()).unwrap_or_default();

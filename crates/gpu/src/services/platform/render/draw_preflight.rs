@@ -17,7 +17,8 @@ pub(super) fn check(draw: &DrawRequest, limits: &vk::PhysicalDeviceLimits) -> Re
         if needed > bytes.len() as u64 {
             return Err(Error::Request(format!(
                 "draw at index offset 0: {} {kind:?} indices need {needed} bytes, have {}",
-                draw.count, bytes.len()
+                draw.count,
+                bytes.len()
             )));
         }
     }
@@ -30,22 +31,29 @@ pub(super) fn check(draw: &DrawRequest, limits: &vk::PhysicalDeviceLimits) -> Re
             let valid = match bound {
                 Bound::Guest(r) => {
                     (1..=max).contains(&r.bytes)
+                        && r.stored.is_none_or(|at| at == r.address)
                         && r.address.checked_add(r.bytes).is_some()
+                        && r.base != 0
                         && (r.base as u64).checked_add(r.import).is_some()
                         && r.offset.is_multiple_of(alignment)
-                        && r.offset.checked_add(r.bytes).is_some_and(|end| end <= r.import)
+                        && r.offset
+                            .checked_add(r.bytes)
+                            .is_some_and(|end| end <= r.import)
                 }
-                Bound::Storage(bytes) => bytes.len() as u64 <= max,
+                Bound::Storage(bytes) => (1..=max).contains(&(bytes.len() as u64)),
                 _ => true,
             };
             if !valid {
                 let span = match bound {
                     Bound::Guest(r) => format!("{r:?}"),
-                    _ => format!("copy of {} bytes", bound.buffer_bytes().map_or(0, <[u8]>::len)),
+                    _ => format!(
+                        "copy of {} bytes",
+                        bound.buffer_bytes().map_or(0, <[u8]>::len)
+                    ),
                 };
                 return Err(Error::Request(format!(
                     "PS4 storage set {set} binding {binding}: {span}; nonempty range required, \
-                     max {max}, offset alignment {alignment}"
+                     max {max}, offset alignment {alignment}, store must name the bound range"
                 )));
             }
         }
