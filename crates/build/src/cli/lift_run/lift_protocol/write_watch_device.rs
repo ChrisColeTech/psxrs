@@ -38,8 +38,6 @@ impl Tracker {
     pub(crate) fn device_wrote(&self, ranges: &[(u64, u64)]) {
         let mut pages = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
         pages.device_wrote(ranges);
-        // Counted before the lock goes: no look's answer is kept past it (`write_watch_memo.rs`).
-        (self.device_writes).fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     }
 }
 

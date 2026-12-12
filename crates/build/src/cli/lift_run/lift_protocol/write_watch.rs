@@ -75,10 +75,6 @@ pub(crate) struct Tracker {
     off: AtomicBool,
     /// The shared tracking block, when the run tracks by page protection (`push.rs`).
     push: Option<push::Push>,
-    /// Device writes told so far, and the unchanged answers no change has passed since
-    /// (`write_watch_memo.rs`, FLWIN-REF R5a).
-    device_writes: AtomicU64,
-    memo: Mutex<memo::Memo>,
 }
 
 /// A layout that no later one equals: a change was under way.
@@ -177,8 +173,6 @@ mod gaps;
 pub(super) mod harvest;
 #[path = "write_watch_many.rs"]
 mod many;
-#[path = "write_watch_memo.rs"]
-mod memo;
 #[path = "write_watch_moved.rs"]
 mod moved;
 #[path = "write_watch_push.rs"]

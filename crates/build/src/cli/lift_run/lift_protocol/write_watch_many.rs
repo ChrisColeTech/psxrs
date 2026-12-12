@@ -42,7 +42,7 @@ pub(super) fn groups(
 
 impl Tracker {
     /// Answers each of `looks` as `watch` would, with one report per group of nearby looks.
-    pub(super) fn report_many(
+    pub(crate) fn watch_many(
         &self,
         memory: &ProcessMemory,
         base: u64,
