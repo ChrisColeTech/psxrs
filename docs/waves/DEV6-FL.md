@@ -457,6 +457,50 @@ before. `016-pier.png` differs from A's by 4.1 and from `dev6-0-base`'s by 4.6 (
 the same picture. With the cut in this build too, the cut walk's 9.2 was that walk's
 lamp timing, not the cut.
 
+**The lead's change 2, a bound dropped where the access is proven in range (kept,
+commit `3fcdf01e`).** What can be proven: a buffer's length is the V#'s, which a draw module
+(translated ahead, for any V#) never knows; a lane module is compiled for its dispatch's
+descriptors already (`LaneFor`), so it is the place. The lighting kernel's 272 guarded
+loads, by what their dword is built from (IR of `a2fcc356`): 60 constants alone; 16
+constants and a first-lane read; 24 constants, thread numbers and table words; 16 constants
+and a group number; the rest through other loads, shared words, subgroup values or loop
+values. Built for the first kind: `DispatchModule::constant_reach` gives, for each binding a
+program loads constant dwords of, one past the highest; the lane dispatch compiles for the
+dwords its binding holds, capped at that reach (`known_dwords`, so a dispatch whose ranges
+cover the loads asks for the same module); a load at a constant dword below it is emitted
+with no bound (`draw_lengths.rs` `in_range`), every other load keeps its guard. Test:
+`shader/tests/buffer_reach.rs` (the reach, the load's branch gone when known, kept when the
+binding is shorter; both modules through `spirv-val`). Thread and group numbers were not
+taken: a group's count is not in the compile's key, and the table words are not known.
+
+Outputs (bench, the record, against the cut alone): the tile lists' order as before, and 3
+dwords in the packed data after them off by one in a 16-bit field; two runs of this build
+differ from each other the same way (2 dwords there, and the lists), so that is the
+run-to-run difference, not the change. Lighting dispatches on the bench: first half 2.00 to
+2.05 ms, second 4.18 (the cut's: 2.00 to 2.17 and 3.63 to 4.37).
+
+Game, `build/play/20261212-044219-dev6-2-reach`, image rebuilt: **`completed`, `"success":
+true`, no runtime faults**. Pier median **49.5 ms** (40.8 to 50.7). Device ms a frame:
+
+| Encoders | colour (`8d85bdc4`) | this |
+|---|---:|---:|
+| the lighting lane (first half) | 3.74, 3.78 | **3.56, 3.58** |
+| the long dispatch encoders (second half among them) | 6.31, 6.27 | 6.27, 6.29 |
+| render passes | 14.11, 14.33 (127.1, 128.4 a frame) | 14.32, 14.25 (130.1, 130.0) |
+| image copies | 3.05, 3.06 | 3.09, 3.07 |
+| **the device busy** | **26.79, 27.12** | **26.89, 26.78** |
+
+The encoder it targets is 0.2 ms shorter in both traces; the device frame is 0.12 shorter on
+the mean (+0.10 and -0.34), inside the spread the render passes give between walks (two more
+passes a frame here). Kept on that, by the lead's rule, with the margin stated.
+`016-pier.png`: 3.5 from `dev6-0-base`'s, 5.6 from A's, 4.8 from the colour walk's.
+
+**Gates on `3fcdf01e`** (the last code commit): `cargo fmt --all --check` clean; `cargo
+clippy --workspace --all-targets -- -D warnings` clean; `PSXRS_SPIRV_VAL=... cargo test
+--workspace --no-fail-fast` under the lock: **7,856 passed, 0 failed**, 41 ignored (the
+base: 7,837); `cargo test --release --locked -p cli --test style`: 2 passed. The final walk
+is change 2's above (that binary and image).
+
 **The lead's change 4, the small programs' wave operations as native subgroup operations:
 not built, as it cannot be on this device.** The six of the eight most frequent small
 modules that have wave operations (`sw-s-*-base`, read with `spirv-dis`) already make each
