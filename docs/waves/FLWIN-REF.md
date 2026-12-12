@@ -911,6 +911,23 @@ look batch's and the tracker's per-call vectors.
     across draws);
   - **R5b**, the device buffer cache, measured after it.
 
+### R5a result: neutral, reverted (`7c8bdcd6`)
+
+Runs r5a-1 to r5a-4, base `4e7a0650` against `8c5cb7b2`, bus 04, load 12 to 21 %.
+
+| Run | Host | Title fps | Cutscene fps, median | Pier fps, median (draws) | Binding thread µs a draw (pier): reads + binds |
+|---|---|---|---|---|---|
+| r5a-1 | base | 54.2 | 23.9, 37.2 | 30.3, 32.9 (1,615 middle) | 11.2 + 1.6 |
+| r5a-2 | R5a | 55.0 | 22.9, 38.5 | 20.3, 47.5 (2,708 heavy) | 11.3 + 1.6 |
+| r5a-3 | base | 54.9 | 23.2, 37.8 | 20.3, 50.0 (2,646 heavy) | 11.7 + 1.6 |
+| r5a-4 | R5a | 55.0 | 22.9, 38.4 | 20.4, 50.4 (2,698 heavy) | 11.3 + 1.6 |
+
+- At the heavy pier R5a takes about 0.4 µs a draw off the binding thread's reads, but the
+  frame rate is the same: 20.3 to 20.4 fps on both hosts.
+- The cutscene is within its spread.
+- Frames over 250 ms: 2 to 5 on both hosts.
+- The vectors were not what the looks cost. The tracker's report per look is (R5c).
+
 ### R6: already in the tree, nothing to build
 
 Lane dispatches already store into device-local scratch and copy back, rather than into
