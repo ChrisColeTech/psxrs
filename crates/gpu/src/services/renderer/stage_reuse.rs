@@ -2,11 +2,13 @@
 //! FLWIN-DRAW.md D3). A stage's load (`stages::stage`, then its link) depends on its program,
 //! its fetch shader, the registers it reads, its user data, and the guest memory its second
 //! pass reads through the user data (descriptors behind pointers). Each stage keeps the last
-//! load's inputs and result. A draw whose registers and user data are equal word for word, whose
-//! program and fetch shader are the same kept ones (`sources.rs` checks their bytes), and whose
-//! memory reads are unchanged (the write watch since the stamp kept for each, or a read that
-//! compares every byte) takes the kept module and linked words. **Anything else loads as
-//! before**, and keeps the new result. Equality is never taken from a hash.
+//! load's inputs and result. A draw whose registers are equal word for word, whose user data
+//! is equal in every word the load read (each word's shape bits, which the module key keeps,
+//! and the words its second pass and fetch-shader call read whole: `Used`), whose program and
+//! fetch shader are the same kept ones (`sources.rs` checks their bytes), and whose memory reads
+//! are unchanged (the write watch since the stamp kept for each, or a read that compares every
+//! byte) takes the kept module and linked words, with its own user data. **Anything else loads
+//! as before**, and keeps the new result. Equality is never taken from a hash.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -19,7 +21,7 @@ use super::{Stage, pixel_inputs, pointer, stage, words_at};
 use crate::constants::registers::*;
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
-use crate::services::kept::Shared;
+use crate::services::kept::{KeyMap, Shared};
 use crate::services::measured;
 
 /// Everything a stage's load reads from the registers: the program's address and user data,
@@ -72,6 +74,8 @@ type Read = (u64, Vec<u8>, Option<Stamp>);
 /// One stage's last load.
 pub(in crate::services::renderer) struct Held {
     inputs: Inputs,
+    /// The user data the load depended on (`Used`): only that is compared.
+    used: Used,
     program: Arc<Program>,
     fetch: Option<(u64, Arc<FetchShader>)>,
     stage: (Arc<super::super::modules::Module>, u64),
@@ -79,8 +83,12 @@ pub(in crate::services::renderer) struct Held {
     reads: Vec<Read>,
 }
 
-/// The vertex and pixel stages' last loads.
-pub(in crate::services::renderer) type LastStages = [Option<Held>; 2];
+/// The vertex and pixel stages' last loads, each by its program's address: draws that take
+/// turns between programs each find their own.
+pub(in crate::services::renderer) type LastStages = [KeyMap<u64, Held>; 2];
+
+/// The most programs of one kind whose last load is kept; past it, all are let go.
+const KEPT_LAST_LOADS: usize = 512;
 
 /// The vertex and pixel stages, each reused or loaded, their modules fitted to one pipeline:
 /// the vertex stage's resources in set 0, the pixel stage's in set 1, and each pixel input at
@@ -118,7 +126,7 @@ fn kept_or_loaded(
 ) -> Result<(Stage, Shared<u32>), Error> {
     let inputs = Inputs::of(registers, (base, kind));
     let slot = usize::from(kind == ShaderStage::Pixel);
-    if let Some(mut held) = modules.last_stages[slot].take()
+    if let Some(mut held) = modules.last_stages[slot].remove(&inputs.address)
         && kept(&mut held, &inputs, modules, memory)?
     {
         measured::reuse::stage(true);
@@ -132,7 +140,7 @@ fn kept_or_loaded(
             fetch: held.fetch.as_ref().map(|(_, fetch)| Arc::clone(fetch)),
         };
         let words = held.words.clone();
-        modules.last_stages[slot] = Some(held);
+        modules.last_stages[slot].insert(held.inputs.address, held);
         return Ok((stage, words));
     }
     measured::reuse::stage(false);
@@ -140,7 +148,7 @@ fn kept_or_loaded(
         memory,
         reads: Mutex::default(),
     };
-    let loaded = stage(registers, (base, kind), modules, &noting)?;
+    let (loaded, first) = stage(registers, (base, kind), modules, &noting)?;
     let words = match kind {
         ShaderStage::Pixel => {
             let route = pixel_inputs::route(registers, &loaded.module)?;
@@ -149,43 +157,39 @@ fn kept_or_loaded(
         _ => modules.link(&loaded.module, set(registers, &loaded)?, &Some)?,
     };
     let program = modules.program(inputs.address, memory)?;
-    let fetch = match &loaded.fetch {
-        Some(fetch) => Some((
-            fetch_address(modules, &program, &inputs, memory)?,
-            fetch.clone(),
-        )),
+    // The user-data pair the vertex program calls its fetch shader through.
+    let pair = match loaded.fetch {
+        Some(_) => modules.fetch_pair(&program)?,
         None => None,
     };
-    let reads = noting
-        .reads
-        .into_inner()
-        .unwrap_or_else(PoisonError::into_inner);
-    modules.last_stages[slot] = Some(Held {
+    let fetch = match (&loaded.fetch, pair) {
+        (Some(fetch), Some(pair)) => {
+            let words = words_at(&WordPath::user_data(pair), &inputs.user_data, memory, 2)?;
+            Some((pointer(&words), fetch.clone()))
+        }
+        _ => None,
+    };
+    let reads = noting.reads.into_inner();
+    let last = &mut modules.last_stages[slot];
+    if last.len() >= KEPT_LAST_LOADS {
+        last.clear();
+    }
+    let held = Held {
+        used: Used::of(&first, pair, &inputs.user_data),
         inputs,
         program,
         fetch,
         stage: (Arc::clone(&loaded.module), loaded.hash),
         words: words.clone(),
-        reads,
-    });
+        reads: reads.unwrap_or_else(PoisonError::into_inner),
+    };
+    last.insert(held.inputs.address, held);
     Ok((loaded, words))
-}
-
-/// Where the vertex program's fetch shader is: the user-data pair its call names.
-fn fetch_address(
-    modules: &mut Modules,
-    program: &Program,
-    inputs: &Inputs,
-    memory: &dyn GuestAccess,
-) -> Result<u64, Error> {
-    let pair = modules.fetch_pair(program)?.unwrap_or_default();
-    let words = words_at(&WordPath::user_data(pair), &inputs.user_data, memory, 2)?;
-    Ok(pointer(&words))
 }
 
 #[path = "stage_reuse_kept.rs"]
 mod check;
-use check::{Noting, kept};
+use check::{Noting, Used, kept};
 
 #[cfg(test)]
 #[path = "tests/stage_reuse.rs"]

@@ -65,13 +65,14 @@ pub(super) fn within_limit(address: u64, count: u64) -> Result<(), Error> {
 }
 
 /// Loads the program bound at `base` (a stage's program registers) and its module, compiling
-/// it when there is none yet.
+/// it when there is none yet; with the first pass's module, whose resources say which user
+/// data the second pass read (`stage_reuse.rs`).
 fn stage(
     registers: &Registers,
     (base, kind): (u32, ShaderStage),
     modules: &mut Modules,
     memory: &dyn GuestAccess,
-) -> Result<Stage, Error> {
+) -> Result<(Stage, Arc<Module>), Error> {
     let bound = stage_program(registers, base);
     if bound.address == 0 {
         return Err(Error::Unsupported(format!(
@@ -159,12 +160,13 @@ fn stage(
             }
         }
     }
-    Ok(Stage {
+    let stage = Stage {
         module,
         hash: program.found.hash,
         user_data,
         fetch,
-    })
+    };
+    Ok((stage, first))
 }
 
 #[path = "stage_reuse.rs"]

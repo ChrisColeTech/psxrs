@@ -10,16 +10,13 @@ use os::watch::{Stamp, Watched};
 use os::{GuestAccess, RegistryError};
 use shader::ShaderStage;
 
-use super::check::kept;
-use super::{Held, Inputs, load};
+use super::{Inputs, load};
 use crate::constants::registers::*;
 use crate::model::Registers;
-use crate::services::renderer::modules::{Module, Modules};
+use crate::services::renderer::modules::Modules;
 
 const VERTEX: u64 = 0x1000;
 const PIXEL: u64 = 0x2000;
-/// Where a descriptor the "load" read lives.
-const TABLE: u64 = 0x2800;
 
 /// Memory from 0 whose watch keeps the contract (a look since a stamp is unchanged exactly when
 /// nothing was written after it), counting reads.
@@ -110,11 +107,11 @@ fn registers() -> Registers {
 
 #[test]
 fn equal_inputs_give_what_a_fresh_load_gives() {
-    let (memory, registers) = (memory(), registers());
+    let (memory, drawn) = (memory(), registers());
     let mut modules = Modules::new(true);
-    let first = load(&registers, &mut modules, &memory).expect("loaded");
-    let again = load(&registers, &mut modules, &memory).expect("reused");
-    let fresh = load(&registers, &mut Modules::new(true), &memory).expect("fresh");
+    let first = load(&drawn, &mut modules, &memory).expect("loaded");
+    let again = load(&drawn, &mut modules, &memory).expect("reused");
+    let fresh = load(&drawn, &mut Modules::new(true), &memory).expect("fresh");
     for ((one, two), three) in first.iter().zip(&again).zip(&fresh) {
         assert!(Arc::ptr_eq(&one.0.module, &two.0.module), "the kept module");
         assert_eq!(*two.1, *three.1, "the linked words a fresh load makes");
@@ -123,6 +120,41 @@ fn equal_inputs_give_what_a_fresh_load_gives() {
             (three.0.hash, &three.0.user_data)
         );
     }
+    // User data these programs never read: the kept stage, with the draw's own user data.
+    let mut other = registers();
+    other.write(PIXEL_PROGRAM + 5, &[0x33]).expect("user data");
+    let [_, (pixel, words)] = load(&other, &mut modules, &memory).expect("reused");
+    assert!(Arc::ptr_eq(&pixel.module, &first[1].0.module));
+    assert_eq!(pixel.user_data, [0x11, 0x33]);
+    assert_eq!(*words, *first[1].1);
+}
+
+/// Draws that take turns between two pixel programs each find their own last load: the
+/// held words (marked here) come back for the program they were kept for.
+#[test]
+fn programs_taking_turns_each_keep_their_load() {
+    const OTHER: u64 = 0x2400;
+    let memory = memory();
+    {
+        let mut bytes = memory.bytes.lock().expect("bytes");
+        let code = bytes[PIXEL as usize..][..0x100].to_vec();
+        bytes[OTHER as usize..][..0x100].copy_from_slice(&code);
+    }
+    let mut other = registers();
+    other
+        .write(PIXEL_PROGRAM, &[(OTHER >> 8) as u32])
+        .expect("a program");
+    let mut modules = Modules::new(true);
+    load(&registers(), &mut modules, &memory).expect("loaded");
+    load(&other, &mut modules, &memory).expect("loaded");
+    assert_eq!(modules.last_stages[1].len(), 2);
+    let marked: crate::services::kept::Shared<u32> = vec![7u32].into();
+    let held = modules.last_stages[1].get_mut(&PIXEL).expect("kept");
+    held.words = marked.clone();
+    let [_, (_, words)] = load(&registers(), &mut modules, &memory).expect("reused");
+    assert_eq!(*words, *marked, "the first program's kept load");
+    let [_, (_, words)] = load(&other, &mut modules, &memory).expect("reused");
+    assert_ne!(*words, *marked);
 }
 
 /// Each register class a stage reads, and its user data and program: any word that differs
@@ -163,62 +195,5 @@ fn any_differing_word_is_other_inputs() {
     assert_ne!(Inputs::of(&base, vertex), Inputs::of(&other, vertex));
 }
 
-/// A held load for the pixel program, whose load read the 16 bytes at `TABLE`.
-fn held(modules: &mut Modules, memory: &Memory) -> Held {
-    let program = modules.program(PIXEL, memory).expect("the program");
-    let module = Arc::new(Module::binding(Default::default()));
-    let bytes = memory.bytes.lock().expect("bytes")[TABLE as usize..][..16].to_vec();
-    Held {
-        inputs: Inputs::of(&registers(), (PIXEL_PROGRAM, ShaderStage::Pixel)),
-        program,
-        fetch: None,
-        stage: (module, 9),
-        words: vec![1u32, 2].into(),
-        reads: vec![(TABLE, bytes, None)],
-    }
-}
-
-#[test]
-fn a_read_that_changed_is_a_load_and_one_unchanged_is_not_read_again() {
-    let (memory, mut modules) = (memory(), Modules::new(true));
-    let mut held = held(&mut modules, &memory);
-    let inputs = Inputs::of(&registers(), (PIXEL_PROGRAM, ShaderStage::Pixel));
-    // No stamp yet: read and compared, then stamped.
-    assert!(kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-    assert_eq!(memory.reads_at(TABLE), 1);
-    assert!(held.reads[0].2.is_some(), "stamped once found equal");
-    // Unchanged since that stamp: not read again.
-    assert!(kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-    assert_eq!(memory.reads_at(TABLE), 1);
-    // Written (by the guest or the device), with other bytes: a load.
-    memory.wrote(TABLE + 3, 0x7f);
-    assert!(!kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-    assert_eq!(memory.reads_at(TABLE), 2);
-}
-
-/// A write that leaves the same bytes: compared equal, still kept, and stamped again.
-#[test]
-fn a_write_of_the_same_bytes_compares_equal() {
-    let (memory, mut modules) = (memory(), Modules::new(true));
-    let mut held = held(&mut modules, &memory);
-    let inputs = Inputs::of(&registers(), (PIXEL_PROGRAM, ShaderStage::Pixel));
-    assert!(kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-    let stamp = held.reads[0].2;
-    memory.wrote(TABLE + 3, 0);
-    assert!(kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-    assert_ne!(held.reads[0].2, stamp);
-}
-
-#[test]
-fn another_program_or_other_inputs_is_a_load() {
-    let (memory, mut modules) = (memory(), Modules::new(true));
-    let mut held = held(&mut modules, &memory);
-    let mut other = registers();
-    other.write(BLEND_CONTROL_0, &[1]).expect("a register");
-    let inputs = Inputs::of(&other, (PIXEL_PROGRAM, ShaderStage::Pixel));
-    assert!(!kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-    let inputs = Inputs::of(&registers(), (PIXEL_PROGRAM, ShaderStage::Pixel));
-    // A byte of the program's code changes: the kept program is not the one memory holds.
-    memory.wrote(PIXEL + 8, 0x01);
-    assert!(!kept(&mut held, &inputs, &mut modules, &memory).expect("checked"));
-}
+#[path = "stage_reuse_kept.rs"]
+mod kept;

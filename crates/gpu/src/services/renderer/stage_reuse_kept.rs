@@ -5,11 +5,63 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use os::watch::{Stamp, Watched};
 use os::{GuestAccess, RegistryError, sections::GuestSections};
+use shader::WordPath;
 
-use super::super::super::modules::Modules;
+use super::super::super::module_key::SHAPE_BITS;
+use super::super::super::modules::{Module, Modules};
 use super::{Held, Inputs, Read};
 use crate::model::Error;
 use crate::services::watch_check;
+
+/// The user data a load depended on: every word's shape bits (`module_key::SHAPE_BITS`, what
+/// the module key keeps), and the words read whole, by range: each image's, sampler's and
+/// untyped V#'s place in the first pass's module (its words, or the pointer to them), and the
+/// fetch shader's pair.
+pub(super) struct Used {
+    shapes: Vec<u32>,
+    ranges: Vec<(usize, usize)>,
+    words: Vec<u32>,
+}
+
+impl Used {
+    pub fn of(first: &Module, fetch_pair: Option<u8>, user_data: &[u32]) -> Self {
+        let resources = &first.resources;
+        let images = resources.images.iter().map(|it| (&it.location, 8));
+        let samplers = resources.samplers.iter().map(|it| (&it.location, 4));
+        let untyped = first.untyped_reads.paths();
+        let place = |(path, count): (&WordPath, usize)| {
+            let count = if path.hops.is_empty() { count } else { 2 };
+            (usize::from(path.register), count)
+        };
+        let mut ranges: Vec<_> = images.chain(samplers).chain(untyped).map(place).collect();
+        ranges.extend(fetch_pair.map(|pair| (usize::from(pair), 2)));
+        ranges.sort_unstable();
+        ranges.dedup();
+        let words = picked(&ranges, user_data).unwrap_or_default();
+        Self {
+            shapes: user_data.iter().map(|word| word & SHAPE_BITS).collect(),
+            ranges,
+            words,
+        }
+    }
+
+    /// Whether `user_data` holds what the load depended on.
+    pub fn matches(&self, user_data: &[u32]) -> bool {
+        let shapes = user_data.iter().map(|word| word & SHAPE_BITS);
+        user_data.len() == self.shapes.len()
+            && shapes.eq(self.shapes.iter().copied())
+            && picked(&self.ranges, user_data).is_some_and(|words| words == self.words)
+    }
+}
+
+/// The words of `ranges` in `user_data`, in order; `None` when one leaves it.
+fn picked(ranges: &[(usize, usize)], user_data: &[u32]) -> Option<Vec<u32>> {
+    let mut words = Vec::new();
+    for (start, count) in ranges {
+        words.extend_from_slice(user_data.get(*start..start.checked_add(*count)?)?);
+    }
+    Some(words)
+}
 
 /// Whether `held` is this draw's stage: the same inputs, the same kept program and fetch
 /// shader, and every byte its load read unchanged. Bytes that compared equal get the new
@@ -20,7 +72,9 @@ pub(super) fn kept(
     modules: &mut Modules,
     memory: &dyn GuestAccess,
 ) -> Result<bool, Error> {
-    if held.inputs != *inputs {
+    let same = (held.inputs.address, &held.inputs.words, held.inputs.orders)
+        == (inputs.address, &inputs.words, inputs.orders);
+    if !same || !held.used.matches(&inputs.user_data) {
         return Ok(false);
     }
     if !Arc::ptr_eq(&modules.program(inputs.address, memory)?, &held.program) {
