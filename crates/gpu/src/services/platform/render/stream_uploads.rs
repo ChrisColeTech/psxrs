@@ -146,7 +146,8 @@ fn record(context: &Arc<Context>, set: &mut Set, bytes: &[u8], piece: &Piece) ->
         .size(length);
     let written = vk::BufferMemoryBarrier::default()
         .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-        .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ)
+        // Kept storage buffers are read by the shaders too (`sets.rs`, R5b).
+        .dst_access_mask(vk::AccessFlags::VERTEX_ATTRIBUTE_READ | vk::AccessFlags::SHADER_READ)
         .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
         .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
         .buffer(target)
@@ -154,13 +155,13 @@ fn record(context: &Arc<Context>, set: &mut Set, bytes: &[u8], piece: &Piece) ->
         .size(length);
     let (from, to) = (
         vk::PipelineStageFlags::TRANSFER,
-        vk::PipelineStageFlags::VERTEX_INPUT,
+        vk::PipelineStageFlags::ALL_GRAPHICS,
     );
     let device = &context.device;
     // SAFETY: the set's buffer is recording; the staging buffer holds `length` bytes at `at`
     // and the piece has room for them; the set holds the staging buffer and the piece's block
     // until its submission has been waited for. The barrier orders the copy before every
-    // vertex read submitted after it.
+    // draw's read submitted after it, a stream's or a storage binding's.
     unsafe {
         device.cmd_copy_buffer(buffer, staging, target, &[region]);
         let none = vk::DependencyFlags::empty();

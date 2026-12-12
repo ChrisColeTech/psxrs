@@ -12,9 +12,11 @@ use crate::constants::STREAM_BLOCK_BYTES;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 
-/// What a block is used as: vertex streams, copied in and, for tests, out.
+/// What a block is used as: vertex streams and kept storage buffers, copied in and, for
+/// tests, out.
 const BLOCK_USAGE: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(
     vk::BufferUsageFlags::VERTEX_BUFFER.as_raw()
+        | vk::BufferUsageFlags::STORAGE_BUFFER.as_raw()
         | vk::BufferUsageFlags::TRANSFER_DST.as_raw()
         | vk::BufferUsageFlags::TRANSFER_SRC.as_raw(),
 );
