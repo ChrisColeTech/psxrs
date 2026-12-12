@@ -34,8 +34,9 @@ impl Renderer for DeviceRenderer {
     /// the queue orders what comes after them, and the host's reads wait for them only where
     /// they may write (`device_writes`). No draw is handed off while a run is open: a dispatch
     /// waits for the draws before it, and this comes before the draws after it.
+    /// An image dispatch made later (`compute_wave_later.rs`) is not waited for here: what
+    /// comes after it reaches the device behind it through the binding stage and the recorder.
     fn dispatches_done(&mut self) -> Result<(), Error> {
-        self.images_recorded()?;
         self.compute.send()
     }
 
@@ -88,7 +89,6 @@ impl Renderer for DeviceRenderer {
     /// live stay marked: a later packet's write still waits for them.
     fn end_buffer(&mut self) -> Result<(), Error> {
         self.binds.drain("a buffer's end")?;
-        self.images_recorded()?;
         self.compute.send()?;
         self.send(Flush::BufferEnd).map(|_| ())
     }

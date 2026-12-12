@@ -1,7 +1,8 @@
 //! Draws whose reads a renderer hands to a thread of its own (`platform/lent_memory.rs`,
 //! `docs/waves/FLWIN-BIND.md`): the executor waits for those reads before a packet that writes
-//! guest memory, a dispatch, a label and at its run's end, and not before register writes or
-//! other draws. Each draw's reads see the registers and memory of its own packet.
+//! guest memory, a label and at its run's end, and not before register writes, other draws or
+//! a dispatch (the renderer's own to wait for). Each draw's reads see the registers and memory
+//! of its own packet.
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -84,7 +85,16 @@ impl Renderer for Binding {
             Ok(())
         })
     }
+    /// A dispatch waits for the reads itself, as the device renderer's does for one that may
+    /// write guest memory (`renderer/compute.rs`): the executor does not wait for it.
     fn dispatch(&mut self, _: &Registers, _: &Dispatch, _: &dyn GuestAccess) -> Result<(), Error> {
+        let before = self.whys.len();
+        self.reads_done("a dispatch")?;
+        assert_eq!(
+            self.whys.len(),
+            before + 1,
+            "the executor did not wait for it first"
+        );
         self.note("dispatch");
         Ok(())
     }
@@ -191,6 +201,7 @@ fn writes_dispatches_labels_and_the_runs_end_wait_for_the_reads_before_them() {
 
 #[test]
 fn only_packets_that_may_write_or_wait_wait_for_the_reads() {
+    // A dispatch waits in the renderer, which knows what it writes.
     for opcode in [
         NOP,
         DRAW_INDEX_AUTO,
@@ -198,14 +209,11 @@ fn only_packets_that_may_write_or_wait_wait_for_the_reads() {
         INDEX_BASE,
         NUM_INSTANCES,
         SET_BASE,
+        DISPATCH_DIRECT,
     ] {
         assert!(!waits_for_reads(opcode, &[]), "{opcode:#x}");
     }
-    for opcode in [
-        DISPATCH_DIRECT,
-        EVENT_WRITE_END_OF_PIPE,
-        WAIT_REGISTER_OR_MEMORY,
-    ] {
+    for opcode in [EVENT_WRITE_END_OF_PIPE, WAIT_REGISTER_OR_MEMORY] {
         assert!(waits_for_reads(opcode, &[]), "{opcode:#x}");
     }
     // A data write waits; a DMA into registers and an event with no dump write nothing.
