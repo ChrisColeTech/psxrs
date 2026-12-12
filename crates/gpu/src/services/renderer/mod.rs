@@ -106,6 +106,8 @@ pub(crate) struct DeviceRenderer {
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`),
     /// shared with a dispatch made later on the binding threads (`compute_late.rs`).
     compute: Arc<Mutex<compute_state::DispatchState>>,
+    /// The compute programs' numbers, found at each dispatch's packet (`compute_codes.rs`).
+    codes: compute_codes::Codes,
     /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
     watch: watch::Watch,
     /// A draw queued since the draws were last submitted binds the GDS (`gds_order.rs`).

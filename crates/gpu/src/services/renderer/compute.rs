@@ -44,7 +44,8 @@ impl DeviceRenderer {
             return Err(Error::Unsupported(text));
         }
         let resources = registers.get(COMPUTE_RESOURCES);
-        let (program, number) = self.compute().codes.program(address, memory)?;
+        // Found here, without the compute state a dispatch made later may be holding.
+        let (program, number) = self.codes.program(address, memory)?;
         let mut binary = compute_binary(registers, &program).map_err(|error| {
             Error::Unsupported(format!(
                 "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",

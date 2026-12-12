@@ -68,6 +68,7 @@ impl DeviceRenderer {
             rounds_each_operation: context.rounds_each_operation,
             tables: kept_tables::KeptTables::default(),
             compute: Arc::new(std::sync::Mutex::new(compute)),
+            codes: Default::default(),
             watch: watch::Watch::default(),
             gds_draws: false,
             kept,
