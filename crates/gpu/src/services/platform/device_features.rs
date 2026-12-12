@@ -80,6 +80,10 @@ pub(crate) struct Supported {
     /// SPIR-V doubles (`shaderFloat64`, on): a lane module translates gfx7's binary64 forms
     /// to them (docs/waves/FLWIN-STALL.md item 1); without it they take the wave model.
     pub doubles: bool,
+    /// A pixel program stores to images and buffers, and does atomics on them
+    /// (`fragmentStoresAndAtomics`, on where supported); a vertex-pipeline one the same
+    /// (`vertexPipelineStoresAndAtomics`). Without them such a module is invalid there.
+    pub stores: [bool; 2],
 }
 
 impl Supported {
@@ -179,6 +183,11 @@ impl Supported {
             feedback_loop: has_feedback && on(feedback.attachment_feedback_loop_layout),
             extras: Extras::query(instance, physical),
             doubles: on(features.shader_float64),
+            stores: [
+                features.fragment_stores_and_atomics,
+                features.vertex_pipeline_stores_and_atomics,
+            ]
+            .map(on),
         }
     }
 }

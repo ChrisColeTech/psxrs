@@ -143,6 +143,7 @@ fn only_the_supported_extensions_are_turned_on() {
                 conservative_raster: false,
             },
             doubles: barycentric,
+            stores: [host, mesh],
         };
         let expected = [
             (range, RANGE),
@@ -199,5 +200,12 @@ fn only_the_supported_extensions_are_turned_on() {
             u32::from(barycentric),
             "doubles are on only when supported"
         );
+        let features = supported.features();
+        let stores = [
+            features.fragment_stores_and_atomics,
+            features.vertex_pipeline_stores_and_atomics,
+        ];
+        let expected = [u32::from(host), u32::from(mesh)];
+        assert_eq!(stores, expected, "draw stages store only where supported");
     }
 }

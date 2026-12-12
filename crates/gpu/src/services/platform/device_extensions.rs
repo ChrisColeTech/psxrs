@@ -151,6 +151,8 @@ impl Supported {
             .independent_blend(self.independent_blend)
             .dual_src_blend(self.dual_source_blend)
             .shader_float64(self.doubles)
+            .fragment_stores_and_atomics(self.stores[0])
+            .vertex_pipeline_stores_and_atomics(self.stores[1])
     }
 }
 
