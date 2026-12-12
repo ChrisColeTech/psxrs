@@ -910,3 +910,17 @@ look batch's and the tracker's per-call vectors.
     allocations (the look list, the answers, the tracker's groups and page ranges, reused
     across draws);
   - **R5b**, the device buffer cache, measured after it.
+
+### R6: already in the tree, nothing to build
+
+Lane dispatches already store into device-local scratch and copy back, rather than into
+imported host memory. `platform/wave_lane_copy_plan.rs` `copy_plan_for`, from FLWIN rounds 1
+and 2 (C2, C7 `45984886`), copies on a discrete card every range that:
+
+- fits the limits: up to 8 MiB a range, 32 MiB a dispatch;
+- aliases no other range of the dispatch;
+- if stored, is at most 64 KiB per workgroup the dispatch runs.
+
+That is the reference's design, with a byte limit per workgroup where the reference uses a
+workgroup count. First Light's skinning dispatch (198 groups, 152 KiB stored) is already
+copied. Nothing is left to build, and no A/B is run.
