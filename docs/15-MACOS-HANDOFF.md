@@ -144,9 +144,8 @@ titles.
   `/Users/chris/games/inFAMOUS-Second-Son/CUSA00223` (+`-patch`). Never write into them.
 - **Game builds** under `games/` (gitignored); run output under `build/play/`.
 - **shadPS4 reference:** `/Users/chris/Projects/shadPS4-main` (GPL-2-or-later). Owner,
-  2026-12-12: working functionality in a reference is ported properly, GPL code included; a
-  port keeps the source's licence obligations (its licence text in `LICENSES/`, credit in the
-  README).
+  2026-12-12: working functionality in a reference is ported properly, GPL code included.
+  psxrs stays MIT.
 - `.DS_Store` is gitignored; never commit it.
 
 ## 6. Next session (in order)

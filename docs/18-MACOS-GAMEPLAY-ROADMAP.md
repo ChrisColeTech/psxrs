@@ -109,8 +109,7 @@ Read in full: docs/13–17, W1, W1c, W2c, W3, W3c, S1, D2, D3, F1 and L1-GFX7; a
 read-only `r1` report, relevant M7 progression sections, docs/01 X7–X9/W-L/W-R rows, docs/02
 §§2.4–2.8/5.2 and docs/11 §1. Reference designs are not console measurements. Owner,
 2026-12-12: working functionality in a reference implementation is ported properly, GPL code
-included, keeping the source's licence obligations (its licence text in `LICENSES/`, credit in
-the README).
+included. psxrs stays MIT.
 
 Available locally: `build/compute/` records and `build/d2/` records, logs, MSL and trace
 bundles. Read `build/d2/dev-both.log:5-9` (84.04/84.16 ms harness timings, differing blob)
