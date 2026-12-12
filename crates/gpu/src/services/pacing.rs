@@ -51,14 +51,6 @@ impl Default for Pacer {
 }
 
 impl Pacer {
-    /// The frame-rate cap; 0 when there is none.
-    pub fn fps(&self) -> u32 {
-        self.state
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .fps
-    }
-
     pub fn set(&self, fps: u32) {
         let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
         state.fps = fps;

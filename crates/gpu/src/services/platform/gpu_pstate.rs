@@ -58,33 +58,24 @@ pub fn gpu_pstate_line() -> String {
         *reader = reader::Reader::open();
     }
     let residency = reader.as_mut().and_then(reader::Reader::window);
-    let line = residency.and_then(|it| summary(&it)).unwrap_or_default();
-    let (filling, starts) = super::gpu_keepalive::state();
-    match (line.strip_suffix('\n'), starts) {
-        (Some(line), 1..) => format!("{line}; filler {}, {starts} starts\n", on_off(filling)),
-        _ => line,
-    }
-}
-
-fn on_off(on: bool) -> &'static str {
-    if on { "on" } else { "off" }
+    residency.and_then(|it| summary(&it)).unwrap_or_default()
 }
 
 #[cfg(target_os = "macos")]
 #[path = "gpu_pstate_reader.rs"]
-pub(super) mod reader;
+mod reader;
 
 #[cfg(not(target_os = "macos"))]
-pub(super) mod reader {
+mod reader {
     /// No GPU performance states are read off macOS.
-    pub(in crate::services::platform) struct Reader;
+    pub(super) struct Reader;
 
     impl Reader {
-        pub(in crate::services::platform) fn open() -> Option<Self> {
+        pub(super) fn open() -> Option<Self> {
             None
         }
 
-        pub(in crate::services::platform) fn window(&mut self) -> Option<Vec<i64>> {
+        pub(super) fn window(&mut self) -> Option<Vec<i64>> {
             None
         }
     }

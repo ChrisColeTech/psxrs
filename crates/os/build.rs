@@ -16,11 +16,10 @@ fn main() {
         .file("src/services/platform/videodec_macos.m")
         .file("src/services/platform/videodec_macos_avcc.m")
         .file("src/services/platform/videodec_macos_decode.m")
-        .file("src/services/platform/gpu_fill_macos.m")
         .compile("psxrs_media_macos");
     // The adapter and the Rust FFI call AVFoundation (demux and H.264/AAC decode), CoreMedia/
     // CoreVideo (buffers), AudioToolbox (audio), CoreAudio (device query), Foundation, and
-    // VideoToolbox (the raw-H.264 video decoder); the GPU filler calls Metal.
+    // VideoToolbox (the raw-H.264 video decoder).
     for framework in [
         "AVFoundation",
         "AudioToolbox",
@@ -28,7 +27,6 @@ fn main() {
         "CoreVideo",
         "CoreAudio",
         "Foundation",
-        "Metal",
         "VideoToolbox",
     ] {
         println!("cargo:rustc-link-lib=framework={framework}");

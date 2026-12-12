@@ -34,8 +34,6 @@ pub use crate::ps5_hle::{ampr_use::*, register_ampr, register_process_arguments,
 pub use crate::registry::*;
 pub use crate::registry_error::RegistryError;
 pub use crate::save_data::{SaveFolder, SpaceProbe, register_save_data, register_save_data_with};
-#[cfg(target_os = "macos")]
-pub use crate::services::gpu_fill::GpuFill;
 pub use crate::startup::{GuestMemory, Process, Thread};
 pub use crate::startup_app_param::register_app_parameters;
 pub use crate::startup_audio_out::register_audio_out;

@@ -45,20 +45,19 @@ fn string(text: &CStr) -> Str {
 }
 
 /// The subscription, its channels and the last sample.
-pub(in crate::services::platform) struct Reader {
+pub(super) struct Reader {
     subscription: *const c_void,
     channels: MutDict,
     last: Dict,
 }
 
-// SAFETY: a reader's CoreFoundation objects are used by one thread at a time (under
-// `gpu_pstate`'s mutex, or by the keep-alive's own thread, which owns its reader), and
-// CoreFoundation objects may be used from any thread.
+// SAFETY: the reader's CoreFoundation objects are used only under `gpu_pstate`'s mutex, one
+// thread at a time, and CoreFoundation objects may be used from any thread.
 unsafe impl Send for Reader {}
 
 impl Reader {
     /// The subscription; `None` where the host has no such channels.
-    pub(in crate::services::platform) fn open() -> Option<Self> {
+    pub(super) fn open() -> Option<Self> {
         let (group, subgroup) = (string(c"GPU Stats"), string(c"GPU Performance States"));
         // SAFETY: both strings are live; the result is ours to release.
         let found = unsafe { IOReportCopyChannelsInGroup(group, subgroup, 0, 0, 0) };
@@ -97,7 +96,7 @@ impl Reader {
     }
 
     /// Each state's residency since the last call, state 0 first.
-    pub(in crate::services::platform) fn window(&mut self) -> Option<Vec<i64>> {
+    pub(super) fn window(&mut self) -> Option<Vec<i64>> {
         // SAFETY: the subscription and its channels are live for the reader's life.
         let now =
             unsafe { IOReportCreateSamples(self.subscription, self.channels, std::ptr::null()) };
