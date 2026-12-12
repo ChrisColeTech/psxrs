@@ -30,6 +30,7 @@ mod dispatch_texels;
 mod dispatch_threads;
 mod dispatch_updates;
 mod dispatch_views;
+mod double;
 mod dpp;
 mod draw_values;
 mod error;
@@ -78,6 +79,7 @@ pub use dispatch_memory::{
 };
 pub use dispatch_module::DispatchModule;
 pub use dispatch_tables::TableImages;
+pub use double::DoubleOp;
 pub use dpp::{Dpp, LaneFlags};
 pub use draw_values::ReadDword;
 pub use error::{Error, FlowRefusal};

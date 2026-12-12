@@ -21,7 +21,7 @@ pub use model::{
     BinaryOp, BoundMemory, BufferControl, BufferResource, BufferShape, BuiltFormat,
     BuiltImageResource, BuiltResource, ByteRead, Carry, ChannelSelect, CheckedDispatch, Class,
     ColorFormat, CompiledShader, Control, DispatchEntry, DispatchInputs, DispatchMemory,
-    DispatchModule, DispatchSize, Domain, DrawWord, DwordUpdate, EmbeddedProgram, Error,
+    DispatchModule, DispatchSize, Domain, DoubleOp, DrawWord, DwordUpdate, EmbeddedProgram, Error,
     ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer,
     FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl,
     ImageResource, ImageShape, IndexSource, Input, Instruction, Interpolation, LogicOp, Loop,

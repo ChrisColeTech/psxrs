@@ -150,6 +150,7 @@ impl Supported {
             .shader_storage_image_read_without_format(self.storage_read_without_format)
             .independent_blend(self.independent_blend)
             .dual_src_blend(self.dual_source_blend)
+            .shader_float64(self.doubles)
     }
 }
 

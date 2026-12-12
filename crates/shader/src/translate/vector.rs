@@ -117,8 +117,8 @@ impl Translator<'_> {
         if vector_carry::has_translation(opcode) {
             return self.carry(instruction);
         }
-        if vector_wide::has_translation(opcode) {
-            return self.wide_multiply_add(instruction);
+        if vector_wide::has_translation(opcode) || vector_wide::double(opcode).is_some() {
+            return self.wide(instruction);
         }
         if cube::has_translation(opcode) {
             let result = self.cube(instruction)?;

@@ -36,6 +36,10 @@ mod views;
 // The draw tests' copy of this file maps views but never unmaps one.
 #[allow(unused_imports)]
 pub(super) use views::{Window, map_view, unmap_view};
+#[path = "guest_import_placed.rs"]
+mod placed;
+#[allow(unused_imports)]
+pub(super) use placed::placed_view;
 
 fn bound(
     context: &Context,
