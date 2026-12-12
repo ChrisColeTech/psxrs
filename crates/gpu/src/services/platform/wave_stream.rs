@@ -62,6 +62,8 @@ pub(crate) struct WaveStream {
     /// Views, uploads and samplers a deferred image dispatch still names. Dropped only
     /// after the runs that use them have been waited for (`retire`).
     pending: Vec<Box<dyn Send>>,
+    /// Runs begun so far: names the open run (`wave_lane_kept.rs`).
+    pub opened: u64,
 }
 
 impl WaveStream {
@@ -90,6 +92,7 @@ impl WaveStream {
             retired: 0,
             checked: Vec::new(),
             pending: Vec::new(),
+            opened: 0,
         })
     }
 
@@ -144,6 +147,7 @@ impl WaveStream {
         if !*begun {
             let command = run.commands.begin()?;
             *begun = true;
+            self.opened += 1;
             super::wave_run::stream_barrier(&self.context.device, command);
         }
         Ok(run.commands.buffer)

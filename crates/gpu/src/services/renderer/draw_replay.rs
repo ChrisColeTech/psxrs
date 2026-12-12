@@ -57,7 +57,7 @@ fn seed(renderer: &mut DeviceRenderer, image: &TargetImage) -> Result<(), Error>
     let mut depth = DepthSpec::new(spec);
     depth.stencil_plane = (image.plane != 0).then_some(image.plane);
     let depth = image.depth.then_some(&depth);
-    renderer.recorder.targets.note_made(image.address, depth);
+    renderer.recorder.note_made(image.address, depth);
     Ok(())
 }
 

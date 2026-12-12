@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use ash::vk;
 
-use super::{HostBuffer, READ, WRITTEN, for_reading};
+use super::{HostBuffer, READ, WRITTEN, for_reading, near};
 use crate::services::platform::context::Context;
 
 /// Cached memory is asked for when a type the buffer may use has it, and only then.
@@ -32,6 +32,47 @@ fn a_read_back_asks_for_cached_memory_it_can_have() {
         WRITTEN,
         "only the first two exist"
     );
+}
+
+/// The GDS's buffer (`device_near`) asks for the card's own memory where a type the buffer may
+/// use is both device-local and written (an RTX 5090's resizable window, type 4), and for the
+/// host's written memory otherwise; a device whose written type is already device-local (the
+/// host's memory is the device's) gets that same type either way.
+#[test]
+fn a_heavily_used_buffer_asks_for_the_cards_memory_it_can_have() {
+    let local = vk::MemoryPropertyFlags::DEVICE_LOCAL;
+    let mut memory = vk::PhysicalDeviceMemoryProperties {
+        memory_type_count: 5,
+        ..Default::default()
+    };
+    let flags = [
+        vk::MemoryPropertyFlags::empty(),
+        local,
+        WRITTEN,
+        READ,
+        local | WRITTEN,
+    ];
+    for (index, flags) in flags.iter().enumerate() {
+        memory.memory_types[index].property_flags = *flags;
+    }
+    assert_eq!(near(&memory, 0b1_1111), local | WRITTEN);
+    assert_eq!(
+        near(&memory, 0b0_1111),
+        WRITTEN,
+        "the window is not allowed"
+    );
+    memory.memory_type_count = 4;
+    assert_eq!(
+        near(&memory, 0b1_1111),
+        WRITTEN,
+        "only the first four exist"
+    );
+    let unified = [local, local | WRITTEN];
+    memory.memory_type_count = 2;
+    for (index, flags) in unified.iter().enumerate() {
+        memory.memory_types[index].property_flags = *flags;
+    }
+    assert_eq!(near(&memory, 0b11), local | WRITTEN);
 }
 
 /// Opt-in (`PSXRS_VULKAN=1`, `--nocapture` in release): what one small buffer costs.

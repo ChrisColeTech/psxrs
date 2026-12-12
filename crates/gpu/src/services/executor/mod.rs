@@ -14,8 +14,10 @@ mod lander;
 mod memory;
 mod operation;
 mod pair;
+mod reads_order;
 mod remaining;
 mod renderer;
+mod submission;
 mod transfers;
 mod wait_order;
 mod written;
@@ -31,6 +33,7 @@ use constant_engine::{ConstantEngine, Frame};
 use deferred::Ordered;
 pub use renderer::{DeviceWrites, GdsWrite, QueuedWrite, Renderer};
 use renderer::{finished, needs_draws_done};
+pub use submission::Submission;
 
 /// Indirect buffers may nest this deep.
 const NESTING_LIMIT: u32 = 4;
@@ -103,18 +106,22 @@ impl Executor {
         memory: &dyn GuestAccess,
         renderer: &mut dyn Renderer,
     ) -> Result<(), Error> {
+        let submission = self.begin_submission(memory, renderer);
+        let ran = self.run_ordered(words, &submission.0, renderer);
+        self.end_submission(submission, renderer, ran)
+    }
+
+    fn run_ordered(
+        &mut self,
+        words: &[u32],
+        memory: &Ordered<'_>,
+        renderer: &mut dyn Renderer,
+    ) -> Result<(), Error> {
         self.stopped.clear();
         self.left.clear();
-        self.device = renderer.device_writes();
-        let memory =
-            Ordered::carrying(memory, self.pending.clone()).waiting_for(self.device.clone());
-        let ran = self.run_nested(words, &memory, renderer, 0);
-        let result = finished(ran, renderer, &memory, self.more);
-        self.carry(memory);
-        if result.is_err() {
-            self.events.clear();
-        }
-        result
+        let ran = self.run_nested(words, memory, renderer, 0);
+        let ran = self.last_reads(ran, renderer);
+        finished(ran, renderer, memory, self.more)
     }
 
     fn run_nested(
