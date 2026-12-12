@@ -13,7 +13,7 @@ use crate::services::phases::{Phase, timed};
 use crate::services::platform::context::Context;
 use crate::services::platform::resources::{Image, ViewKey};
 use crate::services::renderer::request::{
-    Bound, StageRequest, StoredKey, StreamBytes, TextureSpec, TextureView,
+    Bound, StageRequest, StoredKey, TextureSpec, TextureView,
 };
 use crate::services::renderer::textures::target_views::target_view;
 use ash::vk;
@@ -53,14 +53,6 @@ impl DrawObjects {
                 info.image_layout(reading)
             };
             match bound {
-                Bound::Storage(StreamBytes::Kept(bytes)) => {
-                    // The device's own copy, as kept streams' (`stream_buffers.rs`, R5b).
-                    let piece = held.streams.bind(bytes)?;
-                    let part = vk::DescriptorBufferInfo::default().buffer(piece.block.buffer);
-                    let part = part.offset(piece.offset).range(bytes.len().max(1) as u64);
-                    self.kept_streams.push(piece);
-                    writes.buffer(*binding, kind(bound), part);
-                }
                 Bound::Storage(_) | Bound::Words(_) => {
                     let place = held.memory.put(bound.buffer_bytes().unwrap_or_default())?;
                     let part = vk::DescriptorBufferInfo::default()
