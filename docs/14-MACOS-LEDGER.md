@@ -839,4 +839,30 @@ dispatch made later behind the binding stages. Owner, same day: reference code i
 included), psxrs stays MIT, no credit steps; ISSREF (study of an outside Second Son Mac port)
 planned and reviewed.
 
+**ISSREF (merged):** a port of an outside Second Son Mac port's working pieces
+(docs/waves/ISSREF.md; plan reviewed by the lead and, for Windows regressions, by the
+gameplay-60fps lead, section 9). Pier 44.9 to 38.9-39.4 ms. Kept: psxrs's own MoltenVK 1.4.2
+with the reference's patches plus a render-encoder fence chain (`scripts/build/moltenvk_mac.sh`,
+output `build/moltenvk/`; **runs select it with
+`VK_DRIVER_FILES=$PWD/build/moltenvk/MoltenVK_icd.json`**; the SDK driver stays the fallback and
+every patched behaviour switches on only when the device reports this build); prefill for PS4
+titles with update-after-bind off on MoltenVK (43.7); concurrent lane dispatch on MoltenVK
+(41.6; device busy 27.4 to 23.5 ms); two frames in flight for First Light through a per-title
+patch table of five hooks, refusing by name on a byte mismatch, on by default on the Mac
+(40.9), with the Windows `lx_hook` route from gameplay-60fps (`wave-flhook`) merged in; labels
+landed by event with a polling thread on MoltenVK (40.1; end-of-pipe waits 1.4 s to 0 per 10 s);
+the fence chain in place of the per-submission timeline wait (39.6); the GPU P-state
+diagnostic (`PSXRS_DIAG_GPU_PSTATE=1`; state 8 of 15 is this GPU's normal point at the pier).
+Reverted: the clock filler (no clock gain, 1 ms slower forced on). Off by default, kept for the
+Windows A/B: the lane-path dispatch made later (8b; 47 to 50 ms on, the looking thread 85 % busy
+and the clock down to state 5). Unfinished on `issref-item6-wip` (`53bd15bf`, pushed):
+framebuffer fetch (29 % of target reads are own-pixel; MoltenVK refused the pipelines, an
+input-attachment index naming no colour format). Not done (section 11): item 8 (no read-backs at
+the pier), the gameplay gaps (OpArrayLength, vertex-loop cap, targetless draws, in-wave buffer
+exchange, fast-cleared depth, NaN guard), 7, 10, 9. The wave's gates on its final tree,
+merged with no change of base: fmt, clippy, 8,482 passed 0 failed, style. The patched MoltenVK
+fails no device test the SDK passes. Slips: one `sed -i`; a test build and one stale-binary walk
+outside the rules; two files over the line limit until the final gate. Owner stopped the wave
+at about four hours.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
