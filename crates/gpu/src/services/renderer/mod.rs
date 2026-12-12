@@ -3,6 +3,7 @@
 mod attributes;
 mod bindings;
 mod binds;
+mod binds_looks;
 mod bound;
 mod bound_buffer;
 mod bound_texture;
@@ -37,6 +38,7 @@ pub(crate) mod draw_replay;
 pub(crate) mod draw_trace;
 mod draw_words;
 mod execution;
+mod first_pass;
 mod float_pairs;
 mod formats;
 mod gds_order;

@@ -49,6 +49,26 @@ impl DrawWords {
         self.textures.clear();
     }
 
+    /// This draw's words and found textures, moved out for the stage that reads the draw
+    /// (FLWIN-REF L3); the set-ups stay here, kept across draws.
+    pub fn handed(&mut self) -> Self {
+        let held = self.held.drain(..self.used).collect();
+        let (used, textures) = (self.used, std::mem::take(&mut self.textures));
+        self.used = 0;
+        Self {
+            held,
+            used,
+            textures,
+            set_ups: KeyMap::default(),
+        }
+    }
+
+    /// Takes a draw's words and found textures that another stage worked out, as its own
+    /// first pass would have (`handed`); this one's set-ups stay.
+    pub fn install(&mut self, other: Self) {
+        (self.held, self.used, self.textures) = (other.held, other.used, other.textures);
+    }
+
     /// The set-up of `texture` read as `shape`: kept, or worked out now and kept.
     pub fn set_up(&mut self, texture: &Texture, shape: ImageShape) -> Result<SetUp, Error> {
         if let Some(set_up) = self.set_ups.get(&(*texture, shape)) {

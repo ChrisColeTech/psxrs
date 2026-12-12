@@ -37,6 +37,7 @@ pub(super) fn reads(
         drawn,
         gds,
         traced,
+        first,
         ..
     } = shell;
     let is_target = |address: u64| recorder.sampled_target(address, &drawn);
@@ -46,11 +47,18 @@ pub(super) fn reads(
         let _prepare = scope(Part::Prepare);
         pool.draw_begins();
         let robust = recorder.robust_buffers();
-        // One look for every range the draw will read, before any is read (cut 1).
+        // One look for every range the draw will read, before any is read (cut 1): made by
+        // the looks stage (`first_pass.rs`), or here.
         let stages = (&vertex, &pixel);
-        spent(Span::FirstPasses, || {
-            draw_looks::look_once(&draw, stages, memory, (device, robust), pool)
-        });
+        match first {
+            Some(first) => {
+                pool.looks = first.looks;
+                pool.draw_words.install(first.words);
+            }
+            None => spent(Span::FirstPasses, || {
+                draw_looks::look_once(&draw, stages, memory, (device, robust), pool)
+            }),
+        }
         let indices = || quad_list::indices(&draw, memory, pool, primitive);
         let prepared = spent(Span::Indices, indices)?;
         // A developer's bisect (`PSXRS_DIAG_INDEX`): one window of a program's indices.
