@@ -141,6 +141,7 @@ fn only_the_supported_extensions_are_turned_on() {
             extras: Extras {
                 compute_derivatives: false,
                 conservative_raster: false,
+                push_most: 0,
             },
             doubles: barycentric,
             stores: [host, mesh],
@@ -170,6 +171,7 @@ fn only_the_supported_extensions_are_turned_on() {
         let extras = Extras {
             compute_derivatives: true,
             conservative_raster: true,
+            push_most: 0,
         };
         let both = Supported {
             extras,

@@ -41,6 +41,8 @@ struct Open {
     attached: Vec<u64>,
     /// A draw in it wrote memory besides its attachments.
     wrote: bool,
+    /// What its draws bound (`record_binds.rs`).
+    binds: super::record_binds::Binds,
 }
 
 impl Open {
@@ -68,6 +70,11 @@ impl Pass {
             // SAFETY: the buffer is recording inside the rendering this pass began.
             unsafe { device.cmd_end_rendering(buffer) };
         }
+    }
+
+    /// What the open pass's draws bound.
+    pub fn binds(&mut self) -> Option<&mut super::record_binds::Binds> {
+        self.0.as_mut().map(|open| &mut open.binds)
     }
 
     /// Forgets the pass of a command buffer that is being discarded.
@@ -126,6 +133,7 @@ impl Pass {
                     key,
                     attached,
                     wrote,
+                    binds: Default::default(),
                 })
             }
         }

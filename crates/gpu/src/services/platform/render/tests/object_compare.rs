@@ -24,7 +24,7 @@ fn one_shot_record(
     device
         .ensure(request.color_target().expect("color"), false)
         .expect("output");
-    let (objects, load) = DrawObjects::build(
+    let (mut objects, load) = DrawObjects::build(
         &device.context,
         request,
         &device.targets,
@@ -67,6 +67,11 @@ fn one_shot_record(
             ),
             _ => panic!("fixture has exactly an image and sampler"),
         };
+        // A pushed pixel set (`push_sets.rs`) takes the write after its own: the later wins.
+        if let Some(pushed) = &mut objects.pushed {
+            pushed.image(*binding, kind, info);
+            continue;
+        }
         let infos = [info];
         let writes = [vk::WriteDescriptorSet::default()
             .dst_set(objects.sets[1])

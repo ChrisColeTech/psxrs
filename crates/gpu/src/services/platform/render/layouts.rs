@@ -10,6 +10,7 @@ use crate::constants::SPIRV_MAGIC;
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 
+type Stages = vk::ShaderStageFlags;
 /// SPIR-V: the header's words, `OpCapability` (two words), and `FragmentBarycentricKHR`.
 const HEADER_WORDS: usize = 5;
 const CAPABILITY: u32 = 2 << 16 | 17;
@@ -47,8 +48,10 @@ pub(super) struct Pipeline {
     context: Arc<Context>,
     /// The vertex stage's, then the pixel stage's when it has one, then the kept tables'.
     pub set_layouts: Vec<vk::DescriptorSetLayout>,
-    /// How many of them are the stages', which each draw allocates.
+    /// How many of them are the stages', which each draw allocates but the pushed one.
     pub stage_sets: usize,
+    /// The stage set pushed rather than allocated, the last (`push_sets.rs`).
+    pub pushed: Option<usize>,
     pub layout: vk::PipelineLayout,
     pub pipeline: vk::Pipeline,
     /// Only while the pipeline is made.
@@ -65,6 +68,7 @@ impl Pipeline {
             context: Arc::clone(context),
             set_layouts: Vec::new(),
             stage_sets: 0,
+            pushed: None,
             layout: vk::PipelineLayout::null(),
             pipeline: vk::Pipeline::null(),
             modules: Vec::new(),
@@ -74,10 +78,12 @@ impl Pipeline {
             true => vk::ShaderStageFlags::MESH_EXT,
             false => vk::ShaderStageFlags::VERTEX,
         };
-        created.add_set(&key.vertex.1, vertex)?;
+        let pushed = super::push_sets::last_pushed(context, key);
+        created.add_set(&key.vertex.1, vertex, pushed && key.pixel.is_none())?;
         if let Some((_, bindings)) = &key.pixel {
-            created.add_set(bindings, pixel)?;
+            created.add_set(bindings, pixel, pushed)?;
         }
+        created.pushed = pushed.then(|| created.set_layouts.len() - 1);
         // Each kept table's set after the stages' (`tables.rs`), its variable moved there.
         created.stage_sets = created.set_layouts.len();
         let first = created.set_layouts.len() as u32;
@@ -114,7 +120,8 @@ impl Pipeline {
         Ok(created)
     }
 
-    fn add_set(&mut self, bindings: &Bindings, flags: vk::ShaderStageFlags) -> Result<(), Error> {
+    /// Adds a stage's set's layout; `pushed`, for a push (`push_sets.rs`).
+    fn add_set(&mut self, bindings: &Bindings, flags: Stages, pushed: bool) -> Result<(), Error> {
         let binding = |(number, kind, count): &(u32, vk::DescriptorType, u32)| {
             vk::DescriptorSetLayoutBinding::default()
                 .binding(*number)
@@ -123,7 +130,8 @@ impl Pipeline {
                 .stage_flags(flags)
         };
         let bindings: Vec<_> = bindings.iter().map(binding).collect();
-        let info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
+        let pushed = super::push_sets::layout_flags(pushed);
+        let info = (vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings)).flags(pushed);
         // SAFETY: info points at the live bindings; the layout is released in Drop.
         let layout = unsafe {
             self.context

@@ -107,7 +107,10 @@ impl DrawObjects {
                 Bound::Table(_) => {}
             }
         }
-        if writes.apply(set, |writes| {
+        if set == vk::DescriptorSet::null() {
+            // The pushed set (`push_sets.rs`): its writes are pushed as the draw is recorded.
+            self.pushed = Some(writes);
+        } else if writes.apply(set, |writes| {
             // SAFETY: owning infos are sealed before pointer construction; this draw retains
             // all referenced objects. No set has yet been recorded or submitted.
             unsafe { device.update_descriptor_sets(writes, &[]) };

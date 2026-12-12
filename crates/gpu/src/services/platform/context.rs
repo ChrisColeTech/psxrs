@@ -63,6 +63,8 @@ pub(crate) struct Context {
     pub rounds_each_operation: bool,
     /// The mesh draw's command, where `supported.mesh` is.
     pub mesh_tasks: Option<ash::ext::mesh_shader::Device>,
+    /// The push of a draw's set, where `supported.extras.push_most` is (`render/push_sets.rs`).
+    pub pushes: Option<ash::khr::push_descriptor::Device>,
     pub place: Place,
     /// Every pipeline this device makes goes through it; kept per title (docs/12 F9).
     pub pipeline_cache: PipelineCache,
@@ -129,6 +131,8 @@ impl Context {
                     .supported
                     .mesh
                     .map(|_| ash::ext::mesh_shader::Device::new(&instance, &parts.device)),
+                pushes: (parts.supported.extras.push_most > 0)
+                    .then(|| ash::khr::push_descriptor::Device::new(&instance, &parts.device)),
                 entry,
                 instance,
                 physical: parts.physical,

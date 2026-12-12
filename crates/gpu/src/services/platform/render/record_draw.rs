@@ -7,6 +7,7 @@ use ash::vk;
 
 use super::Target;
 use super::objects::DrawObjects;
+use super::record_binds::Binds;
 use crate::model::Error;
 use crate::services::renderer::request::DrawRequest;
 
@@ -68,10 +69,11 @@ fn clears(request: &DrawRequest) -> Vec<vk::ClearAttachment> {
         .collect()
 }
 
-/// Records the draw; the buffer is inside rendering into its attachments.
+/// Records the draw; the buffer is inside rendering into its attachments, whose earlier draws
+/// bound `binds` (only what differs is bound again).
 pub(super) fn commands(
     device: &ash::Device,
-    buffer: vk::CommandBuffer,
+    (buffer, binds): (vk::CommandBuffer, &mut Binds),
     request: &DrawRequest,
     objects: &DrawObjects,
 ) -> Result<(), Error> {
@@ -103,11 +105,19 @@ pub(super) fn commands(
         if !clears.is_empty() {
             device.cmd_clear_attachments(buffer, &clears, &cleared);
         }
-        device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
-        device.cmd_set_scissor(buffer, 0, &[cleared[0].rect]);
-        device.cmd_set_blend_constants(buffer, &request.blend_constants);
-        device.cmd_bind_descriptor_sets(buffer, graphics, pipeline.layout, 0, &objects.sets, &[]);
-        if !vertex_buffers.is_empty() {
+        if binds.pipeline(pipeline.pipeline) {
+            device.cmd_bind_pipeline(buffer, graphics, pipeline.pipeline);
+        }
+        if binds.scissor(cleared[0].rect) {
+            device.cmd_set_scissor(buffer, 0, &[cleared[0].rect]);
+        }
+        if binds.blend(&request.blend_constants) {
+            device.cmd_set_blend_constants(buffer, &request.blend_constants);
+        }
+        let pushes = objects.context.pushes.as_ref();
+        let sets = (&objects.sets[..], objects.pushed.as_ref());
+        super::push_sets::bind(device, pushes, buffer, pipeline, sets);
+        if !vertex_buffers.is_empty() && binds.vertex(&vertex_buffers, &offsets, &sizes) {
             let sizes = Some(sizes.as_slice());
             device.cmd_bind_vertex_buffers2(buffer, 0, &vertex_buffers, &offsets, sizes, None);
         }
@@ -115,7 +125,9 @@ pub(super) fn commands(
         match (&objects.index_buffer, &request.indices) {
             _ if let Some((tasks, grid)) = mesh => super::mesh_draw::record(tasks, buffer, grid),
             (Some(indices), Some((_, width))) => {
-                device.cmd_bind_index_buffer(buffer, indices.buffer, indices.offset, *width);
+                if binds.index(indices.buffer, indices.offset, *width) {
+                    device.cmd_bind_index_buffer(buffer, indices.buffer, indices.offset, *width);
+                }
                 device.cmd_draw_indexed(buffer, count, instances, 0, request.vertex_offset, 0);
             }
             _ => device.cmd_draw(buffer, count, instances, request.vertex_offset as u32, 0),

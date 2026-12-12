@@ -24,10 +24,12 @@ fn descriptor_device_128_draws_reuse_pools_and_keep_unique_stage_sets() {
             .iter()
             .flat_map(|draw| draw.sets.iter().map(|set| set.as_raw()))
             .collect();
+        // The pixel set is pushed, not allocated, where the device pushes (`push_sets.rs`).
+        let pushed = device.batch.draws[0].pipeline.pushed.is_some();
         assert_eq!(
             sets.len(),
-            256,
-            "both stage sets remain unique while recorded"
+            128 * (2 - usize::from(pushed)),
+            "the allocated stage sets remain unique while recorded"
         );
         assert!(
             device.held.descriptors.reset().is_err(),
