@@ -1542,3 +1542,88 @@ decoder is the platform's own. Not built in this round.
 - Only one merged run of two (m4-2) had its title shots shifted; m4-4 had none. It is the
   route's own timing variance [inferred]. The TV feed's 10 opens a second are file opens on
   the title's thread, the same on every host.
+
+### The device loss on the merged head: a shader timeout, not a memory fault
+
+**Runs:** dl-1 to dl-3, c2, mpd1, mpn1 (merged head `666951c2`, 240 to 340 s each): no
+loss. mpd2 and mpn2 (the same host, back to back, 13:37 and 13:38): **both lost the device**,
+at 27 s and 20.5 s. With fd-6 (13:09, the nojoin scratch host), three losses in about 20 runs
+since the Windows movie decoder (`c301e3301`) entered the tree. None in the rounds 2 to 4 runs
+before it.
+
+**What each loss shows:**
+
+- The title's splash movie plays (1 to 13 s); the title world loads (the 2 s frame at about
+  18 s); then fps falls to 5 with the card at 100 % (clean runs: 60 fps and 33 to 60 % busy at
+  20 s).
+- Windows' System log: `nvlddmkm` event 153 ("error occurred on GPUID 400", bus 04) every
+  second for 3 s, then event 4101, "display driver stopped responding and has successfully
+  recovered": a **timeout detection and recovery**, the same at 13:10:24 (fd-6) and 13:38:14
+  (mpd2).
+- `VK_EXT_device_fault` reports one address each time, of type **instruction pointer
+  unknown**, precision 0x10: `0x201096520` (fd-6), `0x2010d9fd0` (mpd2), `0x2010b8d50` (mpn2).
+  That type is the program counter of a shader that was running when the device was lost, not
+  a read, write or execute fault. No memory-fault record was given in any of the three.
+- The three addresses lie within 280 KiB of each other: the same region of shader code each
+  time [inferred: the same program or a few programs of one pass].
+- What follows the loss is a consequence: `fence wait failed with VkResult -4`, then the bind
+  refusals ("a draw reads 0x21dfe000 bytes at 0x848022000; binding 7") as the title reads
+  buffers the lost device never wrote.
+
+**So:** a runaway or very long shader at the first title-world frames after the splash
+movie, long enough for Windows to reset the card; not a memory fault [inferred from the fault
+type, the TDR and the 100 % busy card; which program is not yet known].
+
+**Which draw or dispatch: not caught.** 14 runs with the draw trace on the merged head
+(tr1 to tr4 with `PSXRS_DIAG_BATCH_SYNC`, tr5 to tr8 the trace alone, tr9 to tr14 the trace
+from 14 s on with `PSXRS_DIAG_AT=14:60000`) did not reproduce it. The trace's own cost moves
+the timing (CPU load 20 to 70 % against 11 %). The catcher's cdb could not attach to either
+loss (the process was already exiting). The programs the title world runs then are the same in
+the clean trace runs: the light-list compute `929b8015` (groups 2 to 198) and some
+single-group programs, one wave pipeline made at its first dispatch at 17.6 to 18.4 s in every
+run, lost or not.
+
+**Next:** a cheaper record that survives the loss: the last batch's programs kept in memory
+and printed by the device-fault report itself, with no per-draw printing. Not built in this
+round; the lead decides whether it is the next row.
+
+### F3 on the merged head: the long frames are loads; freeing off the thread disproved
+
+**Where they fall** (c2, the catcher on the merged head, cdb at each frame over 300 ms): the
+same moments on every host and run: about 18 s (1.9 to 2.3 s), 115 s (1.1 to 1.7 s), 129 s
+(0.7 to 0.9 s), 150 s (0.3 to 0.5 s), 170 s (0.5 to 0.6 s), each a load in the title (files
+opened on its thread at those moments, the frames' 3 submits).
+
+**What their columns and samples show:**
+
+- The 18 s frame: 2.1 to 2.5 s, of which the renderer's timers hold about 0.6 s (reads 0.43 s,
+  268 MB of textures read in 0.17 s, programs 0.05 s, looks 0.04 s). Batch waits are under
+  1 ms: it is not the device. The rest is outside the GPU threads' timers: the title's own
+  loading in the lift image's process [inferred: the samples are of the player's process and
+  show its GPU threads idle or freeing].
+- The 115 s frame: reads 0.47 to 0.71 s (looks 0.11 to 0.13 s, 216 MB of textures), batch
+  waits 0.07 to 0.09 s.
+- Samples inside them: `gpu-commands` freeing device memory (`NtGdiDdDDIDestroyAllocation2`
+  from the uploads' `release_done`, `NtGdiDdDDIFreeGpuVirtualAddress` from an image's drop),
+  `ReleaseTextures` dropping images, `gpu-binds` in mimalloc's purge (`ZwFreeVirtualMemory`),
+  and CPU detiling (`tiling::layout::Surface::band`) at 19 s.
+
+**Two fixes measured, neither kept:**
+
+| Change | Runs | 18 s frame (ms) | 115 s frame (ms) | Frames over 250 ms |
+|---|---|---|---|---|
+| merged head | rp1-1, rp1-3 | 2,091, 2,127 | 1,321, 1,395 | 9, 8 |
+| images and staging dropped on a thread of their own | rp1-2, rp1-4 | 1,983, 2,154 | 1,234, 1,661 | 9, 8 |
+| merged head | mpd1 | 2,288 | 1,256 | 14 |
+| mimalloc purges off (`MIMALLOC_PURGE_DELAY=-1`) | mpn1 | 1,914 | 1,138 | 8 |
+
+- The reaper thread (uploads' kept staging buffers and images, and a finished batch's
+  textures, dropped in order on `gpu-reaper`) moved nothing past the run-to-run spread; the
+  pier and cutscene fps were the same. Removed, not committed.
+- The purge setting: one pair only, inside the spread of the rp1 runs (1.9 to 2.2 s). Its
+  second pair was lost to the device losses above. Not pursued.
+
+**So:** the long frames are the title's loads. The freeing the samples showed is a part of
+them, not their cause. What is left on the renderer's side is the reads of a load's textures
+(0.4 to 0.7 s a load); the rest is the title's own load time [inferred], which a console also
+shows as a loading frame.
