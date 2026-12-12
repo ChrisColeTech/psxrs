@@ -87,7 +87,7 @@ fn measuring_changes_nothing_that_is_drawn_or_returned() {
     let colors: BTreeSet<[u8; 3]> = filled.iter().copied().collect();
     assert_eq!(colors, BTreeSet::from([[255, 0, 255]]));
     assert_eq!(take_measures(), Vec::<String>::new(), "nothing is measured");
-    start_measuring();
+    start_measuring(true);
     let after = scenes(&host());
     assert!(filled == buffer(&host()), "the constant buffer's pixels");
     for (seed, (before, after)) in before.iter().zip(&after).enumerate() {

@@ -120,11 +120,14 @@ fn add(
             ));
             continue;
         }
-        // The console's shader reads the live memory when it runs, so the buffer is bound
-        // from it (imported), not copied: a V# may cover hundreds of KiB of which a draw reads
-        // a few dwords. A writer of guest memory that runs before the draw does on the device
-        // first finishes it (`DeviceRenderer::live_reads`).
+        // The console's shader reads the live memory when it runs, so a large buffer is bound
+        // from it (imported): a V# may cover hundreds of KiB of which a draw reads a few
+        // dwords. A writer of guest memory that runs before the draw does on the device first
+        // finishes it (`live_reads`). A small one is copied on a card with memory of its own
+        // (`HostSpans::copies`), here, as the command thread builds this draw: after the
+        // guest's submit and every earlier draw's, before the device runs it (an in-place read).
         if count >= 4
+            && !host.copies(count)
             && let Some(sections) = memory.sections_for(address, count.next_multiple_of(4))
             && let Some(span) = host.range(sections, address, count.next_multiple_of(4))?
             && host.binds(&span)

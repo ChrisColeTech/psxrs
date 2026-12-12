@@ -19,6 +19,8 @@ pub(super) struct State {
     /// Pages whose protection the system refuses.
     pub(super) refused: HashSet<u64>,
     pub(super) held: HashSet<u64>,
+    /// Stripes marked clean (`constants::track::CLEAN`).
+    pub(super) clean: HashSet<u64>,
     pub(super) stuck: bool,
     pub(super) log: Vec<String>,
 }
@@ -89,6 +91,43 @@ impl Block for Fake {
         let held = state.held.contains(&(page / STRIPE_PAGES));
         assert!(held, "protection changes under the lock");
         state.log.push(format!("protect {page}+{count} {writable}"));
+        if writable {
+            let clean = (page..page + count).any(|it| state.clean.contains(&(it / STRIPE_PAGES)));
+            assert!(
+                !clean,
+                "a page is made writable only in a stripe no longer clean"
+            );
+        }
         !(page..page + count).any(|page| state.refused.contains(&page))
+    }
+    fn clean_word(&self, word: u64) -> u64 {
+        let state = self.state();
+        (0..64)
+            .filter(|bit| state.clean.contains(&(word * 64 + bit)))
+            .fold(0, |all, bit| all | 1 << bit)
+    }
+    fn set_clean(&self, stripe: u64, on: bool) {
+        let mut state = self.state();
+        assert!(
+            state.held.contains(&stripe),
+            "the summary changes under the lock"
+        );
+        match on {
+            true => state.clean.insert(stripe),
+            false => state.clean.remove(&stripe),
+        };
+    }
+}
+
+// The summary's tests write as the guest; the harvest tests share this file and do not.
+#[allow(dead_code)]
+impl Fake {
+    /// The guest's own write to `page`, as the runner's fault handler takes it: an armed page's
+    /// stripe stops being clean, then the page is disarmed.
+    pub(super) fn guest_write(&self, page: u64) {
+        let mut state = self.state();
+        if state.armed.remove(&page) {
+            state.clean.remove(&(page / STRIPE_PAGES));
+        }
     }
 }

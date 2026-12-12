@@ -69,6 +69,11 @@ impl Registry {
         }
     }
 
+    /// Whether `stop_lifecycle` has run: the session is being torn down by its host.
+    pub fn lifecycle_stopped(&self) -> bool {
+        self.lifecycle.stopped()
+    }
+
     /// The implemented function registered for `module:nid`, for an export that is another
     /// library's same work (`libScePosix` over `libkernel`).
     pub(crate) fn function(&self, module: &str, nid: &str) -> Option<HostFunction> {

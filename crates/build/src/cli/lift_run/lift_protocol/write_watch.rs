@@ -27,6 +27,8 @@ pub(super) struct Pages {
     last: BTreeMap<u64, u64>,
     /// The newest report that listed a page of each block of pages (`write_watch_blocks.rs`).
     blocks: Vec<u64>,
+    /// And the newest for each `WATCH_SPAN_BLOCKS` blocks, so a long range passes them by span.
+    spans: Vec<u64>,
     written: Vec<u64>,
     /// Ranges a `MAP`, `UNMAP` or `PROTECT` changed, or is changing (`write_watch_moved.rs`).
     moved: moved::Moved,
@@ -163,6 +165,8 @@ pub(super) fn pages_of(address: u64, length: u64) -> Option<RangeInclusive<u64>>
 
 #[path = "write_watch_blocks.rs"]
 mod blocks;
+#[path = "write_watch_device.rs"]
+mod device;
 #[path = "write_watch_gaps.rs"]
 mod gaps;
 #[path = "write_watch_harvest.rs"]

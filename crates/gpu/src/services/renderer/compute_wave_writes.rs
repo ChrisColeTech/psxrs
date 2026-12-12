@@ -93,10 +93,7 @@ impl WritePlans {
         binary: &ShaderBinary,
         memory: &dyn GuestAccess,
     ) -> Result<Option<Vec<(u64, u64)>>, Error> {
-        let plan = self
-            .0
-            .entry(key.clone())
-            .or_insert_with(|| plan(binary, key.2));
+        let plan = self.0.entry(*key).or_insert_with(|| plan(binary, key.2));
         let Some(plan) = plan.as_ref() else {
             return Ok(None);
         };

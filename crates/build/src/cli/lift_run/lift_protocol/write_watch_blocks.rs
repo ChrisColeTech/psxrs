@@ -9,7 +9,9 @@
 use std::ops::RangeInclusive;
 
 use super::Pages;
-use crate::constants::guest::{WATCH_BLOCK_PAGES, WATCH_PAGE, WATCH_REMEMBERED, WINDOW_SIZE};
+use crate::constants::guest::{
+    WATCH_BLOCK_PAGES, WATCH_PAGE, WATCH_REMEMBERED, WATCH_SPAN_BLOCKS, WINDOW_SIZE,
+};
 
 /// The blocks of the largest guest window (4 Mi of them: 32 MB of numbers at most, grown only as
 /// far as a written page needs).
@@ -22,6 +24,7 @@ impl Pages {
         if self.last.len() >= WATCH_REMEMBERED {
             self.last.clear();
             self.blocks.clear();
+            self.spans.clear();
             self.floor = self.epoch;
         }
         for page in written {
@@ -34,6 +37,11 @@ impl Pages {
                     self.blocks.resize(block + 1, 0);
                 }
                 self.blocks[block] = self.epoch;
+                let span = block / WATCH_SPAN_BLOCKS as usize;
+                if self.spans.len() <= span {
+                    self.spans.resize(span + 1, 0);
+                }
+                self.spans[span] = self.epoch;
             }
         }
         self.epoch
@@ -50,7 +58,18 @@ impl Pages {
             true => self.blocks.get(block as usize).copied().unwrap_or(0),
             false => u64::MAX,
         };
-        (start / WATCH_BLOCK_PAGES..=end / WATCH_BLOCK_PAGES)
+        // A span's newest is the newest of its blocks: a span not listed since is passed whole.
+        let span_newest = |span: u64| match span < BLOCKS / WATCH_SPAN_BLOCKS {
+            true => self.spans.get(span as usize).copied().unwrap_or(0),
+            false => u64::MAX,
+        };
+        let (first, last) = (start / WATCH_BLOCK_PAGES, end / WATCH_BLOCK_PAGES);
+        (first / WATCH_SPAN_BLOCKS..=last / WATCH_SPAN_BLOCKS)
+            .filter(move |span| span_newest(*span) > since)
+            .flat_map(move |span| {
+                let low = first.max(span * WATCH_SPAN_BLOCKS);
+                low..=last.min(span * WATCH_SPAN_BLOCKS + WATCH_SPAN_BLOCKS - 1)
+            })
             .filter(move |block| newest(*block) > since)
             .flat_map(move |block| {
                 let low = start.max(block * WATCH_BLOCK_PAGES);

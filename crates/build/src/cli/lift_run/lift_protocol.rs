@@ -14,6 +14,8 @@ mod guest_access;
 #[cfg(windows)]
 mod guest_call;
 #[cfg(windows)]
+mod guest_device;
+#[cfg(windows)]
 mod image;
 pub(crate) mod imports;
 #[cfg(windows)]
@@ -28,6 +30,8 @@ mod sampler;
 mod serve;
 #[cfg(windows)]
 mod slot_workers;
+#[cfg(windows)]
+mod stop_end;
 pub(crate) mod trace;
 #[cfg(windows)]
 pub(crate) mod transit;

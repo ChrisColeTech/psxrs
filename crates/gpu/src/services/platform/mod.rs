@@ -7,6 +7,7 @@ mod context_memory;
 mod depth_clamp;
 mod device;
 mod device_extensions;
+mod device_fault;
 mod device_features;
 mod device_name;
 mod device_order;

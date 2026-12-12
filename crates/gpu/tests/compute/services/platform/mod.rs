@@ -15,6 +15,8 @@ mod depth_clamp;
 mod device;
 #[path = "../../../../src/services/platform/device_extensions.rs"]
 mod device_extensions;
+#[path = "../../../../src/services/platform/device_fault.rs"]
+mod device_fault;
 #[path = "../../../../src/services/platform/device_features.rs"]
 mod device_features;
 #[path = "../../../../src/services/platform/device_name.rs"]

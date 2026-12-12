@@ -5,7 +5,7 @@
 use ash::vk;
 
 use super::super::WaveRunner;
-use super::plan::{copy_plan, in_place_asked};
+use super::plan::{copied_alias, copy_plan_for, in_place_asked, same_range};
 use super::{LaneDispatch, LaneParts, LaneRange};
 
 /// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
@@ -56,7 +56,8 @@ impl WaveRunner {
         // the default renderer falls through to the wave model's shared address space.
         for (index, left) in run.ranges.iter().enumerate() {
             for (other, right) in run.ranges[..index].iter().enumerate() {
-                if copied_alias(left, right, copied[index] || copied[other]) {
+                let split = same_range(left, right) && copied[index] != copied[other];
+                if split || copied_alias(left, right, copied[index] || copied[other]) {
                     return Err(format!(
                         "copied buffer alias between bindings {} and {}",
                         left.binding, right.binding
@@ -96,20 +97,53 @@ impl WaveRunner {
         })
     }
 
-    /// Which of the ranges are copied (`copy_plan`).
+    /// Which of the ranges are copied (`copy_plan_for`).
     fn copied(&self, run: &LaneDispatch<'_>, align: u64) -> Vec<bool> {
         let fits = |it: &LaneRange| self.in_place(it, align).is_some();
         let fits: Vec<bool> = run.ranges.iter().map(fits).collect();
         let local = self.context.properties.device_type == vk::PhysicalDeviceType::DISCRETE_GPU;
-        copy_plan(run.ranges, &fits, local && !in_place_asked())
+        let groups = run.groups.iter().map(|it| u64::from(*it)).product();
+        copy_plan_for(run.ranges, &fits, local && !in_place_asked(), groups)
     }
 
-    /// Each range's place, its scratch slot taken.
+    /// Each range's place, its scratch slot taken. A range across the import grid gets a piece
+    /// of its own first where it can (`wave_memory_straddle.rs`), so it may bind in place.
     pub(super) fn places(&mut self, run: &LaneDispatch<'_>) -> Vec<Place> {
         let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
-        let mut places = Vec::with_capacity(run.ranges.len());
+        for range in run.ranges {
+            let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
+            if let Err(error) = self.memory.straddle(range.address, bytes) {
+                straddle_refused(&error);
+            }
+        }
+        let mut places: Vec<Place> = Vec::with_capacity(run.ranges.len());
         let copied = self.copied(run, align);
-        for (range, copy) in run.ranges.iter().zip(copied) {
+        for (index, (range, copy)) in run.ranges.iter().zip(&copied).enumerate() {
+            let copy = *copy;
+            // The same range copied again is bound to the first one's slot (`same_range`).
+            let earlier = (run.ranges[..index].iter().zip(&places)).find(|(other, place)| {
+                copy && same_range(range, other) && matches!(place, Place::Copied { .. })
+            });
+            if let Some((
+                _,
+                Place::Copied {
+                    spans,
+                    slot,
+                    size,
+                    filled,
+                },
+            )) = earlier
+            {
+                let (spans, slot, size, filled) = (spans.clone(), *slot, *size, *filled);
+                // Its copies, in and back, are the first's: `wave_lane_copies.rs` makes one.
+                places.push(Place::Copied {
+                    spans,
+                    slot,
+                    size,
+                    filled,
+                });
+                continue;
+            }
             if let Some(place) = self.in_place(range, align).filter(|_| !copy) {
                 places.push(place);
                 continue;
@@ -137,18 +171,10 @@ pub(super) fn slot_bytes(range: &LaneRange) -> u64 {
     bytes.max(4).next_multiple_of(4)
 }
 
-/// Whether two ranges share bytes that one of them stores, when one of them is `copied`.
-pub(super) fn copied_alias(left: &LaneRange, right: &LaneRange, copied: bool) -> bool {
-    if !copied || !(left.stored || right.stored) || left.bytes == 0 || right.bytes == 0 {
-        return false;
-    }
-    match (
-        left.address.checked_add(left.bytes),
-        right.address.checked_add(right.bytes),
-    ) {
-        (Some(left_end), Some(right_end)) => left.address < right_end && right.address < left_end,
-        _ => true,
-    }
+/// A straddling import the device refused: the range is copied as before; said once.
+fn straddle_refused(error: &crate::model::Error) {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| eprintln!("lane range across the import grid stays copied: {error}"));
 }
 
 #[cfg(test)]

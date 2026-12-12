@@ -10,6 +10,9 @@ use crate::constants::APPLICATION_NAME;
 use crate::model::Error;
 
 pub(super) fn vk_error(operation: &'static str, error: vk::Result) -> Error {
+    if error == vk::Result::ERROR_DEVICE_LOST {
+        super::device_fault::lost(operation);
+    }
     Error::Vulkan {
         operation,
         code: error.as_raw(),

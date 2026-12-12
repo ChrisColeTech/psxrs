@@ -17,6 +17,7 @@ pub(super) fn copy_in(
     scratch: vk::Buffer,
     places: &[Place],
 ) {
+    let mut slots = Vec::new();
     let copies: Vec<_> = (places.iter())
         .filter_map(|place| match place {
             Place::Copied {
@@ -27,6 +28,7 @@ pub(super) fn copy_in(
             } => Some((spans, *slot, filled.then_some(*size))),
             Place::Direct { .. } => None,
         })
+        .filter(|(_, slot, _)| first_at(&mut slots, *slot))
         .collect();
     if copies.is_empty() {
         return;
@@ -72,11 +74,13 @@ pub(super) fn copy_back(
     scratch: vk::Buffer,
     back: &[&Place],
 ) {
+    let mut slots = Vec::new();
     let copies: Vec<_> = (back.iter())
         .filter_map(|place| match place {
             Place::Copied { spans, slot, .. } if !spans.is_empty() => Some((spans, *slot)),
             _ => None,
         })
+        .filter(|(_, slot)| first_at(&mut slots, *slot))
         .collect();
     if copies.is_empty() {
         return;
@@ -104,4 +108,12 @@ pub(super) fn copy_back(
     let all = shader | Access::TRANSFER_READ | Access::TRANSFER_WRITE;
     let stages = (Stage::TRANSFER, Stage::COMPUTE_SHADER | Stage::TRANSFER);
     barrier(device, command, (Access::TRANSFER_WRITE, all), stages);
+}
+
+/// Whether `slot` is copied for the first time here: the same range bound twice shares one
+/// slot (`places::same_range`), and is copied in once and back once.
+pub(super) fn first_at(seen: &mut Vec<u64>, slot: u64) -> bool {
+    let first = !seen.contains(&slot);
+    seen.push(slot);
+    first
 }

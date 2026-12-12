@@ -3,13 +3,13 @@
 //! used again, never what it held:** a buffer has exactly the read's length, and the read
 //! writes every byte of it before anyone sees it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 
 use os::watch::Stamp;
 
 use super::read_plan::{Cursor, Plan, Scratch};
 use super::request::{DrawRequest, StreamBytes, TextureBytes, VertexStream};
-use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES};
+use crate::constants::{READ_POOL_BUFFERS, READ_POOL_BYTES, READ_POOL_SMALLEST};
 use crate::model::Error;
 use crate::services::measured::{Span, spent};
 
@@ -27,8 +27,9 @@ mod textures_cache;
 #[derive(Default)]
 pub(super) struct Pool {
     descriptors: Scratch,
-    /// Kept buffers by capacity, so the smallest that fits is found without looking at all.
-    kept: BTreeMap<usize, Vec<Vec<u8>>>,
+    /// Kept buffers by size class (`class_of`): a take pops one from its class, with no search
+    /// and no moving of the others (a map by exact capacity moved its nodes at every take).
+    kept: Vec<Vec<Vec<u8>>>,
     /// How many buffers are kept, and their memory by capacity.
     count: usize,
     bytes: usize,
@@ -99,40 +100,42 @@ impl Pool {
         result
     }
 
-    /// A buffer of exactly `length` bytes whose contents are not to be used: the smallest
-    /// kept one that holds them, or a new one.
+    /// A buffer of exactly `length` bytes whose contents are not to be used: a kept one of its
+    /// size class, or a new one with the class's whole capacity.
     pub fn take(&mut self, length: usize) -> Vec<u8> {
         spent(Span::PoolTakes, || self.taken(length))
     }
 
     fn taken(&mut self, length: usize) -> Vec<u8> {
-        let smallest = self.kept.range_mut(length..).next();
-        let found = smallest.and_then(|(capacity, held)| Some((*capacity, held.pop()?)));
-        let mut buffer = match found {
-            Some((capacity, buffer)) => {
-                if self.kept.get(&capacity).is_some_and(Vec::is_empty) {
-                    self.kept.remove(&capacity);
-                }
+        let class = class_of(length);
+        let mut buffer = match self.kept.get_mut(class).and_then(Vec::pop) {
+            Some(buffer) => {
                 self.count -= 1;
                 self.bytes -= buffer.capacity();
                 buffer
             }
-            None => Vec::new(),
+            None => Vec::with_capacity(1 << class),
         };
-        // Shorter is cut, longer gets zeros only where it grows: the read overwrites both.
+        // Shorter is cut, longer gets zeros only where it grows: the read overwrites both. A
+        // kept buffer keeps its last length, at least half its class, so little is zeroed.
         buffer.resize(length, 0);
         buffer
     }
 
-    /// Keeps the buffer for another read, while the kept ones stay within their limits. A
-    /// small read may get a large buffer, so the memory may sit in fewer, larger buffers.
+    /// Keeps the buffer for another read, while the kept ones stay within their limits. It
+    /// joins the largest class whose every length it holds, so any buffer can be kept.
     pub fn keep(&mut self, buffer: Vec<u8>) {
         let room = READ_POOL_BYTES.saturating_sub(self.bytes);
-        let fits = buffer.capacity() != 0 && buffer.capacity() <= room;
+        let capacity = buffer.capacity();
+        let fits = capacity >= READ_POOL_SMALLEST && capacity <= room;
         if fits && self.count < READ_POOL_BUFFERS {
+            let class = capacity.ilog2() as usize;
+            if self.kept.len() <= class {
+                self.kept.resize_with(class + 1, Vec::new);
+            }
             self.count += 1;
-            self.bytes += buffer.capacity();
-            self.kept.entry(buffer.capacity()).or_default().push(buffer);
+            self.bytes += capacity;
+            self.kept[class].push(buffer);
         }
     }
 
@@ -176,6 +179,15 @@ impl Pool {
             self.keep_stream_bytes(bytes);
         }
     }
+}
+
+/// The size class of a buffer of `length` bytes: the power of two that holds it, at least
+/// `READ_POOL_SMALLEST`.
+fn class_of(length: usize) -> usize {
+    length
+        .max(READ_POOL_SMALLEST)
+        .next_power_of_two()
+        .trailing_zeros() as usize
 }
 
 #[cfg(test)]

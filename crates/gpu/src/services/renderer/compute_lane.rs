@@ -94,7 +94,7 @@ impl DispatchState {
         // numbers (`compute_lane_for.rs`).
         let mut wanted = lane.last.get(key).cloned().unwrap_or_default();
         for _ in 0..=COMPILES {
-            let numbered = (key.clone(), wanted.clone());
+            let numbered = (*key, wanted.clone());
             let compiled = lane.modules.entry(numbered.clone());
             let compiled = compiled.or_insert_with(|| compile(&numbered, binary));
             let (module, module_key) = match compiled {
@@ -138,7 +138,7 @@ impl DispatchState {
             match run_lane(parts, &run, (memory, sections), device, &mut *before)? {
                 Lane::Ran { gpu, .. } => {
                     super::compute_lane_times::add(hash, gpu);
-                    lane.last.insert(key.clone(), wanted);
+                    lane.last.insert(*key, wanted);
                     return Ok(true);
                 }
                 Lane::Again(found) => wanted = found,

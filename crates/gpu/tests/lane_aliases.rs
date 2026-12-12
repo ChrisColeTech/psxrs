@@ -105,8 +105,12 @@ fn alias_case(second_bytes: u32) {
         }
     };
     assert_eq!(memory.0.read_at(at, 4), [11, 22, POISON, POISON]);
+    // The same range twice (32 bytes) shares one scratch slot, so both bindings are one backing
+    // and the lane path runs it (FLWIN-SPEED item 5); an overlap that is not the same range
+    // would have two backings and is refused.
+    let same = second_bytes == 32;
     assert!(
-        refused,
+        refused != same,
         "the separate scratch/direct backing must not execute silently"
     );
 }
@@ -117,6 +121,6 @@ fn a_copied_writable_alias_never_loses_the_direct_alias_write() {
 }
 
 #[test]
-fn two_copied_writable_aliases_preserve_both_writes_through_fallback() {
+fn two_copied_writable_bindings_of_one_range_share_a_slot_and_keep_both_writes() {
     alias_case(32);
 }

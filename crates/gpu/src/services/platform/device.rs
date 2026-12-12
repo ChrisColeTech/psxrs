@@ -78,6 +78,12 @@ impl Context {
             extensions.push(ash::khr::portability_subset::NAME.as_ptr());
         }
         extensions.extend(supported.extensions());
+        // What the device was doing when it is lost (`device_fault.rs`), where it can say.
+        let fault = has(ash::ext::device_fault::NAME);
+        if fault {
+            extensions.push(ash::ext::device_fault::NAME.as_ptr());
+        }
+        let mut fault_feature = vk::PhysicalDeviceFaultFeaturesEXT::default().device_fault(true);
         let mut maintenance = if presenting {
             extensions.push(ash::khr::swapchain::NAME.as_ptr());
             extensions.push(ash::ext::swapchain_maintenance1::NAME.as_ptr());
@@ -101,9 +107,15 @@ impl Context {
         if let Some(feature) = &mut maintenance {
             device_info = device_info.push_next(feature);
         }
+        if fault {
+            device_info = device_info.push_next(&mut fault_feature);
+        }
         // SAFETY: queue family belongs to physical and all pointed arrays live through the call.
         let device = unsafe { instance.create_device(physical, &device_info, None) }
             .map_err(|error| vk_error("logical-device creation", error))?;
+        if fault {
+            super::device_fault::watch(instance, &device);
+        }
         // SAFETY: queue zero exists because one queue was requested.
         let queue = unsafe { device.get_device_queue(queue_family, 0) };
         // SAFETY: physical belongs to instance and output structs are returned by value.
