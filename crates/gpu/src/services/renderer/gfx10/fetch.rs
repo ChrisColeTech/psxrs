@@ -115,7 +115,7 @@ pub(super) fn bind(
         };
         // The rest of the last dword is there, and the program doesn't use it.
         bytes.resize(FetchedBuffer::binding_bytes(0, reach) as usize, 0);
-        bound.push((planned.binding, Bound::Storage(bytes)));
+        bound.push((planned.binding, Bound::Storage(bytes.into())));
         let first = planned.first_word as usize;
         let slots = block.get_mut(first..first + FetchedWord::COUNT);
         let words = load.words(0).map_err(failed)?;

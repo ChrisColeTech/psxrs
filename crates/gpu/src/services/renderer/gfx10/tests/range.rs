@@ -116,8 +116,11 @@ fn the_draw_log_has_a_line_for_the_draws_z() {
         }
     };
     let positions = [9f32, 9.0, 0.5, 9.0, 9.0, -0.25, 9.0, 9.0, 1.0];
-    let bytes = positions.into_iter().flat_map(f32::to_le_bytes).collect();
-    made.request.vertex.bound.push((7, Bound::Storage(bytes)));
+    let bytes: Vec<u8> = positions.into_iter().flat_map(f32::to_le_bytes).collect();
+    made.request
+        .vertex
+        .bound
+        .push((7, Bound::Storage(bytes.into())));
     // 8_8_8_8 and 32_32 can't hold a position.
     made.fetched = vec![(5, load(56)), (6, load(64)), (7, load(74))];
     let found = line(&made.request, &made.fetched);

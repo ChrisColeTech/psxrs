@@ -27,7 +27,12 @@ pub(crate) enum Watching {
     Programs,
     /// A draw's index bytes (S7c-4).
     Indices,
+    /// A draw's copied storage buffers (docs/waves/FLWIN-DRAW.md D1).
+    Buffers,
 }
+
+/// How many kinds are counted.
+const KINDS: usize = 5;
 
 impl Watching {
     fn name(self) -> &'static str {
@@ -36,6 +41,7 @@ impl Watching {
             Self::Streams => "stream",
             Self::Programs => "program",
             Self::Indices => "index",
+            Self::Buffers => "buffer",
         }
     }
 }
@@ -57,7 +63,7 @@ pub struct WatchChecks {
     pub skipped: u64,
 }
 
-static COUNTS: [[AtomicU64; 7]; 4] = [const { [const { AtomicU64::new(0) }; 7] }; 4];
+static COUNTS: [[AtomicU64; 7]; KINDS] = [const { [const { AtomicU64::new(0) }; 7] }; KINDS];
 
 /// Disagreements named on stderr, of each kind; the rest are only counted.
 const NAMED: u64 = 16;
@@ -132,6 +138,7 @@ pub fn watch_check_lines() -> String {
         Watching::Streams,
         Watching::Programs,
         Watching::Indices,
+        Watching::Buffers,
     ]
     .into_iter()
     .map(|kind| counts(kind).line(kind.name()))

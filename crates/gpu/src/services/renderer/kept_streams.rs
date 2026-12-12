@@ -140,7 +140,7 @@ pub(in crate::services::renderer) fn watched_range(
     (checking, (kind, watching)): (bool, (Kind, Watching)),
 ) -> Result<StreamBytes, Error> {
     let at = (address, count);
-    let since = pool.streams.since(at);
+    let since = pool.kept_for(kind).since(at);
     // The draw's batched answer for exactly this range and stamp, or a look of its own.
     let watched = pool.looks.look(memory, (address, count, since));
     let kept = since.is_some();
@@ -148,14 +148,14 @@ pub(in crate::services::renderer) fn watched_range(
         .stamp
         .filter(|_| watch_check::skips(&watched, kept, checking))
     {
-        let shared = spent(Span::KeptStreams, || pool.streams.share(at, stamp));
+        let shared = spent(Span::KeptStreams, || pool.kept_for(kind).share(at, stamp));
         if let Some(bytes) = shared {
             watch_check::note_skipped(watching);
             return Ok(StreamBytes::Kept(bytes));
         }
     }
     // Changed since kept bytes: only the pages written since are read again (`kept_patch.rs`).
-    let held = pool.streams.kept(at).filter(|_| !watched.unchanged);
+    let held = pool.kept_for(kind).kept(at).filter(|_| !watched.unchanged);
     let kept_since = since.zip(held.as_deref());
     let patch = kept_since.map(|(since, bytes)| (bytes, since));
     let bytes = match patch {
@@ -165,12 +165,22 @@ pub(in crate::services::renderer) fn watched_range(
         }
         None => read(kind, (memory, pool), address, count)?,
     };
-    let same = kept && pool.streams.same(at, &bytes);
+    let same = kept && pool.kept_for(kind).same(at, &bytes);
     watch_check::note(watching, (&watched, kept, same), at);
     if let Some(stamp) = watched.stamp {
-        pool.streams.keep(at, &bytes, same, stamp);
+        pool.kept_for(kind).keep(at, &bytes, same, stamp);
     }
     Ok(StreamBytes::Read(bytes))
+}
+
+impl Pool {
+    /// The kept ranges that reads of `kind` use: copied storage buffers have their own.
+    pub(in crate::services::renderer) fn kept_for(&mut self, kind: Kind) -> &mut KeptStreams {
+        match kind {
+            Kind::Buffers => &mut self.buffers,
+            _ => &mut self.streams,
+        }
+    }
 }
 
 #[cfg(test)]
