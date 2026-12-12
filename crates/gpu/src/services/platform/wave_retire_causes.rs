@@ -15,6 +15,15 @@ const EVERY: u64 = 500;
 thread_local! {
     static CAUSE: Cell<&'static str> = const { Cell::new(SETTLE) };
     static DETAIL: Cell<Option<&'static str>> = const { Cell::new(None) };
+    static PACKET: Cell<Option<&'static str>> = const { Cell::new(None) };
+}
+
+/// Names the packet this thread is running (`None` once it is done): a retirement made while
+/// it runs is counted under it too (FLWIN-REF R12).
+pub(crate) fn because_packet(packet: Option<&'static str>) {
+    if wanted() {
+        PACKET.with(|it| it.set(packet));
+    }
 }
 
 fn wanted() -> bool {
@@ -61,9 +70,13 @@ pub(super) fn count(retired: bool) {
     if !retired {
         return;
     }
+    let mut key = key(cause, detail);
+    if let Some(packet) = PACKET.with(Cell::get) {
+        key = format!("{packet}: {key}");
+    }
     static COUNTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
     let mut counts = COUNTS.lock().unwrap_or_else(PoisonError::into_inner);
-    *counts.entry(key(cause, detail)).or_default() += 1;
+    *counts.entry(key).or_default() += 1;
     if counts.values().sum::<u64>().is_multiple_of(EVERY) {
         eprintln!("diag retires by cause: {counts:?}");
     }

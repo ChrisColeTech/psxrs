@@ -41,7 +41,12 @@ struct Open {
     attached: Vec<u64>,
     /// A draw in it wrote memory besides its attachments.
     wrote: bool,
+    /// What the last draw in it bound (`pass_bound.rs`).
+    bound: Option<bound::Bound>,
 }
+
+#[path = "pass_bound.rs"]
+pub(super) mod bound;
 
 impl Open {
     /// Whether the draw samples a target this pass draws into, itself and not a copy of it.
@@ -126,6 +131,7 @@ impl Pass {
                     key,
                     attached,
                     wrote,
+                    bound: None,
                 })
             }
         }
