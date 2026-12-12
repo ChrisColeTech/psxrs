@@ -59,9 +59,9 @@ interactive play: `dist/psxrs/psxrs-build.exe play target/packages/neptunia-slot
   the references and is marked `reference-matched` in the code; a value invented by nothing,
   writing no output while returning success, or faked verification is forbidden. A function with
   no defensible behavior fails by name; a verb that has not landed refuses and says why.
-- **Credits** (owner, 2026-12-12): no per-file attribution headers and no reference citations in
-  source (no other project's name, file or line); each project is credited once, in the README's
-  Credits and `LICENSES/`.
+- **References** (owner, 2026-12-12): working functionality in a reference is ported properly,
+  GPL code included; psxrs stays MIT. No per-file attribution headers and no reference citations
+  in source (no other project's name, file or line).
 - Errors name the file, the offset and the field. Sources are read by their bytes, never by name
   order.
 - One `\x7FCNT` reader serves both consoles; nothing in `front` or `build` names a console.

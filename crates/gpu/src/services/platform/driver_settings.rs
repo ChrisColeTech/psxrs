@@ -63,19 +63,33 @@ pub(super) fn rounds_each_operation(
     physical: vk::PhysicalDevice,
     layered: bool,
 ) -> bool {
-    let mut driver = vk::PhysicalDeviceDriverProperties::default();
-    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
-    // SAFETY: physical belongs to instance, which is for Vulkan 1.3 (driver properties are
-    // core 1.2), and the chained structure lives through the call.
-    unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
-    let rounds = layered && driver.driver_id == vk::DriverId::MOLTENVK;
+    let driver = driver_id(instance, physical);
+    let rounds = layered && driver == vk::DriverId::MOLTENVK;
     static LOGGED: Once = Once::new();
     LOGGED.call_once(|| {
         let mode = match rounds {
             true => "safe math: each float operation rounds alone, no NoContraction",
             false => "the driver's: NoContraction on each float operation",
         };
-        eprintln!("gpu: math mode ({:?}): {mode}", driver.driver_id);
+        eprintln!("gpu: math mode ({driver:?}): {mode}");
     });
     rounds
+}
+
+/// Whether the submit thread holds reserved submissions and joins them into one
+/// `vkQueueSubmit` (`Queue::joins`, docs/waves/WAIT-FL.md, FEED-FL.md): on MoltenVK only,
+/// where each submit costs the device a gap while Metal hands it to the kernel. Elsewhere,
+/// KosmicKrisp included (not measured), a submit is cheap and the hold only delays the next
+/// batch (an RTX 5090's pier: 31.8 to 32.2 fps with neither, 29.4 to 29.7 with both).
+pub(super) fn joins_submissions(instance: &Instance, physical: vk::PhysicalDevice) -> bool {
+    driver_id(instance, physical) == vk::DriverId::MOLTENVK
+}
+
+fn driver_id(instance: &Instance, physical: vk::PhysicalDevice) -> vk::DriverId {
+    let mut driver = vk::PhysicalDeviceDriverProperties::default();
+    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
+    // SAFETY: physical belongs to instance, which is for Vulkan 1.3 (driver properties are
+    // core 1.2), and the chained structure lives through the call.
+    unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
+    driver.driver_id
 }

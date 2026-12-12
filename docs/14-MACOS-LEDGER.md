@@ -824,4 +824,19 @@ dispatch's drain (4.6 ms a frame) not moved to the recorder; 69 opt-in device te
 MoltenVK on the base and every change alike. Slips: three `sed -i` edits; a `git checkout --
 crates` over uncommitted work.
 
+**FEED-FL (merged, no frame change):** WP2. Pier 45.0 to 44.8 ms (same path; within the walks'
+spread). Reverted with numbers: a joined batch proved by its timeline value (three forms: 47.2,
+46.8, 45.0 ms; the timeline only answers the completion handlers' latency earlier, which is not
+on the frame's path); image wave dispatches made later in stream order (never applied: the
+pier's drain is one lane-path dispatch a frame waiting for about 985 draws, 3.9 ms of the 7.3 ms
+bind-waits; the wave dispatches with images write guest memory). Kept: WAIT-FL's hold and join
+chosen once from the driver (`driver_settings::joins_submissions`), on for MoltenVK only, the
+pre-WAIT-FL submit path elsewhere, for Windows (RTX 5090: 29.4 to 29.7 fps with both, 31.8 to
+32.2 with neither). Merged in: `gameplay-60fps` wave-flmovie (Media Foundation sceVideodec on
+Windows, `VideoDecoder::display_order()`). Gates: fmt, clippy, workspace tests (one style
+failure, fixed by a comment-only change, style test then passed). Next named: the lane-path
+dispatch made later behind the binding stages. Owner, same day: reference code is ported (GPL
+included), psxrs stays MIT, no credit steps; ISSREF (study of an outside Second Son Mac port)
+planned and reviewed.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

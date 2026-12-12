@@ -125,6 +125,10 @@ impl Context {
                     parts.physical,
                     layered,
                 ),
+                queue: super::queue::Queue::new(
+                    parts.queue,
+                    super::driver_settings::joins_submissions(&instance, parts.physical),
+                ),
                 mesh_tasks: parts
                     .supported
                     .mesh
@@ -133,7 +137,6 @@ impl Context {
                 instance,
                 physical: parts.physical,
                 device: parts.device,
-                queue: super::queue::Queue::new(parts.queue),
                 queue_family: parts.queue_family,
                 properties: parts.properties,
                 memory: parts.memory,

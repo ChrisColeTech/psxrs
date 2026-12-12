@@ -58,6 +58,14 @@ impl Fence {
     }
 
     /// This generation is proved by `last`'s generation (its own fence when `None`).
+    /// Whether the generation last armed is proved by another's fence (joined before it).
+    #[cfg(test)]
+    pub fn by_other(&self) -> bool {
+        self.proxy
+            .lock()
+            .is_ok_and(|proxy| matches!(*proxy, Proxy::Other(..)))
+    }
+
     pub fn joined_to(&self, last: Option<(Arc<Fence>, u64)>) {
         let proxy = last.map_or(Proxy::Own, |(fence, serial)| Proxy::Other(fence, serial));
         *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = proxy;
