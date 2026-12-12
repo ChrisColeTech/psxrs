@@ -1199,3 +1199,63 @@ Measured as before:
 - load.
 
 Pictures are checked on bus 02 for a kept item.
+
+### L3: set aside, macos built it
+
+This branch's own two-stage split was written and its unit tests passed (`0a867acf`: the looks
+stage `gpu-looks`, a first pass handed through a channel, stamps published by the binding
+stage). The lead stopped it before any run: the macos branch had built and kept the same
+lever (BIND-FL item 1, `f4998610`). It was reverted unrun (`b9650ea4`). `gameplay-60fps` with
+macos's BIND-FL, REC-FL, DEV6-FL and MOV-FL (`e0a03431`) was merged here (`7e8bb847`).
+
+**R7 and REC-FL coexist.**
+
+- REC-FL change 2 (equal binds skipped, last stage set pushed) was reverted on macos after the
+  device hung.
+- Only REC-FL change 1 is in the tree: a draw batch's submit made on a submit thread.
+- In the merge, `render/record_draw.rs` binds through R7's `Pass::binding`
+  (`render/pass_bound.rs`). Nothing else in `platform/render` binds a graphics pipeline or sets
+  a scissor, so R7's in-pass state is the only one.
+
+**The merged tree on Windows,** runs m4-1 to m4-4: base host `ac04957d` (= `f5c078ea`
+code) against the merged host `7e8bb847`, interleaved, bus 04, load 10 to 24 %.
+
+| Run | Host | Title fps | Cutscene fps, median, p95 | Pier fps, median (draws) | Pier µs a draw: command own, looks stage, binding reads + binds | Frames over 250 ms |
+|---|---|---|---|---|---|---|
+| m4-1 | base | 47.8 | 22.7, 39.9, 88.2 | 37.1, 25.0 (1,070 light) | 4.2; —; 11.0 + 1.8 | 4 |
+| m4-2 | merged | (title shots shifted: 38 draws a frame) | 22.8, 36.8, 90.7 | **42.4, 21.7 (1,050 light)** | 5.6; 7.9; 8.1 + 1.6 | 8 |
+| m4-3 | base | 52.6 | 21.0, 41.7, 96.3 | 22.3, 43.6 (2,154 heavy) | 4.4; —; 11.5 + 1.7 | 3 |
+| m4-4 | merged | 52.5 | **26.4, 34.5, 72.0** | **46.3, 20.1 (1,054 light)** | 5.3; 7.9; 7.9 + 1.4 | 3 |
+
+- **Light pier:** 37.1 → 42.4 and 46.3 fps; frame per 1,000 draws 23.4 → 20.7 and 19.1 ms.
+  The two binding stages split the old 12.8 µs a draw into 7.9 (looks) and 7.9 to 8.1 +
+  1.4 to 1.6 (reads and binds).
+- **Cutscene:** 22.7 and 21.0 → 22.8 and 26.4 fps; p95 88 to 96 → 72 to 91 ms.
+- **Heavy pier:** no merged run reached it. The light pier's per-draw numbers say it would be
+  set by the binding stage at about 9.5 µs a draw [inferred].
+- **Risk seen:** m4-2 had 8 frames over 250 ms and a 2.2 s cutscene frame, against 3 to 4
+  elsewhere. Its title shots came out shifted (the movies' new order, MOV-FL, moves the title
+  route). m4-4 has neither. It is noted, not chased: one run of two.
+- The dispatch timer rose from 29 to 34 µs to 40 to 69 µs a dispatch. That is
+  DEV6-FL's split lighting kernel (more, shorter dispatches) and the binding stages' share of
+  the CPU [inferred].
+
+### L2: not built: nothing in the cutscene to take
+
+- **Size.** On the merged tree the cutscene's wave settles, which include the command thread's
+  waits for indirect arguments, are 132 to 133 ms in 10 s (1.3 %). R12's breakdown put the
+  indirect draws' reads at about half of the command thread's retirements. Executing them on
+  the device would take at most about 0.7 % of the cutscene's command thread, which is not on
+  its critical path (it waits on the binding stages).
+- **Cost.** A First Light indirect draw's arguments do more than count:
+  - they write the base vertex and first instance into user-data registers
+    (`executor/draws.rs` `indirect_draw`), which the translated programs read as SGPRs;
+  - a zero count skips the draw;
+  - the index range sets every stream's reach.
+  
+  Executing them on the device needs the programs to take those values from
+  `BaseVertex`/`BaseInstance`, and every stream such a draw reads bound in place. That is a
+  translator and request change for well under 1 %.
+- macos BIND-FL reached the same verdict for the pier.
+- **Not built.** It is listed for the cutscene only if a later profile puts it on the
+  critical path.
