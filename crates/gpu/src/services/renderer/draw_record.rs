@@ -80,9 +80,11 @@ impl DeviceRenderer {
     ) -> Result<DrawRecord, Error> {
         let noting = Noting::new(memory);
         // The first request's texture reads are not used again: each is read here.
-        self.pool.forget_textures();
-        if let Some(again) = self.request(registers, draw, &noting)? {
-            self.pool.keep_request(again);
+        self.binds.now("a draw record")?.pool.forget_textures();
+        if let Some(shell) = self.shell(registers, draw, &noting)? {
+            let mut state = self.binds.now("a draw record")?;
+            let again = super::binds::built(shell, &mut state, &noting)?;
+            state.pool.keep_request(again);
         }
         let blobs = blobs(&pages(noting.ranges()), memory);
         // Every draw and dispatch before this one is done: the targets hold what it finds.

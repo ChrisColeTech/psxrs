@@ -142,6 +142,13 @@ pub trait Renderer {
     fn gds_read(&mut self, _offset: u64, _bytes: &mut [u8]) -> Result<(), Error> {
         Err(Error::Unsupported("a GDS read".to_owned()))
     }
+
+    /// Returns once every draw handed off so far has read its guest memory. The executor
+    /// calls it before a packet that may write guest memory or wait (`reads_order.rs`) and at
+    /// the end of every run, whose memory they read (`docs/waves/FLWIN-BIND.md`).
+    fn reads_done(&mut self, _why: &'static str) -> Result<(), Error> {
+        Ok(())
+    }
 }
 
 /// Why the draws before this packet must be done when it runs, if they must: it waits for

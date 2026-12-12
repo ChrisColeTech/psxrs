@@ -102,10 +102,24 @@ impl Writes {
         }
     }
 
-    /// Whether a host write of `length` bytes at `address` must wait for the runs since the
-    /// last retirement: one may read or write them.
-    pub fn before_write(&self, address: u64, length: u64) -> bool {
-        self.reads_any || self.reads.overlaps(address, length) || self.touch(address, length)
+    /// What in the runs since the last retirement reaches a host access of `length` bytes at
+    /// `address`, which then waits for them: a read waits for the runs that may write its
+    /// bytes (`touch`), a write (`write`) also for those that may read them. Names the first
+    /// test that holds (`PSXRS_DIAG_RETIRES`, FLWIN-REF R2).
+    pub fn reaches(&self, address: u64, length: u64, write: bool) -> Option<&'static str> {
+        if self.any {
+            Some("a run may write any memory")
+        } else if self.ranges.overlaps(address, length) {
+            Some("a run stores there")
+        } else if (self.queued_ranges()).any(|range| overlaps(range, address, length)) {
+            Some("a queued label or copy writes there")
+        } else if write && self.reads_any {
+            Some("a run may read any memory")
+        } else if write && self.reads.overlaps(address, length) {
+            Some("a run reads there")
+        } else {
+            None
+        }
     }
 
     /// A label (`Some(value)`, 4 bytes) or a copy (`None`) the queue makes at `address`.

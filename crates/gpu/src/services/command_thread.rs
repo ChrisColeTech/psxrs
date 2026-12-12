@@ -92,10 +92,15 @@ impl Shared {
 
 impl CommandThread {
     pub fn new() -> Result<Self, RegistryError> {
+        Self::named(NAME)
+    }
+
+    /// As `new`, its host thread named `name` (a renderer's own threads, `lent_memory.rs`).
+    pub fn named(name: &str) -> Result<Self, RegistryError> {
         let shared = Arc::new(Shared::default());
         let serving = Arc::clone(&shared);
         let worker = std::thread::Builder::new()
-            .name(NAME.to_owned())
+            .name(name.to_owned())
             .spawn(move || serving.serve())
             .map_err(|error| refused(format!("the thread could not start: {error}")))?;
         Ok(Self {
@@ -108,19 +113,6 @@ impl CommandThread {
     /// Whether this is the command thread.
     pub fn on_thread(&self) -> bool {
         self.id == std::thread::current().id()
-    }
-
-    /// Sets the hook told of the first failure; told at once if it has happened.
-    pub fn on_failure(&self, hook: FailureHook) {
-        let Ok(mut queue) = self.shared.lock() else {
-            return;
-        };
-        queue.hook = Some(Arc::from(hook));
-        let told = queue.failed.clone().zip(queue.hook.clone());
-        drop(queue);
-        if let Some((error, hook)) = told {
-            hook(&error);
-        }
     }
 
     /// Queues `job`; on the command thread, runs it now.

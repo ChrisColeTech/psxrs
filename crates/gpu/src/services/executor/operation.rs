@@ -21,6 +21,10 @@ impl Executor {
     ) -> Result<(), Error> {
         let stop = |reason: String| Error::command(0, reason);
         let registers = pm4::register_write(opcode, body);
+        // Draws handed off read their memory before anything may write it or wait for it.
+        if registers.is_none() && super::reads_order::waits_for_reads(opcode, body) {
+            renderer.reads_done(super::reads_order::why(opcode))?;
+        }
         // Dispatches in a row may run together; anything else may read or write what they
         // wrote, or wait for it.
         if let Some(write) = memory::queued_write(opcode, body) {

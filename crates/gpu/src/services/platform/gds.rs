@@ -24,7 +24,10 @@ impl Compute {
             | vk::BufferUsageFlags::TRANSFER_SRC;
         let size = crate::constants::GDS_BYTES;
         if self.gds.is_none() {
-            let mut buffer = HostBuffer::create(&self.context, size, usage)?;
+            // A draw's `ds_append` is an atomic per pixel on it (First Light's 480x270 pass
+            // spent about 12 ms of device time a draw with it in the host's memory, across the
+            // bus): it lives in the card's memory where the host can still map it.
+            let mut buffer = HostBuffer::device_near(&self.context, size, usage)?;
             // The console's GDS comes up zeroed; after this the guest's commands own it.
             buffer.bytes_mut().fill(0);
             self.gds = Some(buffer);

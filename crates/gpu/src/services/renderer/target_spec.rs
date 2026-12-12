@@ -69,6 +69,16 @@ impl super::DrawRequest {
             .flat_map(|stage| stage.stored())
     }
 
+    /// Whether a stage stores to an image in guest memory (`StageRequest::writes_back`): the
+    /// draw is then drawn alone and its image written back (`execution.rs`).
+    pub fn writes_back(&self) -> bool {
+        let stages = [Some(&self.vertex), self.pixel.as_ref()];
+        stages
+            .into_iter()
+            .flatten()
+            .any(|stage| stage.writes_back())
+    }
+
     /// Every target the draw draws into: its colour targets, then a render target its pixel
     /// program stores texels to, then its depth target.
     pub fn drawn_into(&self) -> impl Iterator<Item = super::TargetSpec> + '_ {

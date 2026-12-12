@@ -54,4 +54,11 @@ impl StageRequest {
             _ => None,
         })
     }
+
+    /// Whether the stage stores texels to an image in guest memory, which is written back
+    /// after it runs. A store to a render target stays on the device and writes nothing back
+    /// (`docs/waves/FLWIN-BACK.md`).
+    pub(crate) fn writes_back(&self) -> bool {
+        self.stored().any(|it| !it.target)
+    }
 }
