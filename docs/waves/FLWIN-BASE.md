@@ -706,3 +706,55 @@ No speed arms or GPU edits. Checkpoint on safety/blocker, proof or 75 min.
   translator 71020, runtime 66920, runtime_native 68112, all 0.
   `cargo clippy --workspace --locked --all-targets -- -D warnings` 68820 →
   62684 0 (1800 s).
+* Read-only replay of every `ctl=status` in `fl60-check/steps.jsonl` into
+  `Guard.status(reply,t)` with mocked live PID/pipe: first trip exactly 223.11,
+  missing or invalid status, one quit, no earlier false positive. This exercises
+  captured status cadence, not actual driver behavior. Mac owns guest pad tracing;
+  if blocked, propose a separate 02 diagnostic at settled pier prompt without
+  right stick (≥30 s between verifying captures), Windows measurements only.
+* `cargo test --workspace --locked --quiet` 5964 → 69996 8987/0/43
+  passed/failed/ignored, 1800 s. `cargo build --release -p cli --locked`
+  40056 → 69592 0 (1800 s), saved `target/fl60-fixed.exe`; E0 relink
+  39680 → 60872 0 (900 s), Windows runner linked from 117 kept objects.
+  CLI/player `3922c8b12289…`, image `e2b6b547f427…`, manifest `ea2ab7629711…`.
+  Revision `a9bf2753`, doc dirty. Heavy slot released before game.
+* `20261212-183605-fl60-hostsync`: E1 `py scripts/play.py firstlight-play
+  @base --bus 02 --seconds 340 --env PSXRS_LIFT_SYNC_HOST=1 --label fl60-hostsync`
+  (absolute local paths; harness-only supervision, 430 s). 63164 → 71436 →
+  68504 → 22704 → 70740, conhost 65320. No conflict, Chrome 32428/35696,
+  0% 101 MiB before, bus 02 confirmed log + nvidia-smi, frames ahead off.
+* **STOP — confirmed device loss / Windows driver recovery. No retry.** Host
+  sync, no concurrent build/test. PID 22704 HWND 17171984 verified PrintWindow
+  `owned-early.png` (NEW GAME, normal), 100% 2932 MHz 3168 MiB sampled near
+  transition. `steps.jsonl`: Cross issued t=24.31, last 666 flips/presents,
+  running status 27.08, **first** stopped status 27.36, safety quit acknowledged
+  27.39. No missed status. `game/run.log` front clock run stopped and ctl quit
+  both 27.28, close requested 27.31. System `nvlddmkm` 153 record 11787
+  18:36:32.780 `\Device\Video11` GPUID 200; Display 4101 record 11786
+  18:36:33.034 confirms driver stopped responding and recovered.
+* 2/175 steps, 28.8 s, player **1**, harness **1**. `game/lift-run.log`
+  1619 bytes contains opening AND full guest error. No detach/DestroyWindow
+  evidence (G40 failed); fatal queue submit -4, retaining submitted owners.
+  Verified zero tree/children after notification, all three hashes unchanged.
+  No `fl60-fixed`, walk, control, calibration or speed launch. Host confirmed
+  thread 17 mutex `0x848011380` extra EPERM following EDEADLK (said once);
+  no ordinary refusal. Not title F6 pairing proof.
+* `build/play/20261212-183605-fl60-hostsync/player.out.txt` SHA `2cdefed3ddd3…`,
+  `game/lift-run.log` `21e15f906fd1…`, `report.json` `c72ce87e9b92…`.
+  Lines 300–354: fence wait `VkResult -4`, unknown IP `0x2010823c0` precision
+  `0x10`; reporting bind 1 V# `0x868020000`, stride/records 0, command buffer
+  6 `0x848ec2000` PM4 word 1314. This is the observer, not proven cause.
+  Submission 13909 lane `d7fe6238` ×4 finished, 13910 queued 13 draws unfinished,
+  13911 five draws not marked queued (`command_handoff.rs:55–58` marks only
+  successful return). Same seven `67899446bd9789f9` / `40e452571fb6c89a`
+  alternating counts 35136/10092/6219/6921/6990/5286/13809 as FLWIN-REF
+  1655ff. Difference from lo93 description: extra full-screen `df12508f` /
+  `0a946e5b` before the seven, `504 × 2` starts 13911. Prioritize 13910;
+  do not assume a specific draw or corrupt bones.
+* Request CPU-only investigation first: coordinate `gpu/src/services/` paths
+  `renderer/request_reads.rs`, `platform/{in_flight.rs,in_flight_report.rs,
+  render/flight.rs,resources/command_handoff.rs}` for bounded per-submission
+  snapshots of descriptors, three storage inputs, indices/streams, producer
+  generations and retirements. Compare ordered fresh bytes and validate with
+  synthetic delayed producer/reuse. No GPU changes yet. After safety review
+  only, seek separate short instrumented 02 startup grant before any route.
