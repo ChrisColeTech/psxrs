@@ -115,19 +115,47 @@ fn draw() -> Vec<u32> {
     packet(DRAW_INDEX_AUTO, &[3, 2])
 }
 
+fn binding(memory: &Memory) -> Binding {
+    Binding {
+        lender: Lender::new("test-binds").unwrap(),
+        pending: Arc::clone(&memory.pending),
+        seen: Arc::default(),
+        pending_at: Vec::new(),
+        whys: Vec::new(),
+    }
+}
+
+/// A submission's buffers share its memory: the draws of one that more follow are not waited
+/// for at its end, only at the last buffer's and the submission's.
+#[test]
+fn a_submissions_draws_are_waited_for_at_its_last_buffer_not_at_each() {
+    let memory = Memory::default();
+    let mut renderer = binding(&memory);
+    let mut executor = Executor::new().unwrap();
+    let submission = executor.begin_submission(&memory, &renderer);
+    let none = || ((0, Vec::new()), true);
+    let words = [blend(3), draw(), draw()].concat();
+    executor
+        .run_in(&words, none(), &submission, &mut renderer)
+        .unwrap();
+    assert!(renderer.whys.is_empty(), "{:?}", renderer.whys);
+    let last = ((0, Vec::new()), false);
+    executor
+        .run_in(&draw(), last, &submission, &mut renderer)
+        .unwrap();
+    assert_eq!(renderer.whys, ["a submission's end"]);
+    assert_eq!(memory.pending.load(Ordering::SeqCst), 0);
+    executor
+        .end_submission(submission, &mut renderer, Ok(()))
+        .unwrap();
+    assert_eq!(*renderer.seen.lock().unwrap(), [(3, 0); 3]);
+}
+
 #[test]
 fn writes_dispatches_labels_and_the_runs_end_wait_for_the_reads_before_them() {
     let memory = Memory::default();
-    let pending = Arc::clone(&memory.pending);
-    let seen = Arc::default();
-    let lender = Lender::new("test-binds").unwrap();
-    let mut renderer = Binding {
-        lender,
-        pending,
-        seen: Arc::clone(&seen),
-        pending_at: Vec::new(),
-        whys: Vec::new(),
-    };
+    let mut renderer = binding(&memory);
+    let seen = Arc::clone(&renderer.seen);
     let label = packet(EVENT_WRITE_END_OF_PIPE, &[0, 0xa000, 1 << 29, 9, 0]);
     let words = [
         blend(1),
@@ -155,7 +183,9 @@ fn writes_dispatches_labels_and_the_runs_end_wait_for_the_reads_before_them() {
     assert_eq!(memory.pending.load(Ordering::SeqCst), 0);
     // Only the write, the dispatch, the label and the run's end waited: no register write
     // and no draw did.
-    let whys = ["a data write", "a dispatch", "a label", "a run's end"];
+    // The submission's end is asked at its last buffer and when it ends.
+    let end = "a submission's end";
+    let whys = ["a data write", "a dispatch", "a label", end, end];
     assert_eq!(renderer.whys, whys);
 }
 

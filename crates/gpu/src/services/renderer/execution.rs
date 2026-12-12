@@ -20,8 +20,12 @@ impl Renderer for DeviceRenderer {
         };
         self.gds_draws |= shell.gds.is_some();
         self.watch.check(memory, "a draw");
-        if shell.stores() || self.binds.inline() {
-            return self.made_here(shell, memory);
+        // A developer's record of this draw (`PSXRS_DIAG_DRAW_RECORD`) is made here, before
+        // it is queued.
+        let record = super::draw_record::wanted(&shell.request);
+        if record.is_some() || shell.stores() || self.binds.inline() {
+            let record = record.map(|index| (index, registers, draw));
+            return self.made_here(shell, memory, record);
         }
         self.binds.hand_off(shell, memory)
     }
@@ -89,6 +93,10 @@ impl Renderer for DeviceRenderer {
     /// The draws before the write were made first (`reads_done`); a refusal among them stays
     /// for the next call to answer.
     fn guest_wrote(&mut self, written: Option<(u64, u64)>) {
+        // A transfer into registers or the GDS wrote no guest memory: nothing to wait for.
+        if written.is_some_and(|(_, bytes)| bytes == 0) {
+            return;
+        }
         if let Ok(mut state) = self.binds.now("a guest write") {
             match written {
                 Some(written) => state.pool.forget_textures_in(written),

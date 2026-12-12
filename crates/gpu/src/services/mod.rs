@@ -52,5 +52,6 @@ pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
 pub use platform::{LaneBound, execute_compute, execute_copy, execute_lane, execute_wave};
 pub use present_split::present_split_line;
+pub use renderer::draw_replay::{DrawReplay, DrawRun, execute_draw_record};
 pub use stream_copies::{StreamCopies, take_stream_copies};
 pub use watch_check::{WatchChecks, watch_check_lines};

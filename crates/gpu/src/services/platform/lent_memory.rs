@@ -1,12 +1,13 @@
-//! Guest memory lent to a thread of the renderer's own for one executor run
+//! Guest memory lent to a thread of the renderer's own for one submission
 //! (`docs/waves/FLWIN-BIND.md`): the binding thread reads a draw's guest memory while the
-//! command thread parses on. The executor's memory is a borrow that ends with its run, so it is
-//! held here as a pointer without its lifetime, and used only inside jobs of this thread.
+//! command thread parses on. The executor's memory is a borrow that ends with the submission,
+//! so it is held here as a pointer without its lifetime, and used only inside jobs of this
+//! thread.
 //!
 //! **The rule that makes it sound:** every job that holds the memory has ended before the
-//! borrow ends. The executor's run drains this thread at its end, stopped or not
-//! (`executor/mod.rs`, `Renderer::reads_done`), and a drain returns only once no job runs: the
-//! running job has ended, and after a failure the queued ones are dropped unrun.
+//! borrow ends. The executor drains this thread at a submission's end, stopped or not
+//! (`executor/submission.rs`, `Renderer::reads_done`), and a drain returns only once no job
+//! runs: the running job has ended, and after a failure the queued ones are dropped unrun.
 
 use std::ptr::NonNull;
 use std::sync::Arc;

@@ -32,6 +32,9 @@ pub const PASS_DUMP_EACH_ENV: &str = "PSXRS_DIAG_PASS_DUMP_EACH";
 /// `<seconds>:<draws>`: the trace prints only that many draws, from that many seconds after
 /// the first draw, and the pass dump's numbers count from there (`renderer/trace_window.rs`).
 pub const TRACE_AT_ENV: &str = "PSXRS_DIAG_AT";
+/// The folder a chosen pixel program's draws are recorded to (`constants/draw_record.rs`,
+/// `renderer/draw_record.rs`); a draw's request keeps its programs' hashes while it is set.
+pub const DRAW_RECORD_FOLDER: &str = "PSXRS_DIAG_DRAW_RECORD";
 /// A developer's bisect: frames are filled and counted but not blitted to the window.
 pub const NO_PRESENT_ENV: &str = "PSXRS_DIAG_NO_PRESENT";
 /// A developer's check: each vertex stream a draw fetches past its V#'s records is printed

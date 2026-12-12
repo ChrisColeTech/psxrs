@@ -9,18 +9,25 @@ use os::GuestAccess;
 
 use super::super::request_draw::Shell;
 use super::super::{DeviceRenderer, binds};
-use crate::model::Error;
+use crate::model::{Draw, Error, Registers};
 use crate::services::flushes::Flush;
 
 impl DeviceRenderer {
-    /// Makes the draw here, after the draws handed off before it.
+    /// Makes the draw here, after the draws handed off before it; with `record`, writes the
+    /// developer's record of it first (`draw_record.rs`).
     pub(super) fn made_here(
         &mut self,
         shell: Shell,
         memory: &dyn GuestAccess,
+        record: Option<(u32, &Registers, &Draw)>,
     ) -> Result<(), Error> {
         let mut state = self.binds.now("a draw made here")?;
         let request = binds::built(shell, &mut state, memory)?;
+        if let Some((index, registers, draw)) = record {
+            drop(state);
+            self.record_draw(index, &request, (registers, draw), memory);
+            state = self.binds.now("a draw made here")?;
+        }
         // A store to a render target goes to the device's image there and writes nothing back
         // (`bound_texture::stored_image`): such a draw is recorded with the batch, as any draw
         // is; the batch's barriers order it against the target's other uses. Only a store to

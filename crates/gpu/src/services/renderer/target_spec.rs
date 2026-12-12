@@ -100,6 +100,16 @@ impl super::DrawRequest {
         (!self.depth_test.write && depth.clear.is_none()).then_some(depth.target.address)
     }
 
+    /// The depth target's address when the draw changes none of its texels: it only reads the
+    /// depth plane and has no stencil test or clear. A copy of the target made before such a
+    /// draw is still the target after it (`platform/render/attach.rs`).
+    pub fn unchanged_depth(&self) -> Option<u64> {
+        let depth = self.depth.as_ref()?;
+        let stencil = self.stencil.is_some() || self.depth_test.stencil;
+        let kept = !stencil && depth.stencil_clear.is_none();
+        self.read_only_depth().filter(|_| kept)
+    }
+
     /// The targets a draw may not also sample: those it draws into, but a read-only depth.
     pub fn written_targets(&self) -> impl Iterator<Item = u64> + '_ {
         let read = self.read_only_depth();

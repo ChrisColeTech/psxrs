@@ -172,6 +172,19 @@ the next drain; the lent memory is never used after the run that lent it.
   Each `DeviceRenderer` entry point but `draw`, `dispatches_done` and `queued_word` drains too.
 - A wave-run retirement made on the binding thread is counted as "a draw's reads"
   (`PSXRS_DIAG_RETIRES=1`).
+- **After the first B1 run** (b1-1, before the DEV5-FL merge, not used for timings): at the
+  heavy pier the command thread waited 11.6 µs a draw in drains, from two causes. (1) "A guest
+  write": 540,000 drains in 60 s, about two draws each. A DMA into registers or the GDS calls
+  `guest_wrote` with a zero-byte range; it now waits for nothing. (2) "A run's end": 40,000
+  drains, 33 draws each, 10.9 s waited, because the executor's ordered memory was made per
+  command buffer. It is now made once per submission (`executor/submission.rs`,
+  `Executor::begin_submission` / `run_in` / `end_submission`; `run`, `run_one` and `run_pair`
+  are one-buffer submissions), as the plan's rule says: the memory is lent for one submit and
+  the drain is at the submission's last buffer and its end.
+- **Merged `gameplay-60fps` (DEV5-FL, `737448e2`).** Its draw record (`PSXRS_DIAG_DRAW_RECORD`)
+  needs the whole request before it is queued: a draw it records is made on the command
+  thread, and the record builds its second request from a shell and `binds::built`. The
+  replay notes its targets through `Recorder::note_made`.
 
 ### Measurement
 

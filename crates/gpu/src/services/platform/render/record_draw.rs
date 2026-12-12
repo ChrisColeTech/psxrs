@@ -27,12 +27,9 @@ pub(super) fn prepare(
     // the device has an attachment feedback loop. Without one the shader samples a **copy**
     // (`parts.rs`), so the target is attached in the ordinary layout and never put in a
     // sampled one: reading an attachment is what Metal does not support.
-    let feedback_loop = objects.context.supported.feedback_loop;
     let read_depth = super::record::read_depth(request, objects);
     // The copy `sets::target` made for a depth target the draw samples itself.
-    let copied_depth = request.read_only_depth().filter(|address| {
-        !feedback_loop && !targets.get(address).is_some_and(|target| target.in_table)
-    });
+    let copied_depth = super::depth_read::copied_depth(request, objects, targets);
     for address in objects.sampled_targets.iter().chain(tables) {
         if Some(*address) == copied_depth {
             continue;

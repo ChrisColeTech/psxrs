@@ -8,7 +8,7 @@ use super::{DrawnTargets, Recorder};
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
 use crate::services::platform::TableImageIndex;
-use crate::services::renderer::request::{DrawRequest, KeptTexture, TextureKey};
+use crate::services::renderer::request::{DepthSpec, DrawRequest, KeptTexture, TextureKey};
 
 impl Recorder {
     /// The binding thread's handle: it queues the draws handed to it, ending nothing first.
@@ -55,6 +55,11 @@ impl Recorder {
     /// The targets a draw recorded outside the queue makes (`gfx10.rs`, HTILE draws).
     pub fn note_targets(&mut self, request: &DrawRequest) {
         self.targets().note(request);
+    }
+
+    /// A target made outside a draw, as one drawn before (`draw_replay.rs`).
+    pub fn note_made(&mut self, address: u64, depth: Option<&DepthSpec>) {
+        self.targets().note_made(address, depth);
     }
 
     /// Without the device's lock: the cache's own (`KeptIndex`).
