@@ -123,8 +123,9 @@ pub(super) fn draw(
     }
     // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
     let barrier = (!continued).then_some(buffer);
+    let unchanged = request.unchanged_depth();
     for (_, at, usual) in &all {
-        attach(targets, barrier, *at, *usual)?;
+        attach(targets, barrier, (*at, Some(at.0) != unchanged), *usual)?;
     }
     let attachment = |(view, layout): (vk::ImageView, vk::ImageLayout)| {
         vk::RenderingAttachmentInfo::default()
