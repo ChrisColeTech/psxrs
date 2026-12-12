@@ -761,4 +761,20 @@ style. Second Son's films play through the new path. Open: the remaining 0.1 to 
 shown twice or skipped follow the flip completing on present rather than on the vblank
 (`video_out_flip/pacing.rs`); audio not heard; MMCO 5 and interlaced streams not handled.
 
+**DEV6-FL (merged):** the first agent was stopped by the owner after steps 1 to 5 (store and
+atomic guard forms disproved; the small dispatches' cost is their bodies; the cut designed);
+a fresh agent took over on the merged base and built three changes, each checked by one trace
+walk. (1) The lighting kernel cut at its last barrier into two dispatches: the first half
+stores the values the second needs and the group's shared memory to a kept buffer (577 MB,
+1 GiB rounded), the second runs with no barrier; lane plus joined encoder 11.9 to 10.3 ms; light
+lists hold the same indices in another order (atomic append order), all else identical.
+(2) A colour target a draw masks off keeps its copy: image copies 3.3 to 3.05 ms.
+(3) Lane loads at a constant dword the binding holds are unguarded: lane −0.2 ms, the frame
+within the walks' spread. Native subgroup forms not built (already used; 64-lane waves on a
+32-wide subgroup need the exchange). Whole device frame 28.9 to 26.8 ms; pier 50.7 to 49.5 ms;
+picture within base-to-base difference. Lead's gate on `macos` with MOV-FL merged: fmt,
+clippy, 7,874 passed 0 failed, style. Slips: the agent rewrote files with `sed -i` and a
+python one-off against the editing rule; the lead did the same for two roadmap lines (MOV-FL).
+Open: the cut's buffer memory pressure; whether a later draw depends on light-list order.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
