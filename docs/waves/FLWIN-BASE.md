@@ -56,3 +56,501 @@ None.
 ## Questions
 
 None.
+
+## W-FL60 / P — Windows lift execution plan (2026-12-12)
+
+`wave-fl60`, `D:\Projects\psxrs-fl60`, base `e4f942da8`. P is this appendix only.
+All commands below that build, test, touch a title or use a GPU are **proposed for E**.
+No dump or GPU allocation in P. Scope: CUSA00575 01.04, Windows, lift. The result we owe
+is a few minutes of real movement at 60 fps, correct picture, no crash, owner's settings
+(docs/01 X8–9, docs/05 W-FLWIN, docs/11 §1 correction). If short, deliver the fastest
+verified correct version, both workloads, remaining bottleneck and measured headroom.
+docs/09 §§6–7 supply safeguards and diagnostics, not a new owner requirement for 2×600 s.
+Keep the lift ABI, shared `Args`, guest-visible PM4 memory/event/flip semantics and Vulkan
+ordering (docs/00, docs/02 §§2.5, 4–5). No native, substitute movie, save hack, survey,
+skips, lowered detail/resolution, arithmetic relaxation or synthetic frames.
+
+### P1. Evidence audit and budget
+
+Re-read `D:\Projects\psxrs\build\play\20261212-174130-flwin-base` in place. `run.json`,
+`result.json`, `report.md`, `game/lift-run.log`, `player.out.txt` and the sheet agree on
+the route/build above (host revision in the lift log itself is *unrecorded*, use hashes).
+`frames ahead: off`; RTX 5090 PCI 04; MAILBOX 1236×637 swapchain, 040 game PNG 1920×1080,
+owned-window PNG 1252×676. Silent test-run audio, no audible-play evidence.
+
+* Recomputed via `scripts/play_frames.py`: `1797115306901/1000 - 1797115290.5024638`
+  = +16.398536 s from CSV origin to harness time; require **both** interval ends inside
+  259–319. 2,500 / 59.979 s, 41.681 fps, 23.992 ms mean; nearest ranks and max as above,
+  24 intervals >33.34 ms, none >100, no full rolling 60 s. Six consecutive 10 s selections
+  give 39.590/43.099/43.030/40.706/41.469/42.167 fps. Away from capture requests through
+  replies ±1 s only 1,173 frames / 27.878 s remain. Shown-frame delta 2,454/58.5 s is
+  separately sampled (`game/metrics-27432.csv`); do **not** subtract 2,454 from 2,500
+  as drops. Process CPU 261.4% is not the six machine samples 25/27/25/26/26/25%.
+* The sheet shows menu at 075, therapy at 126, boat story at 216, close-up at 238,
+  reticle/map, boat lettering, buoy and flashlight at 259/281/303. The `play` step name
+  starts during the film. Shots are legacy game fallbacks with no captured frame ID; e.g.
+  036 requested 258.172, replied 259.110. `steps.jsonl` plus `game/run.log` show input,
+  not travel. The overlapping 3 s LLeft/RRight holds one second apart, plus Cross, can
+  rotate a blocked character. **Treat this as a light HUD/camera baseline, not proof of
+  locomotion**, particularly given the Mac report of fixed boat landmarks after walking.
+* `scripts/play_progress.py` tags lines by the preceding progress stamp. Its six graphics
+  buckets sum to 60.034 s, 2,515 flips and 2,660,240 draws (1,057.75/flip). Adjacent
+  `draw path inclusive wall unix_ms` boundaries minus spawn are approximately **256.721
+  to 316.758** s, not CSV 259–319. Per-counter swaps and pending work also straddle
+  boundaries. Use these for stage estimates only. CSV itself totals reads 22.535 s,
+  `read_looks_ms` 17.877 s (`measured/read_kinds.rs` counts `Looks`, `LoneLooks`
+  and `ProgramLooks` spans across callers, **not** `Phase::Looks`),
+  programs 15.063 s, batch waits 7.210 s, zero new modules/pipelines. `frame_parts.rs`
+  differences are between flips, not tagged jobs. No warm gameplay case here for a
+  compile-cache project. 465.87 GB `patch-compared` counts whole kept lengths, not bytes
+  touched (`renderer/kept_patch.rs::patched`); 3.50 GB materialized, compare dirty spans.
+
+Raw last six `player.out.txt` groups, normalized by **2,515**; ms/flip rounded:
+
+| Where | Total | ms | Interpretation |
+|---|---:|---:|---|
+| `submission.rs::Host::run_buffers` measured scope | 55.6433 s | 22.12 | serial command service including blocking, after initial locks |
+| of it: timers / phases / tracking / rest | 31.758 / 23.575 / .269 / ~.042 s | 12.63 / 9.37 / .11 / .02 | same-thread partition only |
+| of timers: 322,961 direct dispatches | 22.684 s | 9.02 | 128.4/flip × 70.24 µs, not GPU time |
+| renderer programs / hand-offs / bind waits | 15.035 / ~.95 / 7.560 s | 5.98 / .38 / 3.01 | largely in command phases |
+| `gpu-looks` / `gpu-binds` reads + binds | 22.157 / (22.506 + 4.524) s | 8.81 / 10.75 | different workers; excludes some handoff/return work |
+| batch waits / buffer-end timer | 7.206 / .031 s | 2.87 / .012 | different sites; full batches alone report 6.957 s waited |
+| draw batch GPU / wave runs GPU | 16.943 / 14.271 s | 6.74 / 5.67 | sums of reported spans, neither union nor complete queue coverage |
+
+`measured/{packets,mod,open}.rs` wraps `DISPATCH_DIRECT`; `Open::leave` subtracts
+nested measured spans **and phases on that thread**. `executor/operation.rs` calls
+`reads_done` per `reads_order.rs` before the dispatch; `platform/lent_memory.rs::drain`
+times `BindWaits` separately. Its cause totals (dispatch 5,031 drains / 4,049.1 ms,
+labels 2,555.1, waits 625.1, DMA 301.2, event writes 38.2) track the 7,560 ms phase
+with wrapper/rounding differences. **Don't subtract 4.049 s again from 22.684**, or
+assume dispatch own time is pure compute: uninstrumented locks, submits, retirements
+and driver waits can still be inside. Recheck FLWIN-REF round 5's attribution on this
+tree with inclusive, exclusive and blocked times. `summary`'s 105.8 s renderer total
+and percentages against rounded zero submit time are not a critical path.
+
+`crates/build/src/cli/lift_run/graphics/host_calls.rs::submit` normally times a queue
+push (CSV .003 ms/flip); the job lands prior writes and calls `submit_ahead`.
+`present_then` waits **before** enqueue; `Kind::Flip` measures present (CSV 1.233 ms),
+not the entire wait. `graphics/queue.rs::AHEAD=1` permits a push when ≤1 frame is
+queued/running (`gpu/.../command_thread.rs::wait_ahead`); also check SubmitDone.
+This is distinct from the guest's N−1 wait and Vulkan batch/run slots. The command
+thread feeds `request_draw.rs` → `stages::load` → `Binds::hand_off` → first pass →
+`request_reads::reads` → recorder → `render/flight.rs`, interleaved with compute.
+Waiting for bindings exposes the tail, not all worker CPU; waiting for a fence on the
+recorder matters only if it backs up that chain. Likewise do not sum GPU and CPU.
+
+**Implication:** light needs −7.33 ms (30.5% shorter, 1.44× throughput). At unchanged
+work, even fully hiding everything outside 22.12 ms serial service suggests only
+~45.2 fps; that service itself needs ≥5.46 ms less per flip. Dispatch alone would
+need ~42.5 µs removed per dispatch just to do that. Even eliminating all bind waits
+cannot suffice. These are conditional bounds, not predicted gains. Historical heavy
+`fd-3` 24.2 fps at 2,569 draws (FLWIN-REF round 5) needs ~41.32 → 16.67 ms, −24.65,
+2.48×; **6.49 µs/draw per serial stage even with zero fixed work** vs light's 15.76.
+Light looks 8.33, reads+binds 10.16, programs 5.65 µs/draw: if those slopes held,
+heavy workers alone would take ~21.4 and 26.1 ms. Refit from real heavy samples;
+don't extrapolate a measured heavy result or promise two frames will fix it.
+
+### E0. Reproduction, authorization and safety
+
+Request sole read-only W-FL60 use of `E:\Games\PS4\DUMPS\inFAMOUS-First-Light\CUSA00575`
+(docs/05 title-specific path; verify title/version before proceeding), own build/test
+slot and worktree-local `target/`. No shared caches, sibling checkout writes or dump
+copies. Start in this worktree in clean pwsh, no inherited `PSXRS_*`, Python always
+with bytecode off. Commands below are separate supervised steps; **stop on any failure**,
+record exact argv, source revision/dirty diff, toolchain, date, PID tree, codes and hashes.
+CPU grants proposed: 30 min build, 15 min relink, 30 min per milestone gate, one heavy
+command at a time. Check `duf` first. Build once; do not use the lead's existing player.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$src='E:\Games\PS4\DUMPS\inFAMOUS-First-Light\CUSA00575'
+$out='target/packages/fl60'
+$data="$out/FirstLight_data"
+$exe="$out/FirstLight.exe"
+$cli='target/release/psxrs-build.exe'
+cargo build --release -p cli --locked
+& $cli info $src
+& $cli build $src --outdir $out -o FirstLight --backend lift --machine
+& $cli relink --outdir $out -o FirstLight --machine
+Get-FileHash $cli,$exe,"$data/lift-image.exe","$data/manifest.json"
+```
+
+Expect 0, CUSA00575, lift build log `frames ahead for CUSA00575: 5 hooks`, verify
+manifest/version and package. Save each release CLI by hash as A or B under this
+`target/` before rebuilding (`Copy-Item $cli target/fl60-A.exe`, likewise B). For
+code A/B set `$cli='target/fl60-A.exe'` or B and repeat **relink and hash before each
+arm**, player closed. `cli/relink.rs::host` publishes the *invoking* executable;
+`lift/relink/mod.rs` regenerates runner/runtime as needed. Require player SHA = chosen
+CLI = harness host before/after; pin recorded image and manifest, same image for
+host-only/switch tests. Explain any change, full `build` again for translator/site
+changes with separate A/B package roots. Never swap a player alone over a stale runner.
+Use identical cache policy: log cache reads, warm each build equally in correctness
+passes, keep warm paired runs apart from first-use observations, no mid-series purge.
+
+Every GPU/window invocation below needs a **lead ledger grant first**, exact expanded
+command, bus, bound and owned process tree. Bus 02 correctness, 04 speed only; concurrent
+other granted workloads OK, no shared package in use. Check immediately before launch
+(`nvidia-smi`, harness conflict check, no owner's game there); verify selected PCI bus
+in log and nvidia-smi, record clocks/load, driver, foreground changes and co-tenants.
+Own only spawned py/Python/player/lift or cargo/test descendants, identify by parent,
+path and start time; log PIDs on arrival. Foreground supervision, harness deadline
+plus 90 s outer per game command (allows pipe quit, two 30 s waits and report).
+Watch display, status, progress and driver from launch, particularly splash 20–27 s.
+Stop immediately on hang/freeze, loss/reset, wrong bus/conflict, stalled presentation
+or fatal fault. Cancel series, preserve logs/in-flight report, request fresh review
+before another launch, **no automatic retry**. Pipe quit to owned player, verify
+detach before DestroyWindow; if unresponsive terminate only verified owned PIDs
+(`taskkill /PID <pid> /F`), check all gone before release. Do not await a timeout
+on a frozen display. An expected diagnostic nonzero is still failed evidence.
+
+### E1. First prove control and resolve faults (02)
+
+Use fresh isolated test-run saves and default decoding, settings and pace. First
+replicate the old route, then the long-hold control. `--seconds` is a ceiling, not
+how long steps last. `$base` below is a PowerShell argument array used throughout.
+
+```powershell
+$base=@('--source',$data,'--exe',$exe)
+py scripts/play.py firstlight-play @base --bus 02 --seconds 340 --label fl60-check
+py scripts/play.py firstlight-walk @base --bus 02 --seconds 660 --label fl60-walk
+```
+
+Review `report.md/json`, anomaly lines, `player.out.txt`, `game/{lift-run.log,run.log}`,
+`steps.jsonl`, metrics, sheets and individual full-res shots, not just step/exit status.
+Lift `play_preflight.py` refuses `--faults` at this base; use the always-generated fault
+timeline and independent log scan. Require all steps/replies, actual releases, fresh
+presents, quiet isolated input, no refusals, malformed modules, stale reads, hangs,
+validation errors or leftover PIDs; player **and harness** exit 0 for acceptance.
+During a granted 02 run use a second pwsh with bytecode disabled, `$player` verified
+player PID, `$run` printed folder, `$tag` unique checkpoint, for PID-owned PrintWindow:
+
+```powershell
+py -c "import sys;sys.path.insert(0,'scripts');from host_window_win32 import windows;from host_window_capture import capture;p=int(sys.argv[1]);h,=windows(p).values();print(capture(h,p,sys.argv[2]))" $player "$run/owned-$tag.png"
+```
+
+Require one visible owned player window, check title/DPI and compare with adjacent
+game capture; ambiguous HWND, blank or stale window fails. Repeat early/late. Check
+faces/skinned limbs and hair registration, planks/lettering/rail textures, geometry,
+shadows/depth, light/exposure, haze/rain/dust/particles, HUD/minimap and motion across
+shots. FLWIN-PIC's stale streams were device writes invisible to watch; zero checked
+uses in an ordinary log prove nothing. If corruption, isolate first differing pass,
+guest bytes vs kept bytes, write/retire order, bindings and shader before more speed work.
+
+**Three independent fault tracks, before accepting any speed change:**
+
+1. Lines 121–154 around splash: **at least** 32 identical F6 refusals, thread 17,
+   `848011380`, word 0. `build/src/lift/runner_transport_c/sync.rs::sync_refused`
+   stops printing after 32; the word is re-read after `sync_unlock`. Count all and
+   trace bounded first failing caller, object lifetime, owner/depth at decision,
+   lock/try/wait/reacquire/unlock and POSIX vs kernel result. Contrast a separately
+   granted `py scripts/play.py firstlight-play @base --bus 02 --seconds 340 --env PSXRS_LIFT_SYNC_HOST=1 --label fl60-hostsync`
+   against `os/src/startup_mutex/image.rs` (whole-run diagnostic only). If divergent,
+   reduce to `lift/tests/round_trip/cond_races.rs` plus owner, timeout, destruction
+   and contention fixtures; fix the proven transition. If both agree trace the
+   guest caller and reference semantics; preserve real EPERM, don't mute the report.
+2. Quit ~319.31, lifecycle-stop on thread 14, player 0, lift 1. `DONE 1 0 0 0 0 0
+   7fff000000000048 140a6a6a0 3` exactly matches `lift_protocol/tests/stop_end.rs`.
+   `lift_protocol/run.rs` snapshots `registry.lifecycle_stopped()` at DONE, not after
+   teardown; `stop_end::host_stopped` needs it true. Instrument quit → `graphics/
+   close_stop.rs` → registry stop → slot response/`lx_ending` → DONE/child exit with
+   monotonic order and first failure. If close races a rejected call, publish actual
+   stop before waking it; test both interleavings, pending wait, genuine pre-stop halt,
+   unsupported target and worker fault. Otherwise track the real halt from dispatch
+   source. Never classify by RIP or final exit alone. Check FLWIN-HOOK's separate
+   focus/present failure by correlating focus, `present split`, metrics and flips;
+   inspect `platform/present/mod.rs::Presenter::show`/swapchain recreation if divergent.
+3. FLWIN-REF round 5 historical TDR: unfinished 13-draw batch after `d7fe6238`,
+   seven `67899446` skinned draws suspected; following five also possible. Not a
+   proven bone bug. Keep `platform/in_flight*.rs`; avoid a timing-changing per-draw
+   global lock. Before aggressive scheduling changes use bounded sampled records of
+   the three storage ranges, indices/streams, initialization/generation, CPU watch,
+   producer writes/visibility, look/read/bind/submit/fence and resource reuse for
+   `506f6d8a`/`fb2b730d`; inspect both batches. Check against fresh bytes at the
+   same ordered read, never after a subsequent write. If stale fix the missing
+   dependency/invalidation and reproduce with deterministic delayed-producer tests;
+   else validate descriptors, lifetimes, clip outputs and adjacent batch, not a
+   vertex skip. Loss ends the grant. Log exposures and failures including startup;
+   a few clean boots cannot clear a historical ~1/10 risk.
+
+### E2. Freeze a real movement benchmark before comparing
+
+Proposed `scripts/scenarios.toml` additions `fl60-control`, `fl60-route`, `fl60-long`
+extending `firstlight-stall` with the same lift env/frames, explicit complete `steps`,
+windows and limits. Test expansion, timed releases, markers and invalid windows in
+`scripts/test_play_*.py`. No saved images as references or pixel-driven harness.
+
+* Calibrate on 02. Reuse the walk's NEW GAME prefix through the three start shots;
+  fixed waits/shot checkpoints across the movie, boat and first prompt; start only
+  after observed unlocked HUD. Read the prompt and satisfy it (including vertical
+  look or focus/other button if required), capture its dismissal. Isolate sticks:
+  neutral 5 s, `press RRight~1 ; 2`, neutral, `press RLeft~1 ; 2`, re-establish
+  heading, then no camera input. Compare timed neutral at the same point with
+  `shot before`, `press LUp~6 ; 3`, `shot during`, `wait 4`, `shot after`,
+  reverse `press LDown~6 ; 7`, `shot back`; also try a clear lateral exit and
+  `key w~6 ; 7` independently. `;` is settle **from issue**, not after release.
+  Explicitly confirm neutral between actions; compare equal-duration no-input
+  and right-stick-only checkpoints. Avoid facing hull/rail; follow objective.
+* Require repeatable translation past two named world anchors (e.g. leave the
+  LIGHTSPEED post, pass the buoy/crate onto the next plank section), near/far
+  parallax at restored heading **and** map/objective displacement or next scripted
+  objective; reversal changes direction, release arrests movement. Verify again
+  later, not just an animation cycle, exposure or rotating map. If still pinned,
+  trace `front/src/services/control/{press,key}.rs` → pad sample → `os/src/pad/
+  port.rs::{read,read_state}` guest bytes/timestamps, full LUp y=0 vs neutral 128,
+  held across polls and release; check button edges, pad identity, camera prompt,
+  mission prerequisites and collision. Compare keyboard and pad. Fix demonstrable
+  input/runtime failure with tests or solve the scripted route before calling it
+  gameplay. A blocked route is a blocker, not a slower benchmark.
+* Freeze shortest successful prefix plus waypoint-relative timed legs **before**
+  inspecting speed. Scout both directions from the same spawn, near-boat light
+  and open pier/city heavy, record exact holds, heading, prompt state and anchors.
+  Use fixed out-and-back legs (start with 6 s forward/6 s reverse with 1 s releases,
+  repeat twice per block, tune to avoid obstacles); capture before, midpoint and
+  after each block. Two ≥30 s blocks per class, verification at both ends; extend
+  the long route to ≥180 s continuous real play with turns, movement, actions and
+  objective progression. If traversal leaves the pier, mark a separate scene,
+  don't splice back. Repeat calibration once for reproducibility. If timing drifts,
+  split into two independent fresh-start scenarios and align by the same visible
+  milestone, recalibrate timings on 02, then freeze both arms again.
+* Classify by state **and** full interior progress buckets: initially light 900–1,200
+  draws/flip, heavy 2,300–2,900, report ~1,300 and transition/mixed separately.
+  Verify two complete interior buckets per block, expand duration if needed. If real
+  travel yields different loads, publish new bands on control runs before A/B.
+  Match corresponding legs within 5% draws/flip and dispatches/flip, similar pass/
+  target mix, same camera and no competing load shift >5 percentage points. Log all
+  mismatches and tails, never substitute a light run or normalize unlike views into
+  an FPS win. If heavy is unreachable report that explicitly; no heavy claim.
+
+```powershell
+py scripts/play.py fl60-control @base --bus 02 --seconds 660 --label fl60-control
+py scripts/play.py fl60-route @base --bus 02 --seconds 660 --label fl60-cal
+py scripts/play.py fl60-route @base --bus 02 --seconds 660 --env PSXRS_FRAMES_AHEAD=1 --label fl60-two-check
+py scripts/play.py fl60-route @base --bus 02 --seconds 660 --env PSXRS_DIAG_GPU_GAPS=1 --env PSXRS_DIAG_RETIRES=1 --label fl60-path
+```
+
+### E3. Measure the critical path, then change one thing per experiment
+
+02 diagnostics are for attribution, not speed comparisons. `gpu_gaps.rs` unions
+timestamp spans of waited submissions and names gaps ≥100 µs by the following
+submission, not necessarily the cause. Count missing spans/queue coverage including
+present/copies; don't equate uncovered gaps with device idle. Add only missing probes
+behind an opt-in e.g. `--env PSXRS_DIAG_FLIGHT=1` on the `fl60-path` command after
+implementation. Proposed `gpu/src/services/measured/` sibling module, `submission.rs`,
+`command_thread.rs`, `platform/{lent_memory,wave_lane,wave_lane_record}.rs` and
+`build/src/cli/lift_run/{graphics/host_calls,frame_rows}.rs`: bounded per-thread
+samples/counters, frame/submit sequence propagated to worker jobs, monotonic enqueue,
+start/end, ready age, backlog/high water, waits by cause, flip completion, guest
+label/particle wait and host wait-ahead. Keep CSV compatibility; aggregate off hot
+path. Measure the time **outside** run_buffers too: `land_idle`, label delivery,
+queue empty, guest work, locks, present. Use GPU timestamp order/queue IDs, not
+subtraction of unrelated CPU/GPU clocks. Validate nested accounting with overlapping
+synthetic jobs and known waits, lost rows flagged. Level 2 timers only in a separate
+`--env PSXRS_LIFT_PROGRESS=2` diagnostic. `PSXRS_DIAG_DISPATCH_TIMES=1` forces lane
+settles; never infer normal throughput from it. Verify probe-off parity.
+
+Rank initially as below; reorder after measured light **and heavy** traces. Each step
+needs a causal counter change, correctness and E4 paired results, or revert that
+experiment, record the negative and pursue the next exposed cost.
+
+1. **Use the existing two-frame experiment first.** No code needed for A/B. Check
+   `lift/title_hooks/table.rs`, Windows `lift_protocol/slot_hooks.rs`, `frames_ahead.rs`
+   and `frames_ahead/{rotate,particles}.rs`. A logs off; B must pass site bytes, log
+   two frames and `third slots ready (56.2 MB)`, rotate safely, defer frees, N−2
+   instead of N−1; verify allocation failure fallback, wrap, nested guest calls,
+   particle wait 2 and join 1 untouched. Measure *actual* outstanding frames and
+   input-to-visible response. ISSREF Mac 41.6→40.9 ms and FLWIN-HOOK's untimed
+   Windows runs are weak priors. Expect only uncovered bubbles to shrink. If the
+   guest is ahead but command service stays saturated, keep Windows off and go to
+   2. If blocked at particle `settle`, measure the precise previous-frame writer;
+   only trial an ordered completion token after proving all relevant stores and
+   labels complete, never remove the join. If heavy alone benefits, require light
+   non-regression and clean latency/picture before changing the Windows table flag.
+2. **Reduce direct-dispatch service on the command thread.** Split `renderer/
+   compute.rs::dispatch_compute`/`compute_binary`, `compute_state.rs::dispatch`,
+   `compute_lane.rs::lane`, `compute_lane_run.rs::run_lane`, `live_reads.rs::
+   before_dispatch`, `platform/wave_lane.rs::run_lane` and `wave_lane_record.rs::
+   record` into sampled attribution: code/plan, descriptor validation, imports/
+   places/copies, recorder submit wait, descriptor writes, flight lock, send/retire.
+   Separate first after a draw from consecutive dispatches and group by program.
+   322,871/322,871 program reuses in the reuse groups; look beyond code caching.
+   If driver writes dominate, first batch the several `write_buffer` updates for
+   one fresh set into one Vulkan update with stable backing slices; count calls and
+   bytes. If planning dominates instead, borrow immutable compiled layout and
+   precompute binding kind/index lists per exact variant; still re-read dynamic
+   SGPRs, descriptor paths, bounds, aliases and each generation. Test changed T#/V#,
+   unaligned/padded direct vs scratch, GDS, images, remap and set exhaustion. If
+   waits dominate, trace the dependency to step 3/4. 10 µs off all direct packets
+   is at most ~1.28 ms here. Reject savings that simply move to drains. ISSREF 8b
+   late dispatch 39→1.6 µs but bind waits 3.2→11.1 µs/draw, 33.3→31.8 fps;
+   R1/R2/R4, unlocking WaveFlight while waiting and Windows hold/join already lost
+   or tied. Don't repeat them or weaken barriers.
+3. **Heavy: lower the slowest draw-stage slope and its drain tail.** FLWIN-BIND
+   moved 18.2→5.7 µs command work/draw; BIND-FL staged ~12.8→~8 µs, light 37→42–46.
+   Time whole jobs including `first_pass.rs::Looking::looked` (outside timed Looks,
+   scans answers for each asked range), `draw_looks.rs::look_once`, `binds.rs::made`,
+   `request_reads.rs::reads`, `kept_patch.rs::patched`, pool returns, recorder
+   backpressure. If repeated descriptor traversal dominates, carry validated
+   per-draw descriptor decode/slot indices from first pass to reads, reuse within
+   that draw only with identical word path, size, format, stamp and target identity;
+   fallback on unknown/changed facts. If scans dominate, index answers in original
+   order preserving duplicates and missing stamps. If copying dominates, measure
+   actual dirty ranges and recycle scratch by size with immutable in-flight bytes.
+   If programs dominate, factor invariant key construction in `stages.rs::stage`,
+   preserving fetch/program checks, pixel state and second-pass word comparisons.
+   1 µs/draw is ~2.57 ms heavy **only on the limiting stage**. If both workers
+   remain above budget, prototype bounded parallel pure decode of immutable snapshots
+   with ordered join before pool/live/recorder mutation; drain on write/wait/end,
+   first error and cancellation before releasing lent memory. No cross-draw clean
+   memo (R5a/b/c neutral or worse), single texture check per frame, or concurrent
+   unchecked guest reads. Abort if reordering, copy cost or head-of-line wait wins.
+4. **Recorder/device only if exposed.** Full batches waited ~2.77 ms/flip, not
+   guaranteed recoverable. Trace queue age, flight-slot retirement and pass breaks
+   in `platform/render/{batch,flight,record}.rs::{is_full,send,retire_slot,draw}`.
+   If full-limit breaks starve the GPU or block binds, trial 16→32 (`constants.rs`
+   `BATCH_DRAWS` is the present platform cap; check dependent pool sizing) on
+   eligible Windows device batches alone, retain byte/image/sampler limits and
+   mandatory EOP, target, live-read and visibility boundaries. Check earlier-vs-
+   later label latency, memory high water, submit count, GPU union, tail and
+   Neptunia (16 improved its EOP waits). Revert if queueing simply delays work.
+   If GPU union itself exceeds budget, rank actual busy passes by module and
+   draw/dispatch shape; sample timestamp pairs without forced settles. Attack the
+   largest proven redundant pass break/copy or descriptor churn first; validate
+   byte equality, access barriers and retirement. If shader-bound, reduce a hot
+   module to a validation fixture and optimize equivalent lowering only with
+   differential results; never cut lighting, effects or precision.
+5. **Residuals and tails.** If GPU and command thread both idle, correlate guest
+   submit starvation with `--env PSXRS_LIFT_SAMPLE=1`, import/slot waits, thread
+   scheduling, event delivery, asset reads and F6; distinguish a spin on a late
+   label from genuine lifted work. Follow the producer first. For a proven IPC
+   cost target `lift_protocol/slot_workers.rs` wake/response handoff with ordered
+   request IDs, nested callback and shutdown tests. For a pure lift hotspot inspect
+   generated C and translator lowering, differential ABI/flags/FP tests, full
+   rebuild both arms. For >100 ms frames correlate `stalls`, capture, loader,
+   module/pipeline creation and texture upload bytes. FLWIN-STALL/BACK already
+   paced imports and deferred uploads; round 5 freeing off-thread lost. Treat
+   startup/load stalls separately, never omit in-play ones.
+
+### E4. Speed protocol, tests and finish
+
+04 first switch experiment, **one supervised grant per line**, same relinked CLI and
+image, same route. No loop. Later patches repeat these four lines with unique labels,
+relinking matching saved A/B hosts and fixing the switch to the accepted value on
+both; for a new independent flag vary only it. After changing defaults verify unset.
+
+```powershell
+py scripts/play.py fl60-route @base --bus 04 --seconds 660 --env PSXRS_FRAMES_AHEAD=0 --label fl60-a1
+py scripts/play.py fl60-route @base --bus 04 --seconds 660 --env PSXRS_FRAMES_AHEAD=1 --label fl60-b1
+py scripts/play.py fl60-route @base --bus 04 --seconds 660 --env PSXRS_FRAMES_AHEAD=0 --label fl60-a2
+py scripts/play.py fl60-route @base --bus 04 --seconds 660 --env PSXRS_FRAMES_AHEAD=1 --label fl60-b2
+py scripts/play.py frames $run $lo $hi
+py scripts/play.py summary $run $lo $hi
+py scripts/play.py stalls $run $lo $hi
+```
+
+`$run` from harness; `$lo,$hi` from predeclared leg markers in steps, in harness
+seconds. Report every block, elapsed intervals/FPS, median/p95/p99/max, >33.34/100/
+250 ms counts, slowest 60 s where available, shown delta and exact sample span,
+capture sensitivity, timings and workload per flip/draw/dispatch. Compare complete
+inner progress groups by wall stamp, not simply summary filters. Reject invalid
+states, missing work, wrong hashes, showcase-only travel or faults. Require same
+direction in both matched pairs, mean interval improvement ≥3% beyond within-arm
+spread in target class, corroborating service/wait reduction, no repeat >3% median
+regression in either class or material tail/input/visual regression. For capped
+scenes use reduced misses/tails with stable throughput. One fresh quartet maximum
+for ambiguous load/route after correcting the cause and obtaining grants; otherwise
+inconclusive, retain accepted default. Correctness fixes stand on their own evidence.
+
+CPU-only inner checks as relevant; gates at milestones, not each edit. Add failing
+fixtures before fixes. All must exit 0; check nonzero selected test counts. Keep
+GPU/window/dump variables unset. Split new Rust siblings by concern under docs/00
+limits, unsafe only in platform; editor one file at a time.
+
+```powershell
+cargo test --locked -p cli frames_ahead
+cargo test --locked -p cli slot_hooks
+cargo test --locked -p cli stop_end
+cargo test --locked -p gpu --lib measured
+cargo test --locked -p gpu --lib reads_order
+cargo test --locked -p gpu --lib command_thread
+py -m unittest discover -s scripts -p 'test_play_*.py'
+cargo test --locked -p cli -p gpu -p os -p front
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --release --locked
+```
+
+Include any additional changed crates. Device correctness under separate 02 grants,
+15 min per focused fixture, from the respective A then B source revisions, in
+fresh shells with `PYTHONDONTWRITEBYTECODE=1`; no env leakage to play. Retain A pixels
+locally until review. On B replace OUT assignment by
+`$env:PSXRS_BATCH_PIXELS_IN="$PWD/target/fl60-pixels.bin"`.
+
+```powershell
+$env:PSXRS_GPU_BUS='02'
+$env:PSXRS_VULKAN='1'
+$env:PSXRS_BATCH_PIXELS_OUT="$PWD/target/fl60-pixels.bin"
+cargo test --release --locked -p gpu --test device_batch_scenes -- --nocapture --test-threads=1
+```
+
+Require PCI 02, 300 seeded scenes byte-equal together/apart and vs A. In a fresh
+02 fixture shell with the same BUS and VULKAN settings, no pixel file variables,
+run relevant targets sequentially under grants:
+
+```powershell
+cargo test --release --locked -p gpu --test lane_aliases --test lane_path --test lane_path_images -- --nocapture --test-threads=1
+cargo test --release --locked -p gpu --test device_batch_order --test device_batch_label -- --nocapture --test-threads=1
+```
+
+Check overlapping buffer writes, image results, ordering and labels. Add targeted
+lane/barrier, delayed writes, slot wrap, cache mutation/alias, cancellation and
+watch differential fixtures for touched paths; validate with SDK layer enabled in
+the granted test shell (`$env:VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'`),
+zero new VUIDs and no wrong labels/pixels. For suspect watch changes separately run
+`py scripts/play.py firstlight-play @base --bus 02 --seconds 340 --env PSXRS_WATCH_CHECK=1 --label fl60-watch`;
+expect nonzero checked uses and zero disagreements, report actual coverage (slow
+mode may not reach pier; use focused range fixture then). Recheck full route with
+shipping defaults. For shared changes request lead-assigned existing local packages
+or lead-run relinks and 02 regressions; no implicit ownership:
+
+```powershell
+& $cli relink --outdir target/packages/neptunia-slots --machine
+py scripts/play.py neptunia-play --exe $cli --bus 02 --seconds 600 --label fl60-nep
+& $cli relink --outdir target/packages/tetris-slots --machine
+py scripts/play.py tetris-play --exe $cli --bus 02 --seconds 480 --label fl60-tetris
+py scripts/play.py fl60-long @base --bus 02 --seconds 780 --label fl60-final-check
+py scripts/play.py fl60-long @base --bus 04 --seconds 780 --label fl60-final
+```
+
+Verify combat and board actions, normal pacing, clean exits and pictures. Final 04
+line is the default B confirmation; if comparing sustained speed use `fl60-long`
+for **all four** A/B/A/B arms. Keep diagnostics off except standard route telemetry.
+Engineering target: both guest and shown rates near 60 (flag <59.5), mean/median
+near 16.67 ms, inspect p95 >17.5, p99 >20, rolling dips and every stall; show actual
+distributions and movement evidence even if short. No claim of audible/physical
+play from quiet runs. Record each accepted/reverted commit, costs, failure counts,
+PIDs and checks here, not screenshots in git.
+
+After each win re-profile both classes. Fit per-stage fixed, draw and dispatch costs
+from varied matched blocks, check on held-out legs; if counts covary, report direct
+stage measurements instead. Compare max(serial command service, slowest worker,
+GPU union, guest production interval) with actual period; trace the remaining
+dependency gaps and queue starvation. Calculate required cut and upper bound for
+each next lever, e.g. service minus its measured removable portion, other stages
+unchanged. Don't claim a hardware wall from one busy thread, summed GPU spans or
+failed switch. Continue against the new limiter until target or reproducible
+plateau: two distinct causal experiments on the remaining limiter fail paired
+gates and trace shows why, or measured irreducible service alone exceeds budget.
+Report the best correct build, range by workload, what is still software-limited,
+what experiment could disprove that ceiling, and any missing gameplay/fault proof.
+
+**Mac coordination before E edits:** check lead's active ownership and diff against
+incoming Mac work, especially shared `scripts/scenarios.toml`, pad, `frames_ahead*`,
+`title_hooks/table.rs`, `renderer/{binds,first_pass,compute*}`, `platform/{wave_*,
+render/*,driver_settings.rs}`, shader and telemetry. ISSREF §9 gates apply: leave
+MoltenVK defaults, its 128-draw policy, event landing, range barriers, submission
+joining and single-process memory model intact. Coordinate with `issref-item6-wip`
+on framebuffer fetch/attachments. Use existing driver/capability choices with
+both forms tested; Windows slot transport and F6 are not the Mac runner. Separate
+shared changes per commit, arrange Mac replay through the lead, refresh A after
+integration. No ledger edits, merge, push or other checkout changes by this wave.
