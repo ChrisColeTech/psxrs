@@ -8,7 +8,9 @@
 //! Until the next drain the dispatch may not have run, so the command thread asks nothing of
 //! the compute state but in the threads' order: the dispatches' send before a direct draw goes
 //! behind it too, and every other packet waits for it, as for the draws (`execution.rs`).
-//! Off with `PSXRS_LATE_DISPATCH=0`, the diagnostic watch, or draws made on the command thread.
+//! On only with `PSXRS_LATE_DISPATCH=1`, and never with the diagnostic watch or draws made on
+//! the command thread. Off by default: on macOS the pier lost 9.7 ms with it (ISSREF.md, item
+//! 8b's walks), the dispatches running in series with the looks on the looking thread.
 
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
@@ -20,13 +22,10 @@ use super::binds::BindState;
 use super::compute_state::DispatchState;
 use crate::model::Error;
 
-/// Whether dispatches are made later (`PSXRS_LATE_DISPATCH`, on unless `0`).
+/// Whether dispatches are made later (`PSXRS_LATE_DISPATCH=1`; off otherwise).
 fn switched_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
-    *ON.get_or_init(|| {
-        let set = std::env::var("PSXRS_LATE_DISPATCH").ok();
-        set.is_none_or(|it| it != "0")
-    })
+    *ON.get_or_init(|| std::env::var("PSXRS_LATE_DISPATCH").as_deref() == Ok("1"))
 }
 
 pub(super) fn locked(compute: &Mutex<DispatchState>) -> MutexGuard<'_, DispatchState> {

@@ -584,6 +584,10 @@ against the base's.
 | item3-fill2 | `c2b48b50`, `PSXRS_GPU_KEEPALIVE=2` | psxrs's | 41.9 (41.7 to 42.7) | 22.4 | 24.5 | 17.1 | 8.0 |
 | item5 | `785c19bf` (filler reverted, `c857972c`) | psxrs's | 40.1 (39.9 to 40.5) | 22.7 | 23.0 | 16.7 | 8.0 |
 | item1 | `5ee9a4f0` (driver with `chain-render`) | psxrs's | 39.6 (38.8 to 40.2) | 23.1 | 23.1 | 16.3 | 8.0 |
+| item8b | `d4b41c06` | psxrs's | 50.5 (46.4 to 51.6) | 22.4 | 26.8 | 24.1 | 5.0 (5.0 to 8.0) |
+| item8b2 | `c1c1a96b` | psxrs's | 47.3 (43.9 to 47.5) | 22.4 | 26.5 | 20.9 | 5.0 (5.0 to 8.0) |
+| item8b3 | `312418e5` | psxrs's | 48.6 (45.1 to 49.1) | 22.4 | 26.7 | 22.0 | 5.0 (5.0 to 8.0) |
+| item8b3-off | `312418e5`, `PSXRS_LATE_DISPATCH=0` | psxrs's | 38.9 (38.7 to 39.1) | 21.8 | 22.7 | 16.1 | 8.0 |
 
 ### Item 0, the clock (`faf69f5e`)
 
@@ -751,3 +755,47 @@ frame, busy 23.0 to 23.1. Smaller than the reference's 0.4 ms a command buffer: 
 submissions are joined (WAIT-FL), about 23 a frame, so the waits it removed were few. Picture:
 the pier and the boat, particles and haze present (the boat shot's flashlight elsewhere, as the
 walk's timing moved).
+
+### Item 8, image readbacks deferred to their reader: skipped, moved to the end
+
+Not built. The renderer row's read-backs in the pier windows of `item5` and `item1`: 0 or 1 in
+10 s, at most 2 ms (lead's reading: "0 read-back 0 ms" in every pier window). There is nothing
+at the pier to put off. The reference's gain (34 to 43) came in an interior, so the item goes
+back at the end of the list, for a cutscene or interior that shows read-backs.
+
+### Item 8b, dispatches made later behind the binding threads (`d4b41c06`, `c1c1a96b`, `312418e5`): off by default
+
+New code: the reference has no binding threads. A dispatch's program and words are found at its
+packet (`compute.rs`). The dispatch is handed to the binding threads as a barrier job
+(`Lender::lend_barrier`, `Binds::hand_off_late`, `compute_late.rs`). It runs on the looking
+thread once the binding thread has made every draw before it, and before any later draw is
+looked at. Until the next drain, only direct draws and state packets go behind it
+(`reads_order::behind_dispatches`, `Renderer::dispatches_before_draw`). Shared code, on every
+driver.
+
+Walks (against `item1`, 39.6):
+- **`d4b41c06`: 50.5 ms.** The executor still drained at every `DISPATCH_DIRECT` packet (35461
+  drains in 10 s). Each drain now waited for the dispatch before it, so every dispatch became
+  a round trip between threads. Fix `c1c1a96b` (`Renderer::orders_dispatches`): a renderer
+  that orders dispatches itself is not drained there.
+- **`c1c1a96b`: 47.3 ms.** The dispatch drains were gone, but labels waited 5.2 s in 10 s
+  (10 a frame, about 120 draws each; at `item1`, 0.1 s). One shared lock remained: the program
+  lookup at each dispatch's packet took the compute state's lock. Fix `312418e5`: the program
+  numbers belong to the command thread, and `queued_word` answers "can't say" while a later
+  dispatch has yet to run.
+- **`312418e5`: 48.6 ms on, 38.9 ms off (`PSXRS_LATE_DISPATCH=0`).** A 3 s `sample` at
+  window 30 put the cause on the looking thread (`gpu-looks`), busy 85% of the time:
+  - looks 33%;
+  - the dispatches' runs 28%, including waits for the recorder's thread (`Recorder::device`,
+    `Completion::sent`), for labels (`Ordered::through`) and for wave fences, about 13%;
+  - the barrier's wait for the binding thread 10%.
+
+  On the command thread these waits overlapped the binding threads' work. On the looking
+  thread they come in series with the looks. The binding threads, not the command thread,
+  become the frame's path. The GPU's clock fell to state 5 (from 8), with busy 22.7 to 26.7 ms
+  and idle 16.1 to 22.0 ms a frame.
+
+Kept in the tree, off by default (`PSXRS_LATE_DISPATCH=1` turns it on) for the Windows A/B the
+lead ordered. To revert if Windows also loses. Making it pay would need a thread of its own for
+the dispatches that the looks wait for only when a dispatch writes what they read. That is not
+built.
