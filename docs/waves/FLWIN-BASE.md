@@ -164,7 +164,7 @@ command at a time. Check `duf` first. Build once; do not use the lead's existing
 ```powershell
 $env:PYTHONDONTWRITEBYTECODE='1'
 $src='E:\Games\PS4\DUMPS\inFAMOUS-First-Light\CUSA00575'
-$out='target/packages/fl60'
+$out=Join-Path $PWD 'target/packages/fl60'
 $data="$out/FirstLight_data"
 $exe="$out/FirstLight.exe"
 $cli='target/release/psxrs-build.exe'
@@ -201,7 +201,8 @@ or fatal fault. Cancel series, preserve logs/in-flight report, request fresh rev
 before another launch, **no automatic retry**. Pipe quit to owned player, verify
 detach before DestroyWindow; if unresponsive terminate only verified owned PIDs
 (`taskkill /PID <pid> /F`), check all gone before release. Do not await a timeout
-on a frozen display. An expected diagnostic nonzero is still failed evidence.
+on a frozen display. The inherited F6/quit anomalies require investigation and are
+failed evidence, not by themselves a safety stop. Preserve the raw fault detector.
 
 ### E1. First prove control and resolve faults (02)
 
@@ -225,7 +226,7 @@ During a granted 02 run use a second pwsh with bytecode disabled, `$player` veri
 player PID, `$run` printed folder, `$tag` unique checkpoint, for PID-owned PrintWindow:
 
 ```powershell
-py -c "import sys;sys.path.insert(0,'scripts');from host_window_win32 import windows;from host_window_capture import capture;p=int(sys.argv[1]);h,=windows(p).values();print(capture(h,p,sys.argv[2]))" $player "$run/owned-$tag.png"
+py -c "import sys,pathlib;sys.path.insert(0,'scripts');from host_window_win32 import windows,user,MAIN_CLASS,metadata;from host_window_capture import capture;p=int(sys.argv[1]);assert user.SetProcessDpiAwarenessContext(-4);h=windows(p)[MAIN_CLASS];m=metadata(h,p);assert m['pid']==p and m['window_class']==MAIN_CLASS;print(capture(h,p,pathlib.Path(sys.argv[2])))" $player "$run/owned-$tag.png"
 ```
 
 Require one visible owned player window, check title/DPI and compare with adjacent
@@ -554,3 +555,22 @@ on framebuffer fetch/attachments. Use existing driver/capability choices with
 both forms tested; Windows slot transport and F6 are not the Mac runner. Separate
 shared changes per commit, arrange Mac replay through the lead, refresh A after
 integration. No ledger edits, merge, push or other checkout changes by this wave.
+
+## E — Windows lift execution log
+
+Lead allocation docs/05 W-FL60, 2026-12-12, `9c8ce65a`: E0 local CPU slot, read-only
+title; individual supervised grants only. Absolute package paths, owned main window
+at DPI context −4 and Path output above. 22.12 ms is observed service including
+blocking, not intrinsic. Mac reserves `flmac-*`; coordinate before shared changes.
+Preflight `duf D:` 1001.9G available, clean branch and no inherited PSXRS switches.
+
+* E0: `cargo build --release -p cli --locked` 0 (pwsh 69628, cargo 71280,
+  48.29 s, 1800 s bound). `info $src` 0: PS4 CUSA00575, UP9000-CUSA00575_00-FIRSTLIGHTSHIP00,
+  **01.00 base folder**. `services/overlay.rs::folder_layers` selects a matching
+  patch at build, not at info. E0 lift `build` above (63312 → 71152, 1800 s).
+* E2 control probe: `py -m unittest discover -s scripts -p test_play_fl60.py`
+  failed missing `fl60-control`, then passed. `py -m unittest discover -s scripts
+  -p 'test_play_*.py'` 102 passed (60 s bound). `scripts/scenarios.toml` keeps
+  the slow walk prefix, separates rest/turns and captures during and after the
+  mutually exclusive forward/back/keyboard holds. These checks verify timing
+  intent only. No change to the existing play or walk.

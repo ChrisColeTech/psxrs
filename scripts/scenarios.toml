@@ -308,6 +308,23 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "key a~12 ; 13", "shot key-left", "press LRight~12 ; 13", "shot pad-right",
          "key s~12 ; 13", "shot key-back"]
 
+[fl60-control]
+extends = "firstlight-stall"
+about = "Windows lift: separate neutral, camera, movement and keyboard at the pier; inspect landmarks"
+seconds = 660
+window = [0, 660]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 10", "shot prompt",
+         "press RRight~1 ; 2", "shot look", "press RUp~0.5 ; 2", "shot vertical",
+         "shot neutral-start", "wait 6", "shot neutral-end",
+         "press RRight~1 ; 2", "shot right", "press RLeft~1 ; 2", "shot restored",
+         "shot before-forward", "press LUp~6 ; 3", "shot during-forward", "wait 4",
+         "shot after-forward", "shot before-back", "press LDown~6 ; 3", "shot during-back",
+         "wait 4", "shot after-back", "shot before-keyboard", "key w~6 ; 3",
+         "shot during-keyboard", "wait 4", "shot after-keyboard",
+         "press LLeft~5 ; 6", "shot left", "press LRight~5 ; 6", "shot return"]
+
 [firstlight-turn]
 extends = "firstlight-stall"
 about = "firstlight-walk's route to the pier, then the two right-stick turns with a run of shots after each (the exposure settling as the flashlight leaves the view), then 30 s of standing still and a shot: no walk"
