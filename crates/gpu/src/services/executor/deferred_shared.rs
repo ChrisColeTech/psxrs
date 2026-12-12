@@ -132,8 +132,8 @@ impl Shared {
 /// Writes one put-off write to `memory`; answers whether it raises an interrupt. One with a
 /// proof has waited for it: its batch and the dispatches sent before it have ended
 /// (`Ordered::push`), so of the device work still in flight, sent after it, the write waits
-/// only for what writes its own bytes for sure (`DeviceWrites::before_label`). One with no
-/// proof comes after every dispatch before it: all those in flight end first.
+/// only for what uses its own bytes, as any host write does. One with no proof comes after
+/// every dispatch before it: all those in flight end first.
 pub(super) fn land(
     entry: &Entry,
     memory: &dyn GuestAccess,
@@ -148,11 +148,7 @@ pub(super) fn land(
     };
     if let Some(device) = device.filter(|_| length != 0) {
         crate::services::platform::because("label landing");
-        match entry.done {
-            // Proven: of the work in flight, only what writes its own bytes for sure.
-            Some(_) => device.before_label(address, length)?,
-            None => device.before_host(address, length, true)?,
-        }
+        device.before_host(address, length, true)?;
     }
     memory::end_of_pipe(&entry.body, memory).map_err(|reason| Error::command(0, reason))
 }

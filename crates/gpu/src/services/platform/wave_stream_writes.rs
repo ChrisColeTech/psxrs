@@ -122,28 +122,6 @@ impl Writes {
         }
     }
 
-    /// What in the runs reaches a put-off end-of-pipe label whose proof is done (FLWIN-REF
-    /// R2): the runs in flight were all sent after it. One that reads its bytes reads them
-    /// unordered with the label on the console too. A stored binding is the whole V#, which
-    /// a run may store into anywhere: the label's word is the guest's fence, which its later
-    /// dispatches don't write, so only a writer that can't be bounded, or a queued label or
-    /// copy of those bytes (a later fence there, which must not be undone), is waited for.
-    pub fn reaches_label(&self, address: u64, length: u64) -> Option<&'static str> {
-        if self.any {
-            Some("a run may write any memory")
-        } else if (self.queued_ranges()).any(|range| overlaps(range, address, length)) {
-            Some("a queued label or copy writes there")
-        } else {
-            None
-        }
-    }
-
-    /// The merged stored span holding `address`, for the diagnostic's log (`wave_flight.rs`).
-    pub fn stored_span(&self, address: u64) -> Option<(u64, u64)> {
-        let (&from, &to) = self.ranges.0.range(..=address).next_back()?;
-        (to > address).then_some((from, to - from))
-    }
-
     /// A label (`Some(value)`, 4 bytes) or a copy (`None`) the queue makes at `address`.
     pub fn queue(&mut self, address: u64, bytes: u64, value: Option<u32>) {
         self.queued.push((address, bytes, value));
