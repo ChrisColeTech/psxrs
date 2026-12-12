@@ -40,8 +40,8 @@ pub(in crate::services::platform) struct Commands {
     /// first use, and whether it holds a recording for the next submission.
     early: Option<vk::CommandBuffer>,
     early_recorded: bool,
-    /// The answer of a submit made on the submit thread (`command_handoff.rs`).
-    handed: Option<std::sync::mpsc::Receiver<Result<(), Error>>>,
+    /// A submit's answer from the submit thread (`command_handoff.rs`); whether it joined.
+    handed: Option<(std::sync::mpsc::Receiver<Result<(), Error>>, bool)>,
 }
 
 impl Commands {

@@ -15,7 +15,7 @@ use super::Queue;
 /// lock) sees more.
 #[test]
 fn two_threads_using_the_queue_at_once_are_serialized() {
-    let queue = Arc::new(Queue::new(vk::Queue::null()));
+    let queue = Arc::new(Queue::new(vk::Queue::null(), false));
     let (inside, most) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
     let threads: Vec<_> = (0..16)
         .map(|_| {
@@ -42,7 +42,7 @@ fn two_threads_using_the_queue_at_once_are_serialized() {
 /// A use that panicked doesn't leave the queue unusable: the next use still runs, alone.
 #[test]
 fn a_use_that_panicked_does_not_lock_the_queue_for_good() {
-    let queue = Arc::new(Queue::new(vk::Queue::null()));
+    let queue = Arc::new(Queue::new(vk::Queue::null(), false));
     let other = queue.clone();
     let failed = std::thread::spawn(move || other.with(|_| panic!("a failed use")));
     assert!(failed.join().is_err());
