@@ -707,4 +707,16 @@ Pier windows 21 to 40: 55.3 to 56.1 ms in 19 of 20 in both walks (one level, not
 interleaved A/B, and the render-pass wave's builds ran beside them. `016-pier` beside
 `acc-merge2b`'s: the same picture.
 
+**FPS3-FL closed, not merged (2026-12-11, roadmap WP3; branch `fps3` kept as the record,
+`docs/waves/FPS3-FL.md` there).** Step 1 (`2121f1ff`, a draw's request) conflicts with the
+third merge's draw wave in `bound.rs`, `draw_looks.rs` and `pool.rs`, which covers the same
+ground (copied buffers kept through the write watch, one `Shared` a distinct module); dropped.
+Step 2 (`15c599c1`, the command thread looks for its next job before it sleeps) was carried
+alone onto `17a9f472` (gates passed: 7,642 tests, 0 failed) and walked beside the base on one
+image, back to back: step 55.9 ms (`fps4-a`, windows 55.6 to 56.4, load 4.7), base 56.7 ms
+(`fps4-b`, 56.2 to 57.3, load 4.6), and the same base 55.8 ms an hour before (`acc-merge3b`).
+The step is inside the base's own spread, so by its own falsifier (the pier's median does not
+fall) it is not kept; its cost was a core kept busy. The wave's 1.9 ms was measured on
+`8f471196`, before the draw wave.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
