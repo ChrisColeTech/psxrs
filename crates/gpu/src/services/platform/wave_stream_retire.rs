@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Planned, WaveStream};
+use super::{WaveStream, Writes};
 use crate::model::Error;
 use crate::services::batch_times::{self, Timing};
 use crate::services::flushes::Flush;
@@ -16,9 +16,6 @@ pub(in crate::services::platform) fn checking() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("PSXRS_DIAG_WRITE_PLANS").is_ok_and(|it| it == "1"))
 }
-
-#[path = "wave_stream_through.rs"]
-mod through;
 
 /// `PSXRS_DIAG_RUNS_WHOLE=1`, a developer's comparison: with every run in flight the stream is
 /// retired whole, as it was before the oldest run alone was taken back (`oldest`).
@@ -42,8 +39,8 @@ impl WaveStream {
     }
 
     /// The oldest run sent, waited for alone and taken back to record into again. The runs
-    /// after it stay in flight. What it wrote is told now (`tell`): a host access it alone
-    /// reaches no longer waits (`retire_for`). The status' flags wait for the retirement.
+    /// after it stay in flight, and what they all wrote is told at the next retirement: the
+    /// stream is still in flight until then, so a host read still waits for it.
     pub(super) fn oldest(&mut self) -> Result<super::Run, Error> {
         if self.sent.len() < 2 || whole() {
             self.retire()?;
@@ -59,9 +56,6 @@ impl WaveStream {
                 let waited = started.elapsed();
                 batch_times::add(Flush::WaveDispatches, Timing { waited, ..timing });
             }
-            // Ended: a host access it reaches no longer waits, so what it wrote is told now.
-            let ended: Vec<_> = self.writes.ended_oldest().into_iter().collect();
-            self.tell(&ended);
             Ok(self.sent.remove(0))
         })
     }
@@ -86,8 +80,6 @@ impl WaveStream {
             waited?;
             let run = self.sent.remove(0);
             self.spare.push(run);
-            // Told below with every run's: `Planned` stays in step with `sent`.
-            self.writes.ended_oldest();
         }
         // The GPU has finished the runs that name these views and uploads.
         self.pending.clear();
@@ -113,7 +105,7 @@ impl WaveStream {
         let flags = status_flags(bytes);
         let runs = std::mem::take(&mut self.runs);
         self.status.bytes_mut().fill(0);
-        self.writes = Planned::default();
+        self.writes = Writes::default();
         flags.map_err(|error| match runs {
             0 | 1 => error,
             _ => Error::Unsupported(format!("one of {runs} dispatches run together: {error}")),

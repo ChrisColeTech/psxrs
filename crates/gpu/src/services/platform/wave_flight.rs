@@ -108,15 +108,13 @@ impl DeviceWrites for WaveFlight {
         let Some(stream) = held.as_mut().filter(|stream| stream.in_flight()) else {
             return Ok(());
         };
-        // Together first, the cheap answer; then the newest run that reaches it is waited for,
-        // the runs after it left in flight (`wave_stream_through.rs`).
-        if stream.writes.reaches(address, length, write).is_some() {
+        if let Some(why) = stream.writes.reaches(address, length, write) {
             if length != u64::MAX {
                 let cause = if write { "host write" } else { "host read" };
                 super::wave_retire_causes::because_unless_named(cause);
             }
-            let retire = || stream.retire_for(address, length, write);
-            draw_path::timed(Part::HazardRetire, retire)?;
+            super::wave_retire_causes::detail(why);
+            draw_path::timed(Part::HazardRetire, || stream.retire())?;
         }
         Ok(())
     }

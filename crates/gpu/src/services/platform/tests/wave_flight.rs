@@ -6,7 +6,7 @@ use std::time::Duration;
 use super::WaveFlight;
 use crate::services::executor::DeviceWrites;
 use crate::services::platform::Context;
-use crate::services::platform::wave_stream::{Newest, WaveStream};
+use crate::services::platform::wave_stream::WaveStream;
 
 #[test]
 fn a_flight_with_no_stream_never_waits() {
@@ -63,41 +63,4 @@ fn the_flight_is_flying_from_a_run_s_first_command_until_it_is_retired() {
     assert!(flight.flying.load(Ordering::Acquire));
     flight.retire().expect("retire");
     assert!(!flight.flying.load(Ordering::Acquire), "retired");
-}
-
-/// WAIT-FL: a host read waits for the newest run that stores its bytes; the runs after it,
-/// the open one too, stay in flight, and the stream is not retired whole.
-#[test]
-fn a_host_read_waits_for_the_run_that_stores_there_and_leaves_the_later_ones_in_flight() {
-    if std::env::var_os("PSXRS_VULKAN").is_none() {
-        eprintln!("wave flight fixture compiled; device check skipped (PSXRS_VULKAN unset)");
-        return;
-    }
-    let context = Arc::new(Context::create_selected().expect("device"));
-    let flight = WaveFlight::default();
-    *flight.lock() = Some(WaveStream::create(&context).expect("stream"));
-    let record = |at: u64| {
-        let mut held = flight.lock();
-        let stream = held.as_mut().expect("stream");
-        stream.command().expect("command");
-        stream.writes.add(Some(&[(at, 0x100)]));
-    };
-    for at in [0x1000, 0x2000] {
-        record(at);
-        flight.send().expect("send");
-    }
-    record(0x3000);
-    flight.before_host(0x1000, 4, false).expect("read");
-    let held = flight.lock();
-    let stream = held.as_ref().expect("stream");
-    let newest = |at| stream.writes.newest(at, 4, false).map(|(newest, _)| newest);
-    assert_eq!(newest(0x1000), None, "the first run ended");
-    let sent = Some(Newest::Sent(0));
-    assert_eq!(newest(0x2000), sent, "the second is in flight");
-    assert_eq!(
-        newest(0x3000),
-        Some(Newest::Open),
-        "the open run was not sent"
-    );
-    assert_eq!(stream.retired, 0, "not retired whole");
 }

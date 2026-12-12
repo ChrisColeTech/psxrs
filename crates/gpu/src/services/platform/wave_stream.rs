@@ -21,7 +21,7 @@ mod retire;
 pub(super) use retire::checking;
 #[path = "wave_stream_writes.rs"]
 mod writes;
-pub(crate) use writes::{Newest, Planned, Writes};
+pub(crate) use writes::Writes;
 
 /// The most dispatches one run holds.
 pub(super) const SLOTS: u64 = 256;
@@ -51,7 +51,7 @@ pub(crate) struct WaveStream {
     spare: Vec<Run>,
     made: u64,
     /// What every run since the last retirement may write, and their labels and copies.
-    pub writes: Planned,
+    pub writes: Writes,
     /// Every imported range, for a page log that overflowed.
     pub imported: Vec<(u64, u64)>,
     runs: u64,
@@ -86,7 +86,7 @@ impl WaveStream {
             last: None,
             spare: Vec::new(),
             made: 0,
-            writes: Planned::default(),
+            writes: Writes::default(),
             imported: Vec::new(),
             runs: 0,
             retired: 0,
@@ -191,7 +191,6 @@ impl WaveStream {
         super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
         super::wave_run::to_host(&self.context.device, run.commands.buffer);
         self.queued = 0;
-        self.writes.sent_open();
         let sent = run.commands.send(None, None);
         self.sent.push(run);
         self.last = Some(sent?);
