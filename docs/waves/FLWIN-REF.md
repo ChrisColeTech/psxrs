@@ -928,6 +928,99 @@ Runs r5a-1 to r5a-4, base `4e7a0650` against `8c5cb7b2`, bus 04, load 12 to 21 %
 - Frames over 250 ms: 2 to 5 on both hosts.
 - The vectors were not what the looks cost. The tracker's report per look is (R5c).
 
+### R5c: unchanged answers kept across draws (`c0f64591`)
+
+**What it is.** The write watch's tracker (`crates/build`, `write_watch_memo.rs`) keeps each
+unchanged answer with a generation: the runner's faults, host writes made disarmed, device
+writes told to it, and `MAP`/`UNMAP`/`PROTECT` requests. A later look of the same range and
+stamp in the same generation takes the kept answer, with no report, harvest or re-arming.
+
+**Exact.** Run check-1 (`PSXRS_WATCH_CHECK=1`, bus 04) compared every use against memory:
+
+| Uses | Unchanged | Disagreements |
+|---|---|---|
+| buffers | 3,659,810 | 0 |
+| streams | 2,906,095 | 0 |
+| programs | 983,721 | 0 |
+| indices | 942,197 | 0 |
+
+**First form: slower, not kept.** Runs r5c-1 to r5c-4, base `4e7a0650` against `c72418ce`:
+
+| Window | Base | R5c |
+|---|---|---|
+| title fps | 54.4, 54.5 | 52.4, 52.2 |
+| cutscene fps | 22.5, 22.9 | 22.4, 20.9 |
+| heavy pier, µs of frame a draw | 16.3, 18.4 | 21.2 |
+| binding thread reads, µs a draw | 11.7 | 12.1 to 12.3 |
+
+- The command thread's own work fell (title programs 13.5 → 6 to 7.6 µs a draw, cutscene
+  6.5 → 5.0): its program looks are now answered from the memo.
+- The binding thread got slower. Two causes in the code:
+  - every generation change cleared the whole map, and a fault comes about every 25 draws;
+  - the memo's lock was held through each report, so the two threads queued on it.
+- **Second form (R5c'):** each answer keeps its own generation and is not taken in another,
+  so nothing is ever cleared; and the report is made without the memo's lock. It is measured
+  against the base next.
+
+### R7: skip unchanged binds and state within a pass, kept (`8abd1772`)
+
+**What it does.** A draw records its pipeline, scissor and blend constants only when they
+differ from the last draw's in the same open pass (`render/pass_bound.rs`). Another pipeline
+sets its dynamic state again; a new pass starts with nothing bound.
+
+**Runs r7-1 to r7-4,** R5c host `c72418ce` against R7 `8abd1772` (R7 does not depend on
+R5c), bus 04, load 13 to 22 %:
+
+| Run | Host | Title fps, p95 | Cutscene fps, median | Pier fps, median (draws) | Pier ms of frame per 1,000 draws |
+|---|---|---|---|---|---|
+| r7-1 | before | 50.9, 35.1 | 22.3, 40.7 | 35.3, 26.0 (1,159) | 22.4 |
+| r7-2 | R7 | 52.8, 33.0 | 22.6, 40.1 | 36.4, 25.1 (1,091) | 23.0 |
+| r7-3 | before | 51.9, 33.2 | 22.2, 40.8 | 34.5, 26.6 (1,191) | 22.3 |
+| r7-4 | R7 | 52.7, 32.7 | 22.1, 40.7 | 31.8, 29.5 (1,338) | 22.0 |
+
+- **Title:** +1 to +2 fps in both pairs, p95 down 0.5 to 2 ms.
+- **Cutscene and pier:** equal within their spread.
+- Frames over 250 ms: 2 to 4 on both hosts.
+- The recorder is not the frame's limit, so only the title, where it shares the CPU, shows the
+  gain.
+- **Kept** on the rule: a window gains and none regresses.
+- **Push descriptors** (the other half of R7) were not built. The recorder has room, so
+  cheaper set writes there would not move the frame.
+
+### R12: the cutscene's compute waits, by packet
+
+Run diag-1 (R7 host, `PSXRS_DIAG_RETIRES=1`) counts every retirement under the packet that
+made it (`c72418ce`). Its machine load was 62 % in the cutscene from the gates beside it, so
+its timings are not used; its counts are.
+
+| Packet: cause: what reached it | Count |
+|---|---|
+| (binding thread) a draw's reads: a run stores there | 2,925 |
+| DrawIndirect: host read: a queued label or copy writes there | 943 |
+| DrawIndirect: label landing: a queued label or copy writes there | 546 |
+| DmaData: runs all in flight | 349 |
+| DispatchDirect: runs all in flight | 111 |
+| EventWriteEos: runs all in flight | 65 |
+| DrawIndirect: host read / label landing: a run stores there | 50 |
+
+**Command thread.** Every one of its read waits is an indirect draw reading its arguments,
+which a DMA copy or label queued behind the compute runs writes. The game builds draw
+arguments on the GPU. These are true read-after-write orders: the draw's request needs its
+count, and for its vertex streams' reach, its index range. Only executing the indirect draw on
+the device from the guest's own buffer would remove them, and then every stream such a draw
+reads would have to be bound in place. That is a change of how a draw is built, not a wait
+rule.
+
+**The run limit's waits** (525) are oldest-run waits of about the runs' device time.
+
+**Binding thread.** Its waits are draws reading vertex bytes a dispatch had just stored
+(skinning): real orders, waited off the command thread since R3.
+
+**Size.** On the merged tree with R3, the cutscene's settles are 100 to 130 ms in 10 s (about
+1 to 1.3 %) and the command thread's drains and waits 1.7 to 1.8 µs a draw. Nothing in this
+breakdown would move the cutscene's frame rate. **R12 is closed with no change.** Executing
+indirect draws on the device is recorded as a possible later item.
+
 ### R6: already in the tree, nothing to build
 
 Lane dispatches already store into device-local scratch and copy back, rather than into
