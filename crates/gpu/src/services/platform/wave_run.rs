@@ -28,8 +28,6 @@ mod batch;
 mod gds;
 #[path = "wave_lane.rs"]
 mod lane;
-#[path = "wave_order.rs"]
-mod order;
 #[path = "wave_queued.rs"]
 mod queued;
 
