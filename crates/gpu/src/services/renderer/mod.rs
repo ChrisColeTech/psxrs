@@ -24,6 +24,7 @@ mod compute_state;
 mod compute_store_orders;
 pub(crate) mod compute_wave;
 pub(crate) mod compute_wave_images;
+mod compute_wave_later;
 mod compute_wave_writes;
 mod degamma;
 mod device;
@@ -108,6 +109,8 @@ pub(crate) struct DeviceRenderer {
     watch: watch::Watch,
     /// A draw queued since the draws were last submitted binds the GDS (`gds_order.rs`).
     gds_draws: bool,
+    /// An image dispatch was handed on to be made later (`compute_wave_later.rs`).
+    later: bool,
     /// What builds programs and pipelines ahead and keeps them across runs (`device.rs`).
     kept: device::Kept,
 }

@@ -111,6 +111,18 @@ impl Binds {
         self.lender.lend_staged(memory, first, second)
     }
 
+    /// Hands `work` to the binding stage behind the draws handed off before it, with its
+    /// state and `memory` (an image dispatch made later, `compute_wave_later.rs`).
+    pub fn hand_off_work(
+        &mut self,
+        memory: &dyn GuestAccess,
+        work: impl FnOnce(&mut BindState, &dyn GuestAccess) -> Result<(), Error> + Send + 'static,
+    ) -> Result<(), Error> {
+        let state = Arc::clone(&self.state);
+        let second = move |memory: &dyn GuestAccess, ()| work(&mut locked(&state), memory);
+        self.lender.lend_staged(memory, |_| Ok(()), second)
+    }
+
     /// Waits for every draw handed off (for `why`, counted), answering the first refused.
     pub fn drain(&mut self, why: &'static str) -> Result<(), Error> {
         self.lender.drain(why)

@@ -59,7 +59,16 @@ impl DeviceRenderer {
             &binary.registers.user_sgprs,
         );
         let (groups, hash) = (dispatch.groups, program.hash);
-        if let Some(count) = super::compute_record::wanted(hash) {
+        let key = (number, binary.registers.workgroup_size, resources);
+        let recorded = super::compute_record::wanted(hash);
+        if recorded.is_none() && self.dispatch_later(&binary, key, groups, memory, hash)? {
+            super::dispatch_trace::dispatched(hash, groups);
+            self.watch.dispatch(hash);
+            return Ok(());
+        }
+        // The wave runner is used here: the image dispatches handed on go first.
+        self.images_recorded()?;
+        if let Some(count) = recorded {
             // What it reads is what the put-off wave dispatches leave.
             self.compute.settle()?;
             let words = (resources, groups);

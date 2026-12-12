@@ -36,19 +36,22 @@ pub(crate) use written::write_levels;
 
 /// What a dispatch of a wave module binds: its images, its samplers by binding, and the
 /// params words (the user data, then each slot's T# and S#).
-struct Bound {
-    images: Vec<DispatchImage>,
-    samplers: Vec<(u32, SamplerSpec)>,
-    params: Vec<u32>,
+pub(super) struct Bound {
+    pub images: Vec<DispatchImage>,
+    pub samplers: Vec<(u32, SamplerSpec)>,
+    pub params: Vec<u32>,
     /// The images it stores to that aren't drawn targets: their memory is written after.
-    written: Vec<Texture>,
+    pub written: Vec<Texture>,
+    /// Each stored slot's index and T#, whose order word the device's target says; filled in
+    /// later when bound with no device (`compute_wave_later.rs`).
+    pub stored: Vec<(usize, Texture)>,
 }
 
 fn refuse<T>(text: String) -> Result<T, Error> {
     Err(Error::Unsupported(text))
 }
 
-fn bound(
+pub(super) fn bound(
     module: &WaveModule,
     user: &[u32],
     guest: &dyn GuestAccess,
@@ -58,8 +61,9 @@ fn bound(
     let mut params = user.to_vec();
     params.resize(PARAM_USER_WORDS as usize, 0);
     let (mut images, mut samplers, mut written) = (Vec::new(), Vec::new(), Vec::new());
+    let mut stored = Vec::new();
     let mut read: kept::Read = Vec::new();
-    for image in &module.images {
+    for (index, image) in module.images.iter().enumerate() {
         if image.short {
             return refuse(format!(
                 "a wave-model image read through a four-word T# at {}",
@@ -85,7 +89,10 @@ fn bound(
         key.address = sampled.unwrap_or(at);
         if image.stored {
             // A stored slot has no S#: its first word is the view's channel order.
-            slot[PARAM_STORE_ORDER_WORD as usize] = wave_order_word(&described, keeps)?;
+            if keeps.is_some() {
+                slot[PARAM_STORE_ORDER_WORD as usize] = wave_order_word(&described, keeps)?;
+            }
+            stored.push((index, described));
         }
         super::wave_tsharps::image(image.binding, &described, sampled, guest);
         let reads = (&mut read, &mut *cache);
@@ -132,13 +139,14 @@ fn bound(
         samplers,
         params,
         written,
+        stored,
     })
 }
 
 #[path = "compute_wave_run.rs"]
 mod run;
 pub(crate) use run::WaveRun;
-use run::dispatch;
+pub(crate) use run::dispatch;
 
 /// Runs the dispatch over guest memory; a module that reads images runs with them held by
 /// the render `device`, which only such a module needs.

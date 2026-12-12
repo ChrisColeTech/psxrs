@@ -9,8 +9,9 @@ use std::sync::Arc;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork};
 use shader::{ShaderBinary, Work, compile_dispatch};
 
+use super::compute_wave_later::Shared;
 use crate::model::Error;
-use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buffers};
+use crate::services::platform::{Binding, Compute, Context, Kind, WaveRunner, run_compute_buffers};
 
 #[path = "compute_state_gds.rs"]
 mod gds;
@@ -33,15 +34,16 @@ pub(super) struct DispatchState {
     pub(super) codes: super::compute_codes::Codes,
     modules: HashMap<Key, DispatchModule>,
     pub(super) compute: Option<Compute>,
-    pub(super) waves: HashMap<Key, Result<shader::WaveModule, String>>,
+    pub(super) waves: HashMap<Key, Result<Arc<shader::WaveModule>, String>>,
     /// The second compiles of wave modules whose images hold integers or have another shape.
-    pub(super) numbered: HashMap<(Key, Numbers), Result<shader::WaveModule, String>>,
-    pub(super) runner: Option<crate::services::platform::WaveRunner>,
+    pub(super) numbered: HashMap<(Key, Numbers), Result<Arc<shader::WaveModule>, String>>,
+    /// Shared with the image dispatches made later, in their order (`compute_wave_later.rs`).
+    pub(super) runner: Option<Shared<WaveRunner>>,
     /// The wave-model runs in flight, as the host sees them, and what each program may write.
     pub(super) flight: Arc<crate::services::platform::WaveFlight>,
     pub(super) plans: super::compute_wave_writes::WritePlans,
     /// The wave model's sampled images' last reads (`wave_texels.rs`).
-    pub(super) texels: super::wave_texels::TexelCache,
+    pub(super) texels: Shared<super::wave_texels::TexelCache>,
     /// The last dispatch may have written guest memory: any but a wave-model run whose program
     /// has no memory write and no stored image (`execution.rs` then keeps the texture reads).
     pub(super) wrote: bool,
@@ -91,8 +93,7 @@ impl DispatchState {
         let size = binary.registers.workgroup_size;
         let key = (number, size, resources);
         self.wrote = true;
-        let lane = super::compute_lane::wanted();
-        if lane && self.lane(&key, binary, groups, (memory, recorder, &mut *before), hash)? {
+        if self.lane_first(&key, binary, groups, (memory, recorder, &mut *before), hash)? {
             return Ok(());
         }
         let waved = match self.wave(&key, binary, groups, (memory, recorder, before), hash)? {

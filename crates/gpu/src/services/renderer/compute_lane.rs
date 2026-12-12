@@ -14,8 +14,9 @@ use shader::{DispatchModule, ShaderBinary, compile_lane};
 use super::compute_lane_for::COMPILES;
 use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
 use super::compute_state::{DispatchState, Key};
+use super::compute_wave_later::held;
 use crate::model::Error;
-use crate::services::platform::{Compute, WaveRunner};
+use crate::services::platform::Compute;
 
 /// The environment variable that sends every dispatch to the wave model.
 const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
@@ -35,6 +36,8 @@ pub(super) struct LaneState {
     /// What each program last ran compiled for: its next dispatch starts there, not planning.
     last: HashMap<Key, LaneFor>,
     told: HashSet<u64>,
+    /// The keys whose last dispatch the lane path refused, which went to the wave model.
+    pub(super) waved: HashSet<Key>,
 }
 
 impl LaneState {
@@ -65,6 +68,27 @@ fn compile(
 }
 
 impl DispatchState {
+    /// `lane`, when the lane path is on. A key it refuses is noted as the wave model's
+    /// (`compute_wave_later.rs` hands only those on).
+    pub(super) fn lane_first(
+        &mut self,
+        key: &Key,
+        binary: &ShaderBinary,
+        groups: [u32; 3],
+        with: super::live_reads::With<'_>,
+        hash: u64,
+    ) -> Result<bool, Error> {
+        if !wanted() {
+            return Ok(false);
+        }
+        let ran = self.lane(key, binary, groups, with, hash)?;
+        match ran {
+            true => self.lane.waved.remove(key),
+            false => self.lane.waved.insert(*key),
+        };
+        Ok(ran)
+    }
+
     /// Runs the dispatch on the lane path: true once it has run (or is recorded to run),
     /// false when the lane path refuses it (the caller goes on to the wave model).
     pub(super) fn lane(
@@ -82,23 +106,16 @@ impl DispatchState {
                 .tell(hash, "guest memory isn't kept as sections here");
             return Ok(false);
         };
+        let runner = self.runner_made()?;
+        let mut runner = held(&runner)?;
+        let texels = Arc::clone(&self.texels);
+        let mut texels = held(&texels)?;
         let DispatchState {
             context,
             compute,
-            texels,
             lane,
-            runner,
-            wave_bank,
-            flight,
             ..
         } = self;
-        let runner = match runner {
-            Some(runner) => runner,
-            empty => {
-                let (bank, flight) = (wave_bank.clone(), Arc::clone(flight));
-                empty.insert(WaveRunner::create(Arc::clone(context), bank, flight)?)
-            }
-        };
         // As the program last ran (its descriptors are checked against it), or planning; then
         // compiled for the T#s' words and the untyped loads' formats, then for the texel
         // numbers (`compute_lane_for.rs`).

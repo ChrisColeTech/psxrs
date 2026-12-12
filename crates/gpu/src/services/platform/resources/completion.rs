@@ -171,9 +171,9 @@ impl Fence {
         match proxy {
             Proxy::Other(fence, serial) => fence.settled(serial),
             Proxy::Pending => false,
-            // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile. An
-            // error is not "signalled": the next `settle` reports it.
             Proxy::Own => {
+                // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile.
+                // An error is not "signalled": the next `settle` reports it.
                 unsafe { self.context.device.get_fence_status(self.handle) }.unwrap_or(false)
             }
         }

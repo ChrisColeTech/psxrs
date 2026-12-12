@@ -16,7 +16,7 @@ pub(crate) struct WaveRun<'a> {
     pub writes: Option<&'a [(u64, u64)]>,
 }
 
-pub(super) fn dispatch<'a>(run: &'a WaveRun<'_>, params: &'a [u32]) -> WaveDispatch<'a> {
+pub(crate) fn dispatch<'a>(run: &'a WaveRun<'_>, params: &'a [u32]) -> WaveDispatch<'a> {
     WaveDispatch {
         key: run.key,
         spirv: &run.module.spirv,

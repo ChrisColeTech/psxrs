@@ -58,6 +58,8 @@ impl WaveRunner {
             flight,
             bank: bank.unwrap_or_else(none),
             lane: None,
+            table: None,
+            moved: false,
             context,
         })
     }
