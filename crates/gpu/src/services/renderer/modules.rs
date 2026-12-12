@@ -80,8 +80,6 @@ pub(super) struct Modules {
     /// Each first-pass module's last second pass (`stages.rs`): the words it was given and
     /// the module they made. The first module is held, so its address names only it.
     pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
-    /// Each stage's last load, reused when a draw's inputs are equal (`stage_reuse.rs`).
-    pub last_stages: super::stages::LastStages,
     /// Where modules are kept across runs (`modules_compile.rs`); `None` keeps none.
     pub store: Option<Arc<ModuleStore>>,
 }
@@ -105,7 +103,6 @@ impl Modules {
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
             seconds: HashMap::new(),
-            last_stages: Default::default(),
             store: None,
         }
     }

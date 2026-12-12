@@ -65,11 +65,6 @@ impl Plan {
                 .collect(),
         }
     }
-    /// Each field's place and how many words it reads there.
-    pub fn paths(&self) -> impl Iterator<Item = (&WordPath, usize)> {
-        self.fields.iter().map(|field| (&field.path, field.count))
-    }
-
     pub fn bindings(plan: &ResourcePlan) -> Self {
         let buffers = plan.buffers.iter().map(|r| (r.location.clone(), 4));
         let images = plan
