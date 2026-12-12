@@ -41,6 +41,11 @@ pub fn write(
         traced_functions: traced_functions()?,
         declarations_per_chunk: false,
         exact_flags: std::env::var_os(compile::EXACT_FLAGS_ENV).is_some(),
+        hooks: super::title_hooks::hooks(
+            &native.manifest.title_id,
+            main_base(native),
+            &translation.functions,
+        ),
     };
     let chunks = emit_chunks(&translation.functions, &options)
         .map_err(|error| LiftError(error.to_string()))?;
@@ -95,6 +100,12 @@ pub fn package_header() -> Result<String, LiftError> {
         "{header}#include \"{}\"\n",
         compile::FUNCTIONS_HEADER
     ))
+}
+
+/// Where the main module is loaded (a title's patch table counts from it).
+fn main_base(native: &relinker::NativePackage) -> u64 {
+    let main = native.manifest.modules.iter().find(|module| module.main);
+    main.map_or(0, |module| module.selected_base)
 }
 
 fn traced_functions() -> Result<std::collections::BTreeSet<u64>, LiftError> {

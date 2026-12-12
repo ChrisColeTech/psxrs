@@ -53,6 +53,13 @@ impl Lander {
     }
 }
 
+impl Lander {
+    /// Whether the thread still lands the writes: it ends on a failure.
+    pub(super) fn serving(&self) -> bool {
+        self.thread.as_ref().is_some_and(|it| !it.is_finished())
+    }
+}
+
 impl Drop for Lander {
     fn drop(&mut self) {
         self.pending.stop();
@@ -66,8 +73,16 @@ impl Drop for Lander {
 /// failure ends the thread: the write is still put off, and the run that lands it reports it.
 fn serve(pending: &Shared, memory: &dyn GuestAccess, events: &GraphicsEvents) {
     while let Some((serial, done)) = pending.oldest() {
+        // A proof that asks for shorter looks (a label's event) is looked at as the device
+        // passes it: yielding first, then sleeping its look.
+        let (look, mut yields) = done.look().map_or((LOOK, 0), |look| (look, 64));
         while !done.is_done() && pending.still_oldest(serial) {
-            std::thread::sleep(LOOK);
+            if yields > 0 {
+                yields -= 1;
+                std::thread::yield_now();
+            } else {
+                std::thread::sleep(look);
+            }
         }
         let landed = pending.land_oldest(serial, memory);
         let raised = landed.and_then(|landed| match landed {

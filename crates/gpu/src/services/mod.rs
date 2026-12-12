@@ -52,7 +52,9 @@ pub use measured::read_kinds::READ_KINDS;
 pub use measured::{start_measuring, take_measures};
 pub use new_targets::{NewTargets, take_new_targets};
 pub use phases::take_phases;
-pub use platform::{LaneBound, execute_compute, execute_copy, execute_lane, execute_wave};
+pub use platform::{
+    LaneBound, execute_compute, execute_copy, execute_lane, execute_wave, gpu_pstate_line,
+};
 pub use present_split::present_split_line;
 pub use renderer::draw_replay::{DrawReplay, DrawRun, execute_draw_record};
 pub use stream_copies::{StreamCopies, take_stream_copies};

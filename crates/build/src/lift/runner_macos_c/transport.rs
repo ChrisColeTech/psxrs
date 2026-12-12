@@ -31,6 +31,9 @@ static int dispatch_traced(uint64_t rip){if(!lx_dispatch_trace){const char*v=get
 void lx_trace_dispatch(Cpu*c){if(lx_dispatch_trace==1||!dispatch_traced(c->rip))return;
  fprintf(stderr,"lift dispatch thread=%llu rip=%llx gpr=",(unsigned long long)current_thread_id(),(unsigned long long)c->rip);
  for(int i=0;i<16;i++)fprintf(stderr,"%s%llx",i?",":"",(unsigned long long)c->gpr[i]);fprintf(stderr,"\n");fflush(stderr);}
+/* A title's hook (translator emit_hook.rs): the player's answer, with the guest's registers. */
+int lx_hook(Cpu*c,uint32_t id){if(!lx_host||!lx_host->hook)return 0;lx_mxcsr_fold(c);
+ int r=lx_host->hook(id,c->gpr);lx_mxcsr_load(c);return r;}
 void lx_trace_instruction(Cpu*c,uint64_t rip,uint64_t flags,uint64_t r0,uint64_t r1,uint64_t r2,
  uint64_t r3,uint64_t r4,uint64_t r5,uint64_t r6,uint64_t r7){(void)c;
  fprintf(stderr,"lift instruction thread=%llu rip=%llx flags=%llx r0=%llx r1=%llx r2=%llx r3=%llx r4=%llx r5=%llx r6=%llx r7=%llx\n",

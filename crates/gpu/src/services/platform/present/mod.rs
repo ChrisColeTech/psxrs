@@ -53,10 +53,11 @@ pub(crate) struct Presenter {
 impl Presenter {
     /// `window` is the player's window handle (or, on Metal, the `CAMetalLayer*`); `None` runs
     /// without a window.
-    pub fn create(window: Option<isize>) -> Result<Self, Error> {
+    /// `kept_tables` asks for PS5 bindless tables (`Context::create_for`).
+    pub fn create(window: Option<isize>, kept_tables: bool) -> Result<Self, Error> {
         // The device `PSXRS_GPU_BUS` names (bus 04 unless set), or the Mac's integrated GPU.
         let index = super::device_order::selected_index()?;
-        let context = Arc::new(Context::create_for(index, window.is_some())?);
+        let context = Arc::new(Context::create_for(index, window.is_some(), kept_tables)?);
         let swapchain = window
             .map(|window| Swapchain::create(&context, window))
             .transpose()?;

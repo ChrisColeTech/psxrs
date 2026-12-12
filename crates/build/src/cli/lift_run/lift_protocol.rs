@@ -29,6 +29,8 @@ mod sampler;
 #[cfg(windows)]
 mod serve;
 #[cfg(windows)]
+mod slot_hooks;
+#[cfg(windows)]
 mod slot_workers;
 #[cfg(windows)]
 mod stop_end;

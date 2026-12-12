@@ -20,9 +20,15 @@ type HostImport = unsafe extern "C" fn(
 pub(super) struct LxHost {
     host_import: HostImport,
     resolve_gfx: GfxResolveFn,
+    hook: HookFn,
 }
 
 type GfxResolveFn = unsafe extern "C" fn(u64, u32, i32) -> i32;
+type HookFn = unsafe extern "C" fn(u32, *mut u64) -> i32;
+
+/// A title's hook at a guest instruction (`lift::title_hooks`): its id and the guest's sixteen
+/// registers, which it may change; `true` continues at the hook's resume address.
+pub type GuestHook = std::sync::Arc<dyn Fn(u32, &mut [u64; 16]) -> bool + Send + Sync>;
 
 /// One import as the image hands it up: the six integer registers, eight vector registers (two
 /// words each), four stack words, the thread pointer and the guest thread's id.
@@ -48,10 +54,31 @@ pub type GfxResolve = Box<dyn Fn(u64, u32, bool) -> bool + Send + Sync>;
 static SERVE: Mutex<Option<Serve>> = Mutex::new(None);
 /// The run's gfx-address resolver, beside `SERVE`.
 static GFX: Mutex<Option<GfxResolve>> = Mutex::new(None);
+/// The run's title hooks, beside `SERVE`.
+static HOOK: Mutex<Option<GuestHook>> = Mutex::new(None);
 
 /// Sets (or, with `None`, clears) the run's gfx-address resolver.
 pub(crate) fn install_gfx(resolve: Option<GfxResolve>) {
     *GFX.lock().unwrap_or_else(PoisonError::into_inner) = resolve;
+}
+
+/// Sets (or, with `None`, clears) the run's title hooks.
+pub(crate) fn install_hook(hook: Option<GuestHook>) {
+    *HOOK.lock().unwrap_or_else(PoisonError::into_inner) = hook;
+}
+
+/// The image's hook callback: the run's hooks on the calling guest thread; none answers 0, so
+/// the guest runs its own code.
+unsafe extern "C" fn hook(id: u32, gpr: *mut u64) -> i32 {
+    // The guard is dropped here: a hook may wait for another guest thread's.
+    let hook = HOOK.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let Some(hook) = hook else {
+        return 0;
+    };
+    // SAFETY: the image passes its `Cpu`'s sixteen registers, which live for the whole call and
+    // which nothing else touches while the guest thread waits in it.
+    let gpr = unsafe { &mut *gpr.cast::<[u64; 16]>() };
+    i32::from(hook(id, gpr))
 }
 
 /// Sets (or, with `None`, clears) the run's answer; the `LxHost` to pass the image.
@@ -60,6 +87,7 @@ pub(super) fn install(serve: Option<Serve>) -> LxHost {
     LxHost {
         host_import,
         resolve_gfx,
+        hook,
     }
 }
 

@@ -77,6 +77,7 @@ impl FrontHost for Host {
                     window: Some(handle),
                     frame_dump: None,
                     pipeline_cache: None,
+                    ps4: false,
                 })
                 .expect("host")
             });

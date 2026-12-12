@@ -25,6 +25,14 @@ impl Host {
         self.executor()?.land(memory)
     }
 
+    /// As `land`, for a command thread with nothing queued. On a device whose labels land by
+    /// event (ISSREF.md item 5) the landing thread lands those not done yet, and this waits
+    /// for none (`Executor::land_idle`).
+    pub fn land_idle(&self, memory: &dyn GuestAccess) -> Result<Vec<GraphicsEvent>, Error> {
+        let by_event = self.lock().is_ok_and(|it| it.context().lands_by_event);
+        self.executor()?.land_idle(memory, by_event)
+    }
+
     /// From here on each end-of-pipe write lands when its draws are done on the device, on a
     /// thread of its own, and its interrupt goes to `events` then (`executor/lander.rs`). For
     /// a command thread, before its runs: asked again with the same two it does nothing.

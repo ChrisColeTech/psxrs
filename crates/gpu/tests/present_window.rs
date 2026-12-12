@@ -91,6 +91,7 @@ fn surfaces_are_presented_linear_and_tiled() {
         window,
         frame_dump: frame_dump.clone(),
         pipeline_cache: None,
+        ps4: false,
     })
     .expect("host");
     println!("graphics: {}", host.describe().expect("describe"));

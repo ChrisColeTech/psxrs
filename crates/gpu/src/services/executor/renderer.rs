@@ -91,6 +91,16 @@ pub trait Renderer {
         Ok(())
     }
 
+    /// `dispatches_done` before a direct draw, which may go behind dispatches made later.
+    fn dispatches_before_draw(&mut self, _memory: &dyn GuestAccess) -> Result<(), Error> {
+        self.dispatches_done()
+    }
+
+    /// The renderer puts a dispatch behind the draws before it: no wait at its packet.
+    fn orders_dispatches(&self) -> bool {
+        false
+    }
+
     /// A packet's write of guest memory after the dispatches put off: true when the device
     /// makes it once they end, in order with them; false when none is put off, and the
     /// executor makes it itself.
@@ -151,9 +161,8 @@ pub trait Renderer {
     }
 }
 
-/// Why the draws before this packet must be done when it runs, if they must: it waits for
-/// something. An end-of-shader write is sent and put off instead, as an end-of-pipe one is
-/// (`operation.rs`).
+/// Why the draws before this packet must be done when it runs: it waits for something. An
+/// end-of-shader write is sent and put off instead, as an end-of-pipe one is (`operation.rs`).
 pub(super) fn needs_draws_done(opcode: u8) -> Option<Flush> {
     match opcode {
         WAIT_REGISTER_OR_MEMORY => Some(Flush::Wait),

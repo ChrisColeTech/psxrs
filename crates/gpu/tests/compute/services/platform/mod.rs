@@ -31,6 +31,8 @@ mod extras;
 mod loader;
 #[path = "../../../../src/services/platform/mesh.rs"]
 mod mesh;
+#[path = "../../../../src/services/platform/patched_driver.rs"]
+mod patched_driver;
 // Only draws keep tables.
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/table_limits.rs"]

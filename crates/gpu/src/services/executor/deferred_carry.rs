@@ -78,6 +78,26 @@ impl Executor {
         self.land_keeping(memory).map(|()| self.take_events())
     }
 
+    /// As `land`, for a command thread with nothing queued; but with `by_event` (labels land
+    /// as the device passes them, ISSREF.md item 5) and a landing thread serving, only the
+    /// writes done land here, waiting for none: that thread lands the rest as they end, and
+    /// the command thread is free for the next run.
+    pub fn land_idle(
+        &mut self,
+        memory: &dyn GuestAccess,
+        by_event: bool,
+    ) -> Result<Vec<GraphicsEvent>, Error> {
+        let serving = self.lander.as_ref().is_some_and(|it| it.serving());
+        if !(by_event && serving && self.pending.is_pending()) {
+            return self.land(memory);
+        }
+        let ordered =
+            Ordered::carrying(memory, Arc::clone(&self.pending)).waiting_for(self.device.clone());
+        let landed = ordered.land_done();
+        self.carry(ordered);
+        landed.map(|()| self.take_events())
+    }
+
     /// As `land`, but the interrupts stay to be taken with the next run's.
     pub fn land_keeping(&mut self, memory: &dyn GuestAccess) -> Result<(), Error> {
         if !self.pending.is_pending() {
@@ -116,6 +136,9 @@ impl Ordered<'_> {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/land_idle.rs"]
+mod idle_tests;
 #[cfg(test)]
 #[path = "tests/device_writes.rs"]
 mod tests;

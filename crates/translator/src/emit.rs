@@ -44,8 +44,10 @@ pub(crate) fn emit_function(
     resume_points: &BTreeSet<u64>,
     traced: bool,
     exact_flags: bool,
+    hooks: &BTreeMap<u64, crate::emit_hook::Hook>,
 ) -> Result<String, TranslateError> {
     let mut labels = crate::emit_resume::labels(function);
+    labels.extend(crate::emit_hook::labels(function, hooks));
     let tables: BTreeMap<u64, JumpTable> = function
         .jump_tables()
         .into_iter()
@@ -100,6 +102,7 @@ pub(crate) fn emit_function(
         // only starts inside a call, and every call already writes the registers, flags and RIP
         // back to `Cpu` (`emit_flow::sync_state`) before it runs.
         out.push_str(&crate::emit_trace::instruction(traced, instruction.ip()));
+        out.push_str(&crate::emit_hook::call(function, hooks, instruction.ip()));
         let lowered = match lowered {
             Lowered::Code(code) => Lowered::Code(crate::flag_live::apply(code, record)),
             other => other,

@@ -30,7 +30,6 @@ pub(super) type Numbers = (
 /// wave model's (`compute_wave.rs`), tried first, and the checked path's.
 pub(super) struct DispatchState {
     pub(super) context: Arc<Context>,
-    pub(super) codes: super::compute_codes::Codes,
     modules: HashMap<Key, DispatchModule>,
     pub(super) compute: Option<Compute>,
     pub(super) waves: HashMap<Key, Result<shader::WaveModule, String>>,
@@ -62,7 +61,6 @@ impl DispatchState {
     pub(super) fn new(context: Arc<Context>) -> Self {
         Self {
             context,
-            codes: Default::default(),
             modules: HashMap::new(),
             compute: None,
             waves: HashMap::new(),

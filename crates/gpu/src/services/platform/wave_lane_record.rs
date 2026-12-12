@@ -14,6 +14,7 @@ use super::copies::{copy_back, copy_in};
 use super::places::Place;
 use super::{LaneDispatch, LaneRan};
 use crate::model::Error;
+use crate::services::platform::wave_order::{Order, Touches};
 
 impl WaveRunner {
     /// Writes `set` for `run` and records it: the batch's command buffer is begun by its first.
@@ -87,6 +88,17 @@ impl WaveRunner {
         }
         let command = stream.command()?;
         stream.count();
+        let by_range = context.orders_by_range;
+        let [reads, writes] = ranges(run);
+        let whole = run.gds.is_some() || run.group.is_some() || !images.is_empty();
+        let touches = Touches {
+            reads: &reads,
+            writes: &writes,
+            whole,
+        };
+        if stream.order.before_lane(by_range, stream.opened, &touches) {
+            between(device, command);
+        }
         copy_in(device, command, scratch, places);
         for image in images.iter_mut() {
             image.before(device, command);
@@ -106,7 +118,9 @@ impl WaveRunner {
         let stored = (run.ranges.iter()).zip(places).filter(|(it, _)| it.stored);
         let back: Vec<&Place> = stored.clone().map(|(_, place)| place).collect();
         copy_back(device, command, scratch, &back);
-        between(device, command);
+        if Order::after_lane(by_range) {
+            between(device, command);
+        }
         // Its writes are bounded by its stored bindings: the host's reads there wait for its
         // run, and the write watch is told of them when it retires (`wave_stream_writes.rs`);
         // its reads by all its bindings, which the host's writes wait for.
@@ -124,6 +138,19 @@ impl WaveRunner {
         })
     }
 }
+
+/// A lane dispatch's read ranges (all its bindings, padded) and stored ones, as the write
+/// watch is told of them below.
+fn ranges(run: &LaneDispatch<'_>) -> [Spans; 2] {
+    let read =
+        |range: &super::LaneRange| (range.address, range.padded.unwrap_or(0).max(range.bytes));
+    let reads = run.ranges.iter().map(read).collect();
+    let stored = run.ranges.iter().filter(|it| it.stored);
+    [reads, stored.map(|it| (it.address, it.bytes)).collect()]
+}
+
+/// Ranges as `(address, bytes)`.
+type Spans = Vec<(u64, u64)>;
 
 fn write_buffer(
     device: &ash::Device,

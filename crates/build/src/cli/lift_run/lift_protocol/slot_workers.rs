@@ -36,6 +36,8 @@ pub(super) struct Shared {
     pub faults: Arc<Faults>,
     pub channel: Channel,
     pub access: Arc<Access>,
+    /// The title's hooks (`slot_hooks`); none answers every hook 0.
+    pub hook: Option<crate::cli::lift_run::frames_ahead::Hook>,
 }
 
 /// A new block for one run of the image, by a name of its own.
@@ -142,6 +144,10 @@ fn handle(
     request: &SlotRequest,
     link: &Arc<dyn Callbacks>,
 ) {
+    if request.index == words::HOOK {
+        super::slot_hooks::answer(slots, slot, request, shared.hook.as_ref(), link);
+        return;
+    }
     let received = transit::now();
     transit::picked(request.request, request.thread, received);
     let memory = (shared.channel.clone(), &shared.access);

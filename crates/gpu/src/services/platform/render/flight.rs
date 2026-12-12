@@ -1,4 +1,5 @@
-//! One pending slot plus the active recording slot: never a third allocation.
+//! The batches sent ahead, each in a slot of its own (at most `SLOTS - 1` besides the
+//! recording one, `slots.rs`), retired oldest first once the device has ended them.
 use super::descriptor_arena::DescriptorArena;
 use super::draw_memory::DrawMemory;
 use super::slots::Slots;
@@ -9,6 +10,8 @@ use crate::services::flushes::{self, Flush};
 use crate::services::phases::{Phase, timed};
 use crate::services::platform::{context::Context, resources::Commands};
 use std::sync::Arc;
+#[path = "label_event.rs"]
+mod label_event;
 #[path = "pass_dump.rs"]
 mod pass_dump;
 
@@ -18,6 +21,8 @@ pub(super) struct Slot {
     descriptors: DescriptorArena,
     draws: Vec<DrawObjects>,
     why: Flush,
+    /// Set at its batch's end when that batch is a label's; reset when the slot is retired.
+    event: Option<Arc<label_event::LabelEvent>>,
 }
 
 impl Slot {
@@ -28,6 +33,7 @@ impl Slot {
             descriptors: DescriptorArena::new(context),
             draws: Vec::new(),
             why: Flush::Full,
+            event: None,
         })
     }
 }
@@ -36,27 +42,15 @@ impl Slot {
 pub(super) struct Flight {
     slots: Slots<Slot>,
     latest: Option<Done>,
+    /// The recording batch's event, swapped with its slot's as its command buffer is.
+    event: Option<Arc<label_event::LabelEvent>>,
 }
 
+#[cfg(test)]
+#[path = "flight_counts.rs"]
+mod flight_counts;
+
 impl RenderDevice {
-    #[cfg(test)]
-    pub(super) fn overlap_counts(&self) -> (u64, u64, usize) {
-        let first = self.held.descriptors.counts;
-        let mut result = (first.created, first.destroyed, self.held.memory.made);
-        for other in self.flight.slots.others() {
-            result.0 += other.descriptors.counts.created;
-            result.1 += other.descriptors.counts.destroyed;
-            result.2 += other.memory.made;
-        }
-        result
-    }
-
-    /// Whether a batch was sent ahead and not yet retired: nothing has waited for it.
-    #[cfg(test)]
-    pub(crate) fn sent_unwaited(&self) -> bool {
-        self.flight.slots.in_flight() > 0
-    }
-
     /// Only PS4 normal draws opt into full-batch overlap. Counted PS5 work stays synchronous.
     pub fn record_overlapped(
         &mut self,
@@ -111,6 +105,8 @@ impl RenderDevice {
         self.batch
             .pass
             .close(&self.context.device, self.commands.buffer);
+        let (event, buffer) = (&mut self.flight.event, self.commands.buffer);
+        let marked = label_event::mark(&self.context, event, buffer, why)?;
         let sent = timed(Phase::Batches, || {
             self.held.streams.send()?;
             // Its submit, which MoltenVK encodes in, on the submit thread (REC-FL change 1).
@@ -124,17 +120,22 @@ impl RenderDevice {
             }
         };
         let done = super::query_completion::checked(done, &self.batch.draws, &self.retention);
+        let done = label_event::proof(marked, done);
         // Slots whose batches are done are retired; the oldest is waited for only when every
         // slot is in flight (docs/waves/W3.md §3).
         self.retire_ready()?;
-        self.flight.slots.exchange(&self.retention, |spare| {
+        let mut event = self.flight.event.take();
+        let exchanged = self.flight.slots.exchange(&self.retention, |spare| {
             std::mem::swap(&mut *self.commands, &mut spare.commands);
             std::mem::swap(&mut self.held.memory, &mut spare.memory);
             std::mem::swap(&mut self.held.descriptors, &mut spare.descriptors);
+            std::mem::swap(&mut event, &mut spare.event);
             spare.draws = self.batch.end();
             spare.why = why;
             flushes::add(why, spare.draws.len());
-        })?;
+        });
+        self.flight.event = event;
+        exchanged?;
         self.flight.latest = Some(done.clone());
         Ok(Some(done))
     }
@@ -175,6 +176,7 @@ impl RenderDevice {
             self.batch.timed.extend(timing);
             let queried = super::ending::queries(&slot.draws);
             retirement::discard(&self.context, slot.commands.buffer)?;
+            slot.event.as_ref().map_or(Ok(()), |event| event.reset())?;
             objects::release(std::mem::take(&mut slot.draws), &mut self.held.parts);
             slot.memory.restart();
             let recycled = slot

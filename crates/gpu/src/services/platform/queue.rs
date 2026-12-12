@@ -53,6 +53,10 @@ pub(crate) struct Queue {
     /// chosen from the driver at the device's creation (`driver_settings::joins_submissions`).
     /// Without, each reservation is its own `vkQueueSubmit`, made at once.
     joins: AtomicBool,
+    /// Whether the driver orders every encoder after the one before it (psxrs's MoltenVK,
+    /// `patched_driver::switch_on`, ISSREF item 1): then a submission signals the timeline
+    /// but does not wait for it on the device.
+    chained: AtomicBool,
 }
 
 /// What an ordered submission waits for and signals: the timeline, the value before it and
@@ -60,13 +64,25 @@ pub(crate) struct Queue {
 pub(crate) type Chain = (vk::Semaphore, u64, u64);
 
 impl Queue {
-    pub fn new(queue: vk::Queue, joins: bool) -> Self {
+    pub fn new(queue: vk::Queue, joins: bool, chained: bool) -> Self {
         Self {
             queue,
             lock: Mutex::new(Order::default()),
             sent: Condvar::new(),
             joins: AtomicBool::new(joins),
+            chained: AtomicBool::new(chained),
         }
+    }
+
+    /// Whether submissions skip the timeline wait (`chained`).
+    pub fn chained(&self) -> bool {
+        self.chained.load(Ordering::Relaxed)
+    }
+
+    /// A test runs both forms on one device.
+    #[cfg(test)]
+    pub fn set_chained(&self, chained: bool) {
+        self.chained.store(chained, Ordering::Relaxed);
     }
 
     /// Whether reserved submissions are held and joined (`joins`).

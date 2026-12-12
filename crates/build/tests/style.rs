@@ -23,7 +23,10 @@ fn collect_sources(dir: &Path, extensions: &[&str], found: &mut Vec<PathBuf>) {
     for entry in entries.flatten() {
         let path = entry.path();
         if path.is_dir() {
-            if path.file_name().is_some_and(|n| n == "target") {
+            // The repository's `/build` is ignored output, such as the MoltenVK checkout that
+            // `scripts/build/moltenvk_mac.sh` builds there: none of it is psxrs's source.
+            let output = path == repo_root().join("build");
+            if output || path.file_name().is_some_and(|n| n == "target") {
                 continue;
             }
             collect_sources(&path, extensions, found);
