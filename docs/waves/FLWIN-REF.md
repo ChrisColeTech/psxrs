@@ -911,7 +911,7 @@ look batch's and the tracker's per-call vectors.
     across draws);
   - **R5b**, the device buffer cache, measured after it.
 
-### R5a result: neutral, reverted (`7c8bdcd6`)
+### R5a result: neutral, reverted (`ac079498`)
 
 Runs r5a-1 to r5a-4, base `4e7a0650` against `8c5cb7b2`, bus 04, load 12 to 21 %.
 
@@ -941,3 +941,30 @@ and 2 (C2, C7 `45984886`), copies on a discrete card every range that:
 That is the reference's design, with a byte limit per workgroup where the reference uses a
 workgroup count. First Light's skinning dispatch (198 groups, 152 KiB stored) is already
 copied. Nothing is left to build, and no A/B is run.
+
+### R11: nothing to change on First Light
+
+- **(a)** No run of this round has a "goes to the wave model" line. Every First Light compute
+  program takes the lane path, so the wave model's software `v_fma_f64` never runs for this
+  title. Its two wrong lanes (FLWIN-STALL) stay a known defect of the wave model alone.
+- **(b)** The RTX 5090's subgroups are fixed at 32, so pinning `requiredSubgroupSize` cannot
+  change anything here. It matters only on a device whose default size is not 32 (RDNA). That
+  device today fails `subgroups::of_32` and turns the subgroup features off. Pinning the size
+  would let such a device use them, which is portability work. Not built in this round, whose
+  goal is First Light's frame rate.
+
+### R8: the stalls are not detiling
+
+`play.py stalls` over the `fine` run (base host, whole run) splits the frames over 100 ms by
+their dominant phase:
+
+| Dominant phase | Frames | What their reads are |
+|---|---|---|
+| the reads phase | 80 | looks 2,306 ms, descriptor reads 1,823 ms, buffer reads 298 ms, textures 631 MB in 80 ms |
+| outside a submit | 9 | textures 286 MB in 182 ms |
+| captures, present, programs | 19 | — |
+
+- Texture bytes are read fast, and the stall frames are spent in the write-watch looks and
+  descriptor reads. R5c targets those.
+- A GPU detiler would take only part of the 182 ms "outside submit" frames' texture work.
+- R8 is not built. If the stalls remain after R5c, it is the item to measure next.
