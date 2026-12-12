@@ -132,7 +132,8 @@ fn dispatch(runner: &mut WaveRunner, binary: &ShaderBinary, key: u64, memory: &M
             compiled,
         };
         let parts = (&mut *runner, &mut cache);
-        match run_lane(parts, &run, (memory, memory), None).expect("run lane") {
+        let mut before = |_: Option<&[(u64, u64)]>| Ok(());
+        match run_lane(parts, &run, (memory, memory), None, &mut before).expect("run lane") {
             Lane::Ran { gpu, .. } => {
                 assert!(gpu.is_none(), "recorded in the open run, not waited for");
                 return;
