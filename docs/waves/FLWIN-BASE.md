@@ -605,3 +605,60 @@ Preflight `duf D:` 1001.9G available, clean branch and no inherited PSXRS switch
   pass. Last baseline bucket 306.750–316.758: 421 flips, 1058.68 draws/flip,
   22.001 ms command, 9.034 direct dispatch, 3.033 bind wait, 1.612 dispatch
   drain (overlaps). Clock approximates swap, not exact job boundaries.
+* **Safety checkpoint. No more launches without review.** E1 on original A,
+  not `103f1d50`: at harness 223.11 s status pipe deadline exceeded. `frames.csv`
+  clock starts +1.139 s; 219.514–224.381 s gap 4866.543 ms including 3772.187 ms
+  batch waits. Second 2174.348 ms gap then 236.179–243.745 s gap 7566.250 ms
+  across step 111 `shot play` (234.25 to next action 244.77); 5384.405 ms reads,
+  10719.593 ms summed looks, no new modules/pipelines on either long row.
+  `py scripts/play.py stalls build/play/20261212-181559-fl60-check 200 250`
+  calls the latter capture-associated, not causal. Host load 63, 86, 85% at
+  218.95/229.67/244.81; workspace clippy concurrent (71504 → 70700,
+  `cargo clippy --workspace --locked --all-targets -- -D warnings`, 1800 s, 0).
+  Don't infer a TDR or GPU execution time. No VK_ERROR/device loss or matching
+  Display/nvlddmkm/DxgKrnl System event found. `sceKernelUsleep` on thread 20
+  also took 4446 ms. Require CPU isolation for next safety diagnosis.
+* Supervision slip: historical gap noticed after recovery; confirmed deadline in
+  steps and stopped by verified `play_control.pipe(67744,'quit',5)` at +269.19 s,
+  **not at 223.11**. Need live independent timeout notification while supervising.
+  Reply `quitting`, detach 1797117629.247 before DestroyWindow .325, player 0,
+  harness 1 (130/175 steps, 35 captures; 32 F6 faults, plus status errors at
+  manual end). Confirmed zero remaining tree including conhost 69416. SHA unchanged.
+  No other title grants spent. No speed result. Owned HWND 16385552 DPI 96,
+  `owned-early.png` title, `owned-story.png` dark pier railing and figures,
+  `review.png` final 20 game shots. Shot 034 reticle left of flashlight above
+  dock; next view turns away. No verified objective change or traversal. Test
+  short aim/hold at light before walking only after review (Mac hypothesis).
+* `game/lift-run.log` 437 bytes, opening only, last write at launch. No proof
+  of child status. `cli/play/run.rs:56,96` writes opening then truncates and
+  rewrites at worker end. `run/host.rs:27` awaits only panel and presentation;
+  `closing.rs:38` joins the detach worker, not lift-run. Plausible loss of final
+  evidence (including Mac zero-byte report); coordinate append and bounded
+  completion with continued message pumping separately from lifecycle ordering.
+* Diagnostic lead: `play_buckets.py` on 200–250 s gives 163 flips in
+  211.313–224.381, 27.049 ms/flip BatchWaits (~4409 ms) but matching `batch
+  times` only 406 ms draw waited plus 331 ms wave waited. These are different
+  scopes. `executor/deferred.rs:97`, `platform/render/{flight.rs:69,168,
+  batch.rs:103}` vs `platform/resources/{command_submit.rs:57,fence_state.rs:68}`:
+  isolate handover/lock, fence and query times before concluding a device stall.
+  Coordinate these paths, `renderer/request_reads.rs`, `platform/lent_memory.rs`
+  and `cli/play/{run.rs,run/host.rs,closing.rs}` with Mac. For strict fail-fast,
+  `scripts/play_lift_run.py:62` currently logs one missed status and continues;
+  propose opt-in stop on first missed established status plus lag watchdog.
+  Next proposed grant after review only: E1 `fl60-hostsync` on 02 430 s outer,
+  relink corrected host/image and record hashes, no concurrent build or test.
+* Lead confirmed Windows owns `cli/play/run.rs` and `run/host.rs`. `game/run.log`
+  front clock ctl quit 269.10, close request 269.12, detached/closed 269.25.
+  Follow-up: keep cancel_host_wait, panel.close and async detach progressing;
+  poll lift-run completion inside the existing 20 s front deadline, join only
+  finished worker, preserve both runtime and detach errors. Both front loops
+  abort on close error/timeout: do not conflate a logged guest error with a
+  failed detach. Mac context only: `runner_macos_c/transport.rs::lx_ending`
+  sets halted=1 and main_ended for main; `entry.rs:21` uses main_ended to skip
+  a diagnostic, but :91 still returns 1 for a continuing halted guest.
+  `single_process.rs:99–110` forwards it and `backend_run.rs:50–55` reports
+  stop first, otherwise nonzero halt. Completing the log could expose that
+  error; no inference from DONE alone, no Mac edits.
+* CPU gate `cargo test --workspace --locked --quiet`, TEMP/TMP=target, 1800 s,
+  67016 → 11352, exit 0: 8985 passed, 43 ignored, 0 failed (`target/fl60-tests.{log,err}`).
+  Synthetic fault stderr expected. CPU and player trees gone. GPU stopped for lead.
