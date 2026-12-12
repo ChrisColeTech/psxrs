@@ -108,22 +108,7 @@ impl Surface {
             Arrangement::Linear { .. } => return self.read_linear(bytes, level),
             Arrangement::Macro { .. } | Arrangement::Micro => {}
         }
-        let size = self.element_bytes as usize;
-        let elements = level.columns as usize * level.rows as usize * level.slices as usize;
-        let mut out = Vec::with_capacity(elements * size);
-        for slice in 0..level.slices {
-            for y in 0..level.rows {
-                for x in 0..level.columns {
-                    let place = level.offset + self.element_offset(level, [x, y, slice], swizzle);
-                    let place = place as usize;
-                    let element = bytes.get(place..place + size).ok_or_else(|| {
-                        Error::Request(format!("a surface's element is past its end: {place:#x}"))
-                    })?;
-                    out.extend_from_slice(element);
-                }
-            }
-        }
-        Ok(out)
+        self.read_elements(bytes, level, swizzle)
     }
 
     /// As `read_level`, for a linear surface: each row's elements are side by side in memory
