@@ -34,8 +34,6 @@ impl Renderer for DeviceRenderer {
     /// the queue orders what comes after them, and the host's reads wait for them only where
     /// they may write (`device_writes`). No draw is handed off while a run is open: a dispatch
     /// waits for the draws before it, and this comes before the draws after it.
-    /// An image dispatch made later (`compute_wave_later.rs`) is not waited for here: what
-    /// comes after it reaches the device behind it through the binding stage and the recorder.
     fn dispatches_done(&mut self) -> Result<(), Error> {
         self.compute.send()
     }
@@ -48,7 +46,6 @@ impl Renderer for DeviceRenderer {
 
     fn after_dispatches(&mut self, write: QueuedWrite) -> Result<bool, Error> {
         self.binds.drain("a queued write")?;
-        self.images_recorded()?;
         self.before_queued(&write)?;
         self.compute.after(write)
     }
@@ -58,7 +55,6 @@ impl Renderer for DeviceRenderer {
     }
 
     fn finish(&mut self, why: Flush) -> Result<(), Error> {
-        self.images_recorded()?;
         let mut state = self.binds.now("a finish")?;
         crate::services::platform::because("batch finish");
         self.compute.settle()?;
@@ -112,7 +108,6 @@ impl Renderer for DeviceRenderer {
     /// A DMA packet's write to the Global Data Share: every draw before it is done (so nothing
     /// is using the host mapping), then the bytes go into the one device GDS.
     fn gds_write(&mut self, offset: u64, bytes: &[u8]) -> Result<(), Error> {
-        self.images_recorded()?;
         self.binds.now("a GDS transfer")?.live.clear();
         crate::services::platform::because("gds");
         self.compute.settle()?;
@@ -123,7 +118,6 @@ impl Renderer for DeviceRenderer {
     /// A packet that consumes the GDS: every draw before it is done, then the bytes the shaders
     /// left are read back from the device's one buffer.
     fn gds_read(&mut self, offset: u64, bytes: &mut [u8]) -> Result<(), Error> {
-        self.images_recorded()?;
         self.binds.now("a GDS transfer")?.live.clear();
         crate::services::platform::because("gds");
         self.compute.settle()?;
@@ -132,14 +126,14 @@ impl Renderer for DeviceRenderer {
     }
 
     /// GNM's compute dispatches (`compute.rs`), once the draws before them have read their
-    /// memory (`binds.now` there): a dispatch's run may write it. An image dispatch that
-    /// writes none is made later, behind them (`compute_wave_later.rs`).
+    /// memory: a dispatch's run may write it.
     fn dispatch(
         &mut self,
         registers: &Registers,
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
+        self.binds.drain("a dispatch")?;
         // A dispatch may write guest memory, on the device or after it ends: the draws that
         // read it live where it stores go to the queue first (`LiveReads::before_dispatch`,
         // asked once its stores are known), and each submission waits there for the one

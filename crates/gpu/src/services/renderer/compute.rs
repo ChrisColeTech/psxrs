@@ -59,16 +59,7 @@ impl DeviceRenderer {
             &binary.registers.user_sgprs,
         );
         let (groups, hash) = (dispatch.groups, program.hash);
-        let key = (number, binary.registers.workgroup_size, resources);
-        let recorded = super::compute_record::wanted(hash);
-        if recorded.is_none() && self.dispatch_later(&binary, key, groups, memory, hash)? {
-            super::dispatch_trace::dispatched(hash, groups);
-            self.watch.dispatch(hash);
-            return Ok(());
-        }
-        // The wave runner is used here: the image dispatches handed on go first.
-        self.images_recorded()?;
-        if let Some(count) = recorded {
+        if let Some(count) = super::compute_record::wanted(hash) {
             // What it reads is what the put-off wave dispatches leave.
             self.compute.settle()?;
             let words = (resources, groups);
@@ -80,9 +71,7 @@ impl DeviceRenderer {
         super::dispatch_trace::dispatched(hash, groups);
         self.watch.dispatch(hash);
         // The draws before it were made before it began (`execution.rs`).
-        let lane = super::compute_lane::wanted() && !self.compute.lane.waved.contains(&key);
-        let why = if lane { "a lane dispatch" } else { "a wave dispatch" };
-        let mut state = self.binds.now(why)?;
+        let mut state = self.binds.now("a dispatch")?;
         let (live, recorder) = (&mut state.live, &self.recorder);
         let mut before = |stored: Option<&[(u64, u64)]>| live.before_dispatch(stored, recorder);
         let with: super::live_reads::With<'_> = (memory, recorder, &mut before);

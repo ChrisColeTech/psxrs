@@ -12,13 +12,12 @@ use shader::{ImageShape, ShaderBinary, TexelNumber, WaveModule};
 
 use super::compute_state::{DispatchState, Key, Numbers, refused};
 use super::compute_wave_images::{WaveRun, run_wave};
-use super::compute_wave_later::held;
 use super::stages::words_at;
 use super::textures::integer_formats::texel_number;
 use crate::constants::tiling::{IMAGE_1D_ARRAY, IMAGE_2D_ARRAY};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
-use crate::services::platform::Compute;
+use crate::services::platform::{Compute, WaveRunner};
 
 #[path = "compute_wave_store.rs"]
 mod store;
@@ -73,99 +72,109 @@ impl DispatchState {
         // The wave model, and the checked path after it, may write guest memory anywhere:
         // the draws that read it as they run go to the queue first.
         before(None)?;
-        let module = match self.wave_module(key, binary, memory)? {
-            Ok(module) => module,
-            Err(refusal) => return Ok(Some(refusal)),
+        let DispatchState {
+            context,
+            compute,
+            waves,
+            numbered,
+            runner,
+            texels,
+            wrote,
+            store,
+            wave_bank,
+            flight,
+            plans,
+            ..
+        } = self;
+        let compile = |binary: &ShaderBinary| {
+            store::compile(store.as_deref(), binary, key.2)
+                .map_err(|error| format!("the wave model refuses it: {error}"))
         };
+        let compiled = waves.entry(*key).or_insert_with(|| compile(binary));
+        let mut module = match compiled {
+            Ok(module) => &*module,
+            Err(refusal) => return Ok(Some(refusal.clone())),
+        };
+        // Images of integer texels, or of another shape than their instructions say: compiled
+        // again for what each T# says, as a draw's are.
+        let user = &binary.registers.user_sgprs;
+        // Its T#s are read from guest memory a dispatch in flight may write: the host's read
+        // waits for it there (`platform/wave_flight.rs`).
+        let numbers = texel_numbers(module, user, memory)?;
+        if !numbers.0.is_empty() || !numbers.1.is_empty() {
+            let wanted = (*key, numbers);
+            let compiled = numbered.entry(wanted.clone()).or_insert_with(|| {
+                let mut binary = binary.clone();
+                (
+                    binary.registers.texel_numbers,
+                    binary.registers.image_shapes,
+                ) = wanted.1;
+                compile(&binary)
+            });
+            module = match compiled {
+                Ok(module) => module,
+                Err(refusal) => return Ok(Some(refusal.clone())),
+            };
+        }
         let sections = memory.sections().ok_or_else(|| {
             let text = "the wave model reads guest memory by address, which isn't kept as \
                         sections here";
             refused(hash, text.to_owned())
         })?;
-        let runner = self.runner_made()?;
-        let mut runner = held(&runner)?;
-        let texels = Arc::clone(&self.texels);
-        let mut texels = held(&texels)?;
-        let writes = self.plans.writes(key, binary, memory)?;
+        let runner = match runner {
+            Some(runner) => runner,
+            empty => {
+                let bank = wave_bank.clone();
+                empty.insert(WaveRunner::create(
+                    Arc::clone(context),
+                    bank,
+                    Arc::clone(flight),
+                )?)
+            }
+        };
+        let writes = plans.writes(key, binary, memory)?;
         let gds = match module.uses_gds {
             true => {
-                let compute = match &mut self.compute {
+                let compute = match compute {
                     Some(compute) => compute,
-                    empty => empty.insert(Compute::create(Arc::clone(&self.context))?),
+                    empty => empty.insert(Compute::create(Arc::clone(context))?),
                 };
                 Some(compute.gds_buffer()?)
             }
             false => None,
         };
+        super::shader_dump::dump(hash, "compute", &module.spirv);
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        // A second compile's pipeline is its own: its texels' numbers and its images' shapes.
+        module
+            .images
+            .iter()
+            .for_each(|image| (image.number, image.shape).hash(&mut hasher));
+        super::wave_time::named(hasher.finish(), hash);
         let run = WaveRun {
-            module: &module,
-            key: pipeline_key(key, &module, hash),
+            module,
+            key: hasher.finish(),
             user: &binary.registers.user_sgprs,
             groups,
             gds,
             writes: writes.as_deref(),
         };
-        let parts = (&mut *runner, &mut *texels);
         let ran = match module.images.is_empty() {
-            true => run_wave(parts, &run, (memory, sections), None),
+            true => run_wave((runner, texels), &run, (memory, sections), None),
             false => {
                 let mut device = recorder.device()?;
-                run_wave(parts, &run, (memory, sections), Some(&mut device))
+                run_wave(
+                    (runner, texels),
+                    &run,
+                    (memory, sections),
+                    Some(&mut device),
+                )
             }
         };
         ran.map_err(|error| refused(hash, format!("the wave model's run: {error}")))?;
         let stores = module.images.iter().any(|image| image.stored);
-        self.wrote = module.writes_memory || stores;
+        *wrote = module.writes_memory || stores;
         Ok(None)
     }
-
-    /// The program's wave module, compiled once per key, and again for what its T#s say where
-    /// its images hold integers or have another shape than their instructions: the wave
-    /// compiler's refusal when it refuses.
-    pub(super) fn wave_module(
-        &mut self,
-        key: &Key,
-        binary: &ShaderBinary,
-        memory: &dyn GuestAccess,
-    ) -> Result<Result<Arc<WaveModule>, String>, Error> {
-        let (store, waves) = (&self.store, &mut self.waves);
-        let compile = |binary: &ShaderBinary| {
-            let compiled = store::compile(store.as_deref(), binary, key.2);
-            let compiled = compiled.map_err(|error| format!("the wave model refuses it: {error}"));
-            compiled.map(Arc::new)
-        };
-        let module = match waves.entry(*key).or_insert_with(|| compile(binary)) {
-            Ok(module) => Arc::clone(module),
-            Err(refusal) => return Ok(Err(refusal.clone())),
-        };
-        // Its T#s are read from guest memory a dispatch in flight may write: the host's read
-        // waits for it there (`platform/wave_flight.rs`).
-        let numbers = texel_numbers(&module, &binary.registers.user_sgprs, memory)?;
-        if numbers.0.is_empty() && numbers.1.is_empty() {
-            return Ok(Ok(module));
-        }
-        let wanted = (*key, numbers);
-        let compiled = self.numbered.entry(wanted.clone()).or_insert_with(|| {
-            let mut binary = binary.clone();
-            let registers = &mut binary.registers;
-            (registers.texel_numbers, registers.image_shapes) = wanted.1;
-            compile(&binary)
-        });
-        Ok(compiled.clone())
-    }
-}
-
-/// The name of a wave module's pipeline across dispatches: its key, and a second compile's
-/// texels' numbers and images' shapes. Told to the wave timeline with the program's `hash`.
-pub(super) fn pipeline_key(key: &Key, module: &WaveModule, hash: u64) -> u64 {
-    super::shader_dump::dump(hash, "compute", &module.spirv);
-    let mut hasher = DefaultHasher::new();
-    key.hash(&mut hasher);
-    module
-        .images
-        .iter()
-        .for_each(|image| (image.number, image.shape).hash(&mut hasher));
-    let named = hasher.finish();
-    super::wave_time::named(named, hash);
-    named
 }

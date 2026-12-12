@@ -70,7 +70,6 @@ impl DeviceRenderer {
             compute,
             watch: watch::Watch::default(),
             gds_draws: false,
-            later: false,
             kept,
         })
     }

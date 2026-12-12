@@ -15,9 +15,6 @@ pub(super) fn waits_for_reads(opcode: u8, body: &[u32]) -> bool {
         INDEX_TYPE | INDEX_BASE | INDEX_BUFFER_SIZE | NUM_INSTANCES => false,
         DRAW_INDEX_2 | DRAW_INDEX_OFFSET_2 | DRAW_INDEX_AUTO => false,
         DRAW_INDIRECT | DRAW_INDEX_INDIRECT => false,
-        // A dispatch waits in the renderer, which knows whether it writes what a draw reads:
-        // one that writes no guest memory is made behind the draws (`compute_wave_later.rs`).
-        DISPATCH_DIRECT => false,
         // Only an occlusion dump writes; other events don't touch memory.
         EVENT_WRITE => written(opcode, body).is_some(),
         // A transfer into registers or the GDS writes no guest memory (the GDS waits itself).

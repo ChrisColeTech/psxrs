@@ -67,9 +67,6 @@ pub(crate) struct WaveRunner {
     /// Where a new module's pipeline comes from: built at boot, or made then.
     bank: Arc<WaveBank>,
     lane: Option<lane::LaneParts>, // lane dispatches' pipelines, sets, rings (`wave_lane.rs`)
-    /// The page table `follow` made last, and whether it moved since the last run.
-    table: Option<(vk::Buffer, u64)>,
-    moved: bool,
 }
 
 impl WaveRunner {
@@ -79,42 +76,19 @@ impl WaveRunner {
         &mut self,
         run: &WaveDispatch<'_>,
         sections: &dyn GuestSections,
-        images: WaveImages<'_, '_>,
-        defer: bool,
-    ) -> Result<(), Error> {
-        self.follow(sections)?;
-        self.run_followed(run, images, defer)
-    }
-
-    /// Makes the page table of the guest's memory as `sections` holds it, for the next
-    /// `run_followed` (a dispatch made later on another thread: `compute_wave_later.rs`).
-    pub fn follow(&mut self, sections: &dyn GuestSections) -> Result<(), Error> {
-        let moved = !self.memory.current(sections);
-        // The page table changes: nothing may use it.
-        if moved {
-            super::because("memory moved");
-            self.settle()?;
-        }
-        self.table = Some(self.memory.sync(sections)?);
-        self.moved |= moved;
-        Ok(())
-    }
-
-    /// As `run`, over the page table `follow` made last.
-    pub fn run_followed(
-        &mut self,
-        run: &WaveDispatch<'_>,
         (images, samplers): WaveImages<'_, '_>,
         defer: bool,
     ) -> Result<(), Error> {
         self.fits(run)?;
         let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
         let alone = !defer || !images.is_empty() || wave_time::alone();
-        let table = self
-            .table
-            .ok_or_else(|| Error::Driver("no wave page table".into()));
-        let (table, table_bytes) = table?;
-        let moved = std::mem::take(&mut self.moved);
+        let moved = !self.memory.current(sections);
+        // The page table changes: nothing may use it.
+        if moved {
+            super::because("memory moved");
+            self.settle()?;
+        }
+        let (table, table_bytes) = self.memory.sync(sections)?;
         watch.mark(wave_time::Phase::Synced);
         let mut kinds = vec![(PARAMS_BINDING, PARAMS, 1), (MAP_BINDING, STORAGE, 1)];
         kinds.push((STATUS_BINDING, STORAGE, 1));

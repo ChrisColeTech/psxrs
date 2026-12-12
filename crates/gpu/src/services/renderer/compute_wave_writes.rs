@@ -15,10 +15,10 @@ use os::GuestAccess;
 use shader::{Class, DescriptorKind, Generation, Operand, ShaderBinary, WordPath};
 
 use super::compute_state::{DispatchState, Key};
-use super::compute_wave_later::held;
 use super::stages::words_at;
 use crate::model::Error;
 use crate::services::executor::QueuedWrite;
+use crate::services::platform::WaveRunner;
 
 /// The mnemonics' beginnings of the wave model's writes of guest memory by V#, and by address.
 const BUFFER_WRITES: [&str; 3] = ["buffer_store", "tbuffer_store", "buffer_atomic"];
@@ -112,19 +112,15 @@ impl WritePlans {
 impl DispatchState {
     /// Runs the wave-model dispatches put off (`platform/wave_stream.rs`) to their end.
     pub(super) fn settle(&mut self) -> Result<(), Error> {
-        let Some(runner) = &self.runner else {
-            return Ok(());
-        };
-        held(runner)?.settle().map(drop)
+        self.runner
+            .as_mut()
+            .map_or(Ok(()), |it| it.settle().map(drop))
     }
 
     /// Sends the wave-model dispatches put off, waiting for nothing: the host's own reads of
     /// what they may write wait for them (`platform/wave_flight.rs`).
     pub(super) fn send(&mut self) -> Result<(), Error> {
-        let Some(runner) = &self.runner else {
-            return Ok(());
-        };
-        held(runner)?.send()
+        self.runner.as_mut().map_or(Ok(()), WaveRunner::send)
     }
 
     /// A packet's write after the dispatches put off, made in order by the device: false when
@@ -138,10 +134,9 @@ impl DispatchState {
             QueuedWrite::Gds(_) => Some(self.gds_buffer()?),
             _ => None,
         };
-        let Some(runner) = &self.runner else {
+        let Some(runner) = &mut self.runner else {
             return Ok(false);
         };
-        let mut runner = held(runner)?;
         match write {
             QueuedWrite::Gds(write) => match gds {
                 Some(gds) => runner.gds(gds, write),
@@ -158,7 +153,7 @@ impl DispatchState {
 
     /// What the writes queued after the dispatches leave at `address` (`WaveRunner`).
     pub(super) fn queued_word(&self, address: u64) -> Option<Option<u32>> {
-        held(self.runner.as_ref()?).ok()?.queued_word(address)
+        self.runner.as_ref()?.queued_word(address)
     }
 }
 
