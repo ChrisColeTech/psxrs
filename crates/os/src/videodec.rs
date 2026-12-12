@@ -3,9 +3,7 @@
 //! height (16). The host bounds the decoder (`services/platform/videodec_*`); the HLE that
 //! calls it is `startup_videodec`.
 //!
-//! reference-matched: shadPS4 `libraries/videodec/videodec.h` (the structs), `videodec.cpp`
-//! (`QueryResourceInfo`'s sizes), `videodec_impl.cpp:36-131` (`Decode`), `video_utils.cpp:15-47`
-//! (the NV12 copy).
+//! reference-matched: the structs, `QueryResourceInfo`'s sizes, `Decode` and the NV12 copy.
 
 mod bits;
 mod h264;
@@ -34,7 +32,8 @@ pub struct Picture {
 
 /// The host's H.264 decoder for one stream, fed Annex-B access units. A host may hand its
 /// pictures back in decode order, one per access unit (VideoToolbox does);
-/// [`in_display_order`] puts them in the order the console's decoder gives them.
+/// [`in_display_order`] puts them in the order the console's decoder gives them. Media
+/// Foundation already gives them in display order.
 pub trait VideoDecoder: Send {
     /// Decodes one access unit, filling `frame` with NV12 at the padded pitch and height.
     /// `None`: no picture is ready yet (the decoder buffers for reordering).
@@ -51,6 +50,12 @@ pub trait VideoDecoder: Send {
 
     /// Back to the start: the parameter sets are kept.
     fn reset(&mut self);
+
+    /// Whether the pictures already come out in display order (Media Foundation reorders them
+    /// itself); such a decoder is not put behind [`in_display_order`].
+    fn display_order(&self) -> bool {
+        false
+    }
 }
 
 /// The host's decoders.
@@ -66,7 +71,7 @@ pub fn in_display_order(host: Box<dyn VideoDecoder>) -> Box<dyn VideoDecoder> {
     Box::new(reorder::DisplayOrder::new(host))
 }
 
-/// This machine's video decoder (`VideoToolbox` on macOS).
+/// This machine's video decoder (`VideoToolbox` on macOS, Media Foundation on Windows).
 pub fn videodec_host() -> Arc<dyn VideoDecoderHost> {
     crate::services::platform::videodec::host()
 }
