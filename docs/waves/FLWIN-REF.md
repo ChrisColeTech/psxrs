@@ -1300,6 +1300,42 @@ Same rules and grants. Each issue is fixed, not only diagnosed, in this order.
 Measured as before: fps, median, p95, p99 per window; frames over 250 ms; µs a draw per stage;
 the dispatch timer; load. A kept change's picture is checked on bus 02.
 
+### F1 first A/B: the lighting cut is not the cause, and it gains in the cutscene
+
+Runs nocut1, cut1, nocut2 and cut2: the merged `ebe7cee0` host, interleaved, with
+`PSXRS_DIAG_NO_CUT=1` (no cut) against the default (cut). Load was 9 to 36 %, except cut2, where
+the machine went to 75 to 99 % from 105 s on (another agent's builds). Its cutscene's last third
+and its pier are starved, so they are not compared.
+
+| Run | Cut | Cutscene fps (dispatch µs) | Pier fps (draws), dispatch µs | Pier µs a draw: looks; reads + binds |
+|---|---|---|---|---|
+| nocut1 | off | 24.5 (41.5) | 23.8 (2,559 heavy), 63.8 | 8.8; 8.0 + 1.7 |
+| cut1 | on | **26.3** (43.2) | 39.0 (1,287), 67.1 | 7.9; 7.8 + 1.6 |
+| nocut2 | off | 24.4 (42.7) | 27.2 (2,060 heavy), 63.3 | 9.0; 8.3 + 1.7 |
+| cut2 | on | 19.1 (49.5, starved) | starved | — |
+
+- **The dispatch timer is 63 to 67 µs at the pier with or without the cut,** so the cut is
+  not what raised it.
+- **The cutscene is about +1.8 fps with the cut,** so the cut stays.
+- **What the dispatch timer holds now.** The binding stages' drain at each dispatch
+  (`binds.drain("a dispatch")`). At the pier the `bind drains:` lines give 506 to 613 drains
+  at dispatches a 10 s, waiting 537 to 635 ms, over 40,000 dispatches. That is 13 to 16 µs a
+  dispatch of waiting for the binding stages to finish the draws queued before it: their
+  backlog, met at the dispatch.
+- About half the rise from 29 to 34 µs is therefore not the dispatch's own work. The rest is
+  measured against WAIT-FL's submission changes below.
+
+### A hang at about 97 s (profile run `prof`, base host)
+
+- The player's frames stopped at 3,707 (about 97 s) and never resumed: GPU 0 %, the control
+  pipe unanswered.
+- The harness quit it at 129 s. The presentation could not detach within 20 s, and the
+  process ended by its handle (exit `0xC0000409`).
+- Machine load was 75 to 81 % at the time, from another agent's builds.
+- No stack was taken: the process was gone when it was looked at.
+- From here on every run goes through a catcher that samples the player's threads with cdb
+  the moment it stops answering (`ab2.sh`). F3 reproduces it with that.
+
 ### Movies on Windows (lead's question): refused, no decoder
 
 **They do not play.** Windows has no video decoder: `os/src/services/platform/videodec_gone.rs`
