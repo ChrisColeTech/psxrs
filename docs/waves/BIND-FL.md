@@ -124,3 +124,63 @@ the batched looks) **16.2**, `gpu-binds` (stage B: reads, binds, the recorder ha
 1.00, bind-waits **7.00** (12.04), batch-waits 11.32, programs 7.00, textures 7.92. Watch check
 line: 0 disagreements. The capture sheet's pier frames match (the later frames differ in where
 the walk's camera was, as between any two walks). Kept.
+
+### Step 2: one look per texture range a frame while its pages stay armed (`fa46f612`): reverted
+
+Built: the page guard counts, per 64-page block, every disarm (a write's fault, an import,
+a mapping or protection change) and every device write the renderer reports.
+`GuestAccess::armed_writes(range)` gives the sum, with the layout, only when every page of
+the range is armed. It is asked through `Ordered`, as a look is. The looking stage kept a
+texture look's answer when that value was the same before and after the look. A later use of
+the range in the same frame (between presents) took a derived answer with no look while the
+value still held. Tests: a CPU write between two draws of one frame is seen by the second,
+covered with real faults (`page_guard`), against the tracker, and at the looking stage.
+docs/09 §6.2 carried the new contract.
+
+Walk `bind-2-frame` (run `20261212-065917-bind-2-frame`): pier median **45.9 ms** (45.5 to
+46.3), the same as step 1. 23.1 M texture uses took a kept answer (4.4 M answers kept, about 5
+uses each). Even so, `gpu-looks` stayed at 16.3 ms busy (16.2). Each use now asks
+`Ordered::before` and the guard's armed bits in place of the tracker's look, and on the Mac the
+tracker's look was small (1.6 ms a frame). Rows: looks 11.81, reads 9.12, bind-waits 7.45,
+batch-waits 11.22. Watch check: 0 disagreements. Reverted (`7e8b002f`): the pier was not
+shorter. docs/09 §6.2 is back to its old contract.
+
+**Why neither stage's work sets the pier now.** At 45.9 ms no thread is near full: guest
+render 25 to 29 ms, `gpu-binds` 23, the command thread and the recorder 20 each, `gpu-looks`
+16. GPU time in submitted batches is about 28 ms a frame (`batch times`, windows 22 to 40:
+28.3 at the base, 27.9 at step 1). The frame is the chain of waits between them, not one
+thread's work. Per frame, the command thread waits 11.2 ms for sent batches over 24 batches
+and 7.0 ms for the binding threads over 12 drains.
+
+### Step 3: indirect draws on the device: not built
+
+This is a cutscene item, not the pier's (see step 0).
+
+## Final (`7e8b002f`: the code of step 1)
+
+Gates on the final tree: fmt, clippy `-D warnings`, workspace tests with `PSXRS_SPIRV_VAL`
+(7,936 passed, 0 failed, 41 ignored), the style test: all passed.
+
+| | base (`bind-0-base`) | final (`bind-final`) |
+|---|---:|---:|
+| pier ms (windows 22 to 40, median) | 49.4 | **45.7** (44.9 to 46.1); repeat `bind-final-b` 45.9 |
+| command thread busy ms a frame | 33.4 | 20.5 |
+| binding thread(s) busy | 22.7 | `gpu-binds` 23.9, `gpu-looks` 15.3 |
+| recorder busy | 16.9 | 20.0 |
+| guest render busy | 31.6 | 25.9 |
+| lift-run busy | 18.5 | 18.5 |
+| GPU ms of batches a frame | 28.3 | 27.8 |
+| bind-waits / batch-waits ms a frame | 2.24 / 9.36 | 7.25 / 11.23 |
+
+Watch check on the final walk: 0 disagreements (textures, streams, buffers). The capture
+sheets match the base. Walk `bind-final` ended "failed" on one thing: `lift guest halted
+(exit 1)` at the quit, after all 49 steps (`closed: quit, exit code 0`). The same line is in
+`psxrs/build/play/20261211-103905-g9-walk` from before this wave. The repeat
+`bind-final-b` completed with no fault, so it is an intermittent at the quit, not this
+wave's.
+
+**Slip: shared target directory.** Release builds in a second worktree (`psxrs-bind-gate`,
+which used the same target dir) and in this one share cargo fingerprints. A file edited
+before a build in the other tree is not rebuilt. Before the `bind-2-frame` build, cargo
+reported the binary fresh, and it held step 1's code. It was caught by checking the binary's
+strings and fixed by touching the changed files. Every walked binary was checked this way.
