@@ -27,6 +27,9 @@ pub(in super::super) trait Protection: Send + Sync {
     fn set_plain(&self, first: u64, count: u64, plain: bool);
     /// How many armed pages a write has disarmed so far.
     fn writes(&self) -> u64;
+    /// The device wrote the run (`track_report.rs`), and with every page armed, what moved.
+    fn wrote(&self, first: u64, count: u64);
+    fn armed_writes(&self, first: u64, count: u64) -> Option<u64>;
 }
 
 /// A layout no later one equals: a change was under way.

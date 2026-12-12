@@ -148,7 +148,11 @@ fn textures(
         // Each use of a texture takes its own answer, so one used twice is looked at twice.
         let kept = spent(Span::KeptLookups, || kept(&key));
         let since = texture_watch::since(kept.as_ref(), count);
-        looks.push((key.address, count, since));
+        // Or an answer of this frame that still holds, with no look (`look_frame.rs`).
+        let look = (key.address, count, since);
+        if !pool.kept_look(memory, look) {
+            looks.push(look);
+        }
         pool.words().found((texture, shape), (set_up, kept));
     }
 }

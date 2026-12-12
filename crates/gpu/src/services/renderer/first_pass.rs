@@ -14,6 +14,7 @@ use os::watch::Stamp;
 
 use super::draw_words::{DrawPart, DrawWords};
 use super::look_batch::{Answers, Look, LookBatch};
+use super::look_frame::FrameLooks;
 use super::pool::Pool;
 use crate::services::kept::KeyMap;
 
@@ -40,6 +41,11 @@ pub(super) trait FirstPass {
     fn words(&mut self) -> &mut DrawWords;
     /// Makes the draw's looks, in one call.
     fn batch(&mut self, memory: &dyn GuestAccess, looks: Vec<Look>);
+    /// Answers a texture's `look` with no look, when an answer of this frame still holds
+    /// (the looking stage's, `look_frame.rs`); `false`: it goes in the batch.
+    fn kept_look(&mut self, _memory: &dyn GuestAccess, _look: Look) -> bool {
+        false
+    }
 }
 
 impl FirstPass for Pool {
@@ -86,6 +92,8 @@ pub(super) struct Looking {
     /// The ranges this draw asked a stamp for, and which kept ranges they are.
     asked: Vec<(Kept, Range)>,
     pub ends: Arc<Mutex<IndexEnds>>,
+    /// Texture answers kept for the frame (`look_frame.rs`).
+    frame: FrameLooks,
 }
 
 /// A draw's first pass, made on the looking stage, for its reads on the other.
@@ -100,6 +108,7 @@ impl Looking {
         self.words.clear();
         self.looks.begin();
         self.asked.clear();
+        self.frame.begin(crate::services::phases::presents());
     }
 
     /// The draw's first pass, made: what its reads take, and the stamps its answers give to
@@ -141,6 +150,12 @@ impl FirstPass for Looking {
     }
     fn batch(&mut self, memory: &dyn GuestAccess, looks: Vec<Look>) {
         self.looks.batch(memory, looks);
+        self.frame.answered(memory, self.looks.answers());
+    }
+    fn kept_look(&mut self, memory: &dyn GuestAccess, look: Look) -> bool {
+        let kept = self.frame.take(memory, look);
+        kept.map(|watched| self.looks.answer(look, watched))
+            .is_some()
     }
 }
 

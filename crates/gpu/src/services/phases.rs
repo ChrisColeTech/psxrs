@@ -165,10 +165,19 @@ pub(crate) fn pipeline_created() {
     MADE[1].fetch_add(1, Ordering::Relaxed);
 }
 
+/// Presents made so far: the frames that ended (`renderer/look_frame.rs`).
+static PRESENTS: AtomicU64 = AtomicU64::new(0);
+
+/// The frames that have ended so far.
+pub(crate) fn presents() -> u64 {
+    PRESENTS.load(Ordering::Acquire)
+}
+
 /// Does `work` and adds its time to `phase`.
 pub(crate) fn timed<T>(phase: Phase, work: impl FnOnce() -> T) -> T {
     if matches!(phase, Phase::Present) {
         measured::flip();
+        PRESENTS.fetch_add(1, Ordering::AcqRel);
     }
     TOTALS.timed(phase, 1, work)
 }

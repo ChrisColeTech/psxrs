@@ -108,6 +108,10 @@ impl GuestAccess for Access {
         }
     }
 
+    fn armed_writes(&self, address: u64, length: u64) -> Option<os::watch::Armed> {
+        self.track.as_ref()?.armed_writes(address, length)
+    }
+
     fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
         self.track.as_ref()?.written_since(address, length, since)
     }

@@ -49,6 +49,7 @@ mod kept_tables;
 pub(crate) mod list_trace;
 mod live_reads;
 mod look_batch;
+mod look_frame;
 mod module_key;
 mod modules;
 mod null_image;

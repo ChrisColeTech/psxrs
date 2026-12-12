@@ -45,6 +45,14 @@ pub trait GuestAccess: Send + Sync {
         None
     }
 
+    /// When every page of `[address, address + length)` is armed by the write watch: what can
+    /// have changed it (`watch::Armed`). A later call that gives the same value means no byte of
+    /// it was written since this one, by the CPU, the device or a mapping change. `None`: a
+    /// page is not armed, or memory can't say. Not a look: it reports and arms nothing.
+    fn armed_writes(&self, _address: u64, _length: u64) -> Option<watch::Armed> {
+        None
+    }
+
     /// The sections guest memory lives in, when it is kept as sections.
     fn sections(&self) -> Option<&dyn sections::GuestSections> {
         None

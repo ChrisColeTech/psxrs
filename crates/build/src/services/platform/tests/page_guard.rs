@@ -104,6 +104,38 @@ fn another_thread_s_write_is_taken_too() {
     }
 }
 
+/// `armed_writes` (`writes.rs`, `docs/waves/BIND-FL.md`): a real write's fault moves the
+/// count of its block before the write lands, so an armed range's value never stays across it.
+#[test]
+fn a_write_to_an_armed_range_moves_its_count_and_a_disarm_ends_it() {
+    let _one = ONE.lock().unwrap_or_else(|poison| poison.into_inner());
+    let (base, guard) = guarded();
+    guard.set_plain(0, PAGES, true);
+    assert_eq!(guard.armed_writes(0, 8), None, "not armed yet");
+    guard.arm(0, 8);
+    let before = guard.armed_writes(0, 8).expect("armed");
+    assert_eq!(guard.armed_writes(0, 8), Some(before));
+    write(base, 3, 7);
+    assert_eq!(read(base, 3), 7);
+    assert_eq!(guard.armed_writes(0, 8), None, "page 3 is writable now");
+    guard.arm(0, 8);
+    let after = guard.armed_writes(0, 8).expect("armed again");
+    assert_ne!(after, before, "the fault moved the count");
+    guard.wrote(5, 1);
+    let device = guard
+        .armed_writes(0, 8)
+        .expect("the device's write leaves it armed");
+    assert_ne!(device, after);
+    guard.disarm(6, 1);
+    guard.arm(0, 8);
+    assert_ne!(
+        guard.armed_writes(0, 8),
+        Some(device),
+        "a disarm moved it too"
+    );
+    assert_eq!(guard.armed_writes(0, PAGES + 1), None, "past the window");
+}
+
 #[test]
 fn runs_are_consecutive_wanted_pages() {
     let wanted = |page: u64| page != 3 && page != 4 && page != 8;

@@ -26,6 +26,16 @@ impl Watched {
     }
 }
 
+/// What can have changed a range whose pages the write watch has all armed (read-only, so a
+/// CPU write faults): the count of its pages' disarms and device writes, and the layout. Two
+/// equal values, the first taken while every page was armed, mean no byte of the range was
+/// written between them (`GuestAccess::armed_writes`, `docs/waves/BIND-FL.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Armed {
+    pub writes: u64,
+    pub layout: u64,
+}
+
 /// What a write watch can't see for itself: the device's own writes of guest memory, made
 /// through memory it imported (no CPU write faults), and its imports. The macOS run's tracker
 /// (protection-based, docs/13 §3.3) registers one; with none, telling it does nothing.

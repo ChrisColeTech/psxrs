@@ -1,5 +1,6 @@
 use super::*;
 use crate::services::completion::Completion;
+use os::watch;
 use std::sync::{Arc, Mutex};
 
 #[derive(Default)]
