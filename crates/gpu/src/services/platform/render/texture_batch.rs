@@ -29,6 +29,7 @@ pub(super) struct Staged {
 impl Textures {
     /// The image of each texture, in order: kept ones, and the rest made anew in chunks.
     pub fn images(&mut self, textures: &[&TextureSpec]) -> Result<Vec<Arc<Image>>, Error> {
+        self.uploads.release_done()?;
         let mut found: Vec<Option<Arc<Image>>> = Vec::with_capacity(textures.len());
         let mut staged = Vec::new();
         let mut bytes = Vec::new();
@@ -160,32 +161,33 @@ impl Textures {
         let mut staging = HostBuffer::create(&self.context, bytes.len() as u64, source)?;
         staging.bytes_mut()[..bytes.len()].copy_from_slice(bytes);
         let device = &self.context.device;
-        let images = &mut *staged;
-        self.commands.run(None, None, |buffer| {
-            let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
-            for it in images.iter_mut() {
-                it.image.transition(buffer, writing);
-                // SAFETY: the staging buffer holds every region's tight rows, the image is in
-                // the transfer layout and each region is one of its whole levels.
-                unsafe {
-                    device.cmd_copy_buffer_to_image(
-                        buffer,
-                        staging.buffer,
-                        it.image.image,
-                        writing,
-                        &it.regions,
-                    );
-                }
-                it.image
-                    .transition(buffer, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+        // Sent, not waited for (`texture_uploads.rs`): the queue orders the draws after it.
+        let buffer = self.uploads.begin()?;
+        let writing = vk::ImageLayout::TRANSFER_DST_OPTIMAL;
+        for it in staged.iter_mut() {
+            it.image.transition(buffer, writing);
+            // SAFETY: the staging buffer holds every region's tight rows, the image is in the
+            // transfer layout and each region is one of its whole levels.
+            unsafe {
+                device.cmd_copy_buffer_to_image(
+                    buffer,
+                    staging.buffer,
+                    it.image.image,
+                    writing,
+                    &it.regions,
+                );
             }
-            Ok(())
-        })?;
+            it.image
+                .transition(buffer, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL);
+        }
+        let mut sent = Vec::with_capacity(staged.len());
         for it in staged.drain(..) {
             let image = Arc::new(it.image);
             self.hold(textures[it.index], &image);
-            found[it.index] = Some(image);
+            found[it.index] = Some(Arc::clone(&image));
+            sent.push(image);
         }
+        self.uploads.send(staging, sent)?;
         bytes.clear();
         Ok(())
     }

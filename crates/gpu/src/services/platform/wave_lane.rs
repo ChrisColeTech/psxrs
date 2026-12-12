@@ -82,13 +82,19 @@ impl WaveRunner {
         defer: bool,
     ) -> Result<Result<LaneRan, String>, Error> {
         let alone = !defer || super::super::wave_program_times::wanted();
-        // The pieces may move (nothing in flight may use them), or it runs alone.
-        if alone || !self.memory.current(sections) {
-            because(if alone { "lane alone" } else { "memory moved" });
+        if alone {
+            because("lane alone");
             self.settle()?;
         }
+        // Pieces whose memory moved go once nothing in flight uses them (the runs in flight
+        // are waited for then, and only then); a lane module binds no page table, and new
+        // pieces need no wait.
+        let flight = std::sync::Arc::clone(&self.flight);
+        self.memory.follow(sections, &mut || {
+            because("memory moved");
+            flight.retire().map(drop)
+        })?;
         // Only the pieces its ranges reach: a lane module reads no other memory.
-        self.memory.follow(sections)?;
         for range in run.ranges {
             let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
             self.memory.reach(range.address, bytes)?;

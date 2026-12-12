@@ -97,8 +97,10 @@ impl WaveMemory {
 
     /// Follows the guest's committed memory, moving only what changed, and answers the page
     /// table's buffer and bytes: every piece imported, as the wave model reads any address.
+    /// Its caller has waited for the runs in flight when the sections moved (`current`): the
+    /// table may change anywhere.
     pub fn sync(&mut self, sections: &dyn GuestSections) -> Result<(vk::Buffer, u64), Error> {
-        self.follow(sections)?;
+        self.follow(sections, &mut || Ok(()))?;
         self.fill()?;
         let table = match &self.table {
             Some(table) => table,
@@ -131,8 +133,14 @@ impl WaveMemory {
     }
 
     /// Removes the pieces whose memory moved since the last generation seen, and cuts the
-    /// live sections again; imports nothing. Nothing in flight may use the pieces it removes.
-    pub fn follow(&mut self, sections: &dyn GuestSections) -> Result<(), Error> {
+    /// live sections again; imports nothing. Nothing in flight may use the pieces it removes:
+    /// `settle` waits for the runs in flight first, and only when one is removed (a new
+    /// section moves none, and a cutscene's maps then cost no wait).
+    pub fn follow(
+        &mut self,
+        sections: &dyn GuestSections,
+        settle: &mut dyn FnMut() -> Result<(), Error>,
+    ) -> Result<(), Error> {
         let generation = sections.generation();
         if self.generation == Some(generation) {
             return Ok(());
@@ -159,6 +167,7 @@ impl WaveMemory {
             .map(|(at, _)| *at)
             .collect();
         if !moved.is_empty() {
+            settle()?;
             // The memory there may be another mapping now: no import made before is reused.
             forget_shared();
             self.straddles.clear();
