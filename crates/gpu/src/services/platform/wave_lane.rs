@@ -117,7 +117,8 @@ impl WaveRunner {
             let parts = self.parts()?;
             let key = (run.key, kinds.clone());
             if !parts.pipelines.contains_key(&key) {
-                let objects = self.bank.take(run.spirv, &kinds)?;
+                let spirv = super::super::wave_swap::swapped(run.spirv);
+                let objects = self.bank.take(&spirv, &kinds)?;
                 self.parts()?.pipelines.insert(key.clone(), objects);
             }
             let parts = self.parts()?;
