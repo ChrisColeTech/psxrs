@@ -34,8 +34,6 @@ pub(super) struct Shell {
     pub traced: Option<[u32; 3]>,
     /// What the draw's textures over targets of two floats are checked against.
     pub sampled: Sampled,
-    /// Its first pass, when the looks stage made it (`first_pass.rs`, FLWIN-REF L3).
-    pub first: Option<super::first_pass::FirstPass>,
 }
 
 impl Shell {
@@ -175,7 +173,6 @@ impl DeviceRenderer {
             gds,
             traced,
             sampled,
-            first: None,
         }))
     }
 }

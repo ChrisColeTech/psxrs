@@ -16,8 +16,8 @@ use shader::{BufferResource, ImageResource, ImageShape};
 use super::bindings::{self, fixed, index_range, unindexed};
 use super::bound::{Device, target_read};
 use super::bound_buffer;
-use super::first_pass::FirstPassState;
 use super::look_batch::Look;
+use super::pool::Pool;
 use super::stages::Stage;
 use super::texture_reads::texture_watch;
 use super::vertex_range::{Fetch, Reach};
@@ -31,13 +31,13 @@ pub(super) fn look_once(
     (vertex, pixel): (&Stage, &Stage),
     memory: &dyn GuestAccess,
     (device, robust): (Device<'_>, bool),
-    pool: &mut impl FirstPassState,
+    pool: &mut Pool,
 ) {
     let mut looks = Vec::new();
     let ends = match index_range(draw) {
         Some((at, kind)) => {
-            looks.push((at.0, at.1, pool.stream_since(at)));
-            pool.index_ends(at, kind)
+            looks.push((at.0, at.1, pool.streams.since(at)));
+            pool.kept_index_ends(at, kind)
         }
         None => Some(unindexed(draw)),
     };
@@ -49,7 +49,7 @@ pub(super) fn look_once(
     for stage in [vertex, pixel] {
         textures(stage, memory, device, pool, &mut looks);
     }
-    pool.looks().batch(memory, looks);
+    pool.looks.batch(memory, looks);
 }
 
 /// Each vertex stream's range as `bindings::streams` will read it, when the draw's `reach`
@@ -58,11 +58,11 @@ fn streams(
     vertex: &Stage,
     memory: &dyn GuestAccess,
     (reach, robust): (Option<Reach>, bool),
-    pool: &mut impl FirstPassState,
+    pool: &mut Pool,
     looks: &mut Vec<Look>,
 ) {
     let plan = &vertex.module.stream_reads;
-    let words = pool.words().prepare(plan, &vertex.user_data, memory);
+    let words = pool.draw_words.prepare(plan, &vertex.user_data, memory);
     let Some(reach) = reach else {
         return;
     };
@@ -83,11 +83,10 @@ fn streams(
         };
         ranges.push((view.address + range.start, range.length));
     }
-    drop(values);
     // A range once: a later stream of the same range shares the first one's bytes, or looks
     // since the stamp the first one's read kept, which no look here can have.
     for at in ranges {
-        let look = (at.0, at.1, pool.stream_since(at));
+        let look = (at.0, at.1, pool.streams.since(at));
         if !looks.contains(&look) {
             looks.push(look);
         }
@@ -100,12 +99,12 @@ fn textures(
     stage: &Stage,
     memory: &dyn GuestAccess,
     (is_target, kept, host, _): Device<'_>,
-    pool: &mut impl FirstPassState,
+    pool: &mut Pool,
     looks: &mut Vec<Look>,
 ) {
     let plan = &stage.module.resources;
     let words = pool
-        .words()
+        .draw_words
         .prepare(&stage.module.reads, &stage.user_data, memory);
     // A buffer under the card's copy limit is copied (`bound.rs`); one it stores to is not.
     let copied = |(words, buffer): (Option<&[u32]>, &BufferResource)| {
@@ -131,7 +130,7 @@ fn textures(
         .map_while(described)
         .collect();
     for at in buffers {
-        let look = (at.0, at.1, pool.buffer_since(at));
+        let look = (at.0, at.1, pool.buffers.since(at));
         if !looks.contains(&look) {
             looks.push(look);
         }
@@ -140,7 +139,7 @@ fn textures(
         if target_read(&texture, is_target(texture.address).is_some()) {
             continue;
         }
-        let Ok(set_up) = pool.words().set_up(&texture, shape) else {
+        let Ok(set_up) = pool.draw_words.set_up(&texture, shape) else {
             break;
         };
         let (key, _, count) = set_up;
@@ -148,7 +147,7 @@ fn textures(
         let kept = spent(Span::KeptLookups, || kept(&key));
         let since = texture_watch::since(kept.as_ref(), count);
         looks.push((key.address, count, since));
-        pool.words().found((texture, shape), (set_up, kept));
+        pool.draw_words.found((texture, shape), (set_up, kept));
     }
 }
 

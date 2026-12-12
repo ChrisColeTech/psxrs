@@ -53,11 +53,9 @@ pub(crate) enum Phase {
     BindWaits,
     /// The binding thread's work on a draw outside its reads: recording it, its checks.
     Binds,
-    /// The looks stage's first pass of a draw (`renderer/first_pass.rs`, FLWIN-REF L3).
-    Looks,
 }
 
-const NAMES: [&str; 22] = [
+const NAMES: [&str; 21] = [
     "programs",
     "reads",
     "textures",
@@ -79,7 +77,6 @@ const NAMES: [&str; 22] = [
     "hand-offs",
     "bind-waits",
     "binds",
-    "looks",
 ];
 
 /// Each phase's count and nanoseconds.
