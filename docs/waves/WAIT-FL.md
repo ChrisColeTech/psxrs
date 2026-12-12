@@ -147,12 +147,49 @@ batch-waits 4.7 ms a frame against 5.5. In the sample the command thread's retir
 fell from 2.2 to 1.1 ms a frame, and its waits for the present's submit (1.5 to 2.7) and for
 label batches sent (2.4 to 2.9) rose by as much: the wait moved, reverted.
 
+### 4. A host access waits for the run it needs (item 2, the lead's send-back): reverted
+
+`365214ad` (reverted in `55a4691a`). The runs' writes were kept per run as well as together
+(`Planned`); a host access (a host read or write, a draw's looks and reads, a label landing)
+waited for the newest run that reaches it, through that run's own place in the queue, the
+runs after it and the open run left in flight. What the runs taken back wrote was told to
+the write watch from the status' page log as far as their plans reach; the oldest run taken
+back at the run limit was told the same way. "Wave alone" needs its own run, the newest:
+unchanged. Host writes reach every wave-model run (it may read any memory), so those still
+retired whole. Tests: `Planned` (5 unit tests), a device test that a read waits for the
+second-newest run and leaves the open run unsent and the stream unretired.
+
+Walk `wait-4-runs` (run `20261212-085930-wait-4-runs`, stopped by PID once window 41 was
+written; watch check 0 disagreements): pier **46.6 ms** (46.3 to 46.8) against 45.5; wave
+settles 388 a window against 410, 1,030 ms against 1,132.
+
+Why, read with a new diagnostic (`f3d87d02`, `PSXRS_DIAG_GPU_GAPS=1`: each waited
+submission's first and last device timestamp, laid end to end per interval). Walk
+`wait-4-gaps` (same code, with it and `PSXRS_DIAG_RETIRES=1`; pier 46.5), window 30: 8,328
+submissions (39 a frame), device busy 5,951 ms and idle 4,031 ms of 10 s, about 19 ms idle a
+frame, in short gaps of ~0.5 ms before nearly every submission:
+
+| Idle before (window 30) | ms | gaps | ms a frame |
+|---|---|---|---|
+| full batches | 1,304 | 2,072 | 6.2 |
+| wave runs | 1,153 | 2,886 | 5.4 |
+| end of pipe | 660 | 636 | 3.1 |
+| target replaced | 597 | 1,428 | 2.8 |
+| end of shader / live read | 316 | 793 | 1.5 |
+
+Metal's command queue thread spends about 57 % of the sample in
+`-[IOGPUMetalCommandQueue _submitCommandBuffers:count:]` (the kernel's submit). The device
+waits for each next submission, not behind a retirement: removing waits on the host does not
+feed it while every submission costs a gap. The per-run retirement is correct and shorter on
+settles, but the frame is not shorter, so it is reverted (the falsifier).
+
 ## Result
 
-No change is kept: each of the three removed the wait it aimed at on the command thread and
-the frame stayed within the base's spread (45.5; 46.1, 45.9, 45.7). The waits on that thread
-are mostly the same device and binding backlog met at the next point that needs it. The
-next step this points to is not another wait removed but the image dispatch recorded in its
-place on the recorder's thread (step 1's finding), or less work on the binding stages and
-the recorder, so the backlog the command thread meets is shorter. Raising no capacity was
-right: no retirement or batch-wait was for a full stream or slot.
+No wait change is kept: each of the four removed the wait it aimed at and the frame did not
+shorten (45.5; 46.1, 45.9, 45.7, 46.6). Kept: the retire-cause table (`9a201027`) and the
+gap diagnostic (`f3d87d02`), both off unless asked for. The device is idle about 19 ms a
+frame in ~0.5 ms gaps, one before nearly each of 39 submissions a frame. The next change
+this points to is fewer submissions a frame: a wave run sent in the same submission as the
+draw batch after it (15 runs a frame each pay a gap now), and the image dispatch recorded in
+its place on the recorder's thread (step 1's finding). No capacity was raised: no
+retirement or batch-wait was for a full stream or slot.
