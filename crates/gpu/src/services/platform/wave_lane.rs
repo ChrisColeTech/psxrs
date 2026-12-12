@@ -24,6 +24,8 @@ pub(super) use parts::LaneParts;
 
 #[path = "wave_lane_copies.rs"]
 mod copies;
+#[path = "wave_lane_kept.rs"]
+mod kept;
 #[path = "wave_lane_parts.rs"]
 mod parts;
 #[path = "wave_lane_places.rs"]
@@ -147,7 +149,9 @@ impl WaveRunner {
         }
         let set =
             set.ok_or_else(|| Error::Driver("no lane descriptor set after a settle".into()))?;
-        let places = self.places(run);
+        // The run it records into, begun now: a copy kept for binding again is that run's.
+        let opened = self.open_run()?;
+        let places = self.places(run, opened);
         let ran = self.record(run, (set, &kinds), &places, (images, samplers))?;
         let gpu = match alone {
             true => {

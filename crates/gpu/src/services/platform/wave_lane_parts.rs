@@ -13,6 +13,7 @@ use super::super::super::context::{Context, vk_error};
 use super::super::super::resources::{HostBuffer, LocalBuffer};
 use super::super::super::wave_bank::Kinds;
 use super::super::super::wave_stream::{RUNS, SLOTS};
+use super::kept::Kept;
 use crate::model::Error;
 
 /// The sets one pool holds: as many as the stream's runs hold dispatches (`wave_stream.rs`),
@@ -42,6 +43,8 @@ pub(in crate::services::platform) struct LaneParts {
     sets: u32,
     storage_align: u64,
     uniform_align: u64,
+    /// The open run's copies its later dispatches bind again (`wave_lane_kept.rs`).
+    pub kept: Kept,
 }
 
 impl LaneParts {
@@ -105,6 +108,7 @@ impl LaneParts {
             sets: 0,
             storage_align: limits.min_storage_buffer_offset_alignment.max(4),
             uniform_align: limits.min_uniform_buffer_offset_alignment.max(4),
+            kept: Kept::default(),
         })
     }
 
@@ -160,6 +164,7 @@ impl LaneParts {
 
     /// Frees every set and slot: the device has finished the dispatches that used them.
     pub fn reset(&mut self) -> Result<(), Error> {
+        self.kept.clear();
         if self.sets == 0 {
             return Ok(());
         }
