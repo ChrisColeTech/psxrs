@@ -719,4 +719,24 @@ The step is inside the base's own spread, so by its own falsifier (the pier's me
 fall) it is not kept; its cost was a core kept busy. The wave's 1.9 ms was measured on
 `8f471196`, before the draw wave.
 
+**DEV5-FL (2026-12-12, roadmap WP4; branch `dev5`, merged; `docs/waves/DEV5-FL.md`).** By the
+wave's traces at 285 and 345 s: render passes 19.18 and 18.63 to 14.26 and 14.53 ms, the
+lighting lane 8.84 and 8.71 to about 7.7, image copies 3.60 and 3.51 to 3.25 and 3.31, the
+device busy 34.25 and 33.25 to 29.14 and 29.45 ms a frame (budget 16.7). Kept: a draw record
+and replay bench (`21486deb`; within 6% a draw of the game, used for differences of 15% or
+more); one `OpArrayLength` a buffer at entry and each buffer load in a block entered only
+inside its range (`a7f3082e`, every module of every stage; bench colour digests equal); a
+depth target a draw only tests against keeps its copy (`f7a0af20`); a draw that samples a
+shared copy of its depth continues the pass (`5d498c35`). Lead's gate, with `macos`
+(`03c54a81`) merged in and one test of the wave's fitted to the merged `StreamBytes`: fmt,
+clippy, 7,732 tests with 0 failed, style. Walks back to back, each `"success": true` with
+no runtime faults, pier windows 22 to 40: the wave 49.7 to 50.3 (cold), 49.5 to 50.3 and
+49.7 to 50.7 ms; `macos` between them 54.8 to 55.6 ms (`acc-dev5-base`). Sheets of
+`acc-dev5-b` and `acc-dev5-base` read side by side: title, loading, both faces, the pier;
+the same. Open from the wave: the pass step joined 17 passes a frame where about 9 were
+expected, the others not named; five `platform::render` device tests fail on MoltenVK and
+were not run on the base; `PSXRS_DIAG_DRAW_BURST` did not help and is still in the code;
+KosmicKrisp not run. Next, named by the wave: stores, atomic updates and guest or shared words
+still use the two-select guard (the lighting lane and the dispatches).
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
