@@ -14,6 +14,8 @@ fn closing_before_first_graphics_call_never_creates_a_device_or_surface() {
 #[test]
 fn closing_waits_for_a_job_that_asks_for_the_device() {
     let graphics = create(Some(-1));
+    let registry = Arc::new(os::Registry::default());
+    graphics.stop_registry_on_close(&registry);
     graphics.attach_memory(Arc::new(NoMemory));
     graphics.queue.attach_events(Arc::new(|_| Ok(())));
     let active = graphics.queue.active().unwrap().unwrap();
@@ -32,9 +34,9 @@ fn closing_waits_for_a_job_that_asks_for_the_device() {
             );
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        asking
-            .send(inside.host().err().map(|error| error.kind))
-            .unwrap();
+        let error = inside.host().err().map(|error| error.kind);
+        // A stopped import can end main immediately, while close still waits on this job.
+        asking.send((error, registry.lifecycle_stopped())).unwrap();
         Ok(())
     };
     active.thread.push(Box::new(job)).unwrap();
@@ -47,7 +49,7 @@ fn closing_waits_for_a_job_that_asks_for_the_device() {
     assert_eq!(done.recv_timeout(wait).expect("closed in time"), Ok(()));
     assert_eq!(
         answered.recv_timeout(wait).unwrap(),
-        Some(os::LIFECYCLE_STOP)
+        (Some(os::LIFECYCLE_STOP), true)
     );
     assert!(graphics.host.get().is_none());
 }

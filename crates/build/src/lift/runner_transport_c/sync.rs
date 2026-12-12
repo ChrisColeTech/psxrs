@@ -74,18 +74,16 @@ static uint64_t sync_lock(uint64_t m,uint64_t id,int call,uint64_t deadline){vol
   DWORD ms=sync_left(deadline);if(!ms)return SY_TIMEDOUT;uint64_t t=current_thread_id();if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);
   sync_wait_on(w,&old,8,ms<LX_SYNC_SLOW?ms:LX_SYNC_SLOW);slept=1;
   if(!told&&GetTickCount64()-since>=LX_SYNC_SLOW){told=1;sync_slow("mutex",m,(uint64_t)*w,(uint64_t)old,m,(uint64_t)*w);}}}
-/* G44's watch: the first refused unlocks, with the word (a title asserts on one). */
-static void sync_refused(uint64_t id,uint64_t m,uint64_t word){static volatile LONG shown;if(InterlockedIncrement(&shown)>32)return;char text[192];DWORD wrote;
- int n=snprintf(text,sizeof text,"lift image: mutex unlock refused 80020001 by the image (F6): thread %llu mutex %llx word %llx\n",(unsigned long long)id,(unsigned long long)m,
-  (unsigned long long)word);WriteFile(GetStdHandle(STD_ERROR_HANDLE),text,(DWORD)n,&wrote,0);}
 /* Not the owner (or free): EPERM. A recursive one held again is released once. */
-static uint64_t sync_unlock(uint64_t m,uint64_t id){volatile LONG64*w=sync_word(m);if(((uint64_t)*w&LX_SYNC_OWNER)!=id)return SY_PERM;
+static uint64_t sync_unlock(uint64_t m,uint64_t id,Cpu*c){volatile LONG64*w=sync_word(m);uint64_t word=(uint64_t)*w;
+ if((word&LX_SYNC_OWNER)!=id){if(c)note_unlock(c,id,m,SY_PERM,word);return SY_PERM;}
+ if(c&&relock.m==m)note_unlock(c,id,m,0,word);
  if(*sync_depth(m)>1){(*sync_depth(m))--;return 0;}*sync_depth(m)=0;LONG64 was=InterlockedExchange64(w,0);
  if((uint64_t)was&LX_SYNC_CONTENDED)sync_wake_one((PVOID)w);return 0;}
 /* The caller must hold the mutex (EPERM). It lets go of it fully, sleeps until a signal changes
    the sequence or the deadline passes (ETIMEDOUT), and holds it again at its depth either way. */
 static uint64_t sync_wait(uint64_t cv,uint64_t m,uint64_t id,uint64_t deadline){if(((uint64_t)*sync_word(m)&LX_SYNC_OWNER)!=id)return SY_PERM;
- volatile LONG*seq=(volatile LONG*)(guest_base+cv+LX_SYNC_WORD);LONG seen=*seq;uint32_t depth=*sync_depth(m);*sync_depth(m)=1;sync_unlock(m,id);
+ volatile LONG*seq=(volatile LONG*)(guest_base+cv+LX_SYNC_WORD);LONG seen=*seq;uint32_t depth=*sync_depth(m);*sync_depth(m)=1;sync_unlock(m,id,0);
  uint64_t result=0;int told=0;ULONGLONG since=GetTickCount64();
  while(*seq==seen){DWORD ms=sync_left(deadline);if(!ms){result=SY_TIMEDOUT;break;}uint64_t t=current_thread_id();
   if(t<LX_THREADS)InterlockedIncrement64(&sync_sleeps[t]);sync_wait_on(seq,&seen,4,ms<LX_SYNC_SLOW?ms:LX_SYNC_SLOW);
@@ -98,12 +96,15 @@ static int answers_sync(Cpu*c,uint32_t x){if(x<sync_low||x>sync_high)return 0;in
  int call=sync_names[n].call,got;uint64_t id=current_thread_id(),result=SY_INVAL,a=0,b=0;
  switch(call){
  case SY_LOCK:case SY_TRY:case SY_TIMED:got=sync_object(c,c->gpr[7],LX_SYNC_MUTEX,1,0,&a);if(got<0)return 1;
-  if(got)result=sync_lock(a,id,call,call==SY_TIMED?sync_deadline((uint32_t)c->gpr[6]):UINT64_MAX);break;
+   if(got)result=sync_lock(a,id,call,call==SY_TIMED?sync_deadline((uint32_t)c->gpr[6]):UINT64_MAX);
+   if(result==SY_DEADLK)relock=(Relock){id,a,sync_caller(c),0,*epoch_of(a)};
+   else if(!result&&relock.m==a)relock.m=0;break;
  case SY_UNLOCK:{uint64_t p=c->gpr[7],h=p&&!(p&7)&&p<=LX_GUEST_SIZE-8?*(volatile uint64_t*)(guest_base+p):2;
-  if(h<=1)result=SY_PERM;else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0){result=sync_unlock(a,id);if(result==SY_PERM)sync_refused(id,a,(uint64_t)*sync_word(a));}break;}
- case SY_DESTROY:if(sync_object(c,c->gpr[7],LX_SYNC_MUTEX,-1,0,&a)<=0||!((uint64_t)*sync_word(a)&LX_SYNC_OWNER))return 0;result=SY_BUSY;break;
+   if(h<=1)result=SY_PERM;else if(sync_object(c,p,LX_SYNC_MUTEX,-1,0,&a)>0)result=sync_unlock(a,id,c);break;}
+  case SY_DESTROY:if(sync_object(c,c->gpr[7],LX_SYNC_MUTEX,-1,0,&a)<=0)return 0;
+   if(!((uint64_t)*sync_word(a)&LX_SYNC_OWNER)){InterlockedIncrement(epoch_of(a));return 0;}result=SY_BUSY;break;
  case SY_WAIT:case SY_TIMEDWAIT:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;
-  if(got&&sync_object(c,c->gpr[6],LX_SYNC_MUTEX,-1,0,&b)>0){uint64_t timeout=call==SY_TIMEDWAIT?c->gpr[2]:UINT64_MAX;
+   if(got&&sync_object(c,c->gpr[6],LX_SYNC_MUTEX,-1,0,&b)>0){uint64_t timeout=call==SY_TIMEDWAIT?c->gpr[2]:UINT64_MAX;if(relock.m==b)relock.m=0;
    result=sync_wait(a,b,id,timeout==UINT64_MAX?UINT64_MAX:sync_deadline(timeout));watch_wait(a,sync_caller(c),timeout,result==SY_TIMEDOUT);}break;
  case SY_SIGNAL:case SY_BROADCAST:got=sync_object(c,c->gpr[7],LX_SYNC_COND,0,1,&a);if(got<0)return 1;if(got){sync_wake(a,call==SY_BROADCAST);watch_signal(a);result=0;}break;}
  if(id&&id<LX_THREADS)InterlockedIncrement64(&sync_calls[id]);c->gpr[0]=sync_names[n].posix&&(result&0xffff0000ull)==0x80020000ull?result&0xffffull:result;

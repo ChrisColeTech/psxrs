@@ -574,3 +574,34 @@ Preflight `duf D:` 1001.9G available, clean branch and no inherited PSXRS switch
   the slow walk prefix, separates rest/turns and captures during and after the
   mutually exclusive forward/back/keyboard holds. These checks verify timing
   intent only. No change to the existing play or walk.
+* E0 lift build 0, 260.369 s, 117 misses, 5 verified hooks, manifest CUSA00575
+  `-patch` overlay, main `a382d52557e3…`. Relink PID 57452 unchanged image, 0
+  (900 s). CLI/player `f3180f7585be…` = saved `target/fl60-A.exe`, image
+  `878660bce9d3…`, manifest `8eba0242aacf…` (new build, not the lead's hashes).
+* E1 `20261212-181559-fl60-check` exact E1 command above, 430 s bound; pwsh
+  70084 → py 48424 → Python 71352 → player 67744 → lift 71284, RTX 5090 02
+  by log and nvidia-smi, off. CPU test compilation concurrent.
+  Driver 616.92; 30%/2835 MHz at splash, 36%/2917 MHz later. No conflicting game.
+  Patch-only `info` refuses absent icon0.png; decoded `sce_sys/param.sfo` table
+  APP_VER 01.04, TITLE_ID CUSA00575 (matching manifest.patch and five hooks).
+* CPU reproduction, 900 s bounds: `PSXRS_LIFT_PROBE=1 cargo test --locked -p cli
+  --bin psxrs-build -- closing_waits_for_a_job f6_distinguishes --test-threads=1`
+  69052 → 56528 failed both: closed lookup saw lifecycle=false while the queue
+  still joined; compiled guest received expected errno but three indistinguishable
+  refusals. Publish lifecycle before closed device/queue replies, outside locks.
+  Keep pre-stop and unsupported checks. F6 now reports the observed same-thread
+  EDEADLK → release → EPERM sequence including sites and decision word separately;
+  reacquire/wait/destroy invalidate history. No changes to lock answers, host
+  implementation or harness detector. Counts sampled through 32 then powers of two.
+  Compare FAULT-FL's 1402fc049 → 1402fc078 → 1402fe21b on title before accepting.
+  Same probe with filters `close_tests f6_distinguishes stop_end tests::faults`
+  70984 → 51448 12 passed. `round_trip::mutexes round_trip::cond_races` with
+  TEMP/TMP=target, 55480 → 57628 2 passed incl. contention and real wrong-thread
+  refusal. `cargo test --locked -p cli --test style` 59752 → 70396 both pass.
+  `cargo fmt --all --check` 54260 → 5412 OS 206 (argv); `cargo fmt -p cli
+  --check` 43876 → 69240 passed.
+* Added read-only `py scripts/play_buckets.py RUN START END`: tests red absent
+  module, then truncated header combined unrelated groups; fixed, 105 `test_play_*.py`
+  pass. Last baseline bucket 306.750–316.758: 421 flips, 1058.68 draws/flip,
+  22.001 ms command, 9.034 direct dispatch, 3.033 bind wait, 1.612 dispatch
+  drain (overlaps). Clock approximates swap, not exact job boundaries.

@@ -67,13 +67,13 @@ impl Graphics {
     }
 
     /// Called off the window thread; HWND stays live until this returns successfully. The
-    /// command thread stops first: queued work is dropped and the running job ends. It may ask
-    /// for the device (a PS5 buffer does), so the lock is let go before: it is answered closed.
-    /// Then the run's blocked waits break (`close_stop.rs`).
+    /// registry must see the stop before either a device lookup or a queue waiter can be
+    /// answered closed: that answer alone can make main send DONE. Never hold `closing`
+    /// across the stop callback or queue join: a running job can ask for the device.
     pub fn close_window(&self) -> Result<(), String> {
+        self.close_stop.close();
         *self.closing.lock().map_err(|e| e.to_string())? = true;
         self.queue.stop();
-        self.close_stop.close();
         if let Some(Ok(host)) = self.host.get() {
             host.close_window().map_err(|error| error.to_string())?;
         }
