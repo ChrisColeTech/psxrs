@@ -10,7 +10,7 @@ struct Host;
 
 impl VideoDecoderHost for Host {
     fn create(&self, _width: i32, _height: i32) -> Result<Box<dyn VideoDecoder>, RegistryError> {
-        let reason = "only the macOS VideoToolbox decoder exists";
+        let reason = "only the macOS and Windows decoders exist";
         Err(RegistryError::new("libSceVideodec", "decoder", reason))
     }
 }

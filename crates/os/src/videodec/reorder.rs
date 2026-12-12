@@ -174,4 +174,8 @@ impl VideoDecoder for DisplayOrder {
         self.held.clear();
         self.ready.clear();
     }
+
+    fn display_order(&self) -> bool {
+        true
+    }
 }
