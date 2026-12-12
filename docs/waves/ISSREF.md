@@ -577,6 +577,11 @@ against the base's.
 |---|---|---|---|---|---|---|---|
 | base | `fb94df9a` (macos `4adb6671` + item 0's line) | SDK | 44.9 (43.4 to 46.8) | 21.7 | 27.8 | 17.2 | 7.6 (6.4 to 8.0) |
 | item4-prefill | `40283279` | SDK | 43.7 (42.5 to 44.0) | 22.1 | 27.8 | 15.6 | 8.0 |
+| fill | `712bfaaf` | SDK | 43.8 (42.7 to 44.2) | 22.1 | 27.9 | 15.7 | 8.0 |
+| fill-patched | `712bfaaf` | psxrs's, nothing switched on | 42.0 (41.5 to 43.8) | 22.1 | 27.4 | 14.6 | 8.0 |
+| item2 | `b5d0f2f2` | psxrs's, concurrent dispatch | 41.6 (40.9 to 41.9) | 23.0 | 23.5 | 17.9 | 8.0 (7.7 to 8.0) |
+| item3 | `c2b48b50` (image re-lifted) | psxrs's | 40.9 (40.3 to 41.6) | 22.8 | 23.2 | 17.5 | 8.0 (7.7 to 8.0) |
+| item3-fill2 | `c2b48b50`, `PSXRS_GPU_KEEPALIVE=2` | psxrs's | 41.9 (41.7 to 42.7) | 22.4 | 24.5 | 17.1 | 8.0 |
 
 ### Item 0, the clock (`faf69f5e`)
 
@@ -598,6 +603,38 @@ out of their comments, nothing else), and one of psxrs's own (`psxrs-driver-info
 set). Built with Xcode; every patch applies in order. Its behaviours are off until psxrs turns
 one on (`platform/patched_driver.rs`, from item 2).
 
+Walk (`fill-patched`: the filler's binary on this driver, nothing switched on, against `fill` on
+the SDK's): pier 43.8 to 42.0 ms, idle 15.7 to 14.6 ms a frame, busy 27.9 to 27.4. The patches
+that act without a setting (autorelease pools, merged locks, reused pass descriptors, the
+shader-cache ones) are worth 1.8 ms at the pier. Every later walk is on this driver.
+
+### Item 0's filler (`712bfaaf`)
+
+Ported: the reference's `port/host/gpu_keepalive.m` (`keepalive_submit`, `keepalive_set`, the
+setup in `tlg_gpu_keepalive_start`) into `os` `services/platform/gpu_fill_macos.m` (Objective-C,
+as the reference's; Rust has no Metal); `keepalive_active` and `keepalive_thread`'s controller
+into `gpu` `platform/gpu_keepalive.rs` (`activity`, `Controller::tick`, `start`). New: the
+controller as a type with tests, the frame-rate cap read from psxrs's pacer, the filler's state
+on the clock line.
+
+Walk (`fill`, SDK): pier 43.8 ms against item 4's 43.7, flat. Diagnosis: the filler never
+started at the pier. The controller (as the reference's) fills while the GPU is powered 50 to
+98% of the time, or fully powered below state 8 without a frame cap. At the pier the GPU is
+powered 100% of the time at a mean state of 8.0, so neither holds. The residency counts powered
+time, not work (the gap line has the device busy 27.9 of 43.8 ms), so a busy share of 64% reads
+as 100%. The walk's clock lines say "1 starts": it filled once while loading, when the GPU was
+powered less than 98% of the time; at the pier the mean state is exactly 8.0 in every window,
+so `state < 8` (the reference's threshold, from a GPU that fell to state 1) is never true.
+Whether 8 is a lowered state on this GPU or its working point for this load is what a walk
+with the filler forced on (`PSXRS_GPU_KEEPALIVE=2`) decides.
+
+Forced walk (`item3-fill2`: item 3's binary and image, the patched driver, filler forced on):
+pier 41.9 ms (41.7 to 42.7) against item 3's 40.9; the filler ran ("filler on") and the mean
+state stayed 8.0 in every window; busy 23.2 to 24.5 ms a frame, idle 17.5 to 17.1. Filling the gaps does not raise
+the clock: state 8 is this GPU's working point for this load, not a lowered one, and the
+filled work only competes with the frame's. So the filler is not what this machine needs; its
+start condition (never at the pier) is right, and forcing it costs 1 ms.
+
 ### Item 4, prefill for PS4 titles (`40283279`), kept
 
 New code (the reference has no kept tables to turn off, and sets prefill in `run_macos.sh`):
@@ -611,3 +648,55 @@ device test: a PS4 device's prefilled one-time buffers write their words sent at
 Walk: pier 44.9 to 43.7 ms (range 43.4-46.8 to 42.5-44.0); idle 17.2 to 15.6 ms a frame, busy
 the same: batches reach the device sooner. Picture: the same frame and lighting (signature
 distance 0.024 / 4.5; the character's idle pose differs).
+
+### Item 2, concurrent dispatch (`b5d0f2f2`, format `730526f6`), kept
+
+Ported: `patches/moltenvk-1.4.2-concurrent-dispatch.patch`, as it is (step M), switched on by
+psxrs's own driver (`platform/patched_driver.rs`: `MVK_TLG_CONCURRENT_DISPATCH=1` set once
+before the device is made, only when `driverInfo` ends in " psxrs"). New: the reference skips
+hazard barriers between its sync packets (`vk_rasterizer.cpp` `AcbUnordered`); psxrs has no
+such runs, so its counterpart is its own: a lane dispatch waits only where its ranges meet one
+still pending (`platform/wave_order.rs`), behind `driver_settings::orders_by_range` (MoltenVK);
+elsewhere the barrier after every lane dispatch stays. Tests: both forms (`tests/wave_order.rs`),
+the patched-driver check (`tests/patched_driver.rs`). Device tests on both drivers: the same 9
+failures as before this work (feature expectations of other GPUs and a timing bound), none new.
+
+Walk (`item2`, against `fill-patched`): pier 42.0 to 41.6 ms; device busy 27.4 to 23.5 ms a
+frame, idle 14.6 to 17.9. The device does the frame's work 3.9 ms sooner and then waits for the
+next frame's: the frame is serial, which item 3 is for. Picture: the same scene (signature
+distance 0.026 / 3.9 against the base).
+
+### Item 3, two frames in flight for First Light (`c2b48b50`), kept
+
+Ported, line by line: the reference's `port/native/hooks.c` `native_frames_init` (the sites'
+bytes checked, now in guest memory at the first hook), `hook_frames_wait`, `hook_frames_rotate`
+(the third slots from the game's pools, the copy mode and the pool's free ring as options, off
+as in the reference's final `run_native.sh`), `frames_free_held`, `hook_frames_free`,
+`hook_frames_particles` (modes 2, the default, and 1), `hook_particle_join` (mode 1, the
+reference's run setting), into `cli/lift_run/frames_ahead.rs` and its `rotate.rs` and
+`particles.rs`; the sites of `port/native/tables/hooks.txt` into the patch table
+(`lift/title_hooks/table.rs`). First Light's addresses (CUSA00575 01.04) were found by the
+reference's bytes and by the same calls and rip-relative references around them, each listed
+beside the reference's in the table: wait `0x239177`, rotate `0x2392a8`, free `0x1c5c41`, late
+particle read `0x480c10`, label wait `0x18de64`; pools `0xf10f00`/`0xf10fc0`, labels `0xf2e0b0`,
+particle manager `0x7f9a3a0`.
+
+New, where psxrs has no counterpart: the hook at a guest instruction in the translator
+(`emit_hook.rs`; the reference patches x86 code in memory, psxrs lifts ahead of time), the
+per-title table checked at lift (refused by name on a mismatch), the image's `lx_hook` and the
+player's callback; the wait stays N-1's if the third slots could not be made (the reference
+would wait N-2 with two slots). Not ported: the reference's compute frame sync
+(`TLG_ACB_FRAME_SYNC`) and particle modes 3 to 6, which are for its second compute queue; psxrs
+runs compute rings in the one command order with the draws. The `TLG_DCB_DIFF`/`WHERE`
+diagnostics. Tests: the table both ways (the bytes, a changed byte, another title, a site
+outside the lifted code), the hooks over a fake guest memory, the hook's C compiled and run.
+
+Walk (`item3`, the re-lifted image, against `item2`): "third slots ready (56.2 MB)". Pier 41.6
+to 40.9 ms; busy 23.2, idle 17.5 ms a frame. Pictures: the pier, the cutscene and the boat
+have their particles, haze and bokeh (signature distances 0.012 to 0.032 at the same shots;
+the boat shot's camera is elsewhere in time, 0.116). Why the gain is small: the device's idle
+now waits for psxrs's own command thread, which waits for the device about 18 ms a frame
+("batch times ... waited": end of pipe 1.4 s, full 1.1 s, live read 0.8 s, wave dispatches
+0.7 s in each 10 s). The renderer keeps one batch in flight (`render/flight.rs`, "never a
+third allocation") and lands each end-of-pipe label by waiting for its batch. The game's own
+wait is gone; the renderer's is item 5's (labels landed by event) and its one slot.
