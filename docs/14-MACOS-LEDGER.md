@@ -204,6 +204,15 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**W-FL-MAC-BASE (2026-12-12), Mac lead, macos, closed:** one CPU gate
+`cargo build --release --locked -p cli --bin psxrs-build` (600 s, 55633 exited 0),
+then the wave doc's `target/FirstLight` lift build (1200 s), then one M2 Ultra
+lift grant per `docs/waves/W-FL-MAC-BASE.md` (only the harness and its child; PIDs
+firstlight-walk 660 s plus cleanup). Lift build 55724 exit 0, harness 55816 exit 1,
+player 55817 socket quit exit 0, all gone. [Wave report](waves/W-FL-MAC-BASE.md):
+patched MoltenVK pier 25.52 FPS, boat 21.17 FPS; extra idle before full batches.
+Camera turns confirmed; walking unproven. Guest halt and warnings need triage.
+
 ### Lead integration and cleanup complete
 
 R18 follow-ups through `57ddc496` merged into `macos` at `73bd6973`.
