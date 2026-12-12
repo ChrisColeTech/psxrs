@@ -694,4 +694,17 @@ loop turns, branches put back (lighting kernel and the heaviest pixel module), f
 bench exists), the lighting dispatch's 2.5 ms (cut at its last barrier) and 5.4 ms of
 straight-line work, one-group dispatches 4.4 ms, image copies 3.6 ms.
 
+**Third `gameplay-60fps` merge (2026-12-11; `origin/gameplay-60fps` at `15328f22`, the W-FLWIN
+stall and draw waves, `docs/waves/FLWIN-STALL.md`, `FLWIN-DRAW.md`).** No conflict. Read by
+the lead: the two wave docs and the two mechanisms that also run here, imports ahead
+(`render/guest_prefetch.rs`) and the upload slots (`render/texture_uploads.rs`: on this host
+each upload is still waited for); the rest was not read line by line. Lead's gate on the
+merged tree: fmt, clippy, 7,639 tests with 0 failed, style; binary and image rebuilt. Walk
+`acc-merge3` (cold module store) ended failed on the known `game capture unavailable: no
+retained game frame`; `acc-merge3b` on the same binary `"success": true`, no runtime faults.
+Pier windows 21 to 40: 55.3 to 56.1 ms in 19 of 20 in both walks (one level, not two), against
+58.5 ms on `acc-merge2b` and 59.7 and 64.3 ms on `acc-dev4`; one binary each side, not an
+interleaved A/B, and the render-pass wave's builds ran beside them. `016-pier` beside
+`acc-merge2b`'s: the same picture.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
