@@ -83,6 +83,20 @@ impl Timestamps {
         Some(elapsed(ticks, self.valid_bits, self.period))
     }
 
+    /// Both, in device nanoseconds, as `read` reads them: where the work began and ended on
+    /// the device's clock (`gpu_gaps.rs`). `None` when they can't be read.
+    pub fn ends(&self, device: &ash::Device) -> Option<[u64; 2]> {
+        let mut ticks = [0_u64; 2];
+        let flags = vk::QueryResultFlags::TYPE_64;
+        let Pair { pool, first } = self.pair;
+        // SAFETY: as `read`'s: two 64-bit values, written by the waited submit.
+        let read = unsafe { device.get_query_pool_results(pool, first, &mut ticks, flags) };
+        read.ok()?;
+        let mask = u64::MAX >> (64 - self.valid_bits.clamp(1, 64));
+        let ns = |tick: u64| ((tick & mask) as f64 * f64::from(self.period)) as u64;
+        Some(ticks.map(ns))
+    }
+
     /// Gives the pair back, and destroys its pool when that was the last pair in use.
     /// **Nothing that uses the pair may be running.**
     pub fn destroy(&self, context: &Context) {

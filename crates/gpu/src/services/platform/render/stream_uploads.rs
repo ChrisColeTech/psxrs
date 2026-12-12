@@ -95,7 +95,8 @@ impl Uploads {
         let Some(mut set) = self.open.take() else {
             return Ok(());
         };
-        let sent = set.commands.send(None, None).map(drop);
+        // Joined with the submissions reserved around it (`command_joined.rs`).
+        let sent = set.commands.send_ahead().map(drop);
         self.sent.push_back(set);
         sent
     }

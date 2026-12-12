@@ -17,7 +17,8 @@ pub use services::{
     Executor, Flush, FrameParts, Gfx10Counts, Gfx10Queue, Gfx10Spent, Gfx10Textures, Gfx10Times,
     Host, HostImports, HostOptions, HostSource, LaneBound, NewTargets, READ_KINDS, Renderer,
     StreamCopies, WatchChecks, execute_compute, execute_copy, execute_draw_record, execute_lane,
-    execute_wave, frame_parts, present_split_line, programs, start_measuring, take_batch_times,
-    take_draw_buffers, take_flushes, take_gfx10_textures, take_gfx10_times, take_host_imports,
-    take_measures, take_new_targets, take_phases, take_stream_copies, wait_line, watch_check_lines,
+    execute_wave, frame_parts, gpu_gaps_line, present_split_line, programs, start_measuring,
+    take_batch_times, take_draw_buffers, take_flushes, take_gfx10_textures, take_gfx10_times,
+    take_host_imports, take_measures, take_new_targets, take_phases, take_stream_copies, wait_line,
+    watch_check_lines,
 };

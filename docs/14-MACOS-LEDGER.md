@@ -806,4 +806,22 @@ ended on `lift guest halted (exit 1)` at quit after all steps (seen before, `g9-
 repeat was clean); no thread is near full (busiest 24 to 26 of 45.7 ms), the frame is a chain
 of waits: 11.2 ms a frame on sent batches, 7.3 on binding drains.
 
+**WAIT-FL (merged):** WP2. Four wait removals each moved the wait and left the frame (pier
+45.5; 46.1, 45.9, 45.7, 46.6), reverted with numbers: a dispatch not draining earlier draws, a
+wave dispatch's labels queued ahead, image wave dispatches sent unwaited, a per-run retirement.
+A gap diagnostic (`PSXRS_DIAG_GPU_GAPS=1`) then showed the device idle about 19 ms a pier frame
+in ~0.5 ms gaps, one before nearly each of ~47 `vkQueueSubmit` calls a frame, Metal's queue
+thread in the kernel submit. Kept: reserved submissions joined into one `vkQueueSubmit` with
+several command buffers, each proved by the last one's fence (MoltenVK signals the timeline
+before its completion handlers read the query pools); a run reserved while the device is busy
+held and sent with the next batch, never while a thread waits on it (`command_waiters.rs`); no
+order lock held while MoltenVK encodes. Submits 47 to 21.5 a frame, device idle 19.5 to 16.4 ms,
+pier 45.5 to 43.8 ms; pier capture matches the base (lead read both). The wave's gates on its
+final tree, merged with no change of base: fmt, clippy, workspace tests, style; final walk with
+`PSXRS_WATCH_CHECK=1` 0 disagreements. Open: batch-waits rose 2.7 ms (a waited batch waits for
+the group's fence; next: prove by timeline, wait for the fence only before reuse); the image
+dispatch's drain (4.6 ms a frame) not moved to the recorder; 69 opt-in device tests fail on
+MoltenVK on the base and every change alike. Slips: three `sed -i` edits; a `git checkout --
+crates` over uncommitted work.
+
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.

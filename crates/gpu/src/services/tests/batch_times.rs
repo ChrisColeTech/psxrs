@@ -12,6 +12,7 @@ fn batch_times_are_counted_by_reason_and_taken_once() {
     let timing = |gpu: Option<u64>, waited| Timing {
         gpu: gpu.map(ms),
         waited: ms(waited),
+        span: None,
     };
     totals.add(Flush::EndOfPipe, timing(Some(3), 4));
     totals.add(Flush::EndOfPipe, timing(Some(5), 7));

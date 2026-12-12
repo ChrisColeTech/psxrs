@@ -16,6 +16,11 @@ impl State {
         !self.failed && self.sent == self.completed
     }
 
+    /// The generation last armed.
+    pub fn sent(&self) -> u64 {
+        self.sent
+    }
+
     pub fn arm(&mut self, reset: impl FnOnce() -> Result<(), Error>) -> Result<u64, Error> {
         if !self.idle() {
             return Err(Error::Driver(words::BUSY.into()));
