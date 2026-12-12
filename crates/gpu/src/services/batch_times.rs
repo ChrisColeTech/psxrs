@@ -14,6 +14,8 @@ use crate::services::flushes::{Flush, NAMES};
 pub(crate) struct Timing {
     pub gpu: Option<Duration>,
     pub waited: Duration,
+    /// Where it began and ended on the device's clock, with `PSXRS_DIAG_GPU_GAPS=1`.
+    pub span: Option<[u64; 2]>,
 }
 
 /// One reason's batches, how many of them the GPU measured, its time for those, and the
@@ -66,6 +68,9 @@ static TOTALS: Totals = Totals::new();
 
 /// Counts one batch that ended for this reason, with its submit's times.
 pub(crate) fn add(flush: Flush, timing: Timing) {
+    if let Some(span) = timing.span {
+        crate::services::gpu_gaps::note(flush, span);
+    }
     TOTALS.add(flush, timing);
 }
 

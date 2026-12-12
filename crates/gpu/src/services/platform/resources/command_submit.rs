@@ -67,7 +67,10 @@ impl Commands {
             .timestamps
             .as_ref()
             .and_then(|it| it.read(&self.context.device));
-        self.timing = Some(Timing { gpu, waited });
+        let span = crate::services::gpu_gaps::on()
+            .then(|| self.timestamps.as_ref()?.ends(&self.context.device))
+            .flatten();
+        self.timing = Some(Timing { gpu, waited, span });
         self.pending = None;
         Ok(())
     }
