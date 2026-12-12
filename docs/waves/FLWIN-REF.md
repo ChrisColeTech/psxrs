@@ -1,0 +1,521 @@
+# W-FLWIN reference study: how the First Light PC Edition runtime solves our hurdles
+
+Worktree `D:\Projects\psxrs-flref`, branch `wave-flref` from `gameplay-60fps` at `15328f22`.
+This is research only: it changes no source. Ledger row W-FLWIN (`docs/05-LEDGER.md`);
+earlier rounds are `FLWIN.md`, `FLWIN-SPEED.md`, `FLWIN-PIC.md`, `FLWIN-STALL.md` and
+`FLWIN-DRAW.md`.
+
+**Studied.** `P:\Games\PS4\RECOMPS\inFAMOUS-First-Light-PC-Edition` was read only: nothing was
+run, built or written there. It is the "inFAMOUS: Second Son PC Edition" runtime with First
+Light added. It grew out of shadPS4's core but now has its own command processor, Vulkan
+backend and GCN translator (475 commits, head `8391a0a`). Sources:
+
+- its git log;
+- the current `src/runtime/gpu/` tree;
+- its porting documents, which the head no longer has. They were read out of history with
+  `git show` (the tag `archive/docs-first-light-20261027` holds eight of them; the others are
+  older commits). They are mostly in Russian, so the wording below is our translation.
+
+**Licence.** That project is GPL-2 and psxrs is MIT. This doc describes designs and
+measurements only. No code from it may enter psxrs, and psxrs source must never cite its files
+or lines. Its own source files are named here only to say where a design was read.
+
+**What its numbers mean.** Almost every figure it publishes was measured on **Second Son**: an
+RTX 2060 and a Ryzen 5 5500 at 720p to 1080p, often in Second Son's city, beach or village. That
+is the same engine as First Light, but not the same game. Its First Light figures are few:
+
+- the README's "35–45 fps in early sessions";
+- commit `b258cb3`: 40.9 fps standing in the city at 1080p.
+
+It targets CUSA00897 (EU); ours is CUSA00575 (US). Its First Light hook addresses therefore do
+not transfer. **[inferred]** marks a statement we reasoned out but did not read.
+
+## What it runs on First Light by default
+
+These are read from `game-first-light/play.cmd` and the launcher's First Light block.
+
+**On:**
+
+- The "native" command processor mode: a parallel command processor, sampled shader-code trust,
+  a register journal that carries only changed values, and descriptor-table reads by cache line.
+- The city performance preset: a dynamic-state memo, lock-free hot paths and draw runs.
+- A frontend thread and an emitter thread; the command ring is 128 entries.
+- Rounds that end without a drain, asynchronous writes and asynchronous flips.
+- Background pipeline builds, and the pipeline-cache save off the I/O lock.
+- An import window with headroom for the vertex heap.
+- The sparse buffer cache (but not on AMD), and the shader cache with prediction from
+  templates.
+
+**Off** (it says these are not mapped or not measured on First Light): Second Son's engine
+hooks for draw tags and the native G-buffer, and both forms of "early submission". The async
+compute queue and lazy write-back are opt-in experiments.
+
+## Hurdle 1: the command thread's cost per draw (15–16.5 µs own, 23–30 µs of frame)
+
+### (a) How they do it
+
+**Three threads where we have two** (P4.10, CP-0, R8; on). The work is split as follows:
+
+- **T1** parses PM4 and does the per-draw "frontend": program lookup, the descriptor-table walk,
+  the descriptors, and the module key.
+- **T2** does the backend: the buffer cache, the image cache, descriptors, barriers, and the
+  decision of what to record. The register file is replicated on T2: T1 sends a journal of the
+  register writes that changed values, and T2 replays it up to each record.
+- The **emitter** makes the frequent `vkCmd*` calls (draw, pipeline bind, push descriptors and
+  constants, vertex and index buffers, dynamic state) from a 16 MiB ring. Everything else first
+  synchronises with the emitter.
+
+T1 and T2 are joined by a ring of 128 records with backpressure. The spin-then-sleep wait spins
+for 20 µs; a 0 µs spin slept 31 times as often with no gain.
+
+Measured on Second Son:
+
+- Moving parsing and the frontend onto their own thread: village CP path 36 → 26 ms a frame,
+  25 → 31 fps (P4.10).
+- Batched emitter publishes: T2 −2.2 ms a frame, city 39.1 → 41.5 fps (R8).
+
+**Their per-draw cost**, measured:
+
+- 1.8 µs on T1 (FRAMEBREAK, `DIAG_PACKET_TIME`);
+- 2.5–2.9 µs on T2 (P4.12);
+- in the Second Son city, about 2.5–2.8 µs per draw on each thread at 10,400 draws and 46 fps
+  (R9).
+
+Before the split, one thread cost about 6 µs a draw (P4.4 §9). Their own estimate is that 60 fps
+at 12,000 draws needs 1.4 µs a draw per thread.
+
+**No per-draw byte copies for most buffers** (P4.4 §2). A shader's buffer is an offset into one
+device-local mirror of the guest GPU address space (hurdle 3). Only read-only ranges of 16 KiB
+or less are copied by the CPU, into a stream ring.
+
+- N5: a small read-only range the CPU has not written for a while is promoted into the mirror
+  and write-protected. Each later CPU write backs it off for 60, 120 … 7,680 frames.
+- With N5, streamed bytes fell from 35 to 5.3 MiB a frame, and beach CP time from 37.2 to 31.3 ms.
+- The stream ring is cached host memory for the CPU, and a device-local mirror the GPU reads.
+  A small command buffer before each batch copies across only the bytes handed out since the
+  last submit (N2: village 15.0 → 16.8 fps, GPU 57 → 50 ms).
+
+**Small memos that paid** (each A/B in its doc):
+
+- **Render-target cache**, keyed by register-group versions: 93 % hits, 9.9 → 3.7 ms a frame.
+- **Texture memo**, keyed by the T# while the image cache's epoch holds: 99 % hits, binding
+  10.2 → 8.0 ms.
+- **Dynamic-state shadow:** only changed `vkCmdSet*` calls are made, and the memo skips the
+  whole set-up when the 11 register groups it reads are unchanged (about 90 % of draws). City
+  26.0 → 28.3 fps.
+- **Pipeline bind and 72-byte push constants skipped when unchanged:** 85 % of draws. Beach
+  27.9 → 30.8 fps (N8).
+- **Register journal:** 66–68 % of register writes repeat the stored value and are dropped.
+- **Descriptor tables read by 64-byte line:** 238 M loads → 19 M.
+- **Direct-mapped pointer memos** in front of the program, fetch-shader and texture maps:
+  CP −1.9 to −2.6 ms.
+
+**Descriptors.** Every draw pushes one set with `VK_KHR_push_descriptor`. It falls back to a set
+from the batch's pool only past `maxPushDescriptors`. Diff-only pushes were measured and dropped:
+pushes repeat on only 0.04 % of draws.
+
+**Stage reuse failed for them too.** Their stage memo hits about 25 % of stages and never hits a
+dispatch. The R8 census found:
+
+- the vertex stage reproduces the previous preparation of the same program in 0.4 % of draws;
+- the pixel stage does so in 48 %;
+- repeated draws were not cheaper.
+
+This agrees with our D3 disproof (FLWIN-DRAW).
+
+### (b) What psxrs does now
+
+The command thread (`renderer/execution.rs`, `renderer/request*.rs`, `renderer/stages.rs`,
+`renderer/bound*.rs`, `renderer/kept_streams.rs`, `renderer/draw_looks.rs`, `renderer/pool*.rs`)
+does both T1's and T2's work on one thread. It builds a `DrawRequest` holding the bytes of every
+stream and buffer, either read into a pool `Vec` or a kept `Arc<[u8]>`.
+
+The recorder thread (`renderer/recorder.rs`, `platform/render/record*.rs`) only records, and
+waits 24 of 42 samples (FLWIN-SPEED). Each draw:
+
+- takes a look at the batched write watch, a report under the tracker's lock
+  (`cli/lift_run/lift_protocol/write_watch*.rs`);
+- allocates and writes a descriptor set per stage (`platform/render/sets.rs`,
+  `descriptor_arena.rs`);
+- rebinds its pipeline, scissor and blend constants on every draw (`platform/render/
+  record_draw.rs` `commands`).
+
+What is left after FLWIN-DRAW at the light pier is reads 10.3–12 µs and programs 4.2–4.5 µs a
+draw.
+
+### (c) Proposed reimplementation and expected gain
+
+1. **Move the request's read phase off the PM4 thread** (their T1/T2 split). The PM4 thread
+   keeps parsing, the program stage and module keys. A second "binding" thread takes:
+   - the register state, as a journal of changed writes against its own register replica (the
+     design of their P4.10);
+   - the program results;
+   - the bindings, kept-range lookups, write-watch looks and pool takes, which it does itself
+     before handing the finished request to the recorder.
+
+   Expected **[inferred]**: the PM4 thread goes from 15–16.5 to about 4.5–6 µs a draw (the
+   programs phase plus parsing). The pier then becomes bound by the slower of the two threads
+   (reads 10–12 µs) rather than by their sum. Heavy pier about 12–16 → 20–25 fps on its own.
+   Their single-to-parallel step gave +20–25 %, from an already lower base.
+2. **Bind from a device-resident buffer cache instead of copying bytes** (hurdle 3, item 1).
+   This removes most of the reads phase itself: copies, pool takes, and `Arc` bookkeeping. Only
+   small read-only ranges stay on a stream ring.
+3. **On the recorder:** push descriptors where the device has them (RTX 5090 does), and skip
+   pipeline, dynamic-state and push-constant calls that are unchanged since the last draw in the
+   command buffer. This frees the recorder for the work of item 1, not the PM4 thread. Gain
+   about 1 µs a draw of recorder time **[inferred from N8, R9's T2 table]**.
+
+### (d) Risk
+
+- Item 1 is a restructure of the renderer's threading. Ordering against live reads, wave runs and
+  labels must move with it. Their P4.11 needed a stabilisation round: a timeline race, and
+  copy/write ordering.
+- A replica register file doubles register bookkeeping, which is cheap.
+- Item 3 is low risk.
+
+## Hurdle 2: compute (25 % of the command thread waits for compute runs; dispatch 37–44 µs CPU; 3,600 dispatches in 847 ms)
+
+### (a) How they do it
+
+- **One Vulkan queue, draws and dispatches recorded in guest order into the same command
+  buffers** on T2 (P4.4, N3). Their CP-8 and FRAMEBREAK sections measured what a second queue
+  brings:
+  - an async compute queue on the graphics family gave no overlap (NVIDIA runs it on one
+    engine);
+  - on the compute family it lost the device in 7 of 8 runs.
+  
+  It remains an opt-in experiment.
+- **Barriers by range, not after every dispatch:**
+  - **N3:** a dispatch or a timeline copy whose ranges touch nothing written since the last
+    barrier gets no barrier. Village GPU 50.3 → 46.9 ms; copies' barriers 536 k → 7.4 k.
+  - **N7:** storage images and GDS no longer count as writes of unknown extent.
+  - **N10:** two dispatches of the same queue whose ranges conflict need no barrier when the
+    guest put no synchronisation between them. Each range carries an "epoch" that advances on
+    EVENT_WRITE, ACQUIRE_MEM, a fence or a met wait. A conflict inside one epoch gets no
+    barrier, because the console's CP also overlaps dispatches that the game does not separate
+    with a CS partial flush or a wait. 99 % of the conflicting dispatches had no guest sync
+    between them. Dispatch barriers 1.3 M → 59 k a run; **village GPU 41.2 → 24.3 ms, 20.5 →
+    28.2 fps.**
+- **Compute data in video memory:**
+  - P4.4 measured shaders reading guest buffers straight from imported host memory over PCIe.
+    That cost most of the frame (the tiled lighting dispatch alone took 30 ms, and 0.8 ms once
+    its inputs were in video memory).
+  - Stores into their sparse mirror were about 150 times slower than into dense memory
+    (skinning 834 → 5.5 µs). So a dispatch of 8 or more workgroups writes bindings of up to
+    256 KiB into a dense 128 MiB device-local "shadow" ring, and they are copied back after it
+    (7.8 → 11.6 fps).
+  - Below 8 workgroups the copies cost more than they saved: shadow barriers 692 → 47 a frame.
+  - Tiny 1×1×1 dispatches cost 12–22 µs of GPU each, about 1,470 of them 17.9 ms a frame
+    (night sprint, the village's GPU profile).
+- **Dispatch CPU cost:** 1.7–2.0 µs on T1 (program lookup 0.3, table walk and descriptors 0.8,
+  key 0.15, record copy 0.27) and 5–5.8 µs on T2. Dispatches use push descriptors like draws.
+- **Wave64:** there is no wave model. A wave64 program runs as independent 32-wide subgroups,
+  one invocation per lane.
+  - Ballots, readfirstlane and EXEC counts hold within a subgroup only (`a5bafb7`).
+  - `v_mbcnt` with a constant mask is computed from the invocation index modulo 64, so it is
+    exact at any subgroup size.
+  - A readlane with a constant lane past the subgroup is declined.
+  - Code that needs 64 lanes in lockstep is handled per program: the smoke particle sort was
+    split into one dispatch per merge level.
+  - `b2debe8` pins `requiredSubgroupSize` to the size the module was translated for, through
+    subgroup size control, because RDNA hung running wave-64 code at 32. NVIDIA is unchanged.
+- **f64:** emitted natively with the Float64 capability; `v_fma_f64` is GLSL `Fma` on doubles.
+  There is no software binary64.
+
+### (b) What psxrs does now
+
+- **Separate submissions.** Dispatches are recorded by the PM4 thread into "wave runs"
+  (`platform/wave_stream.rs`, `wave_batch.rs`, `wave_lane*.rs`), apart from the draw batches the
+  recorder submits. The two are chained on one timeline (`platform/queue.rs`). So a dispatch
+  that stores where a queued draw reads must first make the recorder submit
+  (`renderer/live_reads.rs`, `execution.rs` `finish_live_reads`): 10 % of the PM4 thread.
+- **A full barrier after every dispatch.** Every lane and wave-model dispatch is followed by a
+  compute-write → compute-read/write memory barrier (`platform/wave_batch.rs` `between`, called
+  from `wave_lane_record.rs` and `wave_run.rs`). Every run opens with an all-commands barrier
+  and closes with a host barrier.
+- **Lane bindings are in host memory.** Lane-path buffers are bound in place in imported guest
+  memory, which is host memory read over PCIe (`wave_memory.rs`). Only ranges the device cannot
+  bind there are copied through a device-local scratch slot, before and after the dispatch
+  (`wave_lane_copies.rs`, `wave_lane_copy_plan.rs`).
+- **One descriptor set per dispatch,** allocated and written with `update_descriptor_sets`
+  (`wave_lane_record.rs`).
+- **Labels wait for every run.** At a buffer's end a deferred label lands through
+  `executor/deferred_shared.rs` `land`. An entry without a batch token asks
+  `before_host(0, u64::MAX)`, and `WaveFlight::before_host` then retires every run in flight
+  (`platform/wave_flight.rs`). This is the 25 % wait: `land_done` → `land_entry` →
+  `before_host` → `retire` (FLWIN-DRAW profile).
+- **The wave model.** Pairs two subgroups into a wave of 64 and runs binary64 in software, which
+  is wrong in 2 of 64 lanes for `v_fma_f64` (FLWIN-STALL).
+
+### (c) Proposed reimplementation and expected gain
+
+1. **Guest-order epochs for compute barriers.** Replace the unconditional `between` barrier
+   with a range check (RAW/WAW/WAR against ranges written since the last barrier), and with the
+   guest-epoch rule:
+   - the epoch advances on EVENT_WRITE / ACQUIRE_MEM / RELEASE_MEM / met WAIT_REG_MEM on that
+     queue;
+   - inside one epoch, conflicting dispatches get no barrier.
+   
+   The lane path already knows every dispatch's read and stored ranges
+   (`stream.writes.read`/`stored`). Expected: their village GPU went 41 → 24 ms on the same
+   engine's particle pools. Our 3,600-dispatch shot change (847 ms device time) and the 25 %
+   buffer-end wait are the same shape **[inferred]**: hundreds of small dispatches serialised
+   by barriers. This is the cheapest large item here.
+2. **Labels wait only for what precedes them.** Give each deferred end-of-pipe entry the run's
+   (or batch's) completion token at the time it was queued. Land it when that token is done,
+   instead of retiring every run in flight (the `None => (0, u64::MAX)` case in
+   `deferred_shared.rs` `land`). Their labels are written after the work before them completes,
+   and never wait for later work. Expected: most of the 25 % wait becomes GPU-overlapped time
+   **[inferred: the profile does not split which entries had no token]**.
+3. **Dispatches recorded by the recorder, in the draws' stream.** Queue a dispatch's request on
+   the recorder's queue like a draw, so the queue's order replaces `send_live_reads`. The PM4
+   thread no longer blocks on the recorder (10 %), and a dispatch costs the PM4 thread only its
+   preparation. This is docs/16 §6.2 ("one command stream, no CPU settles"), already planned.
+4. **Compute bindings in video memory.** Stored bindings of real dispatches go to dense
+   device-local memory, with a copy back when a host reader needs it. Read bindings come from
+   the device-resident cache of hurdle 3. Their threshold was 8 or more workgroups and up to
+   256 KiB; smaller dispatches stay in place. Expected: the device time of the compute runs
+   falls by a large factor where they read or write tens of KiB over PCIe. Their lighting went
+   30 → 0.8 ms **[measured on Second Son; on PCIe 5 and an RTX 5090 the factor is unknown]**.
+5. **Per-dispatch CPU:** push descriptors instead of a set per dispatch, and a per-program
+   binding plan kept with the kept program (D2 already keeps the program). Target their 2 + 5
+   µs instead of 37–44.
+6. **Wave64:** take `v_fma_f64` off the wave model; the lane path's SPIR-V doubles already match
+   the host. Fix or refuse the software fma. Add `requiredSubgroupSize` pinning through subgroup
+   size control in `platform/subgroups.rs` and the pipeline builders. On the RTX 5090 (fixed 32)
+   this changes nothing; it is for AMD and Intel portability.
+
+### (d) Risk
+
+- **Item 1** changes the memory-ordering contract. A game that relies on dispatch order without
+  a CS partial flush would break. Their argument is the console's semantics, and their
+  validation run was "weak evidence" by their own words: sparse memory is poorly tracked by
+  sync validation. Verify with the face, hair and particle captures and the watch check.
+- **Item 2** needs every deferred entry to carry a correct token.
+- **Item 3** is the larger restructure, and overlaps hurdle 1's item 1.
+- **Item 4:** their sparse mirror crashed AMD drivers (`8391a0a`); use dense device-local blocks
+  (see hurdle 3).
+
+## Hurdle 3: guest memory coherence and the remaining stalls
+
+Measured on our side: start-up 1.8–2 s, loading 1.1–1.6 s, a shot change 1.7–2.1 s, and 21–23
+frames over 250 ms in 240 s.
+
+### (a) How they do it
+
+- **Write tracking by page protection, not write-watch** (`page_tracker`, P4.4 §E).
+  - Guest memory has two views: the guest's own view is write-protected per 4 KiB page; Vulkan
+    imports a second "backing" view of the same physical pages, which is never protected
+    (changing the protection of imported memory lost the device on NVIDIA).
+  - A fault on an armed page gives back its whole 64 KiB block and marks it written.
+  - The GPU thread drains the written-block bitmap into coalesced ranges before it executes more
+    work.
+  - Writes the tracker cannot see are reported explicitly: CP DMA and WRITE_DATA, file reads,
+    unmaps.
+- **A device-local mirror of the guest GPU address space** (`vk_buffer_cache`, P4.4):
+  - one sparse buffer whose offset is the guest address (512 GiB to 1 TiB of address space);
+  - 64 KiB blocks of device memory bound where the GPU touches it, from 64 MiB allocations,
+    with a 2.5 GiB budget (beyond it, the host import);
+  - a two-level flat block table, plus a valid bit per page.
+  
+  How it works:
+  - A GPU read uploads the invalid pages of the range: a GPU copy from the host import, after
+    which the pages are write-protected.
+  - The first missing page of a block brings along the block's other invalid pages (P4.9-B:
+    village GPU −7 ms, 26.4 → 31.3 fps).
+  - Bindings over 16 MiB stay on the host import.
+  - Within a batch a range prepared once is answered from a memo (N11).
+- **Write-back** of GPU-written ranges at each batch end, before that batch's labels land.
+  - **Changed words only (N9):** ranges of 1 MiB or more keep a device-local shadow of what the
+    host holds. A small compute shader writes to the host only the words that differ.
+    - Copied back per run: 100 GB → 4.6 GB.
+    - Village p95: 67 → 51 ms.
+    - A CPU write the GPU did not make is no longer overwritten.
+  - **Smaller ranges:** one copy command per window, instead of about 2,100 a frame.
+  - **Lazy write-back:** keeps large GPU-written blocks hidden (no access), and the first reader
+    pulls them back. It is built but off: +5 % average and −2.4 ms GPU, but the 1 % low did not
+    improve and p95 got worse (FRAMEBREAK FB-7).
+- **Images:**
+  - Detiling is done on the GPU by compute kernels into scratch, then copied into the image.
+  - Uploads and detiles are not waited for on the CPU.
+  - Uploaded images are evicted least-recently-used over a budget that follows
+    `VK_EXT_memory_budget`.
+  - GPU-written images unused for 300 frames are written back through a tiling kernel as a
+    timeline copy, then retired.
+- **Stall fixes in play** (R9):
+  - The vertex heap (2.5 GiB) was imported again whenever its binding grew by a page:
+    100 ms of driver time and 219–252 ms frames.
+  - The fix imports a window 64 MiB past the binding's end and retires the windows it replaces.
+    The heap is then imported once at load and never during play.
+  - Pipeline-cache saves no longer hold the shader cache's I/O lock, which had caused 1–4.5 s
+    freezes once a minute.
+  - CP writes of the compute ring's read pointer, which happened after every packet, are now
+    made only when the value changes: a third of the compute queue's CP time.
+
+### (b) What psxrs does now
+
+- **Write tracking.** The runner arms pages with a vectored handler and a striped lock
+  (`build/src/lift/runner_c/track.rs`). The host asks per draw through the write watch protocol
+  (`lift_protocol/write_watch*.rs`), and device writes are reported since FLWIN-PIC.
+- **Buffers are host memory.** Draw-bound storage buffers are either copied per draw (≤ 64 KiB
+  on a discrete card, FLWIN round 2 C2; kept bytes since D1) or bound as imported guest memory
+  (`platform/render/guest_import.rs`, `guest_prefetch.rs`). Lane compute binds imported memory
+  in place. Nothing guest-backed lives in device-local memory except the kept-stream copies
+  (`platform/render/stream_buffers.rs`) and scratch.
+- **Textures** are detiled on the CPU, in bands on 8 threads (`platform/render/
+  texture_batch.rs`), and uploaded without a wait (FLWIN-STALL).
+- **Sparse was tried in FLWIN-STALL** for a different purpose: binding host-imported memory
+  under a sparse buffer. That was disproved, because sparse memory there must be device-local.
+
+### (c) Proposed reimplementation and expected gain
+
+1. **A device-local guest buffer cache.** Device-local blocks (64 KiB), keyed by guest address
+   through a flat two-level table, each with a page-valid bitmap.
+   - A binding uploads its invalid pages by a device copy from the existing host imports, and
+     is then an offset into the cache's buffer.
+   - Use dense device-local buffers per 64 MiB region rather than one sparse buffer
+     **[inferred]**. The RTX 5090 does allow sparse device-local, and that is exactly their
+     design. But their AMD crash (`8391a0a`) and the 150-times-slower sparse stores argue for
+     dense regions, with a binding that crosses a region falling back to today's path.
+   - Invalidation comes from the write watch already in place (the device's own writes are
+     known at recording time).
+   - Expected:
+     - removes the per-draw byte reads for every buffer that does not change, which is most of
+       hurdle 1's reads phase;
+     - takes guest reads off PCIe for draws and dispatches (hurdle 2, item 4).
+   - Their single-thread figure went from 6–8 to 11.6 fps with this cache plus write shadows,
+     with GPU time halved (P4.4 §4).
+2. **Detile on the GPU.** A compute kernel per tile mode reads the imported (or now cached)
+   bytes and writes the image. This takes the start-up, loading and shot-change detile work off
+   the CPU. The kernels have to be written from the GCN addressing rules psxrs already models
+   (`model/tiling`); the MIT Kyty project also has tiling code to compare against.
+3. **Changed-words write-back** for large GPU-written ranges, in the deferred image write-back
+   wave that is running (FLWIN-BACK), plus one copy per window for small ranges. Their lazy
+   variant did not help the 1 % low, so start eager with diff.
+4. **Already matched; keep it:**
+   - The import headroom design (R9) matches what FLWIN-STALL built: pieces shared, prefetch
+     ahead.
+   - The pipeline-cache save is made only at exit (`platform/context_memory.rs`), so their
+     once-a-minute freeze does not apply.
+
+### (d) Risk
+
+- Item 1 is the largest change in this doc. It needs:
+  - invalidation that is exact against the write watch;
+  - write-back of device-written blocks before any host read, which the existing `WaveFlight`
+    and live-read hazards would have to learn;
+  - a memory budget.
+- Their buffer cache took a review round of 2 HIGH and 6 MEDIUM findings (`c75187b`).
+- GPU detile needs every tile mode First Light uses, with the CPU path kept as the fallback for
+  the rest.
+
+## Hurdle 4: frame pacing and the game's own waits
+
+### (a) How they do it
+
+The game keeps one frame in flight. In the village, FRAMEBREAK found that 19 of 25.4 ms a frame
+was the game waiting for its own async-compute labels. The links of one wait (9.6 ms):
+
+- the CP reaching the label's RELEASE_MEM: 6.0 ms;
+- queued on the GPU behind graphics: 1.6 ms;
+- execution: 1.7 ms.
+
+The fixes:
+
+- serve the compute ring promptly (CP-8);
+- an idle wait for the GPU that also wakes on a game submission (`VK_SEMAPHORE_WAIT_ANY_BIT`
+  with a second timeline);
+- WAIT_REG_MEMs whose compare holds for any value are not even read (`POLL_TRIVIAL`: city
+  28.8 → 32.8 fps).
+
+Their 17/31 ms alternation was the game's compute request queued behind 3.8 graphics batches on
+one queue. Compute-first, preemption and priority were all measured, and all made the tails
+worse.
+
+Batches are 500 draws; 128 and 150 were worse.
+
+### (b) What psxrs does now
+
+Met waits are tested in queue order without finishing draws (`executor/wait_order.rs`), and
+end-of-pipe writes are deferred (`executor/deferred*.rs`). We have no measurement of how long
+First Light waits on its compute labels on our side.
+
+### (c) Proposed
+
+1. Measure first: time the game's threads blocked on the compute queue's labels at the pier and
+   in the cutscene, link by link, as FRAMEBREAK did. Use the existing progress timers and one
+   label trace.
+2. If the CP's arrival at the label dominates, the hurdle 2 items move it.
+3. Copy `POLL_TRIVIAL` (skip reading a wait that any value meets) if First Light issues such
+   waits. Their city's were occlusion-record polls.
+
+### (d) Risk
+
+Low. These are measurements, and a semantics-neutral skip.
+
+## Hurdle 5: pictures
+
+### (a) How they do it
+
+Two First Light picture fixes are in its log:
+
+- **`ca536e9`:** the EliminateFastClear draw (`CB_COLOR_CONTROL` mode 2) was dropped as a no-op.
+  It now applies the target's pending CMASK clear, which fixed white silhouettes after
+  cutscenes.
+- **`b85649c`:** a slice rendered as a target is found in the GPU-written array image that holds
+  it. That image has more layers or levels than the request, and is preferred to a new image at
+  the same address. This fixed main-menu characters staying as silhouettes in the game: a
+  four-slice 1920×1080 screen mask and a shadow map had been split into separate images.
+
+### (b) What psxrs does now
+
+- `renderer/targets.rs` `colors` refuses any colour-control mode but 0 and 1, so a mode-2
+  (eliminate fast clear) draw is refused by name.
+- The gfx7 path reads `COLOR_INFO_FAST_CLEAR` only in `renderer/float_pairs/drawn.rs`.
+- **[inferred, not checked]** We have not confirmed:
+  - whether CUSA00575 issues mode-2 draws;
+  - what our refusal then does to the frame;
+  - whether a pending CMASK clear colour is ever applied.
+- Array slices bound as targets: not checked against our target and stored-image lookups
+  (`platform/render/targets.rs`, `stored*.rs`).
+
+### (c) Proposed
+
+- Run a mode census in the next picture run, using the draw trace.
+- If mode 2 appears, apply the pending clear colour to the texels CMASK marks as cleared (the
+  console's elimination), instead of refusing.
+- Check that a target lookup prefers an existing larger array image at the same address.
+
+### (d) Risk
+
+Low. Both are local to the target path.
+
+## Ranked: what to build next
+
+Ranked by expected effect on the owner's goal (60 fps, no stutter), cheapest first among
+equals.
+
+| # | Design (hurdle) | psxrs files | Expected | Risk |
+|---|---|---|---|---|
+| 1 | Guest-order epoch and range barriers for dispatches, replacing the barrier after every dispatch (2.1) | `platform/wave_batch.rs`, `wave_lane_record.rs`, `wave_run.rs`, `wave_stream_writes.rs` | their GPU 41 → 24 ms on the same engine; our shot-change burst and buffer-end wait **[inferred]** | ordering contract |
+| 2 | Labels wait only for the work queued before them, not every run (2.2) | `executor/deferred_shared.rs`, `deferred_carry.rs`, `platform/wave_flight.rs` | most of the PM4 thread's 25 % buffer-end wait **[inferred]** | each entry needs its token |
+| 3 | Split the PM4 thread: parse and programs, then a binding thread with a register replica and a journal of changed writes (1.1) | `renderer/execution.rs`, `request*.rs`, `bound*.rs`, `kept_streams.rs`, `draw_looks.rs`, `recorder.rs` | PM4 thread 15 → about 5 µs a draw; pier set by the slower stage (their +20–25 %) | threading restructure |
+| 4 | Dispatches on the recorder's queue in the draws' stream (2.3, docs/16 §6.2) | `renderer/compute*.rs`, `live_reads.rs`, `recorder*.rs`, `platform/wave_lane*.rs` | the 10 % live-read wait; dispatch CPU cost leaves the PM4 thread | pairs with 3 |
+| 5 | Device-local guest buffer cache: dense 64 KiB blocks, page-valid bitmap, upload from imports, invalidation from the write watch (3.1) | new beside `platform/render/guest_import.rs`, `stream_buffers.rs`; `renderer/bound*.rs` | reads phase mostly gone; compute and draw reads off PCIe (their lighting 30 → 0.8 ms) | the largest change; budget, write-back |
+| 6 | Dense device-local store bindings for real dispatches (≥ 8 groups, ≤ 256 KiB), copied back (2.4) | `platform/wave_lane_copies.rs`, `wave_lane_copy_plan.rs` | compute device time **[inferred]** | low once 5 exists |
+| 7 | Push descriptors plus skipping unchanged binds and dynamic state on the recorder and for dispatches (1.3, 2.5) | `platform/render/sets.rs`, `record_draw.rs`, `wave_lane_record.rs` | about 1 µs a draw of recorder time; dispatch set-up | low |
+| 8 | GPU detile kernels (3.2) | `platform/render/texture_batch.rs`, `model/tiling` | loading and shot-change stalls | tile-mode coverage |
+| 9 | Changed-words write-back and one copy per window (3.3) | the FLWIN-BACK wave's files | cutscene write-back cost | low |
+| 10 | Mode-2 fast-clear elimination census and fix; array-slice target lookup (5) | `renderer/targets.rs`, `platform/render/targets.rs` | pictures after cutscenes **[inferred]** | low |
+| 11 | `v_fma_f64` off the wave model; subgroup-size pinning (2.6) | `shader` lane/wave, `platform/subgroups.rs` | correctness, portability | low |
+| 12 | Measure the game's compute-label waits link by link; poll-trivial skip (4) | progress timers, `executor/wait_order.rs` | tells whether 1–4 reach the critical path | none |
+
+Not recommended from their experience:
+
+- an async compute queue on NVIDIA (no overlap on the graphics family; device loss on the
+  compute family);
+- smaller batches (128 and 150 were worse than 500);
+- multithreaded secondary command buffers (the profiles never justified them);
+- skipping draws whose pipeline is still building, which their background pipeline path does
+  and our rule forbids;
+- engine hooks keyed to CUSA00897 addresses.
