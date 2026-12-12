@@ -38,6 +38,7 @@ pub fn execute_lane(
     // Compiled for this device's rounding, as the renderer's dispatch is.
     let mut binary = binary.clone();
     binary.registers.rounds_each_operation = context.rounds_each_operation;
+    binary.registers.doubles = context.supported.doubles;
     let binary = &binary;
     let flight = Arc::new(super::WaveFlight::default());
     let mut runner = WaveRunner::create(Arc::clone(&context), None, flight)?;

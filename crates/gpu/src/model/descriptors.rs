@@ -41,7 +41,7 @@ impl BufferView {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Texture {
     pub address: u64,
     pub width: u32,

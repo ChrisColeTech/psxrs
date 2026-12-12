@@ -77,6 +77,9 @@ pub(crate) struct Supported {
     pub feedback_loop: bool,
     /// Compute derivatives and conservative rasterization (`extras.rs`).
     pub extras: Extras,
+    /// SPIR-V doubles (`shaderFloat64`, on): a lane module translates gfx7's binary64 forms
+    /// to them (docs/waves/FLWIN-STALL.md item 1); without it they take the wave model.
+    pub doubles: bool,
 }
 
 impl Supported {
@@ -175,6 +178,7 @@ impl Supported {
             kept_tables: TableLimits::of(&vulkan12, &indexing),
             feedback_loop: has_feedback && on(feedback.attachment_feedback_loop_layout),
             extras: Extras::query(instance, physical),
+            doubles: on(features.shader_float64),
         }
     }
 }

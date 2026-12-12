@@ -3,7 +3,7 @@
 use os::GuestAccess;
 use shader::{ImageShape, TexelNumber};
 
-use super::bound::{Lookup, set_up, target_read};
+use super::bound::{Lookup, target_read};
 use super::pool::Pool;
 use super::request::{Bound, StoredImageSpec, TextureSpec};
 use super::texture_reads::texture_bytes;
@@ -38,7 +38,7 @@ pub(super) fn texture(
     let ((key, view, count), kept) = match pool.draw_words.take_texture(texture, shape) {
         Some(found) => found,
         None => {
-            let set_up = set_up(texture, shape)?;
+            let set_up = pool.draw_words.set_up(texture, shape)?;
             (set_up, kept(&set_up.0))
         }
     };
@@ -87,7 +87,7 @@ pub(super) fn stored_image(
     is_target: &dyn Fn(u64) -> Option<u64>,
     (memory, pool): (&dyn GuestAccess, &mut Pool),
 ) -> Result<Bound, Error> {
-    let (key, view, count) = set_up(texture, shape)?;
+    let (key, view, count) = pool.draw_words.set_up(texture, shape)?;
     let integers = texel_number(texture.number_format) != TexelNumber::Float;
     let (stored, _) = textures::stored_key(texture, shape, (false, integers))?;
     let at = texture.address;

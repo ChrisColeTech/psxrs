@@ -75,8 +75,8 @@ pub fn buffer(program: &CompiledShader, words: &[u32]) -> (u32, Bound) {
     let [buffer] = program.resources.buffers.as_slice() else {
         panic!("{:?}", program.resources.buffers);
     };
-    let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect();
-    (buffer.binding, Bound::Storage(bytes))
+    let bytes: Vec<u8> = words.iter().flat_map(|word| word.to_le_bytes()).collect();
+    (buffer.binding, Bound::Storage(bytes.into()))
 }
 
 /// The user data a program computes with, as its block of draw words.

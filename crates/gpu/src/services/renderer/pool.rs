@@ -36,6 +36,9 @@ pub(super) struct Pool {
     /// Streams' bytes kept between draws for the write watch: not buffers to reuse, but kept
     /// here because a draw's reads get this pool and nothing else.
     pub(super) streams: kept_streams::KeptStreams,
+    /// Copied storage buffers' bytes kept the same way (`bound_buffer.rs`), apart from the
+    /// streams so neither pushes the other's ranges out.
+    pub(super) buffers: kept_streams::KeptStreams,
     /// The buffers this draw has read so far, by place and length (S7c-2): a later binding of
     /// the same range **in the same draw** is these bytes, as one GPU draw reads them once.
     /// Emptied when each draw's reads begin, so nothing here outlives its draw.

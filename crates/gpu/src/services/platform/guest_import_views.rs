@@ -36,7 +36,9 @@ impl Window {
         (!base.is_null()).then_some(Self(base as usize))
     }
 
+    // Only the Windows placed views reserve a window (`guest_import_placed.rs`).
     #[cfg(not(windows))]
+    #[allow(dead_code)]
     pub fn reserve() -> Option<Self> {
         None
     }

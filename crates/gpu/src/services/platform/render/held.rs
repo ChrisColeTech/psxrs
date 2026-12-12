@@ -23,7 +23,7 @@ mod guest_import;
 pub(super) use guest_import::GuestImports;
 // The wave model's pieces share these imports; the draw tests' copy of this module has none.
 #[allow(unused_imports)]
-pub(in crate::services::platform) use guest_import::{GuestChunk, forget_shared, shared};
+pub(in crate::services::platform) use guest_import::{GuestChunk, forget_shared, prefetch, shared};
 
 use crate::services::renderer::request::GuestRange;
 use crate::services::renderer::stencil_planes::StencilPlanes;
@@ -78,10 +78,10 @@ impl Held {
             Some(imports) => imports,
             empty => empty.insert(GuestImports::create(context)?),
         };
-        let chunk = imports.chunk(range)?;
+        let (chunk, at) = imports.chunk(range)?;
         let info = ash::vk::DescriptorBufferInfo::default()
             .buffer(chunk.buffer)
-            .offset(range.offset)
+            .offset(at + range.offset)
             .range(range.bytes);
         Ok((info, chunk))
     }

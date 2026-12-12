@@ -53,8 +53,8 @@ impl DrawObjects {
                 info.image_layout(reading)
             };
             match bound {
-                Bound::Storage(bytes) | Bound::Words(bytes) => {
-                    let place = held.memory.put(bytes)?;
+                Bound::Storage(_) | Bound::Words(_) => {
+                    let place = held.memory.put(bound.buffer_bytes().unwrap_or_default())?;
                     let part = vk::DescriptorBufferInfo::default()
                         .buffer(place.buffer)
                         .offset(place.offset)

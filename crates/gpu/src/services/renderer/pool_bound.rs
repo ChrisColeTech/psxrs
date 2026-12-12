@@ -8,7 +8,8 @@ impl Pool {
     pub fn keep_bound(&mut self, bound: Vec<(u32, Bound)>) {
         for (_, bound) in bound {
             match bound {
-                Bound::Storage(bytes) | Bound::Words(bytes) => self.keep(bytes),
+                Bound::Storage(bytes) => self.keep_stream_bytes(bytes),
+                Bound::Words(bytes) => self.keep(bytes),
                 // A kept texture's bytes are the image's, not a read's.
                 Bound::Texture(texture) => match texture.bytes {
                     TextureBytes::New(bytes) => self.keep(bytes),

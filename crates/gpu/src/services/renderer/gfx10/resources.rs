@@ -91,7 +91,7 @@ impl Sources<'_> {
         let read_all = || read(self.guest.memory, buffer.address(), count);
         let mut bytes = gfx10_times::read(Part::BufferReads, count, read_all)?;
         bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
-        Ok(Bound::Storage(bytes))
+        Ok(Bound::Storage(bytes.into()))
     }
 
     fn texture(&self, words: [u32; 8], shape: ImageShape) -> Result<Bound, Error> {

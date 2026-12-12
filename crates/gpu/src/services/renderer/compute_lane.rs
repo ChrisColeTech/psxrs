@@ -45,8 +45,14 @@ impl LaneState {
     }
 }
 
-fn compile(wanted: &Numbered, binary: &ShaderBinary) -> Result<(DispatchModule, u64), String> {
-    let module = compile_lane(&wanted.1.binary(binary)).map_err(|error| error.to_string())?;
+fn compile(
+    wanted: &Numbered,
+    binary: &ShaderBinary,
+    doubles: bool,
+) -> Result<(DispatchModule, u64), String> {
+    let mut binary = wanted.1.binary(binary);
+    binary.registers.doubles = doubles;
+    let module = compile_lane(&binary).map_err(|error| error.to_string())?;
     let mut hasher = DefaultHasher::new();
     wanted.hash(&mut hasher);
     let key = hasher.finish();
@@ -93,10 +99,11 @@ impl DispatchState {
         // compiled for the T#s' words and the untyped loads' formats, then for the texel
         // numbers (`compute_lane_for.rs`).
         let mut wanted = lane.last.get(key).cloned().unwrap_or_default();
+        let doubles = context.supported.doubles;
         for _ in 0..=COMPILES {
             let numbered = (*key, wanted.clone());
             let compiled = lane.modules.entry(numbered.clone());
-            let compiled = compiled.or_insert_with(|| compile(&numbered, binary));
+            let compiled = compiled.or_insert_with(|| compile(&numbered, binary, doubles));
             let (module, module_key) = match compiled {
                 Ok((module, module_key)) => (&*module, *module_key),
                 // A planning compile its 2D images refuse: compiled for no T# assumed instead.
