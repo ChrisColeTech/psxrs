@@ -373,7 +373,7 @@ Small relative to a profiler tour. None of them is 60 fps.
 Standing authority covers related source fixes, bounded builds, tests and
 runs. Do not ask again for permission to rebuild the host or run a device
 test. One GPU window. Record concurrent load when a game does run. Do not
-kill by image name, take screen copies, copy GPL code, stub a refused
+kill by image name, take screen copies, stub a refused
 opcode, or retry a device loss. Verify windows with the in-process capture.
 Do not claim a speedup or a corrected picture the files do not show. No
 commit and no push unless the owner asks.
