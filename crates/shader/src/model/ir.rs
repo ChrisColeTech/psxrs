@@ -1,6 +1,6 @@
 use super::{
-    BinaryOp, Domain, FetchedWord, ImageShape, Input, Interpolation, LogicOp, SampleLevel,
-    SampleOp, SubgroupOp, TernaryOp, UnaryOp, ValueId, WordPath,
+    BinaryOp, Domain, DoubleOp, FetchedWord, ImageShape, Input, Interpolation, LogicOp,
+    SampleLevel, SampleOp, SubgroupOp, TernaryOp, UnaryOp, ValueId, WordPath,
 };
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
@@ -19,8 +19,7 @@ pub enum ValueKind {
         bytes: ValueId,
         dword: u8,
     },
-    /// The memory formatted load `load` reads. Its V# is `Program::formatted`'s, which the
-    /// draw evaluates: no lane computes it, so those values are not operands here.
+    /// The memory formatted load `load` reads; its V#, `Program::formatted`'s, is the draw's.
     FetchedBuffer {
         load: u32,
     },
@@ -42,6 +41,8 @@ pub enum ValueKind {
         op: TernaryOp,
         operands: [ValueId; 3],
     },
+    /// A binary64 operation's (`DoubleOp`) source words, and its result's high word when true.
+    Double(DoubleOp, [ValueId; 6], bool),
     /// `mask` picks the true outcomes: bit 0 less, 1 equal, 2 greater, 3 unordered (floats).
     Compare {
         domain: Domain,
@@ -184,9 +185,8 @@ pub enum ValueKind {
         descriptor: [ValueId; 8],
         shape: ImageShape,
     },
-    /// A T# each lane picks from a bindless table (`translate/gfx10/table_image.rs`): entry
-    /// `index` of the T#s, 32 bytes each, in the memory of the V# whose words the draw works out
-    /// from `table` (not operands); past the last T# the table names the null image.
+    /// A T# each lane picks from a bindless table (`gfx10/table_image.rs`): T# `index` (32 bytes
+    /// each) of the V# the draw works out from `table`; past the last one, the null image.
     TableImage {
         table: [ValueId; 4],
         index: ValueId,

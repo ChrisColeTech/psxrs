@@ -43,7 +43,7 @@ impl DeviceRenderer {
             return Err(Error::Unsupported(text));
         }
         let resources = registers.get(COMPUTE_RESOURCES);
-        let program = crate::services::programs::load(address, memory)?;
+        let (program, number) = self.compute.codes.program(address, memory)?;
         let mut binary = compute_binary(registers, &program).map_err(|error| {
             Error::Unsupported(format!(
                 "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
@@ -73,7 +73,7 @@ impl DeviceRenderer {
         let (live, recorder) = (&mut self.live, &self.recorder);
         let mut before = |stored: Option<&[(u64, u64)]>| live.before_dispatch(stored, recorder);
         let with: super::live_reads::With<'_> = (memory, recorder, &mut before);
-        (self.compute).dispatch(&binary, resources, groups, with, hash)
+        (self.compute).dispatch(&binary, (resources, number), groups, with, hash)
     }
 }
 

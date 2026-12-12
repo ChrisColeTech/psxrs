@@ -21,6 +21,17 @@ impl WaveRunner {
     /// off the dword, guest memory no one import holds, or no stream made yet. A host read of
     /// a copy's target, and a host write of a copy's source, wait for it (`WaveFlight`).
     pub fn gds(&mut self, gds: vk::Buffer, write: GdsWrite) -> Result<bool, Error> {
+        match write {
+            GdsWrite::In {
+                source: at, bytes, ..
+            }
+            | GdsWrite::Out {
+                target: at, bytes, ..
+            } => {
+                self.memory.reach(at, bytes)?;
+            }
+            GdsWrite::Fill { .. } => {}
+        }
         let located = match write {
             GdsWrite::Fill { offset, bytes, .. } => {
                 let dwords = offset.is_multiple_of(4) && bytes.is_multiple_of(4);

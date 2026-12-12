@@ -4,11 +4,10 @@
 //! so the whole range is the live memory, not a copy of it.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
 use os::sections::GuestSections;
 
-use super::guest_import_calls::Window;
 use crate::constants::overlap::COPIED_BUFFER_MOST;
 use crate::model::Error;
 
@@ -43,7 +42,8 @@ mod runs;
 use runs::{Live, run};
 
 /// The mapped sections, by their address and serial (a later view at the same address is
-/// another mapping), and the live sections as of a generation.
+/// another mapping), and the live sections as of a generation. A section's view is the
+/// process's one (`guest_import_placed.rs`), which the lane path's pieces are cut from too.
 pub(crate) struct HostSpans {
     mapped: Mutex<BTreeMap<(u64, u64), usize>>,
     live: Mutex<Option<Live>>,
@@ -51,8 +51,6 @@ pub(crate) struct HostSpans {
     alignment: u64,
     /// The largest read-only range a draw copies instead of binding in place; 0 for none.
     copied_most: u64,
-    /// This process's reservation of the guest's address span, made at the first view.
-    window: OnceLock<Option<Window>>,
 }
 
 impl Default for HostSpans {
@@ -75,7 +73,6 @@ impl HostSpans {
             live: Mutex::default(),
             alignment: alignment.max(1),
             copied_most: 0,
-            window: OnceLock::new(),
         }
     }
 

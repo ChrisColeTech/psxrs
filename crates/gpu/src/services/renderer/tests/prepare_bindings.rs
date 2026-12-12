@@ -191,7 +191,7 @@ fn a_copied_buffer_is_each_draws_own_snapshot_across_a_guest_write() {
         let [(3, Bound::Storage(bytes))] = bound.as_slice() else {
             panic!("the buffer is copied: {:?}", bound.len())
         };
-        built.push(bytes.clone());
+        built.push(bytes.to_vec());
     }
     assert_eq!(
         built[0],

@@ -10,6 +10,7 @@ mod lines;
 mod open;
 mod packets;
 pub(crate) mod read_kinds;
+pub(crate) mod reuse;
 pub(crate) mod same_draw;
 mod totals;
 
@@ -65,7 +66,7 @@ pub fn take_measures() -> Vec<String> {
     match on() {
         true => {
             let mut lines = std::mem::take(&mut done().0).lines();
-            lines.extend(draw_path::line());
+            lines.extend(draw_path::line().into_iter().chain(reuse::line()));
             lines
         }
         false => Vec::new(),

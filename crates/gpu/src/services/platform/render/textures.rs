@@ -17,6 +17,8 @@ mod batch;
 mod room;
 #[path = "texture_storage.rs"]
 mod storage;
+#[path = "texture_uploads.rs"]
+mod uploads;
 use crate::constants::TEXTURE_CACHE_BYTES;
 use crate::model::Error;
 use crate::services::measured::{self, Compared};
@@ -50,6 +52,8 @@ pub(super) struct Textures {
     /// The blocks the images' memory is cut from (`resources/image_blocks.rs`).
     blocks: ImageBlocks,
     commands: Commands,
+    /// New images' uploads, sent and not waited for (`texture_uploads.rs`).
+    uploads: uploads::Uploads,
     context: Arc<Context>,
 }
 
@@ -63,6 +67,7 @@ impl Textures {
             made: (0, 0),
             blocks: ImageBlocks::default(),
             commands: Commands::create(context)?,
+            uploads: uploads::Uploads::create(context)?,
             context: Arc::clone(context),
         })
     }

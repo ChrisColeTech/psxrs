@@ -54,7 +54,8 @@ pub(super) fn lengths(request: &DrawRequest) -> impl Iterator<Item = usize> {
     let stages = [Some(&request.vertex), request.pixel.as_ref()];
     let bound = stages.into_iter().flatten().flat_map(|stage| &stage.bound);
     let bound = bound.filter_map(|(_, bound)| match bound {
-        Bound::Storage(bytes) | Bound::Words(bytes) => Some(bytes.len()),
+        Bound::Storage(bytes) => Some(bytes.len()),
+        Bound::Words(bytes) => Some(bytes.len()),
         Bound::Guest(..) | Bound::Gds(_) => None,
         Bound::Texture(_)
         | Bound::Target(..)

@@ -14,7 +14,7 @@ use super::stages::Second;
 use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
 use crate::formats::spirv;
 use crate::model::Error;
-use crate::services::kept::{Kept, Shared};
+use crate::services::kept::{Kept, KeyMap, Shared};
 use crate::services::module_store::ModuleStore;
 use crate::services::programs::{self, GuestProgram};
 
@@ -82,6 +82,23 @@ pub(super) struct Modules {
     pub seconds: HashMap<usize, (Arc<Module>, Second, Arc<Module>)>,
     /// Where modules are kept across runs (`modules_compile.rs`); `None` keeps none.
     pub store: Option<Arc<ModuleStore>>,
+    /// One `Shared` for each distinct SPIR-V a module has (`one_spirv`).
+    spirvs: KeyMap<Shared<u32>, ()>,
+}
+
+/// The `Shared` already held for SPIR-V equal to `spirv`, else `spirv`, now held. Two modules
+/// of different keys often compile to the same words; with one `Shared` for both, a link key
+/// (`LinkKey`) is found by its pointer instead of comparing every word of the SPIR-V at each
+/// draw, which was 4 of 81 command-thread samples at First Light's pier (FLWIN-DRAW D5).
+fn one_spirv(spirvs: &mut KeyMap<Shared<u32>, ()>, spirv: Shared<u32>) -> Shared<u32> {
+    if let Some((held, ())) = spirvs.get_key_value(&spirv) {
+        return held.clone();
+    }
+    if spirvs.len() >= KEPT_MODULES {
+        spirvs.clear();
+    }
+    spirvs.insert(spirv.clone(), ());
+    spirv
 }
 
 impl Modules {
@@ -104,6 +121,7 @@ impl Modules {
             linked: Kept::new(KEPT_MODULES),
             seconds: HashMap::new(),
             store: None,
+            spirvs: KeyMap::default(),
         }
     }
 
@@ -124,7 +142,8 @@ impl Modules {
         if let Some(module) = self.compiled.get(key) {
             return Ok(module);
         }
-        let module = Module::kept_or_compiled(key, hash, self.store.as_deref())?;
+        let mut module = Module::kept_or_compiled(key, hash, self.store.as_deref())?;
+        module.spirv = one_spirv(&mut self.spirvs, module.spirv);
         Ok(self.compiled.add(key.clone(), module))
     }
 

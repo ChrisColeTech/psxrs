@@ -124,3 +124,6 @@ impl Emitter<'_> {
         self.set_float(index, id)
     }
 }
+
+#[path = "doubles.rs"]
+mod doubles;

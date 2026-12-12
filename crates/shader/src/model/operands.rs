@@ -20,6 +20,7 @@ impl ValueKind {
             | Self::Compare { left, right, .. }
             | Self::Logic { left, right, .. } => vec![*left, *right],
             Self::Ternary { operands, .. } => operands.to_vec(),
+            Self::Double(_, words, _) => words.to_vec(),
             Self::Select {
                 condition,
                 if_true,

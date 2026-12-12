@@ -3,6 +3,7 @@
 mod attributes;
 mod bindings;
 mod bound;
+mod bound_buffer;
 mod bound_texture;
 mod color_order;
 mod color_specs;

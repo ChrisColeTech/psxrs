@@ -3,6 +3,7 @@
 //! Pure; every mode that is not built is refused by name.
 
 mod address;
+mod elements;
 mod equations;
 mod layout;
 mod macro_tile;

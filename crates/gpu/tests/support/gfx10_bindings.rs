@@ -97,7 +97,7 @@ pub fn bindings(
         let reach = buffer.reach(vertices, instances).expect("a small reach");
         let count = FetchedBuffer::binding_bytes(before, reach);
         let bytes = memory.bytes(buffer.address() - u64::from(before), count);
-        bindings.push((planned.binding, Bound::Storage(bytes)));
+        bindings.push((planned.binding, Bound::Storage(bytes.into())));
         let first = planned.first_word as usize;
         let words = buffer.words(before).expect("its words");
         block[first..first + words.len()].copy_from_slice(&words);

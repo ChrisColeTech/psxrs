@@ -11,10 +11,11 @@
 //! work out is left to the second pass, which refuses it by name as before.
 
 use os::GuestAccess;
-use shader::{ImageResource, ImageShape};
+use shader::{BufferResource, ImageResource, ImageShape};
 
 use super::bindings::{self, fixed, index_range, unindexed};
-use super::bound::{Device, set_up, target_read};
+use super::bound::{Device, target_read};
+use super::bound_buffer;
 use super::look_batch::Look;
 use super::pool::Pool;
 use super::stages::Stage;
@@ -92,11 +93,12 @@ fn streams(
     }
 }
 
-/// Each texture's range as `bound::bound` will read it, with its set-up kept for that pass.
+/// Each copied buffer's and each texture's range as `bound::bound` will read it, with each
+/// texture's set-up kept for that pass.
 fn textures(
     stage: &Stage,
     memory: &dyn GuestAccess,
-    (is_target, kept, _, _): Device<'_>,
+    (is_target, kept, host, _): Device<'_>,
     pool: &mut Pool,
     looks: &mut Vec<Look>,
 ) {
@@ -104,6 +106,19 @@ fn textures(
     let words = pool
         .draw_words
         .prepare(&stage.module.reads, &stage.user_data, memory);
+    // A buffer under the card's copy limit is copied (`bound.rs`); one it stores to is not.
+    let copied = |(words, buffer): (Option<&[u32]>, &BufferResource)| {
+        let view = BufferView::from_words(fixed(words?));
+        let count = view.bytes();
+        let watched = !buffer.stored && host.copies(count) && bound_buffer::watched(count);
+        Some(watched.then_some((view.address, count)))
+    };
+    let buffers: Vec<(u64, u64)> = words
+        .values()
+        .zip(&plan.buffers)
+        .map_while(copied)
+        .flatten()
+        .collect();
     // The words are laid out buffers first, then images (`Plan::bindings`).
     let described = |(words, image): (Option<&[u32]>, &ImageResource)| {
         Some((Texture::from_words(fixed(words?)), image.shape))
@@ -114,11 +129,17 @@ fn textures(
         .zip(&plan.images)
         .map_while(described)
         .collect();
+    for at in buffers {
+        let look = (at.0, at.1, pool.buffers.since(at));
+        if !looks.contains(&look) {
+            looks.push(look);
+        }
+    }
     for (texture, shape) in images {
         if target_read(&texture, is_target(texture.address).is_some()) {
             continue;
         }
-        let Ok(set_up) = set_up(&texture, shape) else {
+        let Ok(set_up) = pool.draw_words.set_up(&texture, shape) else {
             break;
         };
         let (key, _, count) = set_up;

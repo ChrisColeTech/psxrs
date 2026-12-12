@@ -6,7 +6,7 @@
 
 use os::sections::{GuestSection, GuestSections};
 
-use super::super::guest_import_calls::{Window, map_view};
+use super::super::guest_import_calls::placed_view;
 use super::HostSpans;
 use crate::model::Error;
 
@@ -145,9 +145,8 @@ impl HostSpans {
         if let Some(view) = mapped.get(&key) {
             return Ok(*view);
         }
-        let window = self.window.get_or_init(Window::reserve);
         let handle = sections.open(section).map_err(Error::Driver)?;
-        let view = map_view(handle, section, window.as_ref()).map_err(Error::Driver)?;
+        let view = placed_view(handle, section).map_err(Error::Driver)?;
         mapped.insert(key, view);
         Ok(view)
     }

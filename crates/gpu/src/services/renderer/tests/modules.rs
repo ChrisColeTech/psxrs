@@ -176,3 +176,17 @@ fn each_fetch_field_is_in_the_key() {
     let parts = [attribute([4, 2, 2, 0], 0, 0), attribute([6, 4, 2, 0], 0, 0)];
     all_differ("attributes", &[first, key(&changed[..1]), key(&parts)]);
 }
+
+/// FLWIN-DRAW D5: equal SPIR-V of two modules is one `Shared`, so a link key holding it is
+/// found by its pointer; SPIR-V that differs in a word is its own.
+#[test]
+fn equal_spirv_is_one_shared() {
+    let mut spirvs = Default::default();
+    let first: Shared<u32> = vec![0x0723_0203, 1, 2, 3].into();
+    let held = super::one_spirv(&mut spirvs, first.clone());
+    let again = super::one_spirv(&mut spirvs, vec![0x0723_0203, 1, 2, 3].into());
+    assert!(std::ptr::eq(&held[..], &first[..]) && std::ptr::eq(&again[..], &first[..]));
+    let other = super::one_spirv(&mut spirvs, vec![0x0723_0203, 1, 2, 4].into());
+    assert!(!std::ptr::eq(&other[..], &first[..]));
+    assert_eq!(*other, [0x0723_0203, 1, 2, 4]);
+}

@@ -48,6 +48,9 @@ pub struct ShaderRegisters {
     /// then carries `NoContraction`, which MoltenVK keeps only by an unoptimised call per
     /// operation, and a product is `fma(l, r, -0.0)`. Without it each result is decorated.
     pub rounds_each_operation: bool,
+    /// The device has `shaderFloat64`: the lane path translates gfx7's `v_*_f64` forms to SPIR-V
+    /// doubles (`ValueKind::Double`); without it they are refused by name.
+    pub doubles: bool,
     /// `PA_CL_VS_OUT_CNTL`, which says what a gfx10 vertex program's second position export
     /// holds. The draw's own value replaces the program's when they differ.
     pub position_control: u32,
@@ -134,6 +137,7 @@ impl ShaderRegisters {
             depth_export: None,
             preserves_special_floats: None,
             rounds_each_operation: false,
+            doubles: false,
             position_control: 0,
             target_layers: None,
             primitive_class: None,

@@ -7,8 +7,8 @@
 //! makes an error-checking mutex, its owner's relock is EDEADLK, and an unlock by a thread
 //! that does not hold it is EPERM (FreeBSD libthr, which libkernel's threads are:
 //! `PTHREAD_MUTEX_DEFAULT` is `PTHREAD_MUTEX_ERRORCHECK`, `mutex_self_lock`,
-//! `mutex_unlock_common`; reference-matched: shadPS4 `core/libraries/kernel/threads/
-//! mutex.cpp:41-42,48-52,155-179,289-296`). So that EPERM is the title's own, not a mutex
+//! `mutex_unlock_common`; reference-matched, docs/waves/FAULT-FL.md names the reference). So
+//! that EPERM is the title's own, not a mutex
 //! whose owner the host lost (G44), and it is not reported as one. inFAMOUS First Light does
 //! it about six times a second from start-up (docs/waves/FAULT-FL.md, fault 1: the function
 //! at `0x1402fc010`, called under the lock taken at `0x1402fe179`).
