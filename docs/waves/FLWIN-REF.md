@@ -519,3 +519,125 @@ Not recommended from their experience:
 - skipping draws whose pipeline is still building, which their background pipeline path does
   and our rule forbids;
 - engine hooks keyed to CUSA00897 addresses.
+
+## Implementation round (lead, owner's request, 2026-12-11)
+
+Branch `wave-flref` recreated from `gameplay-60fps` at `176d1dd6`, worktree
+`D:\Projects\psxrs-flref`. Title CUSA00575, `lift` backend, build `games\FirstLight`, RTX 5090
+on PCI bus 04 only (the write-back wave, `wave-flback`, holds bus 02 and owns
+`platform/wave_lane*.rs`, `wave_stream.rs` and the shot-change burst: edits there stay
+minimal). Owned: `crates/gpu` (renderer, executor, platform) and its tests, this doc.
+
+### Plan, in order; each item measured alone against the commit before it
+
+**What the code says before any change** (read at `176d1dd6`):
+
+- A wave run is one guest stretch without a sync packet. The executor sends the open run
+  (`renderer.dispatches_done`) before every packet that is not a dispatch, a NOP or a
+  register write, and before every indirect-buffer call (`executor/operation.rs`,
+  `executor/mod.rs`). The exceptions are an end-of-shader label or DMA copy queued after the
+  dispatches (`after_dispatches`, recorded in the run between a compute→transfer and a
+  transfer→compute barrier, `wave_queued.rs`) and a wait met in queue order. So between two
+  dispatches of one run the guest issued no EVENT_WRITE, ACQUIRE_MEM, RELEASE_MEM, unmet
+  WAIT_REG_MEM or draw: on the console, nothing orders them.
+- Yet each lane dispatch is followed by a compute→compute barrier (`wave_batch.rs`
+  `between`, from `wave_lane_record.rs`), as is each wave-model dispatch (`wave_run.rs`).
+- A put-off end-of-pipe write lands (`executor/deferred_shared.rs` `land`) only after its
+  batch and the runs sent before it are done, and then asks
+  `WaveFlight::before_host(address, length, write)`. That retires every run in flight when
+  any of them may read or write the label's bytes, or when a wave-model run (reads any
+  memory) is in flight. This is the "end-of-buffer compute wait".
+
+**R1. Dispatch barriers by guest order** (hurdle 2, item 1).
+
+- Inside a run, a lane dispatch no longer gets a barrier after it. The run is one guest sync
+  epoch, so the guest put nothing between its dispatches that orders them.
+- What stays:
+  - the run's opening barrier (every earlier submission) and its closing barriers;
+  - the barriers around each queued label or copy, which chain the dispatches before a
+    queued label to those after it;
+  - the barriers of a lane dispatch's scratch copies (they wait for every compute shader
+    before them, so a scratch slot is never overwritten under a running dispatch);
+  - image transitions;
+  - the wave model's barrier after each of its dispatches (it reads and writes any memory
+    and shares one status block).
+- A diagnostic switch restores the barrier after every lane dispatch, for a picture bisect.
+- Files: `platform/wave_lane_record.rs` (one call), a new `platform/wave_order.rs` (the rule
+  and the switch).
+- Disproved if the pier, cutscene and shot change show no device-time gain, or the picture
+  changes (faces, hair, particles, lighting).
+
+**R2. A label waits only for what can touch its bytes** (hurdle 2, item 2).
+
+- First measure the cause of each retirement under the label landing:
+  - a wave-model run in flight (reads any memory);
+  - a lane binding reading the label's bytes;
+  - a stored range or a queued label or copy writing them;
+  - a run sent before the label.
+  
+  Use `PSXRS_DIAG_RETIRES=1` with finer causes named in `WaveFlight::before_host`, which
+  today overwrites the "label landing" cause with "host write".
+- Then wait only for the runs whose own ranges reach the label, not every run in flight.
+  The runs sent before the label are already done (its proof says so); runs sent after it
+  that only read its bytes are console-equivalent (the label's write and a later dispatch's
+  read are unordered there too); a run that writes the bytes must end first, or the older
+  label would undo the newer write.
+- The change follows from the cause breakdown. If the waits are reads-only, drop the read
+  test for labels. If they come from the wave model's "reads any memory", bound the wave
+  model's reads (or, if it is no longer on the path, nothing). If they are real writes, the
+  item is disproved.
+- Files: `platform/wave_flight.rs`, `platform/wave_stream_writes.rs`,
+  `executor/deferred_shared.rs`.
+
+**R4. Dispatches recorded by the recorder, in the draws' stream** (hurdle 2, item 3).
+
+- Today a dispatch whose stores reach a range a queued draw reads live makes the recorder
+  submit and waits (`renderer/live_reads.rs`, `execution.rs`): 10 % of the command thread.
+- Instead, the dispatch is queued on the recorder's queue behind those draws. The recorder
+  ends the open batch and records the dispatch into the wave stream in its turn, so the
+  queue's order replaces the wait.
+- The host hazards (`WaveFlight`) must know the dispatch's ranges when it is queued, not
+  when it is recorded.
+- Files: `renderer/compute_lane_run.rs`, `renderer/live_reads.rs`, `renderer/recorder*.rs`,
+  and the lane recorder's entry (minimal, the other wave owns it).
+- If the hazard bookkeeping cannot be made exact within the round, it is reported, not
+  forced.
+
+**R3. A binding thread** (hurdle 1, item 1): the request's reads phase off the PM4 thread
+with a register replica. This is a restructure; it is attempted only after R1, R2 and R4
+are measured, and it is reported as far as it got.
+
+**R5. A device-local guest buffer cache** (hurdle 3, item 1): only if time allows after R3.
+
+**R10. Mode-2 fast-clear elimination.**
+
+- Census first: `renderer/targets.rs` refuses any colour-control mode but 0 and 1, and a
+  refused draw stops the run with its reason. Every base run's output is searched for
+  "colour control mode". If CUSA00575 never issues mode 2 on the route, the item is closed
+  as not reached.
+- Otherwise the draw applies the target's pending clear colour where CMASK marks the
+  texels cleared, instead of refusing.
+
+### Measurement
+
+- **Hosts.** Each host is built in this worktree (`cargo build --release -p cli`) and copied
+  aside. Before each run, `games\FirstLight` is relinked with that host
+  (`psxrs-build.exe relink --outdir games\FirstLight -o FirstLight --machine`).
+- **Runs.** From `D:\Projects\psxrs`: `py scripts/play.py firstlight-play --exe
+  games/FirstLight/FirstLight.exe --bus 04 --seconds 240`, interleaved A, B, A, B against the
+  commit before.
+- **Windows.** Title 8–20 s, cutscene 60–175 s, pier 175–235 s, read with `play.py frames`
+  and `play.py summary`. The pier is compared only within one state (light about 1,050
+  draws, heavy 2,200–2,800).
+- **Read from each run:**
+  - fps, median, p95 and p99 frame time;
+  - frames over 250 ms;
+  - µs a draw (reads plus programs rows over draws);
+  - the command thread's buffer-end waits and dispatch times (coarse timers);
+  - GPU busy and machine load.
+- **Picture.** Each kept item's sheets are read side by side against its base.
+- **Gates.** Before each commit, with no timing run going:
+  - `cargo fmt -p gpu --check`;
+  - `cargo clippy --workspace --all-targets -- -D warnings`;
+  - `cargo test --workspace`;
+  - `cargo test -p cli --test style`.
