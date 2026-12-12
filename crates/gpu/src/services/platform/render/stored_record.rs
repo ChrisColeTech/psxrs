@@ -31,3 +31,7 @@ impl RenderDevice {
         Ok(backs)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/stored_target_batch.rs"]
+mod tests;

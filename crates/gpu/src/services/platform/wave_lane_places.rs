@@ -27,6 +27,30 @@ pub(super) enum Place {
         size: u64,
         filled: bool,
     },
+    /// The slot of a copy an earlier dispatch of the open run made (`wave_lane_kept.rs`):
+    /// bound again, with nothing copied.
+    Kept { slot: u64, size: u64, filled: bool },
+}
+
+impl Place {
+    /// The place of the same range bound again in one dispatch: copied once, into one slot.
+    fn again(&self) -> Option<Self> {
+        match self {
+            Self::Copied {
+                spans,
+                slot,
+                size,
+                filled,
+            } => Some(Self::Copied {
+                spans: spans.clone(),
+                slot: *slot,
+                size: *size,
+                filled: *filled,
+            }),
+            &Self::Kept { slot, size, filled } => Some(Self::Kept { slot, size, filled }),
+            Self::Direct { .. } => None,
+        }
+    }
 }
 
 impl WaveRunner {
@@ -106,9 +130,10 @@ impl WaveRunner {
         copy_plan_for(run.ranges, &fits, local && !in_place_asked(), groups)
     }
 
-    /// Each range's place, its scratch slot taken. A range across the import grid gets a piece
-    /// of its own first where it can (`wave_memory_straddle.rs`), so it may bind in place.
-    pub(super) fn places(&mut self, run: &LaneDispatch<'_>) -> Vec<Place> {
+    /// Each range's place in run `opened`, its scratch slot taken or a kept copy's bound
+    /// again (`wave_lane_kept.rs`). A range across the import grid gets a piece of its own
+    /// first where it can (`wave_memory_straddle.rs`), so it may bind in place.
+    pub(super) fn places(&mut self, run: &LaneDispatch<'_>, opened: u64) -> Vec<Place> {
         let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
         for range in run.ranges {
             let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
@@ -120,46 +145,21 @@ impl WaveRunner {
         let copied = self.copied(run, align);
         for (index, (range, copy)) in run.ranges.iter().zip(&copied).enumerate() {
             let copy = *copy;
-            // The same range copied again is bound to the first one's slot (`same_range`).
-            let earlier = (run.ranges[..index].iter().zip(&places)).find(|(other, place)| {
-                copy && same_range(range, other) && matches!(place, Place::Copied { .. })
-            });
-            if let Some((
-                _,
-                Place::Copied {
-                    spans,
-                    slot,
-                    size,
-                    filled,
-                },
-            )) = earlier
-            {
-                let (spans, slot, size, filled) = (spans.clone(), *slot, *size, *filled);
-                // Its copies, in and back, are the first's: `wave_lane_copies.rs` makes one.
-                places.push(Place::Copied {
-                    spans,
-                    slot,
-                    size,
-                    filled,
-                });
+            // The same range copied again is bound to the first one's slot (`same_range`); its
+            // copies, in and back, are the first's: `wave_lane_copies.rs` makes one.
+            let earlier = (run.ranges[..index].iter().zip(&places))
+                .filter(|(other, _)| copy && same_range(range, other))
+                .find_map(|(_, place)| place.again());
+            if let Some(place) = earlier {
+                places.push(place);
                 continue;
             }
             if let Some(place) = self.in_place(range, align).filter(|_| !copy) {
                 places.push(place);
                 continue;
             }
-            let spans = match range.bytes {
-                0 => Vec::new(),
-                bytes => self.memory.spans(range.address, bytes).unwrap_or_default(),
-            };
-            let size = slot_bytes(range);
-            let slot = (self.lane.as_mut()).map_or(0, |parts| parts.scratch_slot(size));
-            places.push(Place::Copied {
-                spans,
-                slot,
-                size,
-                filled: size > range.bytes,
-            });
+            let stored = (run.ranges.iter()).any(|it| it.stored && same_range(it, range));
+            places.push(self.copied_place((opened, range, stored)));
         }
         places
     }
