@@ -218,5 +218,123 @@ frame; the sampled frames are not used for timings):
 | dispatches | 19 | waiting for the recorder to submit the draws that read guest memory live (`send_live_reads` -> `Recorder::device`) 8; the lane path 11 (its descriptor reads, copy plan, ranges, frees) |
 | other packets | 2 | |
 
-Two of the draw items are lookups in structures sized for the whole cache, paid at every
-draw, and became D4 and D5.
+Three of the draw items are work repeated at every draw whose answer depends only on
+something kept, and became D4 to D6.
+
+### D4, kept ranges in a hash map `fc4efb95`
+
+The kept streams', indices' and copied buffers' ranges were a `BTreeMap` of every range the
+cache held (up to 1 GiB of ranges), searched five or six times for each range of each draw;
+nothing asks for them in order any more, so they are the renderer's `KeyMap` by exact range.
+Behaviour unchanged (the kept-streams, age and room tests cover it). Runs d4-1 to d4-4,
+interleaved head (`6b93c981`) and D4, before the stall wave's merge:
+
+| Run | Host | Title fps, med, p95 | Cutscene fps, med, p95, worst | Pier fps, med, p95 (draws) | Reads µs a draw (pier rows) |
+|---|---|---|---|---|---|
+| d4-1 | head | 40.9, 20.1, 41.3 | 12.3, 77.2, 131, 1,827 | (stalls to 4.2 s, load 74 %) | 12.0, 12.1 before the stalls |
+| d4-2 | D4 | (stall 3.3 s, load 57 %) | 11.8, 68.9, 187, 5,115 | 22.4, 33.6, 90.3 (1,100) | 10.3 to 10.7 |
+| d4-3 | head | 52.8, 18.8, 19.7 | 10.6, 80.9, 155, 7,540 | 8.5, 106.6, 126 (3,194 h) | 13.6 to 14.1 (heavy) |
+| d4-4 | D4 | 54.1, 18.3, 19.3 | 11.8, 77.2, 161, 2,162 | 26.4, 33.7, 52.7 (1,043) | 10.5 to 11.4 |
+
+The reads phase at the light pier: 10.3 to 11.4 µs a draw against 12.0 to 12.6 for D2 and
+head (d23, d3 and d4-1 rows), **about 1.6 µs a draw**. The other wave's load hit both sides
+of this pair (d4-1's pier, d4-2's title); d4-3's pier was the heavy state (106.6 ms at 3,194
+draws, 33 µs a draw), which no D4 run reached.
+
+### D5, one `Shared` for each module SPIR-V `73ece798`; D6, T# set-ups kept `e5ccc1fc`
+
+- **D5.** Two modules of different keys often compile to the same SPIR-V, each with its own
+  `Shared`; a link key held the first's, so every later draw's link lookup compared every
+  SPIR-V word. A module's SPIR-V is now the `Shared` already held for equal words (compared
+  once, when the module is made), so link keys are found by pointer. Test
+  `equal_spirv_is_one_shared`.
+- **D6.** A texture's key, view and byte count were worked out from its T# (the surface's
+  layout, with allocations) at every use; they depend on the T# and the image shape alone,
+  so they are kept by both (up to 4,096) across draws. Test
+  `an_equal_t_sharp_is_its_kept_set_up_and_any_other_its_own` (equal to a fresh set-up;
+  another size its own).
+
+### The stall wave's merge `2adf8ded`
+
+`gameplay-60fps` at `9165356d` (the stall wave, `873aa611`) was merged into `wave-fldraw`
+after D6, with no conflict (its six lines in `compute_lane.rs` merged cleanly). Gates after
+the merge: fmt, workspace clippy with `-D warnings`, `cargo test -p gpu`, the style test.
+Every number above predates the merge; the base was measured again on the merged tree
+(below), and only those runs count for the merge.
+
+### On the merged tree: upstream, D1 to D4, D5, D6 (runs m-1 to m-8)
+
+Four hosts, each a merge with `gameplay-60fps` `9165356d`: **up** (`gameplay-60fps` alone),
+**base** (`b4317ff0`, D1 to D4), **D5** (`73ece798`), **final** (`2adf8ded`, D1 to D6),
+interleaved up, base, D5, final, twice, 21:25 to 22:00 (after the lead's 18:40 to 18:55
+gates). Load 13 to 55 %; m-1's title is at load 55 %. µs a draw is the reads plus programs
+rows over draws (median of the pier's 10 s rows); frame over draws is the pier median over
+draws a frame.
+
+| Run | Host | Title fps, med, p95, p99 | Cutscene fps, med, p95, p99, worst | Pier fps, med, p95, p99 (draws) | GPU % t/c/p | µs a draw: programs + reads | Frame over draws |
+|---|---|---|---|---|---|---|---|
+| m-1 | up | 33.6, 21.6, 50.7, 68.7 | 12.1, 78.1, 134, 271, 2,189 | 23.1, 40.1, 58.2, 65.4 (1,060) | 45/60/45 | 5.6 + 14.3 = 19.9 | 37.8 |
+| m-2 | base | 46.3, 19.2, 44.3, 49.6 | 13.0, 70.6, 130, 275, 1,771 | 24.4, 37.3, 58.2, 78.6 (1,071) | 55/57/53 | 5.3 + 10.9 = 16.2 | 34.8 |
+| m-3 | D5 | 50.5, 17.9, 34.0, 45.4 | 13.2, 74.0, 124, 250, 1,635 | 26.2, 34.1, 52.6, 55.0 (1,057) | 57/64/47 | 4.5 + 11.6 = 16.1 | 32.3 |
+| m-4 | final | 47.1, 18.9, 43.7, 47.5 | 11.9, 75.7, 149, 252, 2,314 | 16.4, 50.6, 87.2, 93.9 (2,171 h) | 56/59/38 | 4.2 + 10.8 = 15.0 | 23.3 |
+| m-5 | up | 46.1, 19.1, 43.3, 46.9 | 12.1, 52.1, 163, 537, 4,389 | 17.9, 48.6, 93.5, 99.1 (1,253) | 54/48/54 | 5.0 + 22.6 = 27.6 (a slower state) | 38.8 |
+| m-6 | base | 47.9, 17.9, 44.1, 47.7 | 12.6, 75.3, 134, 242, 1,632 | 13.9, 72.0, 107, 115 (2,379 h) | 33/58/37 | 4.9 + 12.0 = 16.9 | 30.3 |
+| m-7 | D5 | 37.6, 19.5, 47.1, 65.3 | 11.8, 80.5, 138, 251, 1,679 | 12.9, 74.2, 114, 125 (2,776 h) | 65/57/35 | 4.6 + 12.3 = 16.9 | 26.7 |
+| m-8 | final | 47.9, 18.9, 35.5, 47.1 | 11.9, 78.9, 137, 246, 1,724 | 12.4, 81.1, 115, 124 (2,824 h) | 54/57/39 | 4.3 + 12.2 = 16.5 | 28.7 |
+
+- **D1 to D4 on the merged tree** (up against base): the command thread's own work per draw
+  at the light pier fell from 19.9 to 16.2 µs (reads 14.3 to 10.9); the light pier's median
+  from 40.1 to 37.3 ms; the cutscene median 78.1 to 70.6 ms. The merged tree's title is
+  bimodal for every host (p95 34 to 51 ms against a median of 18 to 19 ms): the title's
+  frames alternate, which predates this wave's commits (m-1, m-5 are `gameplay-60fps`).
+- **D5:** programs 5.3 and 4.9 -> 4.5 and 4.6 µs a draw (m-2, m-6 against m-3, m-7): about
+  0.5 µs a draw.
+- **D6:** programs 4.5 and 4.6 -> 4.2 and 4.3 µs, reads unchanged inside the spread: about
+  0.3 µs a draw.
+- **Heavy pier** (2,171 to 2,824 draws a frame, only base, D5 and final reached it): 16.4 to
+  16.9 µs a draw of request work, 23 to 30 µs a draw of frame, 12.4 to 16.4 fps. Round 3's
+  heavy pier was 25 µs a draw of frame (69.5 ms at 2,756 draws).
+- **Reuse hit rates at the pier** (final): copied buffers 86 % and 94 % of uses shared kept
+  bytes (m-4, m-8, the watch check's pier lines); dispatch programs 100 % kept; T# set-ups
+  and SPIR-V `Shared`s are not counted (both are exact-key lookups).
+- **Dispatches** stay at 37 to 44 µs each (the `dispatches` timer, pier lines of m-2, m-4,
+  m-8): D2 took about 1 µs of it; the rest is the lane path's own work and the wait for the
+  recorder (below).
+- **Picture:** m-2 (base) and m-4 (final) sheets read side by side: the title, the boat,
+  Shane's face at 124 s, Fetch's face at 146 s, the pier with its light and the HUD; faces
+  whole and textured, nothing missing or stale.
+
+## Where it stands, and what is next
+
+60 fps is not reached. The command thread's own request work per draw is 15 to 17 µs after
+this round (19.9 µs on the merged tree without it; round 3 measured about 25 µs a draw of
+whole frame). At about 1,050 draws (light pier) the frame is 32 to 37 ms, at 2,200 to 2,800
+(heavy) 51 to 81 ms. The hypothesis that most of a draw's cost is rebuilding unchanged work
+holds for the copied buffers (83 to 94 % reuse) and for the lookups D4 to D6 removed, and
+fails for the stage load (D3: 68 % reuse, no saving). The heavy pier stays above 15 µs a
+draw, which the brief names as disproving the approach as the way to 60 fps.
+
+What the command thread does at the pier now (prof-head and the timers):
+
+1. **Waiting at a buffer's end for compute runs** (25 % of samples): the guest's labels
+   land after the wave and lane runs before them. That is the device's compute time; the
+   stall wave's lane-path work moves it, this wave's request work does not.
+2. **A dispatch waits for the recorder to submit the draws that read guest memory live**
+   (10 % of samples, `send_live_reads` -> `Recorder::device`): the PM4 thread blocks until
+   the recorder thread has recorded and submitted every queued draw. The fix is to hand the
+   dispatch's submission to the recorder's queue (so the queue's order keeps it after those
+   draws), or to send only when the dispatch's stored ranges reach a live-read range; both
+   change the ordering contract and need their own wave.
+3. **The rest of a draw's request** (12 µs of reads): the batched write-watch look (a
+   report under the tracker's lock, `lift_protocol/write_watch*`), the stream and texture
+   paths, the pipeline ask. Spread thin; no item above 1 µs a draw was left that this
+   profile names.
+
+## Final checks
+
+`cargo test --workspace` at `2adf8ded`: 7,801 passed, 0 failed, 43 ignored. `cargo fmt -p gpu
+--check`, `cargo fmt -p shader --check`, workspace clippy with `-D warnings` and the style
+test pass at every commit and after the merge. `games\FirstLight` is relinked with the host
+built from `2adf8ded`; the run folders of this wave were deleted after their numbers were
+taken.
+
