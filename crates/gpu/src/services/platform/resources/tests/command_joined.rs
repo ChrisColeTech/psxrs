@@ -55,6 +55,45 @@ fn submissions_reserved_together_run_in_their_order_and_each_is_proved_done() {
     }
 }
 
+/// Each submission joined with others has its results proved by its own timeline value, and
+/// its timestamps, read once its fence is waited for, counted for the reason it was given:
+/// every one is measured, none lost to the later read.
+#[test]
+fn joined_submissions_times_are_counted_once_settled() {
+    use crate::services::batch_times::take_batch_times;
+    use crate::services::flushes::Flush;
+    if std::env::var_os("PSXRS_VULKAN").is_none() {
+        return;
+    }
+    let context = Arc::new(Context::create_selected().expect("device"));
+    let target = HostBuffer::read_back(&context, 16).expect("a buffer");
+    let mut each: Vec<Commands> = (0..8)
+        .map(|_| Commands::create(&context).expect("commands"))
+        .collect();
+    let before = take_batch_times();
+    let row = |times: &[crate::services::batch_times::BatchTimes]| {
+        let found = times.iter().find(|it| it.reason == "target cleared");
+        found.map_or((0, 0), |it| (it.batches, it.measured))
+    };
+    drop(before);
+    for (at, commands) in each.iter_mut().enumerate() {
+        let buffer = commands.begin().expect("begun");
+        fill(&context, buffer, target.buffer, at as u32);
+        commands.send_ahead().expect("handed over");
+    }
+    for commands in &mut each {
+        commands.wait_sent().expect("its results");
+        commands.count_timing(Flush::TargetCleared, None);
+    }
+    assert_eq!(words(&target), [7; 4], "the last joined ran last");
+    for commands in &mut each {
+        commands.settle().expect("settled");
+    }
+    let (batches, measured) = row(&take_batch_times());
+    assert!(batches >= 8, "{batches} counted");
+    assert_eq!(batches, measured, "every one measured");
+}
+
 fn words(target: &HostBuffer) -> Vec<u32> {
     let chunks = target.bytes().as_chunks::<4>().0.iter();
     chunks.map(|it| u32::from_le_bytes(*it)).collect()

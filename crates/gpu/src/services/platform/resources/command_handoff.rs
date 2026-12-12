@@ -53,6 +53,49 @@ pub(super) fn submit(
     unsafe { device.queue_submit(queue, &submit, fence) }
 }
 
+/// Reserved submissions consecutive in the stream's order, each its place and its early (or
+/// null) and main command buffers, as one `vkQueueSubmit` of one batch each: each waits for
+/// the timeline's value before it and signals its own, the last one `fence` as well.
+pub(super) fn submit_each(
+    device: &ash::Device,
+    queue: vk::Queue,
+    each: &[(Chain, [vk::CommandBuffer; 2])],
+    fence: vk::Fence,
+) -> Result<(), vk::Result> {
+    let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
+    let places: Vec<_> = each
+        .iter()
+        .map(|((timeline, before, after), _)| ([*timeline], [*before], [*after]))
+        .collect();
+    let buffers: Vec<Vec<_>> = each
+        .iter()
+        .map(|(_, buffers)| buffers.iter().copied())
+        .map(|it| it.filter(|buffer| *buffer != vk::CommandBuffer::null()))
+        .map(Iterator::collect)
+        .collect();
+    let mut values: Vec<_> = places
+        .iter()
+        .map(|(_, before, after)| {
+            vk::TimelineSemaphoreSubmitInfo::default()
+                .wait_semaphore_values(before)
+                .signal_semaphore_values(after)
+        })
+        .collect();
+    let submits: Vec<_> = (places.iter().zip(&buffers).zip(values.iter_mut()))
+        .map(|(((timeline, _, _), buffers), values)| {
+            vk::SubmitInfo::default()
+                .command_buffers(buffers)
+                .wait_semaphores(timeline)
+                .wait_dst_stage_mask(&stages)
+                .signal_semaphores(timeline)
+                .push_next(values)
+        })
+        .collect();
+    // SAFETY: arrays live through the call, the fence is armed and the reservation is this
+    // thread's to submit (`Queue::submit_reserved`).
+    unsafe { device.queue_submit(queue, &submits, fence) }
+}
+
 impl Commands {
     /// As `send` with no semaphores, the submit made on the submit thread, joined with the
     /// others reserved meanwhile (`command_joined.rs`). A failure is reported by the next
