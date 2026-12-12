@@ -10,7 +10,6 @@ use super::modules::{Key, Module, Modules};
 use crate::constants::{KEPT_MODULES, registers::*};
 use crate::model::draw_state::stage_program;
 use crate::model::{Error, Registers};
-use crate::services::kept::Shared;
 use crate::services::measured;
 
 #[path = "stage_second.rs"]
@@ -168,31 +167,9 @@ fn stage(
     })
 }
 
-/// The vertex and pixel stages, their modules fitted to one pipeline: the vertex stage's
-/// resources in set 0, the pixel stage's in set 1, and each pixel input at the vertex output
-/// the input-control registers route to it.
-pub(super) fn load(
-    registers: &Registers,
-    modules: &mut Modules,
-    memory: &dyn GuestAccess,
-) -> Result<[(Stage, Shared<u32>); 2], Error> {
-    let enabled = registers.get(SHADER_STAGES);
-    if enabled != 0 {
-        return Err(Error::Unsupported(format!(
-            "shader stages {enabled:#x} (tessellation or geometry)"
-        )));
-    }
-    // The draw's first reads: the ones it repeats are counted from here.
-    measured::same_draw::draw_begins();
-    let mut load = |place| stage(registers, place, modules, memory);
-    let vertex = load((VERTEX_PROGRAM, ShaderStage::Vertex))?;
-    let pixel = load((PIXEL_PROGRAM, ShaderStage::Pixel))?;
-    let vertex_words = modules.link(&vertex.module, (0, false), &Some)?;
-    let route = pixel_inputs::route(registers, &pixel.module)?;
-    let set = (1, pixel_inputs::early_tests(registers));
-    let pixel_words = modules.link(&pixel.module, set, &route)?;
-    Ok([(vertex, vertex_words), (pixel, pixel_words)])
-}
+#[path = "stage_reuse.rs"]
+mod reuse;
+pub(super) use reuse::{LastStages, load};
 
 #[cfg(test)]
 #[path = "tests/stages.rs"]

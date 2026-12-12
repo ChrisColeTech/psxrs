@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Uses, then reuses, of each kind.
 static PROGRAMS: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+static STAGES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
 
 fn count(counts: &[AtomicU64; 2], kept: bool) {
     counts[0].fetch_add(1, Ordering::Relaxed);
@@ -18,6 +19,11 @@ fn count(counts: &[AtomicU64; 2], kept: bool) {
 /// A dispatch found its program and number kept (`kept`), or loaded and numbered it.
 pub(crate) fn program(kept: bool) {
     count(&PROGRAMS, kept);
+}
+
+/// A draw's stage was the last one's, reused (`kept`), or loaded.
+pub(crate) fn stage(kept: bool) {
+    count(&STAGES, kept);
 }
 
 fn taken(counts: &[AtomicU64; 2]) -> (u64, u64) {
@@ -34,7 +40,7 @@ fn share(kept: u64, uses: u64) -> f64 {
 
 /// The reuse line since the last one; none when nothing was used.
 pub(super) fn line() -> Option<String> {
-    text((0, 0), taken(&PROGRAMS))
+    text(taken(&STAGES), taken(&PROGRAMS))
 }
 
 fn text((stages, kept_stages): (u64, u64), (programs, kept): (u64, u64)) -> Option<String> {
