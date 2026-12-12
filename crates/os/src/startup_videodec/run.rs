@@ -16,36 +16,68 @@ const PICTURE_COLOUR: u64 = 48 + 14;
 const PICTURE_CROPS: u64 = 48 + 18;
 const ALIGN16: u64 = 16;
 
+/// `OrbisVideodecInputData`'s access unit: its address, size, pts and attached value.
+struct Unit {
+    address: u64,
+    size: u64,
+    pts: u64,
+    attached: u64,
+}
+
+/// `sceVideodecDecode(ctrl, input, frame buffer, picture info)`.
 pub(super) fn decode(state: &State, args: &dyn Args) -> Result<Value, RegistryError> {
-    run(state, args, false)
-}
-
-pub(super) fn flush(state: &State, args: &dyn Args) -> Result<Value, RegistryError> {
-    run(state, args, true)
-}
-
-/// `Decode` and `Flush` share everything but the call into the decoder.
-fn run(state: &State, args: &dyn Args, draining: bool) -> Result<Value, RegistryError> {
     let (ctrl, input, frame, out) = (int(args, 0), int(args, 1), int(args, 2), int(args, 3));
     if ctrl == 0 || input == 0 || frame == 0 || out == 0 {
         return Ok(Value::Integer(ARGUMENT_POINTER));
     }
-    let frame_size = u64_at(args, frame, 16)?;
     if u64_at(args, ctrl, 0)? != CTRL_BYTES
         || u64_at(args, input, 0)? != INPUT_BYTES
         || u64_at(args, frame, 0)? != FRAME_BYTES
     {
         return Ok(Value::Integer(STRUCT_SIZE));
     }
-    let handle = u64_at(args, ctrl, 8)? as u32;
-    let (au_pointer, au_size) = (u64_at(args, input, 8)?, u64_at(args, input, 16)?);
-    let target = u64_at(args, frame, 8)?;
-    if au_pointer == 0 {
+    let unit = Unit {
+        address: u64_at(args, input, 8)?,
+        size: u64_at(args, input, 16)?,
+        pts: u64_at(args, input, 24)?,
+        attached: u64_at(args, input, 40)?,
+    };
+    if unit.address == 0 {
         return Ok(Value::Integer(AU_POINTER));
     }
-    if au_size == 0 {
+    if unit.size == 0 {
         return Ok(Value::Integer(AU_SIZE));
     }
+    run(state, args, (ctrl, frame, out), Some(unit))
+}
+
+/// `sceVideodecFlush(ctrl, frame buffer, picture info)`: no input, one held picture a call.
+/// reference-matched: shadPS4 `libraries/videodec/videodec.h:99-101`, `videodec.cpp:109-131`.
+pub(super) fn flush(state: &State, args: &dyn Args) -> Result<Value, RegistryError> {
+    let (ctrl, frame, out) = (int(args, 0), int(args, 1), int(args, 2));
+    if ctrl == 0 || frame == 0 || out == 0 {
+        return Ok(Value::Integer(ARGUMENT_POINTER));
+    }
+    if u64_at(args, ctrl, 0)? != CTRL_BYTES
+        || u64_at(args, frame, 0)? != FRAME_BYTES
+        || u64_at(args, out, 0)? != PICTURE_BYTES
+    {
+        return Ok(Value::Integer(STRUCT_SIZE));
+    }
+    run(state, args, (ctrl, frame, out), None)
+}
+
+/// `Decode` (with its unit) and `Flush` (without) share everything but the call into the
+/// decoder.
+fn run(
+    state: &State,
+    args: &dyn Args,
+    (ctrl, frame, out): (u64, u64, u64),
+    unit: Option<Unit>,
+) -> Result<Value, RegistryError> {
+    let frame_size = u64_at(args, frame, 16)?;
+    let handle = u64_at(args, ctrl, 8)? as u32;
+    let target = u64_at(args, frame, 8)?;
     if target == 0 {
         return Ok(Value::Integer(FRAME_POINTER));
     }
@@ -53,14 +85,15 @@ fn run(state: &State, args: &dyn Args, draining: bool) -> Result<Value, Registry
     let Some(decoder) = decoders.get_mut(&handle) else {
         return Ok(Value::Integer(HANDLE));
     };
-    let (pts, attached) = (u64_at(args, input, 24)?, u64_at(args, input, 40)?);
+    let began = super::trace::start();
     let mut scratch = vec![0u8; usize::try_from(frame_size).unwrap_or(0)];
-    let decoded = if draining {
-        decoder.flush(&mut scratch)
-    } else {
-        let mut au = vec![0u8; usize::try_from(au_size).unwrap_or(0)];
-        args.read_memory(au_pointer, &mut au)?;
-        decoder.decode(&au, pts, attached, &mut scratch)
+    let decoded = match &unit {
+        None => decoder.flush(&mut scratch),
+        Some(unit) => {
+            let mut au = vec![0u8; usize::try_from(unit.size).unwrap_or(0)];
+            args.read_memory(unit.address, &mut au)?;
+            decoder.decode(&au, unit.pts, unit.attached, &mut scratch)
+        }
     };
     let picture = match decoded {
         Ok(picture) => picture,
@@ -75,6 +108,8 @@ fn run(state: &State, args: &dyn Args, draining: bool) -> Result<Value, Registry
         args.write_memory(target, &scratch[..bytes])?;
     }
     write_picture(args, out, picture.as_ref())?;
+    let traced = unit.map(|unit| (unit.size, unit.pts, unit.attached));
+    super::trace::line(began, handle, traced, picture.as_ref());
     Ok(Value::Integer(0))
 }
 

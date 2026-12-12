@@ -330,6 +330,16 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "wait 60", "shot movie", "(press Options~3 ; 6 | shot options | press Cross~3 ; 8 | shot skip) * 5",
          "(press LLeft~3 ; 1 | press RRight~3 ; 1 | shot play) * 8"]
 
+[firstlight-movie]
+extends = "firstlight-stall"
+about = "the boot movie with shots, then firstlight-stall's route to the story cutscene (v_int_therapy, ~63-116 s), a shot every 5 s through it with no input, then the route's presses: the movies' pacing and picture (docs/waves/MOV-FL.md)"
+seconds = 200
+window = [0, 200]
+steps = ["wait 6", "(shot boot-movie ; 3) * 3", "wait 7", "shot intro", "press Cross~4 ; 6",
+         "press Options~4 ; 8", "press Circle~3 ; 4", "press Cross~4 ; 12",
+         "(shot movie ; 5) * 13", "(press Cross~4 ; 8 | shot start) * 3", "wait 20",
+         "shot after"]
+
 [firstlight-long]
 purpose = "play"
 title = "inFAMOUS First Light"
