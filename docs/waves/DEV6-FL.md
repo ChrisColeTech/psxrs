@@ -423,6 +423,54 @@ on the character's hair at another place in each; nothing new on screen. The loo
 (017 to 019) are other camera positions between any two walks (30 to 42 between the two
 bases), so they are not compared.
 
+**The lead's change 3, a sampled colour target bound without a new copy where its draws do
+not write it (kept).** Why a sampled colour target is copied at all, from DEV5-FL's pass
+list (`dev5-4-seapass`): a texture over a 1920 x 1088 target shows its 1920 x 1080 part,
+so the part is copied for each draw that samples it (`parts.rs`), and a later draw of the
+batch reuses the copy only while the target's draw count is unchanged (`shared_parts.rs`).
+Every draw attached to a target counted as one, so the G-buffer's decal draws, attached to
+all five targets, copied two to four of them again each draw. Built as the depth case was
+(`f7a0af20`): a colour target the draw changes no texel of (every export into it masked
+off, no start value, no stage storing to it; `DrawRequest::unchanged_colors`) no longer
+counts (`render/record.rs`); test `only_a_masked_off_colour_target_is_unchanged`. A target
+the decals do write keeps a copy a draw, as it must. (A part of a padded target cannot be
+bound as the target itself: a view cannot crop, and the texture's coordinates span its own
+size.)
+
+Game, `build/play/20261212-041929-dev6-3-colour` (`PSXRS_DIAG_PASS_LIST=312:1500`, the
+listed frame between the traces), image rebuilt, cold caches: the same side fault, 167 s.
+Pier median **50.0 ms** (49.1 to 52.3). In the list, the decal draws' `8fb1f0000` is no
+longer copied with each (they sample it and do not write it); `8f9a00000` and `86bd88000`
+still are (they write them). Device ms a frame, at 285 s and 345 s:
+
+| Encoders | cut (`3cb3da3d`) | this |
+|---|---:|---:|
+| render passes | 14.60, 14.60 (132.5, 130.1 a frame) | 14.11, 14.33 (127.1, 128.4) |
+| image copies | 3.34, 3.31 | 3.05, 3.06 |
+| lane + long dispatch encoders | 10.31, 10.26 | 10.05, 10.05 |
+| **the device busy** | **27.81, 27.69** | **26.79, 27.12** |
+
+The device frame **-1.0 and -0.6 ms**; the copies -0.3, the render passes -0.5 and -0.3 with
+3 to 5 fewer passes a frame. The render passes are back to A's (14.11, 14.02), so part of
+that is the spread between walks (A's pass count was 128); the copies are below both walks
+before. `016-pier.png` differs from A's by 4.1 and from `dev6-0-base`'s by 4.6 (bases: 4.7):
+the same picture. With the cut in this build too, the cut walk's 9.2 was that walk's
+lamp timing, not the cut.
+
+**The lead's change 4, the small programs' wave operations as native subgroup operations:
+not built, as it cannot be on this device.** The six of the eight most frequent small
+modules that have wave operations (`sw-s-*-base`, read with `spirv-dis`) already make each
+with native subgroup instructions: 8 to 14 `OpGroupNonUniform*` each (ballots, votes,
+first-lane reads), and 4 to 10 `OpControlBarrier`; the other two have none. A gfx7 wave is 64
+lanes, and the device's subgroup is 32 (`platform/subgroups.rs` requires exactly 32;
+Apple's SIMD width): the barrier and the two `Workgroup` words around each operation are
+the exchange between a wave's two subgroups (`backend/spirv/wave_vote.rs`, `wave_first.rs`),
+without which a ballot, vote or first-lane read would answer for half a wave. No device
+subgroup holds 64 lanes, so nothing remains to translate natively. What the exchange costs
+was measured in step 3: those same modules with every barrier removed ran within their own
+spread on the bench (-3.5 to +3.1 us of 44 to 57), and the small programs' time is their
+bodies' length.
+
 ### Step 3: the small dispatches
 
 Nothing built; the limiter was found and it is not the one expected.
