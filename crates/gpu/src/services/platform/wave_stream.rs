@@ -62,6 +62,8 @@ pub(crate) struct WaveStream {
     /// Views, uploads and samplers a deferred image dispatch still names. Dropped only
     /// after the runs that use them have been waited for (`retire`).
     pending: Vec<Box<dyn Send>>,
+    /// Draws the next run follows on the queue (FLWIN-REF R4, `wave_flight.rs` `follow`).
+    pub after: Option<crate::services::completion::Done>,
 }
 
 impl WaveStream {
@@ -90,6 +92,7 @@ impl WaveStream {
             retired: 0,
             checked: Vec::new(),
             pending: Vec::new(),
+            after: None,
         })
     }
 
@@ -176,6 +179,7 @@ impl WaveStream {
 
     /// Submits the open run, if it recorded anything, and waits for nothing.
     pub fn send(&mut self) -> Result<(), Error> {
+        super::wave_flight::follow(&mut self.after, self.open.as_ref().is_some_and(|it| it.1))?;
         let Some((mut run, begun)) = self.open.take() else {
             return Ok(());
         };
