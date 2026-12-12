@@ -2,7 +2,6 @@
 //! command executor. One lock orders everything the device does.
 
 mod from_memory;
-
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -21,7 +20,7 @@ use from_memory::shape;
 /// How a run shows its frames.
 #[derive(Clone, Debug, Default)]
 pub struct HostOptions {
-    /// The player's window handle; `None` runs without a window.
+    /// The player's window handle; `None` runs without one, and without the GPU keep-alive.
     pub window: Option<isize>,
     /// A folder that receives the first flips as PNG files.
     pub frame_dump: Option<PathBuf>,
@@ -58,6 +57,7 @@ impl Host {
             eprintln!("{}", presenter.context().keep_pipeline_cache(path));
         }
         let renderer = DeviceRenderer::create(presenter.context(), &options.pipeline_cache)?;
+        (options.window.is_some()).then(|| super::platform::start_gpu_keepalive(&pacing));
         Ok(Self {
             pacing,
             shown: presenter.shown.clone(),
