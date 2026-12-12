@@ -520,3 +520,46 @@ fixed in the same item before any revert.
 2. Does psxrs build its own MoltenVK (items 1, 2, 6 and gap 7 need it)? Today it uses the SDK's.
 3. Is a per-title patch of the game's code (item 3) allowed under docs/00's rules?
 4. Fast pixel math (item 9): the owner's call against F1.
+
+## 9. Windows review (binding): how each item is gated
+
+From the Windows lead's review for Windows regressions. Every gate is a choice made once at
+device creation from the driver, like `driver_settings::joins_submissions`, never a `cfg`, and
+each comes with a test of both forms.
+
+- **MoltenVK-only by construction, no extra gate:** 0 (P-state diagnostic), M (own MoltenVK),
+  4 (prefill, update-after-bind off for PS4 titles), 1 (the fence chain behind a MoltenVK
+  setting; test both forms), 9 (fast pixel math).
+- **Gated to MoltenVK:**
+  - 2, concurrent dispatch: the range-only `between` goes behind a driver setting, on for
+    MoltenVK. Elsewhere the barrier after every dispatch stays.
+  - 7, lighting barriers off: MoltenVK only.
+  - Gap 6, the vertex-loop cap: MoltenVK only.
+  - Gap 3, `OpArrayLength`: the workaround applies on MoltenVK only.
+- **Gated from the start (MoltenVK on); Windows A/Bs on NVIDIA separately:** 5 (labels by
+  grouped events with a poll thread), 10 (push descriptors by template), 3 (two frames in
+  flight: a per-title, per-platform setting, off on Windows).
+- **Shared; each needs a Windows A/B before it goes on to `gameplay-60fps`, each in its own
+  commit, listed in the report:** 8b (the lane-path dispatch made later); gaps 1 (targetless
+  draws), 2 (in-wave buffer exchange barriers), 4 (fast-cleared depth), 5 (NaN guard): the
+  gaps are correctness fixes that apply on NVIDIA too (32-wide waves) and are built shared.
+- **Special cases:**
+  - 8, deferred image readback: Windows runs the guest in a separate runner process, and its
+    write watch has no read-arming. Gated to the single-process (Mac) path; a shared form
+    would leave Windows reading stale images.
+  - 6, framebuffer fetch: the translator's lowering is gated on a device capability (a subpass
+    input with a by-region self-dependency, `VK_KHR_dynamic_rendering_local_read`, or the
+    attachment feedback loop, whichever fits psxrs's pass recording), not on the shader alone.
+    On MoltenVK, the patched framebuffer fetch. Its own commit.
+
+Also from the lead (8b, after item 8): the pier's drain is one lane-path dispatch a frame
+waiting for about 985 draws (3.9 ms of 7.3 ms bind-waits). The lane-path dispatch is made
+later, behind the binding stages, in stream order: lane modules held shareable across threads
+(`Arc`), the checks against the last compile split from the run, the store order known without
+the device (FEED-FL.md step 3).
+
+And from the owner, for every item: start from the reference's code. Its MoltenVK patches are
+applied as they are (adapted only where the SDK version needs it); its C++ is translated to
+Rust line by line into psxrs's structure. Each item's record names the reference file and
+function ported, and which parts are new because the reference has nothing there or psxrs's
+structure has no counterpart.
