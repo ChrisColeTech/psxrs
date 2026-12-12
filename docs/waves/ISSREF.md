@@ -582,6 +582,7 @@ against the base's.
 | item2 | `b5d0f2f2` | psxrs's, concurrent dispatch | 41.6 (40.9 to 41.9) | 23.0 | 23.5 | 17.9 | 8.0 (7.7 to 8.0) |
 | item3 | `c2b48b50` (image re-lifted) | psxrs's | 40.9 (40.3 to 41.6) | 22.8 | 23.2 | 17.5 | 8.0 (7.7 to 8.0) |
 | item3-fill2 | `c2b48b50`, `PSXRS_GPU_KEEPALIVE=2` | psxrs's | 41.9 (41.7 to 42.7) | 22.4 | 24.5 | 17.1 | 8.0 |
+| item5 | `785c19bf` (filler reverted, `c857972c`) | psxrs's | 40.1 (39.9 to 40.5) | 22.7 | 23.0 | 16.7 | 8.0 |
 
 ### Item 0, the clock (`faf69f5e`)
 
@@ -697,6 +698,34 @@ have their particles, haze and bokeh (signature distances 0.012 to 0.032 at the 
 the boat shot's camera is elsewhere in time, 0.116). Why the gain is small: the device's idle
 now waits for psxrs's own command thread, which waits for the device about 18 ms a frame
 ("batch times ... waited": end of pipe 1.4 s, full 1.1 s, live read 0.8 s, wave dispatches
-0.7 s in each 10 s). The renderer keeps one batch in flight (`render/flight.rs`, "never a
-third allocation") and lands each end-of-pipe label by waiting for its batch. The game's own
-wait is gone; the renderer's is item 5's (labels landed by event) and its one slot.
+0.7 s in each 10 s). Not the flight's depth: `SLOTS` is 6, five batches in flight (the
+header of `render/flight.rs`, "never a third allocation", was stale; fixed in item 5). The
+command thread, with nothing queued, waited for every label's batch (`Host::land` as its idle
+work), and a label's proof is its batch's fence, signalled after MoltenVK's completion
+handlers. The game's own wait is gone; the renderer's is item 5's.
+
+### Item 5, labels landed by event (`785c19bf`), kept
+
+Ported from the reference's `vk_rasterizer.cpp`: `AcbFlush` (an event set at the flush, after
+the fences since the last one: here a batch sent for an end-of-pipe or end-of-shader label ends
+with `vkCmdSetEvent`, `render/label_event.rs`), `AcbFenceThread` (the label's proof is done
+once the event is set; the landing thread, `executor/lander.rs`, looks at such a proof as the
+reference's thread does, 64 yields and then 20 µs sleeps, against its own 200 µs), `AcbIdle`
+(with nothing to record, the thread sends and does not wait: here the command thread's idle
+work lands only the labels already done, `Executor::land_idle`, and leaves the rest to the
+landing thread). New: an event is its batch slot's, reset and reused only after the slot is
+retired (after its fence), and a proof holds its event; the proof stays the fence's for every
+other batch. Gated from the driver at device creation (`driver_settings::lands_by_event`,
+MoltenVK); elsewhere as before. Not ported: `DeferUnifiedFence`'s grouping
+(`TLG_GFX_FENCE_BATCH`), which needs a label's proof before its batch is sent. Tests: both
+forms of the setting; a proof done by its event before its fence, after a reset by its fence,
+failed by its fence; the idle command thread waits for no batch by event and for every one
+otherwise.
+
+Walk (`item5`, against `item3`): pier 40.9 to 40.1 ms; the command thread's waits on label
+batches went to nothing ("waited": end of pipe 1401 to 0 ms, end of shader 283 to 0, live read
+805 to 208, each 10 s); busy 23.2 to 23.0, idle 17.5 to 16.7 ms a frame. Picture: the same
+pier, its particles and bokeh (the camera a little elsewhere in the idle animation). What is
+left: the recorder's batch waits, 2.0 s in 10 s (full batches 1.15 s and wave dispatches
+0.94 s), and the device idle before full batches: the recording thread, at about 9 s busy in
+10 s, sets the frame.
