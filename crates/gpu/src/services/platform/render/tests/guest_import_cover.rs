@@ -57,8 +57,8 @@ fn a_range_over_two_cells_inside_an_imported_run_binds_it_with_no_new_import() {
         .size(64)];
     commands
         .run(None, None, |command| {
-            // SAFETY: both buffers are live, the region is inside both.
             let device = &context.device;
+            // SAFETY: both buffers are live, the region is inside both.
             unsafe { device.cmd_copy_buffer(command, chunk.buffer, read.buffer, &region) };
             Ok(())
         })
