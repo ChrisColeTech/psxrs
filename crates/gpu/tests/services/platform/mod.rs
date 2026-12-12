@@ -27,8 +27,6 @@ mod device_name;
 mod device_order;
 #[path = "../../../src/services/platform/driver_settings.rs"]
 mod driver_settings;
-#[path = "../../../src/services/platform/patched_driver.rs"]
-mod patched_driver;
 #[path = "../../../src/services/platform/extras.rs"]
 mod extras;
 #[path = "../../../src/services/platform/guest_import_calls.rs"]
@@ -41,6 +39,8 @@ mod host_spans;
 mod loader;
 #[path = "../../../src/services/platform/mesh.rs"]
 mod mesh;
+#[path = "../../../src/services/platform/patched_driver.rs"]
+mod patched_driver;
 #[path = "../../../src/services/platform/pipeline_cache.rs"]
 mod pipeline_cache;
 #[path = "../../../src/services/platform/present_support.rs"]

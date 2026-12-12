@@ -25,14 +25,14 @@ mod device_name;
 mod device_order;
 #[path = "../../../../src/services/platform/driver_settings.rs"]
 mod driver_settings;
-#[path = "../../../../src/services/platform/patched_driver.rs"]
-mod patched_driver;
 #[path = "../../../../src/services/platform/extras.rs"]
 mod extras;
 #[path = "../../../../src/services/platform/loader.rs"]
 mod loader;
 #[path = "../../../../src/services/platform/mesh.rs"]
 mod mesh;
+#[path = "../../../../src/services/platform/patched_driver.rs"]
+mod patched_driver;
 // Only draws keep tables.
 #[allow(dead_code)]
 #[path = "../../../../src/services/platform/table_limits.rs"]
