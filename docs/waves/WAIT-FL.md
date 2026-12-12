@@ -183,44 +183,6 @@ waits for each next submission, not behind a retirement: removing waits on the h
 feed it while every submission costs a gap. The per-run retirement is correct and shorter on
 settles, but the frame is not shorter, so it is reverted (the falsifier).
 
-### Step 5: fewer submissions (lead's round 2)
-
-All per frame, windows 22 to 40, `PSXRS_DIAG_GPU_GAPS=1` (the line now also counts
-`vkQueueSubmit` calls); each walk stopped by PID once window 41 was written.
-
-| Walk | Pier ms | Submissions | Queue submits | Device busy ms | Idle ms |
-|---|---|---|---|---|---|
-| `wait-4-gaps` (base for this step) | 46.5 | 39.1 | (39 + direct) | 27.9 | 19.5 |
-| `join-1` (`1e399912`) | 44.6 (43.8 to 47.1) | 39.1 | 46.8 | 27.2 | 18.2 |
-| `join-2` (`2a13ce5d`) | 44.4 (43.8 to 45.6) | 38.4 | 20.5 | 28.7 | 16.3 |
-
-`1e399912`: the submit thread joins every submission reserved in the stream's order while
-the device still has two joined submissions to run into one `vkQueueSubmit` of several
-command buffers (one timeline wait before the first; the last one's timeline value and
-fence signalled). Wave runs are reserved the same way instead of their own submit. Each
-joined one's proof is the last one's fence (`Fence::joined_to`), not the timeline: on
-MoltenVK the timeline is signalled before the command buffer's completion handlers, which
-still read its query pools (a first version that proved them by the timeline crashed in
-`MVKCommandEncoder::finishQueries` once a test dropped its commands). Hardly anything was
-joined: the device rarely had two to run, so 46.8 queue submits a frame (the 39 timed ones
-plus stream uploads, unwaited runs and texture uploads, each its own).
-
-`2a13ce5d`: what is reserved while the device runs the last joined submission is held and
-sent as one once the device has run it; a wave run held alone waits up to 1 ms for the draw
-batch after it. A thread that waits for a held one (its answer, its fence, or
-`Queue::settled` for every reserved one) counts itself first (`command_waiters.rs`); while
-any does, nothing is held. Stream uploads and unwaited runs are reserved the same way.
-Queue submits fell to 20.5 a frame, the device's idle by 3.2 ms, the pier by 1.1 ms against
-`wait-0-base-b`'s 45.5 (45.4 to 46.0); watch check 0 disagreements.
-
-What holds the frame now (5 s sample at 300 s of `join-2`): the submit thread waits in its
-queue 40 of 45 ms a frame; the guest's render thread waits 22 ms a frame on host imports
-(event flags); the command thread is idle 19 ms. The device waits for work the guest has not
-yet given, in a chain of hand-offs no thread of which is full. Two costs of the hold showed:
-`Queue::reserve` waited 0.8 ms a frame on the command thread while the submit thread held
-the queue's lock through MoltenVK's encoding, and the submit thread saw the device end
-only by polling every 100 µs.
-
 ## Result
 
 No wait change is kept: each of the four removed the wait it aimed at and the frame did not

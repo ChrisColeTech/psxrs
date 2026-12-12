@@ -8,7 +8,7 @@
 //! which proves the others done too (`Fence::joined_to`). A wave run held alone waits for the
 //! draw batch after it (up to `ALONE`), so that they go together.
 
-use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -17,14 +17,11 @@ use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::queue::Chain;
 use crate::services::platform::resources::command_waiters::{waited, wake_with};
-use crate::services::platform::resources::completion::{
-    Fence, timeline_reached, timeline_wait_for,
-};
+use crate::services::platform::resources::completion::{Fence, timeline_reached};
 
 /// The most reserved submissions joined into one.
 const MOST: usize = 32;
-/// How long a thread that holds submissions waits for the device to run the last joined one,
-/// or for a wave run's batch, before it looks at what came meanwhile.
+/// How often a thread that holds submissions looks whether the device has run the last.
 const LOOK: Duration = Duration::from_micros(100);
 /// The longest a wave run is held for a draw batch to go with, while the device has nothing.
 const ALONE: Duration = Duration::from_millis(1);
@@ -74,7 +71,11 @@ fn run(received: &Receiver<Message>) {
     let mut since = Instant::now();
     let mut flight: Option<Flight> = None;
     loop {
-        match next(received, !held.is_empty(), flight.as_ref()) {
+        let message = match held.is_empty() {
+            true => received.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            false => received.recv_timeout(LOOK),
+        };
+        match message {
             Ok(Message::Job(job)) => {
                 if !held.is_empty() && (!follows(&held, &job) || held.len() >= MOST) {
                     flight = Some(joined(std::mem::take(&mut held)));
@@ -96,31 +97,6 @@ fn run(received: &Receiver<Message>) {
             flight = Some(joined(std::mem::take(&mut held)));
         }
     }
-}
-
-/// The next message, waited for while nothing is `held`. Else, while the device runs the last
-/// joined submission, what came after waiting up to `LOOK` for it to end; or after `LOOK`.
-fn next(
-    received: &Receiver<Message>,
-    held: bool,
-    flight: Option<&Flight>,
-) -> Result<Message, RecvTimeoutError> {
-    if !held {
-        return received.recv().map_err(|_| RecvTimeoutError::Disconnected);
-    }
-    let running = flight.and_then(|(context, timeline, value)| {
-        let context = context.upgrade()?;
-        let ran = timeline_reached(&context.device, *timeline, *value);
-        (!ran).then_some((context, (*timeline, *value)))
-    });
-    let Some((context, last)) = running else {
-        return received.recv_timeout(LOOK);
-    };
-    timeline_wait_for(&context.device, last, LOOK);
-    received.try_recv().map_err(|error| match error {
-        TryRecvError::Empty => RecvTimeoutError::Timeout,
-        TryRecvError::Disconnected => RecvTimeoutError::Disconnected,
-    })
 }
 
 /// Whether what is held goes now: a thread waits, or the device has run the last joined
