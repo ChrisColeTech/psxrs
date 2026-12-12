@@ -164,9 +164,7 @@ pub(super) fn draw(
         unsafe { device.cmd_begin_rendering(buffer, &rendering) };
     }
     pass.opened(key, request, objects);
-    let mut fresh = super::record_binds::Binds::default();
-    let binds = pass.binds().unwrap_or(&mut fresh);
-    super::record_draw::commands(device, (buffer, binds), request, objects)?;
+    super::record_draw::commands(device, buffer, request, objects)?;
     if counts(objects) {
         pass.close(device, buffer);
         if let Some(samples) = &objects.samples {

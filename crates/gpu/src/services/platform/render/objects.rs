@@ -26,8 +26,6 @@ pub(super) struct DrawObjects {
     /// Prevents arena reset while any recorded draw still owns these immutable sets.
     _descriptors: Lease,
     pub sets: Vec<vk::DescriptorSet>,
-    /// The pushed set's writes, pushed as the draw is recorded (`push_sets.rs`).
-    pub pushed: Option<super::descriptor_writes::Writes>,
     /// Shared with the ones kept between draws.
     pub pipeline: Arc<Pipeline>,
     pub samplers: Vec<Arc<Sampler>>,
@@ -88,25 +86,19 @@ impl DrawObjects {
         })?;
         let rectangles = super::rectangles::Count::create(context, request)?.map(Arc::new);
         let stages = [Some(&request.vertex), request.pixel.as_ref()];
-        // The pushed set, the last stage's, is not allocated (`push_sets.rs`).
-        let allocated = pipeline.pushed.unwrap_or(pipeline.stage_sets);
-        let mut needed = Capacity::new(allocated)?;
-        let bound = stages.iter().flatten().take(allocated);
+        let mut needed = Capacity::new(stages.iter().flatten().count())?;
+        let bound = stages.iter().flatten().flat_map(|stage| &stage.bound);
         // A kept table has a set of its own (`tables.rs`).
-        for (_, bound) in bound
-            .flat_map(|it| &it.bound)
-            .filter(|(_, it)| !matches!(it, Bound::Table(_)))
-        {
+        for (_, bound) in bound.filter(|(_, it)| !matches!(it, Bound::Table(_))) {
             needed.add(kind(bound), 1)?;
         }
         let Allocation { sets, lease } = held
             .descriptors
-            .allocate(&pipeline.set_layouts[..allocated], needed)?;
+            .allocate(&pipeline.set_layouts[..pipeline.stage_sets], needed)?;
         let mut objects = Self {
             context: Arc::clone(context),
             _descriptors: lease,
             sets,
-            pushed: None,
             pipeline,
             samplers: Vec::new(),
             views: Vec::new(),
@@ -130,9 +122,7 @@ impl DrawObjects {
             table_targets: Vec::new(),
         };
         for (index, stage) in stages.into_iter().flatten().enumerate() {
-            // The pushed set's writes are kept for the push (no set: null).
-            let set = objects.sets.get(index).copied().unwrap_or_default();
-            objects.stage_set(stage, set, targets, held, stored)?;
+            objects.stage_set(stage, objects.sets[index], targets, held, stored)?;
         }
         let views = &mut objects.views;
         objects.attachments = super::attachments::level_views(request, targets, views)?;

@@ -1,6 +1,4 @@
-//! Push descriptors (`VK_KHR_push_descriptor`, a draw's last stage set pushed rather than
-//! allocated: `render/push_sets.rs`), and two optional device extensions that a module or a
-//! pipeline may ask for: derivatives in a
+//! Two optional device extensions that a module or a pipeline may ask for: derivatives in a
 //! compute stage (`VK_KHR_compute_shader_derivatives`, for an `image_sample` with an implicit
 //! level outside a pixel program: the module declares `ComputeDerivativeGroupLinearKHR` and its
 //! entry point `DerivativeGroupLinearKHR`, docs/waves/RDNA.md "WP5 spec"), and conservative
@@ -19,7 +17,6 @@ use ash::{Instance, vk};
 /// `VK_KHR_compute_shader_derivatives`; ash has only the NV version of its feature struct.
 pub(super) const DERIVATIVES: &CStr = c"VK_KHR_compute_shader_derivatives";
 const CONSERVATIVE: &CStr = ash::ext::conservative_rasterization::NAME;
-const PUSH: &CStr = ash::khr::push_descriptor::NAME;
 /// The most a device may overestimate by: the title's pixels are the console's, which is at
 /// most this much (AnyPS5 `VulkanDevice.cpp:2049`).
 const OVERESTIMATE_LIMIT: f32 = 1.0 / 256.0;
@@ -71,9 +68,6 @@ pub(crate) struct Extras {
     /// A triangle may be rasterized conservatively, as the console's does (overestimating by
     /// no more than 1/256 pixel, degenerate triangles drawn).
     pub conservative_raster: bool,
-    /// The most descriptors a pushed set holds (`VK_KHR_push_descriptor`, on); 0 without it:
-    /// each draw's sets are then all allocated (`render/push_sets.rs`).
-    pub push_most: u32,
 }
 
 impl Extras {
@@ -102,11 +96,6 @@ impl Extras {
         if conservative {
             properties = properties.push_next(&mut limits);
         }
-        let mut push = vk::PhysicalDevicePushDescriptorPropertiesKHR::default();
-        let pushes = has(PUSH);
-        if pushes {
-            properties = properties.push_next(&mut push);
-        }
         // SAFETY: as above, for the properties.
         unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
         Self {
@@ -114,7 +103,6 @@ impl Extras {
             conservative_raster: conservative
                 && limits.primitive_overestimation_size <= OVERESTIMATE_LIMIT
                 && limits.degenerate_triangles_rasterized == vk::TRUE,
-            push_most: if pushes { push.max_push_descriptors } else { 0 },
         }
     }
 
@@ -131,7 +119,6 @@ impl Extras {
         Self {
             compute_derivatives: false,
             conservative_raster: false,
-            push_most: 0,
         }
     }
 
@@ -140,7 +127,6 @@ impl Extras {
         let pairs = [
             (self.compute_derivatives, DERIVATIVES),
             (self.conservative_raster, CONSERVATIVE),
-            (self.push_most > 0, PUSH),
         ];
         pairs
             .into_iter()

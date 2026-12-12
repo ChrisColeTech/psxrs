@@ -48,16 +48,13 @@ fn objects_device_1000_draws_reuse_handles_and_group_each_stage_update() {
         .flat_map(|draw| draw.sets.iter())
         .map(|set| set.as_raw())
         .collect();
-    // The pixel set is pushed, not allocated or updated, where the device pushes.
-    let pushed = usize::from(device.batch.draws[0].pipeline.pushed.is_some());
-    assert_eq!(sets.len(), device.batch.draws.len() * (2 - pushed));
+    assert_eq!(sets.len(), device.batch.draws.len() * 2);
     device.finish(Flush::Wait).expect("completed");
     assert_eq!(device.held.samplers.created, 1);
     assert_eq!(device.targets[&SOURCE].image.view_creations(), 1);
     assert_eq!(
-        device.held.descriptor_updates,
-        1000 * (1 - pushed as u64),
-        "two bindings, one update/stage, none for a pushed one"
+        device.held.descriptor_updates, 1000,
+        "two bindings, one update/stage"
     );
     let pixels = device
         .read_target(INTO, SIDE, SIDE)
