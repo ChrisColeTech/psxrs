@@ -53,6 +53,8 @@ pub use memory::available_bytes;
 pub use page_guard::Guard as PageGuard;
 #[cfg(windows)]
 pub use process_modules::modules_of;
+#[cfg(all(test, windows))]
+pub use slots::GuestAnswer;
 #[cfg(windows)]
 pub use slots::{SlotRequest, Slots};
 #[cfg(all(test, windows))]

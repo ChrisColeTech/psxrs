@@ -14,6 +14,9 @@ use std::time::{Duration, Instant};
 mod flush;
 #[path = "runner_halt.rs"]
 mod halt;
+#[cfg(windows)]
+#[path = "runner_hooks.rs"]
+mod hooks;
 #[path = "runner_precision.rs"]
 mod precision;
 #[path = "runner_self.rs"]
