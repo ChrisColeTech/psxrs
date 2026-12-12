@@ -171,7 +171,11 @@ impl Emitter<'_> {
                     result,
                     gds,
                 } => self.shared_effect(*op, (*dword, *value, *compare), *guard, *result, *gds)?,
-                Operation::Barrier { group: true, .. } => self.group_barrier()?,
+                Operation::Barrier {
+                    group: true,
+                    shared_only,
+                    ..
+                } => self.group_barrier(*shared_only)?,
                 // Only orders this thread's values after its effects (`loops.rs`, `stretch`).
                 Operation::Barrier { group: false, .. } => {}
                 Operation::End => self.end_program()?,

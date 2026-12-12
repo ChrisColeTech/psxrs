@@ -60,7 +60,7 @@ impl Emitter<'_> {
         self.builder
             .store(place, answer, None, [])
             .map_err(backend_error)?;
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         let mut any = zero;
         for index in 0..count {
             let at = self.builder.constant_bit32(word, index);
@@ -71,7 +71,7 @@ impl Emitter<'_> {
             let joined = self.builder.bitwise_or(word, None, any, theirs);
             any = joined.map_err(backend_error)?;
         }
-        self.group_barrier()?;
+        self.group_barrier(true)?;
         self.builder
             .i_not_equal(boolean, None, any, zero)
             .map_err(backend_error)
