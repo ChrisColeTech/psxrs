@@ -26,6 +26,19 @@ pub(super) fn waits_for_reads(opcode: u8, body: &[u32]) -> bool {
 }
 
 /// What the wait is counted under (`measured/bind_drains.rs`).
+/// Whether the packet reads and writes no guest memory on the command thread, so it may go
+/// behind a dispatch made later (`Renderer::dispatches_before_draw`, ISSREF item 8b): a
+/// direct draw, a packet that only sets state, an event that writes nothing.
+pub(super) fn behind_dispatches(opcode: u8, body: &[u32]) -> bool {
+    match opcode {
+        DRAW_INDEX_2 | DRAW_INDEX_OFFSET_2 | DRAW_INDEX_AUTO => true,
+        INDEX_TYPE | INDEX_BASE | INDEX_BUFFER_SIZE | NUM_INSTANCES => true,
+        CONTEXT_CONTROL | PFP_SYNC_ME | CLEAR_STATE | SET_BASE => true,
+        EVENT_WRITE => written(opcode, body).is_none(),
+        _ => false,
+    }
+}
+
 pub(super) fn why(opcode: u8) -> &'static str {
     match opcode {
         DISPATCH_DIRECT => "a dispatch",
@@ -38,6 +51,9 @@ pub(super) fn why(opcode: u8) -> &'static str {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/behind_dispatches.rs"]
+mod behind_tests;
 #[cfg(test)]
 #[path = "tests/reads_order.rs"]
 mod tests;

@@ -45,6 +45,10 @@ pub(super) struct Binds {
     /// Draws are made on the command thread (`PSXRS_DIAG_BIND=0`, or a draw survey, which
     /// goes on past a refused draw).
     inline: bool,
+    /// A job handed off late since the last drain (`hand_off_late`).
+    late: bool,
+    /// A dispatch handed off late whose put-off runs no send behind it covers yet.
+    pub unsent: bool,
 }
 
 fn locked<T>(state: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -75,6 +79,8 @@ impl Binds {
             looker: Arc::new(Mutex::new(looker)),
             ends,
             inline: off || survey,
+            late: false,
+            unsent: false,
         })
     }
 
@@ -111,14 +117,36 @@ impl Binds {
         self.lender.lend_staged(memory, first, second)
     }
 
+    /// Hands `job` to the threads behind every draw handed off before it and ahead of every
+    /// one after it, with the pool and live reads (`Lender::lend_barrier`): a dispatch made
+    /// later (ISSREF item 8b). Until the next drain, `late` says one may still be to run.
+    pub fn hand_off_late(
+        &mut self,
+        memory: &dyn GuestAccess,
+        job: impl FnOnce(&dyn GuestAccess, &mut BindState) -> Result<(), Error> + Send + 'static,
+    ) -> Result<(), Error> {
+        let state = Arc::clone(&self.state);
+        let job = move |memory: &dyn GuestAccess| job(memory, &mut locked(&state));
+        self.lender.lend_barrier(memory, job)?;
+        self.late = true;
+        Ok(())
+    }
+
+    /// Whether a job handed off late may not have run yet.
+    pub fn late(&self) -> bool {
+        self.late
+    }
+
     /// Waits for every draw handed off (for `why`, counted), answering the first refused.
     pub fn drain(&mut self, why: &'static str) -> Result<(), Error> {
-        self.lender.drain(why)
+        self.lender.drain(why)?;
+        (self.late, self.unsent) = (false, false);
+        Ok(())
     }
 
     /// The pool and live reads, once every draw handed off has been made.
     pub fn now(&mut self, why: &'static str) -> Result<MutexGuard<'_, BindState>, Error> {
-        self.lender.drain(why)?;
+        self.drain(why)?;
         Ok(locked(&self.state))
     }
 }

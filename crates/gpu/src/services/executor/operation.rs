@@ -51,7 +51,11 @@ impl Executor {
                 return Ok(());
             }
         }
-        if !matches!(opcode, DISPATCH_DIRECT | NOP) && registers.is_none() {
+        // A direct draw, and a packet that only sets state, read and write no guest memory
+        // here: they may go behind a dispatch made later.
+        if super::reads_order::behind_dispatches(opcode, body) {
+            renderer.dispatches_before_draw(memory)?;
+        } else if !matches!(opcode, DISPATCH_DIRECT | NOP) && registers.is_none() {
             renderer.dispatches_done()?;
         }
         if let Some(why) = needs_draws_done(opcode) {

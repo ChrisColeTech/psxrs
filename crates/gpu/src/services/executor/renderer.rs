@@ -91,6 +91,12 @@ pub trait Renderer {
         Ok(())
     }
 
+    /// As `dispatches_done`, before a direct draw: a renderer that makes dispatches later may
+    /// put the dispatches' send behind them, as the draw goes (ISSREF item 8b).
+    fn dispatches_before_draw(&mut self, _memory: &dyn GuestAccess) -> Result<(), Error> {
+        self.dispatches_done()
+    }
+
     /// A packet's write of guest memory after the dispatches put off: true when the device
     /// makes it once they end, in order with them; false when none is put off, and the
     /// executor makes it itself.

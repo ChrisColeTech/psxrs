@@ -80,6 +80,10 @@ impl Renderer for Describing<'_> {
         self.0.dispatches_done()
     }
 
+    fn dispatches_before_draw(&mut self, memory: &dyn GuestAccess) -> Result<(), Error> {
+        self.0.dispatches_before_draw(memory)
+    }
+
     fn after_dispatches(&mut self, write: super::executor::QueuedWrite) -> Result<bool, Error> {
         self.0.after_dispatches(write)
     }
