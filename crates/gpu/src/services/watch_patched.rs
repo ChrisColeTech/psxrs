@@ -5,10 +5,10 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::Watching;
+use super::{KINDS, Watching};
 
 /// Per kind: used as patched (skipping), and checked: same bytes, different bytes.
-static PATCHED: [[AtomicU64; 3]; 4] = [const { [const { AtomicU64::new(0) }; 3] }; 4];
+static PATCHED: [[AtomicU64; 3]; KINDS] = [const { [const { AtomicU64::new(0) }; 3] }; KINDS];
 const NAMED: u64 = 16;
 
 /// A patched use: `checked` is whether a full read matched, or `None` when the run skips.
@@ -30,7 +30,12 @@ pub(crate) fn note_patched(kind: Watching, checked: Option<bool>, (address, coun
 
 /// The patched counts of every kind that had one, a line each.
 pub(super) fn lines() -> String {
-    let kinds = [Watching::Textures, Watching::Streams, Watching::Indices];
+    let kinds = [
+        Watching::Textures,
+        Watching::Streams,
+        Watching::Indices,
+        Watching::Buffers,
+    ];
     kinds
         .into_iter()
         .filter_map(|kind| {

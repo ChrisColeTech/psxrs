@@ -84,6 +84,7 @@ impl Renderer for DeviceRenderer {
     fn send(&mut self, why: Flush) -> Result<Option<Done>, Error> {
         self.pool.forget_textures();
         self.pool.streams.sent();
+        self.pool.buffers.sent();
         self.recorder.send(why)
     }
 

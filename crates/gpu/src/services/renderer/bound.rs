@@ -4,7 +4,7 @@
 use os::GuestAccess;
 use shader::ImageShape;
 
-use super::bindings::{fixed, read};
+use super::bindings::fixed;
 use super::bound_texture::{stored_image, texture};
 use super::draw_words::SetUp;
 use super::pool::Pool;
@@ -16,7 +16,7 @@ use super::textures::{self, integer_formats::texel_number};
 use crate::model::Error;
 use crate::model::descriptors::{BufferView, Sampler, Texture};
 use crate::model::texture_format::element;
-use crate::services::measured::{self, Kind};
+use crate::services::measured;
 use shader::TexelNumber;
 
 /// What a draw asks the render device, which changes nothing there: the render target a
@@ -139,23 +139,7 @@ fn add(
             ));
             continue;
         }
-        let mut bytes = match pool.read_this_draw(address, count) {
-            Some(bytes) => bytes,
-            None => {
-                let read = read(Kind::Buffers, (memory, pool), address, count);
-                let bytes = read.map_err(|error| match error {
-                    Error::Guest(why) => {
-                        let binding = buffer.binding;
-                        Error::Guest(format!("{why}; binding {binding}, V# {view:?}"))
-                    }
-                    other => other,
-                })?;
-                pool.read_in_this_draw(address, &bytes);
-                bytes
-            }
-        };
-        // The program reads whole dwords, and a buffer needs at least one.
-        bytes.resize(bytes.len().next_multiple_of(4).max(4), 0);
+        let bytes = super::bound_buffer::copied(&view, buffer.binding, (memory, pool))?;
         bound.push((buffer.binding, Bound::Storage(bytes)));
     }
     for image in &plan.images {

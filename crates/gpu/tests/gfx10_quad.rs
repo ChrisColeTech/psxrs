@@ -45,7 +45,7 @@ impl Scene {
             panic!("{:?}", program.resources.buffers);
         };
         let bytes = self.memory.bytes(CONSTANTS, 64);
-        vertex_bindings.push((matrix.binding, Bound::Storage(bytes)));
+        vertex_bindings.push((matrix.binding, Bound::Storage(bytes.into())));
         let (topology, count) = match indices.len() {
             0 => (PrimitiveTopology::TRIANGLE_STRIP, 4),
             count => (PrimitiveTopology::TRIANGLE_LIST, count as u32),

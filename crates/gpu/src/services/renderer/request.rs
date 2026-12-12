@@ -38,22 +38,8 @@ pub(crate) enum StreamBytes {
     Kept(Arc<[u8]>),
 }
 
-impl std::ops::Deref for StreamBytes {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        match self {
-            Self::Read(bytes) => bytes,
-            Self::Kept(bytes) => bytes,
-        }
-    }
-}
-
-impl From<Vec<u8>> for StreamBytes {
-    fn from(bytes: Vec<u8>) -> Self {
-        Self::Read(bytes)
-    }
-}
+#[path = "request_bytes.rs"]
+mod request_bytes;
 
 /// What a texture in guest memory is, besides its bytes: two textures with the same key and the
 /// same bytes are one device image. `biased`: UBNORM's channel bytes (`textures/biased.rs`).
@@ -122,8 +108,8 @@ mod guest_range;
 pub(crate) use guest_range::GuestRange;
 /// What a binding of a stage's descriptor set holds.
 pub(crate) enum Bound {
-    /// A buffer the program reads dwords from.
-    Storage(Vec<u8>),
+    /// A buffer the program reads dwords from, read or kept (`bound_buffer.rs`).
+    Storage(StreamBytes),
     /// A buffer read or stored to in guest memory itself, imported (`guest_import.rs`).
     Guest(GuestRange),
     /// The block of draw words.

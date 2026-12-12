@@ -153,3 +153,52 @@ fn one_look_before_any_read_and_none_after() {
     assert_eq!(reads, (0, 6, texture_bytes));
     assert_eq!(second.len(), 2, "{second:?}");
 }
+
+/// A copied buffer (FLWIN-DRAW D1) is looked at in the draw's one batch, and its read takes
+/// that answer: no look of its own. A buffer the program stores to is never looked at.
+#[test]
+fn a_copied_buffer_is_in_the_batched_look() {
+    const BUFFER: u64 = 0x2000;
+    let buffer = |binding, register, stored| shader::BufferResource {
+        value: ValueId(binding),
+        location: WordPath::user_data(register),
+        stored,
+        descriptor: None,
+        descriptor_set: 0,
+        binding,
+    };
+    let mut resources = ResourcePlan::default();
+    resources.buffers.push(buffer(0, 0, false));
+    resources.buffers.push(buffer(1, 4, true));
+    let v_sharp = [BUFFER as u32, 0, 64, 0];
+    let user = [v_sharp, [0x3000, 0, 64, 0]].concat();
+    let pixel = stage(resources, user);
+    let vertex = stage(ResourcePlan::default(), Vec::new());
+    let draw = Draw {
+        indices: Indices::Generated,
+        count: 3,
+        instances: 1,
+    };
+    let (guest, mut pool) = (Guest::default(), Pool::default());
+    let host = crate::services::platform::HostSpans::new().copying(true);
+    let device: Device = (&|_| None, &|_| None, &host, None);
+    pool.draw_begins();
+    look_once(&draw, (&vertex, &pixel), &guest, (device, true), &mut pool);
+    assert_eq!(guest.calls(), [("many", BUFFER, 64)]);
+    // Its read, by itself (the stored buffer has no live section here, so it is refused).
+    let words = pixel.user_data[..4].to_vec();
+    let one = stage(
+        {
+            let mut resources = ResourcePlan::default();
+            resources.buffers.push(buffer(0, 0, false));
+            resources
+        },
+        words,
+    );
+    let bound = bindings::bound(&one, &guest, device, &mut pool).expect("bound");
+    let [(0, Bound::Storage(bytes))] = &bound[..] else {
+        panic!("one copied buffer");
+    };
+    assert_eq!(bytes.len(), 64);
+    assert_eq!(guest.calls(), [("read", BUFFER, 64)], "no look of its own");
+}

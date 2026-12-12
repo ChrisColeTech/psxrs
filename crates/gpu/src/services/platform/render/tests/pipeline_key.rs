@@ -28,7 +28,7 @@ fn target(address: u64, format: vk::Format) -> TargetSpec {
 fn request() -> DrawRequest {
     let stage = |word| StageRequest {
         spirv: vec![word].into(),
-        bound: vec![(0, Bound::Storage(vec![0; 4]))],
+        bound: vec![(0, Bound::Storage(vec![0; 4].into()))],
         trace: None,
     };
     let (one, zero) = (vk::BlendFactor::ONE, vk::BlendFactor::ZERO);
@@ -198,7 +198,7 @@ const IN_THE_KEY: &[Change] = &[
 
 /// What the draw sets or binds as it is recorded, and what the device's terms replace.
 const NOT_IN_THE_KEY: &[Change] = &[
-    |it| it.vertex.bound[0].1 = Bound::Storage(vec![1; 8]),
+    |it| it.vertex.bound[0].1 = Bound::Storage(vec![1; 8].into()),
     |it| it.streams[0].bytes = vec![1; 8].into(),
     |it| it.indices = Some((StreamBytes::Read(vec![0; 2]), vk::IndexType::UINT16)),
     |it| (it.count, it.instances, it.vertex_offset) = (6, 2, 1),

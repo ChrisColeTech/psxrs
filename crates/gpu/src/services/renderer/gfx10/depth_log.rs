@@ -159,7 +159,7 @@ fn positions(
     for (binding, load) in positions {
         let mut bound = vertex.bound.iter();
         let bytes = bound.find_map(|(at, bound)| match bound {
-            Bound::Storage(bytes) if at == binding => Some(bytes.as_slice()),
+            Bound::Storage(bytes) if at == binding => Some(&bytes[..]),
             _ => None,
         });
         let text = depths(load, bytes.unwrap_or_default(), used);
