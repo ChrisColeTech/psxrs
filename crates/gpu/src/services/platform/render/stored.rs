@@ -10,7 +10,7 @@
 //! keeps its views, uploads and samplers until that submission retires.
 
 #[path = "diag_read.rs"]
-mod diag_read;
+pub(super) mod diag_read;
 #[path = "stored_bind.rs"]
 mod stored_bind;
 #[path = "stored_larger.rs"]

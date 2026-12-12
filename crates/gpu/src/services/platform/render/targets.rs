@@ -1,5 +1,7 @@
 //! Render targets: host images keyed by guest address. Reading one back: `target_read.rs`.
 
+#[path = "diag_write.rs"]
+mod diag_write;
 #[path = "target_read.rs"]
 pub(super) mod target_read;
 #[path = "target_starts.rs"]

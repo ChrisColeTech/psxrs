@@ -85,16 +85,14 @@ pub(super) struct Emitter<'a> {
     /// The per-vertex arrays by attribute, and the barycentric weights by mode (`vertex_words`).
     pub vertex_words: HashMap<u8, Word>,
     pub barycentrics: HashMap<Interpolation, Word>,
-    /// Vertex input variables by location.
-    pub vertex_inputs: HashMap<u8, Word>,
-    /// The `GLSL.std.450` instruction set, imported on first use.
-    pub glsl: Option<Word>,
+    pub vertex_inputs: HashMap<u8, Word>, // vertex input variables by location
+    pub glsl: Option<Word>,               // `GLSL.std.450`, imported on first use
+    pub lengths: HashMap<Word, Word>,     // each buffer's length, asked at entry (`draw_lengths`)
     /// The function-local variable of each live loop variable, by its value's index.
     pub carried: HashMap<u32, Word>,
     pub shared: Option<(Word, Word, u32)>, // the group's array, its element pointer and length
     pub gds: Option<Word>, // the Global Data Share's storage buffer (shared_updates.rs)
-    /// The guest map's variable (`guest.rs`).
-    pub guest_map: Option<Word>,
+    pub guest_map: Option<Word>, // the guest map's variable (`guest.rs`)
 }
 
 impl Emitter<'_> {
@@ -167,6 +165,7 @@ pub(crate) fn emit(
         barycentrics: HashMap::new(),
         vertex_inputs: HashMap::new(),
         glsl: None,
+        lengths: HashMap::new(),
         carried: HashMap::new(),
         shared: None,
         gds: None,
@@ -187,6 +186,7 @@ pub(crate) fn emit(
         .map_err(backend_error)?;
     emitter.builder.begin_block(None).map_err(backend_error)?;
     emitter.declare_carried()?;
+    emitter.declare_lengths()?;
     emitter.end_threads_past_limits()?;
     emitter.region(0..program.values.len(), 0..program.block.len())?;
     emitter.builder.end_function().map_err(backend_error)?;

@@ -16,10 +16,14 @@ fn missing(address: u64) -> Error {
 /// no longer fresh (never drawn into) afterwards.
 /// `buffer` is `None` for a draw that continues the open pass (`pass.rs`): the target is in
 /// that layout already and no barrier is recorded.
+/// `changed` is false for a depth target the draw only tests against
+/// (`DrawRequest::unchanged_depth`): it is not counted as a draw into the target, so a copy
+/// of it an earlier draw of the batch made is used again (`shared_parts.rs`). First Light's
+/// ten sea draws each sample the depth they test against, and each copied the whole plane.
 pub(super) fn attach(
     targets: &mut HashMap<u64, Target>,
     buffer: Option<vk::CommandBuffer>,
-    (address, level): (u64, Option<vk::ImageView>),
+    ((address, level), changed): ((u64, Option<vk::ImageView>), bool),
     usual: vk::ImageLayout,
 ) -> Result<(vk::ImageView, vk::ImageLayout), Error> {
     let target = targets.get_mut(&address).ok_or_else(|| missing(address))?;
@@ -28,7 +32,7 @@ pub(super) fn attach(
         target.image.attach(buffer, layout);
     }
     target.fresh = false;
-    target.writes += 1;
+    target.writes += u64::from(changed);
     Ok((level.unwrap_or_else(|| target.image.view()), layout))
 }
 
