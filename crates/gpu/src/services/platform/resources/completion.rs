@@ -119,6 +119,22 @@ impl Fence {
     }
 }
 
+/// Waits up to `timeout` for the timeline `semaphore` to reach `value`. A wait that times out
+/// or fails is the same here: the caller looks again (`timeline_reached`).
+pub(super) fn timeline_wait_for(
+    device: &ash::Device,
+    (semaphore, value): (vk::Semaphore, u64),
+    timeout: std::time::Duration,
+) {
+    let (semaphores, values) = ([semaphore], [value]);
+    let info = vk::SemaphoreWaitInfo::default()
+        .semaphores(&semaphores)
+        .values(&values);
+    let nanoseconds = u64::try_from(timeout.as_nanos()).unwrap_or(u64::MAX);
+    // SAFETY: the semaphore is the stream's live timeline; the arrays outlive the call.
+    let _ = unsafe { device.wait_semaphores(&info, nanoseconds) };
+}
+
 /// Whether the timeline `semaphore` has reached `value`; an error is "not yet".
 pub(super) fn timeline_reached(device: &ash::Device, semaphore: vk::Semaphore, value: u64) -> bool {
     // SAFETY: the semaphore is the stream's live timeline.
