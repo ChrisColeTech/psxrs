@@ -71,6 +71,8 @@ pub fn execute(root: &Path, continuing: bool, devices: &families::Devices) -> Re
         return Err(format!("{}: {}", root.display(), relink::OTHER_PROTOCOL));
     }
     let memory = process_memory::sizes(root, &manifest)?;
+    // A budget from `param.json` is a PS5 title's; any other is a PS4's.
+    devices.graphics.set_ps4(!memory.any_direct_type);
     #[cfg(windows)]
     {
         backend_run::windows(root, &manifest, memory, devices, continuing)

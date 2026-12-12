@@ -41,6 +41,43 @@ fn submissions_reserved_together_run_in_their_order_and_each_is_proved_done() {
     }
 }
 
+/// A PS4 title's device (`HostOptions::ps4`): on MoltenVK it has no update-after-bind, so its
+/// one-time command buffers are prefilled, encoded into Metal as they are recorded
+/// (`driver_settings::values`). Every way of sending one still writes its words: at once,
+/// reserved one after another (joined and apart), and held for the next.
+#[test]
+fn a_ps4_device_s_prefilled_buffers_write_their_words_however_they_are_sent() {
+    if std::env::var_os("PSXRS_VULKAN").is_none() {
+        return;
+    }
+    let index = crate::services::platform::device_order::selected_index().expect("a device");
+    for joins in [true, false] {
+        let context = Arc::new(Context::create_for(index, false, false).expect("device"));
+        context.queue.set_joins(joins);
+        in_order(&context);
+    }
+    let context = Arc::new(Context::create_for(index, false, false).expect("device"));
+    let target = HostBuffer::read_back(&context, 16).expect("a buffer");
+    let (mut once, mut held) = (Commands::create(&context), Commands::create(&context));
+    let (once, held) = (
+        once.as_mut().expect("commands"),
+        held.as_mut().expect("commands"),
+    );
+    for round in 0..10_u32 {
+        once.run(None, None, |buffer| {
+            fill(&context, buffer, target.buffer, round);
+            Ok(())
+        })
+        .expect("sent at once");
+        assert_eq!(words(&target), [round; 4], "sent at once");
+        let buffer = held.begin().expect("begun");
+        fill(&context, buffer, target.buffer, 100 + round);
+        held.send_held().expect("held");
+        held.wait_sent().expect("sent when waited for");
+        assert_eq!(words(&target), [100 + round; 4], "held, then sent");
+    }
+}
+
 /// Ten rounds of eight submissions; answers how many were proved by another's fence.
 fn in_order(context: &Arc<Context>) -> usize {
     let mut joined = 0;

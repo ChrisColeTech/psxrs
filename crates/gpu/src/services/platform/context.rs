@@ -76,7 +76,7 @@ pub(crate) struct Context {
 
 impl Context {
     pub fn create(index: usize) -> Result<Self, Error> {
-        Self::create_for(index, false)
+        Self::create_for(index, false, true)
     }
 
     /// On the card `PSXRS_GPU_BUS` names (`device_order::selected_index`).
@@ -85,8 +85,9 @@ impl Context {
         Self::create(super::device_order::selected_index()?)
     }
 
-    /// `presenting` adds the surface and swapchain extensions a window needs.
-    pub fn create_for(index: usize, presenting: bool) -> Result<Self, Error> {
+    /// `presenting` adds the surface and swapchain extensions a window needs; `kept_tables`
+    /// asks for PS5 bindless tables (`driver_settings::keeps_tables`).
+    pub fn create_for(index: usize, presenting: bool, kept_tables: bool) -> Result<Self, Error> {
         let entry = super::loader::load().map_err(Error::Loader)?;
         let application = vk::ApplicationInfo::default()
             .application_name(APPLICATION_NAME)
@@ -105,7 +106,7 @@ impl Context {
         if layered {
             extensions.push(ash::ext::layer_settings::NAME.as_ptr());
         }
-        let values = super::driver_settings::VALUES;
+        let values = super::driver_settings::values(kept_tables);
         let settings = super::driver_settings::settings(&values);
         let mut settings = vk::LayerSettingsCreateInfoEXT::default().settings(&settings);
         let mut create = vk::InstanceCreateInfo::default()
@@ -118,7 +119,7 @@ impl Context {
         // SAFETY: create points to live Rust values and static extension names.
         let instance = unsafe { entry.create_instance(&create, None) }
             .map_err(|error| vk_error("instance creation", error))?;
-        match Self::create_device(&instance, index, presenting) {
+        match Self::create_device(&instance, index, presenting, kept_tables) {
             Ok(parts) => Ok(Self {
                 rounds_each_operation: super::driver_settings::rounds_each_operation(
                     &instance,

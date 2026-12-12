@@ -32,6 +32,7 @@ impl Context {
         instance: &Instance,
         index: usize,
         presenting: bool,
+        kept_tables: bool,
     ) -> Result<DeviceParts, Error> {
         let (physical, place) = super::device_order::physical_at(instance, index)?;
         // SAFETY: physical was returned by this instance.
@@ -57,7 +58,10 @@ impl Context {
         // that disables clipping refuses by name on a driver without it.
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
-        let supported = Supported::query(instance, physical);
+        let mut supported = Supported::query(instance, physical);
+        if !super::driver_settings::keeps_tables(instance, physical, kept_tables) {
+            supported.kept_tables = None;
+        }
         let features = supported.features();
         let mut extensions = vec![ash::ext::depth_clip_control::NAME.as_ptr()];
         // SAFETY: physical belongs to instance; the list is returned by value and only read.

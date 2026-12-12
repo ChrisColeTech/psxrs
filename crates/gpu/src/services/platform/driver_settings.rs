@@ -20,11 +20,22 @@ use ash::{Entry, Instance, vk};
 const LAYER: &CStr = c"MoltenVK";
 const ARGUMENT_BUFFERS: &CStr = c"MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS";
 const FAST_MATH: &CStr = c"MVK_CONFIG_FAST_MATH_ENABLED";
+const PREFILL: &CStr = c"MVK_CONFIG_PREFILL_METAL_COMMAND_BUFFERS";
 
 /// The values, in the order of `NAMES`: 0, never use argument buffers; 0
-/// (`MVK_CONFIG_FAST_MATH_NEVER`), compile every Metal shader with safe math.
-pub(super) const VALUES: [i32; 2] = [0, 0];
-const NAMES: [&CStr; 2] = [ARGUMENT_BUFFERS, FAST_MATH];
+/// (`MVK_CONFIG_FAST_MATH_NEVER`), compile every Metal shader with safe math; then the prefill
+/// style (`values`).
+const NAMES: [&CStr; 3] = [ARGUMENT_BUFFERS, FAST_MATH, PREFILL];
+
+/// The values for a device that keeps bindless tables (`kept_tables`, PS5 titles) or not.
+/// Without them, command buffers are encoded into Metal as they are recorded (prefill style 2,
+/// `MVK_CONFIG_PREFILL_METAL_COMMAND_BUFFERS_STYLE_IMMEDIATE_ENCODING`, docs/waves/ISSREF.md
+/// item 4), not later inside `vkQueueSubmit`. MoltenVK prefills nothing on a device with an
+/// update-after-bind feature on (REC-FL.md), which kept tables need; their devices keep 0, the
+/// default, no prefill.
+pub(super) fn values(kept_tables: bool) -> [i32; 3] {
+    [0, 0, if kept_tables { 0 } else { 2 }]
+}
 
 /// Whether the loader offers `VK_EXT_layer_settings`.
 pub(super) fn offered(entry: &Entry) -> bool {
@@ -39,8 +50,8 @@ pub(super) fn offered(entry: &Entry) -> bool {
     })
 }
 
-/// The settings, reading `values` (`VALUES`), which outlive the instance creation.
-pub(super) fn settings(values: &[i32; 2]) -> [vk::LayerSettingEXT<'_>; 2] {
+/// The settings, reading `values` (`values`), which outlive the instance creation.
+pub(super) fn settings(values: &[i32; 3]) -> [vk::LayerSettingEXT<'_>; 3] {
     let setting = |(name, value): (&'static CStr, &i32)| {
         let mut setting = vk::LayerSettingEXT::default()
             .layer_name(LAYER)
@@ -50,8 +61,18 @@ pub(super) fn settings(values: &[i32; 2]) -> [vk::LayerSettingEXT<'_>; 2] {
         setting.p_values = (value as *const i32).cast();
         setting
     };
-    let [first, second] = [0, 1].map(|at| (NAMES[at], &values[at]));
-    [setting(first), setting(second)]
+    [0, 1, 2].map(|at| setting((NAMES[at], &values[at])))
+}
+
+/// Whether the device keeps bindless tables: wherever they are `wanted` (a PS5 title's), and
+/// on any driver but MoltenVK, where the update-after-bind features cost nothing. On MoltenVK
+/// a PS4 title's device leaves them off, so its command buffers can be prefilled (`values`).
+pub(super) fn keeps_tables(
+    instance: &Instance,
+    physical: vk::PhysicalDevice,
+    wanted: bool,
+) -> bool {
+    wanted || driver_id(instance, physical) != vk::DriverId::MOLTENVK
 }
 
 /// Whether the device's compiler rounds each float operation alone: MoltenVK, given the
@@ -93,3 +114,7 @@ fn driver_id(instance: &Instance, physical: vk::PhysicalDevice) -> vk::DriverId 
     unsafe { instance.get_physical_device_properties2(physical, &mut properties) };
     driver.driver_id
 }
+
+#[cfg(test)]
+#[path = "tests/driver_settings.rs"]
+mod tests;
