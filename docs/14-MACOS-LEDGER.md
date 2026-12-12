@@ -669,7 +669,7 @@ load 8.3) ended `failed` on two `game capture unavailable` lines, pier 58.7 ms; 
 69.2), picture as before. The pier was 62.2 ms on the same day's `acc-fault2` before the merge;
 one run each side, so the 3.7 ms is not an interleaved A/B.
 
-**DEV3-FL (2026-12-11, roadmap WP4; branch `dev3`, not merged; `docs/waves/DEV3-FL.md` there).**
+**DEV3-FL (2026-12-11, roadmap WP4; branch `dev3`, merged with DEV4-FL below; `docs/waves/DEV3-FL.md`).**
 No reduction in device time: 34.1 ms a frame by encoder unions against 16.7 ms. Step A (lane
 dispatches recorded together) and step B (a thread leaves a loop where its lane bit is clear;
 254 exits in 289 loops) both disproved by Metal traces of the running game and reverted; step
@@ -677,5 +677,21 @@ B's gain existed only on a blank-input bench (WP4's falsifier). Kept: `PSXRS_DIA
 (`cd218c29`). Named for the next wave: render passes 18.8 ms, five passes 9.8 ms of it, two
 single draws of a 42,648-word pixel module 1.9 to 2.4 and 4.9 to 5.5 ms; the lighting lane
 9.2 ms; neither timed with the game's real inputs yet.
+
+**DEV4-FL (2026-12-11, roadmap WP4; branch `dev3`, merged with DEV3-FL's diagnostic;
+`docs/waves/DEV4-FL.md`).** The device's frame is still 33.6 to 34.7 ms against 16.7. Kept:
+`PSXRS_DIAG_MODULE_SWAP` (`98661b1b`, a hand-edited module run in the game with its real
+inputs) and `0ebc9f63` (a barrier the translator adds names workgroup memory alone): the
+lighting lane 9.3 to 8.85 ms in six of six traces; the device's union at an equal pass count
+34.00 and 33.59 against 34.36 and 33.82 ms, one walk each side; frame time not lower. WP4's
+gate is met for the encoder and only weakly for the whole scene; kept because nothing got
+slower and the pictures match by eye (bit-exact outputs unproven). Disproved with real inputs:
+loop turns, branches put back (lighting kernel and the heaviest pixel module), fewer barriers
+(any one group barrier costs about 2.5 ms, the other sixteen about 1 ms). Lead's gate on
+`0ebc9f63`: fmt, clippy, 7,588 tests with 0 failed, style; walk `acc-dev4` (same binary)
+`"success": true`, no runtime faults, pier windows at two levels again (about 59.7 and
+64.3 ms), picture as before. Left for WP4: render passes 18.6 to 19.3 ms (no draw record or
+bench exists), the lighting dispatch's 2.5 ms (cut at its last barrier) and 5.4 ms of
+straight-line work, one-group dispatches 4.4 ms, image copies 3.6 ms.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
