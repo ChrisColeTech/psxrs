@@ -61,8 +61,7 @@ interactive play: `dist/psxrs/psxrs-build.exe play target/packages/neptunia-slot
   no defensible behavior fails by name; a verb that has not landed refuses and says why.
 - **Credits** (owner, 2026-12-12): no per-file attribution headers and no reference citations in
   source (no other project's name, file or line); each project is credited once, in the README's
-  Credits and `LICENSES/`. Files ported from nxrs get a `PROVENANCE.tsv` row (psxrs path, nxrs
-  path, nxrs commit).
+  Credits and `LICENSES/`.
 - Errors name the file, the offset and the field. Sources are read by their bytes, never by name
   order.
 - One `\x7FCNT` reader serves both consoles; nothing in `front` or `build` names a console.
