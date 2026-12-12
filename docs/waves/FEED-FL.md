@@ -100,6 +100,30 @@ member's results; the last member's fence still settles them all before reuse. T
 read is undone (no gain). Walked as 1c, with change 2 off (`PSXRS_DIAG_IMAGES_LATER=0`, the
 dispatch then waits for the draws' reads in `compute.rs`, as before).
 
+`feed-1c-onebatch` (`c463baf3`, change 2 off, window 41 at 417 s): pier **45.0 ms** (44.3 to
+45.5), flat against the base. Idle 16.0 ms (-0.9) but busy 29.0 ms (+0.9); `batch-waits`
+15.5 ms (+1.0), `bind-waits` 7.2 ms. Window 31's label waits (`fences`) still 701 ms against
+237, and 651 end-of-pipe batches against 464 (draws pending at a label: 20,221 against
+9,720): a proof that answers earlier lets the guest go on sooner, and the labels after it
+then find draws to send, as a batch of their own. The device's time does not shrink, so the
+frame does not. Why it is flat: the timeline answers only the completion handlers' latency
+earlier, which is not on the frame's path; the frame's path is the device (busy 29 ms) and
+the waits for its batches.
+
+**Change 1 reverted** (`7c9bda58`, flat after two fixes, as the brief says). The choice of
+the hold and the join below stays; the joined form is WAIT-FL's again (the group's last
+fence proves every member).
+
+### 2. Image dispatches recorded on the recorder's thread (`066d3b74`, `a9553636`)
+
+`feed-2-later` (`7c9bda58`'s binary: change 1 reverted, change 2 on; window 41 at 417 s):
+pier **44.2 ms** (43.4 to 44.8) against 45.0. `batch-waits` 13.5 ms (-1.0), `bind-waits`
+7.0 ms (-0.3), busy 27.9 ms, idle 16.2 ms (-0.6), 38.8 submissions in 21.4 queue submits.
+The dispatch timer (window 31, `dispatches`): 42,568 for 2,399 ms (56.4 us each) against
+41,273 for 2,611 ms (63.3 us) in the base. But window 31 still drained the binding stages
+at 449 dispatches (220,624 draws, 961 ms) against 436 (216,592 draws, 998 ms): the two a
+frame the change was for still drain. Why is measured next (`feed-2d-diag`).
+
 ### Lead's item: the hold and the join chosen from the driver
 
 Windows (RTX 5090) measured WAIT-FL's hold and join costing frames there: pier 29.4 to 29.7
@@ -110,10 +134,10 @@ fps with both, 30.9 to 31.4 with the join only, 31.8 to 32.2 with neither; buffe
 KosmicKrisp included (not measured on). No cfg. Off, the submit thread submits each
 reservation at once, alone (`apart`): early recording in its own `VkSubmitInfo`, its own
 fence, which proves it; no hold; no thread counts itself waiting. That is the submit path of
-before WAIT-FL. Change 1's timeline proof applies only where the join is on. Test:
-`submissions_reserved_together_run_in_their_order_and_each_is_proved_done` runs both forms on
-one device (`Queue::set_joins`, test only): order kept in each; joined, each proved by the
-timeline; apart, each by its own fence.
+before WAIT-FL. Test: `submissions_reserved_together_run_in_their_order_and_each_is_proved_done`
+runs both forms on one device (`Queue::set_joins`, test only): order kept in each; joined,
+some are proved by their group's last fence; apart, none is (each by its own). Run three
+times in a row, passing each time. Not measured on Windows here (no such machine).
 
 Also merged at a clean point between the changes, as the lead asked: `origin/gameplay-60fps`
 at `154c9aca` (wave-flmovie: the Windows Media Foundation sceVideodec decoder,

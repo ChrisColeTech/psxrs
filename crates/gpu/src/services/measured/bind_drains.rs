@@ -19,10 +19,27 @@ pub(crate) fn drained(why: &'static str, draws: usize, took: Duration) {
     counts[2] += took.as_nanos() as u64;
 }
 
-/// The line since the last one; none when no drain waited for a draw.
+/// By outcome: image dispatches with no memory write made later, or why not
+/// (`renderer/compute_wave_later.rs`).
+static LATER: Mutex<BTreeMap<&'static str, u64>> = Mutex::new(BTreeMap::new());
+
+/// An image dispatch was made later (`why` "made") or was not, for `why`.
+pub(crate) fn later(why: &'static str) {
+    *LATER
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .entry(why)
+        .or_default() += 1;
+}
+
+/// The line since the last one; none when no drain waited for a draw. The image dispatches
+/// made later or not follow, after a semicolon.
 pub(super) fn line() -> Option<String> {
     let taken = std::mem::take(&mut *DRAINS.lock().unwrap_or_else(PoisonError::into_inner));
-    text(&taken)
+    let later = std::mem::take(&mut *LATER.lock().unwrap_or_else(PoisonError::into_inner));
+    let later: Vec<String> = later.iter().map(|(why, n)| format!("{n} {why}")).collect();
+    let later = (!later.is_empty()).then(|| format!("; images later: {}", later.join(", ")));
+    text(&taken).map(|line| line + &later.unwrap_or_default())
 }
 
 fn text(drains: &BTreeMap<&'static str, [u64; 3]>) -> Option<String> {

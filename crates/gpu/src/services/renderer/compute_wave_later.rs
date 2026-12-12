@@ -70,14 +70,24 @@ impl DeviceRenderer {
     ) -> Result<bool, Error> {
         // A key the lane path runs stays there.
         let lane = super::compute_lane::wanted() && !self.compute.lane.waved.contains(&key);
-        if !wanted() || lane || self.binds.inline() || memory.sections().is_none() {
-            return Ok(false);
+        let not = |why| {
+            crate::services::measured::bind_drains::later(why);
+            Ok(false)
+        };
+        if !wanted() || self.binds.inline() || memory.sections().is_none() {
+            return not("not wanted");
+        }
+        if lane {
+            return not("on the lane path");
         }
         let Ok(module) = self.compute.wave_module(&key, binary, memory)? else {
-            return Ok(false);
+            return not("no wave module");
         };
-        if module.images.is_empty() || module.writes_memory || module.uses_gds {
-            return Ok(false);
+        if module.images.is_empty() {
+            return not("no image");
+        }
+        if module.writes_memory || module.uses_gds {
+            return not("writing memory");
         }
         // Each image it stores to is a target a draw handed to the recorder made: targets are
         // only ever added, so it is one where the binding stage binds it too.
@@ -87,7 +97,7 @@ impl DeviceRenderer {
             let words = words.get(..8).and_then(|it| it.try_into().ok());
             let at = Texture::from_words(words.unwrap_or_default()).address;
             if image.short || self.recorder.sampled_target(at, &[]) != Some(at) {
-                return Ok(false);
+                return not("storing to no drawn target");
             }
         }
         // It writes no guest memory: no host read waits for it.
@@ -105,6 +115,7 @@ impl DeviceRenderer {
         self.binds
             .hand_off_work(memory, move |state, memory| later.bind(state, memory))?;
         self.later = true;
+        crate::services::measured::bind_drains::later("made");
         // Its stores reach only drawn targets; the binding stage forgets the texture reads.
         self.compute.wrote = false;
         Ok(true)
