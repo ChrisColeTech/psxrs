@@ -662,3 +662,22 @@ Preflight `duf D:` 1001.9G available, clean branch and no inherited PSXRS switch
 * CPU gate `cargo test --workspace --locked --quiet`, TEMP/TMP=target, 1800 s,
   67016 → 11352, exit 0: 8985 passed, 43 ignored, 0 failed (`target/fl60-tests.{log,err}`).
   Synthetic fault stderr expected. CPU and player trees gone. GPU stopped for lead.
+
+### E continuation from 0a3a142a (18:26 Windows)
+
+Lead review docs/05 lines 45–54: require tested first-miss cancellation,
+bounded nonblocking lift-run completion and preserved errors. Verify paired
+F6 sites/counts separately from refusals; never change guest results. No
+concurrent heavy commands with game. Per-crate fmt workaround. First grant
+only `fl60-hostsync`, then conditional `fl60-fixed`, then walk/control/cal
+only after safe exits. Harness-only `PSXRS_FL60_SUPERVISE=1`, never retry.
+No speed arms or GPU edits. Checkpoint on safety/blocker, proof or 75 min.
+
+* `py -m unittest discover -s scripts -p test_play_supervise.py` red missing
+  module, then `test_play_*.py` exposed mock cleanup regression; corrected and
+  all 114 passed. Windows opt-in consumed before player env; first missing
+  startup/status, busy capture, fatal output and stalled accepted presents
+  latch quit to live owned PID. Independent 100 ms monitor, 4 s presentation
+  bound (cold splash 2.58 s), existing status 2 s, initial handshake 1 s.
+  Quit first on safety instead of sending further controls. Default path retains
+  prior cleanup and capture retries. No title launched yet.

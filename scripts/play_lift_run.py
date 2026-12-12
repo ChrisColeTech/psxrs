@@ -21,6 +21,22 @@ CAPTURE_MARGIN = 1.0
 
 
 class QuietRun(Watch, play_steps.Run):
+    guard = None
+
+    def control(self, line, timeout=10):
+        guard = self.guard if not self.cleaning else None
+        if guard:
+            guard.ensure()
+            timeout = min(timeout, 2 if line == 'status' else 4)
+        reply = super().control(line, timeout)
+        if guard:
+            if line == 'status':
+                guard.status(reply, self.now())
+            elif not reply or reply.startswith('error') or play_capture_retry.timed_out(reply):
+                guard.trip('failed command: %s' % line)
+            guard.ensure()
+        return reply
+
     def __init__(self, folder, process, steps, seconds, scenario, watcher):
         game = folder / 'game'
         super().__init__(folder, process, steps, seconds, play_host.socket_dir(game))
@@ -90,6 +106,9 @@ class QuietRun(Watch, play_steps.Run):
         for line in text.decode('utf-8', 'replace').splitlines():
             if '] run: ' in line and 'Running the game' not in line:
                 self.say('GAME STOPPED: %s' % line)
+                if self.guard:
+                    self.guard.trip(line)
+                    raise Stop(line)
                 self.capture('stopped')
                 raise Stop('the game stopped')
 

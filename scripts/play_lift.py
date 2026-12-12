@@ -13,6 +13,7 @@ import play_gpu
 import play_host
 import play_lift_run
 import play_steps
+import play_supervise
 import quiet_play
 import play_preflight
 import play_result
@@ -28,6 +29,8 @@ def environment(scenario, extra, current=None):
     current = dict(os.environ if current is None else current)
     # Harness input location was resolved when loading scenarios; it is not a runtime option.
     current.pop('PSXRS_REFERENCES_DIR', None)
+    if play_supervise.enabled():
+        current.pop(play_supervise.FLAG, None)
     given = sorted(name for name in current if name.startswith('PSXRS_'))
     if given:
         raise SystemExit('PSXRS_ variables are already set (%s): nothing was started'
@@ -125,10 +128,14 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                                      scenario, None)
         run.started, run.deadline = started, deadline
         run.reader, run.gpu_text = gpu.look, gpu.memory
+        if play_supervise.enabled():
+            run.guard = play_supervise.Guard(run)
+            run.guard.start()
+            run.note(supervision='first missed status or presentation deadline')
         run.watcher = gpu.Watcher(process.pid, lambda found: play_lift_run.quit_now(
             process.pid, run.say, play_host.socket_dir(game)))
         error = quiet_play.check_start(quiet_play.Player(process, play_host.socket_dir(game)),
-                                      str(game), before, note=run.say)
+                                      str(game), before, note=run.say, guard=run.guard)
         if error is None:
             run.say('silent test run (window use is only logged)')
             run.watcher.start()
@@ -170,12 +177,17 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
 
 
 def cleanup_actions(run, process, deadline):
+    guard = run.guard if isinstance(run, play_lift_run.QuietRun) else None
     if run:
-        yield 'input releases', run.release_inputs
+        if guard:
+            yield 'supervision', guard.finish
+        if not (guard and guard.reason):
+            yield 'input releases', run.release_inputs
         if run.watcher and run.watcher.is_alive():
             yield 'watcher', run.watcher.stop
     if process:
-        asked = bool(run and run.watcher and run.watcher.found)
+        asked = bool(run and ((run.watcher and run.watcher.found) or
+                              (guard and guard.asked)))
         yield 'player', lambda: close(process, asked=asked,
                                     sock_dir=play_host.socket_dir(run.game) if run else None)
     if run:

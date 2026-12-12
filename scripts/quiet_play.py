@@ -142,12 +142,15 @@ class Player:
         return True
 
 
-def check_start(player, folder, before, note=print):
+def check_start(player, folder, before, note=print, guard=None):
     """Waits for the player's first status: why it must not go on, or None. Window use and a
     change of the foreground window are only told to `note`."""
     deadline = time.monotonic() + START_LIMIT
     while player.running() and time.monotonic() < deadline:
         status = fields(player.pid, 1.0, play_host.socket_dir(folder))
+        if guard:
+            guard.status_fields(status or {}, guard.owner.now())
+            guard.ensure()
         if status is not None:
             if foreground() != before:
                 note('the foreground window changed while the player started '
