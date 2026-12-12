@@ -37,17 +37,7 @@ impl LookBatch {
             return;
         }
         let answers = spent(Span::Looks, || memory.watch_many(&looks));
-        self.answers.extend(looks.into_iter().zip(answers));
-    }
-
-    /// An answer this draw takes with no look (`look_frame.rs`).
-    pub fn answer(&mut self, look: Look, watched: Watched) {
-        self.answers.push((look, watched));
-    }
-
-    /// The draw's answers so far.
-    pub fn answers(&self) -> &Answers {
-        &self.answers
+        self.answers = looks.into_iter().zip(answers).collect();
     }
 
     /// The draw's answers, taken (a first pass made on another thread hands them on).

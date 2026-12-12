@@ -27,12 +27,6 @@ impl Protection for &'static PageGuard {
     fn writes(&self) -> u64 {
         PageGuard::faults(self)
     }
-    fn wrote(&self, first: u64, count: u64) {
-        PageGuard::wrote(self, first, count)
-    }
-    fn armed_writes(&self, first: u64, count: u64) -> Option<u64> {
-        PageGuard::armed_writes(self, first, count)
-    }
 }
 
 /// The device's writes and imports, told to the tracker by guest address.

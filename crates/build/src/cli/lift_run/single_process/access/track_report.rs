@@ -49,9 +49,6 @@ impl Tracker {
         table.0 += 1;
         let epoch = table.0;
         for &(address, length) in ranges {
-            if let Some(pages) = self.pages_of(address, length) {
-                self.guard.wrote(pages.start, pages.end - pages.start);
-            }
             for page in self.pages_of(address, length).into_iter().flatten() {
                 let seen = table.1.get(page);
                 table.1.set(
@@ -79,19 +76,6 @@ impl Tracker {
         drop(arming);
     }
 
-    /// When every page of `[address, address + length)` is armed: what can have changed it
-    /// (`os::watch::Armed`): its blocks' disarms and device writes, and the layout. `None`
-    /// while a mapping changes, or when a page is not armed.
-    pub fn armed_writes(&self, address: u64, length: u64) -> Option<os::watch::Armed> {
-        let pages = self.pages_of(address, length)?;
-        let layout = Some(self.layout()).filter(|layout| *layout != MOVING)?;
-        let writes = self
-            .guard
-            .armed_writes(pages.start, pages.end - pages.start)?;
-        // A change that began meanwhile: its pages may have been disarmed after the count.
-        (self.layout() == layout).then_some(os::watch::Armed { writes, layout })
-    }
-
     /// Looks, pages they found written, pages armed, device-written ranges, so far.
     pub fn counts(&self) -> [u64; 4] {
         self.counts
@@ -104,7 +88,3 @@ impl Tracker {
         self.finished.load(Ordering::Relaxed)
     }
 }
-
-#[cfg(test)]
-#[path = "tests/track_armed.rs"]
-mod tests;

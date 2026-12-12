@@ -66,8 +66,7 @@ impl Guard {
             (true, _) => {
                 let made = self.protect(page, 1, writable);
                 if made {
-                    // Before the write goes on: its block's count moves (`writes.rs`).
-                    self.disarmed(page);
+                    self.armed.set(page, false);
                     self.faults.fetch_add(1, Ordering::Relaxed);
                 }
                 made

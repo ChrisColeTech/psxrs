@@ -9,7 +9,6 @@
 //! track.rs`.
 
 mod fault;
-mod writes;
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -48,8 +47,6 @@ pub struct Guard {
     pages: u64,
     armed: Bits,
     plain: Bits,
-    /// Per 64 pages, how often a page was disarmed or written by the device (`writes.rs`).
-    blocks: writes::Blocks,
     /// Per stripe: 0, or the holding thread's `pthread_self`.
     locks: Box<[AtomicU64]>,
     faults: AtomicU64,
@@ -67,7 +64,6 @@ impl Guard {
             pages,
             armed: Bits::new(pages),
             plain: Bits::new(pages),
-            blocks: writes::Blocks::new(pages),
             locks: (0..stripes).map(|_| AtomicU64::new(0)).collect(),
             faults: AtomicU64::new(0),
         }));
@@ -125,7 +121,7 @@ impl Guard {
     fn disarm_held(&self, pages: std::ops::Range<u64>) {
         for (start, run) in runs(pages, |page| self.armed(page)) {
             if self.protect(start, run, libc::PROT_READ | libc::PROT_WRITE) {
-                (start..start + run).for_each(|page| self.disarmed(page));
+                (start..start + run).for_each(|page| self.armed.set(page, false));
             }
         }
     }

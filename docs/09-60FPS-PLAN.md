@@ -426,23 +426,6 @@ shortcuts: fresh pointer + stale texture can create a state no console saw (READ
 Do not add per-descriptor write-watch: historical ~2.3 µs look exceeded ~1.05 µs descriptor read.
 Do not lead with exact duplicate-read memoization: historical benefit was capped near 1 ms/frame.
 
-**Contract change, BIND-FL item 2 (lead-approved, macOS page-guard watch only).** A texture
-use no longer needs its own look in every case. Within one frame (between two presents), a
-texture look's "unchanged" answer is kept for its exact look (range, since-stamp) when the
-range's `GuestAccess::armed_writes` was `Some` and equal before and after the look. A later
-use of that look in the same frame takes the kept answer only while `armed_writes` still gives
-that same value. The value is `Some` only when every page of the range is armed. It counts, per
-64-page block, every disarm (a CPU write's fault, an import, a mapping or protection change) and
-every device write the renderer reported; the layout counter is part of it. It is asked through
-`Ordered`, as a look is, so put-off writes land and device work that may write the range ends
-first. An equal value therefore proves that nothing wrote the range since the look, and the
-kept answer is what a look would say now. This is not the rejected "unchanged generation"
-shortcut, which skipped looks on a guess: a CPU write between two draws of one frame always
-moves the value, and the second draw looks again (`renderer/tests/look_frame.rs`,
-`access/tests/track_armed.rs`, `platform/tests/page_guard.rs`). Where `armed_writes` is `None`
-(the Windows/Linux watches, hot pages left unarmed, unknown ranges), every use still looks.
-Checked on the walk with `PSXRS_WATCH_CHECK=1`: 0 disagreements.
-
 `D/sources.rs::unchanged` remains byte exact, but uses a reusable scratch buffer; no fresh allocation
 per program check. A later program-watch threshold can be decided by **one** bounded synthetic
 size sweep, 256 B–128 KiB, five repetitions, after the scratch patch, with the title's observed
