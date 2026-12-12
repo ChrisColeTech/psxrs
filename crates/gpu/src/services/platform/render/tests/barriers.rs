@@ -154,8 +154,8 @@ fn only_a_tested_depth_target_is_unchanged() {
 }
 
 /// Two draws that sample the depth they only test against (First Light's sea, DEV5-FL):
-/// where the device copies the plane for the first, the second uses that copy; a depth write
-/// between them ends that.
+/// where the device copies the plane for the first, the second uses that copy and continues
+/// its render pass; a depth write between them ends both.
 #[test]
 fn draws_that_only_test_the_depth_they_sample_share_its_copy() {
     let Some(mut device) = device() else { return };
@@ -173,10 +173,12 @@ fn draws_that_only_test_the_depth_they_sample_share_its_copy() {
         // A device that samples the attached depth itself makes no copy to share.
         return device.finish(Flush::Wait).expect("finished");
     }
-    device.record(&own).expect("the second");
+    // The second continues the first's pass (`pass.rs`): nothing is recorded for its depth.
+    assert_eq!(barriers(&mut device, &own, OTHER), [], "the second");
     assert_eq!(copies(&device), (1, 1), "one copy, used again");
     device.record(&into(RED, true)).expect("depth drawn again");
-    device.record(&own).expect("the third");
+    let third = barriers(&mut device, &own, OTHER);
+    assert!(!third.is_empty(), "the third copies the plane first");
     assert_eq!(copies(&device), (2, 1), "a new copy after the write");
     device.finish(Flush::Wait).expect("finished");
 }
