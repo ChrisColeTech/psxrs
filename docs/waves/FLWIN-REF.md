@@ -1473,6 +1473,45 @@ and neither binding stage sets its frame. What sets it is the frame's serial cha
 waits for each frame's end of pipe before it builds the next, so the CPU's work and the
 device's do not overlap across frames.
 
+### FEED-FL merged (`666951c2`): Windows matches "neither", no regression
+
+**Runs fd-1 to fd-6,** 340 s, bus 04, interleaved twice, load 14 to 25 %:
+
+- **pre:** `309ebe2d`, the head before the merge (code = the merged `cd41935f`, WAIT-FL on);
+- **post:** `666951c2`, after the merge;
+- **nojoin:** the "neither" scratch host from the WAIT-FL A/B.
+
+| Run | Host | Cutscene fps | Pier fps, median (draws) | Late fps, median (draws) | Buffer-end waits (pier, ms in 10 s) | Dispatch µs (pier) |
+|---|---|---|---|---|---|---|
+| fd-1 | pre | 25.0 | 29.9, 32.8 (1,273) | 39.7, 23.5 (1,062) | 150 | 49.0 |
+| fd-2 | post | 25.9 | **32.6, 30.3 (1,271)** | **42.9, 21.6 (1,067)** | 4 | 42.7 |
+| fd-3 | nojoin | 25.9 | 25.7 (1,763) | 24.2, 37.9 (2,569 heavy) | 3 | 41.0 |
+| fd-4 | pre | 25.1 | 29.6, 33.1 (1,296) | 39.2, 23.8 (1,067) | 137 | 47.9 |
+| fd-5 | post | 26.0 | **32.6, 30.4 (1,278)** | **42.6, 21.7 (1,062)** | 4 | 43.1 |
+| fd-6 | nojoin | device lost at about 30 s (below) | — | — | — | — |
+
+- **The merged tree is the "neither" result,** with no regression:
+  - the about-1,300-draw window: 32.6 fps, against 31.8 and 32.2 for "neither" in w-3 and
+    w-6;
+  - against the head before the merge: +2.7 to 3.0 fps (+9 to 10 %);
+  - the light pier: +3.2 to 3.4 fps;
+  - the cutscene: +0.9 fps.
+- Buffer-end waits fall back to 4 ms in 10 s, and the dispatch timer to 42.7 to 43.1 µs.
+- Frames over 250 ms: 8 a run on both hosts, at the same moments.
+- **The heavy pier with neither:** fd-3 reached it at 24.2 fps (2,569 draws). Round 4's heavy
+  pier was 20 to 22 fps; the lock change's hv-4 was 23.1.
+
+**A device loss (fd-6, "nojoin" scratch host).**
+
+- The title movie played, then fps fell to 1 at 20 s, the device sat at 100 % busy at 30 s,
+  and the log reads `device lost at fence wait` (a fault address `0x201096520`, precision
+  `0x10`).
+- After the loss, `gpu bind` refused "a draw reads 0x21dfe000 bytes at 0x848022000; binding
+  7": the 542 MiB V# of FLWIN round 1, now as a consequence of the loss.
+- The catcher's cdb could not attach (the process was exiting).
+- It is the first device loss of this reference work. F3 reproduces it next, on the merged
+  head.
+
 ### Movies on Windows (lead's question): refused, no decoder
 
 **They do not play.** Windows has no video decoder: `os/src/services/platform/videodec_gone.rs`
