@@ -1373,6 +1373,81 @@ movie (2 draws a frame), so it is not compared.
 - **Not reverted on `wave-flfix`.** The lead relays this to macos first, since FEED-FL is
   built on the same files.
 
+### F2 and F3: what the samples inside the long frames and at the pier show
+
+**Profile p1** (merged host `cd41935f`, cdb samples at fixed times) and **catch run c1** (a
+cdb sample whenever the frame rows stop for 0.6 s). Both ran with the hang catcher. The hang
+did not repeat in either run, nor in w-1 to w-6.
+
+**F2: the binding stages wait on the wave flight's lock.**
+
+- Of 18 busy `gpu-binds` samples at the pier, 5 wait for `WaveFlight::lock`.
+- In each of those 5, `gpu-commands` waits for the same lock. The holder is `gpu-looks`,
+  inside `WaveStream::retire` → `retire_now` → `Commands::wait_sent`: a look whose range a
+  run in flight stores, waiting for the device to finish the runs **while holding the lock**.
+- The waiting stage's own access may not touch those runs at all. Every other thread's
+  hazard check queues behind one stage's wait for the device.
+
+**F3: the long frames.**
+
+- **Start-up frame,** about 2.0 to 2.7 s, at 18 to 23 s after the title movie:
+  - `gpu-commands` detiles a compute image's levels on the CPU (`wave_texels::detiled` →
+    `Surface::read_level`, already banded on 8 threads);
+  - `gpu-import-ahead` makes its first big imports (`NtGdiDdDDICreateAllocation`);
+  - the frame row: reads 518 ms (268 MB of textures in 193 ms).
+  
+  This is the level's first load.
+- **A 5.4 s frame at 66.9 s,** seen once (c1):
+  - the recorder thread (named `gpu-commands`) is in `Image::with_parts_in` for a new render
+    target (`RenderDevice::ensure_targets`), blocked on an SRW lock inside `nvoglv64`;
+  - a driver worker thread of its own is running;
+  - every renderer stage is idle, and the command thread drains them.
+  
+  It is the driver's own work behind a lock our image creation needs. Not caught in the other
+  runs.
+- **The cutscene's loading frame,** about 1.1 to 1.4 s at 115 to 123 s: reads 693 to 749 ms
+  in the frame row. The sample landed after it ended.
+- **Shot changes:** 0.8 s at about 129 s and 0.5 s at about 171 s, as in round 4: the compute
+  burst (FLWIN-STALL).
+
+### F2 fix: wait for the runs without the flight's lock (`35de5582`)
+
+**The change.** `WaveFlight::before_host` (`platform/wave_flight.rs`) still sends the runs
+under the lock. It now waits for the device without the lock, then retires under it before
+the access goes on, so the write watch hears of their writes first.
+
+**Runs lk-1 to lk-4,** merged host `cd41935f` against the change, bus 04, interleaved,
+load 14 to 19 %:
+
+| Host | Cutscene fps | Pier fps (draws) | Binding reads µs a draw | Looks µs a draw | Command programs µs a draw | Buffer-end waits, ms in 10 s |
+|---|---|---|---|---|---|---|
+| merged | 25.2, 25.2 | 30.2 (1,289), 29.7 (1,301) | 10.5, 10.4 | 11.0, 11.1 | 6.8, 7.0 | 142, 134 |
+| change | 25.3, 25.2 | 30.0 (1,310), 30.0 (1,301) | **8.1, 7.9** | 11.0, 10.9 | **4.6, 4.6** | 1,409, 1,421 |
+
+- **The stages.** The binding stage's reads fall 2.5 µs a draw (−24 %), and the command
+  thread's programs 2.3 µs.
+- **The frame rate is equal,** at the same draws.
+- Frames over 250 ms: 8 a run on both hosts, at the same moments.
+- **Picture:** the sheets of lk-3 and lk-4 show the same title, the films (now playing), the
+  cutscene faces and the pier. Nothing is missing.
+
+**Why the frame did not move.** Since the films play, 175 to 235 s is the in-engine cutscene
+(about 1,300 draws), not the pier. The summary over 195 to 235 s (lk-2):
+
+| What | Share of the window |
+|---|---|
+| looks stage busy | 39 % |
+| reads stage busy | 30 % |
+| wave runs on the device | 27 % |
+| draw batches on the device | 24 % |
+| full batches' waits | 10 s of 40 |
+
+- No stage is saturated. The title keeps one frame in flight, and the frame is the CPU's
+  work then the device's, one after the other.
+- The waits the lock used to hide moved to the command thread's buffer end (134 → 1,409 ms
+  in 10 s), which is also off the frame's path.
+- **Kept:** the stages' cost falls and nothing regresses. The pier proper is measured next.
+
 ### Movies on Windows (lead's question): refused, no decoder
 
 **They do not play.** Windows has no video decoder: `os/src/services/platform/videodec_gone.rs`
