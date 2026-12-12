@@ -50,7 +50,8 @@ impl WaveRunner {
                 }
                 Place::Copied {
                     slot, size, filled, ..
-                } => {
+                }
+                | Place::Kept { slot, size, filled } => {
                     copied += 1;
                     let bytes = if *filled { *size } else { range.bytes };
                     (scratch, *slot, bytes)

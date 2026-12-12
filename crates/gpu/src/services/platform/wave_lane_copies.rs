@@ -26,7 +26,8 @@ pub(super) fn copy_in(
                 size,
                 filled,
             } => Some((spans, *slot, filled.then_some(*size))),
-            Place::Direct { .. } => None,
+            // A kept copy was made by an earlier dispatch of the run (`wave_lane_kept.rs`).
+            Place::Direct { .. } | Place::Kept { .. } => None,
         })
         .filter(|(_, slot, _)| first_at(&mut slots, *slot))
         .collect();
