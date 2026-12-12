@@ -8,6 +8,7 @@ mod data;
 mod motion;
 mod outputs;
 mod port;
+mod read_trace;
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
