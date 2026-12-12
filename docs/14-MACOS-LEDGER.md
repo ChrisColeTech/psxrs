@@ -204,6 +204,89 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**W-FL-MAC-BASE follow-up, 2026-12-12:** Mac lead and one dedicated wave agent in
+the `macos` checkout (docs/04 §2 single-wave exception), starting at `371d4c8d`.
+Plan reviewed: prioritize P1 displacement on the existing verified host while Windows
+owns shutdown. P0 remains a correctness gate. Agent owns wave doc and `flmac-exit`
+before `firstlight-turn` in scripts/scenarios.toml; lead owns ledger. Windows notified.
+CPU grant: `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover
+-s scripts -p 'test_play*.py'` (600 s). Then one M2 Ultra lift grant, harness and
+its child only (log PIDs at launch in wave report), 720 s plus 60 s cleanup:
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-exit \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-exit \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1
+```
+
+Closed: flmac-exit 56326 exit 1, player 56327 socket quit 0, both gone. 14 restart
+warnings, empty lift-run.log despite DONE 1. 47 captures: no travel, turn away from
+light. City-facing hold 12.07 FPS, not established gameplay. Windows notified.
+
+Next: same agent, same Python gate (600 s), then one M2 Ultra lift run (720 s +
+60 s cleanup, harness and player only, PIDs in wave report). Add flmac-aim before
+firstlight-turn to test centered flashlight and travel.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-aim \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-aim \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1
+```
+
+Verify hashes and input timing first. No parallel heavy work, no retry. Stop on hang,
+loss, reset or freeze. Socket quit and verify all PIDs gone before release.
+
+Closed: flmac-aim 56624 exit 1 (14 restart warnings), player 56625 quit 0, both gone.
+45 captures, light still above-left; no traversal. Launch-only lift-run.log, no DONE.
+
+**Mac lead grant: flmac-center, lift.** Windows notified of OS pad trace files and
+scenario. Same agent, macos. One sequential CPU allocation (600 s each; PIDs and
+exits in wave report), default-off successful guest write trace, no guest changes:
+
+```sh
+cargo test --locked -p os --test pad_axes_queries
+cargo test --locked -p os
+cargo fmt --all --check
+cargo clippy --locked -p os --all-targets -- -D warnings
+PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+After gates, one M2 Ultra window (720 s + 60 s cleanup), harness and player only.
+Verify new host, same image and ICD. Allow only timed pad presses and end via
+this run's commands.txt during watch. Same lock, safety, exit and no-retry rules.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-center \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-center \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+Closed: flmac-center 57700 exit 1 (14 primitive restart warnings), 57701 socket
+quit 0; both gone. Reviewed 025–036: left-stick prompt, travel past booth, Circle
+prompt. 347.98–354.58 s: 94 intervals at 14.40 FPS, median/p95/p99 69.22/75.81/76.98 ms.
+All 21 commands reached guest writes. No sustained traversal or clean guest claim.
+Lead sequential CPU verification (600 s each): `cargo test --locked -p os`,
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`.
+Lead reruns 57841 (552 passed), 57997, 58000 all exit 0; Cargo emitted a translator
+manifest warning.
+
+| Source | Open issue | Evidence needed |
+|---|---|---|
+| Baseline shots 019–024 | Walking unproven | Displacement beyond the flashlight tutorial |
+| Baseline report | Failed despite host quit 0 | Distinguish guest halt, capture misses and driver warnings |
+| Baseline timing | Boat idle +8.18 ms/flip | Locate the wait preceding full batches |
+| Baseline timing | GPU busy > 16.67 ms in both views | Measure device work separately from queue starvation |
+
 **W-FL-MAC-BASE (2026-12-12), Mac lead, macos, closed:** one CPU gate
 `cargo build --release --locked -p cli --bin psxrs-build` (600 s, 55633 exited 0),
 then the wave doc's `target/FirstLight` lift build (1200 s), then one M2 Ultra
