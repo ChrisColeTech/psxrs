@@ -681,3 +681,10 @@ No speed arms or GPU edits. Checkpoint on safety/blocker, proof or 75 min.
   bound (cold splash 2.58 s), existing status 2 s, initial handshake 1 s.
   Quit first on safety instead of sending further controls. Default path retains
   prior cleanup and capture retries. No title launched yet.
+* `cargo test --locked -p cli --bin psxrs-build detach_is_not_completion`
+  62800 → 69756 red (detached with runtime still blocked). After change
+  `-- play::run::tests close_tests stop_end --test-threads=1` 62236 → 52560
+  10 pass, both 900 s. Runtime appends terminal line, including real errors;
+  failed writes name file and guest error. Polling keeps front deadlines and
+  asynchronous detach; only join finished handle after detach, never treat
+  runtime failure as a surface failure.

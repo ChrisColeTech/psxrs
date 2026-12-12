@@ -29,7 +29,18 @@ impl FrontHost for RunHost {
             return Ok(false);
         }
         self.closing.begin(self.graphics.clone());
-        self.closing.ready()
+        // Both front loops keep pumping and enforce the close deadline. Detach
+        // releases blocked imports; the runtime must also finish its final log.
+        if !self.closing.ready()? || self.thread.as_ref().is_some_and(|run| !run.is_finished()) {
+            return Ok(false);
+        }
+        if let Some(run) = self.thread.take()
+            && run.join().is_err()
+        {
+            // Runtime failure, not a failed detach (which would abort the front).
+            eprintln!("{}{}", play::ERROR_PREFIX, play::THREAD_ENDED);
+        }
+        Ok(true)
     }
 
     fn set_fps_limit(&mut self, fps: u32) -> Result<(), String> {
