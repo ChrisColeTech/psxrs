@@ -17,7 +17,6 @@
 
 use std::ptr::NonNull;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 use os::GuestAccess;
 
@@ -47,35 +46,10 @@ impl Lent {
     }
 }
 
-/// The threads, first stage first, and how many jobs were handed off since the last drain:
-/// shared by every handle that waits for them (`drainer`).
-#[derive(Clone)]
-pub(crate) struct Drainer {
-    threads: Vec<Arc<CommandThread>>,
-    queued: Arc<AtomicUsize>,
-}
-
-impl Drainer {
-    /// Returns once every job handed off has ended on every thread, answering the first that
-    /// failed (again at each later drain: a thread runs nothing after it). With none handed
-    /// off since the last drain, it returns at once. Only the thread that hands jobs off
-    /// drains, so no job is handed off while it waits.
-    pub fn drain(&self, why: &'static str) -> Result<(), Error> {
-        let queued = self.queued.load(Ordering::Acquire);
-        if queued == 0 {
-            return Ok(());
-        }
-        let waited = std::time::Instant::now();
-        timed(Phase::BindWaits, || drained(&self.threads))?;
-        crate::services::measured::bind_drains::drained(why, queued, waited.elapsed());
-        self.queued.store(0, Ordering::Release);
-        Ok(())
-    }
-}
-
-/// The lending threads (`Drainer`): jobs are handed off here.
+/// The threads, first stage first, and how many jobs were handed off since the last drain.
 pub(crate) struct Lender {
-    drainer: Drainer,
+    threads: Vec<Arc<CommandThread>>,
+    queued: usize,
 }
 
 impl Lender {
@@ -83,27 +57,26 @@ impl Lender {
     #[cfg(test)]
     pub fn new(name: &'static str) -> Result<Self, Error> {
         let thread = Arc::new(CommandThread::named(name)?);
-        Ok(Self::of(vec![thread]))
+        Ok(Self {
+            threads: vec![thread],
+            queued: 0,
+        })
     }
 
     /// A lender of two threads, a job's first stage on `first` and its second on `second`.
     pub fn staged(first: &'static str, second: &'static str) -> Result<Self, Error> {
         let first = Arc::new(CommandThread::named(first)?);
         let second = Arc::new(CommandThread::named(second)?);
-        Ok(Self::of(vec![first, second]))
+        Ok(Self {
+            threads: vec![first, second],
+            queued: 0,
+        })
     }
 
-    fn of(threads: Vec<Arc<CommandThread>>) -> Self {
-        let queued = Arc::new(AtomicUsize::new(0));
-        Self {
-            drainer: Drainer { threads, queued },
-        }
-    }
-
-    /// A handle that waits for the threads, for one that must have them done before it acts
-    /// (`Recorder`, `renderer/dispatch_group.rs`).
-    pub fn drainer(&self) -> Drainer {
-        self.drainer.clone()
+    /// The threads, first stage first, for a handle that must drain them in that order
+    /// before it acts (`Recorder`).
+    pub fn threads(&self) -> Vec<Arc<CommandThread>> {
+        self.threads.clone()
     }
 
     /// Queues `job` to run with `memory` after the jobs before it (on the last thread, once
@@ -133,7 +106,7 @@ impl Lender {
             std::mem::transmute::<NonNull<dyn GuestAccess + '_>, _>(NonNull::from(memory))
         };
         let lent = Lent(lent);
-        let next = self.drainer.threads.get(1).cloned();
+        let next = self.threads.get(1).cloned();
         let run = move || {
             // SAFETY: the job runs before the run that lent the memory ends (the rule).
             let made = first(unsafe { lent.memory() });
@@ -151,23 +124,32 @@ impl Lender {
                 None => then(),
             }
         };
-        let Drainer { threads, queued } = &self.drainer;
+        let head = &self.threads[0];
         timed(Phase::HandOffs, || {
-            threads[0].push_frame(Box::new(run))?;
-            queued.fetch_add(1, Ordering::AcqRel);
-            Ok(threads[0].wait_ahead(AHEAD)?)
+            head.push_frame(Box::new(run))?;
+            self.queued += 1;
+            Ok(head.wait_ahead(AHEAD)?)
         })
     }
 
-    /// Returns once every job handed off has ended (`Drainer::drain`).
+    /// Returns once every job handed off has ended on every thread, answering the first that
+    /// failed (again at each later drain: a thread runs nothing after it). With none handed
+    /// off since the last drain, it returns at once.
     pub fn drain(&mut self, why: &'static str) -> Result<(), Error> {
-        self.drainer.drain(why)
+        if self.queued == 0 {
+            return Ok(());
+        }
+        let waited = std::time::Instant::now();
+        timed(Phase::BindWaits, || drained(&self.threads))?;
+        crate::services::measured::bind_drains::drained(why, self.queued, waited.elapsed());
+        self.queued = 0;
+        Ok(())
     }
 }
 
 /// Waits for `threads` in order: each first stage queued its second before it ended. Every
 /// thread is waited for even after one answers a failure, so nothing still runs.
-fn drained(threads: &[Arc<CommandThread>]) -> Result<(), Error> {
+pub(crate) fn drained(threads: &[Arc<CommandThread>]) -> Result<(), Error> {
     let mut answer = Ok(());
     for thread in threads {
         let done = thread.drain();
@@ -182,7 +164,7 @@ impl Drop for Lender {
     /// Nothing is lent past the renderer: the threads are drained, then stopped.
     fn drop(&mut self) {
         let _ = self.drain("the renderer's end");
-        for thread in &self.drainer.threads {
+        for thread in &self.threads {
             thread.stop();
         }
     }

@@ -79,7 +79,7 @@ impl WaveRunner {
         let objects = parts.pipelines.get(&key);
         let objects = objects.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
         let (pipeline, layout) = (objects.pipeline, objects.layout);
-        let mut held = flight.lock_to_record()?;
+        let mut held = flight.lock();
         let stream = held.as_mut();
         let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
         if stream.full() {

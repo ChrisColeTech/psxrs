@@ -2,10 +2,11 @@
 //! two handles (`docs/waves/FLWIN-BIND.md`): the command thread's, which ends the binding
 //! thread's draws before it queues anything, and the binding thread's own.
 
-use std::sync::{MutexGuard, PoisonError};
+use std::sync::{Arc, MutexGuard, PoisonError};
 
 use super::{DrawnTargets, Recorder};
 use crate::model::Error;
+use crate::services::command_thread::CommandThread;
 use crate::services::platform::TableImageIndex;
 use crate::services::renderer::request::{DepthSpec, DrawRequest, KeptTexture, TextureKey};
 
@@ -13,22 +14,21 @@ impl Recorder {
     /// The binding thread's handle: it queues the draws handed to it, ending nothing first.
     pub fn for_binds(&self) -> Self {
         Self {
-            binds: None,
+            binds: Vec::new(),
             ..self.clone()
         }
     }
 
-    /// From now on this handle calls `binds` before it queues anything or takes the device:
-    /// it ends the draws handed to the binding threads and settles the dispatches recorded
-    /// after them (`dispatch_group.rs`), so nothing of this thread reaches the queue ahead
-    /// of them.
-    pub fn drains(&mut self, binds: super::Quiet) {
-        self.binds = Some(binds);
+    /// From now on this handle ends the draws handed to `binds` (first stage first) before
+    /// it queues anything or takes the device, so nothing of this thread reaches the queue
+    /// ahead of them.
+    pub fn drains(&mut self, binds: Vec<Arc<CommandThread>>) {
+        self.binds = binds;
     }
 
     /// Ends the binding threads' draws, when this handle has any to wait for.
     pub(super) fn quiet(&self) -> Result<(), Error> {
-        self.binds.as_ref().map_or(Ok(()), |quiet| quiet())
+        crate::services::platform::drained(&self.binds)
     }
 
     /// The requests recorded since the last call, for the pool to use again.

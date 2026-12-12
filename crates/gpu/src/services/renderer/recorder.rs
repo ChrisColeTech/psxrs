@@ -51,14 +51,10 @@ pub(crate) struct Recorder {
     table_images: TableImageIndex,
     robust: bool,
     pipelines: Arc<PipelineBank>, // asked for each queued draw's pipeline (`pipeline_bank.rs`)
-    /// What ends the binding threads' draws and the dispatches recorded since
-    /// (`dispatch_group.rs`), done before this handle queues anything; none on their own
-    /// handle.
-    binds: Option<Quiet>,
+    /// The binding threads, first stage first, ended before this handle queues anything;
+    /// none on their own handle.
+    binds: Vec<Arc<CommandThread>>,
 }
-
-/// Ends the draws handed off and the dispatch group after them (`Recorder::drains`).
-pub(crate) type Quiet = Arc<dyn Fn() -> Result<(), Error> + Send + Sync>;
 
 fn poisoned() -> Error {
     Error::Driver("the recorder's lock is poisoned".into())
@@ -80,7 +76,7 @@ impl Recorder {
             device: Arc::new(Mutex::new(device)),
             returned: Arc::default(),
             targets: Arc::default(),
-            binds: None,
+            binds: Vec::new(),
         })
     }
 

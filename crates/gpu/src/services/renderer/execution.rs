@@ -32,11 +32,9 @@ impl Renderer for DeviceRenderer {
 
     /// The wave-model dispatches put off (`platform/wave_stream.rs`) are sent, not waited for:
     /// the queue orders what comes after them, and the host's reads wait for them only where
-    /// they may write (`device_writes`). No draw is handed off while a run is open: this
-    /// settles the dispatches with the draws before them (`dispatch_group.rs`), and comes
-    /// before the draws after them.
+    /// they may write (`device_writes`). No draw is handed off while a run is open: a dispatch
+    /// waits for the draws before it, and this comes before the draws after it.
     fn dispatches_done(&mut self) -> Result<(), Error> {
-        self.binds.group().settle("a run's send")?;
         self.compute.send()
     }
 
@@ -127,25 +125,26 @@ impl Renderer for DeviceRenderer {
         self.compute.gds_read(offset, bytes)
     }
 
-    /// GNM's compute dispatches (`compute.rs`), recorded while the binding threads still read
-    /// the draws before them: what the dispatch needs of those draws is settled before its
-    /// run is sent (`dispatch_group.rs`).
+    /// GNM's compute dispatches (`compute.rs`), once the draws before them have read their
+    /// memory: a dispatch's run may write it.
     fn dispatch(
         &mut self,
         registers: &Registers,
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
-        self.binds.group().dispatching();
+        self.binds.drain("a dispatch")?;
         // A dispatch may write guest memory, on the device or after it ends: the draws that
         // read it live where it stores go to the queue first (`LiveReads::before_dispatch`,
-        // asked with its stores at the group's settle), and each submission waits there for
-        // the one before it (`platform/queue.rs`), so the device runs them first.
+        // asked once its stores are known), and each submission waits there for the one
+        // before it (`platform/queue.rs`), so the device runs them first.
         let ran = self.dispatch_compute(registers, dispatch, memory);
         // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
         // with no memory write and no stored image leaves every texture read good.
-        if ran.is_err() || self.compute.wrote {
-            self.binds.group().wrote();
+        if (ran.is_err() || self.compute.wrote)
+            && let Ok(mut state) = self.binds.now("a dispatch")
+        {
+            state.pool.forget_textures();
         }
         self.watch.check(memory, "a compute dispatch");
         ran

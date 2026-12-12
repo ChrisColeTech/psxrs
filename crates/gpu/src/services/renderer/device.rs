@@ -57,7 +57,7 @@ impl DeviceRenderer {
         kept.save_while_made(context);
         let mut recorder = super::recorder::Recorder::new(device)?;
         Ok(Self {
-            binds: super::binds::Binds::new(&mut recorder, &compute.flight)?,
+            binds: super::binds::Binds::new(&mut recorder)?,
             recorder,
             modules,
             gfx10_modules,

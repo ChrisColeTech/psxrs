@@ -52,11 +52,6 @@ pub(crate) struct WaveStream {
     made: u64,
     /// What every run since the last retirement may write, and their labels and copies.
     pub writes: Writes,
-    /// What the runs sent since then may write: what another thread than the recording one
-    /// waits for (`WaveFlight::before_host`, `retire_sent`).
-    pub sent_writes: Writes,
-    /// The thread that began the open run.
-    recording: Option<std::thread::ThreadId>,
     /// Every imported range, for a page log that overflowed.
     pub imported: Vec<(u64, u64)>,
     runs: u64,
@@ -92,8 +87,6 @@ impl WaveStream {
             spare: Vec::new(),
             made: 0,
             writes: Writes::default(),
-            sent_writes: Writes::default(),
-            recording: None,
             imported: Vec::new(),
             runs: 0,
             retired: 0,
@@ -155,7 +148,6 @@ impl WaveStream {
             let command = run.commands.begin()?;
             *begun = true;
             self.opened += 1;
-            self.recording = Some(std::thread::current().id());
             super::wave_run::stream_barrier(&self.context.device, command);
         }
         Ok(run.commands.buffer)
@@ -184,5 +176,24 @@ impl WaveStream {
     pub fn count(&mut self) {
         self.queued += 1;
         self.runs += 1;
+    }
+
+    /// Submits the open run, if it recorded anything, and waits for nothing.
+    pub fn send(&mut self) -> Result<(), Error> {
+        let Some((mut run, begun)) = self.open.take() else {
+            return Ok(());
+        };
+        if !begun {
+            self.open = Some((run, false));
+            return Ok(());
+        }
+        // Every submission after it in the queue, a draw batch's too, sees what it wrote.
+        super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
+        super::wave_run::to_host(&self.context.device, run.commands.buffer);
+        self.queued = 0;
+        let sent = run.commands.send(None, None);
+        self.sent.push(run);
+        self.last = Some(sent?);
+        Ok(())
     }
 }

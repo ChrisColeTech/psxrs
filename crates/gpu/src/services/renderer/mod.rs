@@ -27,7 +27,6 @@ pub(crate) mod compute_wave_images;
 mod compute_wave_writes;
 mod degamma;
 mod device;
-mod dispatch_group;
 mod dispatch_trace;
 mod draw_log;
 mod draw_looks;

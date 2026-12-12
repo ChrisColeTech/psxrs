@@ -96,7 +96,7 @@ impl WaveRunner {
     /// and answers its number.
     pub(super) fn open_run(&mut self) -> Result<u64, Error> {
         let flight = std::sync::Arc::clone(&self.flight);
-        let mut held = flight.lock_to_record()?;
+        let mut held = flight.lock();
         let stream = held.as_mut();
         let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
         if stream.full() {

@@ -70,14 +70,10 @@ impl DeviceRenderer {
         }
         super::dispatch_trace::dispatched(hash, groups);
         self.watch.dispatch(hash);
-        // The draws before it may still be read: its stores are noted, and the draws that read
-        // there as they run are sent before its run (`dispatch_group.rs`). A path that takes
-        // the device (`Recorder::device`) settles them first.
-        let (group, recorder) = (self.binds.group(), &self.recorder);
-        let mut before = |stored: Option<&[(u64, u64)]>| {
-            group.stores(stored);
-            Ok(())
-        };
+        // The draws before it were made before it began (`execution.rs`).
+        let mut state = self.binds.now("a dispatch")?;
+        let (live, recorder) = (&mut state.live, &self.recorder);
+        let mut before = |stored: Option<&[(u64, u64)]>| live.before_dispatch(stored, recorder);
         let with: super::live_reads::With<'_> = (memory, recorder, &mut before);
         (self.compute).dispatch(&binary, (resources, number), groups, with, hash)
     }
