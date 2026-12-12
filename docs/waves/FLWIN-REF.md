@@ -958,9 +958,24 @@ stamp in the same generation takes the kept answer, with no report, harvest or r
 - The binding thread got slower. Two causes in the code:
   - every generation change cleared the whole map, and a fault comes about every 25 draws;
   - the memo's lock was held through each report, so the two threads queued on it.
-- **Second form (R5c'):** each answer keeps its own generation and is not taken in another,
-  so nothing is ever cleared; and the report is made without the memo's lock. It is measured
-  against the base next.
+- **Second form (R5c', `138d7fbd`):** each answer keeps its own generation and is not taken
+  in another, so nothing is ever cleared; and the report is made without the memo's lock.
+
+**R5c': disproved, both forms reverted (`323998e4`).** Same host `138d7fbd`, with
+`PSXRS_DIAG_WATCH_MEMO=0` (off) against the memo on, interleaved off, on, off, on:
+
+| Run | Memo | Title fps | Cutscene fps | Pier fps (draws) | Binding thread reads, µs a draw (pier) |
+|---|---|---|---|---|---|
+| memo-off1 | off | 53.8 | 23.3 | 38.3 (1,064 light) | 10.9 |
+| memo-on1 | on | 53.7 | 22.9 | 36.1 (1,158 light) | 11.7 |
+| memo-off2 | off | 53.7 | 21.6 | 22.3 (2,227 heavy) | 11.4 |
+| memo-on2 | on | 53.7 | 23.0 | 37.6 (1,067 light) | 12.0 |
+
+- With the memo the binding thread is 0.6 to 0.8 µs a draw slower, and the light pier 1 to
+  2 fps slower.
+- A fault arrives about every 25 draws, so most looks come back in a later generation and miss.
+  The hashing then costs more than the hits save.
+- The answers were exact throughout: the watch check found 0 disagreements.
 
 ### R7: skip unchanged binds and state within a pass, kept (`8abd1772`)
 
