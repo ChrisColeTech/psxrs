@@ -31,7 +31,7 @@ pub(super) type Numbers = (
 /// wave model's (`compute_wave.rs`), tried first, and the checked path's.
 pub(super) struct DispatchState {
     pub(super) context: Arc<Context>,
-    codes: super::compute_codes::Codes,
+    pub(super) codes: super::compute_codes::Codes,
     modules: HashMap<Key, DispatchModule>,
     pub(super) compute: Option<Compute>,
     pub(super) waves: HashMap<Key, Result<shader::WaveModule, String>>,
@@ -80,17 +80,17 @@ impl DispatchState {
     }
 
     /// Runs one checked dispatch of `groups`, reading and writing guest memory. `hash` names
-    /// the program, and `resources` is `COMPUTE_PGM_RSRC2`, which the key carries.
+    /// the program; the key carries its code's `number` (`Codes`) and `COMPUTE_PGM_RSRC2`.
     pub(super) fn dispatch(
         &mut self,
         binary: &ShaderBinary,
-        resources: u32,
+        (resources, number): (u32, u32),
         groups: [u32; 3],
         (memory, recorder): (&dyn GuestAccess, &super::recorder::Recorder),
         hash: u64,
     ) -> Result<(), Error> {
         let size = binary.registers.workgroup_size;
-        let key = (self.codes.number(&binary.code), size, resources);
+        let key = (number, size, resources);
         self.wrote = true;
         let lane = super::compute_lane::wanted();
         if lane && self.lane(&key, binary, groups, (memory, recorder), hash)? {
