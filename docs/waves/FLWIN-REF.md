@@ -1299,3 +1299,34 @@ Same rules and grants. Each issue is fixed, not only diagnosed, in this order.
 
 Measured as before: fps, median, p95, p99 per window; frames over 250 ms; µs a draw per stage;
 the dispatch timer; load. A kept change's picture is checked on bus 02.
+
+### Movies on Windows (lead's question): refused, no decoder
+
+**They do not play.** Windows has no video decoder: `os/src/services/platform/videodec_gone.rs`
+refuses to create one ("only the macOS VideoToolbox decoder exists"), and
+`sceVideodecCreateDecoder` answers the title with the console's own failure. That has been so
+since M6 (`d6fb5e1c7`, 2026-12-08), before every Windows base of this reference work.
+
+**What run nocut1-1 shows** (`ebe7cee0` host, 240 s):
+
+- The title opens `art/movies/cutscene/splash_america.bsf` once and `v_int_therapy.bsf` once:
+  the intro and the first cutscene. Each is given up at its decoder's refusal, and the screen
+  shows what the title draws without the movie (the black "loading" shot at 75 s).
+- It opens `art/movies/tv/tv_default_feed_2x2.bsf` **3,386 times**, about every 100 ms from
+  about 95 s on: the in-world TV feed retrying its movie after each refused decoder.
+- The log has no refusal line for these. The refusal is the title's own error code, so
+  nothing stops and nothing is printed.
+
+**What is missing:** a Windows `VideoDecoderHost` (H.264 access units in, NV12 frames out in
+display order) behind `os::videodec`, as macOS's VideoToolbox arm is. Media Foundation's H.264
+decoder is the platform's own. Not built in this round.
+
+**The title-shot shift is not from this path.**
+
+- The refusal is the same on every Windows host since 12-08: the base `ac04957d` and the
+  merged `7e8bb847` alike.
+- MOV-FL's change to how `sceVideodecFlush` reads its arguments is reached only with a
+  decoder, which Windows never creates.
+- Only one merged run of two (m4-2) had its title shots shifted; m4-4 had none. It is the
+  route's own timing variance [inferred]. The TV feed's 10 opens a second are file opens on
+  the title's thread, the same on every host.
