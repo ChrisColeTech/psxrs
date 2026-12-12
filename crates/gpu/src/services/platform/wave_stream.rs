@@ -19,8 +19,6 @@ use crate::model::Error;
 #[path = "wave_stream_retire.rs"]
 mod retire;
 pub(super) use retire::checking;
-#[path = "wave_stream_send.rs"]
-mod send;
 #[path = "wave_stream_writes.rs"]
 mod writes;
 pub(crate) use writes::Writes;
@@ -66,8 +64,6 @@ pub(crate) struct WaveStream {
     pending: Vec<Box<dyn Send>>,
     /// Runs begun so far: names the open run (`wave_lane_kept.rs`).
     pub opened: u64,
-    /// Draws the next run follows on the queue (FLWIN-REF R4, `wave_flight.rs` `follow`).
-    pub after: Option<crate::services::completion::Done>,
 }
 
 impl WaveStream {
@@ -97,7 +93,6 @@ impl WaveStream {
             checked: Vec::new(),
             pending: Vec::new(),
             opened: 0,
-            after: None,
         })
     }
 
@@ -181,5 +176,24 @@ impl WaveStream {
     pub fn count(&mut self) {
         self.queued += 1;
         self.runs += 1;
+    }
+
+    /// Submits the open run, if it recorded anything, and waits for nothing.
+    pub fn send(&mut self) -> Result<(), Error> {
+        let Some((mut run, begun)) = self.open.take() else {
+            return Ok(());
+        };
+        if !begun {
+            self.open = Some((run, false));
+            return Ok(());
+        }
+        // Every submission after it in the queue, a draw batch's too, sees what it wrote.
+        super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
+        super::wave_run::to_host(&self.context.device, run.commands.buffer);
+        self.queued = 0;
+        let sent = run.commands.send(None, None);
+        self.sent.push(run);
+        self.last = Some(sent?);
+        Ok(())
     }
 }

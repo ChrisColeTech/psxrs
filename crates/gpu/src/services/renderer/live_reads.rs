@@ -13,7 +13,6 @@ use super::recorder::Recorder;
 use super::request::{Bound, DrawRequest};
 use crate::model::Error;
 use crate::services::flushes::Flush;
-use crate::services::platform::WaveFlight;
 
 /// The most ranges kept apart.
 const MOST: usize = 4096;
@@ -115,20 +114,19 @@ impl LiveReads {
     }
 
     /// Before a dispatch that stores to `stored` is recorded: when a draw not sent yet reads
-    /// there, the draws so far are sent, and the wave run the dispatch goes into is submitted
-    /// only after the recorder has submitted them (`WaveFlight::submit_after`, FLWIN-REF R4):
-    /// the command thread records on meanwhile. They stay marked for the host's writes.
+    /// there, the draws so far are sent, and the recording thread is waited for until it has
+    /// submitted them, not the device. They stay marked for the host's writes.
     pub fn before_dispatch(
         &mut self,
         stored: Option<&[(u64, u64)]>,
         recorder: &Recorder,
-        flight: &WaveFlight,
     ) -> Result<(), Error> {
         if !self.unsent(stored) {
             return Ok(());
         }
-        let draws = recorder.send(Flush::LiveRead)?;
-        draws.map_or(Ok(()), |draws| flight.submit_after(draws))
+        recorder.send(Flush::LiveRead)?;
+        drop(recorder.device()?);
+        Ok(())
     }
 }
 

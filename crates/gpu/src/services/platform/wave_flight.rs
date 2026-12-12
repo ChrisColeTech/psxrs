@@ -14,7 +14,6 @@ use std::time::Duration;
 
 use super::wave_stream::WaveStream;
 use crate::model::Error;
-use crate::services::completion::Done;
 use crate::services::executor::DeviceWrites;
 use crate::services::measured::draw_path::{self, Part};
 
@@ -80,20 +79,6 @@ impl WaveFlight {
         self.lock().as_ref().map_or(0, |stream| stream.retired)
     }
 
-    /// The next run is submitted only once `draws` are on the queue (FLWIN-REF R4): a dispatch
-    /// stores where draws the recorder holds read live, and the queue's order puts them first,
-    /// without the command thread waiting for the recorder here. With no stream yet nothing
-    /// is open to hold back, so the draws are waited for at once, as before.
-    pub fn submit_after(&self, draws: Done) -> Result<(), Error> {
-        let mut held = self.lock();
-        if let Some(stream) = held.as_mut() {
-            stream.after = Some(draws);
-            return Ok(());
-        }
-        drop(held);
-        draws.sent()
-    }
-
     /// What the labels and copies queued after the runs leave at `address`.
     pub fn queued_word(&self, address: u64) -> Option<Option<u32>> {
         let held = self.lock();
@@ -138,15 +123,6 @@ impl DeviceWrites for WaveFlight {
 
     fn before_label(&self, address: u64, length: u64) -> Result<(), Error> {
         self.label_lands(address, length)
-    }
-}
-
-/// Before a run with work in it (`begun`) is submitted: the draws it follows (`after`, the
-/// latest asked for, which the recorder sends after every earlier one) are on the queue.
-pub(super) fn follow(after: &mut Option<Done>, begun: bool) -> Result<(), Error> {
-    match after.take_if(|_| begun) {
-        Some(draws) => draws.sent(),
-        None => Ok(()),
     }
 }
 
