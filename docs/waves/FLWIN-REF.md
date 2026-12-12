@@ -1259,3 +1259,43 @@ code) against the merged host `7e8bb847`, interleaved, bus 04, load 10 to 24 %.
 - macos BIND-FL reached the same verdict for the pier.
 - **Not built.** It is listed for the cutscene only if a later profile puts it on the
   critical path.
+
+## Round 5: the three open issues (lead, 2026-12-12)
+
+Worktree `D:\Projects\psxrs-flfix`, branch `wave-flfix` from `gameplay-60fps` at `ebe7cee0`.
+Same rules and grants. Each issue is fixed, not only diagnosed, in this order.
+
+### Plan
+
+**F1. The dispatch cost (29 to 34 → 40 to 69 µs a dispatch since the macos merge).**
+
+- The suspect is DEV6-FL's lighting-kernel cut. A cut module's dispatch is two dispatches
+  over the same bindings and a 1 GiB group-memory buffer
+  (`renderer/compute_lane_cut.rs`).
+- **A/B on one host,** the merged `ebe7cee0`, with `PSXRS_DIAG_NO_CUT=1` (every module whole)
+  against the default, interleaved twice. Compare the dispatch timer, the wave runs' device
+  time, the cutscene and the pier.
+- **If the cut costs more than it saves on Windows,** it does not apply here: off by default
+  on a discrete card with its own memory, kept where it was measured (the Mac's unified
+  memory). This gets its own commit and a unit test for the choice.
+- **If the cut is not the cause,** the counters split the dispatch timer by what changed:
+  the binding stages' drains at a dispatch, REC-FL's submit thread. The fix follows from
+  what they name.
+
+**F2. The heavy pier on the merged tree.**
+
+- The same runs give heavy-pier windows when the route reaches the heavy state (2,200+ draws
+  a frame); more runs are added until two of each host do.
+- Measure each stage's µs a draw.
+- If the reads stage (about 9.5 µs a draw on the light pier) sets the frame, cdb samples of
+  `gpu-binds` in a heavy window name what to fix, and it is fixed and measured.
+
+**F3. The long frames** (m4-2: a 2.2 s cutscene frame and 8 frames over 250 ms).
+
+- Every run of F1 and F2 is checked for frames over 250 ms with `play.py stalls`, which gives
+  each one's dominant phase.
+- A frame over 1 s that repeats is reproduced on its own with the stall's diagnostics. Its
+  cause is fixed and measured by the count of long frames over the same runs.
+
+Measured as before: fps, median, p95, p99 per window; frames over 250 ms; µs a draw per stage;
+the dispatch timer; load. A kept change's picture is checked on bus 02.
