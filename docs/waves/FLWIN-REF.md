@@ -1686,3 +1686,33 @@ points that way, as does the 100 % busy card for seconds before the reset.
 - A bisect that needs about 30 runs an arm: `PSXRS_DIAG_SKIP_VERTEX=506f6d8a,fb2b730d`
   against unset, to confirm the skinned draws.
 - Then which of their three buffers is read before it is written.
+- The movie A/B (`PSXRS_VIDEODEC=0`, `bb4b6172`) against unset, with the record on, so a
+  loss in either arm names its batch.
+
+**A fourth loss** (ldoff1, below, the issref scratch host with late dispatch off): the same
+13-draw batch with the same counts, 27 s in. No submission was seen finished in that report,
+so it names the batch only as the last one on the queue.
+
+### ISSREF 8b (late dispatch) on Windows: it loses here too
+
+**Host:** a scratch merge of this branch's head with `origin/issref` at `0d6b50c9` (8b with
+`c1c1a96b`'s fix, off by default; wave-flhook's `61e2af7e` included). It was built in a scratch
+worktree and deleted after. **Runs:** 340 s, bus 04, interleaved:
+`PSXRS_LATE_DISPATCH` unset, then `=1`, then unset, then `=1`.
+
+| Run | Late dispatch | Cutscene fps | Pier fps (draws) | Late fps (draws) | Dispatch µs | Bind waits µs/draw (pier) |
+|---|---|---|---|---|---|---|
+| ldoff1 | off | device lost at 27 s (above) | — | — | — | — |
+| ldon1 | on | 25.7 | 31.8 (1,310) | 41.2 (1,049) | 1.6 | 11.1 |
+| ldoff2 | off | 26.1 | **33.3** (1,299) | **43.3** (1,062) | 39.0 | 3.2 |
+| ldon2 | on | 25.9 | 24.5 (1,809, heavy pier) | 23.3 (2,628, heavy) | 1.6 | 9.4 |
+
+- The dispatch timer falls from 39 to 43 µs to 1.6 µs: the command thread no longer drains.
+- The wait moves to the binding stages: bind waits go from 3 to 11 µs a draw.
+- On the comparable pair (ldon1 against ldoff2, the same light pier): **on is 1.5 fps slower at
+  the pier (−4.5 %), 2.1 slower in the late window, 0.4 in the cutscene.** That matches the
+  Mac (38.9 against 47 to 50 ms).
+- ldon2 took the heavy pier (route variance), so it is not comparable.
+- No device loss with 8b on (2 runs). The one loss was with it off, and it is this round's
+  known loss, not 8b's.
+- **Verdict: keep it off on Windows too.**
