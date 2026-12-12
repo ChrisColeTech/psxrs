@@ -117,26 +117,6 @@ impl Binds {
         self.lender.lend_staged(memory, first, second)
     }
 
-    /// Hands `job` to the threads behind every draw handed off before it and ahead of every
-    /// one after it, with the pool and live reads (`Lender::lend_barrier`): a dispatch made
-    /// later (ISSREF item 8b). Until the next drain, `late` says one may still be to run.
-    pub fn hand_off_late(
-        &mut self,
-        memory: &dyn GuestAccess,
-        job: impl FnOnce(&dyn GuestAccess, &mut BindState) -> Result<(), Error> + Send + 'static,
-    ) -> Result<(), Error> {
-        let state = Arc::clone(&self.state);
-        let job = move |memory: &dyn GuestAccess| job(memory, &mut locked(&state));
-        self.lender.lend_barrier(memory, job)?;
-        self.late = true;
-        Ok(())
-    }
-
-    /// Whether a job handed off late may not have run yet.
-    pub fn late(&self) -> bool {
-        self.late
-    }
-
     /// Waits for every draw handed off (for `why`, counted), answering the first refused.
     pub fn drain(&mut self, why: &'static str) -> Result<(), Error> {
         self.lender.drain(why)?;
@@ -209,6 +189,9 @@ fn named(error: Error, (vertex, pixel): (u64, u64)) -> Error {
         other => other,
     }
 }
+
+#[path = "binds_late.rs"]
+mod late;
 
 #[cfg(test)]
 #[path = "tests/binds.rs"]

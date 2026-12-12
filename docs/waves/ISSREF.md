@@ -799,3 +799,53 @@ Kept in the tree, off by default (`PSXRS_LATE_DISPATCH=1` turns it on) for the W
 lead ordered. To revert if Windows also loses. Making it pay would need a thread of its own for
 the dispatches that the looks wait for only when a dispatch writes what they read. That is not
 built.
+
+### Item 6, framebuffer fetch: unfinished, on branch `issref-item6-wip` (`53bd15bf`), not here
+
+Counts first (both existing diagnostics, against `0d6b50c9`):
+- **`PSXRS_DIAG_PASS_LIST=300:3000`:** of 321 passes begun in 3000 pier draws (about two
+  frames), 65 were begun by a draw that samples its own colour target (56 of them "a part
+  copy"), about 32 a frame. The pier's pass causes over windows 22 to 40 had about 36 part
+  copies a frame.
+- **A count of the translator's own-pixel flag on render-target reads:** 29% of them
+  (183k of 620k) are own-pixel loads, so the item applies at the pier. Walk `item6diag2`,
+  pier 39.4 ms.
+
+Ported from the reference:
+- `resource_patching_pass.cpp` `IsOwnPixelLoad`: shader `model/own_pixel.rs`,
+  `ImageResource::own_pixel`.
+- `specialization.h` `FbFetchTarget`, the target match: gpu `renderer/stage_fetched.rs`.
+- `spirv_emit_context.cpp` and `emit_spirv_image.cpp`, the subpass type and the read at
+  (0, 0): shader `backend/spirv/fetched.rs`, `ShaderRegisters::fetched`.
+
+New: `Bound::Attachment` (an input-attachment descriptor, no copy, the pass left open) and
+the gate `patched_driver::reads_attachments` (psxrs's MoltenVK on an Apple GPU). The
+translator's tests pass, spirv-val included.
+
+The first walk (`item6`) failed at once. MoltenVK refused the pipelines: "Shaders reads from a
+color attachment whose pixel format is MTLPixelFormatInvalid". The input attachment index (the
+export index) names no colour format in the pipeline's rendering info. The draws were refused
+and the walk was stopped by PID. Next: give the index of the pipeline's colour format list
+(the pipeline key's colour places), or a `VkRenderingInputAttachmentIndexInfoKHR`. Not on
+`issref`, by the owner's wrap-up.
+
+## 11. Not done, at the wrap-up (owner, 2026-12-12)
+
+- **Gap 3, `OpArrayLength` on MoltenVK:** not started. The plan stands: a device test that
+  compares `OpArrayLength` with the bound range for every buffer form the translator emits,
+  on the patched driver.
+- **Gap 6, the vertex-loop cap:** not started. It is tied to the intro's intermittent Metal
+  hang, which no walk here met.
+- **Gap 1, targetless draws:** not started. A census of First Light's targetless draws comes
+  first.
+- **Gap 2, in-wave buffer exchange barriers:** not started. Shared; it needs a Windows A/B.
+- **Gap 4, a fast-cleared depth in a colour pass:** not started. A check that a colour-only
+  draw never clears a sampled depth.
+- **Gap 5, the NaN guard:** not started. The pier pictures showed no black squares.
+- **Item 7, the lighting kernel's barriers:** not started. It needs a bench first and must be
+  exact.
+- **Item 10, push descriptors by template:** not started.
+- **Item 9, fast pixel math:** not started. Off unless the captures show no difference.
+- **Item 8, deferred readback:** skipped at the pier (above). It waits for a cutscene or
+  interior that shows read-backs.
+- **Item 6:** unfinished, as above.
