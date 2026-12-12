@@ -37,6 +37,7 @@ mod emit;
 mod emit_chunks;
 mod emit_class;
 mod emit_flow;
+mod emit_hook;
 mod emit_resume;
 mod emit_table;
 mod emit_trace;
@@ -85,6 +86,7 @@ pub use decode::{
 };
 pub use emit::runtime_header;
 pub use emit_chunks::{Chunk, EmitOptions, emit_chunks};
+pub use emit_hook::Hook;
 pub use emit_table::{emit_function_declarations, emit_function_table};
 pub use error::TranslateError;
 pub use resume::{points_in, resume_owners};

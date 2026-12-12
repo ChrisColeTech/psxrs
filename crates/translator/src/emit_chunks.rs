@@ -3,9 +3,10 @@
 //! its own, so no compile unit is far larger than the budget (docs/07 F4). A budget of zero keeps
 //! the count-only grouping.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::emit::emit_function;
+use crate::emit_hook::Hook;
 use crate::{DecodedFunction, TranslateError};
 
 #[derive(Clone, Debug)]
@@ -20,6 +21,8 @@ pub struct EmitOptions {
     /// Every call and return publishes every status flag, as before flag liveness (`flag_live.rs`):
     /// the exact mode a title is compared against. Off, they follow the SysV ABI.
     pub exact_flags: bool,
+    /// Host hooks at guest instructions (`emit_hook.rs`), from a title's checked patch table.
+    pub hooks: BTreeMap<u64, Hook>,
 }
 
 impl Default for EmitOptions {
@@ -32,6 +35,7 @@ impl Default for EmitOptions {
             traced_functions: BTreeSet::new(),
             declarations_per_chunk: true,
             exact_flags: false,
+            hooks: BTreeMap::new(),
         }
     }
 }
@@ -72,6 +76,7 @@ pub fn emit_chunks(
             &options.resume_points,
             options.traced_functions.contains(&function.start),
             options.exact_flags,
+            &options.hooks,
         )?;
         c.push('\n');
         let big = options.big_function_bytes > 0 && c.len() >= options.big_function_bytes;

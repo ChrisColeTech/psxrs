@@ -95,7 +95,9 @@ pub(super) fn execute(
     crate::services::platform::install_gfx(Some(Box::new(move |address, size, write| {
         resolver.resolve_gfx(address, size, write)
     })));
+    crate::services::platform::install_hook(title_hooks(manifest, &run.access, devices));
     let code = image.run(serve, continuing);
+    crate::services::platform::install_hook(None);
     crate::services::platform::install_gfx(None);
     *RUN.lock().map_err(|error| error.to_string())? = None;
     run.registry.stop_lifecycle();
@@ -107,6 +109,24 @@ pub(super) fn execute(
         calls: run.registry.calls(),
         halted: code as u32,
     })
+}
+
+/// The title's hooks (`frames_ahead.rs`), over this run's guest memory, guest calls and GPU queue.
+fn title_hooks(
+    manifest: &Manifest,
+    access: &Arc<access::Access>,
+    devices: &Devices,
+) -> Option<crate::services::platform::GuestHook> {
+    let main = manifest.runtime_modules.iter().find(|module| module.main);
+    let calls = Arc::clone(access);
+    let graphics = Arc::clone(&devices.graphics);
+    let guest = super::frames_ahead::Guest {
+        memory: Arc::clone(access) as Arc<dyn os::GuestAccess>,
+        call: Box::new(move |entry, arguments| calls.image.call_function(entry, &arguments)),
+        settle: Box::new(move || graphics.settled()),
+    };
+    let base = main.map_or(0, |module| module.selected_base);
+    super::frames_ahead::install(&manifest.title_id, base, guest)
 }
 
 pub(super) fn refuse_closed(

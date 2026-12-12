@@ -45,7 +45,7 @@ pub use guest_view::GuestView;
 pub use host_regions::committed_runs;
 pub use job::confine_children;
 #[cfg(not(windows))]
-pub(crate) use lift_image::install_gfx;
+pub(crate) use lift_image::{GuestHook, install_gfx, install_hook};
 #[cfg(not(windows))]
 pub use lift_image::{ImportCall, LiftImage};
 pub use memory::available_bytes;

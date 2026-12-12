@@ -15,8 +15,9 @@ use crate::lift::model::LiftError;
 const EXECUTABLE: &str = "lift-image.exe";
 pub(super) const CORE: &str = "lift-core";
 /// What the parts call back into the executable for.
-const CORE_SYMBOLS: [&str; 4] = [
+const CORE_SYMBOLS: [&str; 5] = [
     "lx_dispatch",
+    "lx_hook",
     "lx_host_import",
     "lx_return",
     "lx_trace_instruction",

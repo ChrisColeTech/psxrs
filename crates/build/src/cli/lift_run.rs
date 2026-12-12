@@ -4,6 +4,8 @@ mod batch_times;
 pub(crate) mod diagnostics;
 pub mod families;
 mod frame_rows;
+#[cfg(not(windows))]
+mod frames_ahead;
 mod gfx10_times;
 pub mod graphics;
 mod graphics_rate;
