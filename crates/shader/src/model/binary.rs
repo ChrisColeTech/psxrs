@@ -62,16 +62,14 @@ pub struct ShaderRegisters {
     /// refused without it.
     pub primitive_class: Option<u32>,
     /// Whether the draw runs the pixel program once per sample (`PS_ITER_SAMPLE`), which puts
-    /// the sample's number in the ancillary input. A program that reads it is refused
-    /// without it.
+    /// the sample's number in the ancillary input; a program that reads it needs it.
     pub per_sample: Option<bool>,
     /// Descriptor words the caller read from the tables user data points to: the location of
     /// the first word and the words from there.
     pub tables: Vec<(WordPath, Vec<u32>)>,
     /// For runs with no draw call, where the user data is made up: every T# is taken to be a
-    /// 2D image, whatever its words say and whether or not they were supplied. An instruction
-    /// that addresses layers (`da`, or a cube face number as third coordinate) makes it a 2D
-    /// array instead.
+    /// 2D image, whatever its words say; an instruction that addresses layers (`da`, or a cube
+    /// face number as third coordinate) makes it a 2D array instead.
     pub assume_2d_images: bool,
     /// What the fetch shader a vertex program calls leaves in registers.
     pub fetch: Vec<FetchAttribute>,
@@ -102,6 +100,8 @@ pub struct ShaderRegisters {
     /// listed is compiled for words of 0; the dispatch works its V# out and compiles again
     /// when they differ.
     pub store_formats: Vec<(usize, [u32; 2])>,
+    /// Dwords each buffer binding is known to hold: a constant load below them is unguarded.
+    pub buffer_dwords: Vec<(u32, u32)>,
     /// A mesh program's workgroup and output limits; `Some` exactly for `ShaderStage::Mesh`.
     pub mesh: Option<MeshShape>,
     /// A gfx7 vertex program's two instance step rates (`VGT_INSTANCE_STEP_RATE_0/1`): v1 and
@@ -153,6 +153,7 @@ impl ShaderRegisters {
             store_orders: Vec::new(),
             degamma: Vec::new(),
             store_formats: Vec::new(),
+            buffer_dwords: Vec::new(),
             mesh: None,
             lane_scalars: false,
             vertex_step_rates: [0; 2],

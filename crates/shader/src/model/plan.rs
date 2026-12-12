@@ -184,4 +184,6 @@ pub struct CompiledShader {
     pub constants: Vec<(ValueId, u32)>,
     pub resources: ResourcePlan,
     pub spirv: Vec<u32>,
+    /// A compute module's two halves, or why it stays one dispatch (`passes/cut.rs`).
+    pub cut: Result<super::CutForms, String>,
 }

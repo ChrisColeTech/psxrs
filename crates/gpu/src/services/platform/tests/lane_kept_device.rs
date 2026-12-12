@@ -129,6 +129,7 @@ fn dispatch(runner: &mut WaveRunner, binary: &ShaderBinary, key: u64, memory: &M
             user,
             groups,
             gds,
+            group: None,
             compiled,
         };
         let parts = (&mut *runner, &mut cache);

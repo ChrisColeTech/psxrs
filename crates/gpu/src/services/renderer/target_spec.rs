@@ -100,6 +100,22 @@ impl super::DrawRequest {
         (!self.depth_test.write && depth.clear.is_none()).then_some(depth.target.address)
     }
 
+    /// The colour targets' addresses the draw changes no texel of: every export into one is
+    /// masked off (`Blend::write_mask`), with no start value to fill a new one with, and no
+    /// stage stores to it. A copy of such a target made before the draw is still the target
+    /// after it, as for `unchanged_depth` (`platform/render/attach.rs`).
+    pub fn unchanged_colors(&self) -> Vec<u64> {
+        let stored = || self.stored_images().filter(|spec| spec.target);
+        let written = |address: u64| {
+            let exported = |it: &&ColorSpec| it.blend.write_mask & 0xf != 0 || it.start.is_some();
+            let mut colors = self.colors.iter().filter(exported);
+            colors.any(|it| it.target.address == address)
+                || stored().any(|spec| spec.target_spec().address == address)
+        };
+        let addresses = self.colors.iter().map(|it| it.target.address);
+        addresses.filter(|it| !written(*it)).collect()
+    }
+
     /// The depth target's address when the draw changes none of its texels: it only reads the
     /// depth plane and has no stencil test or clear. A copy of the target made before such a
     /// draw is still the target after it (`platform/render/attach.rs`).

@@ -59,6 +59,8 @@ pub(crate) struct LaneDispatch<'a> {
     pub words: Option<(u32, &'a [u32])>,
     /// The GDS's binding and buffer.
     pub gds: Option<(u32, vk::Buffer)>,
+    /// A cut module's group-memory binding and buffer (`group_memory.rs`).
+    pub group: Option<(u32, vk::Buffer)>,
 }
 
 /// How a lane dispatch ran: its bindings in place and copied, and the device's time when it
@@ -111,6 +113,7 @@ impl WaveRunner {
         let uniform = vk::DescriptorType::UNIFORM_BUFFER;
         kinds.extend(run.words.map(|(binding, _)| (binding, uniform, 1)));
         kinds.extend(run.gds.map(|(binding, _)| (binding, STORAGE, 1)));
+        kinds.extend(run.group.map(|(binding, _)| (binding, STORAGE, 1)));
         kinds.extend(image_kinds(images, &[]));
         let sampler = vk::DescriptorType::SAMPLER;
         kinds.extend(samplers.iter().map(|it| (it.0, sampler, 1)));

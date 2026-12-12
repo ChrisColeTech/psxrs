@@ -5,8 +5,7 @@
 //! render pass and two modules (`PSXRS_DIAG_MODULE_SWAP`) can be compared by time and output.
 //!
 //! `PSXRS_VULKAN=1` and `PSXRS_DIAG_DRAW_REPLAY=<file.drec>`; `PSXRS_DIAG_DRAW_REPEAT=<n>`
-//! (1 when unset); `PSXRS_DIAG_DRAW_BURST=<n>` draws it n times a run, back to back, so the
-//! device is busy as a title's is (time a burst's later passes); `PSXRS_DIAG_DRAW_OUT=<folder>` writes each drawn target's texels there as
+//! (1 when unset); `PSXRS_DIAG_DRAW_OUT=<folder>` writes each drawn target's texels there as
 //! `<address>.bin`, to compare two runs byte for byte.
 #![allow(dead_code, clippy::expect_used, clippy::panic)]
 
@@ -50,11 +49,7 @@ fn diag_draw_record_runs_one_record() {
         record.blobs.len()
     );
     let memory = RecordMemory::of(&record.blobs);
-    let burst: u32 = std::env::var("PSXRS_DIAG_DRAW_BURST")
-        .ok()
-        .and_then(|it| it.parse().ok())
-        .unwrap_or(1);
-    let replay = gpu::execute_draw_record(&record, &memory, (repeat, burst)).expect("replayed");
+    let replay = gpu::execute_draw_record(&record, &memory, repeat).expect("replayed");
     assert_eq!(replay.runs.len(), repeat as usize);
     for (run, times) in replay.runs.iter().enumerate() {
         println!(

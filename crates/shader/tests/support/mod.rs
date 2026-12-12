@@ -1,6 +1,7 @@
 #![allow(dead_code)]
 
 pub mod compute_dumps;
+pub mod cut_programs;
 pub mod dispatch;
 pub mod dumps;
 pub mod lane_programs;

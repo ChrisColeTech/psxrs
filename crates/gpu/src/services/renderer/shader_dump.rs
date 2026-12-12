@@ -13,7 +13,7 @@ fn seen() -> &'static Mutex<HashSet<String>> {
 }
 
 /// Writes `spirv` the first time `hash` is met for `stage`, when the variable is set.
-pub(super) fn dump(hash: u64, stage: &str, spirv: &[u32]) {
+pub(crate) fn dump(hash: u64, stage: &str, spirv: &[u32]) {
     let Some(folder) = std::env::var_os(DUMP) else {
         return;
     };

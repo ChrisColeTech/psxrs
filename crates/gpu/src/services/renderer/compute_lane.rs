@@ -57,6 +57,10 @@ fn compile(
     wanted.hash(&mut hasher);
     let key = hasher.finish();
     super::shader_dump::dump(key, "lane", module.words_to_validate());
+    if let Ok(cut) = module.cut() {
+        super::shader_dump::dump(key, "lane-first", &cut.first);
+        super::shader_dump::dump(key, "lane-second", &cut.second);
+    }
     Ok((module, key))
 }
 
@@ -127,12 +131,24 @@ impl DispatchState {
                 }
                 false => None,
             };
+            let group = match super::compute_lane_cut::wanted(module, groups) {
+                Some(cut) => {
+                    if compute.is_none() {
+                        *compute = Some(Compute::create(Arc::clone(context))?);
+                    }
+                    let made = || Error::Driver("the compute objects were not made".into());
+                    let compute = compute.as_mut().ok_or_else(made)?;
+                    Some(compute.group_memory(cut.bytes(groups))?)
+                }
+                None => None,
+            };
             let run = LaneRun {
                 module,
                 key: module_key,
                 user: &binary.registers.user_sgprs,
                 groups,
                 gds,
+                group,
                 compiled: &wanted,
             };
             let images = !module.resources().images.is_empty();

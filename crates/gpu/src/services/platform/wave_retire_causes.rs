@@ -18,11 +18,14 @@ thread_local! {
     static PACKET: Cell<Option<&'static str>> = const { Cell::new(None) };
 }
 
-/// Names the packet this thread is running (`None` once it is done): a retirement made while
-/// it runs is counted under it too (FLWIN-REF R12).
-pub(crate) fn because_packet(packet: Option<&'static str>) {
+/// Names the packet this thread is running by its opcode (`None` once it is done): a
+/// retirement made while it runs is counted under it too (FLWIN-REF R12). The name is looked
+/// up only when retirements are counted: the lookup reads the opcode table's text, which at
+/// every packet was 14.7 ms of the command thread's pier frame (`docs/waves/BIND-FL.md`).
+pub(crate) fn because_packet(opcode: Option<u8>) {
     if wanted() {
-        PACKET.with(|it| it.set(packet));
+        let name = |opcode| crate::formats::pm4::opcode_name(opcode).unwrap_or("a packet");
+        PACKET.with(|it| it.set(opcode.map(name)));
     }
 }
 

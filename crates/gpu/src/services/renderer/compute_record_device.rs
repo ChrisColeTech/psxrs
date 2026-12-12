@@ -104,11 +104,17 @@ fn one(
     let layout = surface.layout()?;
     let level = (layout.levels.first()).ok_or_else(|| Error::Request("no level 0".into()))?;
     let size = u64::from(surface.element_bytes);
-    let (texels, what) = match device.sampled_target(at) {
+    // A target's rows are its own width (a padded target is wider and taller than the T#
+    // that shows it: the level takes its top left); a stored image's are the T#'s.
+    // Each of the target's layers is a slice of the level.
+    let (texels, (width, layers), what) = match device.sampled_target(at) {
         Some(target) => {
             let stencil = target != at;
-            match device.diag_read_target(target, stencil)? {
-                Some((texels, texel)) if texel == size => (texels, "drawn target"),
+            let spec = device.diag_target(target).map(|(spec, _)| spec);
+            let side = spec.map(|it| (it.width, it.layers.clamp(1, level.slices.max(1))));
+            let (width, layers) = side.unwrap_or((texture.width, 1));
+            match device.diag_read_layers(target, stencil, layers)? {
+                Some((texels, texel)) if texel == size => (texels, (width, layers), "drawn target"),
                 Some((_, texel)) => {
                     return Ok(format!(
                         "target texel {texel} bytes, T# {size}: kept as memory"
@@ -118,25 +124,28 @@ fn one(
             }
         }
         None => match device.diag_read_stored(at, size)? {
-            Some(texels) => (texels, "kept stored image"),
+            Some(texels) if level.slices == 1 => (texels, (texture.width, 1), "stored image"),
+            Some(_) => return Ok(format!("{} slices stored: kept as memory", level.slices)),
             None => return Ok("guest memory".into()),
         },
     };
-    let shape = (texture.width, texture.height);
     let shown = (level.columns, level.rows);
-    let elements = texels.len() / size as usize;
-    let wanted = level.columns as usize * level.rows as usize * level.slices as usize;
-    if level.slices != 1 || wanted < elements {
-        let text = format!("{elements} device texels for a level of {wanted}: kept as memory");
-        return Ok(text);
-    }
-    let device_side = (shape.0, (elements / shape.0.max(1) as usize) as u32);
-    let texels = fitted(&texels, device_side, shown, size as usize);
+    let plane = texels.len() / layers as usize;
+    let rows = (plane / size as usize / width.max(1) as usize) as u32;
     let mut raw = vec![0; usize::try_from(layout.bytes).unwrap_or(0)];
     read_blobs(blobs, at, &mut raw);
-    surface.write_level(&mut raw, level, 0, &texels)?;
+    // Slices the target has no layer for stay as memory has them.
+    let mut all = surface.read_level(&raw, level, 0)?;
+    for (slice, texels) in texels.chunks_exact(plane.max(1)).enumerate() {
+        let fitted = fitted(texels, (width, rows), shown, size as usize);
+        all[slice * fitted.len()..][..fitted.len()].copy_from_slice(&fitted);
+    }
+    surface.write_level(&mut raw, level, 0, &all)?;
     let written = write_blobs(blobs, at, &raw);
-    Ok(format!("{what}, {} bytes over the record", written))
+    Ok(format!(
+        "{what} {width}x{rows}x{layers} into {}x{}x{}, {written} bytes over the record",
+        shown.0, shown.1, level.slices
+    ))
 }
 
 /// Fills `out` from the blobs over `[at, at + out.len())`.

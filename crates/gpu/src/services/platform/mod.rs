@@ -16,6 +16,7 @@ mod driver_settings;
 mod extras;
 mod gds;
 mod graphics;
+mod group_memory;
 mod guest_import_calls;
 mod guest_imports;
 mod guest_map_buffer;
@@ -55,7 +56,7 @@ pub use graphics::execute_copy;
 pub(crate) use guest_imports::GuestImports;
 pub(crate) use host_spans::{HostSpan, HostSpans};
 pub use lane_entry::{LaneBound, execute_lane};
-pub(crate) use lent_memory::Lender;
+pub(crate) use lent_memory::{Lender, drained};
 pub(crate) use present::Presenter;
 pub(crate) use render::{
     DispatchImage, DispatchRun, KeptIndex, KeptTexture, PipelineBank, RenderDevice, TableImage,
@@ -65,7 +66,7 @@ pub use vulkan::{execute_compute, execute_wave};
 pub(crate) use wave_bank::WaveBank;
 pub(crate) use wave_flight::WaveFlight;
 pub(crate) use wave_retire_causes::{because, because_packet};
-pub(crate) use wave_run::{LaneDispatch, LaneRange, WaveDispatch, WaveRunner};
+pub(crate) use wave_run::{LaneDispatch, LaneRan, LaneRange, WaveDispatch, WaveImages, WaveRunner};
 
 // The tests' own guest memory.
 #[cfg(test)]

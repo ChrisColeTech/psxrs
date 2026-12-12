@@ -6,7 +6,7 @@
 use ash::vk;
 
 use super::super::RenderDevice;
-use super::super::targets::target_read::copy_out;
+use super::super::targets::target_read::copy_layers;
 use super::stored_read::read_levels;
 use crate::model::Error;
 use crate::services::flushes::Flush;
@@ -40,6 +40,17 @@ impl RenderDevice {
         address: u64,
         stencil: bool,
     ) -> Result<Option<(Vec<u8>, u64)>, Error> {
+        self.diag_read_layers(address, stencil, 1)
+    }
+
+    /// `diag_read_target` of the target's first `layers` layers, one after the other (a
+    /// target has `TargetSpec::layers` of them).
+    pub fn diag_read_layers(
+        &mut self,
+        address: u64,
+        stencil: bool,
+        layers: u32,
+    ) -> Result<Option<(Vec<u8>, u64)>, Error> {
         self.finish(Flush::TargetShown)?;
         let Some(target) = self.targets.get(&address) else {
             return Ok(None);
@@ -64,10 +75,9 @@ impl RenderDevice {
             width: target.spec.width,
             height: target.spec.height,
         };
-        Ok(Some((
-            copy_out(self, address, &[extent], (aspect, texel))?,
-            texel,
-        )))
+        let read = (aspect, texel);
+        let texels = copy_layers(self, address, &[extent], read, layers.max(1))?;
+        Ok(Some((texels, texel)))
     }
 
     /// Level 0 of the stored image kept at `address`, `texel` bytes a texel; the device keeps

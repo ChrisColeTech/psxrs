@@ -43,6 +43,24 @@ fn a_written_colour_target_reads_back_the_same() {
 }
 
 #[test]
+fn a_layered_target_is_read_a_layer_after_the_other() {
+    let Some(mut device) = device() else { return };
+    let count = (SIDE * SIDE) as usize;
+    let texels: Vec<u8> = (0..count).map(|it| (it * 5 + 1) as u8).collect();
+    let mut spec = spec(AT + 0x40_0000, vk::Format::R8_UNORM);
+    spec.layers = 2;
+    device
+        .diag_write_target(spec, false, &texels, &[])
+        .expect("written");
+    let one = device.diag_read_target(spec.address, false).expect("read");
+    assert_eq!(one, Some((texels.clone(), 1)));
+    let both = device.diag_read_layers(spec.address, false, 2);
+    let (both, texel) = both.expect("read").expect("a target");
+    assert_eq!((both.len(), texel), (2 * count, 1));
+    assert_eq!(both[..count], texels[..], "the first layer leads");
+}
+
+#[test]
 fn a_written_depth_target_reads_back_both_planes() {
     let Some(mut device) = device() else { return };
     let count = (SIDE * SIDE) as usize;

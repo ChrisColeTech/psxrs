@@ -20,7 +20,7 @@ pub use model::{
     AgcEffect, AgcProgram, AgcPrograms, AgcRegister, AgcSemantic, AgcShader, AgcSpecials, AgcStage,
     BinaryOp, BoundMemory, BufferControl, BufferResource, BufferShape, BuiltFormat,
     BuiltImageResource, BuiltResource, ByteRead, Carry, ChannelSelect, CheckedDispatch, Class,
-    ColorFormat, CompiledShader, Control, DispatchEntry, DispatchInputs, DispatchMemory,
+    ColorFormat, CompiledShader, Control, CutForms, DispatchEntry, DispatchInputs, DispatchMemory,
     DispatchModule, DispatchSize, Domain, DoubleOp, DrawWord, DwordUpdate, EmbeddedProgram, Error,
     ExportControl, ExportTarget, FetchAttribute, FetchPlan, FetchShader, FetchedBuffer,
     FetchedResource, FetchedWord, FlowRefusal, FormattedLoad, Generation, ImageControl,
@@ -136,7 +136,7 @@ fn compile_once(binary: &ShaderBinary) -> Result<CompiledShader, Error> {
     if ir.block.iter().any(model::writes_memory) && !draw_store::draw_store(binary, &ir) {
         return Err(Error::Dispatch(ERROR_UNCHECKED_STORE.into()));
     }
-    emit(binary, ir, analysis)
+    backend::compiled(binary, ir, analysis, false)
 }
 
 /// Compiles a compute program that may store to memory. Its words can only be had for a
@@ -161,7 +161,7 @@ pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> 
     let mut ir = translate::translate(binary, &instructions)?;
     let analysis = passes::run(&mut ir, &binary.registers)?;
     let accesses = model::accesses(&ir, &analysis.discovery.resources, &analysis.live)?;
-    let shader = emit(binary, ir, analysis)?;
+    let shader = backend::compiled(binary, ir, analysis, true)?;
     let size = binary.registers.workgroup_size;
     let generation = binary.generation;
     let numbers = binary.registers.texel_numbers.clone();
@@ -170,20 +170,6 @@ pub fn compile_dispatch(binary: &ShaderBinary) -> Result<DispatchModule, Error> 
     Ok(module
         .with_texel_numbers(numbers)
         .with_buffer_shapes(shapes))
-}
-
-fn emit(
-    binary: &ShaderBinary,
-    ir: Program,
-    analysis: passes::Analysis,
-) -> Result<CompiledShader, Error> {
-    let spirv = backend::emit(binary, &ir, &analysis)?;
-    Ok(CompiledShader {
-        ir,
-        constants: analysis.discovery.constants,
-        resources: analysis.discovery.resources,
-        spirv,
-    })
 }
 
 fn validate_metadata(binary: &ShaderBinary) -> Result<(), Error> {
