@@ -1,0 +1,36 @@
+diff --git a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
+--- a/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
++++ b/MoltenVK/MoltenVK/Commands/MVKCommandBuffer.mm
+@@ -765,6 +765,14 @@
+ 	}
+ }
+ 
++// MVK_TLG_CHAIN_QUEUE_FAMILY with MVK_TLG_CHAIN_RENDER=1: the chain (below) orders render
++// encoders too: each waits for the encoder before it on the queue before its first stage, and
++// the next waits for its fragments. psxrs's draws reach guest memory by address, untracked.
++static inline id<MTLFence> tlgChainFence(id<MTLCommandBuffer> mtlCmdBuff);
++static inline id<MTLFence> tlgChainRenderFence(id<MTLCommandBuffer> mtlCmdBuff) {
++	static const bool on = [] { const char* e = getenv("MVK_TLG_CHAIN_RENDER"); return e && *e == '1'; }();
++	return on ? tlgChainFence(mtlCmdBuff) : nil;
++}
+ 
+ // Creates _mtlRenderEncoder and marks cached render state as dirty so it will be set into the _mtlRenderEncoder.
+ void MVKCommandEncoder::beginMetalRenderPass(MVKCommandUse cmdUse) {
+@@ -784,6 +792,9 @@
+ 
+     _mtlRenderEncoder = [_mtlCmdBuffer renderCommandEncoderWithDescriptor: mtlRPDesc];
+ 	retainIfImmediatelyEncoding(_mtlRenderEncoder);
++	if (id<MTLFence> chain = tlgChainRenderFence(_mtlCmdBuffer)) {
++		[_mtlRenderEncoder waitForFence: chain beforeStages: MTLRenderStageVertex | MTLRenderStageObject | MTLRenderStageMesh];
++	}
+ 	_cmdBuffer->setMetalObjectLabel(_mtlRenderEncoder, getMTLRenderCommandEncoderName(cmdUse));
+ 	getState().beginGraphicsEncoding(getSampleCount());
+ 
+@@ -1158,6 +1169,7 @@
+     if (_mtlRenderEncoder == nil) { return; }
+ 
+ 	if (_cmdBuffer->_hasStageCounterTimestampCommand) { [_mtlRenderEncoder updateFence: getStageCountersMTLFence() afterStages: MTLRenderStageFragment]; }
++	if (id<MTLFence> chain = tlgChainRenderFence(_mtlCmdBuffer)) { [_mtlRenderEncoder updateFence: chain afterStages: MTLRenderStageFragment]; }
+ 	encodeBarrierUpdates();
+ 	endMetalEncoding(_mtlRenderEncoder);
+ 

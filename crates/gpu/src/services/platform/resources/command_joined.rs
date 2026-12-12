@@ -150,7 +150,6 @@ fn joined(group: Vec<Reserved>) -> Flight {
     let buffers: Vec<_> = (group.iter().flat_map(|job| job.buffers))
         .filter(|buffer| *buffer != ash::vk::CommandBuffer::null())
         .collect();
-    let device = &context.device;
     // The last one's fence is the submission's; the others' generations are proved by it.
     let last = group.last().map(|job| job.fence.clone());
     let fence = last
@@ -159,9 +158,9 @@ fn joined(group: Vec<Reserved>) -> Flight {
     let made = context.queue.submit_reserved(chain, |queue| {
         let parts = (chain, None, None);
         crate::services::gpu_gaps::submitted();
-        let sent = submit(device, queue, parts, None, &buffers, fence);
+        let sent = submit(&context, queue, parts, None, &buffers, fence);
         sent.map_err(|error| {
-            let emptied = submit(device, queue, parts, None, &[], fence);
+            let emptied = submit(&context, queue, parts, None, &[], fence);
             let what = match emptied {
                 Ok(()) => "queue submit (on the submit thread)",
                 Err(_) => "queue submit and its empty replacement (on the submit thread)",

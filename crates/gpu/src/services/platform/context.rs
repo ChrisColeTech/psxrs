@@ -136,6 +136,7 @@ impl Context {
                 queue: super::queue::Queue::new(
                     parts.queue,
                     super::driver_settings::joins_submissions(&instance, parts.physical),
+                    parts.chained,
                 ),
                 mesh_tasks: parts
                     .supported

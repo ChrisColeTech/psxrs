@@ -41,7 +41,11 @@ fn a_batch_sent_ahead_runs_before_the_submissions_after_it() {
     let target = HostBuffer::read_back(&context, 16).expect("a buffer");
     let mut ahead = Commands::create(&context).expect("commands");
     let mut after = Commands::create(&context).expect("commands");
-    for round in 0..20_u32 {
+    // Both forms: with the timeline wait, and without it, as on a driver that chains the
+    // queue's encoders (`Queue::chained`; with psxrs's MoltenVK the chain orders them).
+    let chained = context.queue.chained();
+    for round in 0..40_u32 {
+        context.queue.set_chained(round >= 20);
         let buffer = ahead.begin().expect("begun");
         fill(&context, buffer, target.buffer, 4, 100 + round);
         let done = ahead.send_ahead().expect("handed over");
@@ -52,4 +56,5 @@ fn a_batch_sent_ahead_runs_before_the_submissions_after_it() {
         assert!(done.is_done(), "its fence was signalled");
         assert_eq!(words(&target), [round, round, 100 + round, 100 + round]);
     }
+    context.queue.set_chained(chained);
 }

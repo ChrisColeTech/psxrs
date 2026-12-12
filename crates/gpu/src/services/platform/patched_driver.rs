@@ -21,16 +21,34 @@ pub(super) fn is_patched(driver: vk::DriverId, info: &str) -> bool {
     driver == vk::DriverId::MOLTENVK && info.ends_with(PATCHED_MARK)
 }
 
-/// Switches the patched behaviours on when the device is the patched build.
-pub(super) fn switch_on(instance: &Instance, physical: vk::PhysicalDevice) {
+/// The chain (ISSREF item 1): every Metal encoder of queue family `CHAIN_FAMILY`'s queue waits
+/// for the one before it through one `MTLFence`, compute and blit (its patch `compute-queue`)
+/// and, with `CHAIN_RENDER`, render (`chain-render`).
+const CHAIN_FAMILY: &str = "MVK_TLG_CHAIN_QUEUE_FAMILY";
+const CHAIN_RENDER: &str = "MVK_TLG_CHAIN_RENDER";
+
+/// Whether the variables chain every encoder of `family`'s queue.
+pub(super) fn chains(family: u32, chain_family: Option<&str>, render: Option<&str>) -> bool {
+    chain_family.is_some_and(|it| it == family.to_string()) && render == Some("1")
+}
+
+/// Switches the patched behaviours on when the device is the patched build, its queue being
+/// of `family`; answers whether its encoders are chained (then a submission need not wait for
+/// the one before it on the device, `resources/command_chain.rs`).
+pub(super) fn switch_on(instance: &Instance, physical: vk::PhysicalDevice, family: u32) -> bool {
     let (driver, info) = super::driver_settings::driver(instance, physical);
     if !is_patched(driver, &info) {
-        return;
+        return false;
     }
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let mut on = Vec::new();
-        for (name, value) in SWITCHES {
+        let chain = [
+            (CHAIN_FAMILY, family.to_string()),
+            (CHAIN_RENDER, "1".into()),
+        ];
+        let switches = SWITCHES.map(|(name, value)| (name, value.to_owned()));
+        for (name, value) in switches.into_iter().chain(chain) {
             if std::env::var_os(name).is_none() {
                 // SAFETY: set once a process, before the device that reads it is made. Rust's
                 // own readers of the environment take the same lock as this write; the driver
@@ -42,6 +60,12 @@ pub(super) fn switch_on(instance: &Instance, physical: vk::PhysicalDevice) {
         }
         eprintln!("gpu: psxrs's MoltenVK ({info}): {}", on.join(", "));
     });
+    let read = |name| std::env::var(name).ok();
+    chains(
+        family,
+        read(CHAIN_FAMILY).as_deref(),
+        read(CHAIN_RENDER).as_deref(),
+    )
 }
 
 #[cfg(test)]

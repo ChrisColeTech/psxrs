@@ -20,6 +20,8 @@ pub(super) struct DeviceParts {
     pub(super) device: ash::Device,
     pub(super) queue: vk::Queue,
     pub(super) queue_family: u32,
+    /// The driver chains every encoder of the queue (`patched_driver::switch_on`).
+    pub(super) chained: bool,
     pub(super) properties: vk::PhysicalDeviceProperties,
     pub(super) memory: vk::PhysicalDeviceMemoryProperties,
     pub(super) max_anisotropy: Option<f32>,
@@ -58,7 +60,7 @@ impl Context {
         // that disables clipping refuses by name on a driver without it.
         let mut clip_enable =
             vk::PhysicalDeviceDepthClipEnableFeaturesEXT::default().depth_clip_enable(true);
-        super::patched_driver::switch_on(instance, physical);
+        let encoders_chained = super::patched_driver::switch_on(instance, physical, queue_family);
         let mut supported = Supported::query(instance, physical);
         if !super::driver_settings::keeps_tables(instance, physical, kept_tables) {
             supported.kept_tables = None;
@@ -136,6 +138,7 @@ impl Context {
             device,
             queue,
             queue_family,
+            chained: encoders_chained,
             max_anisotropy: supported
                 .anisotropic
                 .then_some(properties.limits.max_sampler_anisotropy),
