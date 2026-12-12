@@ -790,3 +790,90 @@ the next wave, with this list as its plan. R5 (the device-local buffer cache) wa
 3. **R5,** after R3.
 
 R1, R2 and R4 are dropped: measured neutral on this device and tree.
+
+## Round 3: the rest of the ranked list (lead, owner's request, 2026-12-12)
+
+Worktree `D:\Projects\psxrs-flvram`, branch `wave-flvram` from `6bbe151c`, with
+`gameplay-60fps` (`2b16b895`) merged first (`063e3587`). R3 (the binding thread, `gpu-binds`) was
+built and merged in its own wave (`docs/waves/FLWIN-BIND.md`). After it:
+
+- the command thread costs 5.7 µs a draw, and the binding thread 13.2 µs (reads 11.6, binds
+  1.6), which now sets the heavy pier (20 to 22 fps);
+- the cutscene's compute waits split into 35 % host reads where a queued label or copy writes,
+  16 % label landings and 10 % the run limit.
+
+R9 is moot: First Light makes no draw store to guest memory.
+
+Same rules as before:
+
+- bus 04 for timing, interleaved A, B, A, B against a base built from the same tree;
+- bus 02 for pictures only;
+- relinks of `games\FirstLight`;
+- each item kept or reverted on its numbers, and its result committed in this doc as it lands.
+
+### Plan, in order
+
+**R5. The binding thread's reads.**
+
+- **Profile first.** cdb samples of `gpu-binds` at the heavy pier, plus one run with the fine
+  timers (`PSXRS_LIFT_PROGRESS=2`), to name where its 13.2 µs a draw go.
+- **If they are the copies of guest bytes** (pool takes, `memmove`, watch looks of copied
+  buffers), build the device-local guest buffer cache:
+  - device-local blocks (64 KiB), found by guest address through a flat table, each with a
+    bitmap of valid pages;
+  - a binding's invalid pages filled by a device copy from the existing guest imports, after
+    which the binding is an offset into the cache's buffer;
+  - pages invalidated by the write watch (a look that says "changed", and the device's own
+    writes as they are told to the watch).
+- **If the time goes elsewhere,** build what the profile names instead.
+- Disproved if the binding thread's µs a draw does not fall, or the heavy pier does not gain.
+
+**R6. Dense device-memory outputs for real dispatches.** A lane dispatch of 8 or more
+workgroups stores bindings of up to 256 KiB into device-local scratch and copies them back,
+instead of storing in place in imported host memory. First count which stored bindings are
+in place, and their sizes. Disproved if the compute runs' device time does not fall.
+
+**R7. Push descriptors; skip unchanged binds and state.** On the recorder thread:
+
+- push each stage's set (`VK_KHR_push_descriptor`) where the device has it and the binding
+  count fits;
+- skip `vkCmdBindPipeline`, scissor, blend constants and vertex/index buffers when they equal
+  the last draw's in the command buffer.
+
+The recorder is not the limit today, so the gain is expected only where it is. It is kept
+only if a window gains and nothing regresses.
+
+**R8. Detile textures on the GPU** (the loading and shot-change stalls).
+
+- First count the CPU detile time in those stalls (`texture_batch.rs`).
+- If it is a real share, detile the dominant tile modes on the device with a compute kernel:
+  the guest bytes are copied in from the imports, then detiled into the image. All other
+  modes keep the CPU path.
+- Disproved if the stalls don't shorten.
+
+**R11.**
+
+- (a) Check whether any program still takes the wave model's software `v_fma_f64`. If one
+  does, route it to the lane path, whose SPIR-V doubles match the host.
+- (b) Pin `requiredSubgroupSize` to 32 through subgroup size control in the stages that allow
+  it. This changes nothing on the RTX 5090 (fixed 32); it is for portability. It gets a unit
+  test for the choice and a timing check that it is neutral.
+
+**R12. The cutscene's compute waits.**
+
+- Name which reads wait on queued labels and copies: a program, a descriptor walk or a wait
+  packet.
+- Then reorder only where the guest's order allows. For example, a label or copy queued after
+  the runs, which a host read waits for, could be landed from the stream's own completion
+  instead of retiring every run.
+- Look at the run limit too.
+
+Each item is measured as before:
+
+- fps, median, p95 and p99 per window;
+- frames over 250 ms;
+- µs a draw on each thread;
+- the compute waits;
+- load.
+
+Pictures are checked on bus 02 for each kept item.
