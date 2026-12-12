@@ -14,7 +14,7 @@ use os::GuestAccess;
 use shader::{BufferResource, ImageResource, ImageShape};
 
 use super::bindings::{self, fixed, index_range, unindexed};
-use super::bound::{Device, set_up, target_read};
+use super::bound::{Device, target_read};
 use super::bound_buffer;
 use super::look_batch::Look;
 use super::pool::Pool;
@@ -139,7 +139,7 @@ fn textures(
         if target_read(&texture, is_target(texture.address).is_some()) {
             continue;
         }
-        let Ok(set_up) = set_up(&texture, shape) else {
+        let Ok(set_up) = pool.draw_words.set_up(&texture, shape) else {
             break;
         };
         let (key, _, count) = set_up;
