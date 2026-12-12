@@ -13,6 +13,7 @@ use std::sync::{Arc, PoisonError};
 
 use super::chain::Parts;
 use super::{Commands, Done, Error, vk};
+use crate::services::platform::context::vk_error;
 use crate::services::platform::queue::Chain;
 
 #[path = "command_joined.rs"]
@@ -53,47 +54,27 @@ pub(super) fn submit(
     unsafe { device.queue_submit(queue, &submit, fence) }
 }
 
-/// Reserved submissions consecutive in the stream's order, each its place and its early (or
-/// null) and main command buffers, as one `vkQueueSubmit` of one batch each: each waits for
-/// the timeline's value before it and signals its own, the last one `fence` as well.
-pub(super) fn submit_each(
-    device: &ash::Device,
-    queue: vk::Queue,
-    each: &[(Chain, [vk::CommandBuffer; 2])],
-    fence: vk::Fence,
-) -> Result<(), vk::Result> {
-    let stages = [vk::PipelineStageFlags::ALL_COMMANDS];
-    let places: Vec<_> = each
-        .iter()
-        .map(|((timeline, before, after), _)| ([*timeline], [*before], [*after]))
-        .collect();
-    let buffers: Vec<Vec<_>> = each
-        .iter()
-        .map(|(_, buffers)| buffers.iter().copied())
-        .map(|it| it.filter(|buffer| *buffer != vk::CommandBuffer::null()))
-        .map(Iterator::collect)
-        .collect();
-    let mut values: Vec<_> = places
-        .iter()
-        .map(|(_, before, after)| {
-            vk::TimelineSemaphoreSubmitInfo::default()
-                .wait_semaphore_values(before)
-                .signal_semaphore_values(after)
+/// One reservation submitted alone, as the queue does without joining (`Queue::joins`): its
+/// early recording and its main one, its own fence, which proves it. One that fails is
+/// replaced by an empty one that signals its fence and its place in the order.
+fn apart(job: Reserved) {
+    let [early, main] = job.buffers;
+    let early = (early != vk::CommandBuffer::null()).then_some(early);
+    let (context, chain, fence) = (&job.context, job.chain, job.fence.0.handle);
+    let made = context.queue.submit_reserved(chain, |queue| {
+        let parts = (chain, None, None);
+        crate::services::gpu_gaps::submitted();
+        let sent = submit(&context.device, queue, parts, early, &[main], fence);
+        sent.map_err(|error| {
+            let emptied = submit(&context.device, queue, parts, None, &[], fence);
+            let what = match emptied {
+                Ok(()) => "queue submit (on the submit thread)",
+                Err(_) => "queue submit and its empty replacement (on the submit thread)",
+            };
+            vk_error(what, error)
         })
-        .collect();
-    let submits: Vec<_> = (places.iter().zip(&buffers).zip(values.iter_mut()))
-        .map(|(((timeline, _, _), buffers), values)| {
-            vk::SubmitInfo::default()
-                .command_buffers(buffers)
-                .wait_semaphores(timeline)
-                .wait_dst_stage_mask(&stages)
-                .signal_semaphores(timeline)
-                .push_next(values)
-        })
-        .collect();
-    // SAFETY: arrays live through the call, the fence is armed and the reservation is this
-    // thread's to submit (`Queue::submit_reserved`).
-    unsafe { device.queue_submit(queue, &submits, fence) }
+    });
+    let _ = job.answer.send(made);
 }
 
 impl Commands {
@@ -126,7 +107,11 @@ impl Commands {
         let jobs = submitter().lock().unwrap_or_else(PoisonError::into_inner);
         let reserved = context.queue.reserve(&context.device);
         let chain: Chain = reserved.inspect_err(|_| self.fail_sent())?;
-        self.fence.joining();
+        // Apart, its own fence proves it, as before the queue joined (`Queue::joins`).
+        let joins = context.queue.joins();
+        if joins {
+            self.fence.joining();
+        }
         let buffers = [early.unwrap_or_default(), self.buffer];
         let (answer, answered) = sync_channel(1);
         let job = Reserved {
@@ -134,7 +119,8 @@ impl Commands {
             chain,
             buffers,
             fence: (Arc::clone(&self.fence), serial),
-            hold,
+            hold: hold && joins,
+            joins,
             answer,
         };
         // Without the thread the submit is made here, alone: the reservation is made either
@@ -144,7 +130,7 @@ impl Commands {
         {
             joined::alone(job);
         }
-        self.handed = Some(answered);
+        self.handed = Some((answered, joins));
         #[cfg(test)]
         {
             self.submissions += 1;
@@ -154,13 +140,13 @@ impl Commands {
 
     /// Waits until a submit handed to the submit thread was made, and reports its failure.
     pub(super) fn handed_over(&mut self) -> Result<(), Error> {
-        let Some(answered) = self.handed.take() else {
+        let Some((answered, joins)) = self.handed.take() else {
             return Ok(());
         };
         let dropped = || Err(Error::Driver("the submit thread dropped a submit".into()));
-        // One the thread holds is sent once it knows a thread waits.
+        // One the thread holds is sent once it knows a thread waits; apart, none is held.
         let made = answered.try_recv().or_else(|_| {
-            let _waiting = crate::services::platform::resources::waiting();
+            let _waiting = joins.then(crate::services::platform::resources::waiting);
             answered.recv()
         });
         let made = made.unwrap_or_else(|_| dropped());

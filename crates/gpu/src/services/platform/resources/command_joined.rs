@@ -3,17 +3,18 @@
 //! each `vkQueueSubmit` costs the device a gap of about half a millisecond on this driver while
 //! Metal hands it to the kernel. What is reserved while the device still runs the last joined
 //! submission is held; once the device has run it, or a thread waits (`command_waiters.rs`),
-//! what is held goes, in its order, as one `vkQueueSubmit` of one batch each: each waits for
-//! the timeline's value before it and signals its own, which proves its results; the last also
-//! signals its fence, which settles the others too before they are reused (`Fence::joined_to`,
-//! docs/waves/FEED-FL.md). A wave run held alone waits for the draw batch after it (up to
-//! `ALONE`), so that they go together.
+//! what is held goes, in its order, as one `vkQueueSubmit` of one batch (one Metal command
+//! buffer): its timeline value proves every one's results; the last one's fence settles the
+//! others too before they are reused (`Fence::joined_to`, docs/waves/FEED-FL.md). A wave run
+//! held alone waits for the draw batch after it (up to `ALONE`), so that they go together.
+//! Where the queue does not join (`Queue::joins`, chosen from the driver), each reservation is
+//! submitted at once, alone, with its own fence (`apart`).
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, channel};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
-use super::{submit, submit_each};
+use super::{apart, submit};
 use crate::model::Error;
 use crate::services::platform::context::{Context, vk_error};
 use crate::services::platform::queue::Chain;
@@ -37,6 +38,8 @@ pub(super) struct Reserved {
     /// Its fence and the generation armed for it.
     pub fence: (Arc<Fence>, u64),
     pub hold: bool,
+    /// Whether the queue joins it (`Queue::joins`, read at its reservation); else `apart`.
+    pub joins: bool,
     pub answer: SyncSender<Result<(), Error>>,
 }
 
@@ -78,8 +81,13 @@ fn run(received: &Receiver<Message>) {
         };
         match message {
             Ok(Message::Job(job)) => {
-                if !held.is_empty() && (!follows(&held, &job) || held.len() >= MOST) {
+                let joins = job.joins;
+                if !held.is_empty() && (!joins || !follows(&held, &job) || held.len() >= MOST) {
                     flight = Some(joined(std::mem::take(&mut held)));
+                }
+                if !joins {
+                    apart(job);
+                    continue;
                 }
                 if held.is_empty() {
                     since = Instant::now();
@@ -126,19 +134,23 @@ fn follows(group: &[Reserved], more: &Reserved) -> bool {
 
 /// A reserved submission made on the calling thread, with no submit thread.
 pub(super) fn alone(job: Reserved) {
-    joined(vec![job]);
+    match job.joins {
+        true => drop(joined(vec![job])),
+        false => apart(job),
+    }
 }
 
-/// Submits `group`, consecutive in the order, as one `vkQueueSubmit`; answers each. Each is
-/// its own batch, which waits for the value before it and signals its own, so its results are
-/// proved by that value (`Fence::joined_to`). One that fails is replaced by an empty one that
-/// signals the last place, so nothing waits for it forever.
+/// Submits `group`, consecutive in the order, as one `vkQueueSubmit` of one batch; answers
+/// each. The group's timeline value proves every one's results (`Fence::joined_to`). One that
+/// fails is replaced by an empty one that signals the last place and the fence.
 fn joined(group: Vec<Reserved>) -> Flight {
     let context = Arc::clone(&group[0].context);
     let (timeline, before, _) = group[0].chain;
     let after = group.last().map_or(before, |last| last.chain.2);
     let chain = (timeline, before, after);
-    let each: Vec<_> = group.iter().map(|job| (job.chain, job.buffers)).collect();
+    let buffers: Vec<_> = (group.iter().flat_map(|job| job.buffers))
+        .filter(|buffer| *buffer != ash::vk::CommandBuffer::null())
+        .collect();
     let device = &context.device;
     // The last one's fence is the submission's; the others' generations are settled by it.
     let last = group.last().map(|job| job.fence.clone());
@@ -148,7 +160,7 @@ fn joined(group: Vec<Reserved>) -> Flight {
     let made = context.queue.submit_reserved(chain, |queue| {
         let parts = (chain, None, None);
         crate::services::gpu_gaps::submitted();
-        let sent = submit_each(device, queue, &each, fence);
+        let sent = submit(device, queue, parts, None, &buffers, fence);
         sent.map_err(|error| {
             let emptied = submit(device, queue, parts, None, &[], fence);
             let what = match emptied {
@@ -160,8 +172,8 @@ fn joined(group: Vec<Reserved>) -> Flight {
     });
     let count = group.len();
     for (at, job) in group.into_iter().enumerate() {
-        // An empty replacement signals only the last place: its fence proves the end then.
-        let end = made.is_ok().then_some((timeline, job.chain.2));
+        // The group's value proves each one's results; a failed submit's, its fence.
+        let end = made.is_ok().then_some((timeline, after));
         let settles = last.clone().filter(|_| at + 1 < count);
         job.fence.0.joined_to(settles, end);
         let _ = job.answer.send(made.clone().map_err(Error::Driver));
