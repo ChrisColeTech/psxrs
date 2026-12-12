@@ -22,6 +22,10 @@ impl Renderer for DeviceRenderer {
         let Some(request) = request else {
             return Ok(());
         };
+        // A developer's record of this draw (`PSXRS_DIAG_DRAW_RECORD`), before it is queued.
+        if let Some(index) = super::draw_record::wanted(&request) {
+            self.record_draw(index, &request, (registers, draw), memory);
+        }
         let (pairs, pool) = (&mut self.float_pairs, &mut self.pool);
         if let Err(error) = pairs.check(&request, registers, &mut self.modules, memory) {
             pool.keep_request(request);

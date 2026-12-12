@@ -89,7 +89,7 @@ fn ranges(binary: &ShaderBinary, resources: u32, memory: &dyn GuestAccess) -> Ve
 }
 
 /// `ranges` as whole pages, joined where they meet.
-fn pages(mut ranges: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
+pub(super) fn pages(mut ranges: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
     let page = RECORD_PAGE_BYTES;
     ranges.retain(|it| it.1 > 0);
     let mut spans: Vec<(u64, u64)> = ranges
@@ -108,7 +108,7 @@ fn pages(mut ranges: Vec<(u64, u64)>) -> Vec<(u64, u64)> {
 }
 
 /// The pages of `spans` guest memory holds, as blobs: a page that can't be read is left out.
-fn blobs(spans: &[(u64, u64)], memory: &dyn GuestAccess) -> Vec<(u64, Vec<u8>)> {
+pub(super) fn blobs(spans: &[(u64, u64)], memory: &dyn GuestAccess) -> Vec<(u64, Vec<u8>)> {
     let mut blobs: Vec<(u64, Vec<u8>)> = Vec::new();
     let mut page = vec![0; RECORD_PAGE_BYTES as usize];
     for (start, end) in spans {

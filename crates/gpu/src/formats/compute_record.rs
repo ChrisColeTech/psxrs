@@ -12,6 +12,7 @@
 //! | 4 + n | the program's code |
 //! | 4 | the blob count, then for each: 8 its guest address, 8 its length, its bytes |
 
+use super::record_cursor::Cursor;
 use crate::constants::compute_record::RECORD_MAGIC;
 
 /// A recorded dispatch.
@@ -25,47 +26,6 @@ pub struct ComputeRecord {
     pub code: Vec<u8>,
     /// Guest memory by address, in rising order, none overlapping.
     pub blobs: Vec<(u64, Vec<u8>)>,
-}
-
-/// Where a reader is in a record, and the record's name for its errors.
-struct Cursor<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
-
-impl Cursor<'_> {
-    fn take(&mut self, count: usize, field: &str) -> Result<&[u8], String> {
-        let end = self
-            .at
-            .checked_add(count)
-            .filter(|end| *end <= self.bytes.len());
-        let Some(end) = end else {
-            let at = self.at;
-            return Err(format!(
-                "a compute record at byte {at:#x}, field {field}: cut short"
-            ));
-        };
-        let taken = &self.bytes[self.at..end];
-        self.at = end;
-        Ok(taken)
-    }
-
-    fn word(&mut self, field: &str) -> Result<u32, String> {
-        let bytes = self.take(4, field)?;
-        Ok(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
-    }
-
-    fn long(&mut self, field: &str) -> Result<u64, String> {
-        Ok(u64::from(self.word(field)?) | u64::from(self.word(field)?) << 32)
-    }
-
-    fn words<const N: usize>(&mut self, field: &str) -> Result<[u32; N], String> {
-        let mut words = [0; N];
-        for word in &mut words {
-            *word = self.word(field)?;
-        }
-        Ok(words)
-    }
 }
 
 impl ComputeRecord {
@@ -94,7 +54,7 @@ impl ComputeRecord {
 
     /// A record read back, or what is wrong with it (the byte and the field).
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
-        let mut cursor = Cursor { bytes, at: 0 };
+        let mut cursor = Cursor::new(bytes, "a compute record");
         if cursor.take(8, "magic")? != RECORD_MAGIC {
             return Err("a compute record at byte 0x0, field magic: not PSXRSCR1".into());
         }

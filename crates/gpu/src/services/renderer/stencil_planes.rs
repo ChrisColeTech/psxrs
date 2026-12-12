@@ -55,6 +55,15 @@ impl DrawnTargets {
         }
     }
 
+    /// A target made outside any draw, from a draw's record (`draw_replay.rs`); `depth` when
+    /// it is a depth target, with its stencil plane.
+    pub fn note_made(&mut self, address: u64, depth: Option<&DepthSpec>) {
+        self.targets.insert(address);
+        if let Some(depth) = depth {
+            self.planes.note(depth);
+        }
+    }
+
     pub fn has(&self, address: u64) -> bool {
         self.targets.contains(&address)
     }

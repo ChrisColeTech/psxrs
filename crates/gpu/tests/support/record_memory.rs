@@ -45,7 +45,12 @@ pub struct RecordMemory {
 
 impl RecordMemory {
     pub fn new(record: &ComputeRecord) -> Self {
-        let sections = (record.blobs.iter())
+        Self::of(&record.blobs)
+    }
+
+    /// Memory holding `blobs` (a draw's record's too), each at its address.
+    pub fn of(blobs: &[(u64, Vec<u8>)]) -> Self {
+        let sections = (blobs.iter())
             .map(|(at, bytes)| Section::new(*at, bytes))
             .collect();
         Self { sections }
@@ -113,6 +118,11 @@ impl GuestSections for RecordMemory {
 
 impl GuestAccess for RecordMemory {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
+        // A read of no bytes reads nothing, wherever it is: a record holds no page for it
+        // (an empty V#'s range, which a draw's request still reads).
+        if bytes.is_empty() {
+            return Ok(());
+        }
         let (section, offset) = self.find(address, bytes.len())?;
         for (index, byte) in bytes.iter_mut().enumerate() {
             let at = offset + index as u64;
