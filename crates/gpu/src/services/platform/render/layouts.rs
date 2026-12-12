@@ -110,10 +110,9 @@ impl Pipeline {
             }
         }
         created.pipeline = super::pipeline::create(context, key, created.layout, &stages)?;
-        let hash = crate::services::platform::in_flight::module_hash;
-        let pixel_hash = (key.pixel.as_ref()).map_or(0, |(words, _)| hash(words));
-        let modules = [hash(&key.vertex.0), pixel_hash];
-        crate::services::platform::in_flight::pipeline_made(created.pipeline, modules);
+        let pixel_words = (key.pixel.as_ref()).map(|(words, _)| &words[..]);
+        let stages = [Some(&key.vertex.0[..]), pixel_words];
+        crate::services::platform::in_flight::pipeline_made(created.pipeline, stages);
         created.release_modules();
         Ok(created)
     }

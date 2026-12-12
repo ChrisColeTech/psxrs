@@ -49,7 +49,7 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
         pipeline: 0x20,
         key: 0,
         program: 0,
-        groups: [0; 3],
+        groups: [72, 1, 0],
     });
     let held = (1, None, first, false);
     for (number, queued, recording, done) in [held, (2, Some(7), second, true)] {
@@ -75,6 +75,7 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
         "wave key 0000000000000abc program 00000000929b8015 groups [9, 1, 1] pipeline 0x10 x1"
     ));
     assert!(report.contains(
-        "draw pipeline 0x20 vertex module 0000000000000011 pixel module 0000000000000022 x1"
+        "draw pipeline 0x20 vertex module 0000000000000011 pixel module 0000000000000022 \
+         count 72 instances 1 x1"
     ));
 }

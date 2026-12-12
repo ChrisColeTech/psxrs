@@ -92,14 +92,28 @@ pub(crate) fn dispatching(program: u64) {
 }
 
 /// A hash of a module's SPIR-V, as the report names a draw's modules.
-pub(crate) fn module_hash(words: &[u32]) -> u64 {
+fn module_hash(words: &[u32]) -> u64 {
     let mut hasher = DefaultHasher::new();
     words.hash(&mut hasher);
     hasher.finish()
 }
 
-/// A draw pipeline was made of these modules (their `module_hash`, 0 for none).
-pub(crate) fn pipeline_made(pipeline: vk::Pipeline, modules: [u64; 2]) {
+/// A draw pipeline was made of these vertex and pixel modules. With the shader dump's folder
+/// set (`PSXRS_DIAG_SHADER_SPIRV`), each is also written there by the name the report gives
+/// it, `<hash>-module.spv`, so a module the report names can be disassembled.
+pub(crate) fn pipeline_made(pipeline: vk::Pipeline, stages: [Option<&[u32]>; 2]) {
+    let modules = stages.map(|words| words.map_or(0, module_hash));
+    if let Some(folder) = std::env::var_os("PSXRS_DIAG_SHADER_SPIRV") {
+        for (words, hash) in stages.iter().zip(modules) {
+            let bytes: Vec<u8> = words
+                .iter()
+                .flat_map(|it| it.iter())
+                .flat_map(|word| word.to_le_bytes())
+                .collect();
+            let path = std::path::Path::new(&folder).join(format!("{hash:016x}-module.spv"));
+            let _ = std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(path, bytes));
+        }
+    }
     with(|state| state.modules.insert(pipeline.as_raw(), modules));
 }
 

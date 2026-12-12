@@ -72,9 +72,11 @@ fn binding_text(state: &State, binding: &Binding) -> String {
     match work {
         Work::Draw => {
             let [vertex, pixel] = state.modules.get(pipeline).copied().unwrap_or_default();
+            let [count, instances, mesh] = groups;
+            let what = if *mesh == 1 { "mesh draw" } else { "draw" };
             format!(
-                "draw pipeline {pipeline:#x} vertex module {vertex:016x} pixel module \
-                 {pixel:016x}"
+                "{what} pipeline {pipeline:#x} vertex module {vertex:016x} pixel module \
+                 {pixel:016x} count {count} instances {instances}"
             )
         }
         _ => format!(
