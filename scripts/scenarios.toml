@@ -374,7 +374,8 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
          "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
          "press RLeft~0.10 ; 0.6", "shot across ; 3", "press RUp~0.12 ; 0.6", "shot higher ; 3",
-         "press RLeft~0.10 ; 0.6", "shot center ; 5", "shot check ; 3",
+         "press RLeft~0.10 ; 0.6", "shot center ; 5",
+         "press RUp~0.12 ; 0.6", "shot lift ; 5", "shot dwell-more ; 8", "shot check ; 3",
          "shot instruction ; 6", "shot settled",
          "press LUp~12 ; 13", "shot stopped ; 8", "shot prompt",
          "press Circle+LUp~12 ; 13", "shot speed-stop ; 3", "shot neutral"]

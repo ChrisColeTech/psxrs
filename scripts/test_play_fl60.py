@@ -17,9 +17,11 @@ class MovementProbe(unittest.TestCase):
         self.assertEqual(steps[dwell:-8], [
             ('press RLeft~0.10', 0.6), ('shot across', 3),
             ('press RUp~0.12', 0.6), ('shot higher', 3),
-            ('press RLeft~0.10', 0.6), ('shot center', 5), ('shot check', 3)])
+            ('press RLeft~0.10', 0.6), ('shot center', 5),
+            ('press RUp~0.12', 0.6), ('shot lift', 5), ('shot dwell-more', 8),
+            ('shot check', 3)])
         self.assertEqual(steps[-8:], booth[-8:])
-        self.assertEqual(sum(s.startswith('shot ') for s, _ in steps), 30)
+        self.assertEqual(sum(s.startswith('shot ') for s, _ in steps), 32)
 
     def test_booth_is_speed_through_neutral_034(self):
         routes = play.load_scenarios()

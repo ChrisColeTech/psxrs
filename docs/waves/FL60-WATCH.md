@@ -215,3 +215,13 @@ Request new **02 only** calibration on both pinned hosts: after 023
 Targets vertical residual and allows the observed delayed transition
 before LUp. Reject if camera drifts or prompt absent. No retries;
 04 a1/b1/a2/b2 unlaunched, would need route-matched authorization.
+
+## 22:19 — revised qualification from 6f3e103b
+
+Ledger 40–57 supersedes previous series. Add the proposed RUp and
+5+8 dwell after 023; test frozen prefix and capture-free holds. Same
+commands, relink and SHA pins, 810 s each, `watch-lift-a/b` on 02,
+then only if both qualify `watch-a1/b1/a2/b2` sequentially on 04.
+Require matched camera, 027/028 movement prompt, 029/030 translation
+and Circle, independent 031/032 neon gate, clean exits and GPU health.
+If 02 misses, stop and test feedback correction offline on saved views.
