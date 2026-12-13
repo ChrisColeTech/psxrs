@@ -183,7 +183,7 @@ pub(super) fn draw(
     super::record_draw::commands(device, buffer, request, objects, pass)?;
     #[cfg(target_os = "macos")]
     if let Some(map) = &mut pass.1 {
-        map.draw(start, request);
+        map.record_draw(start, request, objects, continued);
     }
     if counts(objects) {
         pass.close(device, buffer);

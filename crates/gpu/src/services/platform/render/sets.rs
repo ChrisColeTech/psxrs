@@ -18,18 +18,15 @@ use crate::services::renderer::request::{
 use crate::services::renderer::textures::target_views::target_view;
 use ash::vk;
 use std::collections::HashMap;
+#[path = "recorder_resources_measure.rs"]
+pub(super) mod measure;
+use measure::{Measure, Part};
 
 /// The colour view a descriptor shows, of an image of `format`.
 pub(super) fn shown_view(view: &TextureView, format: vk::Format) -> ViewKey {
     let color = vk::ImageAspectFlags::COLOR;
-    ViewKey::new(
-        view.kind,
-        format,
-        view.channels,
-        color,
-        view.levels,
-        view.layers,
-    )
+    let (levels, layers) = (view.levels, view.layers);
+    ViewKey::new(view.kind, format, view.channels, color, levels, layers)
 }
 
 impl DrawObjects {
@@ -42,6 +39,7 @@ impl DrawObjects {
         targets: &HashMap<u64, Target>,
         held: &mut Held,
         stored: &[(StoredKey, &Image)],
+        probe: &mut impl Measure,
     ) -> Result<(), Error> {
         let context = std::sync::Arc::clone(&self.context);
         let device = &context.device;
@@ -62,7 +60,8 @@ impl DrawObjects {
                     writes.buffer(*binding, kind(bound), part);
                 }
                 Bound::Guest(range) => {
-                    let (part, chunk) = held.guest_buffer(&context, range)?;
+                    let get = || held.guest_buffer(&context, range);
+                    let (part, chunk) = probe.measure(Part::Guest, get)?;
                     self.guest_chunks.push(chunk);
                     self.stored.extend(range.stored.map(|at| (at, range.bytes)));
                     writes.buffer(*binding, kind(bound), part);
@@ -77,7 +76,7 @@ impl DrawObjects {
                     writes.buffer(*binding, kind(bound), part);
                 }
                 Bound::Texture(texture) => {
-                    let view = self.texture(texture, &mut held.textures)?;
+                    let view = self.texture(texture, &mut held.textures, probe)?;
                     writes.image(*binding, kind(bound), image(view));
                 }
                 Bound::Target(address, texture) => {
@@ -98,9 +97,9 @@ impl DrawObjects {
                     writes.image(*binding, kind(bound), info);
                 }
                 Bound::Sampler(sampler) => {
-                    let sampler = held.samplers.get(sampler)?;
+                    let sampler = probe.measure(Part::Sampler, || held.samplers.get(sampler))?;
                     let info = vk::DescriptorImageInfo::default().sampler(sampler.handle);
-                    self.samplers.push(sampler);
+                    probe.measure(Part::SamplerOwner, || self.samplers.push(sampler));
                     writes.image(*binding, kind(bound), info);
                 }
                 // In a set of its own, written before the draw (`tables.rs`).
@@ -110,7 +109,9 @@ impl DrawObjects {
         if writes.apply(set, |writes| {
             // SAFETY: owning infos are sealed before pointer construction; this draw retains
             // all referenced objects. No set has yet been recorded or submitted.
-            unsafe { device.update_descriptor_sets(writes, &[]) };
+            probe.measure(Part::Update, || unsafe {
+                device.update_descriptor_sets(writes, &[])
+            });
         }) {
             held.descriptor_updates += 1;
         }
@@ -122,12 +123,18 @@ impl DrawObjects {
         &mut self,
         texture: &TextureSpec,
         textures: &mut Textures,
+        probe: &mut impl Measure,
     ) -> Result<vk::ImageView, Error> {
-        let image = timed(Phase::Textures, || textures.image(texture))?;
-        let view = image.sampled_view(shown_view(&texture.view, texture.key.format))?;
+        let resolve = || timed(Phase::Textures, || textures.image(texture));
+        let image = probe.measure(Part::Image, resolve)?;
+        let view = probe.measure(Part::View, || {
+            image.sampled_view(shown_view(&texture.view, texture.key.format))
+        })?;
         let handle = view.handle;
-        self.views.push(view);
-        self.textures.push(image);
+        probe.measure(Part::TextureOwners, || {
+            self.views.push(view);
+            self.textures.push(image);
+        });
         Ok(handle)
     }
 

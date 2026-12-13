@@ -3,12 +3,43 @@ use crate::{
     constants::present::{CLOSE_ORDER, CLOSED, LOCK_POISONED},
     model::Error,
 };
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// How long an entry stands aside for a capture that is waiting (see `wanted`).
 const STAND_ASIDE: Duration = Duration::from_millis(50);
+
+#[repr(u8)]
+pub(super) enum Stage {
+    Report,
+    Reported,
+    GateClosed,
+    Draining,
+    Acquired,
+    Detached,
+    DetachError,
+    DrainError,
+    GateReturned,
+    CacheLock,
+    Saving,
+    Saved,
+    NoSave,
+    SaveError,
+    CacheLockError,
+    End,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Progress<'a>(pub Option<&'a AtomicU64>);
+
+impl Progress<'_> {
+    pub(super) fn mark(self, stage: Stage) {
+        if let Some(bits) = self.0 {
+            bits.fetch_or(1 << stage as u8, Ordering::Relaxed);
+        }
+    }
+}
 
 pub(super) struct CloseGate<T> {
     closing: AtomicBool,
@@ -83,10 +114,33 @@ impl<T> CloseGate<T> {
         got
     }
 
+    #[cfg(test)]
     pub fn close(&self, detach: impl FnOnce(&mut T) -> Result<(), Error>) -> Result<(), Error> {
+        self.close_observed(Progress(None), detach)
+    }
+
+    pub(super) fn close_observed(
+        &self,
+        progress: Progress<'_>,
+        detach: impl FnOnce(&mut T) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         self.closing.store(true, Ordering::Release);
+        progress.mark(Stage::GateClosed);
         note("presentation stop: new device access refused; draining the current user");
-        let detached = self.retained().and_then(|mut value| detach(&mut value));
+        progress.mark(Stage::Draining);
+        let detached = self
+            .retained()
+            .inspect_err(|_| progress.mark(Stage::DrainError))
+            .and_then(|mut value| {
+                progress.mark(Stage::Acquired);
+                let result = detach(&mut value);
+                progress.mark(if result.is_ok() {
+                    Stage::Detached
+                } else {
+                    Stage::DetachError
+                });
+                result
+            });
         match &detached {
             Ok(()) => note("presentation detached: swapchain retired, surface destroyed"),
             Err(error) => note(&format!("presentation detach failed: {error}")),
@@ -94,6 +148,10 @@ impl<T> CloseGate<T> {
         detached
     }
 }
+
+#[cfg(test)]
+#[path = "tests/close_progress_gate.rs"]
+mod close_progress;
 
 /// One close-order line on stderr, stamped with wall-clock time so it orders against the
 /// front's own close lines (G40). Reports only; never changes or hides an error.

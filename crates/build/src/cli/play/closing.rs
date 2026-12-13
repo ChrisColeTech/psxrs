@@ -1,10 +1,12 @@
 //! Asynchronous WSI detach: the front must continue pumping messages until it completes.
 use crate::cli::lift_run::graphics::Graphics;
+use crate::cli::lift_run::graphics::close_progress::{Progress, Stage};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
 #[derive(Default)]
 pub(super) struct Closing {
+    progress: Progress,
     worker: Option<JoinHandle<Result<(), String>>>,
     result: Option<Result<(), String>>,
 }
@@ -26,12 +28,26 @@ impl Closing {
             self.result = Some(Ok(()));
             return;
         };
+        self.progress = graphics.close_progress().clone();
+        self.progress.mark(Stage::Spawning);
         match std::thread::Builder::new()
             .name("presentation close".into())
-            .spawn(move || graphics.close_window())
-        {
+            .spawn(move || {
+                let progress = graphics.close_progress();
+                progress.mark(Stage::Worker);
+                let result = graphics.close_window();
+                progress.mark(if result.is_ok() {
+                    Stage::Success
+                } else {
+                    Stage::Failure
+                });
+                result
+            }) {
             Ok(worker) => self.worker = Some(worker),
-            Err(error) => self.result = Some(Err(error.to_string())),
+            Err(error) => {
+                self.progress.mark(Stage::SpawnError);
+                self.result = Some(Err(error.to_string()));
+            }
         }
     }
 
@@ -47,6 +63,7 @@ impl Closing {
                     .join()
                     .unwrap_or_else(|_| Err(crate::constants::play::THREAD_ENDED.into())),
             );
+            self.progress.mark(Stage::Joined);
         }
         self.result
             .clone()
@@ -54,6 +71,10 @@ impl Closing {
             .map(|result| result.is_some())
     }
 }
+
+#[cfg(test)]
+#[path = "tests/close_progress.rs"]
+mod close_progress;
 
 #[cfg(test)]
 mod tests {

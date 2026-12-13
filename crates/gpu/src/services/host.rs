@@ -1,6 +1,8 @@
 //! The GPU stack as the system libraries see it: `os::GraphicsHost` over the presenter and the
 //! command executor. One lock orders everything the device does.
 
+#[path = "close_progress_host.rs"]
+mod close_progress;
 mod from_memory;
 
 use std::path::PathBuf;
@@ -112,16 +114,11 @@ impl Host {
     /// The title's pipeline cache is saved then: a run's process ends after this without
     /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
+        self.close_window_observed(None)
+    }
+
+    fn close_report(&self) {
         self.source_close.report(&self.renderer);
-        let closed = self.presenter.close(Presenter::detach);
-        if let Ok(presenter) = self.presenter.retained() {
-            match presenter.context().save_pipeline_cache() {
-                Ok(Some(line)) => eprintln!("{line}"),
-                Ok(None) => {}
-                Err(error) => eprintln!("pipeline cache not saved: {error}"),
-            }
-        }
-        closed
     }
 }
 
