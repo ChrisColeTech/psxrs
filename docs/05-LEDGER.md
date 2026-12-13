@@ -20,6 +20,35 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-SOURCE — X9 lift CPU diagnostic
 
+`159a246a`: lead repeated four source-miss tests and 82 source-filter
+passes (1 ignored), reviewed read order and victim observer. Isolated
+`wave-fl60-source-live` `06171990` combines it with `b9445139` and
+`fd2a581f`; not for direct integration. Retained agent sole CPU gate:
+`py -B -m unittest discover -s scripts -p 'test_play_*.py'` 180 s,
+`cargo test --locked -p gpu -p cli -p os` 1800 s, then `cargo build
+--release -p cli --locked --target-dir target/source-host` 1800 s.
+Stage separate verified copy of `target/packages/fl60` at
+`target/packages/fl60-source`; `target/source-host/release/psxrs-build.exe
+relink --outdir target/packages/fl60-source -o FirstLight --machine`
+900 s. Preserve original package and 6327 bins. After tests and pins
+one supervised bus 02 lift source diagnostic (450 s outer):
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-source/FirstLight_data `
+  --exe target/packages/fl60-source/FirstLight.exe --bus 02 --seconds 360 --label source-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Scout gates through Circle, then 9 s timed neon only. No in-hold captures.
+Active desktop, no owner game, scoped awake, healthy controllers and bus
+agreement, first-missed-status/4 s guard and owned shell/Python/player/
+lift/helper PID logging and exit verification as before. Stop on first
+fault, mismatch or teardown failure. No retry, 04, timing or speed claim.
+
 Retained Windows implementer in `D:\Projects\psxrs-fl60-save`, now
 `wave-fl60-source` from `5ba472ec`. Prior report `b9445139` remains
 on `wave-fl60-save-verify`. Lead reproduced 1,440 vs 1,189,929 program
