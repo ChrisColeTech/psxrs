@@ -204,6 +204,25 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CLOSE-PROGRESS live closed**: supervisor 49989 exit 0, harness
+49993 exit 1 (14 restart warnings), player 49994 exit 0, G40 passed. No
+stack trigger. 4777 rows; join pending on non-frame 54456 then successful,
+detach confirmed, cache save confirmed by player log. Frame 6342 advanced.
+No historical cause inferred. See [close report](waves/FLMAC-CLOSE-PROGRESS.md).
+
+**FLMAC-CLOSE-PROGRESS release**: one lead CPU build, 600 s, no device:
+`PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build`.
+49924 exit 0, 20.02 s; load 6.36/7.49/5.74. Verified SHA-256
+`7b56f21fe9be7ab6baa5fe46df65d2ed67c6797a30e147e268c4c9a82727887a`.
+
+**Live allocation**: one M2 Ultra warm lift `flmac-close-progress`, exact
+command and triggers in FLMAC-CLOSE-PROGRESS.md “Next proposal”. Same agent
+owns supervisor, harness, verified player and at most one async 3 s sample
+(8 s outer, after 10 s no progress or 5 s delayed close). 720 s + 60 s
+cleanup, single control issuer. No Metal profiler, map or timing probes.
+Stop on safety event, no relaunch. Verify original cache restoration, exits,
+G40 and lock release. Record load, PIDs and limitations in the wave doc.
+
 **FLMAC-CLOSE-PROGRESS CPU review closed**: lead repeated the five
 commands below. 48360 and 48414 passed five each; 48420 passed 8476;
 49498 fmt and 49518 workspace Clippy exited 0. No window or GPU run.
