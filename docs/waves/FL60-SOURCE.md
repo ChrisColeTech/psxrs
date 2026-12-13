@@ -28,7 +28,8 @@ storage, no added shared hot lock. Hits don't touch the trace. The
 existing watch and exact comparison stop on the same first difference
 or read error; dirty but equal still reuses the Arc and updates the stamp.
 
-`source-miss` stderr records are written on map drop, **not at row time**.
+`source-miss` stderr records are written at explicit close, with map drop
+as fallback if close never ran, **not at row time**.
 Group by process and map ID. Each `begin` identifies kind, Unix ns at
 construction, bucket width and limits. Each `row` is a nonempty 250 ms
 bucket indexed from that map's monotonic origin by **completion**. `first_ns`
@@ -62,7 +63,8 @@ dropped. No keys, hashes, guest bytes or error text are printed.
 
 Require complete begin/end pairs for all expected maps, contiguous `seq`
 from zero, increasing bucket indices, matching row counts, zero dropped,
-and coverage spanning the cut. Missing teardown, truncated output or a
+and coverage spanning the cut. Reject any `source-miss incomplete` marker.
+Missing teardown, truncated output or a
 clock jump invalidates attribution. Check end Unix minus begin Unix
 against elapsed; anchors are sequential clock samples, not simultaneous.
 Align each offset as `(begin_unix_ns + offset_ns)/1e9 - spawned_unix`.
@@ -108,3 +110,56 @@ passed, 45 ignored, zero failed across 143 summaries (includes repeated
 fixtures across targets); CLI style 2/2. Initial formatting check found
 layout differences, corrected before the passing check. No live run:
 stderr capture on actual lift teardown and timing overhead remain unverified.
+
+## CPU send-back at `159a246a` — explicit close reporting
+
+`835c0758` recorded no source rows despite ordinary close statistics:
+Windows lift can retain the renderer until process exit. Plan: transfer
+draw, fetch and compute diagnostic ownership at the existing `host.rs`
+close report via `renderer/device.rs`, map owners and source siblings.
+Write after releasing the renderer guard. Cover retained owners, repeated
+close, drop, empty maps, failed output, unavailable/poisoned lock and off
+controls with CPU fixtures. No device work. Same four CPU gates as above.
+
+**Code `5e036da5`** on `wave-fl60-source`, separate for transplant.
+`Host::close_window` calls `renderer/source_close.rs::SourceClose::report`
+at the original kept-statistics site after lift queue stop. One existing
+renderer `try_lock`; ordinary kept lines still run on every successful
+acquisition. With tracing enabled, the first close claims a per-host atomic
+flag shared with its traces. No per-lookup flag check. Take the three boxes
+from the actual Modules and DispatchState Codes, stamp one common end
+before emission, then release the guard before writing diagnostic records.
+Every empty map still gets a begin/end pair. Output errors stop the write
+without panic or replay; missing framing still rejects the sample. The
+report owns the buffers only through synchronous emission. No new worker,
+blocking renderer lock, queue, recorder, cache or presentation changes.
+
+Busy, poisoned and partial map sets give a single opt-in
+`source-miss incomplete reason=busy|poisoned|missing-map` instead of
+coverage. Never retry a report, including from Drop. Discard accessible
+traces on failed coverage. A busy owner cannot be stripped without its
+lock: its original buffers stay inaccessible until another successful
+close discards them or the owner goes away. No copy or pending report
+is retained. Off has no flag allocation or source output.
+
+### CPU verification, Dec 13 Windows, 1200 s each, no opt-ins
+
+* `cargo test --locked -p gpu` shell 30524, 16:43:17–16:45:54, exit 0:
+  8,370 passed, 45 ignored across 143 summaries including repeated targets.
+  Seven new `renderer/tests/source_close.rs` fixtures passed. No CPU red
+  run before implementation; live `835c0758` was the failing observation.
+  Retained Modules/Codes with two failed builds and one empty map emit all
+  three reports with the mutex available before writing, repeat kept lines
+  and never duplicate on Drop. Empty close vs Drop-only each emit six lines.
+  Busy/poisoned on/off, busy then Drop without retry, partial maps, ordinary
+  off close and short writer cover terminal failure and suppression. Tests
+  capture the fallback writer locally instead of sending it to stderr.
+* `cargo fmt -p gpu --check` initially requested a line wrap; corrected,
+  exit 0. `cargo clippy --locked -p gpu --all-targets -- -D warnings`
+  exit 0 (66524 → 82344; final after added cases 84888 → 83332,
+  16:46:07–41). `cargo test --locked -p cli --test style` 80364 → 78556,
+  16:46:07–32, exit 0, 2/2. `git diff --cached --check` clean.
+
+Still unverified: live Windows stderr capture, clock/byte reconciliation,
+search cost and exposure. Next separately granted pinned probe must show
+all three complete streams and pass the window checks above.
