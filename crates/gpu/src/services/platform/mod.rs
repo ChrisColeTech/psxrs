@@ -80,6 +80,10 @@ pub(crate) use wave_run::{LaneDispatch, LaneRan, LaneRange, WaveDispatch, WaveIm
 #[cfg(test)]
 mod owned_words;
 
+#[cfg(all(test, windows))]
+#[path = "tests/release_permission.rs"]
+mod release_permission;
+
 #[cfg(test)]
 #[path = "render/tests/lane_stencil.rs"]
 mod lane_stencil;

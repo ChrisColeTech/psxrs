@@ -382,3 +382,63 @@ proves that an asynchronous implementation is safe or faster.
    status/visibility, movement and health. Reject displaced waits or
    regressions even if the ReleaseMem counter vanishes. Only then use
    matched diagnostic-off speed arms. No measured saving claimed here.
+
+## 23:52 ordered prototype plan — 17b22b6d
+
+Exclusive CPU slot. First establish packet semantics, control, writable
+live destination and lifetime through completion. Only with those proofs
+implement `PSXRS_QUEUE_RELEASE=1`, retaining deferred and live protections,
+barriers, prompt submission, watch and guest notifications. No hazard
+relaxation or replay. Test consecutive and dispatch-separated words,
+masked waits, competing writes, fallback and failure; fmt/Clippy/style.
+No compute_lane*, compute_state or wave_bank edits.
+
+Ledger 43–52: one 600 s bus 02 `ordered_release_device` only after
+CPU checks; require real prior read, CPU poll and sentinel readback.
+Only if safe and green clear fixture environment, rebuild and relink,
+then one strict 810 s bus 02 `retire-queued` lift diagnostic. Verify
+movement, workload, displaced waits, PIDs and health. If proof fails,
+stop the GPU path and pursue the next safe CPU lever.
+
+### 23:54 proof gate — no guest write authority in the assigned path
+
+`GuestAccess` provides read/write, watch, sections and queue_pending,
+but no non-mutating write authorization. `GuestSections` supplies a
+generation, views and duplicate handles, not guest protections. Windows
+`lift_protocol/guest_access.rs::write` checks `inside` and, for the
+mirror, `guest_track::allowed(..., Protections::WRITE)` separately from
+the view. `protect.rs` changes protections after settling; this does not
+require replacing a view. A writable imported handle, same generation
+and successful read thus cannot prove permission. A zero-length write
+returns before `allowed`; a same-value store is a real conflicting write.
+The prior classification established coverage only. No eligibility claim
+for any of its 100 waited packets. Do not consume the fixture or play
+grant on a path that cannot establish this precondition.
+
+CPU-only fallback plan: pin the refusal with an executor test. For
+the 19.70/25.37 ms read-looks target, benchmark `watch_many::forward`
+with 12/20 looks and mixed refusals; avoid copying all-allowed batches.
+Keep a single ordered evaluation of each side-effecting predicate,
+one inner call even on empty input, answer normalization and refusal
+positions. Check both users and the prior device/deferred ordering gates.
+
+**Semantics:** reference-matched, not console-measured. Upstream
+`shadps4-emu/shadPS4` `3ab91d2b1ccca473e2c5be19e104382b6f318582`
+`src/video_core/amdgpu/pm4_cmds.h` 328/339, 910–995: select 1
+stores the low dword; 3 is DataAfterWriteConfirm without interrupt.
+The older local fork `bd9aa7ec` 336/963–966 instead signals IRQ
+for its undocumented 3. The newer upstream matches this executor.
+That resolves the modeled store/event, not authorization or the
+visibility of an asynchronous transfer to an unsynchronized CPU poll.
+
+`cargo test --locked -p gpu --lib release_permission -- --nocapture`
+57304 → 75772, 600 s, exit 0, one new test passed without Vulkan.
+Real Windows pagefile section, modeled guest protections: same readable
+word, serial and generation, same six-word select 1 interrupt 3 packet.
+Read-only refuses before notification; once writable, 7 becomes 99,
+neighbor stays 7, one exact guest_wrote, no IRQ. No pre-change red run.
+This demonstrates why a GPU-only check cannot discriminate. A future
+handoff needs a default-deny capability from `GuestAccess` and the
+Windows lift owner covering this word's guest rights, view identity
+and validity through completion, including protection/unmap races.
+Do not infer that the actual game's words were read-only.
