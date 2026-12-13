@@ -5,6 +5,7 @@
 //! and recorded too, so a write there is listed for every later look that covers it: nothing a
 //! single look would have seen is lost, and each look is answered for its own pages only.
 
+use std::ops::{Range, RangeInclusive};
 use std::sync::PoisonError;
 
 use os::watch::{Stamp, Watched};
@@ -16,28 +17,47 @@ use crate::services::platform::ProcessMemory;
 /// A look: guest address, length, and the stamp it compares with.
 pub(crate) type Look = (u64, u64, Option<Stamp>);
 
-/// Groups of look indexes, by first page, whose pages are at most `gap` pages apart, with the
-/// pages each group's report covers.
-pub(super) fn groups(
-    pages: &[Option<std::ops::RangeInclusive<u64>>],
-    gap: u64,
-) -> Vec<(std::ops::RangeInclusive<u64>, Vec<usize>)> {
-    let mut order: Vec<usize> = (0..pages.len()).filter(|i| pages[*i].is_some()).collect();
-    order.sort_by_key(|i| pages[*i].as_ref().map(|p| *p.start()));
-    let mut groups: Vec<(std::ops::RangeInclusive<u64>, Vec<usize>)> = Vec::new();
-    for index in order {
-        let Some(range) = pages[index].clone() else {
-            continue;
-        };
-        match groups.last_mut() {
-            Some((union, members)) if *range.start() <= union.end().saturating_add(gap + 1) => {
-                *union = *union.start()..=(*union.end()).max(*range.end());
-                members.push(index);
-            }
-            _ => groups.push((range, vec![index])),
+pub(super) struct Member {
+    pub(super) index: usize,
+    first: u64,
+    last: u64,
+}
+
+/// Each union owns a contiguous span of the same sorted list. Equal starts retain
+/// input order; even identical ranges can have different stamps.
+pub(super) struct Batch {
+    pub(super) members: Vec<Member>,
+    pub(super) unions: Vec<(RangeInclusive<u64>, Range<usize>)>,
+}
+
+pub(super) fn members(looks: &[Look]) -> Vec<Member> {
+    let mut members = Vec::with_capacity(looks.len());
+    for (index, &(address, length, _)) in looks.iter().enumerate() {
+        if let Some(pages) = pages_of(address, length) {
+            let (first, last) = pages.into_inner();
+            members.push(Member { index, first, last });
         }
     }
-    groups
+    members
+}
+
+pub(super) fn groups(mut members: Vec<Member>, gap: u64) -> Batch {
+    members.sort_by_key(|m| m.first);
+    let distance = gap.saturating_add(1);
+    let mut batch = Batch {
+        unions: Vec::with_capacity(members.len()),
+        members,
+    };
+    for (i, m) in batch.members.iter().enumerate() {
+        match batch.unions.last_mut() {
+            Some((union, span)) if m.first <= union.end().saturating_add(distance) => {
+                *union = *union.start()..=(*union.end()).max(m.last);
+                span.end = i + 1;
+            }
+            _ => batch.unions.push((m.first..=m.last, i..i + 1)),
+        }
+    }
+    batch
 }
 
 impl Tracker {
@@ -52,17 +72,26 @@ impl Tracker {
         if self.off.load(std::sync::atomic::Ordering::Relaxed) {
             return answers;
         }
-        let pages: Vec<_> = looks.iter().map(|(a, l, _)| pages_of(*a, *l)).collect();
+        let valid = members(looks);
         let before = self.layout();
-        let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
-        let groups = groups(&pages, WATCH_MERGE_GAP_PAGES);
+        // Only input arithmetic moves out of the critical section. A destructive
+        // query and its recording still run under the same lock for the whole draw.
+        let batch = groups(valid, WATCH_MERGE_GAP_PAGES);
         if super::gaps::on() {
-            let size = |pages: &std::ops::RangeInclusive<u64>| pages.end() - pages.start() + 1;
-            let own = pages.iter().flatten().map(size).sum();
-            let queried = groups.iter().map(|(union, _)| size(union)).sum();
+            let own = batch.members.iter().map(|m| m.last - m.first + 1).sum();
+            let queried = batch
+                .unions
+                .iter()
+                .map(|(u, _)| u.end() - u.start() + 1)
+                .sum();
             super::gaps::batch(looks.len() as u64, own, queried);
         }
-        for (union, members) in groups {
+        let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
+        // Another caller may have disabled tracking while we sorted or waited.
+        if self.off.load(std::sync::atomic::Ordering::Relaxed) {
+            return answers;
+        }
+        for (union, span) in &batch.unions {
             if base.checked_add(union.end() * WATCH_PAGE).is_none() {
                 continue;
             }
@@ -75,10 +104,9 @@ impl Tracker {
                 return vec![Watched::unknown(); looks.len()];
             };
             let after = self.layout();
-            for index in members {
-                let Some(own) = pages[index].clone() else {
-                    continue;
-                };
+            for member in &batch.members[span.clone()] {
+                let index = member.index;
+                let own = member.first..=member.last;
                 let since = looks[index]
                     .2
                     .filter(|since| same_layout(since.layout, after));

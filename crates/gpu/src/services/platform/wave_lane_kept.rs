@@ -6,7 +6,7 @@
 //! run copied is bound in that dispatch's slot instead, while nothing recorded since the
 //! stream's last retirement may write it (`Writes::touch`: lane stores, queued labels and
 //! copies, wave-model dispatches). Nothing else runs between two commands of one run, a host
-//! write over what the open run reads sends and retires it first (`Writes::before_write`), and
+//! write over what the open run reads sends and retires it first (`WaveFlight::before_host`), and
 //! a run begun after it (`WaveStream::opened`) starts with none kept, as the slots are reset
 //! only with nothing in flight.
 
@@ -91,32 +91,40 @@ impl Kept {
     }
 }
 
-impl WaveRunner {
-    /// Begins the run the dispatch records into, as `record` would (a full one is sent first),
-    /// and answers its number.
-    pub(super) fn open_run(&mut self) -> Result<u64, Error> {
-        let flight = std::sync::Arc::clone(&self.flight);
-        let mut held = flight.lock();
-        let stream = held.as_mut();
-        let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
-        if stream.full() {
-            stream.send()?;
-        }
-        stream.command()?;
-        Ok(stream.opened)
+/// Keep the very guard that opened the command buffer through placement and recording.
+/// A host retirement between locks could clear the stores that invalidate a kept slot.
+pub(super) fn recording<S, G, C, T>(
+    lock: impl FnOnce() -> G,
+    full: impl FnOnce(&S) -> bool,
+    send: impl FnOnce(&mut S) -> Result<(), Error>,
+    begin: impl FnOnce(&mut S) -> Result<C, Error>,
+    record: impl FnOnce(&mut S, C) -> Result<T, Error>,
+) -> Result<T, Error>
+where
+    G: std::ops::DerefMut<Target = Option<S>>,
+{
+    let mut held = lock();
+    let stream = held
+        .as_mut()
+        .ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
+    if full(stream) {
+        send(stream)?;
     }
+    let command = begin(stream)?;
+    record(stream, command)
+}
 
+impl WaveRunner {
     /// A copied range's place in run `opened`: the slot of a copy the run made of it before,
     /// when that may be bound again (`Kept::find`), else a slot of its own, kept for the
     /// dispatches after it. `stored`: this dispatch stores the range.
     pub(super) fn copied_place(
         &mut self,
         (opened, range, stored): (u64, &LaneRange, bool),
+        writes: &Writes,
     ) -> Place {
-        let flight = std::sync::Arc::clone(&self.flight);
-        let held = flight.lock();
-        if let (Some(parts), Some(stream)) = (self.lane.as_mut(), held.as_ref())
-            && let Some(copy) = parts.kept.find((opened, range, stored), &stream.writes)
+        if let Some(parts) = self.lane.as_mut()
+            && let Some(copy) = parts.kept.find((opened, range, stored), writes)
         {
             let (slot, size, filled) = (copy.slot, copy.size, copy.filled);
             return Place::Kept { slot, size, filled };

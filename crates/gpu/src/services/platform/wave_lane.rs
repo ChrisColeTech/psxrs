@@ -20,6 +20,7 @@ use super::super::compute_images::image_kinds;
 use super::batch::STORAGE;
 use super::{WaveImages, WaveRunner};
 use crate::model::Error;
+use crate::services::platform::wave_stream::WaveStream;
 pub(super) use parts::LaneParts;
 
 #[path = "wave_lane_copies.rs"]
@@ -153,10 +154,14 @@ impl WaveRunner {
         }
         let set =
             set.ok_or_else(|| Error::Driver("no lane descriptor set after a settle".into()))?;
-        // The run it records into, begun now: a copy kept for binding again is that run's.
-        let opened = self.open_run()?;
-        let places = self.places(run, opened);
-        let ran = self.record(run, (set, &kinds), &places, (images, samplers))?;
+        self.straddles(run);
+        let ran = kept::recording(
+            || flight.lock(),
+            WaveStream::full,
+            WaveStream::send,
+            WaveStream::command,
+            |stream, cmd| self.record(stream, cmd, run, (set, &kinds), (images, samplers)),
+        )?;
         let gpu = match alone {
             true => {
                 because("lane alone");

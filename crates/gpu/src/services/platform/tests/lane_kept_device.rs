@@ -185,3 +185,57 @@ fn a_kept_copy_is_read_again_and_a_store_to_its_range_is_seen_after_it() {
     );
     assert_eq!(memory.word(READ), 99);
 }
+
+/// Discrete Windows device: update one interior dword through a different V#.
+/// The second load must hit scratch; the load after the store must not.
+#[cfg(windows)]
+#[test]
+fn kept_interior_store() {
+    if std::env::var_os("PSXRS_VULKAN").is_none() {
+        eprintln!("kept_interior_store skipped: PSXRS_VULKAN unset");
+        return;
+    }
+    let context = Arc::new(Context::create_selected().expect("device"));
+    let device = context.device_name().expect("device name");
+    eprintln!("kept_interior_store pid={} {device}", std::process::id());
+    const GUARD: u32 = 0xa55a_1234;
+    const AT: u64 = READ + 16;
+    let mut load = COPY;
+    load[0] |= 16; // buffer_load_dword offset:16 within the 64-byte V#
+    let copy = |to| binary(&load, [buffer(READ), buffer(to)].concat());
+    let store = binary(&STORE, buffer_of(AT, 4).to_vec());
+    for retire in [false, true] {
+        let memory = Memory(OwnedWords::new(BYTES, GUARD).expect("guest section"));
+        memory.0.words()[((AT - BUFFER) / 4) as usize].store(7, Ordering::Relaxed);
+        let flight = Arc::new(WaveFlight::default());
+        let mut runner = WaveRunner::create(context.clone(), None, flight.clone()).expect("runner");
+        let hits = |r: &WaveRunner| r.lane.as_ref().expect("lane").kept.1;
+        dispatch(&mut runner, &copy(COPIES[0]), 1, &memory);
+        dispatch(&mut runner, &copy(COPIES[1]), 1, &memory);
+        assert_eq!(hits(&runner), 1);
+        dispatch(&mut runner, &store, 2, &memory);
+        let kept = &runner.lane.as_ref().expect("lane").kept.0;
+        assert!(kept.iter().any(|it| it.range.0 == READ && it.range.1 == 64));
+        assert_eq!(flight.retired(), 0);
+        if retire {
+            runner.settle().expect("intervening retirement");
+            assert_eq!(memory.word(AT), 99);
+        }
+        dispatch(&mut runner, &copy(COPIES[2]), 1, &memory);
+        assert_eq!(hits(&runner), 1);
+        assert_eq!(flight.retired(), u64::from(retire));
+        runner.settle().expect("final retirement");
+        assert_eq!(flight.retired(), 1 + u64::from(retire));
+        let found = COPIES.map(|at| memory.word(at));
+        assert_eq!(found, [7, 7, 99]);
+        for base in [READ, COPIES[0], COPIES[1], COPIES[2]] {
+            for at in (base..base + 64).step_by(4) {
+                if at != AT && !COPIES.contains(&at) {
+                    assert_eq!(memory.word(at), GUARD, "sentinel at {at:#x}");
+                }
+            }
+        }
+        assert_eq!(memory.word(AT), 99);
+        eprintln!("retire={retire} hits=1 outputs={found:?} interior=99 sentinels=60");
+    }
+}
