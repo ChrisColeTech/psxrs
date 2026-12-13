@@ -140,3 +140,78 @@ no mid-hold captures; retain all stalls and check workload and caches.
 missing route and selector; `-p test_play_*.py` 71932→34740 130 passed,
 60 s. Prefix, exact aim and dwell, final eight steps and capture exclusion
 checked. Review 025/026 prompt, 027/028 walk and Circle, 029/030 neon.
+
+### 22:18 — strict 02 checks on bc12d206, stop before 04
+
+Both `target/fl60-watch-<A|B>.exe relink --outdir target/packages/fl60
+-o FirstLight --machine` (1800 s, 0), verified pinned host/image above
+before launch and in run metadata. `build/play/20261212-` prefix.
+Strict watchdog, frames ahead off, same 3888 modules, 909 graphics,
+322 wave read/built, 252 given. Only one 0.3 ms early wave create each.
+Chrome 32428/35696. Log + nvidia-smi confirmed 02 +1.4 s. Both 55/55,
+30 captures, player/harness/runtime 0, no leaks, all listed PIDs gone,
+no 153/4101, both devices code 0. SHA256 manifest/player.out/report.json:
+
+* `220212-watch-check-a` relink 70056→72336, run 58856→61740→62872
+  →70064→70020 (+71768), HWND 11274558 PrintWindow 63480/62728/63408.
+  CPU 9–24%, 390.0 s, F6 8571/0, detached +36 ms, destroyed +131 ms,
+  02 idle 67 MiB. Walk 346.62–358.60, Circle+LUp 369.61–381.60 front.
+
+      697332C4066DF0B0EB627ADFBAA9F925B9C38799CF28BE663C828E743F96E9CE
+      C5E8050A0CD0E00DAAE3548213D13C480772F560ACF40BD856BB3C0F1B17DF12
+      1ADB35E97235CA3F04BF9FACE9A8592CB7C16056BC041BB3F189D9910A6AA9D2
+
+* `220936-watch-check-b` relink 74576→63296, run 73756→9456→14000
+  →73368→48876 (+49584), HWND 25889400 PrintWindow 73508/68712/28196.
+  CPU 6–23%, 391.6 s, F6 8876/0, detached +39 ms, destroyed +227 ms,
+  02 idle 49 MiB. Walk 347.56–359.54, Circle+LUp 370.87–382.87 front.
+
+      67C4B47A0B4EB75548376429113FA9DEC54CFD7A8416EC4C40E1ED9BE7AFE09A
+      BDF0A688A85AEFF74FCFCD97A932886764DC88E4EC2E37936F1ABA44F825F622
+      D4764668A7B92D08E63C9EF266E899AF40F92D3A24929E9566A302139FBB04FE
+
+Offline `py build/play/fl60-review.py check-a/check-b` 69744/58868
+and `py -` 72228, 30 s each, 0. Both 322 validated records and no new
+wave pairs. Right neutral and releases verified. A legs.jpg shows officer
+023, left-stick instruction 025/026, translation past booth and Circle
+027/028. **B fails the starting prompt**: owned 025 and game 026 still
+glare, 027 emerging, Circle by 028. Both reach green rack and ESCAPE
+DOCKS 029/030. Successful control script does not qualify B for timing.
+
+At 020 bright centroids match (174,56)/(173,55), at 022 (194,66)/
+(193,61). First across held 120 vs 90 ms front, next up 100 vs 110,
+final left 90 each. A leaves glare 023. B still (220,60) at 026,
+~30 left/46 above reticle. B descriptor bytes/flip ~0.66 MB for first
+five seconds of LUp, 0.85 in sixth, 1.28 in seventh, then 1.39–1.46.
+A starts at 1.34. The shift is consistent with delayed tutorial exit;
+cannot tell passive dwell from input effect. Do not trim to a faster
+or apparently matched subsection.
+
+Diagnostics only (not speed arms), selector seconds 2–11. Guest
+p50/p95/p99 in ms; front records aggregate accepted counts, not
+per-present timestamps for shown percentiles. All over 16.67 ms;
+zero in-window module/pipeline creates. No walked A/B inference.
+
+| Check/hold | harness s | guest flips | guest p50/p95/p99 | front shown Δ/s | reads / read looks / programs / batch waits ms per flip |
+|---|---|---:|---|---|---|
+| A walk |348.69–357.69|165|54.92/58.44/63.63|131/7.1|25.98/20.72/17.75/5.80|
+| B mixed |349.64–358.64|199|40.35/57.87/59.52|157/7.2|19.90/13.87/12.94/4.45|
+| A neon |371.69–380.69|72|116.37/205.19/270.40|55/7.1|37.15/25.89/35.88/10.11|
+| B neon |372.95–381.95|70|115.20/212.48/279.08|54/7.1|37.65/24.22/34.15/11.43|
+
+No full 10 s group fits a 9 s selector. A 371.50–381.51 inside
+neon hold: 4238 draws and 499 dispatches/flip, command 118.79 ms,
+dispatch 34.96, dispatch bind drain 1.28, wave settles 1858.3 ms/82
+≈22.66 ms per flip. B 371.49–381.49: 4275 draws, 503 dispatches,
+command 124.68 ms, dispatch 41.70, drain 1.88, settles 1812.4/78
+≈23.24 ms. Worker phases overlap. Next neon lever: attribute settle
+time in `platform/wave_stream_retire.rs` to actual dependencies and
+test retiring only required prefixes where independent, preserving
+queue order, hazards and failures. Not evidence of a watch speedup.
+
+Request new **02 only** calibration on both pinned hosts: after 023
+`shot center ; 5` insert `press RUp~0.12 ; 0.6`, `shot lift ; 5`,
+`shot dwell-more ; 8`, then existing `shot check ; 3` and tail.
+Targets vertical residual and allows the observed delayed transition
+before LUp. Reject if camera drifts or prompt absent. No retries;
+04 a1/b1/a2/b2 unlaunched, would need route-matched authorization.
