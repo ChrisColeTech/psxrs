@@ -512,3 +512,14 @@ Cargo commands serial, 600 s limits except fmt 120 s:
 No device execution, gameplay, speed, TDR or wedge result. Remaining
 device check: compare readback after the interior store against the
 fresh range with and without an intervening successful retirement.
+
+## 22:55 — device verification plan from a9ee7f0f
+
+Ledger 80–90. One opt-in `kept_interior_store` on bus 02, 600 s:
+require real scratch reuse before a narrower interior store; compare
+continuous and retired paths, changed word, old outputs and sentinels.
+Only after device readback succeeds, clear fixture environment, build
+release CLI and relink retained warm package once. Pin host and image,
+keep A/B, one strict `fl60-watch` on 02 (`watch-generation`, 810 s).
+Review owned views, prompt, movement, endpoint, frame diagnostics,
+driver health and exits. No causal inference from a single run.
