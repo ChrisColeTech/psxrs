@@ -644,3 +644,21 @@ overlap, isolate a checked status per submission and ensure every
 possible dependent dispatch waits for publication outside the queue
 it would otherwise block. Establish actual full packet controls and
 permission coverage before budgeting a device or title experiment.
+
+### 00:26 Dec 13 — retire-coverage plan, e9fb6b84
+
+The retained run omits the event, full data control, unused high
+payload, exact length and guest rights. It cannot establish applicability.
+Trace the actual `GuestAccess` handoffs. Extend only the ordinary
+`PSXRS_DIAG_RETIRES` observation: preserve full controls and shape,
+classify Windows rights, page and section snapshot with nonblocking
+looks only. No ticket, mirror refresh, device operation or guest change
+for diagnostics. Keep unknown/busy separate from denied. Split classes
+by actual retirement and reconcile packet, wait and ns sums. Verify
+both direct and fallback retirements remember faults before reuse.
+Assess useful independent work before the next dependency, not just
+the fraction with compatible controls. Redirect to walking read looks
+if warranted. Analysis/edits until lead releases CPU by message. Then
+CPU gates, release/relink existing warm package and one ledger-approved
+supervised bus 02 `retire-coverage` lift run, 810 s outer, diagnostics
+only. Check movement, workload, exits, driver health and capture evidence.
