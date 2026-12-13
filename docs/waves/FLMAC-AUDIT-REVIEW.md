@@ -72,3 +72,38 @@ four or five competing, testable explanations rather than padding an umbrella
 category. Crosswalk remaining ledger issues and side findings to IDs or explicit
 scope exclusions. Rank first decisions by safety, effect and proof cost; include
 what would rule each explanation out. No new runtime work before re-review.
+
+## Pass 2 — accepted for prioritization, 2026-12-13
+
+I counted 85 numbered entries in 20 sets (four or five each), plus explicit
+controls for qualification gaps. The pass-1 crosswalk and revised dispositions
+cover the requested changes. I independently checked 157 inline source-range
+starts and ends in numbered entries, with the named historical trees for F and
+the bypass. The previous EOF errors are gone. I read the updated mechanisms
+against source, run logs and the first review; no new execution gates here.
+Mac CI 49136994957 succeeded at `aa71eb45`. Windows has since published
+`27752a38` (docs only); its FL60-AUDIT U/Z independently flags the shared
+risks below. No transfer of Windows runtime evidence to Mac.
+
+| Entries | Lead verdict |
+|---|---|
+| S.1–5 | S.1 test first. `Fence::wait` calls `proxy()` before `State::wait` can short-circuit; `poll` and `wait` give failure priority. S.2–5 need a missing predecessor, unresolved device ticket, actual stranded key or mapped loop respectively. None proved at 9117. |
+| Q.1–5 | Approve CPU interleavings. Distinguish idle selected under lock before stop from new selection afterward. Q.3 is a reachable lock risk, not evidence of a specific destructor in K. Q.4–5 need stage markers. Running-frame miscount is independently actionable. |
+| QG.1–4 | H favors the old clock path; `startup_sync.rs:54–66,149–167` already wakes registered waits. Require missing wake evidence for QG.3; hook cancellation and clock cancellation cannot be distinguished by DONE alone. |
+| C.1–4, W.1–4 | Accepted as separate dispatched capture vs silent FIFO tests. `close_gate.rs:65–83` bounds acquisition only. W2 g:2126–2148 contains worker receipts and broken pipes, not dispatch evidence. |
+| V.1–4 | Driver predicate checked against MP:886–895. Keep non-indexed and real maximum-index controls, not a warning filter. |
+| G.1–4, GX.1–4, GF, X | Accepted as separate transition, exposure and integrity tests. Guest fades and stale frames need identity evidence; the five ISSREF risks lack a confirmed title failure. No shader patch inferred. |
+| T.1–4, TP | Require aligned input edges and landmarks. Physical input, focus and save/resume are separate acceptance gates. |
+| P.1–5, D.1–4 | Accepted with pass-level attribution only. R1 map verifies the two pixel families; no time assigned to a single shader. The queue backlog supports measuring P.1 before any lease change. P.5 belongs to feed, not a device cost. |
+| LD.1–4, J.1–4 | Distinct create/lock/merge/destroy phases verified in `pipeline_cache_load.rs`. The timer is asynchronous; 145.674 s is not a single frame. Require keys and phases, including cache preloader state. |
+| B.1–5 | Confirmed CW f:8523/24 202.267/224.393 ms and 43.276/9.043 ms batch waits. No single wait explains both. Retain mixed counters only as context. |
+| M.1–5, MT.1–4 | Distinguish physical footprint, mapping size and device destruction. `7d258992` matrix did not isolate a leak; its prior notice rules out scratch as necessary cause. |
+| K.1–4 | MP:2693–2736,2866–2868 confirms zero-size stream is possible after dirtying. Ash retries incomplete fills. No evidence of permanent corruption or a need for a second retry loop. |
+| A.1–4, AU.1–4 | MOV's picture records support cadence investigation. R1:419,468,2072,2442,2643 corroborate silent underruns; `silent.rs` expires at equality. Not evidence of speaker glitches. |
+| E, F.1–4 | Accept reporting facts and manual gates. Corrected item6 CI attribution matches failed logs. Keep the runtime attachment failure separate from style and preserve the research branch. |
+
+**Release of scope:** separate CPU waves for Q queue stop and S.1 stale fence.
+Coordinate before editing with Windows; it owns lender tests, device resets
+and lifetime diagnosis. No blanket gameplay, GPU or merge approval. Require
+negative control, deterministic bounded rescue, unchanged normal behavior,
+failure precedence, independent lead checks and matching Windows tests.

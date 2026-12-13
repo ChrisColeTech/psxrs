@@ -216,6 +216,11 @@ First review returned: `docs/waves/FLMAC-AUDIT-REVIEW.md`. Coverage gaps,
 overlong citations, queue-stop hazards and cache-load latency need revision.
 No fixes granted pending re-review.
 
+Pass 2 accepted for investigation: 20 ranked sets / 85 entries. See
+`docs/waves/FLMAC-AUDIT-REVIEW.md` for lead dispositions and limitations.
+Separate queue stop and stale fence CPU waves first. No live stall cause
+assigned. Auditor allocation closed; no active device work.
+
 **FLMAC-LANE-PROOF closed**: observer 87321 exit 0, harness 87322 exit 1
 (14 primitive restart warnings), player 87323 exit 0, G40 passed. All six
 hashes recorded both shapes: 905 records, 12 preloaded acquisitions, 893
