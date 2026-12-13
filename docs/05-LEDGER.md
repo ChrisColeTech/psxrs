@@ -39,6 +39,16 @@ contention differential `89c024ed` did not justify a lock policy change.
 Studio reviewing three linked fragment variants offline; 4.942 ms pass
 coverage (2.675 exclusive) is not a savings estimate.
 
+Studio CPU scope reserved after `40db9cf3`: shader `backend/spirv/`
+`values.rs`, `guarded.rs`, `guarded_group.rs` and focused tests only.
+`215ac369` / `76f134b6`: recurring 12-draw pass, two `dd80372e`
+variants with 45 candidate outer joins each (static, not measured savings).
+Group only adjacent independent gfx7 pixel BufferWord reads under one
+identical SSA lane within a single effect-free range. Preserve per-word
+bounds, order, inactive zeros, dominance and loop-carried state. Require
+negative fixtures and SPIR-V validation before separate replay review;
+exact color/depth parity before timing. No Windows shader edits assigned.
+
 `6fffa87c`: warm-02 closed. Reached grounded Evade the Police; ramp
 522.881 ms max. Lead verified two city gaps 4316.547 / 6277.091 ms,
 21 / 33 dispatch completions (3650.7 / 5855.9 ms). Guard stopped at
