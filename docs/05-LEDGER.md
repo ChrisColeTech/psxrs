@@ -123,7 +123,8 @@ crate tests, package fmt and workspace Clippy. Queue CI 49142121326
 passed 4/4. Merged with both independent Mac ledger entries retained.
 Isolated `7e70bc95` passed the same CPU gates with filter `fence`
 (24/24 debug and release, eight outer fence controls, 8354 crate tests).
-Fence CI pending; lazy proxy selection changes the measured wait boundary.
+Fence CI 49143237784 passed 4/4. Lazy proxy selection changes the
+measured wait boundary. Queue plus lender tests passed 21/21 at `aa9ffd3e`.
 No device or title opt-ins.
 
 ### W-FL60-RETIRE — Windows lift, base `02515a0d`
