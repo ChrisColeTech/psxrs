@@ -20,6 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-DRAW-LRU — Dec 13, X9 Windows lift
 
+**Both renewal grants closed** `c31b5a8a`, 21/21 each. Lead independently
+repeated 179 Python tests and recomputed 151/152 walking flips with
+79,528,912/71,296 bytes and 60,356/66 Draw evictions. Reject as a matched
+pair. Exploratory Circle hold +6–8 seconds (14 flips each), touching
+rows: 20,034/19,734 evictions, inclusive insertion 8.051/0.734 µs per
+eviction; this is service evidence only. No 04 or default change.
+
+W-FL60-DRAW-REPLAY: retained Windows agent now on `wave-fl60-draw-replay`
+at `c9315768`. CPU-only bounded identical-stream validation on Draw,
+no guest payload logging. Gate `cargo test --locked -p gpu`,
+`cargo fmt -p gpu --check`, `cargo clippy --locked -p gpu --all-targets
+-- -D warnings`, `cargo test --locked -p cli --test style`, `cargo test
+--release --locked -p gpu --lib draw_replay -- --nocapture --test-threads=1`,
+1200 s each. No live grant or package access.
+
 **Renewal after `bf8b94aa`:** scan-01 stopped 14/21, 008/009 reticle
 below and right of flashlight, no move prompt. Player and lift 0,
 harness 1; original grants closed, indexed never launched. Lead inspected
