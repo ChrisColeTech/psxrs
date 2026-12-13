@@ -2,8 +2,8 @@
 
 ## Read first
 
-**Last verified: Back. No verified reusable save or reload yet.** A New Save
-probe was assigned separately. Check the newest dated ledger entry and the
+**Last verified: New Save persisted. Reload and skipped content unverified.**
+Check the newest dated ledger entry and the
 completion notes below before starting anything. This file is a handoff, not
 a GPU grant. Never reuse a live run directory or treat a cache as a checkpoint.
 
@@ -16,7 +16,7 @@ Do not fast-forward a worktree during a run. Use `git fetch origin` and
 verify exact ancestry, current tip and CI before integrating. Leave `main` alone.
 
 Mac lead owns the ledger and review. Implementer `ses_d8f89f2e4ffe69i3GOTVI4Ijq0`
-owns the current save wave and the only authorized window. Windows Two owns
+owns the current save wave and only the run named in the ledger. Windows Two owns
 Win32 UI, `scripts/play*.py`, restore tests and integration. Shared API frozen
 at `2d6a1063`. Windows reports native tests on combined `125500e8` including
 Win32 `f65a24f0`; not a Windows game verification. Coordinate shared changes
@@ -64,7 +64,18 @@ supervisor logs outside Git. Never commit save data, icons or game assets.
 | [Trace](FLMAC-SAVE.md) `0f2686ab` / `37b62e25` | `e4b-0f2686ab-01/game` | 98 historical roots lacked saves. Seven searches, Open refused at `0x140227e25`, no mount. |
 | [ABI](FLMAC-SAVE-DIALOG.md) `f05ebdba` / `2d6a1063` | `mode-f05ebdba-01/game` | LIST 1, SAVE 1, zero directory entries, new item with icon, default title, focus 4, style 0, Back enabled. Refusal retained. |
 | [Chooser](FLMAC-SAVE-CHOICE.md) `ce592417` / `34a7961b` | `back-ce592417-01/game` | Verified 037 New Save / Back then 038 Options. 52 calls returned, zero faults/mounts/files. G40 true. |
-| New probe at handoff | `new-ce592417-01/game` | Assigned only; no selection, mount, write, unmount or restore credited yet. |
+| New `ce592417` | `new-ce592417-01/game` | Confirmed new item, successful Mount2, SaveIcon, SetParam and Umount. No restore credited yet. |
+
+**New verification:** supervisor 37630 and player 37642 exited 0. Real presents
+8677→8828; 69 traced calls, zero faults. G40 passed. See [inventory and
+individual hashes](FLMAC-SAVE-CHOICE.md) and `new-ce592417-01/player.out.txt`
+lines 2600–2611. After exit the source and copy matched independently.
+Private master: `/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/snapshot`.
+`savedata/10000000/CUSA00575/infamousssUser0/` contains `dis.dat` (131072 bytes),
+`sce_sys/icon0.png` (25898), `sce_sys/param.sfo` (1596). Fingerprint including
+`psxrs-test-run.txt`: `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`
+(sorted relative paths, UTF-8 name, NUL, binary SHA-256 per file). Never
+launch the source or master. This proves storage, not the resume point.
 
 `sceSaveDataDialogOpen` NID `4tPhsP6FpDI`. Request 152 bytes, common
 base 48, items 96, new item 56, result 72. Only the observed fresh list
@@ -135,9 +146,35 @@ not enable the current New chooser. Check actual Continue/Load, objective,
 fresh controllable movement, intro and walk skipped, time to control, and
 unchanged original. If another dialog is required, trace its shape first.
 
-## CI at Back checkpoint
+### Disposable copy plan (not yet a verified restore)
+
+Use the same launch block above, replacing only `ROOT`. For New the actual
+`ROOT` was `/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/game`.
+For the first restore, after validating the master tree and reserving a
+previously absent private directory, use the following in a fail-fast shell.
+Do not proceed if the destination exists, file types or link counts differ,
+or either digest differs. `cp -c` requests a macOS clone, not hard links.
+
+```sh
+set -eu
+umask 077
+BASE=/Users/chris/Projects/FLMAC-SAVE-local
+MASTER="$BASE/new-ce592417-01/snapshot"
+RUN="$BASE/restore-ce592417-01"
+mkdir -m 700 "$RUN"
+ROOT="$RUN/game"
+cp -cRp "$MASTER" "$ROOT"
+```
+
+Recheck both inventories, distinct inodes, marker, sizes, mtimes and SHA-256s
+before launching. With cache isolation and supervisor in place, run the
+`VK_DRIVER_FILES=…` command above from the same worktree; no build or
+`--save-seed`. Stop on an unexpected selection, refusal or overwrite prompt.
+Keep the disposable output separate and verify the master again after exit.
+
+## CI at New checkpoint
 
 `37b62e25`, `f05ebdba`, `2d6a1063`, `f69a66a3`, `a25993fd` and `3dd183a1`
-green. `ce592417` 49156630586 in progress, `34a7961b` 49158017273 queued
+green. `ce592417` 49156630586 green; `34a7961b` 49158017273 and `1513c631` 49158500668 in progress
 at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
 --branch flmac-save-dialog --limit 6`. No promotion based on this snapshot.

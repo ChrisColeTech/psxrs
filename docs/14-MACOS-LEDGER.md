@@ -207,10 +207,20 @@ step needs a Windows machine, run or recording.
 **Start here — [Mac lead handoff](waves/FLMAC-LEAD-HANDOFF.md)**, 2026-12-13.
 Post-audit queue/fence fixes integrated; restart census isolated `f69a66a3`,
 save choice implementation `ce592417`, cancellation verified `34a7961b`.
-Only active assignment at this checkpoint: isolated New Save, Studio implementer
-`ses_d8f89f2e4ffe69i3GOTVI4Ijq0`. Await its report before another run.
-No confirmed payload or restore yet. See linked report for checkpoints, hashes,
-exact commands, cache isolation, jurisdiction and restore prerequisites.
+New Save closed: 37630/37642 exited 0, G40 true, 69 calls without faults.
+Mount2 → SaveIcon → SetParam → Umount succeeded; `infamousssUser0/dis.dat`
+131072 bytes plus icon and SFO. Private master `FLMAC-SAVE-local/new-ce592417-01/snapshot`
+outside Git. Marker plus save tree SHA-256
+`d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+See linked handoff for exact path, fingerprint recipe and commands.
+
+**Restore probe only**, Studio implementer `ses_d8f89f2e4ffe69i3GOTVI4Ijq0`.
+One new unmeasured M2 Ultra lift process, 720 s + 60 s cleanup; same supervisor,
+lock, cache clone, stop conditions and launch block as New. Use handoff's
+disposable copy `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/restore-ce592417-01/game`.
+No owner data, original launch, overwrite, new slot, retry or metadata forgery.
+Check actual load, skipped content, first control and movement, socket quit,
+G40, all PIDs gone and source/cache restored. Restoration not yet verified.
 
 **FLMAC-SAVE-CHOICE Back closed**: 37430/37442 exit 0, G40 true. Lead
 verified captures 037/038, successful result and terminate, zero mounts.

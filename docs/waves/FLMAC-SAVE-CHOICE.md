@@ -281,17 +281,128 @@ from overlays, PNGs or monitor scanout. No gameplay resume was requested.
   in supervisor and independent `play_close.summary` (analysis PID 37519
   exit 0). Both run PIDs gone, GPU lock absent, restored hashes verified.
 
+### Live New Save — `34a7961b`, 2026-12-13
+
+**One new slot created and unmounted.** The title wrote a 131,072-byte
+payload as well as an icon and SFO. No second prompt, additional
+confirmation, overwrite, refusal, restore or relaunch. This is save-side
+evidence, not a successful reload.
+
+* Same exact player command, environment and verified release host as Back.
+  `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/game`;
+  parent and root required absent before creation, outside Git, private
+  0700, umask 077. Paths below relative to the parent; P `player.out.txt`,
+  S `steps.jsonl`, G `game/run.log`. No inherited PSXRS/VK/DYLD settings.
+  Same absolute Python and bytecode suppression. No build. Supervisor and
+  sole socket issuer **37630 exit 0**, verified child **37642 exit 0**,
+  404.423 s of 720 s plus 60 s cleanup. Launch load 3.58/3.56/4.42;
+  WindowServer, Terminal and screen sharing present. Supervisor load samples
+  15–30%. 1,667 checks, 2 s status, 60 s progress, 29 s decision bound,
+  45 s mount/unmount observation bound. No recovery, timeout, hang, loss,
+  reset, freeze or forced kill.
+* Verified v2 export, package CUSA00575 + patch, image `9d43da74…20d0`,
+  manifest `f91cd39a…8d45`, ICD `ca22418e…`, driver `4b720b6d…`.
+  Checked both worktrees before and under GPU lock. APFS cache-only clone
+  and atomic exchange; source, clone, active seed and restored tree SHA-256
+  all `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** and wrapper `cfacb28a…2628` restored after
+  exit, used clone **34380135** retained separately as `used-cache`.
+  P:359,373–374,385,388,404,2697: patched MoltenVK 1.4.2 psxrs, M2 Ultra,
+  70,920,416 bytes loaded in 148 ms, 5,324 modules and 1,268 graphics/430
+  wave pipelines queued in 1,129 ms. Ten verified new graphics records,
+  70,931,632 payload bytes saved to clone. P:378–383,397–403,405 still
+  show 14 primitive restart warnings; no `[mvk-error]`. Not a speed run.
+
+#### Visible decision and input
+
+Calibrated ramp 1–62, 11 s neutral (S:1590–1713). Inspected 035, pier
+Circle objective. Options ~0.20 at +373.31, inspected 036 with **Save Game**
+highlighted above New Game and Load Game. Opening Cross ~0.18 +386.89
+(S:1807–1809), released G:1736–1739. Confirmed successful Open, running
+polls, released opener and neutral connected guest pad. Inspected 037:
+**Save Game** layer, sole highlighted yellow **New Save** row, Select and
+Back hints. Same generation 1, ready 1, before and after capture and just
+before selection; absent savedata rechecked immediately. Only then sent
+**one fresh Cross ~0.18** at +399.45, 12.562 s after initiating Open
+(S:1893–1896; G:1822–1825, released 399.54 front s). No confirmation
+after it. P:2528 opener `0x4000`; all 13 reported guest pad samples between
+Open and selection neutral, no leaked selecting press in later pad samples
+through P:2660. 038 +400.83 shows return to the original Options screen.
+38 successful in-process captures and written replies. SHA-256:
+
+| Capture | Hash |
+|---|---|
+| 035-objective | `f852fb730a0f0f92f51a330ecd6580461f93914afff91203c466a32b56c12932` |
+| 036-pause | `632149bc9a4015ff46fab6aa896ecb7fcaa903cd227f9c389c4ad7ccb7375a06` |
+| 037-choice | `6250c7ca079897b388e0f212fd029e6686eb43cc1ae9bf85694f9faba61ac593` |
+| 038-after_new | `0bee823e6dbcbfac31944821ab9dc1cd848bf667131c2217e5623f336673b8ea` |
+
+Guest dialog wait: Open return → GetResult entry **12.596670 s** (trace
+us 385839937 → 398436607). S:1811–1894, 79 active generation replies,
+maximum gap 0.31 s: **8,677 → 8,828 real accepted presents (+151)**,
+matching game flips, submits 17,569 → 17,871. Front `frame` was one
+behind both on S:1857,1865,1885; not used to infer presents. Capture 037
+bracketed by 8,696/8,700. Same 8,828 immediately across withdrawal
+(S:1894/1896); no overlay redraw counted. S:1916 +403.91: 8,882 accepted
+and 17,979 submits.
+
+#### Save, close and verified private snapshot
+
+* P:2529–2542 same LIST/SAVE empty new-item shape, Open returned 0.
+  50 UpdateStatus returns, first four 2; 46 omitted, finished inferred
+  from subsequent successful GetResult. P:2600–2611 thread 24: GetResult,
+  dialog Terminate, Mount2, SaveIcon, SetParam and Umount all returned
+  **0 once each**, in order. Mount2 attempt → Umount return at trace us
+  398436814 → 398438635. First inventory at +399.708 observed all three
+  files. P:2666–2688: 60 trace records, 22 summaries and footer; 69
+  attempts, 69 returns, 0 faults, 51 pairs omitted (46 polls and five
+  of nine searches). Zero Delete, transfer mount, message or error dialog
+  calls. No first failure. No files under data, temp or download.
+* Release cleanup clean, socket quit once at +403.919, `quitting` reply
+  (P:2661–2664 ID 1762). DONE and lift status 0, no leaked mappings,
+  handlers or TLS (P:2665,2690). G40 **true**: P:2695–2696 worker stop
+  then detach Unix 1797193257.348, G:1858–1860 front socket quit 403.83
+  → acknowledged detach 404.14 → shell closed 404.15. Supervisor and
+  independent `play_close.summary` agree. Both run PIDs gone, GPU lock
+  absent. Read-only analyses 37801/37814 exited 0.
+* **Only after** successful writes, unmount, clean G40, verified PID exit
+  and no open users, PID **37815 exit 0** took an exclusive nonblocking
+  marker lock and created the new private sibling
+  `/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/snapshot`.
+  Only marker and complete `savedata` tree. Rejected symlinks, hardlinked
+  files, foreign devices/owners and special entries. Exclusive file creation,
+  no-follow opens, flushed files, 0700 directories/0600 files, preserved
+  access and modification times to ns including directories. Rechecked
+  source before/after and copy: nine entries (five directories, four files),
+  same relative paths, sizes, mtimes and hashes; distinct inodes.
+  Stopped source and private snapshot both retained. No payload inspection.
+
+Relative inventory, `SLOT = savedata/10000000/CUSA00575/infamousssUser0`:
+
+| Path | Bytes | mtime ns | SHA-256 |
+|---|---:|---:|---|
+| `psxrs-test-run.txt` | 63 | 1797192853371566646 | `69d28742dfc3e146deb2149baf4eef14defe3296461e2e7f5b1c367b00abb5ce` |
+| `SLOT/dis.dat` | 131072 | 1797193252988401045 | `cde50c562a7fc28545bfe9a4ea30f52f68512146928c957d6c985ecd194e7735` |
+| `SLOT/sce_sys/icon0.png` | 25898 | 1797193252987412378 | `8b27da7cdcef3e21e3ebf32033bf893b3bd3116f0c4f514915cc8834b104b769` |
+| `SLOT/sce_sys/param.sfo` | 1596 | 1797193252987753586 | `f6c8292bad9fd02dd5a76ecfb39615029adb45b035969daa9349250d86f14362` |
+
+SHA-256 over sorted root-relative file paths (including `savedata/`),
+each UTF-8 path then NUL then binary file SHA-256:
+**marker + savedata** `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`;
+**savedata only** `ea694f03224c59c41b05422233087944dc82d8fb3615feb0dff9ba07cdfd7a01`.
+
 ## Unproven
 
-This proves the cancellation path for the observed shape only. No independent
-screen scanout observation, New selection, subsequent message flow, save
-write or reload. Next request a **separate** fresh-root grant for one new
-slot only: repeat the same menu and generation checks, require empty root,
-release the opening press, then a fresh explicit New choice. Stop at any
-unexpected prompt/refusal or overwrite risk. Preserve relative metadata
-and hashes only, require actual title payload beyond SFO/icon, socket quit,
-G40 and cache restoration. Any restored-copy test needs its own later grant
-and support for non-empty profiles.
+No reload, title acceptance of the payload, resumed objective, independent
+scanout or overwrite behavior proven. Next coordinate a separate restore
+grant with Windows: verify the fingerprint, use a disposable copy only
+(never launch against the snapshot or source), same package and fresh
+verified warm clone. Observe initial search/automatic resume or visible
+Continue; stop at the first unsupported choice or write risk. The current
+choice bridge intentionally opts out on existing savedata; an explicit
+Load list would need separately scoped read/selection support. Require
+title read evidence, resumed objective/location and controlled movement,
+then G40, original snapshot hash recheck and cache restoration.
 
 ## Slips
 
