@@ -204,6 +204,25 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+Closed capture-v2 ramp: 82525 exit 1 (14 restart warnings and recovered capture
+081), 82526 socket quit 0. Mac G40 passed. 136 steps, 88 shots. Booth 13.694 FPS.
+Host capture waited 3 s before PNG. No attribution to a specific internal wait yet.
+
+**FLMAC-CAPTURE-V2 warm replay**: one M2 Ultra lift run, same agent, harness,
+player and bounded observer, 720 s + 60 s cleanup. Same lock, hashes, load,
+PIDs, capture recovery and safety rules. Verify expanded store at boot and
+actual matched landmarks. No relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-capture-v2-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-CAPTURE-V2 ramp**: CPU gates closed, 152 Python passed/4 skipped,
 57 front passed, lead 11 close tests passed. Same agent and worktree, single
 M2 Ultra lift diagnostic on host `cfa9737f…`, image `6c67e49c…`, 720 s +

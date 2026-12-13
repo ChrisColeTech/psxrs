@@ -235,3 +235,157 @@ VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.j
   --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
   --env PSXRS_DIAG_MAC_CAPTURE=1
 ```
+
+## Granted diagnostic ramp — 2026-12-12, `2a826350`
+
+Exactly the command above, docs/14:207–222. **One launch, 136/136 steps,
+88/88 in-process 1920×1080 PNGs, 9303 flips, 94 inputs. Player 0, harness
+1, Mac G40 true.** `build/play/20261212-225731-flmac-capture-v2-ramp`,
+508.2 s player duration, no safety trip, forced termination or relaunch.
+`result.json` failed solely on final-log faults: 14 MoltenVK primitive
+restart `VK_ERROR_FEATURE_NOT_PRESENT` warnings and the first 081 no-frame
+reply. All retained. Zero skipped draws. Separately `player.out.txt:5039`
+reported one `VK_INCOMPLETE` cache write error around +463 s. No observed
+device loss, reset, freeze, guest halt report or unresponsive UI.
+
+### Controls and observer
+
+* Same lift CUSA00575 and patch, preflight and v2 export verified. Host,
+  image and manifest SHA-256 matched the proposal before and after. No
+  inherited PSXRS/VK settings, competing player or lock. `run.json` confirms
+  diagnostic opt-in. Patched MoltenVK 1.4.2 psxrs, M2 Ultra. `player.out.txt`
+  368–389: 30,267,636 pipeline-cache bytes loaded in 63 ms; 2560 modules,
+  783 graphics and 67 wave pipelines queued in 543 ms. Two frames in flight,
+  third slots ready (56.2 MB).
+* Observer 82524, harness 82525, player 82526 (parent and executable checked).
+  Launch load 1.87/2.64/3.71, screen sharing, OpenCode, WindowServer,
+  Terminal and Windows App active. Harness load 8–32%; 27/25/24% around
+  346/356/366 s. Observer watched file writes and process exits, checking
+  deadlines independently. It started with 783 known kind-4 files, validated
+  new records and timestamps separately from status, frames and dispatch
+  completions, and credited 359 new keys. Only the harness requested PNGs.
+* All 803 `mac-ctl` records accounted for by ID: 88 full nine-event capture
+  sequences, one seven-event no-frame sequence and four quit events. No
+  timeout, disconnect, abandoned receiver or failed write in these traces.
+  Two stderr records ran into stdout (`:6220` quit reply + `DONE`, `:6222`
+  quit written + boundary). Parsed by fields; a whole-line or `^DONE`
+  reader would miss them. Preserve this as a reporting issue.
+
+### First blocking stage and recovery
+
+Successful capture median / maximum ms: enqueue→dequeue 0.664 / 1.687,
+host→PNG 43.526 / 2229.175, PNG→publish_done 395.528 / 478.303,
+feedback→reply 0.631 / 0.782, enqueue→written 447.709 / 2640.400.
+The first >500 ms host stage was 035 (ID 1461, 1677.242 ms). Longest
+successful host stage was 068 (ID 1781). Captures perturb the run; these
+durations are not all extra frame time.
+
+* `game/run.log:2093–2097`, `steps.jsonl:2184–2189`,
+  `player.out.txt:5685–5719`: 081 request ID 1917 dequeued in 0.818 ms,
+  path 0.096 ms, entered `host` at trace 482.885774 s and reached feedback
+  at 485.886035, **3000.261 ms** later. Error reply was written. No PNG
+  stage. This locates the delay inside `FrontHost::video_frame()`, consistent
+  with the 3 s presenter acquisition limit. `gpu/src/services/host.rs:91–96`
+  also maps a missing surface and readback errors to `None`; no proof of
+  the internal blocking operation, and no evidence of socket queue starvation.
+* Harness status went from 9142 before request to 9145 at spawn +486.29 s,
+  before replacement ID 1919 (467.161 ms host, 408.114 ms PNG, 877.119 ms
+  overall). Recovery reported taken after 1.0 s extra. Flip 9145 ended
+  +483.271, just **before** the request at +483.281; the status advance
+  reflects the harness baseline, not a fresh flip during the failed call.
+  Flip 9146 ended +486.895, after the replacement started. No capture frame
+  ID is supplied by this path.
+* That 3623.582 ms interval contained two dispatch builds ending +484.813
+  and +486.587, 1529.0 and 1629.6 ms (3158.6 ms combined), only 4.94 ms
+  graphics pipeline phase. Both followed named lane refusals (`c83407ff`,
+  `deed60fb`, bindings 10/11: T# type 8 vs compiled plane 9). This is strong
+  overlap evidence, not proof a particular mutex or fence consumed 3 s.
+
+### Route and predeclared timing
+
+Guest pad samples show right stick left at +282.461, up at +286.745 and
+later rightward corrections. Sheets 2–3 show flashlight displacement,
+officer and movement prompt, then forward +346.437–358.475 past the officer
+and booth to the Circle prompt at 034. **Primary 031 reply → 033 request
+matches.** Forward + Circle first seen +361.598, next neutral +367.156.
+035 still shows the prompt, 036 officer, 037–040 neon and red edges,
+042–047 blocked at cargo, 048 facing the boat after right-stick left.
+The shed gap and cooler are not at the prescribed 037/039 landmarks.
+**Reject secondary 035–039 as a matched speed comparison.**
+
+Sheets 5–8: dark transition 051–052; 053–055 still dockside despite
+`street` labels. Another dash, then canoe rack 064, net and boat 065–066.
+Aerial by 067 through the city and Salmon Lake sign, still a tracking shot
+at 084–086; 087–088 street view. No sustained controlled street segment.
+Last pad report: 9304 calls/writes, zero skipped, neutral.
+
+`play_frames` shift +1.736769 s. Whole intervals only, including interior
+captures, FPS = count / summed seconds. Nearest-rank ms; crossing intervals
+shown separately. With fewer than 100 samples p99 is the maximum.
+
+| Spawn cut s | n | FPS | p50 / p95 / p99 / max ms | >100 ms | crossing start/end ms |
+|---|---:|---:|---|---:|---|
+| 031–033 347.890–354.499 | 89 | 13.694 | 73.74 / 81.21 / 97.04 / 97.04 | 0 | 76.99 / 77.26 |
+| Forward hold 346.437–358.475 | 158 | 13.200 | 75.96 / 90.08 / 92.95 / 97.04 | 0 | 69.03 / 89.95 |
+| 035–039 unmatched 364.700–373.916 | 9 | 1.161 | 91.46 / 3760.56 / 3760.56 / 3760.56 | 4 | 89.36 / 4239.15 |
+| 082–086 tracking shot 488.940–498.406 | 80 | 8.556 | 89.59 / 323.22 / 541.97 / 541.97 | 26 | 86.57 / 988.44 |
+
+Primary 6499.210 ms, no module or pipeline creates; all 89 missed 16.67 ms.
+Mean reads/programs/draw pipeline/batch waits 21.68/17.61/4.36/13.72 ms.
+The mixed 140-flip bucket ending +352.333 measured 32.56 ms device busy,
+38.85 idle including 27.24 before full per flip. Even without first-use
+work, the device and submission gaps both exceed budget. Not a speed A/B.
+
+### First-use costs and next recommendation
+
+* First CSV row 8 pipelines, 9302 measured intervals another 1492; close
+  totals 1142 built on graphics workers, zero built at draw, 67 wave boot
+  builds given to dispatch and 291 at dispatch. Those 291 sum to 39,884.9 ms.
+  Assigning logged completions to `(previous end, end]`, all 16 intervals
+  over 1 s had pipeline creates; 11 had wave-bank builds. Combined wall
+  38,303 ms, wave dispatch builds 27,695 ms and graphics pipeline phase
+  5785 ms. These timers may overlap. Not all creates block a frame.
+* From first forward to final capture reply, 1293 whole intervals:
+  165 with pipeline creates consumed 76.63 s; 68 of 69 >250 ms intervals
+  had creates. The 1042 with neither pipeline nor module creates had
+  p50/95/99 76.27/101.30/143.53 ms across mixed scenes. The 035–039 whole
+  rows alone contain 52 pipeline creates, 49 dispatch builds totalling
+  5952.7 ms. The excluded end crossing adds 15 dispatch builds / 3715.6 ms.
+  In the +376.407 bucket, 8807 of 9681 idle ms preceded wave submissions.
+* `wave_bank.rs` serves **both** lane and wave paths. All 357 persisted
+  kind-5 records verified by payload and key digest, 67 pre-existing and
+  290 new by file timestamps. Of the new records, 283 start with storage
+  binding 0 and seven with dynamic storage binding 0 (wave params, then
+  map/status; `wave_lane.rs:109–138`, `wave_run.rs:94–104`). The six
+  longest logged creates total **8752.2 ms**. Each follows a type-8 vs
+  plane-9 refusal and has one new wave-layout record timestamped 1.5–2.5 ms
+  later. Timestamps are circumstantial, not a dispatch-key trace. Do not
+  attribute the entire burst to fallback: 101 of 102 new records timestamped
+  +361–381 s have the lane layout.
+* Recommend one separately granted **warm replay** with the identical
+  diagnostic configuration and verified preload of the expanded store.
+  Check whether the same burst and fallback builds disappear; only compare
+  matched landmarks. Post-run cache 64,269,478 payload bytes, wrapper
+  checksum verified, file SHA-256
+  `68b045cebaaec844560008a08e08308948ee5e25900ac349516a436d83dd23ec`.
+  Next targeted CPU work: correlate `compute_lane_run.rs` refusal with
+  direct vs table T# origin, `compute_lane_for.rs` specialization and
+  `wave_bank.rs` build key/path. Test a type 9→8→9 descriptor change
+  against cached and fresh modules before changing specialization.
+  Preserve validation and wave fallback. For persistent host waits, split
+  gate acquisition from `last_surface`/conversion diagnostics. No stencil
+  or bypass change. Separately format each `mac-ctl` record including LF
+  before writing to reduce mixed stdout/stderr framing.
+
+### Shutdown
+
+Quit 2006 enqueued/dequeued/replied/written at trace
+507.289531/507.290404/507.290427/507.290436 s. `player.out.txt:6220–6223`
+contains `DONE 1 0 0 0 0 0 14018de50 140480f97 4` and backend status 0,
+59,998,953 calls. `game/lift-run.log:3`: `The run ended without a stop.`
+Worker stop and surface destruction at Unix 1797134759.357 (`:6229–6230`).
+`game/run.log:2206–2208` socket quit 507.29 → front detach 507.51 →
+shell closed 507.51 in that order. `report.md:165` and independent replay
+both give Mac G40 true. `quit (quitting)`, no cleanup errors. Observer
+elapsed: player exit +508.292 s, harness exit +580.255 s after reporting.
+All three PIDs verified gone, lock absent.
