@@ -37,6 +37,40 @@ run, same 810 s bounds, owned PID rules and retained package. No policy change.
 
 `py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --label retire-release`
 
+`17b22b6d` 234040-retire-release closed, 58/58, player/harness 0. 100/100
+neon release retirements select 1 interrupt 3; 24.075 ms/flip wait. Every
+predicted next blocker another release within 1 ms. Lead reviewed movement.
+W-FL60-RETIRE exclusive CPU slot: opt-in ordered release prototype. One bus 02
+device fixture after CPU checks; owned cargo/test tree only, 600 s outer:
+
+`PSXRS_VULKAN=1 PSXRS_GPU_BUS=02 PSXRS_QUEUE_RELEASE=1 cargo test --locked -p gpu --lib ordered_release_device -- --nocapture --test-threads=1`
+
+Only after verified readback, ordering and poll completion, clear fixture flags,
+build/relink and run one strict bus 02 lift diagnostic, 810 s outer, same WATCH
+@base, PID and health rules:
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --env PSXRS_QUEUE_RELEASE=1 --label retire-queued`
+
+`f5d342ea`: both queued-release grants above cancelled unused. Readable imports
+can reject guest writes. CPU watch forwarding medians 319→53 / 433→58 ns
+for 12/20 allowed looks, not frame results. W-FL60-RETIRE exclusive CPU slot:
+default-deny GuestAccess and Windows lift authorization/lifetime proof. Mac
+confirmed no overlap. No GPU or game launches under this grant.
+
+`e9fb6b84` CPU polling and revoke tests passed. W-FL60-RETIRE follow-up:
+after lead gate, exclusive CPU slot, then one bus 02 lift diagnostic for
+exact control words and nonmutating permission coverage. Ordinary publication,
+no checked or queued release flag. Same WATCH @base, strict supervision, PID
+and health rules, 810 s outer.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --label retire-coverage`
+
+Lead accepted through `f5d342ea` (4/4 CI). Diagnostic `234040` lift host
+ff0610f6 / image f3bb72d8, F6 7510 paired, zero unpaired; shown 16.62 walking
+and 7.61 neon FPS before forwarding changes. Independent checks at `e9fb6b84`:
+8469 GPU/OS/CLI tests, package formatting and workspace Clippy passed. Hold
+checked publication for review of failure propagation during oldest-run reuse.
+
 ### W-FL60-WATCH — Windows lift, base `28c98ed4`
 
 `D:\Projects\psxrs-fl60`, `wave-fl60-watch`, retained local First Light package.
