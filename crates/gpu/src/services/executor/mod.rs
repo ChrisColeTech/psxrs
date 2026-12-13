@@ -135,7 +135,7 @@ impl Executor {
         for packet in pm4::packets(words) {
             let size = packet.as_ref().map_or(0, |(_, packet)| packet.size());
             let ran = packet.and_then(|(offset, packet)| {
-                self.packet((offset, packet), memory, renderer, depth)
+                self.packet((offset, words[offset], packet), memory, renderer, depth)
             });
             if let Err(error) = ran {
                 // A buffer inside this one has its own entry; this one goes on after it.
@@ -151,7 +151,7 @@ impl Executor {
 
     fn packet(
         &mut self,
-        (offset, packet): (usize, Packet<'_>),
+        (offset, header, packet): (usize, u32, Packet<'_>),
         memory: &Ordered<'_>,
         renderer: &mut dyn Renderer,
         depth: u32,
@@ -174,7 +174,7 @@ impl Executor {
                 body,
                 ..
             } => self
-                .measured(opcode, predicated, body, memory, renderer)
+                .measured((opcode, header), predicated, body, memory, renderer)
                 .map_err(|error| match error {
                     Error::Command { reason, .. } => at(reason),
                     other => at(other.to_string()),

@@ -62,12 +62,6 @@ impl Executor {
         if opcode == RELEASE_MEMORY && checked_release::land(body, memory, renderer)? {
             return Ok(());
         }
-        if opcode == RELEASE_MEMORY
-            && release::enabled()
-            && let Some((address, bytes)) = written(opcode, body)
-        {
-            release::begin(body[1], address, bytes, memory.deferred_at(address, bytes));
-        }
         if !matches!(opcode, DISPATCH_DIRECT | NOP) && registers.is_none() {
             renderer.dispatches_done()?;
         }

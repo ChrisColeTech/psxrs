@@ -6,6 +6,30 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
+fn raw_unused_bits_and_wait_class_survive_aggregation() {
+    let body = [0x62f, 0x2300_0000, 4, 8, 99, 0xdead_beef];
+    for waits in [0, 1] {
+        begin(body[1], 4, 4, "empty");
+        coverage(0xc005_4982, &body, "readonly");
+        measured(504, ("ReleaseMem", "write", "any"), waits, Duration::ZERO);
+        TRACE.with_borrow_mut(|trace| {
+            let r = trace.current.take().unwrap();
+            assert_eq!(
+                r.class.controls,
+                "c0054982/0000062f/23000000/00000008/deadbeef"
+            );
+            assert_eq!(r.class.rights, "readonly");
+            trace.buckets.add(r);
+        });
+    }
+    TRACE.with_borrow_mut(|trace| {
+        let line = trace.buckets.line();
+        assert!(line.contains("readonly 0 "));
+        assert!(line.contains("readonly 1 "));
+    });
+}
+
+#[test]
 fn exact_width_import_and_queue_overlap_belong_to_the_initiating_release() {
     let at = 0x1_0000_0004;
     begin(2 << 29 | 3 << 24, at, 8, "apart");
