@@ -1,12 +1,10 @@
 //! The popup never borrows the parent's message-loop State, even on synchronous repaint.
 use super::card::Layout;
-use crate::constants::choice as words;
 use crate::model::{VideoFrame, host::ChoicePrompt};
 use std::cell::{Cell, RefCell};
 use std::{ptr, rc::Rc};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::*;
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -20,15 +18,15 @@ struct Paint {
 pub(super) struct Popup {
     hwnd: HWND,
     paint: Rc<Paint>,
-    position: Option<(i32, i32, Layout)>,
+    owner: HWND,
+    position: Option<(i32, i32, Layout, u64, usize)>,
     pub client: (u32, u32),
 }
 
 impl Popup {
     pub fn create(owner: HWND) -> Option<Self> {
         let paint = Rc::new(Paint::default());
-        let name: Vec<_> = words::CLASS.encode_utf16().chain([0]).collect();
-        // SAFETY: owner is live, name lives through creation. Attach the paint state only
+        // SAFETY: owner is live. Attach the paint state only
         // after creation, with a dedicated strong reference until WM_NCDESTROY.
         unsafe {
             let mut rect = RECT::default();
@@ -37,34 +35,7 @@ impl Popup {
             {
                 return None;
             }
-            let instance = GetModuleHandleW(ptr::null());
-            let class = WNDCLASSW {
-                lpfnWndProc: Some(procedure),
-                hInstance: instance,
-                lpszClassName: name.as_ptr(),
-                hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
-                ..std::mem::zeroed()
-            };
-            if RegisterClassW(&class) == 0 {
-                return None;
-            }
-            let hwnd = CreateWindowExW(
-                WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
-                name.as_ptr(),
-                ptr::null(),
-                WS_POPUP,
-                0,
-                0,
-                0,
-                0,
-                owner,
-                ptr::null_mut(),
-                instance,
-                ptr::null(),
-            );
-            if hwnd.is_null() {
-                return None;
-            }
+            let hwnd = super::window_class::create(owner)?;
             let data = Rc::into_raw(paint.clone());
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, data as isize);
             if GetWindowLongPtrW(hwnd, GWLP_USERDATA) != data as isize {
@@ -74,6 +45,7 @@ impl Popup {
             }
             Some(Self {
                 hwnd,
+                owner,
                 paint,
                 position: None,
                 client: (0, 0),
@@ -89,15 +61,29 @@ impl Popup {
         self.paint.painted.set(false);
     }
 
+    pub fn ready(&self) -> bool {
+        // SAFETY: these queries do not dispatch input or dereference the stored pointer.
+        unsafe {
+            !self.paint.closed.get()
+                && self.paint.painted.get()
+                && self.position.is_some()
+                && IsWindowVisible(self.hwnd) != 0
+                && IsWindowVisible(self.owner) != 0
+                && IsIconic(self.owner) == 0
+                && GetWindow(self.hwnd, GW_OWNER) == self.owner
+                && GetWindowLongPtrW(self.hwnd, GWLP_USERDATA) == Rc::as_ptr(&self.paint) as isize
+        }
+    }
+
     pub fn image(&self) -> Option<std::cell::Ref<'_, VideoFrame>> {
-        if self.paint.closed.get() || !self.paint.painted.get() {
+        if !self.ready() {
             return None;
         }
         std::cell::Ref::filter_map(self.paint.image.borrow(), Option::as_ref).ok()
     }
 
     pub fn display(&mut self, owner: HWND, prompt: &ChoicePrompt, row: usize) -> Option<bool> {
-        if self.paint.closed.get() {
+        if self.paint.closed.get() || owner != self.owner {
             return None;
         }
         // SAFETY: both handles belong to this UI thread; queries write only local structs.
@@ -120,9 +106,10 @@ impl Popup {
             let x = origin.x + (w - layout.width) / 2;
             let y = origin.y + (h - layout.height) / 2;
             self.client = (w as u32, h as u32);
-            if self.position != Some((x, y, layout)) {
-                self.paint.image.replace(Some(layout.draw(prompt, row)?));
+            let position = Some((x, y, layout, prompt.generation, row));
+            if self.position != position {
                 self.paint.painted.set(false);
+                self.paint.image.replace(Some(layout.draw(prompt, row)?));
                 let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_NOZORDER;
                 if SetWindowPos(
                     self.hwnd,
@@ -136,11 +123,11 @@ impl Popup {
                 {
                     return None;
                 }
-                self.position = Some((x, y, layout));
+                self.position = position;
                 InvalidateRect(self.hwnd, ptr::null(), 0);
                 UpdateWindow(self.hwnd);
             }
-            (self.paint.painted.get() && IsWindowVisible(self.hwnd) != 0).then_some(true)
+            self.ready().then_some(true)
         }
     }
 }
@@ -154,7 +141,12 @@ impl Drop for Popup {
     }
 }
 
-unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+pub(super) unsafe extern "system" fn procedure(
+    hwnd: HWND,
+    msg: u32,
+    w: WPARAM,
+    l: LPARAM,
+) -> LRESULT {
     // SAFETY: creation supplies a live Rc allocation; window ownership ends in WM_NCDESTROY.
     unsafe {
         let data = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Paint;
@@ -169,7 +161,12 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
                     EndPaint(hwnd, &ps);
                     return 0;
                 }
-                WM_PRINT | WM_PRINTCLIENT => return blit(paint, w as HDC) as isize,
+                WM_PRINT | WM_PRINTCLIENT => {
+                    let printed = blit(paint, w as HDC);
+                    #[cfg(test)]
+                    eprintln!("popup={hwnd:p} print message={msg:#x} blit={printed}");
+                    return printed as isize;
+                }
                 WM_NCDESTROY => {
                     paint.closed.set(true);
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
@@ -189,3 +186,7 @@ fn blit(paint: &Paint, dc: HDC) -> bool {
         .as_ref()
         .is_some_and(|frame| super::card::blit(frame, dc))
 }
+
+#[cfg(test)]
+#[path = "../tests/choice_popup.rs"]
+mod tests;

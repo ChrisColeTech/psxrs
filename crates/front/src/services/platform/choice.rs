@@ -3,6 +3,7 @@ mod capture;
 mod card;
 mod input;
 mod popup;
+mod window_class;
 
 use super::{closing, message_loop::State, presses};
 use crate::constants::choice as words;
@@ -79,6 +80,12 @@ pub(super) fn poll(state: &mut State<'_>) {
     }
     let next = state.host.choice_prompt();
     if state.choice.prompt == next {
+        if state.choice.visible
+            && let Some(popup) = &state.choice.popup
+            && !popup.ready()
+        {
+            failed(state);
+        }
         return;
     }
     state.choice.hide();
@@ -92,7 +99,7 @@ pub(super) fn poll(state: &mut State<'_>) {
 /// Run on the normal timer, after closing has first refusal. Never acquire the presenter.
 pub(super) fn display(hwnd: HWND, state: &mut State<'_>) {
     poll(state);
-    if state.help {
+    if state.help || state.close_started.is_some() {
         state.choice.hide();
         return;
     }
@@ -105,12 +112,14 @@ pub(super) fn display(hwnd: HWND, state: &mut State<'_>) {
     match result {
         Some(true) => choice.visible = true,
         Some(false) => choice.hide(),
-        None => {
-            state.session.logger.line(words::FAILED);
-            state.error = Some(words::FAILED.to_owned());
-            closing::request(state);
-        }
+        None => failed(state),
     }
+}
+
+fn failed(state: &mut State<'_>) {
+    state.session.logger.line(words::FAILED);
+    state.error = Some(words::FAILED.to_owned());
+    closing::request(state);
 }
 
 /// Only a painted generation, after a whole input drain and neutral edges, may be answered.

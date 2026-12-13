@@ -232,3 +232,43 @@ The shared API suffices. This checkout contains its defaults; connection to the 
 RunHost and pad history is Studio's work. No live popup, presentation, save file or
 reload claimed. Next gate is the separately granted window fixture and then the
 post-integration sequence above.
+
+### Return at 479b5166 — repeat creation and live readiness
+
+Fix repeat class registration by checking the existing module and procedure, and verify
+the current painted popup before accepting input. Include generation/row in redraw state.
+Expected files: `choice.rs`, `choice/{popup,input,window_class}.rs`, focused Win32 tests
+and this document. Default CPU gates as above only after lead Clippy exits. One separate
+120 s grant with `PSXRS_CHOICE_WINDOW_TEST=1`: `cargo test --locked -p front --lib
+choice_popup_window -- --test-threads=1 --nocapture`. Verify inactive owner and popup twice,
+PID, PrintWindow, repaint, hide and teardown. No Vulkan/game. No automatic retries.
+
+### Return results — Dec 13, Win32 only (neither lift nor native launched)
+
+The class outlives its HWND. On ERROR_CLASS_ALREADY_EXISTS, look up the local class
+and require the expected module, procedure, style and extra storage. A new CPU test
+rejects another module or procedure. The popup cache key now includes generation and
+row. Poll checks current paint success, owner, visibility and attached data before input;
+unexpected loss closes without answering. Capture checks the same readiness.
+
+After lead release, the four CPU gates above passed (600 s each, exit 0): front
+46 unit including the disabled window guard + 23 integration, fmt check, all-target
+Clippy with warnings denied, CLI style 2/2. New tests had no pre-fix run.
+
+Single fixture command above, 120 s outer. WTS session 1 rdp-tcp#7 active, input
+desktop opened and closed, foreground present; no owner game found. Both 5090s OK,
+code 0, utilization 0%, llama-server PID 73168 present. RDP display, both physical
+display_active flags disabled; no bus-specific scanout claim. CIM event subscription
+failed before setting the opt-in or starting Cargo. Logged PIDs via process observation
+instead. One Cargo launch, PIDs 75160 and 79472, cached build, front PID 75692.
+**Exit 101**, test 0.08 s. All three PIDs absent afterward, opt-in cleared.
+
+At 96 DPI the hidden opt-out popup was destroyed and a second popup created and
+painted. PID, owner, inactive/non-topmost style, focus and visibility checks passed.
+Owner PrintWindow returned 960×640. The popup PrintWindow call succeeded with expected
+dimensions but returned uniform BGR (tests/choice_popup.rs:47 at run time). Cause
+unknown. The test stopped before equality, row/generation changes, forced paint loss,
+hide, lifecycle assertions or the second visible cycle. No retry. For a renewed grant
+the fixture now requests PW_CLIENTONLY without the full-content flag and logs print
+callbacks, first pixel and mismatch count. Nonuniform and exact BGR assertions remain.
+CPU gates above repeated after that change with opt-in absent. Live result outstanding.
