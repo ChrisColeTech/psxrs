@@ -204,6 +204,12 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-HISTORY-VERIFY closed**: release 90977 exit 0, observer 91009 exit 0,
+harness 91010 exit 1, player 91011 SIGABRT, sample 91052 exit 0. All gone.
+136 steps, 88 captures, 9742 flips. Surface detached, runtime still in guest
+clock loop during sample. Close deadline expired. Different route; no verdict
+on original 9117 stall. See FLMAC-HISTORY.md for sample and limitations.
+
 **FLMAC-HISTORY-VERIFY**: isolated original `17f90755` baseline plus history
 correction only. Sequential release build (600 s), then one M2 Ultra lift
 verification, 720 s + 60 s cleanup. Agent owns harness, player and bounded
