@@ -102,6 +102,16 @@ under GPU services and `docs/waves/FL60-LEND.md`. Sole CPU gate:
 package or production edits. Require both schedules and sticky first error;
 stop and return if a production seam is needed.
 
+Accepted `e2822f55`: test-only change. Lead reran 17/17 parallel and
+17/17 serial, full `cargo test --locked -p gpu` exited 0 (library 836
+passed, 3 ignored), 13 package fmt checks and workspace all-target
+Clippy with warnings denied passed. Three refusing handoffs now check
+exact cause if early and at repeated drains. Channel rendezvous verifies
+overlap. The separate 100 ms negative probe cannot alone prove entry
+into drain; read counters and completed joins check the resulting order.
+No local reproduction of the original Mac scheduling window. Cross-host
+CI pending; no production changes or gameplay measurements.
+
 ### W-FL60-RETIRE — Windows lift, base `02515a0d`
 
 WATCH merged. Reuse `D:\Projects\psxrs-fl60` on `wave-fl60-retire` with
