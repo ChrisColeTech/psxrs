@@ -9,7 +9,10 @@ use ash::vk::{self, Handle};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 pub(super) struct Fence {
+    #[cfg(not(test))]
     context: Arc<Context>,
+    #[cfg(test)]
+    context: fence_tests::Owner,
     pub handle: vk::Fence,
     state: Mutex<State>,
     /// Whose fence proves this generation: work joined with others' into one submission
@@ -29,11 +32,14 @@ enum Proxy {
 }
 
 impl Fence {
-    pub fn waited(&self) -> Result<std::time::Duration, Error> {
+    fn state(&self) -> Result<std::sync::MutexGuard<'_, State>, Error> {
         self.state
             .lock()
-            .map(|state| state.waited)
             .map_err(|_| Error::Driver(words::LOCK.into()))
+    }
+
+    pub fn waited(&self) -> Result<std::time::Duration, Error> {
+        Ok(self.state()?.waited)
     }
 
     pub fn create(context: &Arc<Context>) -> Result<Arc<Self>, Error> {
@@ -45,7 +51,10 @@ impl Fence {
         }
         .map_err(|error| vk_error("fence creation", error))?;
         Ok(Arc::new(Self {
+            #[cfg(not(test))]
             context: Arc::clone(context),
+            #[cfg(test)]
+            context: fence_tests::Owner::Device(Arc::clone(context)),
             handle,
             state: Mutex::new(State::default()),
             proxy: Mutex::new(Proxy::Own),
@@ -59,14 +68,6 @@ impl Fence {
     }
 
     /// This generation is proved by `last`'s generation (its own fence when `None`).
-    /// Whether the generation last armed is proved by another's fence (joined before it).
-    #[cfg(test)]
-    pub fn by_other(&self) -> bool {
-        self.proxy
-            .lock()
-            .is_ok_and(|proxy| matches!(*proxy, Proxy::Other(..)))
-    }
-
     pub fn joined_to(&self, last: Option<(Arc<Fence>, u64)>) {
         let proxy = last.map_or(Proxy::Own, |(fence, serial)| Proxy::Other(fence, serial));
         *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = proxy;
@@ -83,6 +84,8 @@ impl Fence {
         let proxy = self.proxy.lock().unwrap_or_else(PoisonError::into_inner);
         // One the submit thread holds is sent once it knows a thread waits.
         let _waiting = matches!(*proxy, Proxy::Pending).then(super::command_waiters::waiting);
+        #[cfg(test)]
+        self.context.observe(&proxy);
         let named = self
             .joined
             .wait_while(proxy, |it| matches!(it, Proxy::Pending));
@@ -91,12 +94,13 @@ impl Fence {
 
     pub fn arm(self: &Arc<Self>) -> Result<(Done, probe::Proof), Error> {
         let tracing = probe::enabled();
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| Error::Driver(words::LOCK.into()))?;
+        let mut state = self.state()?;
         let serial = state.arm(|| {
             *self.proxy.lock().unwrap_or_else(PoisonError::into_inner) = Proxy::Own;
+            #[cfg(test)]
+            if matches!(self.context, fence_tests::Owner::Cpu(_)) {
+                return Ok(());
+            }
             // SAFETY: the prior generation completed, and every waiter holds this mutex.
             unsafe { self.context.device.reset_fences(&[self.handle]) }
                 .map_err(|error| vk_error("fence reset", error))
@@ -112,14 +116,12 @@ impl Fence {
     }
 
     fn wait(&self, serial: u64) -> Result<(), Error> {
-        let mut state = self
-            .state
-            .lock()
-            .map_err(|_| Error::Driver(words::LOCK.into()))?;
-        let proxy = self.proxy();
+        let mut state = self.state()?;
         let proof = state.proof();
-        state.wait(serial, || match proxy {
+        state.wait(serial, || match self.proxy() {
             Proxy::Other(fence, serial) => fence.wait(serial),
+            #[cfg(test)]
+            Proxy::Own if let fence_tests::Owner::Cpu(cpu) = &self.context => cpu.wait(),
             // SAFETY: this generation was submitted; mutex excludes reset and other waiters.
             Proxy::Own | Proxy::Pending => unsafe {
                 self.context
@@ -162,6 +164,8 @@ impl Fence {
         state.poll(serial, || match proxy {
             Proxy::Other(fence, serial) => fence.outcome(serial),
             Proxy::Pending => Outcome::Pending,
+            #[cfg(test)]
+            Proxy::Own if let fence_tests::Owner::Cpu(cpu) = &self.context => cpu.poll(),
             Proxy::Own => {
                 // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile.
                 // An error is not "signalled": the next `wait` reports it.
@@ -176,6 +180,10 @@ impl Fence {
 
 impl Drop for Fence {
     fn drop(&mut self) {
+        #[cfg(test)]
+        if matches!(self.context, fence_tests::Owner::Cpu(_)) {
+            return;
+        }
         let safe = self.state.get_mut().is_ok_and(|state| state.idle());
         if !safe {
             // Keep the device alive with the uncertain fence until process exit.
@@ -186,3 +194,7 @@ impl Drop for Fence {
         unsafe { self.context.device.destroy_fence(self.handle, None) };
     }
 }
+
+#[cfg(test)]
+#[path = "tests/fence_wait.rs"]
+mod fence_tests;

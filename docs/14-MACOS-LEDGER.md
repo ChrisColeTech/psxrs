@@ -204,6 +204,26 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-FENCE Mac CPU verification closed.** Lead reruns 21217 debug and
+21224 release passed 24 each, 21226 full GPU crate 8142 passed, fmt 21436
+and full `cargo clippy --all-targets -- -D warnings` 21440 exited 0.
+Confirmed lazy proxy resolution under the generation guard and failure
+precedence. Current wait timing now includes proxy assignment. No device
+or historical stall conclusion; Windows verification pending.
+
+**FLMAC-FENCE**: separate `macos` base `aa71eb45`, S.1 / Windows Z.
+Same Studio implementer, CPU only. Sequential 600 s gates, record PIDs and
+evidence in `docs/waves/FLMAC-FENCE.md`. No GPU, game or dump opt-ins.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib fence -- --test-threads=1
+cargo test --release --locked -p gpu --lib fence -- --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 **FLMAC-LANE-PROOF closed**: observer 87321 exit 0, harness 87322 exit 1
 (14 primitive restart warnings), player 87323 exit 0, G40 passed. All six
 hashes recorded both shapes: 905 records, 12 preloaded acquisitions, 893
