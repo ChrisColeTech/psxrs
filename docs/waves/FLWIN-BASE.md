@@ -1265,3 +1265,9 @@ failure and diagnose. No other Mac changes.
   within a hold; at least one second between expiry and game capture.
   Compare first 2–11 s after confirmed down per leg (also 14–23 s
   for long holds if valid), never combine different view classes.
+  Prepare `scripts/play_fl60_legs.py` offline selection and synthetic
+  cases in test_play_fl60.py so the same clock and exclusion rules apply
+  to each arm; still require visual and game-log release review separately.
+  `py -m unittest discover -s scripts -p test_play_fl60.py` 21336→31228
+  4 pass (60 s), including repeated command timestamps, overlapping
+  capture and missing acknowledgement rejection.

@@ -5,6 +5,19 @@ import play
 
 
 class MovementProbe(unittest.TestCase):
+    def test_repeated_holds_use_distinct_acknowledgements_and_reject_capture_overlap(self):
+        from play_fl60_legs import windows
+        hold = dict(ctl='press Circle+LUp~28', reply='pressed Circle')
+        rows = [dict(ctl='press Cross~4'), dict(ctl='press LUp~12', reply='pressed left', t=10),
+                dict(hold, t=33), dict(hold, t=65)]
+        spans = list(windows(rows, [(24, 25)]))
+        self.assertEqual([(lo, hi) for _, _, lo, hi in spans],
+                         [(12, 21), (35, 44), (47, 56), (67, 76), (79, 88)])
+        with self.assertRaises(ValueError):
+            list(windows(rows, [(34, 45)]))
+        with self.assertRaises(ValueError):
+            list(windows(rows + [dict(hold, t=96, reply='error')], []))
+
     def test_speed_has_capture_free_legs_bracketed_by_landmarks(self):
         routes = play.load_scenarios()
         route = routes['fl60-speed']
