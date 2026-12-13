@@ -15,12 +15,14 @@ use os::{GuestAccess, RegistryError};
 
 use crate::constants::{PREPARE_SCRATCH_BYTES, PROGRAM_WATCH_BYTES};
 use crate::model::Error;
-use crate::services::kept::Kept;
 use crate::services::measured::{Span, spent};
 use crate::services::watch_check::{self, Watching};
 
+#[path = "draw_lru.rs"]
+mod draw_lru;
 #[path = "source_miss.rs"]
 mod miss;
+use draw_lru::Store;
 use miss::Reason;
 pub(super) use miss::{Kind, Trace};
 
@@ -70,7 +72,7 @@ impl<T> Source<T> {
 }
 
 /// Values by the address that they were made from.
-pub(super) struct Sources<T>(Kept<u64, Source<T>>, Vec<u8>, Option<Box<Trace>>);
+pub(super) struct Sources<T>(Store<Source<T>>, Vec<u8>, Option<Box<Trace>>);
 
 /// Guest memory that notes each read.
 struct Noting<'a, const COUNT: bool> {
@@ -134,11 +136,12 @@ impl<T> Sources<T> {
 
     #[cfg(test)]
     pub fn new(limit: usize) -> Self {
-        Self(Kept::new(limit), Vec::new(), None)
+        Self(Store::select(limit, &Kind::Draw, None), Vec::new(), None)
     }
 
     pub fn configured(limit: usize, kind: Kind) -> Self {
-        Self(Kept::new(limit), Vec::new(), Trace::configured(kind))
+        let store = Store::configured(limit, &kind);
+        Self(store, Vec::new(), Trace::configured(kind))
     }
 
     /// The kept value when everything read for it is unchanged, or a new one from `make`,
@@ -160,7 +163,7 @@ impl<T> Sources<T> {
             Some(trace) => trace.rebuild(&mut self.0, address, reason, memory, make)?,
             None => {
                 let (source, _) = rebuild::<false, T>(memory, make);
-                self.0.add(address, source?)
+                self.0.add_observed(address, source?, None)
             }
         };
         Ok(Arc::clone(&source.value))
