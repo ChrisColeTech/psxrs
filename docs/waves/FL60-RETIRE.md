@@ -662,3 +662,182 @@ if warranted. Analysis/edits until lead releases CPU by message. Then
 CPU gates, release/relink existing warm package and one ledger-approved
 supervised bus 02 `retire-coverage` lift run, 810 s outer, diagnostics
 only. Check movement, workload, exits, driver health and capture evidence.
+
+### Retire coverage — Windows lift, CUSA00575, d4fe53f8
+
+Plan `723b3c2f`, fault retention `a1b44b4f`, nonblocking snapshot
+`0655ae2c`, packet attribution `d4fe53f8`.
+
+**Error audit.** The old `retire()` wrapper missed the fallback in
+`oldest()`. `retire_now` clears the shared status before returning the
+error. Remember the first failure at the full-retirement boundary and
+at oldest reclamation (including `take_oldest`, timed or not), and
+also on checking submit replies. A watch can retire between the first
+submission check and finish while the fence is waited outside the
+flight lock. After finish and earlier labels the checked path now
+requires no remembered failure and no remaining submission. Ordinary
+host publication is unchanged. Injected tests cover first error across
+empty success and later failure, and a failure on this second check;
+no live device failure was injected.
+
+**Forwarding.** `lift_protocol/run.rs` clones the Windows `Access`
+into `GuestMemory`; `lift_run::registry` attaches it to graphics.
+`graphics/host_calls.rs` sends `active.memory` to `submit_ahead`,
+`run_buffers` gives it to `begin_submission`, and `Ordered::carrying`
+retains it in `memory.memory`. `Describing` wraps the renderer. Asking
+`Ordered` as a `GuestAccess` would take the unsupported default; the
+executor asks the underlying object, just like checked preparation.
+Neither renderer `Noting` nor GFX10 `Checked` wraps this lookup.
+`Observed` forwards the device-side submission check.
+
+**Counters.** Begin at measured packet entry, before `reads_done`,
+including nested and paired streams. After the gap field and before
+the six totals, add `header/event/control/address_hi/tail... rights
+waited next`. Hex, full type-3 header (including length and low bits),
+both whole control words, high address, and every word past data-low,
+including unused data-high. Also include unused low data for selects
+0/3/4. Low destination residue as before. `waited` means at least
+one actual `wait_sent` call, not a threshold on elapsed time. `next`
+is the next observed release's snapshot for a matching checked body,
+`other` for a different body, absent at end. No claim that it can
+legally pass intervening work.
+
+`eligible` is a **sample**, not authority: aligned, in bounds,
+active mirror, explicit protection covers all four bytes with write
+access, ready tracking, mapped/plain page and a covering mirrored
+section at current log generation. `try_lock` rights, `try_read`
+mirror, observe stripe busy twice. No ticket, mapping operation,
+stripe acquisition, query of guest bytes, refresh or wait. Busy,
+changing and untracked are unknown. Separate observations can race;
+the lifetime gate and final revalidation remain necessary.
+
+**Gates.** After lead release; no inherited PSXRS variables,
+`PYTHONDONTWRITEBYTECODE=1`. All commands below exited 0. Added tests
+with the change, no pre-change red run. Shell → cargo, 600 s bounds:
+
+- `PSXRS_DIAG_RETIRES=1 cargo test --locked -p gpu -p os -p cli
+  --lib --bins --quiet -- wave_release wave_stream wave_retire
+  checked_release word_snapshot guest_access::release executor::operation`
+  71752 → 66404; after second check, same plus `PSXRS_LIFT_PROBE=1`
+  and `--nocapture --test-threads=1` 71360 → 75256, CPU lift runner
+  74756. Each CLI 4, GPU 25, OS 1 passed; Vulkan fixture skipped.
+  Raw unused bits and wait split, busy/partial/read-only and GPU
+  write rights, actual mirror eligibility with no ticket backend,
+  clean stamp preserved, revoke and unmap observed.
+- `cargo fmt -p cli -p gpu -p os` 68920; final gpu fmt and individual
+  `cargo fmt -p <crate> --check` for all three 64652 (120 s).
+  `cargo test --locked -p cli --test style --quiet` 68856 → 68676
+  (2 pass), `cargo clippy --locked --workspace --all-targets -- -D
+  warnings` 68856 → 73308. Diff check from e9fb6b84 clean.
+- `cargo build --release -p cli --locked` 68144 → 64452 (1800 s),
+  `target/release/psxrs-build.exe relink --outdir target/packages/fl60
+  -o FirstLight --machine` 9456 → 50488 (900 s). Saved prior host
+  FF0610F6… as `target/fl60-retire-release.exe`. 6310 module bins,
+  unchanged image and pipeline cache, manifest updated by relink
+  (includes runner hash). CLI = player. SHA256 host, image, manifest,
+  pre-play pipeline cache:
+
+      910206F197FF64675FBE1D9136C5198E5E75863034ADDE5B1C42274043E44B38
+      F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+      178A85CF92993C5729B113CE2B04B77C3C9A62229C089322A87945F99184FF13
+      12A7320F8F40D70D6BB255A4E467D89C51F3848DB119113EF3440C2AD4AB27E8
+
+### 00:34:43 `build/play/20261213-003443-retire-coverage`
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --label retire-coverage`
+(810 s). Ordinary path, no checked/queue switches, no discovery, frames
+ahead off. pwsh 71824 (conhost 39988) → py 71660 → Python 71980 →
+FirstLight 75052 → lift-image 50600 and conhost 38036. Verified player
+path, shared sections and bus 02 by log and nvidia-smi +7 s. Two Chrome
+processes on 02 before launch, 66 MiB 0%, both controllers code 0,
+latest 153/4101 records 11796/11797 before launch.
+
+408.1 s, 58/58, 32 captures, quit, harness/player/lift 0. CPU load
+7/19.1/25% low/mean/high. No runtime faults, cleanup errors, reported
+leaks or unpaired F6 (8876 paired). Presentation detached +53 ms,
+DestroyWindow true +162 ms. Recorded PIDs gone, 02 idle 47 MiB,
+controllers code 0, no new System 153/4101. Run metadata and post-run
+host/image/manifest hashes matched above. `player.out.txt` and
+`report.json` SHA256:
+
+    9A2DFBFA04F56C38E8F015C0643FBE42D9FE8B7C1D54A7752E406A5F05A2C095
+    29EC0866FD64353316DF3CC023AEF8FC009D096B0CB113FF1A854FDC6836967F
+
+`PrintWindow` Python 68308/71364/74612, HWND 43386070 owned by
+75052 at 027/029/031. Reviewed `legs.jpg` including all three:
+move prompt 024–028, moved past booth to Circle prompt 029–030,
+green rack and ESCAPE DOCKS 031–032. LUp 364.46–376.45, Circle+LUp
+387.72–399.72 front seconds, neutral right stick and both releases.
+Offline `py -c` local fl60-review with retire glob 50288 and
+`py <temp>/fl60_cov.py` 71432, `py -c` width/residue cross-check
+32312 (30 s each, 0). 337 wave pairs
+validated, none new, 337 built at boot, one 0.3 ms creation at
++19.35 s, no movement-window builds.
+
+`play_fl60_legs` seconds 2–11, capture-free. Diagnostic, not a speed arm.
+
+| Hold | harness s | guest n/FPS | p50/p95/p99 ms | shown n/s/FPS |
+|---|---|---|---|---|
+| Walk |366.53–375.53|158/17.627|57.234/60.398/67.350|126/7.1/17.746|
+| Neon |389.78–398.78|72/8.116|114.543/205.725/263.895|56/7.2/7.778|
+
+Spawn Unix 1797140083.8932421, frame origin 1797140084999 ms.
+Same complete 250 ms buckets and flip-end denominator as above.
+
+| Hold | [a,b) Unix ms | ends | reads / read looks / programs / batch waits ms per flip | descriptor MB |
+|---|---|---:|---|---:|
+| Walk |1797140450500–1797140459250|154|26.074/18.152/18.122/5.818|1.403|
+| Neon |1797140473750–1797140482500|70|36.641/24.026/34.584/9.122|2.067|
+
+**Applicability.** Every one of 75,798 releases was
+`c0054902/0000062f/23000000/00000008/00000000` (header, event,
+control, high address, unused high data), select 1 interrupt 3,
+four bytes, address mod 8 zero. This matches the exact checked
+body, including unused fields. All **191/191** waited releases were
+snapshot eligible, mapped, deferred empty, follows, no queued overlap.
+189 wave reads-any (2409.1216 ms), two bounded (0.3161 ms).
+Nonwaiting: 75,604 eligible, three rights-busy unknown, zero denied
+or unsupported. Per-bucket calls/waits/ns reconcile exactly to the
+original ReleaseMem retire rows (191/2223/2409437700), no errors.
+
+- Walk: 1131 eligible nonwaiting, zero waited. Draw looks retired
+  309 times, 96.0093 ms wait (0.623 ms/flip); oldest 23, 0.0452 ms.
+- Neon: 1775 eligible nonwaiting, **91 eligible waited** across all
+  35 buckets. All direct host writes against wave reads-any; 980
+  waits, **1600.2637 ms = 22.861 ms/flip**. Separate cleanup 16.4785
+  and notifications 25.9203 ms. Draw looks 71 retirements, 0.9867 ms
+  wait; oldest 92, 0.1268 ms. These scopes are not additive with
+  frame times or batch waits.
+
+| Neon next packet | predicted blocker | releases | waits | wait ms | work packets |
+|---|---|---:|---:|---:|---:|
+| ReleaseMem | eligible release <100 µs |33|443|722.3751|0|
+| WaitRegMem target met | eligible release <100 µs |26|128|193.0755|26|
+| WaitRegMem target met | eligible release 100–999 µs |32|409|684.8131|32|
+
+**Decision.** High applicability, but zero observed independent work
+packets before the next release or target wait. For 45.1% of wait
+time another eligible release immediately follows; grouping consecutive
+labels could share a drain but cannot erase the first GPU wait. For
+54.9% the next packet consumes the released word before the only
+dispatch. Today's met result follows ordinary publication. It proves
+neither the old word satisfied the mask nor the dispatch is independent.
+All predicted next blockers are another reads-any host write within
+1 ms *after* retirement, not a measure of slack. Raw guest polling is
+unobserved. Do not enable synchronous checked publication as a speed
+change or queue speculative success. Reopen overlap only with isolated
+submission status, fault-safe ordered publication and evidence of
+independent work or shorter actual upstream GPU execution.
+
+**Next target.** Walking read looks cost 18.15 ms/flip with no
+ReleaseMem wait. Split `measured/read_kinds.rs` LOOKS into batch,
+texture, lone and program look calls/time, then separate `Ordered`
+hazards, tracker lock contention, push query and stamp recording on
+the same windows. The adjacent 10 s group ending 1797140465442 has
+566017 draws, 38362 dispatches, 164 presents and 4998 ms renderer
+first-pass looks; that broader timer includes descriptor work. Neon
+group ending 1797140485451 has 346539/42467/84 and 3419 ms. Detailed
+watch timers were disabled. Do not equate overlapping totals with
+recoverable frame time. Preserve same-draw stamp and mutation checks.
