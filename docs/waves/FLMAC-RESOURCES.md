@@ -390,3 +390,167 @@ partial/exact masks, Guest changes and run lengths, with and without
 strict gap × backlog intersection. A matched setup interval is still
 only an envelope. Low repeat exposure can rule out the proposal; high
 exposure warrants cost attribution, never a sharing or speed verdict.
+
+## Live counts — `6f423f8f`, 2026-12-13
+
+**95.70% of adjacent booth pairs repeated all five ordinary Kept image/view
+allocations and all three samplers exactly.** The other 4.30% changed the
+same two image/view slots together with one vertex Guest range. Low
+repetition is ruled out here. **No same-run Metal/CPU trace**: the observer
+skipped late attachment. This is a host-backlog result only. Neither the
+old 5.1295 ms overlap nor its Running samples transfer to these repeats.
+
+### Ownership, controls and recovery
+
+`build/play/20261213-163655-flmac-resources`, exact `flmac-ramp` lift
+command above, 720 s + 60 s cleanup. Supervisor **42495 exit 0**, harness
+**42499 exit 1**, verified child **42500 exit 0** (PID, parent and full
+command at startup and before the attach decision). Single control issuer
+was the harness. Load 1/5/15 at launch 2.15/5.36/5.79, at 031
+6.30/5.35/5.55. Harness 27/26/23% near +345/355/365 s. Player RSS
+6,722,048/6,758,048 KiB and CPU 382/398% at observer +352.64/357.67;
+sampled peak 7,264,608 KiB. No safety stop, reset, device loss or relaunch.
+
+* Before launch and after restoration checked `703a8b64…15a60` host
+  (actual `game/lift-run.log:1` agrees), `9d43da74…` image and `f91cd39a…`
+  manifest against FLMAC-CLOCK-STOP, `ca22418e…` ICD and `4b720b6d…` dylib
+  against FLMAC-STEADY. M2 Ultra, 1.4.2 psxrs, concurrent dispatch and
+  chain render on. No `.drec`. Verified free before/under atomic
+  `psxrs/build/gpu.lock`. `clonefile` cache only, `renamex_np(RENAME_SWAP)`
+  and reverse in finally. Sorted relative paths + NUL + binary SHA-256s:
+  original, clone, active and restored all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** restored, used clone **34521137** retained
+  separately at `build/flmac-resources`. Independent PID and lock checks clear.
+* 136/136 steps, 88 in-process 1920×1080 PNGs, 485 metrics, 1837 status
+  replies, 803 mac-ctl events. Status requests retained harness 2 s timeout;
+  observer checked complete replies independently (2.65 s inter-reply
+  watchdog outside capture, 10.5 s capture watchdog, 60 s no-present).
+  Intro 001 explicit no-retained-frame at +27.61; responsive half-second
+  checks frame 460 → 461 at +31.65; built-in recovery completed +32.11
+  (4.5 s). No external capture request. 89 capture enqueues/dequeues/
+  writes, 88 replies + one error reply. Two harness `started` notes name
+  the same child. No second launch or profiler attempt.
+* **Attachment limitation:** I used observer +352 s as a conservative
+  latest-start guard for fitting a six-second recording plus startup in
+  the fixed map. 031 completed +354.625794 spawn s (+354.943 observer s),
+  valid file, forward pad and frames progressing (7786 CSV, 7776 status).
+  Skipped per late-attach rule; no xctrace PID, TOC or exports. In hindsight
+  the map sealed at +362.379 spawn s; some overlap might have been possible.
+  This absolute guard was more restrictive than checking the remaining
+  map coverage at the landmark. **Zero GPU buffers or CPU samples joined**;
+  no trace epoch fit, Running time, scheduling attribution, own incoming
+  GPU gap, GPU Active union or commit latency available. No retry.
+* Quit ID 2022 all four events. Last status flips/GNM/accepted
+  9997/20452/9997, 10007 CSV rows. `DONE` RIP/source/kind
+  `7fff000000000127/140a69250/3`, backend status 0, zero reported leak
+  counters. Worker stop and surface destruction Unix 1797198311.773;
+  front socket quit 495.49 → acknowledged detach 495.80 → shell closed
+  495.80. G40 true in report and independent `play_close.summary`.
+  Player gone +498.381, harness done +568.495 observer s.
+* **Strict failure**: 14 primitive-restart warnings and the recovered
+  intro capture error; zero skipped draws. Silent audio device 2 false,
+  10 underruns. Whole-run p50/95/99/max 39.865/84.106/116.318/13035.078
+  ms, 160 >100 ms. CSV:463 long intro interval includes 142 pipelines,
+  10836.527 pipeline ms. The asynchronous 70,920,416-byte preload took
+  **112268 ms** vs R1's 136 ms; not one frame and not an overhead A/B.
+  5324 modules read, 1269 graphics/430 wave queued in 112496 ms, one new
+  verified graphics key +40.514 s. 1269 worker builds, none at draw,
+  45 wave creates at dispatch (4130.4 ms), none in map, zero translations.
+  No `VK_INCOMPLETE`. Verified both stores' lengths, versions, payloads,
+  names and kinds 3–5 keys; final kinds 5322/2/1538/1269/437. Saved
+  71,257,954 bytes, wrapper length, digest and Vulkan header/UUID checked;
+  file SHA-256 `f289b32a5eb6dc112a8d23339755b34c03b00778a83ebc7d0e720e060a5dcab1`.
+
+### Refit and coverage
+
+Read-only `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -`,
+120 s each, exit 0: 42436/42467/42483 preflight tree and key format,
+42697 map census, 42704 integrity/tails, 42720 clocks and adjacency
+(discard its booth totals: initial batch floor 5100 omitted the beginning),
+42724 corrected interval join with both bounds asserted, 42727 recovery,
+42745 wave/control checks, 42757 G40. No trace files synthesized.
+
+* `recorder.map` 138,780,810 bytes, SHA-256
+  `f72794263a14ccf9b32ae43207e5a4aec5fafa751ad9daa3e65be0d1277d85af`.
+  v2-counts header, 1,218,949 rows, footer agrees, lost 0, X 0.
+  D 695776, R 278168, A 104254, C 48252, B 8386, S 8387, P/E 37863
+  each. Exclude 22 leading batch-zero D and orphan E, trailing open pass.
+  One producer fingerprint; all D guest-present, ordered stamps, no
+  overlapping jobs. Every R immediately follows its own D; all and only
+  `6353e48b`/`3e73b99dc184653a`/8837. 2291 seeds, 275877 comparisons
+  exactly matching same-family adjacency in pass, 263987 all-eight
+  (95.69%), 11890 six-slot. No missing family R, special, mismatch,
+  partial-job or changed-pipeline flags. Checked exact mask formula.
+* Fit **host only**: spawn Unix 1797197815.768456, CSV origin +2.374544 s.
+  Interpolate `S.unix − midpoint − spawn` between adjacent S, not prior
+  trace offset. Range +2378731709…2378743896 ns, bracket median/max
+  42/13292 ns, max odd held-out interpolation residual 5869 ns.
+  Anchors span +346.379380…362.378740. Sheet 3 shows officer → booth →
+  light, guest forward +353.233…365.244. 031 reply to 033 request
+  +354.625794…361.131269: 90 whole intervals, seven overlapping 032
+  removed. **83** remaining (7787–7827, 7835–7876), no counted builds,
+  71.534 ms mean / 13.979 FPS, p50/95/max 71.835/76.591/79.957 ms.
+* Keep complete batches from first D entry through last E wholly in
+  `[354.649129,357.612022)` or `[358.110549,361.084972)` spawn s:
+  4450–5914 and 6163–7697. 3000 batches, 14081 closed passes, 252394 D,
+  no extra whole D at cut edges. ±1 ms identical; ±2 ms changes total D
+  to 252338–252446 but **no family count changes**. 104154 family draws
+  across 860 passes, all in 128-draw buffers, 694 pure family buffers.
+
+### What repeated, and when
+
+All R `0x6aaa777774444444`: ordered positions 0–6 Guest read (first
+two vertex), 7–11 ordinary Kept texture (`0xf80`), 12–14 sampler (`0x7000`),
+15 Words. These are positions, not binding numbers. For 103294 adjacent
+pairs, 507584/516470 image-view slots exact, 309882/309882 samplers exact.
+**98851** `0x7f80` exact and no observed Guest range change. **4443**
+`0x7d00`: image positions 7 and 9 change key, image and view allocations
+together, Guest change mask `0x2` (vertex position 1), samplers stable.
+Example `recorder.map:631772–631775`. First/second segment exact vs partial
+47304/2132 and 51547/2311. 5303 exact-tuple runs including 734 singletons,
+median 14, mean 19.64, max 113 draws. No evidence that the Words buffer
+or actual descriptor offsets repeat. Same Kept object is not a current
+cache-generation, disjointness, stamp or safe-sharing proof.
+
+Union positive `[next ready, taken)` per queued job as in R1, also
+restrict queued jobs to the executing draw's batch. Intersect each D
+`[entered, commands start)` with those unions, divide by **83**. The
+same-batch column is **not** filtered by GPU gaps.
+
+| Class | D | Elapsed ms/flip | Any queued | Same batch queued | Touched / fully covered |
+|---|---:|---:|---:|---:|---:|
+| Seed | 860 | 0.486 | 0.482 | 0.482 | 860 / 829 |
+| All eight | 98851 | 11.925 | 8.042 | 7.989 | 69905 / 61982 |
+| Six | 4443 | 0.576 | 0.385 | 0.384 | 3150 / 2777 |
+| All families incl. openings | 252394 | 32.753 | 24.952 | 24.295 | — |
+
+All-eight preparation median/p95 7.667/20.916 µs, six 8.417/22.167.
+Family ready→taken 62.792/430.750 µs. All-eight taken→entered 0.099
+ms/flip, commands 1.006. These elapsed spans include descheduling.
+CSV batch waits 13.443 ms/flip. Nearby 140-flip group
+`player.out.txt:2390–2395` reports 1843 ms batch waits, 3860 ms gaps
+before full batches (27.57 ms/flip), 1302 ms texture phase for 1590031
+uses and only 13+14+3 ms releasing textures/views/samplers (0.214 ms/flip
+for **all** draws). Neither aggregate waits nor gap counters identify the
+executing CPU, an idle device or the cause of an individual gap.
+
+### Decision
+
+**Measure the repeat path's cost, do not implement sharing yet.** Release
+alone is small. Even at 1191 exact repeats/flip, a 1 ms gain needs ~840 ns
+per exact draw, or ~1187 ns per same-batch-backlogged touched exact draw
+before any GPU-gap restriction. The 7.989 ms is an upper envelope over
+all setup with that backlog, not a resource cost or speedup forecast.
+
+Request separately a sparse, controlled attribution experiment on these
+actual slot shapes: one sampled bracket per selected job, alternating
+mandatory `Textures::image` vs sampled-view/sampler resolution and owner
+collection, descriptor update and empty control. Preserve all lookups and
+leases. Pair with a **new** synchronized profile; budget the fixed map
+window for observed intro slippage and attach by verified landmark with
+enough remaining common coverage, not an early absolute observer cutoff.
+Require ≥30 shared flips and robust same-buffer GPU/Running joins before
+ranking. If the repeat-specific removable envelope plus uncertainty falls
+below 2 ms/flip, reject lease sharing; if dominated by mandatory work,
+target that measured path separately. No speed or ownership verdict here.

@@ -204,6 +204,13 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-RESOURCES counts closed**: supervisor 42495 exit 0, harness 42499
+exit 1 (14 warnings + recovered intro capture), player 42500 exit 0, G40 true.
+All gone, no lock. Lead independently counted 98,851 all-eight matches,
+4,443 partial and 860 seeds. Capture 031 arrived after the profiler cutoff;
+no trace acquired. 7.989 ms/flip overlaps same-batch queued work only.
+Strict GPU-gap overlap, running CPU time and recoverable cost unknown.
+
 **FLMAC-RESOURCES live counts**: CPU gates closed, 8207 passed, 43 ignored.
 Approved exact commands and safety conditions in FLMAC-RESOURCES.md
 “Proposed single counts diagnostic”, release `703a8b64…`. Same agent,
