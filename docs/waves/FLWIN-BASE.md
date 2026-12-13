@@ -1353,3 +1353,85 @@ keys and no repeat of this burst, review post-Circle movement, new builds,
 HUD and shutdown. Further unseen pipelines possible. Only after clean
 default route, check two and then matched 04 quartet per ledger. No
 driver changes, bypass or retry here.
+
+### 20:17 — changed-cache qualification and conditional ABAB from a70f1f6a
+
+Read lead grants 19:58–20:15 and 126–136, AGENTS and protocol. Same
+verified three hashes, no inherited flags. One manual command at a time:
+`py scripts/play.py fl60-speed @base --bus <bus> --seconds 720 [--env
+PSXRS_FRAMES_AHEAD=1] --label fl60-speed-<arm>`; env argument only two/b1/b2.
+Bytecode off, supervisor on, 810 s outer. 02 warm, warm2 only after a
+later confirmed cold-only stop with new persisted records and healthy exit.
+Require correct walk/neon before 02 two then 04 a1 b1 a2 b2. Reuse
+PID/window capture procedure via local build/play wrapper, no automated
+series. Inspect stops, exit, recovery, cache loads, views, release and HUD
+before advancing. Matched legs only per criteria above. No heavy overlap.
+
+#### Changed-cache results, Windows lift, 20:34 — qualification stopped
+
+Both exact 02 commands above, suffix warm then conditional warm2. Same
+host/image/manifest hashes as E, before/after and in both run.json files.
+Local `build/play/fl60-one.ps1 <arm>` invoked once per grant. First status
+or 4 s accepted-present guard, no diagnostics, frames ahead off, fresh saves,
+bus confirmed by log and nvidia-smi +1.4 s each, Chrome 32428/35696. No
+heavy concurrency. Both 60/76, 32 captures, harness 1 **safety stop**,
+player 0, runtime 0, no leaks or runtime faults. Not intentional cutoffs.
+All listed PIDs checked gone; no system 153/4101, both GPUs responding
+with codes 0 after each. `build/play/20261212-` prefix.
+
+* `201808-fl60-speed-warm` 44528→72408→71168→56820→70700 (+70900);
+  HWND 23332228 PrintWindow 72332/70520/70192. CPU 5–23%, 395.8 s.
+  F6 8658/0. LUp 362.11–374.08 front, Circle+LUp down 385.32. Accepted
+  count 11120→11124 then stuck; guard 391.36 harness, detach +2315 ms,
+  DestroyWindow true +2386 ms, 02 idle 53 MiB. 91 queued/read/built/given,
+  **16 different later builds** (7381.9 ms including work after quit;
+  ~3938 ms of last 4 s), no other runtime failure. 16 new pipeline/SPIR-V
+  pairs persisted within 3 ms of creates; verified 107 before warm2.
+  Player/report SHA256 respectively:
+
+      AF9FF43352F5C95D5A6A1122F78C9DF8DBE23FF60564A43CEFCB854B69B4CDB8
+      F1C9C6F1F9BFCF170971FDA93FE0A8058120485AF6DC1FA301BE02F9D92E6286
+
+* `202605-fl60-speed-warm2` 44208→72388→72512→67452→70648 (+71400);
+  HWND 8652524 PrintWindow 69744/63884/70336. CPU 5–25%, 392.5 s.
+  F6 8733/0. LUp 361.81–373.78 front, Circle+LUp down 385.04. Accepted
+  count 11161→11166 then flat through last status, guard 390.06 harness,
+  final closing metrics row 11167. Detached +335 ms, destroyed +411 ms,
+  02 idle 72 MiB. 107 queued/read/built/given; 15 new builds 4357.1 ms
+  (~3752 ms of last 4 s), 15 new pairs within 2 ms, now **122** verified.
+  Player/report SHA256:
+
+      21A99BCE07AE95393F696B6454678B8F975D6D45E45EE5415CAC4D223A928AF3
+      D58F8A9EB8A41C3163A7587B5DA704BBF9B2029A0899E86D0CB9775C44B33494
+
+Offline `py build/play/fl60-review.py warm` 39680→46820 and `warm2`
+68008→33712 (30 s each, 0): same record checks as above. Sorted new
+stem digests respectively 2b39530f17fc4da3a692608f85893f055b1cb245d02b916193d3e2ca86213501
+and 33a0412f7f8ce61d64589ffd2fc2ae70299175248ce0b2cf4e52519cbbda0686.
+Both legs.jpg/windows.jpg show move prompt, translation past booth to
+blue float and Circle prompt by 032. No 033 or later picture, no proof
+of neon or ESCAPE DOCKS. Neither press reached second 11. Stop series;
+no two, no 04 arms, no eligible timing or gain.
+
+`py -` 63024→72564 and 70064→54516 (30 s, 0) aligned absolute ends:
+warm2 final frames.csv row [1797125551304.809,1797125555356.875] ms,
+4052.066 ms interval, 13 pipelines, zero module translations. 13
+nonoverlapping `in_frame` wave builds wholly inside total **3815.9 ms
+(94.2%)**. Reads 38.404 ms, batch waits 72.291 ms, flip 4.981 ms;
+these are not additive. No complete 10 s compute/drain group inside
+the stopped hold. 43 distinct module hashes across 12+16+15 misses,
+all local size 64×1×1. 42 have >3 storage bindings, exceeding the
+wave model's map/status/optional GDS, consistent with lane uses.
+
+Next proposed lever: isolate first-use pipeline creation cost before
+another long route. `platform/wave_lane.rs:137` → `wave_bank.rs::take`
+→ `compute_objects.rs::create_pipeline` synchronously calls Vulkan.
+Test the same 43 validated SPIR-V/binding pairs in a bounded CPU-keyed
+device fixture on a new grant, separate empty VkPipelineCache per arm,
+counterbalance order and record driver-cache contamination. Compare
+current flags to `DISABLE_OPTIMIZATION` for first-use misses only,
+measure per-key and burst creation times; no driver cache deletion.
+Only pursue if repeatable; retain optimized boot builds, test output
+equivalence and lifetime before any gameplay change. A new 122-key 02
+qualification would test persistence, not cold cost. Preserve original
+guard, require 033+ progression and clean close before two and 04 ABAB.
