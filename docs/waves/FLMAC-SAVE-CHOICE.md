@@ -391,22 +391,144 @@ each UTF-8 path then NUL then binary file SHA-256:
 **marker + savedata** `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`;
 **savedata only** `ea694f03224c59c41b05422233087944dc82d8fb3615feb0dff9ba07cdfd7a01`.
 
+### E4b disposable restore — Mac lift, 2026-12-13
+
+**Continue worked, but resumed earlier than the save.** The long opening
+was bypassed. Georgetown restarted at the flashlight tutorial, before the
+officer and booth. Fresh camera input and a new walk were needed to reach
+the saved light-speed prompt. This seed shortens the route; it does not
+put the player directly at New capture 035.
+
+#### Isolation and commands
+
+Started at `cf323c6e`; observed `cd895627` after close (external ledger and
+handoff additions only). Same release, CUSA00575 + patch and hashes as
+Back/New, including v2 stop export. No build, inherited PSXRS/VK/DYLD
+settings, save overrides, `--save-seed` or synthetic harness result.
+Exact copy and player commands below, with shell equivalents for Python
+directory setup. Historical paths only; both destinations must be absent.
+
+```sh
+cd /Users/chris/Projects/psxrs-flmac-save
+umask 077
+BASE=/Users/chris/Projects/FLMAC-SAVE-local
+MASTER="$BASE/new-ce592417-01/snapshot"
+RUN="$BASE/restore-ce592417-01"
+ROOT="$RUN/game"
+mkdir -m 700 "$RUN"
+/bin/cp -cRp "$MASTER" "$ROOT"
+# After inventory, exclusive GPU lock and cache exchange, under supervisor:
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PSXRS_VULKAN=1 PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_WHERE=10 PSXRS_DIAG_SAVE=1 \
+  PSXRS_DIAG_PAD_READS=1 PSXRS_DIAG_MAC_CAPTURE=1 \
+  target/release/psxrs-build play \
+  /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --test-run "$ROOT"
+```
+
+* Copy validator 38145 and cp 38148 exited 0. Master 34398091, copy
+  34398987: only marker and savedata as inventoried above. Ten entries
+  including root, disjoint inodes, private modes, no links or special
+  files; names, sizes, ns mtimes and hashes matched before launch.
+  After exit master identities and inventory still matched; independent
+  recheck of both trees (excluding new run artifacts) found the same four
+  files, five directories, matching mtimes and the same marker-inclusive
+  `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+* **Deviation:** first inline invocation 38174 exited 1 at the initial
+  assertion: I used the old game inode 34380131 as the expected copy inode.
+  No FIFO, log, cache operation, lock, socket or player from that invocation.
+  I restarted the supervisor with the checked copy and master identities
+  and repeated full validation. One player launch, no gameplay retry.
+* `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -u -c` inline
+  `QuietRun` supervisor 38205 was the only socket issuer. Verified child
+  38227 by executable and parent, spawn Unix ns 1797193920318158000.
+  720 s + 60 s cleanup, 60 s no-progress cutoff, 682 checks. M2 Ultra,
+  WindowServer, Terminal and screen sharing present. Load 2.32/2.54/3.47
+  at launch, 8.87/4.67/4.14 at exit; samples 9–39%. Unmeasured.
+
+#### What loaded and when
+
+Under `$RUN`: P `player.out.txt`, G `game/run.log`, `steps.jsonl`,
+`supervisor.log` and `game/captures/`. Times from spawn include manual
+image review. All 21 in-process captures received written replies.
+
+* P:4–7,386–398,1317–1339: CommonDialogInitialize and SaveDataInitialize3,
+  seven DirNameSearch calls (first four returned 0, three detail pairs
+  omitted), **one** Mount2 → Umount on thread 22, both 0, trace us
+  386609–387998, before title input. Eleven calls returned, zero faults.
+  No second mount on Continue, save/message/error dialog, SetParam,
+  SaveIcon or Delete. No path/byte read trace in P or `game/lift-run.log`;
+  stat-only sampling during play saw no payload atime change. Mount and
+  gameplay are evidence of recognition, not proof of a specific `dis.dat`
+  read. No privileged tracing.
+* Neutral boot captures at +3/7/12/17/22/27 s: black, Sony Computer
+  Entertainment presents, Sucker Punch, then title with **Continue**
+  highlighted by +17.68. 007 +43.79 confirmed Continue above Battle
+  Arenas and New Game, Cross to confirm, no separate Load row.
+  `press Cross~0.18` once +54.02 (G:275–278, P:698–700 `0x4000`
+  → neutral). 008 +55.66 black, 009 +62.25 **Georgetown, 0% cleared**
+  on the nighttime pier, 010 +70.88 **Use right stick to look at the
+  flashlight**. No skip inputs. No extended mountain loading sequence,
+  seated-character movie or opening close-ups seen; only 8.23 s from
+  confirmation to observed pier. Sampling cannot exclude brief transitions.
+* G:410–495, P:879–964: `press RLeft~0.20` +81.97, `press RUp~0.20`
+  +83.45, `press RLeft~0.24` +95.84, `press RUp~0.16` +97.31.
+  Guest right stick alternated 0,128 and 128,0 with neutral releases.
+  011–014 show flashlight moving toward reticle: camera response by
+  **+83.45**. 015 +111.23 officer on left, booth ahead, boats to right;
+  016 +119.84 **Use left stick to move**.
+* G:612 `press LUp~12` +119.85. P:1086–1198 connected left 128,0
+  +119.874 → neutral +131.910. 017 +121.29 officer moving out of
+  frame, 018 +124.86 past him with booth sliding off left, 019 +128.41
+  approaching second light. 020 +135.02 and 021 +143.66 face down the
+  pier past the light toward lamps, blue float, rope and red cart:
+  **Press and hold Circle to run at light speed**, matching New 035.
+  Thus new traversal by +124.86 (70.84 s after Continue), not merely
+  camera motion. These are observed upper bounds, not first possible
+  control times. Stopped here without pressing Circle or opening Options.
+
+| Original capture | SHA-256 |
+|---|---|
+| 007-inspect | `5ba3270ca7d41a8d812045b05f197162999a361b003ff23dd0c01bb804b33420` |
+| 009-inspect | `498affff19cba58d4e23a36645556a0cd262dc9ce13e7d64898fe90e61b97174` |
+| 016-inspect | `74a1efb33c88618e3b066902669560d20d7411b9c4fedd43f44c26d1214faebf` |
+| 018-inspect | `0112c5ecc3d19399e80c32535afbb035148dd6879d8be51bb4af0a3847e577b2` |
+| 021-inspect | `b07ca39579d91962574d8996e39210b66dfd0f8e60a39081bef69d51098cb1b6` |
+
+#### Lifecycle and warnings
+
+* Last status +154.75: lift running, 3,618 flips and accepted presents,
+  7,419 submits. Released inputs, `quit` +154.822, `quitting`, ID 721
+  written (P:1313–1316; DONE interleaved). P:1341 status 0, no leaked
+  mappings/handlers/TLS. G40 true independently via `play_close.summary`:
+  P:1346–1347 stop then detach Unix 1797194075.169; G:780–783 socket
+  quit 154.74 → detach acknowledgment 155.00 → shell closed 155.00.
+  Player exited 0 at +155.168; supervisor exited 0. No forced kill,
+  capture recovery, freeze, loss or reset. Run and prep PIDs gone;
+  private preview 38303/38304 and reduction 38332 also exited 0.
+* P:373–409,1342–1348: same 14 primitive-restart warnings, no MVK
+  errors. 70,920,416 bytes loaded in 150 ms; 5,324 modules, 1,268
+  graphics and 430 wave pipelines queued in 1,140 ms. Store reports
+  3,706 given, 14 not found, 20 kept; one verified new graphics key.
+  71,024,194 bytes saved to APFS clone 34399354 retained in `used-cache`.
+  Exclusive GPU lock around atomic exchange and restoration. After exit
+  original inode 33322475, wrapper `cfacb28a…2628` and full seed
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`
+  verified, lock released.
+
 ## Unproven
 
-No reload, title acceptance of the payload, resumed objective, independent
-scanout or overwrite behavior proven. Next coordinate a separate restore
-grant with Windows: verify the fingerprint, use a disposable copy only
-(never launch against the snapshot or source), same package and fresh
-verified warm clone. Observe initial search/automatic resume or visible
-Continue; stop at the first unsupported choice or write risk. The current
-choice bridge intentionally opts out on existing savedata; an explicit
-Load list would need separately scoped read/selection support. Require
-title read evidence, resumed objective/location and controlled movement,
-then G40, original snapshot hash recheck and cache restoration.
+Exact payload reads, arbitrary Load selection, independent scanout and
+progress beyond the saved tutorial remain unproven. Next, separately
+authorize a fresh-copy Continue route through the light-speed prompt
+to a later checkpoint. Use the flashlight and walk as required gates;
+add bounded read-count evidence if file-level proof is required.
 
 ## Slips
 
-None.
+I invoked the supervisor again after the preflight-only failure described
+above despite the one-supervisor/no-retry limit. No second player or
+repository source change. Only this wave document edited.
 
 ## Questions
 

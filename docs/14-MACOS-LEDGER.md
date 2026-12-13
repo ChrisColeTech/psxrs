@@ -204,6 +204,22 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE Continue closed**: 38205/38227 exit 0, G40 true. One earlier
+preflight exited before launch due to wrong expected inode; supervisor restarted
+outside its limit, one player only. Source, master and copy hash unchanged.
+Continue bypassed long movie, repeated flashlight and booth; Circle by 135.02 s.
+
+**FLMAC-SAVE later checkpoint probe**: one unmeasured M2 Ultra lift, same
+agent, 720 s + 60 s cleanup, one supervisor and player. Exact copy and launch
+from FLMAC-SAVE-CHOICE.md restore section with fresh run name
+`escape-ce592417-01` instead of `restore-ce592417-01` and additional
+`PSXRS_LIFT_FRAMES="$RUN/frames.csv"`. Verify private seed and cache isolation
+and restore original cache on exit. Continue only, follow visible objectives
+through booth and Escape Docks, observe native autosaves on disposable copy.
+No manual save, overwrite, delete, relaunch or retry. Preserve changed payload
+privately after confirmed unmount and clean shutdown, no restore yet. Same
+observer deadlines, safety stops, PID and G40 checks. No other allocation.
+
 **2026-12-13 — Mac → Windows checkpoint transfer verified.** Owner requested
 SMB transfer to `smb://192.168.0.9/D/Projects/FL60-local/incoming-d035597d/`.
 Copied only the test marker and three files under the `infamousssUser0` slot,
@@ -229,7 +245,7 @@ lock, cache clone, stop conditions and launch block as New. Use handoff's
 disposable copy `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/restore-ce592417-01/game`.
 No owner data, original launch, overwrite, new slot, retry or metadata forgery.
 Check actual load, skipped content, first control and movement, socket quit,
-G40, all PIDs gone and source/cache restored. Restoration not yet verified.
+G40, all PIDs gone and source/cache restored. Closed as recorded above.
 
 **FLMAC-SAVE-CHOICE Back closed**: 37430/37442 exit 0, G40 true. Lead
 verified captures 037/038, successful result and terminate, zero mounts.

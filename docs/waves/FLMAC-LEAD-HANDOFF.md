@@ -2,7 +2,8 @@
 
 ## Read first
 
-**Last verified: New Save persisted. Reload and skipped content unverified.**
+**Last verified: Continue recognizes the private copy and skips the long movie.
+It repeats the flashlight and walk. No exact post-walk restore yet.**
 Check the newest dated ledger entry and the
 completion notes below before starting anything. This file is a handoff, not
 a GPU grant. Never reuse a live run directory or treat a cache as a checkpoint.
@@ -64,7 +65,8 @@ supervisor logs outside Git. Never commit save data, icons or game assets.
 | [Trace](FLMAC-SAVE.md) `0f2686ab` / `37b62e25` | `e4b-0f2686ab-01/game` | 98 historical roots lacked saves. Seven searches, Open refused at `0x140227e25`, no mount. |
 | [ABI](FLMAC-SAVE-DIALOG.md) `f05ebdba` / `2d6a1063` | `mode-f05ebdba-01/game` | LIST 1, SAVE 1, zero directory entries, new item with icon, default title, focus 4, style 0, Back enabled. Refusal retained. |
 | [Chooser](FLMAC-SAVE-CHOICE.md) `ce592417` / `34a7961b` | `back-ce592417-01/game` | Verified 037 New Save / Back then 038 Options. 52 calls returned, zero faults/mounts/files. G40 true. |
-| New `ce592417` | `new-ce592417-01/game` | Confirmed new item, successful Mount2, SaveIcon, SetParam and Umount. No restore credited yet. |
+| New `ce592417` | `new-ce592417-01/game` | Confirmed new item, successful Mount2, SaveIcon, SetParam and Umount. |
+| Continue `ce592417` | `restore-ce592417-01/game` | Fresh process, Georgetown 0%, movement to Circle; payload unchanged. |
 
 **New verification:** supervisor 37630 and player 37642 exited 0. Real presents
 8677→8828; 69 traced calls, zero faults. G40 passed. See [inventory and
@@ -156,7 +158,7 @@ not enable the current New chooser. Check actual Continue/Load, objective,
 fresh controllable movement, intro and walk skipped, time to control, and
 unchanged original. If another dialog is required, trace its shape first.
 
-### Disposable copy plan (not yet a verified restore)
+### Verified disposable copy procedure
 
 Use the same launch block above, replacing only `ROOT`. For New the actual
 `ROOT` was `/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/game`.
@@ -182,9 +184,35 @@ before launching. With cache isolation and supervisor in place, run the
 `--save-seed`. Stop on an unexpected selection, refusal or overwrite prompt.
 Keep the disposable output separate and verify the master again after exit.
 
-## CI at New checkpoint
+### Continue findings and next boundary
+
+See [full restore evidence](FLMAC-SAVE-CHOICE.md) and the restore root's
+`steps.jsonl`, `player.out.txt`, `game/run.log` and `game/captures/`.
+Lead checked 007, 009, 018, 021 and original 034. Sony and Sucker Punch
+logos repeated. Continue was highlighted by +17.68 s. After manual checks,
+Cross ~0.18 at +54.02 → Georgetown 0% at +62.25. No separate Load or
+extended opening movie observed. Flashlight still required: RLeft 0.20,
+RUp 0.20, RLeft 0.24, RUp 0.16 with neutral releases and visual checks.
+Camera response by +83.45; left-stick prompt, LUp 12 s at +119.85,
+movement past the officer by +124.86. First confirmed light-speed prompt
+at +135.021 (020) vs +361.639 on New (034): **226.618 s earlier**.
+These include different observation delays; not a controlled FPS comparison.
+One mount/unmount before input, no direct file-read trace. Supervisor 38205
+and player 38227 exit 0, G40 true. First supervisor 38174 failed a wrong
+inode assertion before any lock or player; the second invocation exceeded
+the one-supervisor limit. Exactly one player ran. Validate the actual new
+inode against the master, not a previous run's inode.
+
+Lead recomputed the four-file fingerprint on original, snapshot and restore
+after exit: identical. Next: use another disposable copy to cross Escape Docks,
+check automatic writes and compare hashes after clean exit. A changed objective
+or a changed file alone is not proof of a later resume. Verify any candidate
+by independent fresh-copy Continue before replacing the recommended seed.
+
+## CI at restore checkpoint
 
 `37b62e25`, `f05ebdba`, `2d6a1063`, `f69a66a3`, `a25993fd` and `3dd183a1`
-green. `ce592417` 49156630586 green; `34a7961b` 49158017273 and `1513c631` 49158500668 in progress
+green. `ce592417` 49156630586, `34a7961b` 49158017273 and `1513c631` 49158500668
+green. `cf323c6e` 49159632950 and `cd895627` 49160436966 in progress
 at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
 --branch flmac-save-dialog --limit 6`. No promotion based on this snapshot.
