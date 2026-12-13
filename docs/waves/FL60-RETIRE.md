@@ -1094,4 +1094,21 @@ CPU cost for empty queries, not real contention, dirty rates or FPS.
   Package remains warm on A, still matches `target/fl60-looks-A.exe`.
   No B relink or comparison run. Next: separately granted matched
   movements, diagnostics off; compare both worker pressure and shown
-  intervals before attributing a gameplay improvement.
+intervals before attributing a gameplay improvement.
+
+### 01:06 Dec 13 — retained Windows lift A/B plan, 494c29e5
+
+Analysis/preparation until lead releases the gate. Pin A/B, verify
+player, headless runner, retained image, manifest and warm caches
+around each identical relink. Inspect bus users without disturbing
+them. No launch beside an owner's game. Diagnostics off, no discovery
+or frames-ahead override. One strict supervised `fl60-watch` B check
+on 02, then only if clean, A1/B1/A2/B2 sequentially on 04 per lead
+ledger, each 720 s with 810 s outer. Check owned PID tree, bus,
+captures, exits, faults and controller health before proceeding;
+stop on mismatch/reset/fault and retain evidence. Verify prompt,
+translation, Circle, rack and releases. Compare capture-free seconds
+2–11 on matched workloads only: guest complete intervals and tails,
+shown aggregates, looks, creation, descriptor traffic and concurrent
+load. Pair B−A within each round. Do not combine the 02 check with
+04 results or infer lock contention directly from timers left off.
