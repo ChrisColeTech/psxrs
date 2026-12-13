@@ -18,6 +18,33 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-ROUTE — Dec 13 Windows lift
+
+Replay grant closed `22960834`. Lead repeated 179 tests, verified raw
+SHA256 and sequential 129/68/53 rows, single valid terminal aggregate:
+17,154,328 lookups, 209,372 ordered victims, zero mismatches, 268,552,768
+shared Draw loader bytes. No speed inference. Next: retained agent,
+`psxrs-fl60-save` `wave-fl60-source-live`, one 02 **unscored** route
+scout on verified `fl60-replay` pair, scan default, no shadow or source
+diagnostics. 720 s harness + 90 s outer margin:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-replay/FirstLight_data `
+  --exe target/packages/fl60-replay/FirstLight.exe --bus 02 --seconds 720 --label city-route-01 `
+  --env PSXRS_DIAG_PAD_READS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Existing operator watch only, timed controls and inspected captures,
+no save actions. Follow Studio's 036–047 landmarks at `62f1e6ce` if
+matched. Scout open walking/neon routes after transition; shots allowed
+throughout. Stop on first unsafe condition; same active desktop, no
+owner game, strict first missed status/4 s guard, awake, PID, cache,
+snapshot, bus and health checks. No retries, relink, 04 or FPS credit.
+
 ### W-FL60-DRAW-LRU — Dec 13, X9 Windows lift
 
 **Replay live grant** `3f33b84f`: lead repeated 6 release fixtures,
