@@ -204,6 +204,18 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CLOSE**: isolated Mac wave from `macos` 59a73c12, worktree
+`/Users/chris/Projects/psxrs-flmac-close`. All GPU/window/game work suspended
+after A2. CPU-only close decision and regression tests. Sequential 600 s per gate,
+record PIDs and outcomes in docs/waves/FLMAC-CLOSE.md:
+
+```sh
+cargo test --locked -p front --lib close
+cargo test --locked -p front
+cargo fmt --all --check
+cargo clippy --locked -p front --all-targets -- -D warnings
+```
+
 **W-FL-MAC-BASE follow-up, 2026-12-12:** Mac lead and one dedicated wave agent in
 the `macos` checkout (docs/04 §2 single-wave exception), starting at `371d4c8d`.
 Plan reviewed: prioritize P1 displacement on the existing verified host while Windows
