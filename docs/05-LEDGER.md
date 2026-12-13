@@ -18,6 +18,25 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-RETIRE — Windows lift, base `02515a0d`
+
+WATCH merged. Reuse `D:\Projects\psxrs-fl60` on `wave-fl60-retire` with
+retained package. Exclusive CPU build/test slot, one diagnostic on bus 02,
+810 s outer. Same WATCH @base, supervision, PID checks and recovery. Record
+only own shell, py, Python, player, image and helper tree; verify all exited.
+No other GPU allocation. Measure cause and wait scope, no speed comparison.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --label retire-causes`
+
+`0707d275` 231644-retire-causes: 58/58, exits 0. Lead verified movement,
+host dd1dfc66 / image f3bb72d8, 9037 paired F6, zero unpaired. Checkpoint
+accepted: 7536 GPU crate tests, fmt, Clippy and all four CI jobs passed.
+Neon ReleaseMem 111 calls, 1683.993 ms wait / 73 flips. Walking wait 0.653 ms/flip.
+No speed claim. Follow-up same wave: after lead checks, one bus 02 classification
+run, same 810 s bounds, owned PID rules and retained package. No policy change.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --label retire-release`
+
 ### W-FL60-WATCH — Windows lift, base `28c98ed4`
 
 `D:\Projects\psxrs-fl60`, `wave-fl60-watch`, retained local First Light package.
