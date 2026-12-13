@@ -18,6 +18,72 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### Lead handoff — 2026-12-13, 15:13 EST — First Light CUSA00575
+
+**Resume here. No working post-walk save demonstrated yet.** The short-term
+goal is a real, reusable checkpoint at the Circle prompt after the first
+walk. Success means a new process restores a disposable copy and accepts
+movement without replaying the opening. Record skipped sequences, landmark,
+input and elapsed time to control. A dialog result, title screen, or save
+icon alone is insufficient. No FPS claim from these runs.
+
+| Owner | Last verified state | Next action |
+|---|---|---|
+| Windows lead | `gameplay-60fps` `3dd183a1`, `macos` `a25993fd` share the restore harness. Isolated `wave-fl60-save-verify` `125500e8` combines `f65a24f0` and `ce592417`, CI 49156741584 passed 4/4. | Review Studio follow-ups. Reconcile Mac ledger, rerun affected gates, then integrate and fast-forward only after green CI. |
+| Studio lead | `flmac-save-dialog` `34a7961b` documents live **Back**, code `ce592417`. Same implementer assigned one isolated New attempt (720 s + 60 s cleanup); no result at handoff. | Obtain first failure or closed snapshot and latest `docs/14-MACOS-LEDGER.md`. Do not launch a competing run. Qualify restore separately. |
+| Windows save agent | Native popup and simulated host complete. No title launched. Warm package in `D:\Projects\psxrs-fl60-save` is **not** the combined build. | Recheck available VRAM and get a new ledger grant before live tests. Retain the worktree and package. |
+
+**Evidence and boundaries.** Read `AGENTS.md`, docs/04 and the wave docs
+at their issuing revisions. Use `git show <sha>:docs/waves/<file>.md` for
+work not yet on this branch. Fetch the named remote branches first.
+
+* [FL60-SAVE](waves/FL60-SAVE.md): 37 Windows roots had no candidate.
+  Mac lead reported zero in 98 roots. A test run takes precedence over
+  `PSXRS_SAVE_DIR`. `37b62e25:FLMAC-SAVE` documents the original Open
+  refusal at `0x140227e25`. `2d6a1063:FLMAC-SAVE-DIALOG` confirms
+  LIST/SAVE, zero slots, New with icon, focus 4, Back allowed.
+* `f65a24f0:FL60-SAVE-VERIFY`: Windows class recreation fix, held-edge
+  handling, popup and capture evidence. Full-content PrintWindow was
+  uniform; client-only matched eight frames. No Vulkan scanout proof.
+  `125500e8` Windows native: `cargo test --locked -p os --lib save_dialog`
+  13/13; `cargo test --locked -p cli --bin psxrs-build save_choice` 1/1.
+  `cargo test --locked -p <crate>` front 69, os 584, cli 346 (focused
+  tests included); package fmt and workspace all-target Clippy clean.
+* `34a7961b:FLMAC-SAVE-CHOICE`: exact Mac commands, roots and hashes.
+  Options → SAVE DATA → Save Game → release Cross → visible 037 New/Back.
+  Fresh Circle returned to 038 Options. 9.844 s wait, 8822→8943 real
+  accepted presents, 52 calls returned without fault, zero mounts/files,
+  G40 and both exits clean. Overlay repaint never renews the watchdog.
+* **Creation and load are different paths.** New requires an isolated
+  `--test-run` with no `game/savedata` entry. Never pre-create it or
+  reuse a profile. Confirm a visible, armed generation and a fresh edge.
+  Check actual mount, writes, unmount, clean quit and a nonempty title
+  payload beyond `sce_sys`. Keep the original private and unchanged;
+  record relative paths, sizes, SHA256 and run verdict, never commit data.
+  `--save-seed RUN` requires a successful local lift harness run under
+  `build/play`, matching marker, title and `savedata/10000000/CUSA00575`.
+  A standalone Mac root or failed harness is not automatically eligible.
+  Do not manufacture a success marker. Verify original hashes after
+  restore. Existing-slot dialogs remain unsupported; inspect actual
+  Continue/load behavior before adding any selection support.
+* Windows: old staged `ffc2bd0d` is from `fd2a581f`, **predates dialogs**.
+  Build and relink a reviewed compatible candidate on a separate copy;
+  verify the crossing-owner correction is present before launch. Original
+  `D:\Projects\psxrs-fl60` warm package, A/B hosts, evidence and 6311
+  cache bins must survive. Bus 02 last free ~3 GiB vs measured +6177 MiB
+  to prompt; do not interrupt unrelated workloads. Check desktop, GPU,
+  owned PIDs, scoped sleep prevention and strict four-second supervision.
+  The `fl60-save-probe` command below only inspects the menu. It does
+  not select New. A separate controlled action and restore grant are needed.
+* Performance follow-up: [FL60-AUDIT](waves/FL60-AUDIT.md), lead verdicts
+  below, [FL60-LEND](waves/FL60-LEND.md), `fd2a581f:FL60-RETIRE`,
+  [Mac audit review](waves/FLMAC-AUDIT-REVIEW.md). Queue/fence corrections
+  integrated `b2112135`; no causal link to historical device loss or
+  measured speedup. `f69a66a3:FLMAC-RESTART` found 14/14 strip keys,
+  70,619 nonindexed commands, reset disabled; no blanket policy change.
+  Resume matched walking/neon timings only after endpoint equivalence;
+  a post-walk restore cannot replace the original walking benchmark.
+
 ### W-FL60-SAVE — post-walk checkpoint, owner request
 
 `wave-fl60-save` at `b2112135`, `D:\Projects\psxrs-fl60-save`.
