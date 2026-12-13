@@ -502,3 +502,31 @@ Next: coordinate the OS/lift capability and a completion proof before
 reopening the device path. In particular, raw host polling must not
 observe a success word ahead of prior writes or a failed status check;
 `locate` plus a queue barrier alone does not establish that contract.
+
+### Dec 13 00:03 — CPU permission/completion plan, f5d342ea
+
+**Proof first.** Reusing `deferred_shared::land` unchanged is unsafe.
+`Done::wait` on the last sent run proves fence completion, not the
+shared stretch's `status_flags` (checked and consumed by full retirement,
+not `oldest`). The lander can fail and leave the entry for retry. A later
+dispatch may already be reading any address, including a word it needs
+the lander to write; ordering the lander behind that run can deadlock.
+`queue_pending` can also publish a label before host validation. Even
+calling the normal `write` after completion alone can target a replacement:
+AMM unmap skips settle and the same address can become writable again.
+No basis for asynchronous release or device-visible success here.
+
+Implement a narrower **synchronous**, opt-in Windows lift host contract
+for a strict low-dword/no-IRQ packet. Take a one-use, default-denied
+destination before submission. Capture explicit rights and live section
+identity; serialize validation and publication against mapping changes,
+never retain a mapping guard during GPU waits. Reject intervening changes,
+including ABA. Use the normal watch-aware host write. Keep the executor
+on this packet through dispatch send, full checked renderer finish,
+earlier deferred writes and publication. No later reader can enter this
+stream first; no later packet needed for CPU polling. Drop on failure;
+never retry a failed publication. Unsupported hosts keep the original
+path. This establishes correctness at a deliberately conservative cost,
+not a stall reduction. Test denial, races, cancellation, ordered reads,
+failures and exact notification. CPU-only changed-crate units, style,
+fmt and Clippy. Both former device grants cancelled.
