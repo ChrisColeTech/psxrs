@@ -174,7 +174,9 @@ fn sparse_clock_edges_overflow_and_coverage_are_reported_without_keys() {
     assert!(trace.row(last, last).is_some(), "same bucket still fits");
     assert!(trace.row(last, last + tick).is_none());
     let mut bytes = Vec::new();
-    trace.write_to(&mut bytes).expect("write");
+    trace
+        .write_to(&mut bytes, Trace::finish_time())
+        .expect("write");
     let text = String::from_utf8(bytes).expect("text");
     assert_eq!(text.lines().count(), SOURCE_BUCKETS + 2);
     assert!(text.contains("kind=Fetch unix_ns="));

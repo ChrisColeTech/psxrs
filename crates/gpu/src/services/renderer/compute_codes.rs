@@ -39,6 +39,10 @@ impl Default for Codes {
 }
 
 impl Codes {
+    pub(super) fn source_trace(&mut self) -> super::source_close::Slot<'_> {
+        self.programs.trace()
+    }
+
     /// `code`'s number: the one it was given when first seen, else the next.
     pub fn number(&mut self, code: &[u8]) -> u32 {
         if let Some(number) = self.numbers.get(code) {
