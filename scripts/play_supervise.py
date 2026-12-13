@@ -8,6 +8,7 @@ from play_watch import Stop
 
 WINDOWS = os.name == 'nt'
 FLAG = 'PSXRS_FL60_SUPERVISE'
+DISCOVERY = 'PSXRS_FL60_CACHE_DISCOVERY'
 STALL = 4.0  # Beyond the 2 s status deadline and the observed 2.58 s cold splash.
 FATAL = re.compile(rb'VK_ERROR_|VkResult -|device (?:lost|removed|reset)|driver reset|'
                    rb'host exception|panicked|lift guest stopped|lift import failed|'
@@ -86,3 +87,74 @@ class Guard(threading.Thread):
             return 'safety monitor failed to stop'
         self.check(self.owner.now())
         return self.reason
+
+
+def discovering():
+    return enabled() and os.environ.get(DISCOVERY) == '1'
+
+
+def discovery_run(name, arguments, bus):
+    if not discovering():
+        return False
+    if (name != 'fl60-speed' or arguments.label != 'fl60-discover'
+            or bus != '00000000:02:00.0' or arguments.env != ['PSXRS_GPU_BUS=02']):
+        raise SystemExit('cache discovery requires fl60-speed on 02, label fl60-discover, no --env')
+    return True
+
+
+def supervise(run, discovery, spawned_unix):
+    run.guard = Discovery(run, spawned_unix) if discovery else Guard(run)
+    run.guard.start()
+    run.note(supervision=('cache discovery: first missed status, 4 s idle or 30 s no present'
+                          if discovery else 'first missed status or presentation deadline'))
+
+
+class Discovery(Guard):
+    """Only the discovery run may count a burst of completed pipeline builds as work."""
+    WAVE = re.compile(rb'in the frame: wave pipeline created at its dispatch at unix ms '
+                      rb'([0-9]{13}), [0-9]+\.[0-9] ms\r?\n')
+    CAP = 30.0
+    FRESH = 0.5  # Five watchdog ticks; never credit backlog at its read time.
+
+    def __init__(self, run, spawned_unix):
+        super().__init__(run)
+        self.spawned = spawned_unix
+        self.progress = threading.Lock()
+        self.cursor = 0
+        self.last = None
+        self.present_at = self.until - STALL
+        self.completions = 0
+
+    def status_fields(self, fields, now):
+        with self.progress:
+            old = self.present
+            super().status_fields(fields, now)
+            if self.present > old:
+                self.present_at, self.last = now, None
+
+    def check(self, now):
+        with self.progress:
+            # Check the original deadline and fatal latch first. A late read cannot revive it.
+            if now >= self.present_at + self.CAP:
+                self.trip('no presentation progress for 30 s during cache discovery')
+            super().check(now)
+            if self.reason:
+                return
+            with (self.owner.folder / 'player.out.txt').open('rb') as stream:
+                stream.seek(self.cursor)
+                for line in stream:
+                    if not line.endswith(b'\n'):
+                        break
+                    self.cursor += len(line)
+                    match = self.WAVE.fullmatch(line)
+                    if not match:
+                        continue
+                    at = int(match[1]) / 1000 - self.spawned
+                    if at <= self.present_at or not 0 <= now - at <= self.FRESH:
+                        continue
+                    if self.last is not None:
+                        if at <= self.last:
+                            continue
+                        self.until = min(at + STALL, self.present_at + self.CAP)
+                    self.last = at
+                    self.completions += 1

@@ -38,7 +38,8 @@ def windows(events, captures):
 def measure(folder):
     result = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
     meta = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
-    if (meta['scenario'] != 'fl60-speed' or meta['backend'] != 'lift'
+    if (meta.get('cache_discovery') or result.get('cache_discovery')
+            or meta['scenario'] != 'fl60-speed' or meta['backend'] != 'lift'
             or not result['success'] or result['steps_done'] != result['steps']):
         raise ValueError('requires a successful complete lift speed run')
     events = [json.loads(s) for s in (folder / 'steps.jsonl').read_text(encoding='utf-8').splitlines()]

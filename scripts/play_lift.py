@@ -1,6 +1,4 @@
-"""Granted isolated lift scenarios: preflight, independent deadline, cleanup, failure-safe report.
-The lead grants GPU bus04; the immediate conflict check covers both cards without quiet waiting.
-"""
+"""Granted lift scenarios: preflight, independent deadline, cleanup, failure-safe report."""
 import contextlib
 import json
 import os
@@ -27,15 +25,18 @@ IMAGE = play_host.image('lift-image')
 def environment(scenario, extra, current=None):
     """The player's environment: the current one with only the intended PSXRS_ variables."""
     current = dict(os.environ if current is None else current)
-    # Harness input location was resolved when loading scenarios; it is not a runtime option.
     current.pop('PSXRS_REFERENCES_DIR', None)
     if play_supervise.enabled():
         current.pop(play_supervise.FLAG, None)
+    if play_supervise.discovering():
+        current.pop(play_supervise.DISCOVERY, None)
     given = sorted(name for name in current if name.startswith('PSXRS_'))
     if given:
         raise SystemExit('PSXRS_ variables are already set (%s): nothing was started'
                          % ', '.join(given))
     wanted = dict(value.split('=', 1) for value in [*scenario.get('env', []), *extra])
+    if play_supervise.DISCOVERY in wanted:
+        raise SystemExit('cache discovery is a harness setting, not a player option')
     return dict(current, **wanted)
 
 
@@ -86,7 +87,7 @@ def close(process, asked=False, sock_dir=None):
 
 def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     env = environment(scenario, arguments.env)
-    # `{run}` in a PSXRS_ value is this run's folder: a dump the test run keeps inside it.
+    discovery = play_supervise.discovery_run(name, arguments, play_gpu.BUS)
     env = {key: value.replace('{run}', str(folder)) if key.startswith('PSXRS_') else value
            for key, value in env.items()}
     if scenario.get('frames'):  # One host row per guest flip, aligned by its start_unix_ms.
@@ -107,6 +108,8 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                 host_sha256=sha256(executable), image_sha256=sha256(Path(source) / IMAGE),
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
                 gpu=play_gpu.BUS)
+    if discovery:
+        meta.update(cache_discovery=True, purpose='cache discovery only; not qualification or timing')
     manifest = Path(source) / 'manifest.json'
     meta['manifest_sha256'] = sha256(manifest) if manifest.is_file() else None
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
@@ -129,9 +132,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
         run.started, run.deadline = started, deadline
         run.reader, run.gpu_text = gpu.look, gpu.memory
         if play_supervise.enabled():
-            run.guard = play_supervise.Guard(run)
-            run.guard.start()
-            run.note(supervision='first missed status or presentation deadline')
+            play_supervise.supervise(run, discovery, spawned_unix)
         run.watcher = gpu.Watcher(process.pid, lambda found: play_lift_run.quit_now(
             process.pid, run.say, play_host.socket_dir(game)))
         error = quiet_play.check_start(quiet_play.Player(process, play_host.socket_dir(game)),
@@ -170,6 +171,8 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                   steps=len(play_steps.expand(scenario['steps'])),
                   step_error=error, ended=ended, closed=closed,
                   cleanup_errors=cleanup, image_unchanged=unchanged)
+    if discovery:
+        result.update(cache_discovery=True, wave_completions=getattr(run and run.guard, 'completions', 0))
     if deadline and deadline.forced:
         cleanup.append('independent deadline ended the player')
     play_result.finish(folder, result)

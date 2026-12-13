@@ -1435,3 +1435,27 @@ Only pursue if repeatable; retain optimized boot builds, test output
 equivalence and lifetime before any gameplay change. A new 122-key 02
 qualification would test persistence, not cold cost. Preserve original
 guard, require 033+ progression and clean close before two and 04 ABAB.
+
+### 20:36 — discovery plan from a6245612 (Windows lift)
+
+Reviewed lead ledger 20:18/20:26, AGENTS and protocol. Add a harness-only
+discovery guard in scripts/play_supervise.py or sibling, activation and
+report exclusion in play_lift/result/fl60_legs, CPU replay and synthetic
+tests. Strict watchdog unchanged. Require successive fresh, completed
+wave builds since last accepted present; 4 s from last work, 30 s absolute
+no-present cap, all existing failure stops. Preserve raw stalls. No player
+changes. `py scripts/play.py fl60-speed @base --bus 02 --seconds 720
+--label fl60-discover` with supervisor, bytecode off and harness-only
+PSXRS_FL60_CACHE_DISCOVERY=1, then unset for strict fl60-speed-warm3;
+two and 04 ABAB only on qualification. 810 s each, no heavy overlap,
+same ownership, recovery and measurement requirements as above.
+
+* Bytecode off `py -m unittest discover -s scripts -p test_play_discovery.py`
+  44528 red warm2/continuous work and env rejection. `-p test_play_*.py`
+  65180→72372 then 58652→67704 after checking implicit GPU bus argument,
+  127 pass (60 s). Strict Guard unmodified; discovery subclass recognizes
+  only full newline-terminated records, age 0–500 ms, strictly increasing
+  timestamps after last present, second completion onward. Deadline based
+  on event time not observation. CPU tests include warm2 actual burst,
+  cap, stale/duplicate/partial lines, reset, fatal/status, harness-only
+  gating and measurement exclusion. Three package hashes unchanged.
