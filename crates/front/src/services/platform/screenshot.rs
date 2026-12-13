@@ -45,6 +45,12 @@ pub fn request(
         state.host.video_frame()
     };
     let frame = match video {
+        video if kind == CaptureKind::Compatible && state.choice.pending() => {
+            super::choice::compose(state, video)
+        }
+        _ if kind == CaptureKind::Compatible && state.host.choice_prompt().is_some() => {
+            Err(crate::constants::choice::NO_PICTURE.to_owned())
+        }
         Some(video) => Ok(crate::services::capture::Frame {
             width: video.width,
             height: video.height,

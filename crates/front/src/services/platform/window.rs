@@ -44,6 +44,7 @@ pub fn run(
         title: super::title::Title::new(shown.title),
         shows: Default::default(),
         axes: Default::default(),
+        choice: Default::default(),
         close_started: None,
     };
     // SAFETY: class/title are NUL-terminated for the duration of registration and creation; state
@@ -103,7 +104,12 @@ pub fn run(
             }
         }
         UpdateWindow(hwnd);
-        SetTimer(hwnd, 1, 16, None);
+        if SetTimer(hwnd, 1, 16, None) == 0 {
+            windows_sys::Win32::UI::WindowsAndMessaging::DestroyWindow(hwnd);
+            DestroyIcon(window_icon);
+            return Err(window::WINDOW_ERROR.to_string());
+        }
+        super::choice::install(hwnd, &mut state);
         state.host.window_ready(hwnd as isize);
         match state.host.set_fps_limit(state.config.fps_limit) {
             Ok(()) => state.cap_effective = Some(state.config.fps_limit),

@@ -35,6 +35,7 @@ pub struct State<'a> {
     /// What the window showed at the last tick.
     pub shows: Shows,
     pub axes: super::presses::PadAxes,
+    pub choice: super::choice::Choice,
     pub close_started: Option<std::time::Instant>,
 }
 
@@ -168,6 +169,7 @@ fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool, lparam: L
         }
         return;
     }
+    super::choice::poll(state);
     if key == VK_ESCAPE {
         state.host.key_down(Key::Escape);
         super::closing::request(state);

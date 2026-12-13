@@ -174,3 +174,12 @@ No Windows evidence yet that the guest presents while waiting.
   exit; hash complete title tree. Restore via `--save-seed RUN` in another fresh run,
   verify original hashes unchanged, inspect Continue, then prove post-walk objective
   and input-driven movement. Neither a dialog result nor copied files prove progress.
+
+## Implementation grant — e30c5cac
+
+Studio `2d6a1063` now supplies the exact three optional methods and owned prompt above.
+FLMAC-SAVE-DIALOG:169–223 observed LIST/SAVE, zero requested slots, one New descriptor,
+default Back. Implement the Windows-only map above in front platform, constants and focused
+tests. Studio owns the shared pad/host handoff. No automatic choice or watchdog changes.
+CPU only: front tests, format check, all-target front clippy with warnings denied, CLI style
+test, 600 s each. No opt-ins, window, package, game or GPU access.
