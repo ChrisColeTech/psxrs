@@ -204,6 +204,11 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE-DIALOG mode confirmed**: 31265 exit 1 on expected refusal,
+31278 exit 0, G40 passed. LIST/SAVE, zero entries, new item, default Back.
+No payload. Shared `front::model::host` choice contract initially opts out.
+Lead CPU `cargo check --locked -p front` (600 s), 31378 exit 0.
+
 **FLMAC-SAVE-DIALOG mode probe**: CPU gates closed (7 focused, 560 OS
 passed). Approve exact command and procedure at FLMAC-SAVE-DIALOG.md:146–167
 on release `f36443d5…`. One M2 Ultra lift, 720 s + 60 s cleanup, agent

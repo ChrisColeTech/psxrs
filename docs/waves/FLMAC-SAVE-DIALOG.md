@@ -139,9 +139,7 @@ cargo build --release --locked -p cli --bin psxrs-build
 All six PIDs verified gone. Release host SHA-256
 `f36443d5d6aac36ee56c2e8d777a21d9c60c884c812751beb86ad5969a9dfe95`.
 
-## Unproven
-
-### Proposed separate grant, not executed
+### Separate grant — command and procedure
 
 One unmeasured M2 Ultra Mac lift, patched MoltenVK, 720 s + 60 s cleanup,
 one bounded supervisor and control issuer as in FLMAC-SAVE. New private
@@ -166,11 +164,98 @@ trace accounting and no mount side effect. Respect capture recovery and
 progress bounds, stop on fatal/hang/loss/reset/freeze. Socket quit, G40,
 PID and lock cleanup; no relaunch, profile, overwrite or restore.
 
+### Granted live mode probe — `f05ebdba`, 2026-12-13
+
+**LIST + SAVE, zero existing rows requested, one new-item descriptor.**
+The command and procedure above were subsequently granted and executed
+once, unmeasured, Mac lift. Private empty 0700 ROOT, umask 077:
+`/Users/chris/Projects/FLMAC-SAVE-local/mode-f05ebdba-01/game`.
+Stopped root retained. Evidence relative to its parent. No rebuild,
+relaunch, profile access, overwrite or save restoration.
+
+* Single supervisor and control issuer **31265 exit 1** on the named
+  refusal, verified player **31278 exit 0** after socket quit, 390.691 s.
+  `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3` with QuietRun,
+  single approval via private FIFO after visual inspection. Load
+  2.39/3.24/4.13 at launch, WindowServer, Terminal and screen sharing
+  present. 720 s + 60 s cleanup, 2 s status, 60 s no-progress bound,
+  1,557 checks. No recovery, deadline, observed hang, reset, loss, freeze
+  or forced kill. No inherited PSXRS/VK/DYLD overrides.
+* Host SHA above, v2 `_lx_request_stop_v2` export, manifest title CUSA00575
+  base + patch and lift backend, image `9d43da74…20d0`, manifest
+  `f91cd39a…8d45`, ICD `ca22418e…`, driver `4b720b6d…` verified. Both
+  worktrees free before and under atomic `psxrs/build/gpu.lock`. APFS
+  cache-only clone and `renamex_np(RENAME_SWAP)`; original, clone, active
+  seed and restored tree SHA-256 all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** restored, wrapper `cfacb28a…2628` and hashes
+  rechecked; used clone **34175995** retained as `used-cache`.
+  `player.out.txt:359,373–374,386,404,2573`: patched MoltenVK 1.4.2 psxrs,
+  M2 Ultra; 70,920,416 bytes loaded in 139 ms, 5,324 modules and 1,268
+  graphics/430 wave keys queued in 1,091 ms. Ten new graphics keys checked
+  during observation; 70,931,632 bytes saved to clone. Fourteen primitive
+  restart warnings `:378–383,397–403,405`, no `[mvk-error]`.
+* Steps 1–62 through 034 stopped, then 11 s neutral. Inspected retained
+  035: pier, **PRESS AND HOLD ○ TO RUN AT LIGHT SPEED**. Options ~0.20
+  at +374.29, 036 pause delivered +377.20. Inspected **OPTIONS → SAVE DATA**
+  with **Save Game — Press ✕** highlighted above New Game and Load Game;
+  ○ Back. Only then one Cross ~0.18 at +390.05 (`steps.jsonl:1586–1797`;
+  `game/run.log:1524,1590,1638,1643,1657,1724`; guest pad reads
+  `player.out.txt:2455–2456,2532`, buttons 0x8 and 0x4000). Last status
+  8,780 flips and accepted presents, 17,785 submits. 36 in-process captures,
+  36 written replies. SHA-256 `035-objective.png`
+  `f7c4e1d1ec4b4332e324899e144e4cb90e96cba84c9115bc30f90bbc31f6cc47`,
+  `036-pause.png`
+  `94043f06062ea42a52f72db2186d0751a0039769796dae7acd2bf3fd41cbb736`.
+
+`player.out.txt:2536`, only sample (wrapped here):
+
+```text
+save-dialog sample=1/4 mode=1 display=1 animation=true user=false system=false
+error=false progress=false user_data_set=false option_back=absent detail=list
+items=present title_id_set=false dirs=true slots=0 span=empty new=present
+new_title=false new_icon=true icon_size_set=true focus=4 focus_dir_set=false style=0
+```
+
+`dirs=true` is a non-null array pointer with **zero** entries. No names or
+icon bytes were read. Presence is not proof of valid image data. No title
+override or custom new-item title. Absent option uses the reference Back
+default (`savedatadialog_ui.cpp:631–645`); focus 4 (latest) falls back to
+row 0 with no existing entries (`:582–604`). No system UI was shown.
+
+`player.out.txt:2–7,387–394,2533–2539,2540–2562`: 40 save-trace lines,
+all 22 summaries and footer, 11 attempts, 10 normal returns, one fault.
+CommonDialogInitialize, SaveDataInitialize3 and SaveDataDialogInitialize
+each returned 0. Seven DirNameSearch returns, four logged as 0, three
+attempt/end pairs omitted (their codes unknown). Thread 24 attempted
+`sceSaveDataDialogOpen` once at trace us 388733454 and faulted at 388733478:
+`the front has no surface to show a dialog on`. `game/run.log:1727`
+confirms the stop. Zero UpdateStatus/GetResult/Terminate, message/error
+dialog, Mount2, transfer mount or other save calls. No `savedata` root or
+files under data/temp/download; no save hashes or reload candidate.
+
+Input cleanup clean. Quit acknowledged `quitting` at +390.337 supervisor s,
+`player.out.txt:2563–2566` ID 1648, worker stop then surface destroyed
+`:2571–2572` Unix 1797189896.731. `game/run.log:1741–1743`: front quit
++389.97, detach acknowledgement then shell close +390.20. **G40 true**
+in supervisor and independent `play_close.summary` (analysis PID 31341
+exit 0). Both run PIDs gone and lock absent independently verified.
+
+## Unproven
+
+UI interaction, cancellation, output writes, subsequent guest requests,
+persistence and reload remain unverified. Clean quit is not save success.
+
 ### Smallest subsequent user-choice wave, coordinate first
 
-Only if the sample confirms LIST + SAVE, newItem present, no existing
-selectable slots and Back enabled. Otherwise follow the observed request;
-no fallback success. Proposed files relative to `crates/`:
+The sample supports a narrowly gated **New Save / Back** flow. Require
+LIST + SAVE, zero requested directories even if pointer non-null, new item
+present, current title, supported options and a fresh isolated destination.
+Validate animation and bounded icon size, mapped span and decoding before
+publishing owned display data; use the default new-item label. Neither
+existing-slot selection nor a follow-up confirmation mode was observed.
+Reject unsupported shapes rather than infer a choice. Proposed files relative
+to `crates/`:
 
 1. `os/src/startup_dialogs.rs`, `startup_dialogs/save_dialog*`, `startup_common_dialog.rs`,
    `startup_hle.rs`, `reexports.rs` and focused tests. Per-run typed request
