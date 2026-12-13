@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-SOURCE — X9 lift CPU diagnostic
 
+**Closed** `835c0758`: verified retained image `f3bb72d8`, run
+`20261213-163031-source-pinned-01`, player 69484, lift 81908, Python
+64260 and helpers gone; 21/21, clean exits. Lead reproduced 65,870,464
+program bytes over 55 flips, 28.693 ms Programs, no builds. Zero
+`source-miss` records: `Host::close_window` reports kept statistics but
+the process can exit without renderer drop. No attribution or speed claim.
+Send back on `wave-fl60-source` at `159a246a` for explicit once-only
+close reporting, retained-owner and repeated-close CPU tests. Same GPU
+crate CPU gates below, 1200 s each. No device, relink or game grant.
+
 **Superseding grant:** `7d76f36d` stopped before launch: Apple-only
 header/runtime changes rebuilt 117 objects, image `bd3ede3e`. Preserve
 that copy. Lead staged `wave-fl60-source-pinned` `4f5ee1aa` in same
