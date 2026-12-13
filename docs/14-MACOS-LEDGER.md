@@ -204,6 +204,11 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-KEPT-HIT pair 2 closed**: A2 4179/4180/4181 and B2 4372/4373/4374
+exits 0/1/0 each, 14 restart warnings each, G40 passed both. Pooled texture
+phase 984→887 and 934→848 ns/use in pairs 1 and 2. Retain the narrow change;
+burst p95 rose twice and pre-full gaps were flat. No general FPS claim.
+
 **FLMAC-KEPT-HIT B1 closed**: build 3844 exit 0, observer 3913 exit 0,
 harness 3917 exit 1 (14 restart warnings), player 3918 exit 0. G40 true.
 Booth 14.151→14.317 FPS and 979→880 ns/use, burst 9.568→9.875 FPS;

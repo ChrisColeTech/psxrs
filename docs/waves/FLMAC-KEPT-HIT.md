@@ -470,3 +470,168 @@ separate physical footprint means 9778/11234/12163/12462, peak
 not a leak test. No timing acceptance from one partial pair. If
 continued, require separately granted matched repeats before claiming
 a wall gain; don't broaden this optimization from these data.
+
+## Pair 2 — `68a98b96`, 2026-12-13
+
+**Recommend retaining the narrow kept-hit change for its repeated reduction
+in recorder cost. The stricter gameplay speed gate is inconclusive.** Booth
+mean and tails improved in both pairs. Burst p95 rose both times, system
+load differed in pair 2, and the gaps before full batches hardly moved
+over the surrounding groups. Do not extrapolate a route-wide gain.
+
+### Two separate M2 Ultra lift grants
+
+Pair-1 command and diagnostics above, no rebuild, 720 s + 60 s cleanup
+each. `build/play/20261213-043322-flmac-kept-a2` used
+`HOST=$PWD/build/flmac-kept-a/psxrs-build`, `LABEL=flmac-kept-a2`;
+`build/play/20261213-044435-flmac-kept-b2` used
+`HOST=$PWD/target/release/psxrs-build`, `LABEL=flmac-kept-b2`.
+
+| Evidence | A2 | B2 |
+|---|---:|---:|
+| Observer / harness / verified player | 4179 / 4180 / 4181 | 4372 / 4373 / 4374 |
+| Exit codes respectively | 0 / 1 / 0 | 0 / 1 / 0 |
+| Launch load 1/5/15 | 4.37/4.42/4.75 | 4.19/5.18/5.21 |
+| Player gone / harness done, observer s | 491.819 / 566.447 | 493.756 / 563.167 |
+| Player s / flips / metrics | 491.7 / 10144 / 483 | 493.6 / 9679 / 485 |
+| Last status flips / GNM submits / accepted | 10136 / 21084 / 10136 | 9672 / 21275 / 9672 |
+| Socket quit → detach acknowledged → shell, front s | 491.02 → 491.32 → 491.32 | 492.99 → 493.24 → 493.25 |
+| Worker surface destroyed, spawn s | 491.176 | 493.098 |
+
+* Before B2, independently checked A2 player 0, actual host, steps,
+  captures, faults, saved payload, G40, seed restoration, PIDs gone
+  and lock absent. Repeated at B2 exit. `game/lift-run.log:1` and
+  binary hashes match A `7b41e337…0696` and B `228e856f…8b1c`.
+  Same arm64 image, manifest, scenario, steps, ordinary history, patched
+  ICD and driver hashes as pair 1; MoltenVK 1.4.2 psxrs concurrent
+  dispatch and chain render on. Each fresh APFS clone matched the full
+  `638a9299…b536` tree before and after exchange into the active path.
+  Restored original inode 33322475 and digest each time. Used clones
+  `build/flmac-kept-a2`/`b2` inodes 33458688/33468094 retained separately.
+* Each completed 136/136 steps, 94 inputs, 1,828 status replies, 88
+  in-process 1920×1080 PNGs, 796 control events, all four Quit 2012
+  events. Capture reply median/p95/max ms 428.87/492.31/577.17 and
+  436.70/502.91/974.14. No sample trigger, retry, loss, reset, freeze,
+  intervention or cleanup error. `DONE` RIP/source/kind
+  `7fff0000000000f8/140a69ba0/3` vs `14018de50/140480f97/4`, both
+  backend status 0, no leaked mappings/handlers/TLS, clean guest logs.
+  **G40 true twice**, report line 161 and independent `play_close.summary`.
+* Both harnesses failed solely on **14 `VK_ERROR_FEATURE_NOT_PRESENT`
+  primitive-restart warnings each**. No skipped draws, same binary64
+  and integer-mask lane fallbacks. Audio verdict false: device 2 had
+  5/7 underruns, drift −2.3/−7.2 ms. Neither run qualifies for 60 FPS.
+  Analysis PIDs 4359, 4364, 4570, 4573–4575, 4585, 4587 exited 0.
+
+### Cache and whole-run limits
+
+Both accepted 70,920,416 bytes; `player.out.txt:628–629` A2 and
+`:617–618` B2. Both queued 1,268 graphics/430 wave pipelines after
+reading 5,324 modules. Driver load / preload elapsed ms A2
+46,702/46,950, B2 44,724/44,974 vs A1 117,095/117,345 and B1
+63,956/64,206. Identical files do not control OS/driver warm-up.
+
+| Whole-run context, not paired movement | A2 | B2 |
+|---|---:|---:|
+| Dispatch builds before +47 s / ms | 30 / 246.5 | 30 / 1196.6 |
+| Bank built / given / dispatch builds / ms | 430 / 322 / 41 / 966.7 | 430 / 354 / 32 / 1206.0 |
+| Graphics worker / draw builds | 1272 / 0 | 1429 / 1 (+422.641, 3.8 ms) |
+| First new graphics key, s | 413.164 | 420.476 |
+| Pipeline creates / translations / translation ms | 1743 / 5 / 2 | 1892 / 549 / 321 |
+| Final kinds 1–5 | 5327/2/1545/1272/441 | 5871/2/1655/1430/432 |
+| p95 / p99 / max ms | 86.644 / 122.501 / 1043.893 | 102.588 / 138.726 / 7656.141 |
+| >100 / 250 / 500 / 1000 ms | 261 / 13 / 3 / 1 | 534 / 16 / 5 / 1 |
+
+Worst flips 467/464 both had 142 creates during intro. Neither run
+logged `VK_INCOMPLETE` or a failed save. Verified final wrapper lengths
+against logs, payload SHA-256, driver and Vulkan header/UUID, store
+versions, names, payloads and kind 3–5 keys. Saved payload bytes and
+wrapper SHA-256:
+
+* A2 71,487,021 `672ec4ec9de51c4333d78c70f80ed72ea6c345f0a37272fc06df599983a838c2`
+* B2 75,210,957 `71d4fd6103bd408b9cc4836a7ff7080ffade004e583556c22312b92a0570136d`
+
+### Matched movement
+
+Sheets 3–4: both pass officer/booth toward light, prompt 034, neon 035
+to shed gap 037. A2 has a nearer officer at 035, B2 red border at 037;
+matched actions/landmarks, not identical combat state. Guest forward
++346.311–358.343 / +346.158–358.120, Circle + forward +361.397–364.480 /
++361.038–364.062, steer +365.909–367.138 / +365.579–366.765. A2 gets
+stuck at boxes after 039, black 050 and 069–070, dock restarts, aerial
+077. B2 aerial 042, Seattle Center/Market District rooftops later.
+Reject all later movement, total stalls and memory peaks as A/B scores.
+
+CSV shifts +1.566258/+1.525501 s. Booth +347.7504–354.2960 /
++347.5330–354.0734; burst +362.8251–366.6276 / +362.5167–366.2977.
+Two straddlers per cut (<100 ms). Clean excludes 8/9 booth and 6/6
+burst intervals touching 032/036. No counted creates/translations in
+cuts or intersecting groups. Nearest ranks, all slow intervals retained.
+
+| Cut | n | FPS | mean / p50 / p95 / p99=max ms | >100 |
+|---|---:|---:|---|---:|
+| A2 booth inclusive | 92 | 14.106 | 70.892 / 71.498 / 76.299 / 79.803 | 0 |
+| B2 booth inclusive | 96 | 14.860 | 67.293 / 68.130 / 72.735 / 77.194 | 0 |
+| A2 booth clean | 84 | 14.101 | 70.918 / 71.936 / 75.948 / 79.803 | 0 |
+| B2 booth clean | 87 | 14.721 | 67.928 / 68.472 / 72.735 / 77.194 | 0 |
+| A2 burst inclusive | 37 | 10.094 | 99.064 / 87.059 / 204.106 / 222.678 | 6 |
+| B2 burst inclusive | 38 | 10.282 | 97.257 / 85.990 / 207.503 / 227.377 | 6 |
+| A2 burst clean | 31 | 9.982 | 100.178 / 86.454 / 204.106 / 222.678 | 5 |
+| B2 burst clean | 32 | 10.104 | 98.967 / 85.990 / 207.503 / 227.377 | 5 |
+
+### Recorder, waits and load
+
+All intersecting progress groups. Overlap seconds are with the inclusive
+cut; **do not assign group averages to individual flips**. Per-flip
+times in ms. `player.out.txt` renderer rows A2 2381/2449/2547,
+B2 2382/2450/2558.
+
+| Arm / end s | Cut overlap s | Flips | Draws / texture uses per flip | ns/use | Texture ms | Command / bind wait / batch wait | GPU covered / gaps / before full | Queue calls | Active / state of 15 |
+|---|---|---:|---:|---:|---:|---|---|---:|---|
+| A2 352.095 | booth 4.345 | 142 | 3106 / 11162 | 927 | 10.352 | 68.30 / 11.81 / 12.74 | 31.74 / 38.49 / 26.65 | 38.98 | 100% / 6.7 |
+| A2 362.187 | booth 2.201 | 129 | 3471 / 13083 | 934 | 12.217 | 76.03 / 9.26 / 12.27 | 34.62 / 43.34 / 30.94 | 42.84 | 99% / 7.6 |
+| A2 372.228 | burst 3.803 | 108 | 3855 / 16479 | 941 | 15.509 | 90.41 / 8.70 / 10.46 | 36.09 / 56.58 / 41.73 | 50.89 | 97% / 7.1 |
+| B2 354.554 | booth 6.540 | 145 | 3121 / 11346 | 845 | 9.586 | 66.74 / 11.35 / 11.70 | 31.84 / 36.95 / 25.63 | 39.40 | 100% / 7.5 |
+| B2 364.583 | burst 2.066 | 121 | 3661 / 14005 | 873 | 12.223 | 80.72 / 11.26 / 11.55 | 34.61 / 48.00 / 33.22 | 46.26 | 96% / 7.4 |
+| B2 374.626 | burst 1.714 | 112 | 3816 / 17131 | 828 | 14.179 | 87.18 / 8.13 / 11.14 | 37.07 / 52.29 / 40.37 | 49.17 | 98% / 7.3 |
+
+* Harness load range A2 16–40%, B2 17–35%; near +345/355/365/376
+  33/29/32/29 vs **19/19/21/22%** (Mac one-minute load/core count).
+  Player CPU means booth 417/418%, burst 432/434% (6/3 metrics).
+  Exact clean booth programs/reads/batch waits 16.07/20.97/12.67 →
+  15.26/20.32/11.62; burst 27.88/29.76/10.71 → 28.62/29.60/10.54.
+  Submission and GPU clocks overlap. Lighter machine load and higher
+  B2 booth GPU state confound the larger pair-2 wall improvement.
+* `ps` RSS MiB, 98 samples each, means +340–380/380–440/440–455/
+  455–end A2 7162/7481/7675/8146, B2 6827/7796/8650/9138. Peaks
+  8521 at +485.1 / 9332 at +465.2, last 8208/9161. Separate physical
+  footprint peaks 12007/12860. Different late routes and new module
+  counts; no evidence isolating a leak or attributing growth to B.
+
+### Retain decision and next step
+
+* **Local effect repeated.** Pooling the three complete mixed groups
+  per arm by texture-use count (not interpolating cut costs), A1→B1
+  **984→887 ns/use (−9.87%)**, A2→B2 **934→848 (−9.29%)**. Both
+  differences exceed 50 ns A-to-A spread. Closest draw-density booth
+  groups 979→880 and 927→845. Test-only hit counters were absent;
+  this is phase cost, not a measured hit fraction.
+* **Wall gate not met across both legs.** Clean booth mean fell
+  0.823/2.990 ms vs 0.249 ms A spread; p95 fell 0.730/3.213 ms.
+  Burst mean fell 3.249/1.211 ms vs **4.333 ms** A spread; p95
+  rose 1.045/3.397 ms and pair-2 p99 rose 4.699 ms. Mixed-group
+  flip-weighted bind/batch waits 10.56/11.06→10.45/11.45 and
+  10.06/11.93→10.37/11.49. Command wall 79.90→80.18 and
+  77.23→77.27. Gaps before full 34.69→34.70 and 32.40→32.43.
+  Do not credit the shortcut with closing the feed gap. Retain the
+  bounded allocation/lock reduction on its CPU, device and local-cost
+  evidence; reject a general gameplay speed claim or further hit tuning.
+* **Next: map recorder readiness to actual render passes and copies.**
+  `4f1afc80:docs/waves/FLMAC-STEADY.md` found 21.77 ms/flip of gaps
+  inside upcoming recorder encoding envelopes and one 4.75 ms render
+  encoder every flip. Use a bounded opt-in per-buffer ID/ordinal trace
+  of first/last ready draw, recorder start/end, reservation and submit;
+  join to Metal encoder intervals, pass target/write generations, pixel
+  hashes and copy extents. No extra waits or dispatch splits. Distinguish
+  ready backlog from late producer input and post-encode holds. Target
+  only repeated exposed multi-ms work; require unchanged output/order
+  and lower matched wall and target cost before accepting a change.
