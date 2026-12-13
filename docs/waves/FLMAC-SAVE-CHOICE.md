@@ -146,14 +146,7 @@ command without `-p cli`, PID 37150 load 8.25/11.42/7.44 exit 0. Windows
 rerun gates 1–2 natively and the CLI `save_choice` filter above. No Windows
 platform or harness edits.
 
-## Unproven
-
-Real AppKit presentation, the title's supplied icon and full ABI validation,
-actual poll behavior and cancellation, subsequent dialogs, writes and reload.
-The probe observed icon presence, not its format. Unsupported requests
-remain refusals. A successful cancellation would not prove persistence.
-
-### First proposed grant: cancellation only, not executed
+### First grant: cancellation only — command and bounds
 
 One unmeasured M2 Ultra Mac lift, 720 s plus 60 s cleanup. Verify release
 hash above, CUSA00575 + patch, retained FirstLightClock v2 `9d43da74…`,
@@ -184,9 +177,358 @@ deadlines; stop immediately on refusal, unsafe ambiguity, loss, hang, reset
 or freeze. Socket quit, G40, PID cleanup, no relaunch. No creation or restore
 grant inferred.
 
+### Live cancellation — `ce592417`, 2026-12-13
+
+**Passed the scoped Back check.** The guest waited for the choice while
+real presents continued. One fresh Circle removed the visible prompt,
+GetResult and Terminate succeeded, and the title returned to Options.
+No New selection, file creation, overwrite, restore, retry or second launch.
+
+* Exact command above. Stopped private 0700 ROOT retained at
+  `/Users/chris/Projects/FLMAC-SAVE-local/back-ce592417-01/game`.
+  Paths below are relative to its parent. Empty at launch, no savedata,
+  no profile overrides. `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3`
+  supervisor/control issuer **37430 exit 0**, verified player **37442 exit
+  0** after 402.632 s. One private decision FIFO to the supervisor, not
+  a second player control client. Launch load 1.55/4.10/5.28, WindowServer,
+  Terminal and screen sharing present. Supervisor load samples 6–29%.
+  1,643 checks, status 2 s, progress 60 s, Back required within 29 s of
+  initiating Open, overall 720 s + 60 s cleanup. No safety stop, loss,
+  reset, freeze, hang, recovery or deadline. No build for this grant.
+* Verified the release hash above, FirstLightClock CUSA00575 base + patch,
+  v2 stop export, image `9d43da74…20d0`, manifest `f91cd39a…8d45`, ICD
+  `ca22418e…`, driver `4b720b6d…`. Verified no conflicting users before
+  and under the exclusive GPU lock. APFS cache-only clone and atomic
+  exchange; seed, clone, active seed and restored original SHA-256
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** and wrapper `cfacb28a…2628` restored after
+  exit; clone **34370721** retained at `used-cache`. `player.out.txt`
+  (P) 359,373–374,385,394,404,2652: patched MoltenVK 1.4.2 psxrs on
+  M2 Ultra; 70,920,416 bytes loaded in 352 ms; 5,324 modules and
+  1,268 graphics/430 wave pipelines queued in 1,112 ms. Ten new graphics
+  keys verified during observation; 70,931,632 payload bytes saved to clone.
+  P:378–383,397–403,405 retain 14 primitive restart warnings, zero
+  `[mvk-error]`. Not a clean performance qualification or an FPS test.
+
+#### Action, display and real presentation evidence
+
+`steps.jsonl` (S) 1583–1726: calibrated ramp through 034, wait 11 s.
+Inspected 035 (pier and Circle light-speed objective) then Options ~0.20
+at +374.14. Inspected 036: **OPTIONS → SAVE DATA → Save Game — Press ✕**
+highlighted, above New Game and Load Game. Only then one Cross ~0.18 at
++387.79 (S:1800–1802). `game/run.log` (G) 1729–1732 shows press and
+release at front 387.41 → 387.59. P:2529–2535 shows Cross `0x4000`,
+Open and then connected neutral pad. S:1804–1871: 63 status samples
+with generation **1** and ready **1**, maximum sample gap 0.28 s.
+
+Inspected **037-choice.png**: centered dark Save Game dialog, highlighted
+yellow **New Save**, “✕ / X Select” and **“○ / Z Back”** over the Options
+menu. Supervisor verified released Cross, neutral guest pad, running poll
+and unchanged generation/ready before and after readback and immediately
+before Back. G:1741, S:1812, `supervisor.log:90–96`. Only after inspection
+and matching generation, **one Circle ~0.18** at +397.77 (S:1870–1872),
+9.973 s after initiating the opening Cross. G:1799–1802 shows Circle
+397.38 → 397.56. No choice in S:1873 onward. Inspected **038-after_back.png**
+at +400.20: original Options menu, Save Game highlighted, no overlay.
+38 successful in-process captures, no error reply. SHA-256:
+
+| Capture | Hash |
+|---|---|
+| 035-objective | `6f459448599bddacaa33d96305266c6b559315832ce50fb89cf821a0e668f19d` |
+| 036-pause | `b0a3f4d9c746b12b08a03a2aacb5c92af2ab588b200018338da6957b8cfa1ae2` |
+| 037-choice | `534ae9c5f5c3a7f47ed6a2983e182d343f496492df926118343c18d99bc3c6f6` |
+| 038-after_back | `4c8e69d65ac2e23fc78dd1ce094f198114178deb3c25c751f55e6fe49f33e97e` |
+
+**Guest pause vs display:** the guest dialog thread spent **9.844051 s**
+between Open return (trace us 386454865) and GetResult entry (396298916).
+This is a guest poll interval, not a stopped renderer. First and last
+generation-1 replies S:1804/1871 (+388.05/+397.77) show `game_flips` and
+`accepted_presents` **8822 → 8943 (+121)**, GNM submits 17846 → 18088
+(+242). `frame`, flips and accepted presents agreed on every active sample.
+037 was bracketed by 8841/8845. S:1871/1873 immediately across withdrawal
+both report **8943**, generation 1 → absent, no extra present for hiding
+the layer. S:1892 at +402.25 shows 8999 accepted, 18200 submits. These are
+host presentation counters (`graphics/diagnostics.rs:21–32`), not inferred
+from overlays, PNGs or monitor scanout. No gameplay resume was requested.
+
+#### ABI, result and shutdown
+
+* P:2530–2534 thread 24: Initialize and Open both returned 0. Sample
+  mode/display 1/1, animation present, no message/error/progress/userData
+  or option override, items present, default title, non-null dirs count 0,
+  new item present, no custom label, icon and size set, focus 4/style 0.
+  Reaching RUNNING implies the actual request passed header, user, range,
+  animation, item and bounded PNG decode checks. No icon bytes or private
+  contents logged. P:2535–2598: all 11 sampled reads after Open before
+  Back were connected, neutral sticks/buttons/triggers; P:2603–2616 stays
+  neutral after Back. No Circle edge in these guest samples.
+* P:2536–2544,2599–2602,2621–2643: 39 UpdateStatus calls, first four
+  returned 2, 35 pairs omitted. FINISHED is inferred from the title
+  leaving its poll loop and the guarded GetResult succeeding; the final
+  poll value is not directly logged. GetResult and Terminate each returned
+  0 once. API success is not the selected row: Back maps to cancellation
+  (common result 1), covered by CPU tests, not a dump of guest output.
+  52 trace lines including all 22 summaries and footer: 52 attempts,
+  52 returns, zero faults, 38 pairs omitted (35 polls and three of seven
+  searches). No first refusal. Zero mount, icon-save, parameter-write,
+  delete or unmount calls. No savedata entry throughout checks or at exit;
+  no files in data/temp/download. No save or reload candidate.
+* Release cleanup clean. Single socket quit acknowledged at +402.260.
+  P:2616–2620 quit ID 1738, DONE splits the written row; P:2645 lift
+  status 0, zero leaked mappings, handlers or TLS. Worker stop and surface
+  destruction P:2650–2651 at Unix 1797192493.548; G:1834–1836 front quit
+  401.88 → detach acknowledged 402.10 → shell closed 402.11. **G40 true**
+  in supervisor and independent `play_close.summary` (analysis PID 37519
+  exit 0). Both run PIDs gone, GPU lock absent, restored hashes verified.
+
+### Live New Save — `34a7961b`, 2026-12-13
+
+**One new slot created and unmounted.** The title wrote a 131,072-byte
+payload as well as an icon and SFO. No second prompt, additional
+confirmation, overwrite, refusal, restore or relaunch. This is save-side
+evidence, not a successful reload.
+
+* Same exact player command, environment and verified release host as Back.
+  `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/game`;
+  parent and root required absent before creation, outside Git, private
+  0700, umask 077. Paths below relative to the parent; P `player.out.txt`,
+  S `steps.jsonl`, G `game/run.log`. No inherited PSXRS/VK/DYLD settings.
+  Same absolute Python and bytecode suppression. No build. Supervisor and
+  sole socket issuer **37630 exit 0**, verified child **37642 exit 0**,
+  404.423 s of 720 s plus 60 s cleanup. Launch load 3.58/3.56/4.42;
+  WindowServer, Terminal and screen sharing present. Supervisor load samples
+  15–30%. 1,667 checks, 2 s status, 60 s progress, 29 s decision bound,
+  45 s mount/unmount observation bound. No recovery, timeout, hang, loss,
+  reset, freeze or forced kill.
+* Verified v2 export, package CUSA00575 + patch, image `9d43da74…20d0`,
+  manifest `f91cd39a…8d45`, ICD `ca22418e…`, driver `4b720b6d…`.
+  Checked both worktrees before and under GPU lock. APFS cache-only clone
+  and atomic exchange; source, clone, active seed and restored tree SHA-256
+  all `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** and wrapper `cfacb28a…2628` restored after
+  exit, used clone **34380135** retained separately as `used-cache`.
+  P:359,373–374,385,388,404,2697: patched MoltenVK 1.4.2 psxrs, M2 Ultra,
+  70,920,416 bytes loaded in 148 ms, 5,324 modules and 1,268 graphics/430
+  wave pipelines queued in 1,129 ms. Ten verified new graphics records,
+  70,931,632 payload bytes saved to clone. P:378–383,397–403,405 still
+  show 14 primitive restart warnings; no `[mvk-error]`. Not a speed run.
+
+#### Visible decision and input
+
+Calibrated ramp 1–62, 11 s neutral (S:1590–1713). Inspected 035, pier
+Circle objective. Options ~0.20 at +373.31, inspected 036 with **Save Game**
+highlighted above New Game and Load Game. Opening Cross ~0.18 +386.89
+(S:1807–1809), released G:1736–1739. Confirmed successful Open, running
+polls, released opener and neutral connected guest pad. Inspected 037:
+**Save Game** layer, sole highlighted yellow **New Save** row, Select and
+Back hints. Same generation 1, ready 1, before and after capture and just
+before selection; absent savedata rechecked immediately. Only then sent
+**one fresh Cross ~0.18** at +399.45, 12.562 s after initiating Open
+(S:1893–1896; G:1822–1825, released 399.54 front s). No confirmation
+after it. P:2528 opener `0x4000`; all 13 reported guest pad samples between
+Open and selection neutral, no leaked selecting press in later pad samples
+through P:2660. 038 +400.83 shows return to the original Options screen.
+38 successful in-process captures and written replies. SHA-256:
+
+| Capture | Hash |
+|---|---|
+| 035-objective | `f852fb730a0f0f92f51a330ecd6580461f93914afff91203c466a32b56c12932` |
+| 036-pause | `632149bc9a4015ff46fab6aa896ecb7fcaa903cd227f9c389c4ad7ccb7375a06` |
+| 037-choice | `6250c7ca079897b388e0f212fd029e6686eb43cc1ae9bf85694f9faba61ac593` |
+| 038-after_new | `0bee823e6dbcbfac31944821ab9dc1cd848bf667131c2217e5623f336673b8ea` |
+
+Guest dialog wait: Open return → GetResult entry **12.596670 s** (trace
+us 385839937 → 398436607). S:1811–1894, 79 active generation replies,
+maximum gap 0.31 s: **8,677 → 8,828 real accepted presents (+151)**,
+matching game flips, submits 17,569 → 17,871. Front `frame` was one
+behind both on S:1857,1865,1885; not used to infer presents. Capture 037
+bracketed by 8,696/8,700. Same 8,828 immediately across withdrawal
+(S:1894/1896); no overlay redraw counted. S:1916 +403.91: 8,882 accepted
+and 17,979 submits.
+
+#### Save, close and verified private snapshot
+
+* P:2529–2542 same LIST/SAVE empty new-item shape, Open returned 0.
+  50 UpdateStatus returns, first four 2; 46 omitted, finished inferred
+  from subsequent successful GetResult. P:2600–2611 thread 24: GetResult,
+  dialog Terminate, Mount2, SaveIcon, SetParam and Umount all returned
+  **0 once each**, in order. Mount2 attempt → Umount return at trace us
+  398436814 → 398438635. First inventory at +399.708 observed all three
+  files. P:2666–2688: 60 trace records, 22 summaries and footer; 69
+  attempts, 69 returns, 0 faults, 51 pairs omitted (46 polls and five
+  of nine searches). Zero Delete, transfer mount, message or error dialog
+  calls. No first failure. No files under data, temp or download.
+* Release cleanup clean, socket quit once at +403.919, `quitting` reply
+  (P:2661–2664 ID 1762). DONE and lift status 0, no leaked mappings,
+  handlers or TLS (P:2665,2690). G40 **true**: P:2695–2696 worker stop
+  then detach Unix 1797193257.348, G:1858–1860 front socket quit 403.83
+  → acknowledged detach 404.14 → shell closed 404.15. Supervisor and
+  independent `play_close.summary` agree. Both run PIDs gone, GPU lock
+  absent. Read-only analyses 37801/37814 exited 0.
+* **Only after** successful writes, unmount, clean G40, verified PID exit
+  and no open users, PID **37815 exit 0** took an exclusive nonblocking
+  marker lock and created the new private sibling
+  `/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/snapshot`.
+  Only marker and complete `savedata` tree. Rejected symlinks, hardlinked
+  files, foreign devices/owners and special entries. Exclusive file creation,
+  no-follow opens, flushed files, 0700 directories/0600 files, preserved
+  access and modification times to ns including directories. Rechecked
+  source before/after and copy: nine entries (five directories, four files),
+  same relative paths, sizes, mtimes and hashes; distinct inodes.
+  Stopped source and private snapshot both retained. No payload inspection.
+
+Relative inventory, `SLOT = savedata/10000000/CUSA00575/infamousssUser0`:
+
+| Path | Bytes | mtime ns | SHA-256 |
+|---|---:|---:|---|
+| `psxrs-test-run.txt` | 63 | 1797192853371566646 | `69d28742dfc3e146deb2149baf4eef14defe3296461e2e7f5b1c367b00abb5ce` |
+| `SLOT/dis.dat` | 131072 | 1797193252988401045 | `cde50c562a7fc28545bfe9a4ea30f52f68512146928c957d6c985ecd194e7735` |
+| `SLOT/sce_sys/icon0.png` | 25898 | 1797193252987412378 | `8b27da7cdcef3e21e3ebf32033bf893b3bd3116f0c4f514915cc8834b104b769` |
+| `SLOT/sce_sys/param.sfo` | 1596 | 1797193252987753586 | `f6c8292bad9fd02dd5a76ecfb39615029adb45b035969daa9349250d86f14362` |
+
+SHA-256 over sorted root-relative file paths (including `savedata/`),
+each UTF-8 path then NUL then binary file SHA-256:
+**marker + savedata** `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`;
+**savedata only** `ea694f03224c59c41b05422233087944dc82d8fb3615feb0dff9ba07cdfd7a01`.
+
+### E4b disposable restore — Mac lift, 2026-12-13
+
+**Continue worked, but resumed earlier than the save.** The long opening
+was bypassed. Georgetown restarted at the flashlight tutorial, before the
+officer and booth. Fresh camera input and a new walk were needed to reach
+the saved light-speed prompt. This seed shortens the route; it does not
+put the player directly at New capture 035.
+
+#### Isolation and commands
+
+Started at `cf323c6e`; observed `cd895627` after close (external ledger and
+handoff additions only). Same release, CUSA00575 + patch and hashes as
+Back/New, including v2 stop export. No build, inherited PSXRS/VK/DYLD
+settings, save overrides, `--save-seed` or synthetic harness result.
+Exact copy and player commands below, with shell equivalents for Python
+directory setup. Historical paths only; both destinations must be absent.
+
+```sh
+cd /Users/chris/Projects/psxrs-flmac-save
+umask 077
+BASE=/Users/chris/Projects/FLMAC-SAVE-local
+MASTER="$BASE/new-ce592417-01/snapshot"
+RUN="$BASE/restore-ce592417-01"
+ROOT="$RUN/game"
+mkdir -m 700 "$RUN"
+/bin/cp -cRp "$MASTER" "$ROOT"
+# After inventory, exclusive GPU lock and cache exchange, under supervisor:
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PSXRS_VULKAN=1 PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_WHERE=10 PSXRS_DIAG_SAVE=1 \
+  PSXRS_DIAG_PAD_READS=1 PSXRS_DIAG_MAC_CAPTURE=1 \
+  target/release/psxrs-build play \
+  /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --test-run "$ROOT"
+```
+
+* Copy validator 38145 and cp 38148 exited 0. Master 34398091, copy
+  34398987: only marker and savedata as inventoried above. Ten entries
+  including root, disjoint inodes, private modes, no links or special
+  files; names, sizes, ns mtimes and hashes matched before launch.
+  After exit master identities and inventory still matched; independent
+  recheck of both trees (excluding new run artifacts) found the same four
+  files, five directories, matching mtimes and the same marker-inclusive
+  `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+* **Deviation:** first inline invocation 38174 exited 1 at the initial
+  assertion: I used the old game inode 34380131 as the expected copy inode.
+  No FIFO, log, cache operation, lock, socket or player from that invocation.
+  I restarted the supervisor with the checked copy and master identities
+  and repeated full validation. One player launch, no gameplay retry.
+* `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -u -c` inline
+  `QuietRun` supervisor 38205 was the only socket issuer. Verified child
+  38227 by executable and parent, spawn Unix ns 1797193920318158000.
+  720 s + 60 s cleanup, 60 s no-progress cutoff, 682 checks. M2 Ultra,
+  WindowServer, Terminal and screen sharing present. Load 2.32/2.54/3.47
+  at launch, 8.87/4.67/4.14 at exit; samples 9–39%. Unmeasured.
+
+#### What loaded and when
+
+Under `$RUN`: P `player.out.txt`, G `game/run.log`, `steps.jsonl`,
+`supervisor.log` and `game/captures/`. Times from spawn include manual
+image review. All 21 in-process captures received written replies.
+
+* P:4–7,386–398,1317–1339: CommonDialogInitialize and SaveDataInitialize3,
+  seven DirNameSearch calls (first four returned 0, three detail pairs
+  omitted), **one** Mount2 → Umount on thread 22, both 0, trace us
+  386609–387998, before title input. Eleven calls returned, zero faults.
+  No second mount on Continue, save/message/error dialog, SetParam,
+  SaveIcon or Delete. No path/byte read trace in P or `game/lift-run.log`;
+  stat-only sampling during play saw no payload atime change. Mount and
+  gameplay are evidence of recognition, not proof of a specific `dis.dat`
+  read. No privileged tracing.
+* Neutral boot captures at +3/7/12/17/22/27 s: black, Sony Computer
+  Entertainment presents, Sucker Punch, then title with **Continue**
+  highlighted by +17.68. 007 +43.79 confirmed Continue above Battle
+  Arenas and New Game, Cross to confirm, no separate Load row.
+  `press Cross~0.18` once +54.02 (G:275–278, P:698–700 `0x4000`
+  → neutral). 008 +55.66 black, 009 +62.25 **Georgetown, 0% cleared**
+  on the nighttime pier, 010 +70.88 **Use right stick to look at the
+  flashlight**. No skip inputs. No extended mountain loading sequence,
+  seated-character movie or opening close-ups seen; only 8.23 s from
+  confirmation to observed pier. Sampling cannot exclude brief transitions.
+* G:410–495, P:879–964: `press RLeft~0.20` +81.97, `press RUp~0.20`
+  +83.45, `press RLeft~0.24` +95.84, `press RUp~0.16` +97.31.
+  Guest right stick alternated 0,128 and 128,0 with neutral releases.
+  011–014 show flashlight moving toward reticle: camera response by
+  **+83.45**. 015 +111.23 officer on left, booth ahead, boats to right;
+  016 +119.84 **Use left stick to move**.
+* G:612 `press LUp~12` +119.85. P:1086–1198 connected left 128,0
+  +119.874 → neutral +131.910. 017 +121.29 officer moving out of
+  frame, 018 +124.86 past him with booth sliding off left, 019 +128.41
+  approaching second light. 020 +135.02 and 021 +143.66 face down the
+  pier past the light toward lamps, blue float, rope and red cart:
+  **Press and hold Circle to run at light speed**, matching New 035.
+  Thus new traversal by +124.86 (70.84 s after Continue), not merely
+  camera motion. These are observed upper bounds, not first possible
+  control times. Stopped here without pressing Circle or opening Options.
+
+| Original capture | SHA-256 |
+|---|---|
+| 007-inspect | `5ba3270ca7d41a8d812045b05f197162999a361b003ff23dd0c01bb804b33420` |
+| 009-inspect | `498affff19cba58d4e23a36645556a0cd262dc9ce13e7d64898fe90e61b97174` |
+| 016-inspect | `74a1efb33c88618e3b066902669560d20d7411b9c4fedd43f44c26d1214faebf` |
+| 018-inspect | `0112c5ecc3d19399e80c32535afbb035148dd6879d8be51bb4af0a3847e577b2` |
+| 021-inspect | `b07ca39579d91962574d8996e39210b66dfd0f8e60a39081bef69d51098cb1b6` |
+
+#### Lifecycle and warnings
+
+* Last status +154.75: lift running, 3,618 flips and accepted presents,
+  7,419 submits. Released inputs, `quit` +154.822, `quitting`, ID 721
+  written (P:1313–1316; DONE interleaved). P:1341 status 0, no leaked
+  mappings/handlers/TLS. G40 true independently via `play_close.summary`:
+  P:1346–1347 stop then detach Unix 1797194075.169; G:780–783 socket
+  quit 154.74 → detach acknowledgment 155.00 → shell closed 155.00.
+  Player exited 0 at +155.168; supervisor exited 0. No forced kill,
+  capture recovery, freeze, loss or reset. Run and prep PIDs gone;
+  private preview 38303/38304 and reduction 38332 also exited 0.
+* P:373–409,1342–1348: same 14 primitive-restart warnings, no MVK
+  errors. 70,920,416 bytes loaded in 150 ms; 5,324 modules, 1,268
+  graphics and 430 wave pipelines queued in 1,140 ms. Store reports
+  3,706 given, 14 not found, 20 kept; one verified new graphics key.
+  71,024,194 bytes saved to APFS clone 34399354 retained in `used-cache`.
+  Exclusive GPU lock around atomic exchange and restoration. After exit
+  original inode 33322475, wrapper `cfacb28a…2628` and full seed
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`
+  verified, lock released.
+
+## Unproven
+
+Exact payload reads, arbitrary Load selection, independent scanout and
+progress beyond the saved tutorial remain unproven. Next, separately
+authorize a fresh-copy Continue route through the light-speed prompt
+to a later checkpoint. Use the flashlight and walk as required gates;
+add bounded read-count evidence if file-level proof is required.
+
 ## Slips
 
-None.
+I invoked the supervisor again after the preflight-only failure described
+above despite the one-supervisor/no-retry limit. No second player or
+repository source change. Only this wave document edited.
 
 ## Questions
 

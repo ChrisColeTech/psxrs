@@ -204,6 +204,64 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE Continue closed**: 38205/38227 exit 0, G40 true. One earlier
+preflight exited before launch due to wrong expected inode; supervisor restarted
+outside its limit, one player only. Source, master and copy hash unchanged.
+Continue bypassed long movie, repeated flashlight and booth; Circle by 135.02 s.
+
+**FLMAC-SAVE later checkpoint probe**: one unmeasured M2 Ultra lift, same
+agent, 720 s + 60 s cleanup, one supervisor and player. Exact copy and launch
+from FLMAC-SAVE-CHOICE.md restore section with fresh run name
+`escape-ce592417-01` instead of `restore-ce592417-01` and additional
+`PSXRS_LIFT_FRAMES="$RUN/frames.csv"`. Verify private seed and cache isolation
+and restore original cache on exit. Continue only, follow visible objectives
+through booth and Escape Docks, observe native autosaves on disposable copy.
+No manual save, overwrite, delete, relaunch or retry. Preserve changed payload
+privately after confirmed unmount and clean shutdown, no restore yet. Same
+observer deadlines, safety stops, PID and G40 checks. No other allocation.
+
+**2026-12-13 — Mac → Windows checkpoint transfer verified.** Owner requested
+SMB transfer to `smb://192.168.0.9/D/Projects/FL60-local/incoming-d035597d/`.
+Copied only the test marker and three files under the `infamousssUser0` slot,
+preserving relative paths. Mac source and SMB readback both matched
+`d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+Windows lead independently confirmed the drop and a disposable copy. The
+temporary mount was released. No save data in Git. Transfer integrity does
+not establish where the title resumes; see the lead handoff for restore status.
+
+**Start here — [Mac lead handoff](waves/FLMAC-LEAD-HANDOFF.md)**, 2026-12-13.
+Post-audit queue/fence fixes integrated; restart census isolated `f69a66a3`,
+save choice implementation `ce592417`, cancellation verified `34a7961b`.
+New Save closed: 37630/37642 exited 0, G40 true, 69 calls without faults.
+Mount2 → SaveIcon → SetParam → Umount succeeded; `infamousssUser0/dis.dat`
+131072 bytes plus icon and SFO. Private master `FLMAC-SAVE-local/new-ce592417-01/snapshot`
+outside Git. Marker plus save tree SHA-256
+`d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+See linked handoff for exact path, fingerprint recipe and commands.
+
+**Restore probe only**, Studio implementer `ses_d8f89f2e4ffe69i3GOTVI4Ijq0`.
+One new unmeasured M2 Ultra lift process, 720 s + 60 s cleanup; same supervisor,
+lock, cache clone, stop conditions and launch block as New. Use handoff's
+disposable copy `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/restore-ce592417-01/game`.
+No owner data, original launch, overwrite, new slot, retry or metadata forgery.
+Check actual load, skipped content, first control and movement, socket quit,
+G40, all PIDs gone and source/cache restored. Closed as recorded above.
+
+**FLMAC-SAVE-CHOICE Back closed**: 37430/37442 exit 0, G40 true. Lead
+verified captures 037/038, successful result and terminate, zero mounts.
+Real presents 8822→8943; returned to Options without saving.
+
+**New Save only**: one unmeasured M2 Ultra lift using the identical command
+from FLMAC-SAVE-CHOICE.md “First proposed grant” and verified `c70827fe…`
+host. Fresh private `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/game`
+outside Git, must not already exist. 720 s + 60 s cleanup, one supervisor
+and owned player. Same lock, observer, load, PID, cache clone and restoration
+rules as Back. After walk and Options verify visible New Save, absent savedata,
+released opener, neutral pad and stable ready generation. One fresh Cross
+for New only. No overwrite or other confirmation. Observe mount, payload,
+unmount, clean quit and G40. Preserve stopped root and snapshot outside Git
+after confirmed writes and clean close. No restore, retries or extra runs.
+
 **FLMAC-SAVE-CHOICE cancellation only**: CPU gates closed, 9985 passed,
 43 ignored. One M2 Ultra lift with `c70827fe…`, exact command and procedure
 in FLMAC-SAVE-CHOICE.md “First proposed grant”. 720 s + 60 s cleanup;
