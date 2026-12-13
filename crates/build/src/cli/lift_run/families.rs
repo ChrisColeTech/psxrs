@@ -76,6 +76,33 @@ pub fn mount_storage(
 const SAVE_DIR_ENV: &str = "PSXRS_SAVE_DIR";
 pub const SAVE_FOLDER: [&str; 2] = ["psxrs", "savedata"];
 
+pub(in crate::cli) fn attach_choices(
+    kernel: &os::KernelServices,
+    pad: Arc<os::PadInput>,
+    test: &Path,
+) {
+    kernel.attach_save_choices(pad, test.join(SAVE_FOLDER[1]), valid_icon);
+}
+
+/// Bound decompression before using the front's full icon decoder.
+fn valid_icon(bytes: &[u8]) -> bool {
+    let Some(header) = bytes.get(..25) else {
+        return false;
+    };
+    if &header[..16] != b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" || header[24] != 8 {
+        return false;
+    }
+    let mut size = header[16..24]
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|b| u32::from_be_bytes(*b));
+    let Some((w, h)) = size.next().zip(size.next()) else {
+        return false;
+    };
+    (1..=1024).contains(&w) && (1..=1024).contains(&h) && front::icon_size(bytes) == Ok((w, h))
+}
+
 /// The folder a test run has, or the one a variable names.
 fn given(own: Option<&Path>, variable: &str) -> Option<PathBuf> {
     let named = || std::env::var_os(variable).filter(|path| !path.is_empty());

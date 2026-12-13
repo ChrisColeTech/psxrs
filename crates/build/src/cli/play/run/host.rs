@@ -2,6 +2,18 @@ use super::{RunHost, details, play};
 use front::model::{Frames, FrontHost, Key, Shows, VideoFrame};
 
 impl FrontHost for RunHost {
+    fn enable_choices(&mut self) -> bool {
+        self.enable_save()
+    }
+
+    fn choice_prompt(&self) -> Option<front::model::host::ChoicePrompt> {
+        self.prompt()
+    }
+
+    fn answer_choice(&mut self, generation: u64, row: Option<usize>) -> bool {
+        self.route.pad().answer_save_choice(generation, row)
+    }
+
     fn focus_changed(&mut self, _focused: bool) {}
     fn key_down(&mut self, _key: Key) {}
 
@@ -18,6 +30,7 @@ impl FrontHost for RunHost {
     }
 
     fn quit_requested(&mut self) {
+        self.route.pad().close_save_choices();
         if let Some(graphics) = &self.graphics {
             graphics.cancel_host_wait();
         }

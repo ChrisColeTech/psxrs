@@ -1,6 +1,4 @@
-//! The AppKit event pump and the window's timer work: it drains NSEvents through the adapter,
-//! dispatches the socket's commands, and drives the title, metrics and close flow exactly as the
-//! Win32 message loop does (docs/13 §4.4).
+//! The AppKit event pump and the window's timer work (docs/13 §4.4).
 
 use std::sync::atomic::Ordering;
 use std::time::Instant;
@@ -12,10 +10,13 @@ use crate::model::FrontHost;
 use crate::model::Shows;
 use crate::model::control::Command;
 
+#[path = "choice.rs"]
+pub(super) mod choice;
 #[path = "close.rs"]
 mod close;
 
 pub struct State<'a> {
+    pub choice: choice::Choice,
     pub host: &'a mut dyn FrontHost,
     pub session: &'a mut crate::services::session::Session,
     pub run_state: Option<String>,
@@ -29,9 +30,7 @@ pub struct State<'a> {
     pub title: title::Title,
     pub shows: Shows,
     pub close_started: Option<Instant>,
-    /// What the control socket's axes hold until it lets go of them.
     pub scripted: input::formats::scripted::ScriptedAxes,
-    /// The AppKit keyboard's held keys and the pad state it last sent (formats/keyboard).
     pub keyboard: input::formats::keyboard::Keyboard,
     pub keyboard_sent: input::model::source_state::Snapshot,
 }
@@ -87,8 +86,6 @@ pub fn run(window: &Window, state: &mut State<'_>) -> Result<(), String> {
     }
 }
 
-/// The close was asked for (the close button, Escape, or the socket's `quit`). The window stays
-/// until the host's presentation has detached (`FrontHost::close_ready`).
 pub fn request_close(state: &mut State<'_>) {
     if state.close_started.is_none() {
         state.close_started = Some(Instant::now());
@@ -99,6 +96,7 @@ pub fn request_close(state: &mut State<'_>) {
 
 fn tick(window: &Window, state: &mut State<'_>) {
     super::pipe::tick();
+    state.choice.focus(window);
     while let Ok(event) = state.session.input.try_recv() {
         presses::event(state, &event);
     }
@@ -110,6 +108,10 @@ fn tick(window: &Window, state: &mut State<'_>) {
         if state.close_started.is_some() {
             return;
         }
+    }
+    if let Err(error) = state.choice.sync(window, state.host) {
+        state.error = Some(error);
+        return request_close(state);
     }
     title::tick(window, state);
     state
@@ -152,12 +154,10 @@ fn command(window: &Window, state: &mut State<'_>, command: Command) -> String {
         Command::Status => {
             let text = actions::snapshot(state);
             let shows = state.host.window_shows().text();
-            let test = state
-                .session
-                .test
-                .as_ref()
-                .map_or_else(String::new, |test| test.status(window.layer()));
-            format!("{text}window_shows {shows}\n{test}")
+            let status = |test: &std::sync::Arc<crate::TestRun>| test.status(window.layer());
+            let test = state.session.test.as_ref().map_or_else(String::new, status);
+            let choice = state.choice.status();
+            format!("{text}window_shows {shows}\n{test}{choice}")
         }
         Command::Focus if state.session.test.is_some() => {
             crate::constants::test_run::FOCUS_REFUSED.to_string()

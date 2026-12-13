@@ -4,6 +4,27 @@
 #import <string.h>
 #import "appkit_internal.h"
 
+int psxrs_choice_prepare(PsxrsWindow *window) {
+    PsxrsView *view = WINDOW_CAST(window).view;
+    if (!view.metal) return PSXRS_ERR_WINDOW;
+    @autoreleasepool {
+        view.choice = [CALayer layer];
+        view.choice.contentsGravity = kCAGravityResizeAspect;
+        view.choice.hidden = YES;
+        [view.metal addSublayer:view.choice];
+        view.needsLayout = YES;
+        [view layoutSubtreeIfNeeded];
+        return view.choice.superlayer == view.metal && !CGRectIsEmpty(view.choice.bounds)
+            ? PSXRS_OK : PSXRS_ERR_WINDOW;
+    }
+}
+
+int psxrs_choice_focus(PsxrsWindow *window) {
+    NSWindow *w = WINDOW_CAST(window).window;
+    if (!w.isVisible || w.isMiniaturized) return 0;
+    return w.isKeyWindow && NSApp.isActive ? 2 : 1;
+}
+
 int psxrs_window_create(PsxrsApp *app, const char *title, double width, double height,
                         PsxrsWindow **out) {
     if (app == NULL || title == NULL || out == NULL || width <= 0.0 || height <= 0.0) {
