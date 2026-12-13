@@ -334,3 +334,139 @@ First test size→mutation→fill and repeated incomplete handling with a
 bounded CPU fixture; avoid serializing play-time compilation on a guess.
 Require a fresh matched pair grant, same original seed and comparable
 preload readiness. No B1, A2 or B2 attempted.
+
+## B1 only — subsequent docs/14 grant at `75570583`, 2026-12-13
+
+**Booth texture phase −10.1% per use; capture-free wall −1.16%.**
+The target moved more than the frame. Burst wall also fell, but its
+p95 rose 1.045 ms. Directional evidence only: one pair, A1 interrupted
+after the cuts, different startup timing and no repeatability control.
+
+### Build, identity and ownership
+
+* One 600 s CPU grant, `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build`.
+  PID 3844 exit 0, 14.75 s, load 3.43/4.20/4.66. Compiled gpu and cli.
+  `4822b15a..75570583` production delta as above, no changes under
+  crates/scripts/config/lock since `ce570876`. Same Cargo, rustc (also
+  embedded hash), aarch64, release profile, SDK, minimum OS, empty
+  rustflags and lockfile as A. Cargo dependency fingerprints differ
+  for gpu and os; no os source diff. No stage-read change.
+* `build/play/20261213-041757-flmac-kept-b1`, pair-1 command above with
+  `HOST=$PWD/target/release/psxrs-build`, `LABEL=flmac-kept-b1`.
+  B SHA-256 before/after and actual `game/lift-run.log:1`
+  `228e856f1957037f3a247d68ef3b4ea155d541444c3d19d271b69f613d8b8b1c`.
+  Original A copy, A1 saved wrapper, image, manifest, patched ICD and
+  driver hashes match A1 records. Same scenario, source, steps and
+  diagnostics (per-run CSV). Patched MoltenVK 1.4.2 psxrs, concurrent
+  dispatch and chain render on. No instrumentation or harness changes.
+* Verified original `638a9299…b536` tree and all 8,553 records, cloned
+  via APFS `clonefile` into `build/flmac-kept-b1` inode 33447590.
+  Clone and active seed matched the full A1 starting digest. Swapped
+  original back in cleanup, rechecked inode **33322475**, full tree
+  digest and `cfacb28a…2628` wrapper. Both used clones retained apart.
+* Observer **3913 exit 0**, harness **3917 exit 1**, verified player
+  **3918 exit 0**. Launch load 3.77/4.31/4.66; Chrome, WindowServer,
+  OpenCode and Terminal active. Harness 15–33%; 32/30/30/28% at
+  +345.4/355.6/365.8/376.2 s. No safety event, conditional sample,
+  capture recovery or relaunch. Player gone +493.996, harness finished
+  +560.983 observer s. Exclusive lock released; independent PID and
+  lock checks clear. Read-only Python PIDs 3838/4096/4098/4099/4122/
+  4130/4133 exit 0. PIL unavailable on one offline check (exit 1);
+  verified flat PNGs with standard-library CRC, inflate and unfilter.
+
+### Cache acceptance and close
+
+* `player.out.txt:368,681–682`: same 70,920,416 bytes accepted in
+  63,956 ms (A1 117,095); 5,324 modules read, 1,268 graphics and 430
+  wave pipelines queued in 64,206 ms. Both arms finished preload well
+  before movement, not before intro. 38 dispatch creates / 1,328.4 ms
+  by +66 s; none further through +375. First new graphics key +378.019.
+  Do not attribute startup, capture or route differences to the hit path.
+* `:3718–3724`: 6,805 records given, 110 misses, 182 kept. 1,298 worker
+  builds, zero draw builds/outstanding waits. 430 bank builds at boot,
+  345 given to dispatch, 47 dispatch creates / 2,262.1 ms. 1,775 creates,
+  110 translations / 72 ms; CSV has 108 translations, two logged after
+  backend status. Final kinds 5432/2/1563/1298/439, lengths, payloads,
+  filenames, versions and kind 3–5 keys verified.
+* **Zero `VK_INCOMPLETE` on B1.** No cache-save error. Final 72,585,328
+  bytes match save line and wrapper length, original driver and Vulkan
+  header/UUID, payload SHA-256
+  `f919a89bdc18f3f8ecca63b025b2cc08059e72bfe6cd14cf1cfc9c632709b2e1`;
+  wrapper file `0f4829adbd9ea9217453f440bbc099d69acc94ba5564e7da4eb88554275c2e7b`.
+  A1's single cache line remains recorded, not a B1 result.
+* 493.7 s, 136/136 steps, 484 metrics, 94 inputs, 88 in-process
+  1920×1080 PNGs, 796 control records, 1,828 statuses. Last status
+  +492.29 flips/submits/accepted 9643/21174/9643, final flip 9649
+  +492.923. `:3709–3715` quit 2012 all four events, `DONE` at
+  `14018de50` from `140480f97` kind 4, lift status 0, 68,397,938 calls,
+  zero leaked mappings/handlers/TLS. Worker stop and surface destroyed
+  +493.178 spawn s; `game/run.log:2211–2213` socket quit 492.68 →
+  detach acknowledged 493.03 → shell closed 493.04. **Mac G40 true**
+  in report and `play_close.summary`, no step or cleanup error.
+* Harness failed solely on **14 MoltenVK `VK_ERROR_FEATURE_NOT_PRESENT`
+  primitive-restart warnings**. Zero skipped draws; existing binary64
+  and integer-mask lane fallbacks. Report audio verdict false (device 2,
+  14 underruns). Whole-run p95/99 97.542/144.028 ms; 449/18/4/1
+  intervals >100/250/500/1000 ms. Worst flip 465, 10,207.543 ms,
+  142 creates. Flat black 001 and 087, white 042; 041 neon → 043
+  aerial, later Salmon Lake and Market District rooftops, 086 healing
+  warning → 088 dark Georgetown. Transition intent unproven; no
+  whole-route or later-scene comparison.
+
+### Only the matched pre-stop landmarks
+
+Sheets 3–4 show the officer, booth/light, prompt, neon and shed approach
+in both. B1 guest forward +347.862–359.864; Circle + forward
++362.826–365.899, steering +367.273–368.450. CSV shift +1.812546 s.
+B1 031–033 +349.2585–355.8054 and 035–037 +364.2521–367.9702.
+Two straddling intervals excluded per cut (<100 ms), then 8/5 touching
+032/036 for clean rows. Both arms zero counted creates/translations
+in both cuts and intersecting groups. Slow intervals retained.
+
+| Cut | n A→B | FPS A→B | B mean / p50 / p95 / p99=max ms | >100 A→B |
+|---|---:|---:|---|---:|
+| Booth inclusive | 92→94 | 14.223→14.471 | 69.106 / 70.079 / 76.219 / 78.993 | 0→0 |
+| Booth clean | 84→86 | 14.151→14.317 | 69.846 / 70.542 / 76.219 / 78.993 | 0→0 |
+| Burst inclusive | 35→36 | 9.647→9.931 | 100.692 / 86.175 / 210.226 / 222.222 | 7→6 |
+| Burst clean | 29→31 | 9.568→9.875 | 101.262 / 85.801 / 210.226 / 222.222 | 5→4 |
+
+Clean booth mean −0.823 ms, p95/99 −0.730/−3.910 ms. Burst mean
+−3.250 ms, p95/99 +1.045/−2.800 ms; small samples, p99 is the maximum.
+Exact-cut batch waits 11.43→11.68 and 10.41→9.92 ms. CSV texture
+**reads** (0.0165→0.0165 and 0.0619→0.0511 ms) aren't recorder lookups.
+
+All **mixed** B1 progress groups intersecting those cuts (`player.out.txt`
+`:2395,2474,2569` onward). Times per flip unless noted. A1 rows above.
+
+| Spawn s | 347.432–357.438 | 357.439–367.439 | 367.439–377.473 |
+|---|---:|---:|---:|
+| Cut / flips | booth / 142 | burst / 114 | burst / 108 |
+| Draws / texture uses per flip | 3117 / 11424 | 3727 / 14377 | 3848 / 17439 |
+| Textures ns/use / ms per flip | 880 / 10.056 | 930 / 13.377 | 855 / 14.907 |
+| Δ vs A1 ns/use / ms per flip | −99 / −1.099 | −72 / −0.648 | −117 / −2.158 |
+| Command / bind wait / batch wait ms | 68.15 / 11.32 / 11.51 | 85.53 / 11.08 / 10.70 | 90.35 / 8.65 / 12.15 |
+| Submissions / queue calls | 52.96 / 39.51 | 59.71 / 47.59 | 61.78 / 50.08 |
+| GPU covered / gaps / before full ms | 32.14 / 38.07 / 26.87 | 35.66 / 51.76 / 36.08 | 37.43 / 55.20 / 43.54 |
+| Active / mean state of 15 | 100% / 7.3 | 96% / 7.4 | 98% / 6.9 |
+
+Booth groups are closest: 142 flips each, draws/flip within 0.1%,
+texture uses within 0.3%. Texture phase 1,584 ms / 1,617,837 uses →
+1,428 / 1,622,262. Watch skips 145,639/146,339 → 145,634/146,327
+(counter deltas, ~99.5% of watched accesses). Those produce kept
+bytes, but submission-local reuse bypasses the watch, and `Phase::Textures`
+doesn't test cache budget. Neither is an eligible-hit count. Command
+wall fell only 0.21 ms; covered +0.08, gaps −0.24, before full −0.24
+ms. No additive savings. Burst groups overlap the actual cut by
+2.118/1.628 s in A vs 3.186/0.532 in B: lower phase ns/use in both,
+but gaps +2.16/−2.14 ms and batch waits −0.52/+1.58 ms. No consistent
+gap reduction; no inference that the entire burst gain is the shortcut.
+
+Player CPU in booth/burst 426/440% (6/3 samples; A 422/428%).
+B1 `ps` RSS 98 samples, MiB at +100/200/300/350/365/375/400/450/490
+3648/6483/6723/6744/6801/6894/7729/8832/9279. Peak 9286 at +475.1.
+Mean 340–380/380–440/440–455/455–end 6789/7875/8831/9138 MiB;
+separate physical footprint means 9778/11234/12163/12462, peak
+12972 at +493. Growth with new scenery, nearly flat RSS last 15 s;
+not a leak test. No timing acceptance from one partial pair. If
+continued, require separately granted matched repeats before claiming
+a wall gain; don't broaden this optimization from these data.

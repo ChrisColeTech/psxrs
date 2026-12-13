@@ -204,6 +204,21 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-KEPT-HIT B1 closed**: build 3844 exit 0, observer 3913 exit 0,
+harness 3917 exit 1 (14 restart warnings), player 3918 exit 0. G40 true.
+Booth 14.151→14.317 FPS and 979→880 ns/use, burst 9.568→9.875 FPS;
+one partial pair, no accepted speedup.
+
+**A2 and B2**: two separate M2 Ultra lift grants in that order. Exact
+pair-1 command and bounds below, no build. A2 `LABEL=flmac-kept-a2`,
+`HOST=$PWD/build/flmac-kept-a/psxrs-build` (`7b41e337…`); B2
+`LABEL=flmac-kept-b2`, `HOST=$PWD/target/release/psxrs-build` (`228e856f…`).
+Each 720 s + 60 s cleanup, same agent owns harness, player, bounded observer.
+Verify seed `638a9299…` each time and restore original. Same lock, load,
+RSS, PIDs and safety checks. Retain recoverable cache diagnostics as for B1.
+Require A2 player 0, G40 true and all PIDs gone before B2. Stop on unexpected
+failure, hang, loss, reset or freeze; no retries.
+
 **FLMAC-KEPT-HIT A1 closed**: 3467 observer 0, 3468 harness 1 (interrupted),
 3469 player 0, G40 true. At +454.653 the observer stopped on cache serialization
 `VK_INCOMPLETE` after both cuts. `FAULT-FL.md:213`, ash 0.38 `prelude.rs:37–64`
