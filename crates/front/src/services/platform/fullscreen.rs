@@ -78,4 +78,4 @@ unsafe fn position(hwnd: HWND, rect: RECT) -> bool {
 
 #[cfg(test)]
 #[path = "tests/window_state.rs"]
-mod tests;
+pub(super) mod tests;

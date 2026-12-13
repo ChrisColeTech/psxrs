@@ -1,0 +1,306 @@
+# W-FL60-SAVE-VERIFY — X9 Windows lift, a25993fd
+
+Static plan only. Sole file: `docs/waves/FL60-SAVE-VERIFY.md`. Trace Windows registration,
+rendering and capture, raw and injected input, status, supervision and teardown. Check Studio's
+provisional `ChoicePrompt` API against the actual call paths. Propose the smallest visible
+consumer and tests; await observed mode and API confirmation before implementation. No run,
+build, package access or device grant.
+
+## Decision and handoff
+
+The proposed API fits Windows. Use a non-activating owned popup above the live Vulkan
+window, not a modal loop or the stop panel. Two shared requirements matter: neutralize
+buffered as well as current guest input at Open, and keep the title presenting while it
+polls. The Windows UI cannot make a title that stops presenting pass strict supervision.
+
+Evidence boundary: `37b62e25:docs/waves/FLMAC-SAVE.md`, “Visible action and first fault”:
+035 Circle objective, Options ~0.20, 036 SAVE DATA with **Save Game** highlighted,
+Cross ~0.18, Initialize 0, Open `4tPhsP6FpDI` refusal, no mount. Same refusal in
+`crates/os/src/startup_dialogs.rs:103,175–180`. `f05ebdba:docs/waves/FLMAC-SAVE-DIALOG.md`
+tests structural sampling only. LIST + SAVE, sole New item and Back enabled are a
+hypothesis. Await the live request. Unsupported modes, unsafe existing-slot writes and
+no consumer must refuse by name; no automatic choice. No Windows reproduction yet.
+
+### Studio contract (shared OS, CLI and FrontHost)
+
+* `front::model::host::ChoicePrompt` is reachable (`front/src/lib.rs:13`,
+  `model/mod.rs:7`); no re-export needed. Owned `generation: u64`, `title: String`,
+  `rows: Vec<String>`, `can_cancel: bool`, Clone/Debug/Eq/PartialEq work with the
+  `&mut dyn FrontHost` in `message_loop.rs:18–39`. Defaults `enable_choices(&mut self)`
+  false, `choice_prompt(&self)` None, `answer_choice(&mut self, generation: u64,
+  row: Option<usize>)` false keep unrelated implementations inert. Nonblocking, no
+  guest pointers or locks held across callbacks, Win32 messages or guest polling.
+* Studio: allocate one channel per enabled RunHost before `window_ready` launches the
+  worker (`build/src/cli/play/run/host.rs:87–89`, `play/run.rs:75–93`); pass its other
+  end through Devices. System libraries and window share the player process (`run.rs:1–6`).
+  No child IPC needed. Each generation immutable, unique for the run, bounded display text,
+  nonempty rows **all selectable**, original displayed order. `Some(i)` indexes that order
+  from zero; `None` means Back only if allowed. One atomic acceptance; reject stale,
+  out-of-range, forbidden and duplicate answers. Withdraw on acceptance, guest close,
+  termination or worker exit. `None` from poll must mean absent, not transient lock contention.
+  Pending on quit must be invalidated by `quit_requested`, even if Back is disabled.
+  No extra trait method needed if a lost surface can fail closed via existing shutdown.
+  Disabled rows, distinct message bodies or required initial focus need richer metadata
+  **only if observed**; never infer these from strings.
+* Input handoff gap: `build/src/cli/pad_route.rs:26–65` updates individual fields;
+  `os/src/pad.rs:106–119,154–174` appends history even on release. `pad/port.rs:81–114`
+  drains history for Read but samples current for ReadState. Front releases alone cannot
+  clear older Cross samples or cover the Open-to-UI-tick race. Studio should gate guest
+  pad reads/updates at publication under the pad lock, retire queued pre-dialog edges,
+  neutralize buttons/axes/touch and stale sensor motion while preserving connection and
+  output, and resume from neutral. Ensure no queued dialog input reappears after withdrawal.
+  Verify both read forms. Do not change ordinary sampling outside this handoff.
+
+## Windows-only implementation map
+
+Paths below relative to `crates/front/src/services/platform/` unless qualified. Register
+Windows-only `choice`, `choice_window`, `choice_input` and `choice_capture` in `mod.rs`.
+Keep policy pure, Win32 calls in platform, strings/limits in front constants. Split by
+concern within 200 lines; update State literals in `window.rs:29` and `tests/window_state.rs:63`.
+
+### Surface and pump
+
+1. `window.rs:75–113`: after parent creation, show, update and a **successful** 16 ms
+   SetTimer, prepare a hidden owned `WS_POPUP` with `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW`,
+   its paint resources and usable layout. Only then call `enable_choices()` immediately
+   before `window_ready`. Failure leaves consumer disabled; false destroys unused popup.
+   No process-global registration. Own it on the UI thread, keep paint data independent
+   of parent State (synchronous re-entry, `message_loop.rs:70–81`). No parent disable,
+   focus transfer, topmost flag or nested pump. `help_window.rs:12–38` does those focus
+   operations and refuses tests, so cannot serve this role.
+2. `commands.rs:13–51`: after close poll, before draining input, refresh generation;
+   refresh also before each input/command and keyboard dispatch so the next item in a
+   batch cannot answer an unseen prompt. Build a single opaque BGRA card using
+   `canvas.rs:8–47`, Unicode text with literal ampersands, title, visible selected row,
+   explicit confirm and conditional Back hints. Row zero highlight is not consent.
+   Keep selection in view. Invalidate on change only. Center in owner client coordinates,
+   track movement/size/fullscreen/DPI; hide and disarm when minimized or layout invalid.
+   Popup procedure blits cached pixels for paint and print-client, rejects activation.
+   Require successful visible paint for this generation before arming. On unrecoverable
+   creation/paint failure report and close, never leave a hidden answerable prompt.
+3. `commands.rs:95–100,152–162` and `actions.rs:82–99`: keep status, capture, quit,
+   metrics and game diagnostics flowing. Append bounded scalar lines for generation,
+   visible/armed, row count/index and Back policy; omit user text. Do not replace
+   `window_shows`, runtime or frame fields. `closing.rs:8–35` hides/disarms once,
+   calls normal quit, pumps detach then destroys windows. No extra cancel answer on
+   shutdown, no WSI wait on UI thread. Keep Alt+F4, Escape and WM_CLOSE shutdown.
+
+### Input ownership
+
+* Use idle → opening → armed → draining. Track raw holds by source from **before**
+  Open, independent of effective guest snapshot. On new generation consume the opening
+  batch without answering, shield once and emit neutral guest state. Arm only after a
+  visible paint, queue drain and release of all opening choice buttons. A held or
+  repeated Cross, even on a second device, cannot select. Up/Down moves only on fresh
+  edges, Cross confirms, Circle cancels only when allowed. Ignore ambiguous chords.
+  On submit consume the edge even if rejected, refresh state, never replay on a new
+  generation. Block through prompt disappearance and release of dismissing holds;
+  discard latched axes/keys/touches rather than restoring them. Require fresh input.
+* `message_loop.rs:98–113,160–178`: keep `test_window.rs:14–60` filtering first and
+  repeat suppression. Intercept interactive mapped key down **and up** before the
+  ordinary keyboard path; X/Space map to Cross, Z to Circle, arrows to navigation,
+  Return to Options (`input/src/formats/keyboard.rs:7–23,71–87`). Track X and Space
+  separately. Focus loss disarms physical input; reconcile on return without synthetic
+  downs. Block Help opening while choosing; if already open, shield immediately and
+  defer arming until help closes. Include choice/drain in `input_events.rs:15–23`
+  modal comparison so focus reconciliation cannot unshield early.
+* `commands.rs:17–40`, `presses.rs:22–32,73–115`: intercept real pad change events
+  before `Sources` drops them. Track each device's releases and disconnect, even while
+  shielded (`input/src/services/monitor/link.rs:81–98` sends changes only). Ignore
+  unfocused downs and suppress motion; require held axes back at neutral before reuse.
+  Do not turn sensor traffic into navigation or a release barrier.
+* `commands.rs:109–151`: handle pipe Press/Release and Key/unkey as distinct sources
+  before normal forwarding, including unfocused quiet control. Suppress touch/motion
+  direct callbacks too. `presses::shield` clears physical input but retains CONTROL
+  and scripted axes (`presses.rs:36–69,96–110`, `input/src/model/source_state.rs:29–64`).
+  Clear both overrides on entry; consume delayed releases without guest replay.
+  Preserve normal replies and release cleanup. `pipe.rs:147–169` schedules followups
+  independently (`services/control.rs:103–137`); no overlapping timed presses.
+  Existing press messages have no generation: they are live input, not a safe delayed
+  answer RPC. For scripted decisions require a matching visible armed generation at
+  dispatch; if asynchronous targeting is needed coordinate a generation-bound command
+  with Studio rather than sending a blind press into a replacement prompt or gameplay.
+
+### Capture and actual progress
+
+Vulkan targets the owner HWND (`gpu/src/services/platform/present/swapchain.rs:23–32`).
+Parent GDI paint is covered. `RunHost::window_shows` uses Frames while running;
+`gpu/src/services/shown.rs:40–49` makes `show_panel` a lasting replacement for game
+presentation. Do not call it. The owned popup avoids touching the swapchain.
+
+`screenshot.rs:30–59` takes `video_frame()` first for compatible `capture`. This is
+retained game BGRA, not the popup. During a visible prompt composite the **same painted
+card** onto a copy of the game frame fitted to client size with black bars (centered
+fit, `gpu/src/services/platform/present/blit.rs:27–45`), then PNG under existing path
+checks. Check dimensions, strides, clipping and generation; fail explicitly on missing
+game image or changed prompt. Leave raw `game-shot`/fullres and ordinary captures alone.
+`shot window` uses `capture.rs:8–60` PrintWindow; owned popups are separate HWNDs.
+Verify actual UI with PID-checked PrintWindow of both owner and popup, not a desktop
+copy or just the composite. Keep raw evidence distinguishable. Never fetch game pixels
+on every tick: `gpu/src/services/host.rs:91–96` can wait up to 3 s for retained access
+alone (`gpu/src/constants/present.rs:6`).
+
+`scripts/play_lift_run.py:26–38` caps status at 2 s and other commands at 4 s.
+`play_supervise.py:45–70` advances the 4 s bound only on rising `accepted_presents`:
+`build/src/cli/lift_run/graphics/diagnostics.rs:22–31` → `gpu/src/services/diagnostics.rs:13–19`
+→ `platform/present/mod.rs:124–144` increments only on accepted swapchain presentation.
+Keep Open asynchronous, worker rendering and UI pumping. Sample status before/after
+captures, keep one issuer polling during human inspection, and do not credit redraws,
+polls, submits, guest status changes or repeated frames from a host timer. If guest
+presents cease, strict stop stands; record last present and dialog state for Studio.
+No Windows evidence yet that the guest presents while waiting.
+
+## Verification sequence after separate grants
+
+* CPU: extend the `tests/window_state.rs` fake host and focused choice tests for disabled
+  registration, one visible paint, stale/replaced/duplicate answer, Back disabled,
+  held opener and dismiss, mixed sources, key repeat/aliases, focus/help, disconnect,
+  delayed followups, scripted axes, touch/motion and clean quit. Synthetic BGRA tests
+  for DPI/resize, letterbox, clipping, bad buffers, unchanged raw frame and no stale
+  overlay. Guard tests: rising accepted counts pass; active prompt plus constant count,
+  bad status, blocked capture or fatal signature still stops. Future gates: `cargo test
+  --locked -p front`, Studio's OS/CLI tests, `py -B -m unittest discover -s scripts
+  -p 'test_play_*.py'`, then normal workspace gates under lead allocation.
+* First granted window fixture: normal and quiet, PID-owned PrintWindow, real surface,
+  no focus theft, resize/DPI, explicit reject/cancel and orderly close. Then Windows
+  lift 02 only with updated host/package pins, headroom and strict supervision.
+  `scripts/scenarios.toml:383–397` ends after 033, so use that exact prefix in a
+  separately approved single-issuer probe, **not** a blind timed Cross suffix.
+  Inspect 030 Circle and 031–033 Save Game highlight. If confirmed, Cross ~0.18 once,
+  observe release, visible matching generation, actual card, status progression and
+  captures. Otherwise quit. First exercise explicit Back if offered, verify cancellation
+  and no new save. Separate fresh-root run for an explicitly confirmed New row only.
+  No overwrite. Record generation/answer, guest result, mount/write/unmount and clean
+  exit; hash complete title tree. Restore via `--save-seed RUN` in another fresh run,
+  verify original hashes unchanged, inspect Continue, then prove post-walk objective
+  and input-driven movement. Neither a dialog result nor copied files prove progress.
+
+## Implementation grant — e30c5cac
+
+Studio `2d6a1063` now supplies the exact three optional methods and owned prompt above.
+FLMAC-SAVE-DIALOG:169–223 observed LIST/SAVE, zero requested slots, one New descriptor,
+default Back. Implement the Windows-only map above in front platform, constants and focused
+tests. Studio owns the shared pad/host handoff. No automatic choice or watchdog changes.
+CPU only: front tests, format check, all-target front clippy with warnings denied, CLI style
+test, 600 s each. No opt-ins, window, package, game or GPU access.
+
+### Windows CPU result — Dec 13
+
+Checkpoint `59c97187`, then readiness and physical input hardening. `choice.rs` and
+`choice/{popup,card,input,capture}.rs` are Windows-only. A successful timer, usable
+client layout, offscreen font/paint probe, hidden owned popup and attached paint state
+precede `enable_choices`. The popup owns a separate reference to the paint data until
+WM_NCDESTROY. Neither topmost nor activation is requested. No nested message loop.
+Minimize, insufficient client area, resize and DPI changes hide/disarm the card;
+irrecoverable paint failure requests normal shutdown. Use window class `psxrs-choice`
+with owner HWND and PID checks for future PrintWindow evidence.
+
+Generation changes clear guest controls and invalidate the painted selection. After
+visible paint and input drain, a fresh edge submits exactly one answer to the displayed
+generation. Physical buttons accumulate through the input batch to reject simultaneous
+chords. Raw per-device and per-key holds survive guest neutralization. Held sticks must
+recenter before reuse. Status adds `choice_visible` and, while pending, `choice_generation`,
+`choice_armed`, `choice_rows`, `choice_row`, `choice_can_cancel`. `capture` composes the
+exact card over a centered fit of retained video in client coordinates. It refuses missing
+or stale pictures. Game/fullres remain raw. No progress credit for UI paint or input.
+
+CPU controls, new with this change (no pre-change run):
+
+* Fake host: control opener, overlapping key and release, dismissal and guest resumption;
+  keyboard aliases/repeat, focus loss and unpainted navigation; pad disconnect, simultaneous
+  chord, Back and stick quarantine; queued edge against replaced/hidden generations;
+  no consumer, blocked Back, touch/motion suppression, rejected answer and idempotent quit;
+  missing surface closes without an answer.
+* Memory DCs: readiness and legibility, conditional Back hint, too-small and corrupt
+  pictures, generation changes, 96/288 DPI, letterbox and exact row-by-row card bytes
+  on the composite with unchanged source.
+
+Initial test failure was fixture grammar (`touch down 1 1` → `touch 1 1`); first format
+diff piped through an early-ending output filter hit broken pipe; formatted with
+`cargo fmt -p front`. Clippy requested `as_chunks` in a pixel assertion; corrected.
+Final gates, 600 s per command, no opt-ins:
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p front` | exit 0, 44 unit + 23 integration, 0 ignored |
+| `cargo fmt -p front --check` | exit 0 |
+| `cargo clippy --locked -p front --all-targets -- -D warnings` | exit 0 |
+| `cargo test --locked -p cli --test style` | exit 0, 2/2 |
+| `git diff --check` | exit 0 |
+
+The shared API suffices. This checkout contains its defaults; connection to the real
+RunHost and pad history is Studio's work. No live popup, presentation, save file or
+reload claimed. Next gate is the separately granted window fixture and then the
+post-integration sequence above.
+
+### Return at 479b5166 — repeat creation and live readiness
+
+Fix repeat class registration by checking the existing module and procedure, and verify
+the current painted popup before accepting input. Include generation/row in redraw state.
+Expected files: `choice.rs`, `choice/{popup,input,window_class}.rs`, focused Win32 tests
+and this document. Default CPU gates as above only after lead Clippy exits. One separate
+120 s grant with `PSXRS_CHOICE_WINDOW_TEST=1`: `cargo test --locked -p front --lib
+choice_popup_window -- --test-threads=1 --nocapture`. Verify inactive owner and popup twice,
+PID, PrintWindow, repaint, hide and teardown. No Vulkan/game. No automatic retries.
+
+### Return results — Dec 13, Win32 only (neither lift nor native launched)
+
+The class outlives its HWND. On ERROR_CLASS_ALREADY_EXISTS, look up the local class
+and require the expected module, procedure, style and extra storage. A new CPU test
+rejects another module or procedure. The popup cache key now includes generation and
+row. Poll checks current paint success, owner, visibility and attached data before input;
+unexpected loss closes without answering. Capture checks the same readiness.
+
+After lead release, the four CPU gates above passed (600 s each, exit 0): front
+46 unit including the disabled window guard + 23 integration, fmt check, all-target
+Clippy with warnings denied, CLI style 2/2. New tests had no pre-fix run.
+
+Single fixture command above, 120 s outer. WTS session 1 rdp-tcp#7 active, input
+desktop opened and closed, foreground present; no owner game found. Both 5090s OK,
+code 0, utilization 0%, llama-server PID 73168 present. RDP display, both physical
+display_active flags disabled; no bus-specific scanout claim. CIM event subscription
+failed before setting the opt-in or starting Cargo. Logged PIDs via process observation
+instead. One Cargo launch, PIDs 75160 and 79472, cached build, front PID 75692.
+**Exit 101**, test 0.08 s. All three PIDs absent afterward, opt-in cleared.
+
+At 96 DPI the hidden opt-out popup was destroyed and a second popup created and
+painted. PID, owner, inactive/non-topmost style, focus and visibility checks passed.
+Owner PrintWindow returned 960×640. The popup PrintWindow call succeeded with expected
+dimensions but returned uniform BGR (tests/choice_popup.rs:47 at run time). Cause
+unknown. The test stopped before equality, row/generation changes, forced paint loss,
+hide, lifecycle assertions or the second visible cycle. No retry. For a renewed grant
+the fixture now requests PW_CLIENTONLY without the full-content flag and logs print
+callbacks, first pixel and mismatch count. Nonuniform and exact BGR assertions remain.
+CPU gates above repeated after that change with opt-in absent. Live result outstanding.
+
+### Renewal at ee29749a — client-only popup verification
+
+Docs only (`docs/waves/FL60-SAVE-VERIFY.md`). One display 02 fixture after desktop,
+controller and owner-game checks, 120 s outer, no retry. With `PSXRS_CHOICE_WINDOW_TEST=1`
+run `cargo test --locked -p front --lib choice_popup_window -- --test-threads=1 --nocapture`.
+Record PrintWindow diagnostics, exact BGR and lifecycle results, PIDs and cleanup.
+No Vulkan, title, relink or dump access.
+
+**Passed, Dec 13.** WTS session 1 (rdp-tcp#7) active, input desktop opened and
+closed, foreground present. No owner game found. Both RTX 5090 controllers OK/code 0,
+02 and 04 at 0% utilization, llama-server PID 73168 present. RDP at 96 DPI; both
+physical display_active flags disabled. This verifies Win32 on the active desktop,
+not physical scanout, Vulkan composition or either game backend (lift/native).
+
+One launch of the command above: cached build 0.08 s, Cargo PIDs 76000 and 77468,
+front PID 73912, **exit 0**, 1 passed, 45 filtered, 0.13 s. PID-checked 960×640
+owner `0x6806c0`; hidden opt-out popup destroyed before two visible cycles:
+
+| Popup HWND | Generation/row in capture order | PW_CLIENTONLY result |
+|---|---|---|
+| `0x8b0728` | 1/0, 1/1, 2/1, 2/1 after hide/show | 4/4 nonuniform, zero BGR mismatches |
+| `0x8c0728` | 1/0, 1/1, 2/1, 2/1 after hide/show | 4/4 nonuniform, zero BGR mismatches |
+
+All eight were 440×192, first BGRA `[38, 28, 24, 255]`. Row and generation
+redraws changed the pixels. No print callback lines appeared; the evidence is the
+PrintWindow output itself. Ownership, visibility and nonactivation checks passed.
+Forced repaint without backing pixels cleared readiness. Unexpected hide in cycle 1
+and destruction in cycle 2 each blocked the injected in-process control edge and
+requested one close without an answer. HWND and paint-reference teardown passed;
+`choice fixture teardown complete` printed. All three PIDs, fixture directory and
+opt-in confirmed absent afterward. No retry.

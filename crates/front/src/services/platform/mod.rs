@@ -14,6 +14,8 @@ pub mod capture;
 #[path = "macos/capture.rs"]
 pub mod capture;
 #[cfg(windows)]
+mod choice;
+#[cfg(windows)]
 mod closing;
 #[cfg(windows)]
 mod commands;

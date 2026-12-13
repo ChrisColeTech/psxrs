@@ -1,7 +1,32 @@
+/// Owned text for one visible, nonmodal choice. A generation is valid for one answer.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChoicePrompt {
+    pub generation: u64,
+    pub title: String,
+    pub rows: Vec<String>,
+    pub can_cancel: bool,
+}
+
 /// The window talks to its owner only through this trait, so the front never names a console.
 /// P1's `show` verb implements it to hold the window open; the runtime's control path implements it
 /// later. Called from the message loop, on the window's thread.
 pub trait FrontHost {
+    /// Call before window_ready only when a visible choice surface is available.
+    fn enable_choices(&mut self) -> bool {
+        false
+    }
+
+    /// None means no active choice. Never wait for guest progress on the UI thread.
+    fn choice_prompt(&self) -> Option<ChoicePrompt> {
+        None
+    }
+
+    /// Answer a displayed generation with a fresh input edge. None means Back.
+    /// Acceptance withdraws the prompt; stale, duplicate and invalid choices fail.
+    fn answer_choice(&mut self, _generation: u64, _row: Option<usize>) -> bool {
+        false
+    }
+
     /// Changes only the host-added presentation wait, never the guest clock or vblank.
     fn set_fps_limit(&mut self, _fps: u32) -> Result<(), String> {
         Err(crate::constants::actions::CAP_UNAVAILABLE.to_owned())

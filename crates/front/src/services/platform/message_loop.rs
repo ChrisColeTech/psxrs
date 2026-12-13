@@ -35,6 +35,7 @@ pub struct State<'a> {
     /// What the window showed at the last tick.
     pub shows: Shows,
     pub axes: super::presses::PadAxes,
+    pub choice: super::choice::Choice,
     pub close_started: Option<std::time::Instant>,
 }
 
@@ -97,6 +98,9 @@ pub unsafe extern "system" fn procedure(
     let state = unsafe { &mut *state };
     if let Some(answer) = test_window::message(hwnd, state, message, wparam, lparam) {
         return answer;
+    }
+    if matches!(message, WM_SIZE | WM_DPICHANGED) && state.choice.pending() {
+        state.choice.hide();
     }
     match message {
         crate::constants::actions::FOCUS_SYNC => {
@@ -168,6 +172,7 @@ fn key_down(hwnd: HWND, state: &mut State<'_>, key: u16, system: bool, lparam: L
         }
         return;
     }
+    super::choice::poll(state);
     if key == VK_ESCAPE {
         state.host.key_down(Key::Escape);
         super::closing::request(state);

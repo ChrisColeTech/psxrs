@@ -8,10 +8,14 @@ use crate::constants::control;
 use crate::model::control::Command;
 
 use super::screenshot::capture;
-use super::{actions, message_loop::State, presses, test_window, title};
+use super::{actions, choice, message_loop::State, presses, test_window, title};
 
 pub fn tick(hwnd: HWND, state: &mut State<'_>) {
     if super::closing::poll(hwnd, state) {
+        return;
+    }
+    choice::display(hwnd, state);
+    if state.close_started.is_some() {
         return;
     }
     while let Ok(event) = state.session.input.try_recv() {
@@ -38,16 +42,19 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
             input::Event::Motion { device, motion } => presses::motion(state, &device, motion),
         }
     }
+    choice::finish_pad(state);
     if let Some(output) = state.host.pad_output() {
         state.session.monitor.set_output(output);
     }
     while let Ok(request) = state.session.commands.try_recv() {
+        choice::poll(state);
         let reply = command(hwnd, state, request.command);
         let _ = request.reply.send(reply);
         if state.close_started.is_some() {
             return;
         }
     }
+    choice::settled(state);
     title::tick(hwnd, state);
     state
         .session
@@ -85,7 +92,7 @@ pub fn repaint(hwnd: HWND) {
     unsafe { InvalidateRect(hwnd, std::ptr::null(), 0) };
 }
 
-fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
+pub(super) fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
     match command {
         Command::Action(action) => actions::execute(hwnd, state, action),
         Command::Get(key) => match key.as_str() {
@@ -96,7 +103,8 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
             let test = test_window::status(hwnd, state);
             let shows = state.host.window_shows().text();
             let text = actions::snapshot(state);
-            format!("{text}window_shows {shows}\n{test}")
+            let choice = state.choice.status();
+            format!("{text}window_shows {shows}\n{choice}{test}")
         }
         Command::Focus if state.session.test.is_some() => {
             crate::constants::test_run::FOCUS_REFUSED.to_string()
@@ -116,7 +124,7 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
         Command::Press { pressed, .. } => presses::control(state, &pressed, true),
         Command::Release(released) => presses::control(state, &released, false),
         Command::Key { key, down, .. } => {
-            super::input_events::keyboard(state, key, down);
+            presses::key(state, key, down, true);
             let reply = crate::services::control::key::reply(key, down);
             state
                 .session
@@ -125,13 +133,18 @@ fn command(hwnd: HWND, state: &mut State<'_>, command: Command) -> String {
             reply
         }
         Command::Motion(motion) => {
-            state.host.motion_changed(input::constants::CONTROL, motion);
+            if !state.choice.active() {
+                state.host.motion_changed(input::constants::CONTROL, motion);
+            }
             let reply = crate::services::control::motion::reply(&motion);
             let line = format!("input: control {}", reply.trim_end());
             state.session.logger.line(&line);
             reply
         }
         Command::Touch { x, y, pressed, .. } => {
+            if state.choice.active() {
+                return format!("touch {} {x} {y}\n", if pressed { "down" } else { "up" });
+            }
             state.host.touch_changed(x, y, pressed);
             state
                 .session

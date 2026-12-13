@@ -13,13 +13,17 @@ pub fn is_alt_f4(message: u32, key: WPARAM) -> bool {
 }
 
 pub fn focus(state: &mut State<'_>, focused: bool) {
+    let modal = state.help || state.choice.active();
     if state.session.status.focused.load(Ordering::Acquire) == focused
         && state.axes.sources.focused == focused
-        && state.axes.sources.modal == state.help
+        && state.axes.sources.modal == modal
     {
         return;
     }
-    super::presses::shield(state, focused, state.help);
+    if !focused {
+        state.choice.input.focus_lost();
+    }
+    super::presses::shield(state, focused, modal);
     state.host.focus_changed(focused);
     state
         .session

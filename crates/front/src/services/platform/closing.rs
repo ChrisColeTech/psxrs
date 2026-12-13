@@ -8,6 +8,7 @@ use windows_sys::Win32::{Foundation::HWND, UI::WindowsAndMessaging::DestroyWindo
 pub(super) fn request(state: &mut State<'_>) {
     if state.close_started.is_none() {
         state.close_started = Some(Instant::now());
+        state.choice.hide();
         note(
             state,
             "close requested: the window stays until presentation detaches",

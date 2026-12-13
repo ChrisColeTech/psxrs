@@ -20,7 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### Lead handoff — 2026-12-13, 15:13 EST — First Light CUSA00575
 
-**Resume here. Mac created a save; Windows imported it. Reload position unverified.**
+**Resume here. Mac reload confirmed a partial shortcut. Windows imported the
+save; Windows gameplay verification pending.** Studio reports a fresh
+process with Continue highlighted at +17.68 s. Confirmed Cross at +54.02 s
+reached Georgetown 0% pier at +62.25 s. Sony and Sucker Punch repeat; the
+opening movie is skipped but flashlight and booth walk remain. Movement at
++124.86 s, Circle at +135.02 s include manual checks, not a speed benchmark.
+One Mount2/Umount before title, no direct payload read trace, zero faults,
+G40 passed, player exit 0, copied and original saves unchanged. Studio owns
+the later checkpoint search beyond Escape Docks on a disposable profile.
+Require a fresh launch and movement to credit any later resume point.
+Integrated `125500e8` (CI 49156741584, four jobs green); Windows and
+Mac restore evidence after that revision remains on the active waves.
 SMB snapshot received in `D:\Projects\FL60-local\incoming-d035597d`.
 Local `import_studio.py` verified the fingerprint below, copied the four files
 to `windows-restore-01\game` with `play_save.restore` and verified again.

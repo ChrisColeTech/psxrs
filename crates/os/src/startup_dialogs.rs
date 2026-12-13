@@ -1,19 +1,13 @@
-//! libSceMsgDialog and libSceSaveDataDialog: the life of a dialog library around a dialog.
-//! A library is started (holding the system's dialog service) and ended, and its status is
-//! read. Showing a dialog needs a surface the front does not have, so a well-formed open
-//! stops by name; since no dialog ever runs, a close, a result and a progress bar answer
-//! what the library answers when none is running.
-//!
-//! reference-matched: shadPS4Plus `system/msgdialog.cpp:31-150` and
-//! `save_data/dialog/savedatadialog.cpp:31-140` (the same checks in both: initialize needs
-//! the service, an unstarted library and a free service; open needs a started library, then
-//! a parameter; a result needs a finished dialog; close and the progress bar need a running
-//! one; terminate frees the service; the save dialog is always ready to display),
-//! `system/commondialog.h:20-44` (statuses and codes).
+//! Dialog library lifecycle. Only an attached save consumer can display a choice;
+//! without one a well-formed Open still stops by name.
+//! The common service states, status numbers and error codes are reference-matched.
 
 mod online;
+mod save_dialog;
+mod save_dialog_session;
 mod status;
 mod system;
+pub(crate) use save_dialog_session::SaveSession;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -144,7 +138,8 @@ pub(crate) fn register(
 ) -> Result<(), RegistryError> {
     online::register(registry, &service)?;
     system::register(registry)?;
-    // Whether each library is started; neither can get past that status.
+    let probe = Arc::new(save_dialog::Probe::new());
+    // Each library owns the common service from initialization to termination.
     let started = [MSG, SAVE].map(|library| (library, Arc::new(AtomicBool::new(false))));
     for (library, nid, name, arity, call) in CALLS.into_iter().chain(status::CALLS) {
         let Some((_, started)) = started.iter().find(|(owner, _)| *owner == library) else {
@@ -156,14 +151,20 @@ pub(crate) fn register(
         } else {
             &[library]
         };
-        for library in names {
+        for &library in names {
             let (started, service) = (Arc::clone(started), Arc::clone(&service));
+            let probe = Arc::clone(&probe);
             registry.register_with_arity(
                 library,
                 nid,
                 name,
                 arity,
                 Arc::new(move |args| {
+                    if library == SAVE
+                        && let Some(session) = service.saves.get()
+                    {
+                        return session.call(call, name, args, &started, &service, &probe);
+                    }
                     let parameter = args.integer(0).unwrap_or(0);
                     let code = match call {
                         Call::Initialize => status::initialize(&started, &service),
@@ -175,6 +176,9 @@ pub(crate) fn register(
                         Call::Open if !started.load(Ordering::SeqCst) => INVALID_STATE,
                         Call::Open if parameter == 0 => ARG_NULL,
                         Call::Open => {
+                            if library == SAVE {
+                                probe.observe(args, parameter);
+                            }
                             let reason = "the front has no surface to show a dialog on";
                             return Err(RegistryError::new(name, "dialog", reason));
                         }

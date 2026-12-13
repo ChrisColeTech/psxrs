@@ -9,6 +9,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+mod choice;
 mod host;
 #[cfg(test)]
 #[path = "tests/run_close.rs"]
@@ -85,10 +86,12 @@ impl RunHost {
             silent_audio: self.silent_audio,
             test: self.test.clone(),
         };
+        let withdraw = choice::Withdraw(devices.pad.clone());
         let started = std::thread::Builder::new()
             .name("lift-run".to_owned())
             .spawn(move || {
                 let result = lift_run::execute(&root, true, &devices);
+                drop(withdraw);
                 set(&state, finish_log(&log, result));
             });
         match started {

@@ -7,7 +7,7 @@ use input::constants::{CONTROL, KEYBOARD};
 use input::formats::scripted::ScriptedAxes;
 use input::model::source_state::{Snapshot, Sources};
 
-use super::message_loop::State;
+use super::{choice, message_loop::State};
 use crate::model::control::Pressed;
 
 /// Independent input sources and the control pipe's per-axis overrides.
@@ -21,6 +21,10 @@ pub struct PadAxes {
 
 /// A real pad's sticks or triggers moved.
 pub fn real_axes(state: &mut State<'_>, device: &str, axes: Axes) {
+    let active = state.choice.active();
+    if state.choice.input.suppress_axes(device, axes, active) {
+        return;
+    }
     state.axes.sources.axes(device, axes);
     send_axes(state, device);
 }
@@ -34,7 +38,7 @@ pub fn motion(state: &mut State<'_>, device: &str, motion: input::Motion) {
 
 /// Presses or releases what the control pipe asks for, and gives its reply.
 pub fn control(state: &mut State<'_>, pressed: &Pressed, down: bool) -> String {
-    if !pressed.axes.is_empty() {
+    if !state.choice.active() && !pressed.axes.is_empty() {
         match down {
             true => state.axes.scripted.hold(&pressed.axes),
             false => state.axes.scripted.release(&pressed.axes),
@@ -46,7 +50,14 @@ pub fn control(state: &mut State<'_>, pressed: &Pressed, down: bool) -> String {
         ));
     }
     for input in &pressed.buttons {
-        button(state, CONTROL, *input, down);
+        let source = if pressed.axes.is_empty() && pressed.buttons.len() == 1 {
+            choice::Source::Control
+        } else {
+            choice::Source::Chord
+        };
+        if !choice::button(state, CONTROL, *input, down, source) {
+            deliver(state, CONTROL, *input, down);
+        }
     }
     let verb = if down { "pressed" } else { "released" };
     format!("{verb} {}\n", pressed.text(down))
@@ -71,6 +82,12 @@ fn send_axes(state: &mut State<'_>, device: &str) -> Axes {
 }
 
 pub fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
+    if !choice::button(state, device, button, pressed, choice::Source::Pad) {
+        deliver(state, device, button, pressed);
+    }
+}
+
+fn deliver(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
     state.axes.sources.button(device, button, pressed);
     send_axes(state, device);
     count(state);
@@ -81,6 +98,13 @@ pub fn button(state: &mut State<'_>, device: &str, button: input::Button, presse
 }
 
 pub fn keyboard(state: &mut State<'_>, key: u32, down: bool) {
+    self::key(state, key, down, false);
+}
+
+pub fn key(state: &mut State<'_>, key: u32, down: bool, control: bool) {
+    if choice::key(state, key, down, control) {
+        return;
+    }
     if !state.axes.sources.focused || state.axes.sources.modal {
         return;
     }
@@ -91,6 +115,12 @@ pub fn keyboard(state: &mut State<'_>, key: u32, down: bool) {
     }
     state.axes.sources.axes(KEYBOARD, snapshot.axes);
     send_axes(state, KEYBOARD);
+}
+
+pub(super) fn neutral(state: &mut State<'_>) {
+    state.axes.scripted = ScriptedAxes::default();
+    state.axes.sources.remove(CONTROL);
+    shield(state, state.axes.sources.focused, true);
 }
 
 pub fn shield(state: &mut State<'_>, focused: bool, modal: bool) {
@@ -110,6 +140,7 @@ pub fn shield(state: &mut State<'_>, focused: bool, modal: bool) {
 }
 
 pub fn disconnect(state: &mut State<'_>, device: &str) {
+    state.choice.input.disconnect(device);
     state.axes.sources.remove(device);
     send_axes(state, device);
 }

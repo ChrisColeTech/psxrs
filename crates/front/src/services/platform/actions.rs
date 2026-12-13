@@ -7,6 +7,9 @@ use crate::model::actions::Action;
 /// Both keyboard and pipe reach the same effect and the same visible/logged result.
 pub fn execute(hwnd: HWND, state: &mut State<'_>, action: Action) -> String {
     let reply = match action {
+        Action::Help if state.choice.active() && !state.help => {
+            crate::constants::choice::UNAVAILABLE.to_owned()
+        }
         Action::Help => help_window::toggle(hwnd, state),
         Action::Fullscreen(value) => fullscreen(hwnd, state, value),
         Action::Cap(value) => cap(state, value),

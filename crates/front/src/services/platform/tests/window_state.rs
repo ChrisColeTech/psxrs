@@ -6,6 +6,7 @@ use std::{
 };
 
 use super::Restore;
+use crate::model::host::ChoicePrompt;
 use crate::model::{FrontHost, Key, Status};
 use crate::services::platform::{
     help_window, input_events, message_loop::State, presses, sizing, title::Title,
@@ -13,19 +14,39 @@ use crate::services::platform::{
 use crate::services::{icon::Image, log::Logger, metrics::Metrics, session::Session};
 
 #[derive(Default)]
-struct Seen {
+pub(crate) struct Seen {
     focused: bool,
-    axes: input::Axes,
-    buttons: HashSet<input::Button>,
+    pub axes: input::Axes,
+    pub buttons: HashSet<input::Button>,
+    pub prompt: Option<ChoicePrompt>,
+    pub answers: Vec<(u64, Option<usize>)>,
+    pub reject: bool,
+    pub quits: usize,
+    pub touches: usize,
+    pub motions: usize,
+    pub downs: usize,
 }
 struct Host(Rc<RefCell<Seen>>);
 impl FrontHost for Host {
+    fn choice_prompt(&self) -> Option<ChoicePrompt> {
+        self.0.borrow().prompt.clone()
+    }
+    fn answer_choice(&mut self, generation: u64, row: Option<usize>) -> bool {
+        let mut seen = self.0.borrow_mut();
+        seen.answers.push((generation, row));
+        if seen.reject || seen.prompt.as_ref().map(|p| p.generation) != Some(generation) {
+            return false;
+        }
+        seen.prompt = None;
+        true
+    }
     fn focus_changed(&mut self, focused: bool) {
         self.0.borrow_mut().focused = focused;
     }
     fn key_down(&mut self, _: Key) {}
     fn button_changed(&mut self, _: &str, button: input::Button, down: bool) {
         if down {
+            self.0.borrow_mut().downs += 1;
             self.0.borrow_mut().buttons.insert(button);
         } else {
             self.0.borrow_mut().buttons.remove(&button);
@@ -34,11 +55,18 @@ impl FrontHost for Host {
     fn axes_changed(&mut self, _: &str, axes: input::Axes) {
         self.0.borrow_mut().axes = axes;
     }
-    fn touch_changed(&mut self, _: u32, _: u32, _: bool) {}
-    fn quit_requested(&mut self) {}
+    fn motion_changed(&mut self, _: &str, _: input::Motion) {
+        self.0.borrow_mut().motions += 1;
+    }
+    fn touch_changed(&mut self, _: u32, _: u32, pressed: bool) {
+        self.0.borrow_mut().touches += usize::from(pressed);
+    }
+    fn quit_requested(&mut self) {
+        self.0.borrow_mut().quits += 1;
+    }
 }
 
-fn with_state(name: &str, test: impl FnOnce(&mut State<'_>, &Rc<RefCell<Seen>>)) {
+pub(crate) fn with_state(name: &str, test: impl FnOnce(&mut State<'_>, &Rc<RefCell<Seen>>)) {
     let root = std::env::temp_dir().join(format!("front-state-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&root).expect("fixture directory");
     let (input_sender, input) = mpsc::channel();
@@ -78,6 +106,7 @@ fn with_state(name: &str, test: impl FnOnce(&mut State<'_>, &Rc<RefCell<Seen>>))
         title: Title::new("fixture"),
         shows: Default::default(),
         axes: Default::default(),
+        choice: Default::default(),
         close_started: None,
     };
     test(&mut state, &seen);

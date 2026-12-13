@@ -137,6 +137,9 @@ fn registry(
         os::late_modules::register_late_modules(&mut registry, &kernel, vfs.clone(), loadable)?;
         let own = devices.test.as_ref().map(|test| test.folder());
         families::register_saves(&mut registry, vfs.clone(), &manifest.title_id, own)?;
+        if let Some(root) = own {
+            families::attach_choices(&kernel, devices.pad.clone(), root);
+        }
         families::register_movies(&mut registry, vfs.clone())?;
         if !manifest.title_id.is_empty() {
             families::mount_storage(&vfs, &manifest.title_id, own)?;

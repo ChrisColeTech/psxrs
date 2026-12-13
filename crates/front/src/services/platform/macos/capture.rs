@@ -38,7 +38,10 @@ fn capture(state: &mut State<'_>, kind: CaptureKind, path: Option<PathBuf>) -> S
     {
         return format!("error: {error}\n");
     }
-    let result = save(|| state.host.video_frame(), |frame| write_png(&path, frame));
+    let result = save(
+        || state.choice.capture(state.host),
+        |frame| write_png(&path, frame),
+    );
     match result {
         Ok(()) => {
             stage(Stage::PublishDone);

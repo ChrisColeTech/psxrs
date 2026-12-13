@@ -2,8 +2,15 @@
  * (docs/13 §4.5). The panel is drawn by AppKit here; the CAMetalLayer is the window's layer. */
 
 #import "appkit_internal.h"
+#import <QuartzCore/CATransaction.h>
 
 @implementation PsxrsView
+
+- (void)layout {
+    [super layout];
+    NSRect b = self.bounds;
+    self.choice.frame = NSInsetRect(b, b.size.width * 0.15, b.size.height * 0.15);
+}
 
 - (instancetype)initWithFrame:(NSRect)frame {
     self = [super initWithFrame:frame];
@@ -102,6 +109,53 @@
 
 @implementation PsxrsWindowObject
 @end
+
+int psxrs_choice_draw(PsxrsWindow *window, const char *heading, const char *row,
+                      int back, uint8_t *pixels, size_t length) {
+    CALayer *layer = WINDOW_CAST(window).view.choice;
+    if (!layer) return PSXRS_ERR_WINDOW;
+    @autoreleasepool {
+        enum { W = 640, H = 200 };
+        NSBitmapImageRep *rep = nil;
+        if (heading) {
+            if (!row || !pixels || length != W * H * 4) return PSXRS_ERR_ARGUMENT;
+            rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL pixelsWide:W
+                pixelsHigh:H bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO
+                colorSpaceName:NSDeviceRGBColorSpace bytesPerRow:W * 4 bitsPerPixel:32];
+            NSGraphicsContext *ctx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+            if (!ctx || !rep.bitmapData) return PSXRS_ERR_WINDOW;
+            [NSGraphicsContext saveGraphicsState];
+            NSGraphicsContext.currentContext = ctx;
+            [[NSColor colorWithWhite:0.08 alpha:1] setFill];
+            NSRectFill(NSMakeRect(0, 0, W, H));
+            [[NSColor colorWithRed:0.97 green:0.73 blue:0.18 alpha:1] setFill];
+            NSRectFill(NSMakeRect(24, 68, W - 48, 60));
+            NSArray *lines = @[@(heading), @(row), back ? @"✕ / X   Select       ○ / Z   Back"
+                                                        : @"✕ / X   Select"];
+            for (int i = 0; i < 3; i++) {
+                NSDictionary *attrs = @{
+                    NSFontAttributeName: [NSFont boldSystemFontOfSize:i == 2 ? 21 : 28],
+                    NSForegroundColorAttributeName: i == 1 ? NSColor.blackColor : NSColor.whiteColor
+                };
+                [lines[i] drawAtPoint:NSMakePoint(40, 144 - i * 63) withAttributes:attrs];
+            }
+            [NSGraphicsContext restoreGraphicsState];
+            const uint8_t *src = rep.bitmapData;
+            for (size_t i = 0; i < length; i += 4) {
+                pixels[i] = src[i + 2]; pixels[i + 1] = src[i + 1];
+                pixels[i + 2] = src[i]; pixels[i + 3] = 255;
+            }
+            if (!rep.CGImage) return PSXRS_ERR_WINDOW;
+        }
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        layer.contents = (__bridge id)rep.CGImage;
+        layer.hidden = !heading;
+        [CATransaction commit];
+        [CATransaction flush];
+        return PSXRS_OK;
+    }
+}
 
 NSString *PsxrsFrontString(const char *text, size_t len) {
     if (text == NULL) {

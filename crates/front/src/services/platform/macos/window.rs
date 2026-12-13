@@ -22,7 +22,9 @@ pub fn run(
     window.set_details(shown.details)?;
     super::icon::set(&window, shown.image)?;
     window.show()?;
+    let enabled = session.test.is_some() && window.prepare_choice() && host.enable_choices();
     let mut state = message_loop::State {
+        choice: message_loop::choice::Choice::new(enabled),
         host,
         session,
         run_state: None,
