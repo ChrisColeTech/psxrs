@@ -290,3 +290,103 @@ reused by SearchFilterHost). Both 5090s healthy code 0; 02 72→95 MiB,
 Next falsifier under a separate grant: pin this cache and revisit the
 bench approach with the same guard. Check for recurrent dispatch work
 and steer around the planter before claiming any longer alley segment.
+
+## Bench renewal from `6fffa87c`
+
+One unscored Windows lift watch on 02, same command as above except
+`--seconds 900 --label city-bench-03` (990 s outer). Require warm-02
+post pins and preserve both prior evidence sets. Check live identity,
+fresh advancing status, guard and consumed command history before each
+operator submission. No input into a stall. Compare to warm-02 149–155
+straight dash from restored light, 171 grounded, 191–196 alley and
+205–207 bench. A repeat guard trip there falsifies safe passage; a
+different landmark is not a matched bench test. Separate timed holds,
+resets and scripted travel. No menu, save, build, relink or retry.
+
+### Blocker — device loss at Continue, before any operator submission
+
+`20261213-184344-city-bench-03` stopped at +28.39 s. **No bench
+comparison.** Inspected the only watch capture, 001: title screen,
+yellow Continue selected. Request +23.562, path reply +24.39, prior
+status frame 673. No `commands.txt`, no press or release, all recorded
+pad states neutral. No dock, Circle, ramp or city evidence. The
+PrintWindow helper (77564) waited for 003 as on warm-02, then refused
+on finding `result.json` (assertion, exit 1). No owned window capture;
+001 is an in-game capture only. No retry.
+
+* Strict first missed status / 4 s guard from +0.00. 99 status replies,
+  98 with accepted presents, 9 at +1.33 → 674 at +23.56 → 715 at
+  +24.66, unchanged through +28.19. Fatal **device lost** latch, not
+  the 4 s deadline. CSV epoch 1797205426305 ms, spawn 1797205425.210837,
+  715 rows ending +24.524. Longest completed interval 2,065.794 ms;
+  no completed interval brackets the terminal plateau.
+* `player.out.txt` 349–355: `device lost at fence wait`, instruction
+  pointer unknown at `0x201ece9f0`, precision `0x10`. Two subsequent
+  binding 7 refusals (`0x21dfe000` bytes at `0x848022000`), then draw
+  command buffer 6 at `0x84a6d2000` reports earlier submission failure
+  (also `game/lift-run.log:3`). Similar post-loss refusal in
+  `FLWIN-REF.md:1504–1513`; not evidence that this binding caused loss.
+  Lines 356–417 retain queue 16705–16716: 16705 and 16714 ready **or
+  failed**, others not observed ready. No attribution to a specific draw.
+* System 11871, nvlddmkm 153 at 18:44:13.443 UTC−05 (`\Device\Video11`,
+  GPUID 200); 11872, Display 4101 at 18:44:14.599 confirms driver
+  recovery. Application 1001 records 12529/12530 at 18:44:22 report
+  LiveKernelEvent 141, same `WATCHDOG-20261213-1844.dmp` reference.
+  No new System 42. Guard quit acknowledged `quitting`; close requested
+  unix 1797205453.607. Presentation retirement failed `VkResult -4`
+  at .640; fatal at .764 (`game/run.log:128`). No successful detach or
+  DestroyWindow proof. Player exit 3221226505 (`0xC0000409`); lift guest
+  stopped, separate lift exit code unverified. Harness 30.3 s, 1/2
+  steps, exit 1. Report and sheets complete, supervision cleanup error.
+* Loaded 59,018,529-byte pipeline cache in 26 ms. Graphics 1,197 read,
+  1,197 worker builds, zero at draw; wave 477 read, 477 built, 30 given,
+  one made at dispatch (`player.out.txt:230`, unix ms 1797205444292,
+  +19.081 s, 0.4 ms). No dispatch creation logged at loss. Zero
+  translations, 1,831 module records given, none missing or kept.
+  This does not reproduce the earlier bench build burst.
+
+### Bench-03 custody and preservation
+
+Exact command on `wave-fl60-source-live` `6fffa87c`, outer 990 s:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-replay/FirstLight_data `
+  --exe target/packages/fl60-replay/FirstLight.exe --bus 02 --seconds 900 --label city-bench-03 `
+  --env PSXRS_DIAG_PAD_READS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Dec 13 18:43:44–18:44:16 UTC−05. Private run under `build/play/`,
+supervisor logs `D:\Projects\FL60-local\city-bench-03`. Active RDP #7
+session 1 Default, no owner game, only Chrome 32428/35696 on 02.
+Bus confirmed by log and nvidia-smi +1.4. CPU samples 7/17/16%.
+Window use counter 1→3→4, focused 0, dropped events reported.
+Supervisor 47916 (+70984) → py 84704 → Python 79176 → player 50488
+(+79492) → lift 85632; report 77488. Thread 83868 awake previous
+0x80000000, restore returned 0x80000001. Tracked processes gone.
+Both 5090s healthy code 0 after reset, 02 back at 77 MiB and 0%.
+
+Pre/post helpers 75548/85292, offline 82644. Original 6,574 files and
+6,327 cache entries match original pins. All 7,938 replay files match
+warm-02 post hashes above **before and after**, including 7,691 cache
+entries and `pipelines.bin` (zero inventory differences). Host pair,
+release, image, manifest, generated files, both snapshots and staged
+save files/marker verified. Prior 7/10 listed evidence hashes and
+105/207 PNG counts preserved. Single grant spent.
+
+| Private evidence | SHA256 |
+|---|---|
+| player.out.txt | `52843538a66870e663e50a488dd56ae21e8ea3a52985b4d68ac6b4159b3c67f8` |
+| steps.jsonl | `00592a6778e331ab69e3f48558a60cec2fbedbcd602c61a0b18466ed634d650c` |
+| frames.csv | `680ae7c7545cd82f0e60ff49785fb062867466b16bcacb6cd702f72f9531eb26` |
+| result.json | `35e33adcb1f76f1c2d026bcdf0da2d16b30b3d65d77c00881e936e6a26743865` |
+| game/run.log | `654ad5e90db0410e661bb7dca2958e2a8f585c1fa3cf26e2fcb79a3ab4f60081` |
+| game/lift-run.log | `db5671737ce8673fea5458c57dde366602ea6e68a0ddd017369da2d824431fc3` |
+| game/captures/001-watch.png | `a757327b0b561e89bbb770fb79cd819c1dde7ef0d25ead85b2e8f763b3a9fd18` |
+
+Next boundary: correlate the preserved fence and queue tail with the
+Windows watchdog report before a separately granted title-screen check.
+No evidence yet that warming changed the bench outcome.
