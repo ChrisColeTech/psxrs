@@ -131,11 +131,18 @@ impl WaveRunner {
         copy_plan_for(run.ranges, &fits, local && !in_place_asked(), groups)
     }
 
-    /// Finish imports before locking the stream.
+    /// Import outside the stream lock. Only eviction needs the lock: if a host
+    /// retirement won the race, no recorded work can still name the old buffer.
     pub(super) fn straddles(&mut self, run: &LaneDispatch<'_>) {
         for range in run.ranges {
             let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
-            if let Err(error) = self.memory.straddle(range.address, bytes) {
+            let retain = |old| {
+                let mut held = self.flight.lock();
+                if let Some(stream) = held.as_mut().filter(|it| it.in_flight()) {
+                    stream.retain(old);
+                }
+            };
+            if let Err(error) = self.memory.straddle(range.address, bytes, retain) {
                 straddle_refused(&error);
             }
         }

@@ -7,6 +7,7 @@
 //! own pages are imported once more as a piece of their own, so it binds in place.
 
 use ash::vk;
+use std::collections::BTreeMap;
 
 use super::{Entry, WaveMemory, imported, shared};
 use crate::constants::overlap::LANE_STRADDLES;
@@ -26,7 +27,12 @@ impl WaveMemory {
 
     /// Imports a piece over `bytes` at `address` when no one piece holds them and the two grid
     /// pieces that do are neighbours in one view. Any other case is left as it was: copied.
-    pub fn straddle(&mut self, address: u64, bytes: u64) -> Result<(), crate::model::Error> {
+    pub fn straddle(
+        &mut self,
+        address: u64,
+        bytes: u64,
+        retain: impl FnOnce(Box<dyn Send>),
+    ) -> Result<(), crate::model::Error> {
         let Some(end) = address.checked_add(bytes).filter(|_| bytes != 0) else {
             return Ok(());
         };
@@ -49,9 +55,6 @@ impl WaveMemory {
         let low = (address / ALIGN * ALIGN).max(start);
         let high = end.next_multiple_of(ALIGN).min(boundary + second.bytes);
         let pointer = first.pointer + (low - start);
-        if self.straddles.len() >= LANE_STRADDLES {
-            self.straddles.clear();
-        }
         let (piece, offset) = shared(&self.context, &self.host, pointer as usize, high - low)
             .map_err(|error| imported(low, high - low, error))?;
         let bytes = high - low;
@@ -61,7 +64,27 @@ impl WaveMemory {
             piece,
             offset,
         };
-        self.straddles.insert(low, entry);
+        install(&mut self.straddles, low, entry, retain);
         Ok(())
     }
 }
+
+/// A recorded descriptor or transfer names a raw buffer, not its owner. The shared
+/// index is weak, so displacing even one entry can free a buffer still in flight.
+fn install<T: Send + 'static>(
+    cache: &mut BTreeMap<u64, T>,
+    low: u64,
+    entry: T,
+    retain: impl FnOnce(Box<dyn Send>),
+) {
+    if cache.len() >= LANE_STRADDLES {
+        retain(Box::new(std::mem::take(cache)));
+        cache.insert(low, entry);
+    } else if let Some(old) = cache.insert(low, entry) {
+        retain(Box::new(old));
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/wave_memory_straddle.rs"]
+mod tests;

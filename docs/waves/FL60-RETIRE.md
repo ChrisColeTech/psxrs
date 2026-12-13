@@ -1476,3 +1476,18 @@ Analysis only pending CPU release. If an integrated lifetime defect
 is proven, first reproduce on CPU and limit changes to owned wave or
 command lifetime code; otherwise document the smallest discriminating
 experiment. Preserve package and evidence; no GPU, game or relink.
+
+#### 06:22 — supported CPU regression plan
+
+`wave_memory_straddle.rs` in both trees drops a crossing import on
+same-low replacement or capacity clear. `shared` is a weak index;
+`GuestChunk::drop` destroys the buffer and frees its memory. An
+earlier direct descriptor or queued transfer can still name it.
+Unlike mapping movement, neither eviction requires retirement. No
+evidence yet that B1 evicted anything. Extract the real map update,
+test both paths with sole-owner weak witnesses before/after retirement.
+Transfer displaced owners to the stream's existing pending list only
+while work is live, with no new wait. Finalize straddle lookup before
+copy/alias/capacity planning so eviction cannot invalidate the plan.
+Files: wave_memory_straddle, wave_lane_places, wave_lane, focused
+platform tests. Lead released CPU gates; no device opt-ins.
