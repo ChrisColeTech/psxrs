@@ -82,6 +82,116 @@ Own only launched py/Python/player/lift descendants. Record each PID tree, bus a
 No heavy build beside gameplay. Close failed runs, retain diagnostics and verify recovery
 before continuing. A recurring loss goes to evidence review before a changed experiment.
 
+**19:14 fl60-loss-check** (`6fa845a3`): loss 25.2 s, both exits 1, events 11788/11789.
+65616→68868→69544→62568→59328 and 68960 gone. Both cards responsive, Windows codes 0.
+7789 accepted, failed wait, 7790/7791 accepted; no culprit proven. One changed diagnostic
+on 02, same ownership, `@base`, supervisor and bytecode settings as above, 150 s outer:
+`py scripts/play.py firstlight-play @base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1 --env PSXRS_DIAG_LANE_TIMES=1 --label fl60-lane-isolate`
+Check actual dispatch coverage and wait order. A clean serialized run alone does not
+qualify default gameplay. Retain evidence, verify exit and recovery before next decision.
+
+**19:17 lane-isolate** `d3dee175`: 51188→63928→68676→69628→69212 and 70724 gone;
+60 s cutoff player 0, harness 1 incomplete. 4,244 d7fe6238 and 80,569 929b8015
+dispatches settled. No reset, no evidence of a production fix. Next W-FL60 grants,
+one per line, bus 02, same `@base`, supervision, ownership and recovery checks:
+
+1. `py scripts/play.py firstlight-play @base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1 --env PSXRS_DIAG_DRAW_SETTLE=1 --label fl60-boundary`
+   (150 s outer; only after tested default-off transition probe).
+2. After successful boundary and healthy exit, `py scripts/play.py firstlight-play @base --bus 02 --seconds 60 --label fl60-default`
+   (150 s outer, uninstrumented startup check, not stability proof).
+3. If default succeeds proceed to the already granted `fl60-center` and conditional
+   `fl60-center-two`. If default fails but the boundary succeeded, after recovery checks
+   allow one isolated route instead:
+   `py scripts/play.py fl60-center @base --bus 02 --seconds 720 --env PSXRS_DIAG_DRAW_SETTLE=1 --label fl60-center-isolated`
+   (810 s outer, movement only, no performance acceptance). End the series on a failure
+of the isolated path. No identical retries.
+
+**19:28–19:38 W-FL60 `eff02274`**: boundary 25704/58340/51996/71288/50452/61548
+clean player exit; default 58652/70444/30400/49376/43408/68444 deadline exit 1;
+isolated 61788/60056/55656/40168/59552/70776 completed 62/62, then fatal timeout
+after successful surface detach. All gone. No driver recovery. Lead reviewed travel.jpg:
+translation past officer and booth. Not a speed result. Investigate guest runtime polling.
+
+**Next grants W-FL60**, same `@base`, release build/relink, bytecode off, supervisor on,
+verified PID ownership, availability, exit, load and recovery rules. After CPU shutdown
+tests and integration of `c8382594`, one per line, sequential. 150 s outer for startup;
+810 s outer per other run. First two are required; speed only after correct route.
+
+`py scripts/play.py firstlight-play @base --bus 02 --seconds 60 --label fl60-quit-check`
+
+`py scripts/play.py fl60-center @base --bus 02 --seconds 720 --label fl60-walk-default`
+
+`py scripts/play.py fl60-speed @base --bus 02 --seconds 720 --label fl60-speed-check`
+
+`py scripts/play.py fl60-speed @base --bus 02 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-speed-two`
+
+One speed series with matching walking and neon legs, same warmed host and route:
+
+`py scripts/play.py fl60-speed @base --bus 04 --seconds 720 --label fl60-speed-a1`
+
+`py scripts/play.py fl60-speed @base --bus 04 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-speed-b1`
+
+`py scripts/play.py fl60-speed @base --bus 04 --seconds 720 --label fl60-speed-a2`
+
+`py scripts/play.py fl60-speed @base --bus 04 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-speed-b2`
+
+If a run fails, preserve evidence and diagnose before changing the experiment.
+
+**19:58–20:15 `a70f1f6a`:** startup 56160/72224/71836/50356/71716/68784 clean
+close 79 ms; default 71584/64708/9600/72588/69996/66740, 62/62 both exits 0,
+161 ms close. Lead reviewed `travel.jpg`: left-stick prompt to Circle past booth.
+Speed check 69484/62288/71336/66892/56756/10284: 60/76, player 0 harness 1,
+12 first-neon pipeline creations 4,223.3 ms, 79→91 persisted. All gone, no reset.
+One changed-cache grant, same package, `@base`, supervisor, ownership and guard, 810 s:
+
+`py scripts/play.py fl60-speed @base --bus 02 --seconds 720 --label fl60-speed-warm`
+
+Verify persisted records loaded and progression. If clean continue existing two-frame
+correctness and four bus 04 arms above. If cold misses later in the route alone exhaust
+the guard again, verify new persisted records and healthy close before one final
+changed-cache 02 qualification, same command with label `fl60-speed-warm2` (810 s).
+
+**20:18/20:26 `a6245612`**: warm 44528/72408/71168/56820/70700/70900 and
+warm2 44208/72388/72512/67452/70648/71400 all gone. Both 60/76, player 0/harness 1,
+no reset. 91→107→122 persisted. 13 new pipeline builds consumed 3,815.9 ms of a
+4,052.066 ms frame. Keep both failures and every stall in results.
+
+Next W-FL60 bus 02 cache discovery only, same package, supervisor, ownership and 810 s
+outer. `PSXRS_FL60_CACHE_DISCOVERY=1` permits **only** fresh, verified, consecutive
+wave pipeline completion records to demonstrate work while presents pause. Keep
+the 4 s no-work watchdog, independent 30 s no-present cap and all other stops.
+This is not qualification. Never enable discovery for timed or correctness runs.
+
+`py scripts/play.py fl60-speed @base --bus 02 --seconds 720 --label fl60-discover`
+
+Then one strict 122+ key run, same ownership/810 s, discovery OFF:
+`py scripts/play.py fl60-speed @base --bus 02 --seconds 720 --label fl60-speed-warm3`
+
+After strict qualification continue two-frame check and bus 04 quartet as above.
+
+**21:10 `7b9d72e1`**: discovery 70828/54048/45964/69744/69484/69860 and strict
+warm3 70532/65480/62192/69396/61508/61996 both completed 76 steps. Warm3 confirmed
+walking, neon to canoe rack and ESCAPE DOCKS. Two 69324/66064/60692/68368/61592/72956
+diverged after rack, stopped on compilation burst and timed out during particle wait.
+All gone. CPU cancellation fix to verify. Supersede long-route series with matched prefix
+`fl60-booth` through 034 (walking primary, first neon secondary; no mid-hold shots).
+Same W-FL60 package, ownership, supervisor and bytecode rules, discovery off; release
+build/relink first, then one grant per line, 810 s outer each, no heavy concurrency:
+
+`py scripts/play.py fl60-booth @base --bus 02 --seconds 720 --label fl60-booth-default`
+
+`py scripts/play.py fl60-booth @base --bus 02 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-booth-two`
+
+After clean checks, same warmed package:
+
+`py scripts/play.py fl60-booth @base --bus 04 --seconds 720 --label fl60-booth-a1`
+
+`py scripts/play.py fl60-booth @base --bus 04 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-booth-b1`
+
+`py scripts/play.py fl60-booth @base --bus 04 --seconds 720 --label fl60-booth-a2`
+
+`py scripts/play.py fl60-booth @base --bus 04 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-booth-b2`
+
 ### FLWIN-BASE — 2026-12-12, Windows lead
 
 Bus 04 released after all PIDs exited. FLWIN-BASE, First Light lift, 340 s (420 s outer limit):
