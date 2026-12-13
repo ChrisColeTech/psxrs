@@ -1219,3 +1219,69 @@ game identified. No FirstLight or lift-image running. No power
 request acquired, relink, GPU launch or retry1 run directory.
 No performance observations. Resume only after reconnection of the
 supervising session and a fresh preflight.
+
+#### 05:51 Dec 13 — retry1 resumed at `71384fd5`, stopped in intro
+
+Session 1 Active rdp-tcp#7. WTS active and input desktop readable.
+Hidden/unpainted scratch windows failed the initial capture probe;
+after pumping paint messages the owned nonactivating 200×48 probe
+gave a nonuniform PID-verified `PrintWindow` (71864 HWND 4128850;
+again 31228 HWND 28575146 inside the arm). No screen copy, input or
+unlock. Preflight 75524→73648 verified installed B and retained A/B
+above. 02 Chrome 32428/35696, 63 MiB 6%; 04 desktop/overlay apps,
+783 MiB 7%, no game identified. Both controllers code 0.
+
+One 810 s outer bound for relink through cleanup. pwsh 72836,
+thread 69120 `SetThreadExecutionState(0x80000001)` returned
+0x80000000 at 05:52:47. In `finally`, same thread cleared with
+0x80000000, returned 0x80000001 at +35.77 s. Thread exited. No
+display request or power plan change. WTS and desktop checked
+while waiting for the capture stages. Python bytecode off.
+
+`target/fl60-looks-B.exe relink --outdir target/packages/fl60
+-o FirstLight --machine` 76780 exit 0. Cache checks 15152 / 75248 /
+76500 before relink, after and at launch: retained B, host, runner,
+manifest, image, runner.c and all 6311 warm cache files as pinned.
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --label looks-qual-b-retry1`. Shell above
+(+9612 conhost) → py 76996 → Python 71624 → FirstLight 72936 →
+lift-image 75944 (+71500 conhost). `build/play/20261213-055256-looks-qual-b-retry1`.
+02 confirmed by log and nvidia-smi +1.4 s, no diagnostic switches,
+frames ahead off. run.json pinned hashes matched. 3888 modules,
+910 graphics and 337 wave pipelines queued in 446 ms, all 337 wave
+built at boot. CPU low/mean/high 10/14.7/19%; 02 2440 MiB 9%
+at +20.7 s.
+
+**Failed qualification, 1/58.** Accepted presents 488 from status
++19.53 through last status +23.16. Guest interval 3754.286 ms
+from +19.518 to +23.272, 268220672 texture bytes, 497.695 ms
+reads including 38.995 ms looks, zero modules/pipelines in that
+row. One 0.3 ms wave creation at +23.299. Intro shot began +23.41;
+front received capture at front +23.34, quit +23.49, capture
+completed +23.90. Guard logged four seconds without observed progress
+and quit acknowledged at harness +23.97. Reviewed 1920×1080
+`game/captures/001-intro.png`: dim First Light title and Cross prompt.
+Final front metrics at 24.0 show **520** presents, 521 guest rows.
+Progress resumed, but no fresh status reached the guard during
+capture. This is not evidence of a continuous four-second GPU hang.
+No attribution to the push change; retain the strict stop.
+
+Harness 1, player 0 after quit, 25.3 s, runtime faults empty, lift
+status 0, zero reported leaks, F6 363 paired/0 unpaired. Presentation
+detached and DestroyWindow succeeded. No movement, owned player
+PrintWindow stage or comparison cuts. **No 04 launches or retry.**
+SHA256 player.out.txt / report.json / frames.csv / steps.jsonl / intro:
+
+    246CF2D83AD2A77C63B635BDF97B4C7BC30B3CE1EB8F862BCBB5E606AD463296
+    4CE3481EA508530A297895EDE6FF47FF5F772EBFECEF931D560DA81466B37222
+    4C68B85D19A3D9F792CC06F4881E86E37DF79A0DECDCAA60E825ED0850B172DA
+    83D4E89B15B2738D606FEEA9449C704692864F22B3E85C636B09DE245C395F64
+    644033559B8893821C55145B92942E3727B402B93533E22012AB591D1C601650
+
+Offline `py -` 44528/58912 status and frame alignment, image review.
+Post-run 75032→2308 reverified B and full warm cache. Recorded PIDs
+gone, session active, no new System 42/153/4101, controllers code 0,
+both GPUs idle 126/815 MiB. Release slots. Next investigate observing
+accepted presents through capture without extending the deadline.
