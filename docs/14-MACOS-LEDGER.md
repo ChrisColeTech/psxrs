@@ -204,6 +204,27 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-HISTORY verification**: four original CPU failures, 19 focused tests
+green after correction, 7653 passed / 43 ignored in GPU crate. This is a
+demonstrated lock-order defect, not proof of the cause at frame 9117.
+Lead sequential gates (600 s each): `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu`, `cargo fmt --all --check`,
+`cargo clippy --all-targets -- -D warnings`.
+Lead reruns 90530 (7653 passed), 90875 and 90878 exited 0.
+
+**FLMAC-HISTORY**: isolated Mac wave from `ef8570e9`, CPU-only investigation
+of lock order in submission history. Frame 9117 cause unknown. Single agent;
+sequential 600 s per gate; record PIDs, evidence and limitations in
+`docs/waves/FLMAC-HISTORY.md`. Device and game opt-ins unset.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib in_flight
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 Warm capture replay closed: 82782 observer, 82783 harness exit 1 (14 restart
 warnings), 82784 socket quit 0; G40 passed, all gone. 136 steps, 88 captures.
 Six type-8 refusals persisted despite preload. See `docs/waves/FLMAC-CAPTURE.md`.
