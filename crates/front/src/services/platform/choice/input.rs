@@ -1,6 +1,6 @@
 //! Raw holds survive neutralization of the guest's merged snapshot.
 use super::{State, poll};
-use ::input::constants::{CENTRE, CONTROL, STICK_DEAD_ZONE};
+use ::input::constants::{CENTRE, STICK_DEAD_ZONE};
 use ::input::{Axes, Button, formats::keyboard};
 use std::collections::HashSet;
 
@@ -10,6 +10,7 @@ pub(crate) struct Holds {
     keys: HashSet<(bool, u32)>,
     held_axes: HashSet<String>,
     displaced: HashSet<String>,
+    pending_pad: Option<Button>,
 }
 
 impl Holds {
@@ -18,17 +19,20 @@ impl Holds {
     }
 
     pub fn focus_lost(&mut self) {
+        self.pending_pad = None;
         // Win32 can send the corresponding key-up to another application.
         self.keys.retain(|(control, _)| *control);
     }
 
     pub fn disconnect(&mut self, device: &str) {
+        self.pending_pad = None;
         self.buttons.retain(|(source, _)| source != device);
         self.held_axes.remove(device);
         self.displaced.remove(device);
     }
 
     pub(super) fn shield(&mut self) {
+        self.pending_pad = None;
         self.displaced.clone_from(&self.held_axes);
     }
 
@@ -55,26 +59,45 @@ impl Holds {
     }
 }
 
+pub(crate) enum Source {
+    Pad,
+    Control,
+    Chord,
+}
+
 pub(crate) fn button(
     state: &mut State<'_>,
     device: &str,
     button: Button,
     down: bool,
-    single: bool,
+    source: Source,
 ) -> bool {
     poll(state);
     let id = (device.to_owned(), button);
     let fresh = state.choice.input.released();
     if !down {
         state.choice.input.buttons.remove(&id);
-    } else if state.choice.input.buttons.insert(id)
-        && fresh
-        && single
-        && (device == CONTROL || state.axes.sources.focused)
-    {
-        edge(state, button);
+    } else if state.choice.input.buttons.insert(id) {
+        match source {
+            Source::Control if fresh => edge(state, button),
+            Source::Pad if fresh && state.axes.sources.focused && state.choice.armed => {
+                state.choice.input.pending_pad = Some(button);
+            }
+            _ => state.choice.input.pending_pad = None,
+        }
     }
     state.choice.active()
+}
+
+/// A single physical report can enqueue several changes. Do not confirm the first half
+/// of a Cross+Circle chord. Finish the batch before processing pipe commands.
+pub(crate) fn finish_pad(state: &mut State<'_>) {
+    if state.choice.input.pending_pad.is_some() {
+        poll(state);
+        if let Some(button) = state.choice.input.pending_pad.take() {
+            edge(state, button);
+        }
+    }
 }
 
 pub(crate) fn key(state: &mut State<'_>, code: u32, down: bool, control: bool) -> bool {

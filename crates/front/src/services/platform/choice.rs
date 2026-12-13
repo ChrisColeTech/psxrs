@@ -11,7 +11,7 @@ use popup::Popup;
 use windows_sys::Win32::Foundation::HWND;
 
 pub(super) use capture::compose;
-pub(super) use input::{button, key};
+pub(super) use input::{Source, button, finish_pad, key};
 
 #[derive(Default)]
 pub(super) struct Choice {

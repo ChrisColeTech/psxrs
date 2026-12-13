@@ -99,6 +99,9 @@ pub unsafe extern "system" fn procedure(
     if let Some(answer) = test_window::message(hwnd, state, message, wparam, lparam) {
         return answer;
     }
+    if matches!(message, WM_SIZE | WM_DPICHANGED) && state.choice.pending() {
+        state.choice.hide();
+    }
     match message {
         crate::constants::actions::FOCUS_SYNC => {
             // Retain quiet-run focus-use accounting for the original native message.

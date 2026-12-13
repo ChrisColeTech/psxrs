@@ -2,7 +2,6 @@
 use super::card::Layout;
 use crate::constants::choice as words;
 use crate::model::{VideoFrame, host::ChoicePrompt};
-use crate::services::platform::canvas;
 use std::cell::{Cell, RefCell};
 use std::{ptr, rc::Rc};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -29,8 +28,15 @@ impl Popup {
     pub fn create(owner: HWND) -> Option<Self> {
         let paint = Rc::new(Paint::default());
         let name: Vec<_> = words::CLASS.encode_utf16().chain([0]).collect();
-        // SAFETY: name lives through creation. The procedure takes its own Rc in WM_NCCREATE.
+        // SAFETY: owner is live, name lives through creation. Attach the paint state only
+        // after creation, with a dedicated strong reference until WM_NCDESTROY.
         unsafe {
+            let mut rect = RECT::default();
+            if GetClientRect(owner, &mut rect) == 0
+                || !Layout::ready(rect.right, rect.bottom, GetDpiForWindow(owner))
+            {
+                return None;
+            }
             let instance = GetModuleHandleW(ptr::null());
             let class = WNDCLASSW {
                 lpfnWndProc: Some(procedure),
@@ -54,9 +60,19 @@ impl Popup {
                 owner,
                 ptr::null_mut(),
                 instance,
-                Rc::as_ptr(&paint).cast(),
+                ptr::null(),
             );
-            (!hwnd.is_null()).then_some(Self {
+            if hwnd.is_null() {
+                return None;
+            }
+            let data = Rc::into_raw(paint.clone());
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, data as isize);
+            if GetWindowLongPtrW(hwnd, GWLP_USERDATA) != data as isize {
+                Rc::decrement_strong_count(data);
+                DestroyWindow(hwnd);
+                return None;
+            }
+            Some(Self {
                 hwnd,
                 paint,
                 position: None,
@@ -92,18 +108,22 @@ impl Popup {
                 return None;
             }
             let (w, h) = (client.right, client.bottom);
-            if IsIconic(owner) != 0 || IsWindowVisible(owner) == 0 || w == 0 || h == 0 {
+            let dpi = GetDpiForWindow(owner);
+            if IsIconic(owner) != 0
+                || IsWindowVisible(owner) == 0
+                || Layout::fit(w, h, dpi, 1).is_none()
+            {
                 self.hide();
                 return Some(false);
             }
-            let layout = Layout::fit(w, h, GetDpiForWindow(owner), prompt.rows.len())?;
+            let layout = Layout::fit(w, h, dpi, prompt.rows.len())?;
             let x = origin.x + (w - layout.width) / 2;
             let y = origin.y + (h - layout.height) / 2;
             self.client = (w as u32, h as u32);
             if self.position != Some((x, y, layout)) {
                 self.paint.image.replace(Some(layout.draw(prompt, row)?));
                 self.paint.painted.set(false);
-                let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER;
+                let flags = SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_NOOWNERZORDER | SWP_NOZORDER;
                 if SetWindowPos(
                     self.hwnd,
                     HWND_TOP,
@@ -137,13 +157,6 @@ impl Drop for Popup {
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     // SAFETY: creation supplies a live Rc allocation; window ownership ends in WM_NCDESTROY.
     unsafe {
-        if msg == WM_NCCREATE {
-            let paint = (*(l as *const CREATESTRUCTW))
-                .lpCreateParams
-                .cast::<Paint>();
-            Rc::increment_strong_count(paint);
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, paint as isize);
-        }
         let data = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Paint;
         if let Some(paint) = data.as_ref() {
             match msg {
@@ -170,27 +183,9 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
 }
 
 fn blit(paint: &Paint, dc: HDC) -> bool {
-    let pixels = paint.image.borrow();
-    let Some(frame) = pixels.as_ref() else {
-        return false;
-    };
-    let (w, h) = (frame.width, frame.height);
-    let info = canvas::info(w as i32, h as i32);
-    // SAFETY: the top-down DIB and its description are borrowed for this synchronous copy.
-    unsafe {
-        SetDIBitsToDevice(
-            dc,
-            0,
-            0,
-            w,
-            h,
-            0,
-            0,
-            0,
-            h,
-            frame.bgra.as_ptr().cast(),
-            &info,
-            DIB_RGB_COLORS,
-        ) != 0
-    }
+    paint
+        .image
+        .borrow()
+        .as_ref()
+        .is_some_and(|frame| super::card::blit(frame, dc))
 }

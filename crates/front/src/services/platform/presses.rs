@@ -49,9 +49,13 @@ pub fn control(state: &mut State<'_>, pressed: &Pressed, down: bool) -> String {
             axes.left.0, axes.left.1, axes.right.0, axes.right.1, axes.l2, axes.r2
         ));
     }
-    let single = pressed.axes.is_empty() && pressed.buttons.len() == 1;
     for input in &pressed.buttons {
-        if !choice::button(state, CONTROL, *input, down, single) {
+        let source = if pressed.axes.is_empty() && pressed.buttons.len() == 1 {
+            choice::Source::Control
+        } else {
+            choice::Source::Chord
+        };
+        if !choice::button(state, CONTROL, *input, down, source) {
             deliver(state, CONTROL, *input, down);
         }
     }
@@ -78,7 +82,7 @@ fn send_axes(state: &mut State<'_>, device: &str) -> Axes {
 }
 
 pub fn button(state: &mut State<'_>, device: &str, button: input::Button, pressed: bool) {
-    if !choice::button(state, device, button, pressed, true) {
+    if !choice::button(state, device, button, pressed, choice::Source::Pad) {
         deliver(state, device, button, pressed);
     }
 }

@@ -183,3 +183,52 @@ default Back. Implement the Windows-only map above in front platform, constants 
 tests. Studio owns the shared pad/host handoff. No automatic choice or watchdog changes.
 CPU only: front tests, format check, all-target front clippy with warnings denied, CLI style
 test, 600 s each. No opt-ins, window, package, game or GPU access.
+
+### Windows CPU result — Dec 13
+
+Checkpoint `59c97187`, then readiness and physical input hardening. `choice.rs` and
+`choice/{popup,card,input,capture}.rs` are Windows-only. A successful timer, usable
+client layout, offscreen font/paint probe, hidden owned popup and attached paint state
+precede `enable_choices`. The popup owns a separate reference to the paint data until
+WM_NCDESTROY. Neither topmost nor activation is requested. No nested message loop.
+Minimize, insufficient client area, resize and DPI changes hide/disarm the card;
+irrecoverable paint failure requests normal shutdown. Use window class `psxrs-choice`
+with owner HWND and PID checks for future PrintWindow evidence.
+
+Generation changes clear guest controls and invalidate the painted selection. After
+visible paint and input drain, a fresh edge submits exactly one answer to the displayed
+generation. Physical buttons accumulate through the input batch to reject simultaneous
+chords. Raw per-device and per-key holds survive guest neutralization. Held sticks must
+recenter before reuse. Status adds `choice_visible` and, while pending, `choice_generation`,
+`choice_armed`, `choice_rows`, `choice_row`, `choice_can_cancel`. `capture` composes the
+exact card over a centered fit of retained video in client coordinates. It refuses missing
+or stale pictures. Game/fullres remain raw. No progress credit for UI paint or input.
+
+CPU controls, new with this change (no pre-change run):
+
+* Fake host: control opener, overlapping key and release, dismissal and guest resumption;
+  keyboard aliases/repeat, focus loss and unpainted navigation; pad disconnect, simultaneous
+  chord, Back and stick quarantine; queued edge against replaced/hidden generations;
+  no consumer, blocked Back, touch/motion suppression, rejected answer and idempotent quit;
+  missing surface closes without an answer.
+* Memory DCs: readiness and legibility, conditional Back hint, too-small and corrupt
+  pictures, generation changes, 96/288 DPI, letterbox and exact row-by-row card bytes
+  on the composite with unchanged source.
+
+Initial test failure was fixture grammar (`touch down 1 1` → `touch 1 1`); first format
+diff piped through an early-ending output filter hit broken pipe; formatted with
+`cargo fmt -p front`. Clippy requested `as_chunks` in a pixel assertion; corrected.
+Final gates, 600 s per command, no opt-ins:
+
+| Command | Result |
+|---|---|
+| `cargo test --locked -p front` | exit 0, 44 unit + 23 integration, 0 ignored |
+| `cargo fmt -p front --check` | exit 0 |
+| `cargo clippy --locked -p front --all-targets -- -D warnings` | exit 0 |
+| `cargo test --locked -p cli --test style` | exit 0, 2/2 |
+| `git diff --check` | exit 0 |
+
+The shared API suffices. This checkout contains its defaults; connection to the real
+RunHost and pad history is Studio's work. No live popup, presentation, save file or
+reload claimed. Next gate is the separately granted window fixture and then the
+post-integration sequence above.

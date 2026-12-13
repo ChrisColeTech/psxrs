@@ -20,7 +20,7 @@ pub(crate) fn compose(state: &State<'_>, video: Option<VideoFrame>) -> Result<Fr
     frame.ok_or_else(|| NO_PICTURE.into())
 }
 
-fn valid(frame: &VideoFrame) -> bool {
+pub(super) fn valid(frame: &VideoFrame) -> bool {
     frame.width > 0
         && frame.height > 0
         && frame

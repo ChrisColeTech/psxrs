@@ -42,6 +42,7 @@ pub fn tick(hwnd: HWND, state: &mut State<'_>) {
             input::Event::Motion { device, motion } => presses::motion(state, &device, motion),
         }
     }
+    choice::finish_pad(state);
     if let Some(output) = state.host.pad_output() {
         state.session.monitor.set_output(output);
     }

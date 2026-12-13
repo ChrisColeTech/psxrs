@@ -121,7 +121,14 @@ fn pads_disconnect_without_replaying_sticks_or_answering_from_background() {
         presses::button(state, "a", Button::Circle, false);
         assert!(seen.borrow().answers.is_empty());
         input_events::focus(state, true);
+        presses::button(state, "a", Button::Cross, true);
         presses::button(state, "a", Button::Circle, true);
+        super::finish_pad(state);
+        presses::button(state, "a", Button::Cross, false);
+        presses::button(state, "a", Button::Circle, false);
+        assert!(seen.borrow().answers.is_empty());
+        presses::button(state, "a", Button::Circle, true);
+        super::finish_pad(state);
         presses::button(state, "a", Button::Circle, false);
         settled(state);
         assert_eq!(seen.borrow().answers, [(3, None)]);
@@ -130,6 +137,34 @@ fn pads_disconnect_without_replaying_sticks_or_answering_from_background() {
         presses::real_axes(state, "a", Axes::default());
         presses::real_axes(state, "a", held);
         assert_eq!(seen.borrow().axes, held);
+    });
+}
+
+#[test]
+fn a_queued_pad_press_cannot_answer_a_replacement_or_a_hidden_prompt() {
+    with_state("choice-batch", |state, seen| {
+        state.choice.enabled = true;
+        input_events::focus(state, true);
+        seen.borrow_mut().prompt = Some(prompt(7));
+        poll(state);
+        painted(state);
+        presses::button(state, "a", Button::Cross, true);
+        seen.borrow_mut().prompt = Some(prompt(8));
+        super::finish_pad(state);
+        presses::button(state, "a", Button::Cross, false);
+        settled(state);
+        assert!(!state.choice.visible);
+        assert!(seen.borrow().answers.is_empty());
+        painted(state);
+        presses::button(state, "a", Button::Cross, true);
+        state.choice.hide();
+        super::finish_pad(state);
+        assert!(seen.borrow().answers.is_empty());
+        presses::button(state, "a", Button::Cross, false);
+        painted(state);
+        presses::button(state, "a", Button::Cross, true);
+        super::finish_pad(state);
+        assert_eq!(seen.borrow().answers, [(8, Some(0))]);
     });
 }
 

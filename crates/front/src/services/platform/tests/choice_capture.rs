@@ -15,6 +15,7 @@ fn prompt() -> ChoicePrompt {
 #[test]
 fn the_painted_card_is_visible_and_identical_in_the_composite() {
     for (w, h, dpi) in [(640, 480, 96), (1280, 720, 288), (1600, 900, 288)] {
+        assert!(Layout::ready(w, h, dpi));
         let layout = Layout::fit(w, h, dpi, 1).unwrap();
         let card = layout.draw(&prompt(), 0).unwrap();
         let stride = card.width as usize * 4;
@@ -58,6 +59,9 @@ fn no_back_hint_without_permission_and_no_hidden_or_unreadable_answers() {
     assert!(layout.draw(&request, 0).is_none());
     assert!(Layout::fit(800, 600, 96, 0).is_none());
     assert!(Layout::fit(32, 1, 288, 1).is_none());
+    assert!(!Layout::ready(32, 1, 288));
+    assert!(!Layout::ready(800, 600, u32::MAX));
+    assert!(layout.draw(&prompt(), 1).is_none());
     assert!(composite((1, 1), &back, &only).is_none());
     let mut damaged = back;
     damaged.bgra.pop();
