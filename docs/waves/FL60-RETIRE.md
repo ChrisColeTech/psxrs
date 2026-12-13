@@ -1285,3 +1285,16 @@ Post-run 75032→2308 reverified B and full warm cache. Recorded PIDs
 gone, session active, no new System 42/153/4101, controllers code 0,
 both GPUs idle 126/815 MiB. Release slots. Next investigate observing
 accepted presents through capture without extending the deadline.
+
+#### 05:55 — Windows lift capture boundary plan (`51f3312d`)
+
+Replay retry1 with a fake clock and pipe through `QuietRun.capture`
+and the real guard, including a watchdog tick during the shot. In
+`scripts/play_supervise.py` and `scripts/play_lift_run.py`, ask once
+for synchronous status on the existing command path only in the
+last second of the strict presentation budget before a capture.
+Bound by remaining time. Never pause the watchdog, count a shot
+or guest frame, or renew on a stale or late reply. Keep discovery,
+unsupervised runs and movement polling unchanged. Focused Python
+tests first: actual commands, timing, stall and failure controls;
+full play suite after lead release. No launch, relink or build.
