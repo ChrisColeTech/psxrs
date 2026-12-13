@@ -20,8 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### Lead handoff — 2026-12-13, 15:13 EST — First Light CUSA00575
 
-**Resume here. Mac reload confirmed a partial shortcut. Windows imported the
-save; Windows gameplay verification pending.** Studio reports a fresh
+**Resume here. Both platforms verified Continue from the same snapshot.**
+Windows lift `08473137` bus 02 run `20261213-153724-studio-restore`
+opened `/savedata0/dis.dat` at +1.334 s. Cross +44.95, Georgetown +55.47,
+walking +155.41, Circle +171.16. Lead checked captures and logs, repeated
+154 harness tests and verified both source fingerprints. Player 77984,
+lift-image 63500 and harness 84864 exited; grant closed. See wave
+`FL60-SAVE-VERIFY.md` for full PID list and hashes. Observed Circle
+215.06 s earlier on Windows and 226.618 s earlier on Mac (`f93d58d3`,
+034 at 361.639 vs 020 at 135.021); routes and operator dwell differ.
+Studio reports a fresh
 process with Continue highlighted at +17.68 s. Confirmed Cross at +54.02 s
 reached Georgetown 0% pier at +62.25 s. Sony and Sucker Punch repeat; the
 opening movie is skipped but flashlight and booth walk remain. Movement at
