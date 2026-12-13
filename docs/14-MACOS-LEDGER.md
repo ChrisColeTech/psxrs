@@ -204,6 +204,21 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CAPTURE-V2**: CPU only, Mac G40 and monitor regression checks.
+Sequential 600 s gates, same agent, PIDs in `docs/waves/FLMAC-CAPTURE.md`:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'
+cargo test --locked -p front
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+Prior lifecycle ramp closed: 81013 exit 1, 81014 socket quit 0, monitor 81025
+stopped early during ongoing pipeline work. All gone. Capture branch independent
+lead checks 81228 (52 front tests), 81239 fmt, 81242 clippy passed.
+
 **FLMAC-LIFECYCLE gameplay verification**: `daa56692`, same agent, M2 Ultra,
 one `lift` run, 720 s + 60 s cleanup, harness and owned player only. Check lock,
 hashes, load and process exits. Record PIDs in wave doc. Socket quit on completion;
@@ -302,6 +317,12 @@ cargo test --locked -p front
 cargo fmt --all --check
 cargo clippy --locked -p front --all-targets -- -D warnings
 ```
+
+**FLMAC-CAPTURE**: isolated `flmac-capture` from `macos` 59a73c12. CPU-only
+front lifecycle diagnostics. No GPU or game grant. Sequential 600 s per gate:
+`cargo test --locked -p front`, `cargo fmt --all --check`,
+`cargo clippy --locked -p front --all-targets -- -D warnings`. Record PIDs and
+outcomes in `docs/waves/FLMAC-CAPTURE.md`.
 
 **W-FL-MAC-BASE follow-up, 2026-12-12:** Mac lead and one dedicated wave agent in
 the `macos` checkout (docs/04 §2 single-wave exception), starting at `371d4c8d`.

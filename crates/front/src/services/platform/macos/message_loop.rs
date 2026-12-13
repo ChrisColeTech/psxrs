@@ -99,6 +99,7 @@ pub fn request_close(state: &mut State<'_>) {
 }
 
 fn tick(window: &Window, state: &mut State<'_>) {
+    super::pipe::tick();
     while let Ok(event) = state.session.input.try_recv() {
         presses::event(state, &event);
     }
@@ -106,8 +107,7 @@ fn tick(window: &Window, state: &mut State<'_>) {
         state.session.monitor.set_output(output);
     }
     while let Ok(request) = state.session.commands.try_recv() {
-        let reply = command(window, state, request.command);
-        let _ = request.reply.send(reply);
+        super::pipe::dispatch(request, |cmd| command(window, state, cmd));
         if state.close_started.is_some() {
             return;
         }

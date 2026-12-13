@@ -6,11 +6,24 @@
 use std::io::Read;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{Sender, sync_channel};
+use std::sync::Arc;
+use std::sync::mpsc::{RecvTimeoutError, Sender, sync_channel};
+use std::time::Duration;
 
 use crate::constants::control;
-use crate::model::control::Request;
+use crate::model::control::{Command, Request};
 use crate::services::log::Logger;
+
+#[path = "macos/request_trace.rs"]
+mod trace;
+use trace::{Kind, Trace};
+pub(super) use trace::{Stage, dispatch, stage, tick};
+
+#[derive(Clone)]
+struct Pipe {
+    sender: Sender<Request>,
+    trace: Option<Arc<Trace>>,
+}
 
 /// `sun_path` holds at most this many bytes (including the NUL) on macOS; a longer path must
 /// fall back to the short fixed folder.
@@ -34,12 +47,16 @@ pub fn start(sender: Sender<Request>, logger: Logger, run_dir: &Path) {
     let pid = std::process::id();
     let path = socket_path(run_dir, pid);
     logger.line(&format!("control socket: {}", path.display()));
+    let pipe = Pipe {
+        sender,
+        trace: trace::start(),
+    };
     let _ = std::thread::Builder::new()
         .name("control socket".to_string())
-        .spawn(move || serve(path, sender, logger));
+        .spawn(move || serve(path, pipe, logger));
 }
 
-fn serve(path: PathBuf, sender: Sender<Request>, logger: Logger) {
+fn serve(path: PathBuf, pipe: Pipe, logger: Logger) {
     // A stale socket from an earlier run with this PID is removed; the bind then succeeds.
     let _ = std::fs::remove_file(&path);
     if let Some(parent) = path.parent() {
@@ -61,18 +78,20 @@ fn serve(path: PathBuf, sender: Sender<Request>, logger: Logger) {
     for stream in listener.incoming() {
         match stream {
             Ok(stream) => {
-                let request_sender = sender.clone();
-                let request_log = logger.clone();
+                let pipe = pipe.clone();
+                let logger = logger.clone();
                 let _ = std::thread::Builder::new()
                     .name("control request".to_string())
-                    .spawn(move || handle_request(stream, request_sender, request_log));
+                    .spawn(move || {
+                        handle_request(stream, pipe, Duration::from_secs(10), |s| logger.line(s));
+                    });
             }
             Err(_) => return,
         }
     }
 }
 
-fn handle_request(mut stream: UnixStream, sender: Sender<Request>, logger: Logger) {
+fn handle_request(mut stream: UnixStream, pipe: Pipe, timeout: Duration, log: impl Fn(&str)) {
     let mut bytes = Vec::new();
     let mut buffer = [0u8; 4096];
     while bytes.len() < READ_LIMIT && !bytes.contains(&b'\n') {
@@ -83,42 +102,69 @@ fn handle_request(mut stream: UnixStream, sender: Sender<Request>, logger: Logge
     }
     let line = String::from_utf8_lossy(&bytes);
     let line = line.lines().next().unwrap_or("").trim();
-    logger.line(&format!("ctl: {line}"));
-    let reply = match crate::services::control::parse(line) {
-        Ok(command) => exchange(command, &sender),
-        Err(error) => format!("error: {error}\n"),
+    log(&format!("ctl: {line}"));
+    let (id, kind, reply) = match crate::services::control::parse(line) {
+        Ok(command) => {
+            let kind = Kind::of(&command);
+            let (id, reply) = exchange(command, &pipe, kind, timeout);
+            (id, kind, reply)
+        }
+        Err(error) => (0, Kind::Other, format!("error: {error}\n")),
     };
-    if let Err(error) = crate::services::reply::write(&mut stream, &reply) {
-        logger.line(&format!("{}: {error}", control::REPLY_IO));
+    match crate::services::reply::write(&mut stream, &reply) {
+        Ok(()) => pipe.note(id, kind, "written"),
+        Err(error) => {
+            pipe.note(id, kind, "write_failed");
+            log(&format!("{}: {error}", control::REPLY_IO));
+        }
     }
     // A write shutdown signals EOF: the client reads until it, matching the Windows pipe's
     // disconnect after one reply.
     let _ = stream.shutdown(std::net::Shutdown::Write);
 }
 
-fn exchange(command: crate::model::control::Command, sender: &Sender<Request>) -> String {
-    let followup = crate::services::control::followup(&command);
-    let (reply_sender, reply_receiver) = sync_channel(1);
-    if sender
-        .send(Request {
-            command,
-            reply: reply_sender,
-        })
-        .is_err()
-    {
-        return "error: shell is closing\n".to_string();
+impl Pipe {
+    // Keep the attempted ID even when the shell has dropped its receiver.
+    fn post(&self, request: Request, kind: Kind) -> Result<u64, u64> {
+        match &self.trace {
+            Some(trace) => trace.enqueue(&self.sender, request, kind),
+            None => self.sender.send(request).map(|_| 0).map_err(|_| 0),
+        }
     }
+
+    fn note(&self, id: u64, kind: Kind, event: &'static str) {
+        if let Some(trace) = &self.trace {
+            trace.note(id, kind, event);
+        }
+    }
+}
+
+fn exchange(command: Command, pipe: &Pipe, kind: Kind, timeout: Duration) -> (u64, String) {
+    let followup = crate::services::control::followup(&command);
+    let (reply, receiver) = sync_channel(1);
+    let id = match pipe.post(Request { command, reply }, kind) {
+        Ok(id) => id,
+        Err(id) => return (id, "error: shell is closing\n".to_string()),
+    };
     if let Some((delay, command)) = followup {
-        let sender = sender.clone();
+        let pipe = pipe.clone();
         std::thread::spawn(move || {
             std::thread::sleep(delay);
             let (reply, _) = sync_channel(1);
-            let _ = sender.send(Request { command, reply });
+            let _ = pipe.post(Request { command, reply }, Kind::Followup);
         });
     }
-    reply_receiver
-        .recv_timeout(std::time::Duration::from_secs(10))
-        .unwrap_or_else(|_| "error: command timed out\n".to_string())
+    match receiver.recv_timeout(timeout) {
+        Ok(reply) => (id, reply),
+        Err(error) => {
+            let event = match error {
+                RecvTimeoutError::Timeout => "timeout",
+                RecvTimeoutError::Disconnected => "disconnected",
+            };
+            pipe.note(id, kind, event);
+            (id, "error: command timed out\n".to_string())
+        }
+    }
 }
 
 #[cfg(test)]
