@@ -18,6 +18,87 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-WATCH — Windows lift, base `28c98ed4`
+
+`D:\Projects\psxrs-fl60`, `wave-fl60-watch`, retained local First Light package.
+`daf50f3d` lead CLI checks 341 passed, fmt/Clippy clean. Synthetic 12/20-look clean
+push −21/20%, OS singleton 477→499 ns. Not a gameplay result. Verify flat spans vs
+baseline on identical merged code and calibrated route. Exclusive CPU build/test
+slot, host A `bb703aac` vs B `daf50f3d`, one heavy build at a time, no heavy build
+beside gameplay. Keep binaries separate; relink before each arm per FLWIN-BASE E0.
+Same supervised `@base`, `PYTHONDONTWRITEBYTECODE=1`, `PSXRS_FL60_SUPERVISE=1`,
+no discovery or frames-ahead override. One grant per line, 810 s outer each.
+Only owned py/Python/player/lift descendants; verify bus and PID trees at launch,
+record and check exit. Recovery per AGENTS. No timing claims on mismatched routes.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label watch-check-a`
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label watch-check-b`
+
+Closed at `6f3e103b`: both 55/55, first A player/image 70064/70020 and B
+73368/48876 exited. Lead verified delayed B tutorial exit at 026; no speed result.
+Neon 10 s buckets (A/B, 82/78 flips): wave batch waits 1812/1774 ms,
+WaveSettles 1858.3/1812.4 ms. Different scopes: all batch waits vs exclusive
+timers; do not subtract for status cost. Measure oldest-only, fallback and
+direct full paths separately, including status and notifications. Mac confirmed
+no overlap on wave_stream_retire or wave_retire_causes.
+Full trees in FL60-WATCH. Original 04 grants superseded. Revised `fl60-watch`
+adds RUp 0.12 and 5+8 s dwell after 023. Same bounds, pinned hosts, PID rules
+and supervision above. One run each:
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label watch-lift-a`
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label watch-lift-b`
+
+Only after both revised checks show movement prompt before walking, matched
+camera and booth progression, clean shutdown and GPU health, freeze revised route:
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label watch-a1`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label watch-b1`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label watch-a2`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label watch-b2`
+
+`41978db4`: lead reviewed 02 lift A/B, both 58/58 with movement prompt and rack.
+Shown walk 17.89/18.03, neon 7.78/7.64 FPS, correctness only. 04 A1 on baseline
+lost device at startup +28.2 s, 153/4101; 16656/71000/59736/67084/43856/65104
+gone, both 5090s code 0. Preserve evidence. Cancel remaining 04 grants.
+
+W-FL60-WATCH isolation: pinned A, same `@base`, PID and supervision rules above,
+bus 02 once, 150 s outer, no speed inference. Record whether boundary was exercised.
+
+`py scripts/play.py firstlight-play @base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1 --env PSXRS_DIAG_DRAW_SETTLE=1 --label watch-boundary`
+
+`dea7bc20`: 62528/33328/72756/74008/59008/72016 exited. 4790 settlements,
+player 0, harness 1 cutoff. No proof of cure. B 032 white wedge confirmed
+in endpoint sheet; cause unknown. Next: exclusive CPU-only slot for Windows
+agent on shared lane kept-copy generation regression and conditional correction.
+Mac confirmed no overlap. No active GPU grants.
+
+`a9ee7f0f`: CPU stale kept-copy regression reproduced and fixed by guarding
+placement through recording. Device loss and wedge causality unknown.
+W-FL60-WATCH exclusive build slot, bus 02 readback, 600 s outer, owned
+cargo/test descendants only. Confirm actual device and readback before play.
+
+`PSXRS_VULKAN=1 PSXRS_GPU_BUS=02 cargo test --locked -p gpu --lib kept_interior_store -- --nocapture --test-threads=1`
+
+After success, unset fixture flags. One release rebuild and relink, then one
+strict default lift correctness run (810 s outer, @base and PID checks above):
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label watch-generation`
+
+**Report `e21b5925`**. Device test 34988 returned `[7,7,99]` and preserved
+60/60 sentinels both with and without retirement. CPU test covers the race.
+Lift `225753-watch-generation`, 73320/48796/28812/58644/71344/64496 exited;
+host `4A93FE7A`, image `F3BB72D8` (full hashes and PID trees in FL60-WATCH).
+Lead reviewed prompt, booth, Circle, canoe rack and ESCAPE DOCKS, 58/58 steps,
+quit 0, 8761 paired/0 unpaired F6. No wedge seen in endpoint samples. Shown
+17.32 walking / 7.89 neon FPS, guest p95 64.63/202.12 ms. No confirmed FPS gain
+or device-loss fix. Grants closed. Next priority: attribute command and wave
+wait costs in sustained movement, keeping diagnostics outside speed comparisons.
+
 ### W-FL60 — 2026-12-12, Windows lift
 
 Plan briefed from `e4f942da8` in `D:\Projects\psxrs-fl60`, branch `wave-fl60`.
