@@ -395,3 +395,267 @@ The restore captured those prompts **163.49 s and 215.06 s earlier**, respective
 Sampling, operator dwell, route and hosts differ; these are observed wall-clock
 differences, not a controlled speed comparison. Startup before 001 was not captured.
 Later checkpoints and existing-slot dialogs remain unverified on Windows.
+
+### X9 repeatable movement qualification plan — offline at 08473137
+
+Scope: this document only. Inspect retained Windows lift captures, actions, frames
+and progress groups against FL60-AUDIT and RETIRE. Separate route feasibility on
+02 from a future 04 comparison, identify missing harness/host support, and specify
+the bounded grant and rejection rules. No launch or grant implied.
+
+**Decision: use Continue for calibration. No qualifying walk or neon block yet.**
+The 12 s booth walk is a route check and short diagnostic only. A longer neon
+hold is feasible to issue, but the route beyond the rack and exact workload
+boundaries are both unproved. Do not open a speed series on the existing evidence.
+Basis: lead ledger handoff, `f93d58d3:docs/waves/FLMAC-LEAD-HANDOFF.md` (187ff),
+FLWIN-BASE E2/E4 and 1490–1509, FL60-AUDIT A (736–795, 1184–1207),
+`fd2a581f:docs/waves/FL60-RETIRE.md` (1384–1418). Studio owns later saves.
+
+#### Proposed 02 route, Windows lift
+
+1. Fresh disposable restore from the pinned tree above. Check the save open,
+   then inspect the actual menu. In `153724` **002-watch +29.58** is the first
+   clear yellow Continue above Battle Arenas/New Game with Cross Confirm;
+   001 is still fading. Poll with `wait 22` then 5 s watch until confirmed
+   (abort by +90 s). One operator go tied to the inspected shot, recheck the
+   current selection, `press Cross~0.18` exactly once. No blind timer, retries,
+   New Game or dialog input. +44.95 is the tested press, not a minimum.
+2. Verify Two Years Earlier → Georgetown 0% at the pier → flashlight instruction
+   (abort if absent 60 s after Cross). Use the first confirmed flashlight shot
+   reply as T. Proposed fixed targets in seconds from T, rounded from 011 and
+   the four acknowledgements above: +16.5 `press RLeft~0.20`, +33.5
+   `press RUp~0.20`, +47 `press RLeft~0.24`, +63 `press RUp~0.16`.
+   Use supervised waits to absolute offsets; shot at +2 s after each pulse.
+   Verify camera response, then cleared glare, officer and booth. Require
+   left-stick instruction at T+81 and +90, neutral at both; walk at +94.
+   Log actual offsets; reject missed gates, don't catch up or aim by hand.
+   `game/run.log:312–488` shows front pulse lengths 0.19/0.18/0.24/0.14 s;
+   fixed commands do not guarantee identical guest sampling.
+3. `press LUp~12 ; 13.5`, verify release, `shot stopped ; 8`, `shot prompt`.
+   Require translation past the booth on the left toward lamps/blue sign,
+   stopped view and Circle light-speed prompt before the next input. Right
+   stick stays centered. Compare 042–048 and fresh `060019` 027–030.
+   No game or window captures during holds; bracket with game shots and
+   PID-owned PrintWindow outside, finish before pressing, wait >1 s after
+   actual release before the next shot. Keep status, load and watchdog live.
+4. From confirmed Circle, try **one** `press Circle+LUp ; 36` then
+   `release Circle+LUp ; 1.5`, `shot speed-stop ; 3`, `shot neutral`.
+   Here `; 36` is supervised settle after acknowledgement, not `~36`:
+   `front/services/control/press.rs` clamps timed presses to 30 s;
+   `control::followup` schedules no release for untimed presses. Require
+   positive press/release replies, effective left (128,0), Circle down,
+   right (128,128), then both neutral and Circle up. Keep `play_steps.Run`
+   pending-input cleanup on every error, then quit and verify exit.
+   No chained pulses, keyboard, steering corrections or mid-hold shots.
+5. Observer logs elapsed landmark crossings live without capture: leave booth,
+   neon translation to green canoe rack / ESCAPE DOCKS (fresh 031–032 after
+   12 s), then continuing displacement against distinct fixed scenery through
+   release. Record heading, objective, next landmarks and stopped endpoint;
+   freeze these on 02 and reproduce in a separate authorized control before
+   comparison. If visibility is inadequate, use a separate unscored landmark
+   scout with intermediate shots. Brackets, effects, pad reads or rising flip
+   counts alone cannot establish continuous motion. Reject obscured or blocked
+   travel, return to pier, reset, scene change, mixed workload or divergent
+   endpoint. Prior `fl60-speed` reached roof/pier on a different sequence;
+   `210025` diverged by 035 after matching the rack. No known straight 36 s
+   corridor. If short, scout another uninterrupted segment and requalify;
+   never concatenate across the rack stop or replace the original walk.
+
+#### Measurement and implementation gates
+
+* Define the continuous interior as `[press ack + 2, actual release - 1]`
+  on one clock, using the earliest credible release edge, not cleanup time.
+  Require >1 s clearance from every capture request-through-reply interval.
+  `153724` nominal walk cut +155.95–164.95 intersects 044–046 and the
+  margins of 043/047. Front down/up +153.87/+166.07 on its own clock.
+  Draw-path stamps 1797194396272, 1797194406288 and 1797194416321 ms
+  relative to `spawned_unix=1797194244.4138472`
+  put adjacent group ends near +151.86/+161.87/+171.91; both crossing
+  groups mix states. Even clean, 9 s cannot contain two ≥10 s groups.
+  No evidence of ≥23 s continuous same-state booth walking; padding with
+  dwell, walking against geometry or crossing into neon is invalid.
+* `play_fl60_legs.py` requires complete successful non-discovery lift,
+  exact `fl60-booth`/`fl60-watch` two timed holds or `fl60-speed` 11 spans.
+  Keep its separate +2–11 and (long) +14–23 s diagnostics. `play_frames`
+  shifts CSV start to spawn and selects whole guest intervals; require
+  nonempty intervals and ≥2 front metrics rows spanning ≥6 s per cut,
+  positive accepted-present delta and load evidence. Report shown delta
+  over its own span, not guest FPS or scan-out. `060019` 02 fresh cuts:
+  walk 161 guest intervals, 129 shown/7.2 s; neon 73, 56/7.1 s. Neither
+  cuts nor their union qualify a workload. Add a dedicated selector validating
+  exact ordered commands, timed walk expiry, explicit neon release, captures,
+  complete continuous coverage and gates; reject missing/duplicate edges.
+* `PSXRS_LIFT_PROGRESS=1`, `frames=true`, `player.out.txt`, `frames.csv`,
+  `steps.jsonl`, front metrics, `game/run.log` and status give existing
+  evidence. `play_buckets.py RUN LOW HIGH` uses `play_progress.Window`,
+  draw-path wall stamp minus spawn and graphics elapsed, renderer draws,
+  measured timer dispatches and counted graphics flips. Screen candidates
+  only: `lift_run/graphics_rate.rs` resets on first counted completion ≥10 s,
+  renderer snapshots follow reset. `frame_rows.rs` submits are not dispatches.
+  Add common-clock reset and snapshot bounds, group IDs and first/last guest
+  flip IDs with aligned hold edges on both hosts. Require **≥2 consecutive
+  complete interior groups per block**, positive flips, no ambiguous edges,
+  gaps, duplicate IDs, truncated counters or cross-boundary work. 33 s usable
+  gives phase slack, no guarantee. Reconcile optional per-flip draws and
+  dispatches to group totals; supplemental only. Keep all groups and tails.
+* `ffc2bd0d` supports the restore, controls and existing coarse data, not
+  exact group attribution. `fd2a581f` includes `os/src/pad/read_trace.rs`:
+  `PSXRS_DIAG_PAD_READS=1` traces successful guest writes by API, changes
+  and periodic samples (32 edges/s per stream, 4096 lines total). Compare
+  timestamps, buttons, axes, connection and release against front events;
+  reject gaps/skips that obscure edges. This is a diagnostic, not motion proof.
+  `play_watch.Watch.operator` accepts press/end only and forces before and
+  three after shots plus periodic watch. Add a bounded operator checkpoint
+  returning to scripted steps, suppress watch inside the route, retain
+  `play_lift_run.wait/check`, verify actual releases and reject incomplete
+  routes even on normal watch end. Add synthetic gate, cleanup, clock,
+  contamination and group rejection cases before use.
+
+#### Next grant request, not runnable as-is
+
+Proposed new `fl60-restore-motion` extending `firstlight-stall`, lift frames,
+`seconds=360`, `window=[0,360]`, `watch_every=5`,
+`requires_snapshot=true`, fixed steps above. After harness changes and CPU
+checks, one **02 calibration** on the verified staged pair, 360 s harness,
+450 s outer, no retry. Exact-group qualification requires instrumented matched
+hosts and a new grant; repeat the frozen route diagnostic-off before timing.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-motion --source target/packages/fl60/FirstLight_data `
+  --exe target/packages/fl60/FirstLight.exe --bus 02 --seconds 360 --label restore-motion-01 `
+  --env PSXRS_DIAG_PAD_READS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+For every launch verify active desktop, scoped same-thread awake/restore,
+no owner game on assigned GPU, log and nvidia-smi bus agreement, owned PID
+tree including helpers, cache and save inventories before/after. Stop on first
+missed status, 4 s without accepted presents (no redraw/control credit),
+freeze, fault, loss, mismatch or failed teardown. Preserve failures, verify
+quit/detach/window destruction, zero exits, PIDs gone, both cards and events
+42/153/4101/141; cancel remaining arms. No discovery or automatic retry.
+
+**04 only after qualification:** separate grants A1/B1/A2/B2, one change,
+both variants qualified on 02, same frozen route, limits, fresh snapshot,
+settings, warmed cache inventory, instrumentation and image; pin each host,
+manifest and matching relink. Diagnostics off, no competing heavy work or
+in-window builds. Predeclare control bands, match state, camera, travel,
+pass/target mix and load within 5 percentage points. For both pairs require
+draws/guest flip and dispatches/guest flip each within 5% of A per corresponding
+group and pooled (sum counts / sum flips). No pooling unmatched runs. Report
+both rates, mean interval, p50/p95/p99/max, >16.67/33.34/100/250 ms, slowest
+60 s where available and service/waits separately. Require same direction,
+≥3% mean interval gain beyond within-arm spread, shown and causal service
+corroboration, no repeated >3% median regression or material tail/input/picture
+regression. Otherwise inconclusive. Flag either rate <59.5, p95 >17.5 ms or
+p99 >20 ms. Neon alone cannot clear a walk+neon comparison or sustained X9.
+
+### X9 straight scout — Windows lift from 97d09e56
+
+Lead's Dec 13 scout grant supersedes the proposed calibration above for this
+attempt only. Add `fl60-restore-scout` in `scripts/scenarios.toml`, bounded
+single-shot acknowledgements and straight hold in `play_scout.py` via
+`play_lift_run.py`, preflight constraints and focused `test_play_*.py` cases.
+Prove stale/invalid input, deadline, incomplete route and release handling.
+Run the sole 180 s harness gate before one strict 02 scout (360 s, 450 s outer)
+on the pinned pair and disposable save. No retry. Inspect Continue, pier, move
+and Circle separately. Bracket walk; sample neon about every five seconds.
+The first obstruction, failure, reset or cinematic ends usable travel; camera
+motion alone does not count. No steering, later save work or speed evidence.
+
+`checkpoint NAME` captures once, prints a fresh challenge after the reply
+and gives the operator 35 s within the overall deadline to inspect it and append
+exactly `ack NAME FILE NONCE` plus newline to run-local `commands.txt`.
+Require unchanged acknowledged history and that one new line. Wrong, duplicate
+or queued commands fail; no watch dispatch. A missing line times out in the
+supervised loop and does not complete the step. `scout-neon` requires all four
+gates and 52 s remaining, issues one untimed press, takes shots relative to its
+ack at 5/10/15/20/25/30 s and requests release at 36 s. The `finally` release
+uses a one-second pipe bound even on a guard stop if the process is still live.
+The original independent watchdog, quit and pending-input cleanup remain.
+
+CPU `py -B -m unittest discover -s scripts -p 'test_play_*.py'` (180 s,
+`PYTHONDONTWRITEBYTECODE=1`): initially 3 fixture errors (mock process missing
+argv), fixed the mock; 162 passed in 2.108 s, exit 0. Eight new cases cover
+the complete control/capture sequence, stale/queued/watch input, supervised
+timeout and incomplete steps, replay and missing gates, latched failure during
+capture, ambiguous press and failed release cleanup, insufficient time and
+preflight exclusions. Scenario census also checks ordered special steps.
+
+One 02 grant, 450 s outer, Windows lift:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-scout --source target/packages/fl60/FirstLight_data `
+  --exe target/packages/fl60/FirstLight.exe --bus 02 --seconds 360 --label restore-scout-01 `
+  --env PSXRS_DIAG_PAD_READS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+#### Result: straight travel blocked at the water gap before the green canoe rack
+
+**Reject the 36 s route.** `build/play/20261213-155303-restore-scout-01`,
+Windows lift 02, 19 in-process captures. The last translating approach is
+012→013; 014 already shows the character standing at the near edge, facing
+the rack across water with the continuing planks to the right. Cut credit at
+the rack approach, not at the later damage or fade. No exact collision frame
+or continuous duration inferred from sampled views. No steering or retry.
+
+* Save open `player.out.txt` +719 ms. `steps.jsonl` seconds from spawn:
+  001 yellow Continue +36.38, verified also by PID-owned PrintWindow; confirmed
+  +45.09, Cross +45.14. 002–003 pier/flashlight, confirmed +73.48. Camera
+  pulses +73.55/+90.83/+105.22/+121.45. Glare at 007, officer/booth and
+  move prompt 008–009, confirmed +158.12. LUp +158.17, no interior shot,
+  translated view down the dock at lamps and blue sign, Circle at 010–011,
+  confirmed +189.22. One Circle+LUp ack +189.28, release ack +225.36.
+* Below are **request–reply bounds relative to that press ack**, including
+  capture overhead. The scout measures neither FPS nor workload equivalence.
+
+| Shot | Relative s | Visual evidence |
+|---|---:|---|
+| 012 | 5.20–6.17 | Neon passing boat and small shed, ESCAPE DOCKS. |
+| 013 | 10.17–11.03 | Bright neon at end of straight boards, green canoe rack ahead. |
+| 014 | 15.14–16.08 | First definite stop, out of neon at water edge beside right-hand pier. |
+| 015–016 | 20.17–21.11 / 25.00–25.92 | Same rack, post, blue net bin, plank edge and feet position. Idle pose changes only. |
+| 017 | 30.24–31.11 | Red border and purple effect, still at same edge. |
+| 018 | 37.70–38.63 | After release: “YOUR FAST-HEALING POWER IS FAILING! RUN AWAY!” Same location. |
+| 019 | 41.89–42.49 | Fade to near-black. No restored position, cinematic or objective change verified. |
+
+`game/run.log` front walk 158.11–170.10, Circle and left up 189.21–225.28.
+`player.out.txt` guest `scePadReadState` saw Cross `0x4000`, all four right
+stick pulses with neutral returns and walk 158.133–170.097 s (`read_us`).
+Circle `0x2000`, left 128,0, right 128,128 from 189.237 s (call 5405);
+37 held trace rows, no intervening edge or reported skips. Neutral buttons
+and sticks at 225.379 s (call 5735). Guest input persisted through the
+obstruction. No credit for effects, automatic camera or any later reset.
+Neither this path nor the short walk provides two complete movement groups.
+Next route would need separate authorization and evidence of a continuous
+path avoiding the gap; Studio's discontinuous post-reset route is not a match.
+
+#### Grant closure
+
+* RDP #7 session 1 active, Default input desktop, both RTX 5090s OK (code 0)
+  before and after. Only Chrome on 02 at preflight, PCI bus 02 confirmed by
+  log and nvidia-smi +1.4 s. CPU 9–34%, mean 26.4% (23 samples). Strict
+  first-missed-status/4 s accepted-present guard from +0, explicit status
+  counts 13→5787. No new System 42/153/4101/141; 02 back to 114 MiB, 0%.
+* `D:\Projects\FL60-local\restore-scout-01` private logs, thumbnails and
+  `owned.png` (helper 65392, HWND 10685014, 1252×676). Shell 83404
+  (+72692), py 64516 → Python 78672 → player 49556 (+67420) → lift 74032;
+  report helper 79080. `pids.log` has sampled monitoring helpers. System
+  awake set/cleared on thread 74840, previous 0x80000000/0x80000001;
+  supervision env cleared. All tracked processes gone; 37756 and 81084
+  reused by unrelated later processes. No forced close.
+* Harness/player/lift status 0, 21/21 steps, 234.1 s, explicit release and
+  four cleanup releases acknowledged, quit → quitting, detach before
+  DestroyWindow (true), no leaks, runtime faults or cleanup errors.
+  `eligible_for_60fps=false`. Staged pair `ffc2bd0d`, image `f3bb72d8`,
+  manifest `ebe83ad2`, runner `34217976` unchanged by full SHA256; 6327
+  cache bins before/after. Independent original and incoming inventories
+  verified before/after (helpers 81084/80476); disposable marker and slot
+  also match the four-file fingerprint after exit. Grant spent.

@@ -10,6 +10,7 @@ import play_control
 import play_capture_retry
 import play_gpu
 import play_host
+import play_scout
 import play_steps
 import quiet_play
 from play_watch import End, Load, Stop, Watch
@@ -153,6 +154,12 @@ class QuietRun(Watch, play_steps.Run):
     def step(self, word, rest, step):
         if word == 'watch':
             self.watch()
+        elif word in ('checkpoint', 'scout-neon'):
+            self.check()
+            if word == 'checkpoint':
+                play_scout.checkpoint(self, rest)
+            else:
+                play_scout.neon(self)
         else:
             self.check()
             super().step(word, rest, step)
