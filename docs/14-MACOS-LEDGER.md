@@ -204,6 +204,32 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-RESOURCES live counts**: CPU gates closed, 8207 passed, 43 ignored.
+Approved exact commands and safety conditions in FLMAC-RESOURCES.md
+“Proposed single counts diagnostic”, release `703a8b64…`. Same agent,
+one M2 Ultra lift run 720 s + 60 s cleanup. Supervisor, harness, player and
+one 6 s attached trace (180 s outer), no other launches. Restore original
+cache on exit. Record PIDs, load, G40 and warnings. Stop on safety event;
+no retry. After exit serial FLMAC-RECORDER-MAP exports (180 s each) and
+read-only Python analysis (120 s per invocation).
+
+**FLMAC-RESOURCES**: isolated from `b8ce3ccf`. Plan and read-only analysis
+first. Mac owns recorder attribution; Windows owns Sources/Kept, watch,
+submission and lifetime diagnostics. Separate recorder CPU preparation,
+worker overlap and GPU waits. Plan reviewed; CPU-only counts-first diagnostics.
+Same agent; 600 s each sequentially. Record PIDs in FLMAC-RESOURCES.md.
+No GPU, game or profile grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib recorder_
+cargo test --release --locked -p gpu --lib recorder_ -- --nocapture --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-SAVE-CHOICE cancellation only**: CPU gates closed, 9985 passed,
 43 ignored. One M2 Ultra lift with `c70827fe…`, exact command and procedure
 in FLMAC-SAVE-CHOICE.md “First proposed grant”. 720 s + 60 s cleanup;

@@ -30,6 +30,9 @@ impl Ready {
 
 impl Map {
     pub(in crate::services::platform::render) fn batch(&mut self, buffer: vk::CommandBuffer) {
+        if let Some(counts) = &mut self.counts {
+            counts.finish(false);
+        }
         self.batch += 1;
         self.pass = 0;
         self.sync();
@@ -127,6 +130,9 @@ impl Map {
 
     pub(in crate::services::platform::render) fn close(&mut self, start: u64) {
         self.push('E', [start, self.now()]);
+        if let Some(counts) = &mut self.counts {
+            counts.finish(false);
+        }
     }
 
     pub(in crate::services::platform::render) fn draw(
@@ -156,7 +162,12 @@ impl Map {
     }
 
     pub(super) fn write(&self, mut out: impl Write) -> io::Result<()> {
-        writeln!(out, "recorder-map-v1 ns")?;
+        let version = if self.counts.is_some() {
+            "v2-counts"
+        } else {
+            "v1"
+        };
+        writeln!(out, "recorder-map-{version} ns")?;
         for Row(kind, batch, pass, data) in &self.rows {
             writeln!(out, "{kind} {batch} {pass} {data:?}")?;
         }
