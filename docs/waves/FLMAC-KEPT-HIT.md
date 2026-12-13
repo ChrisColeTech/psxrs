@@ -194,3 +194,143 @@ tails, graphics/input regressions, new warnings, skipped draws or G40
 failure. Otherwise reject or report inconclusive. Existing phase totals
 are not eligible-hit counts; live incidence would need a separate
 diagnostic arm, never test instrumentation in the timing binary.
+
+## Pair 1 — predeclared before A1 (`cb7bf6f5`)
+
+Only A1 then conditionally B1 per docs/14. A is the verified retained
+`4822b15a` production-equivalent host copied with `cp -p` to
+`build/flmac-kept-a/psxrs-build` before B build. Run A first; inspect
+quit/G40, faults, setup, PIDs and restoration before proceeding. B is
+the one authorized release build in `target/release`, same lockfile.
+Use a new APFS clone of the original cache per arm, atomic directory
+exchange only while owned, swap back on every exit. Preserve each used
+clone separately. Check original inode and hash of sorted relative
+paths, NUL and binary file SHA-256s before and after.
+
+Use cuts and exclusions above, nearest ranks on complete intervals.
+Report both capture-inclusive and clean cuts; no tail trimming. For
+each cut show every intersecting ~10 s progress group separately (mixed
+context, not exact frame attribution), texture ns/use and ms/flip,
+draws, queue, waits, GPU coverage/gaps and p-state. Compare load and
+sample player RSS every ~5 s, plus private memory/CPU and late trend;
+do not pair later divergent scenes. One pair cannot establish repeatability.
+
+### A1 stopped — no B build or B1 launch
+
+**Unexpected MoltenVK cache serialization fault before quit.** A1 is
+diagnostic only. The candidate was never loaded. No comparison or speed
+claim. `build/play/20261213-040305-flmac-kept-a1`, command above with
+`HOST=$PWD/build/flmac-kept-a/psxrs-build`, `LABEL=flmac-kept-a1`.
+
+* `8e16722f..4822b15a` no crates/scripts/config/lock change; from there
+  to `cb7bf6f5` only kept-hit renderer files, tests and docs (no stage
+  reads). Cargo/rustc 1.100.1, aarch64-apple-darwin, LLVM 23.1.5;
+  embedded `/rustc/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf` matches.
+  A min OS 14.4, SDK 27.2, Cargo release profile `15182739893021133516`,
+  rustflags `[]`, `Cargo.lock` SHA-256
+  `e814b4f2e7ee771ea6a16358900482036047e5f9bad23e1af4e1f1b4999ede8c`.
+  Both executable copies before/after and actual lift host in
+  `game/lift-run.log:1` match `7b41e337…0696`. Image `9d43da74…20d0`,
+  manifest `f91cd39a…8d45` unchanged. Patched ICD `ca22418e…`,
+  driver `4b720b6d…`, concurrent dispatch and render chain confirmed.
+* APFS `clonefile` → `build/flmac-kept-a1` inode 33437378, exchanged
+  with source `cache` by `renamex_np(RENAME_SWAP)` under exclusive
+  lock, exchanged back in cleanup. Original inode **33322475** restored.
+  Original, clone, active seed and restored tree SHA-256 all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Validated starting record lengths, version, names, payloads, kind
+  3–5 keys; kinds 5322/2/1531/1268/430. Original `pipelines.bin`
+  `cfacb28a2885301054765d0f1653dbfa2f326b4cfd050f5b53532d41af532628`.
+  Used clone retained separately, not a seed for another arm.
+* Observer **3467 exit 0**, harness **3468 exit 1**, verified child
+  **3469 exit 0**. Launch load 4.28/4.45/4.65; Chrome, WindowServer,
+  OpenCode and screen sharing active. Harness 16–34%, 30/31/31/32/31%
+  at +344.8/355.0/365.0/375.2/385.2. Read-only seed/analysis PIDs
+  3428/3701/3705/3715 exit 0.
+
+### Reuse, stop and shutdown
+
+* `player.out.txt:368,956,958`: 70,920,416 bytes loaded in **117,095 ms**;
+  5,324 modules read, 1,269 graphics and 430 wave pipelines queued in
+  117,345 ms. Warm files did not mean a ready bank at intro.
+  `renderer/device.rs:114–116` waits for the driver cache before queuing.
+  First new graphics key +40.625 precedes preload, consistent with the
+  extra entry. By +119 s, 38 dispatch builds / 3,681.7 ms. Flip 462
+  12,771.143 ms, 142 creates. Capture 001 received explicit no-frame
+  (`game/run.log:114`), harness recovery succeeded +32.16 after 4.5 s;
+  no manual retry. No conditional sample triggered.
+* `player.out.txt:3478`, between translations stamped +453.723 and
+  +454.279: **`[mvk-error] VK_INCOMPLETE: Error writing pipeline cache
+  data: Failed to write 4 bytes to output stream! Wrote 0`**. Observer
+  latched stop +454.653 observer s and interrupted the harness once.
+  `result.json`: `KeyboardInterrupt`, 114/136 steps, 70 captures, 444
+  metrics, 8,968 flips, 1,685 statuses, zero skipped draws. Its 15 fault
+  rows are **14 `VK_ERROR_FEATURE_NOT_PRESENT` primitive-restart warnings**
+  plus the recovered no-frame error; the driver line is separate. No
+  observed loss, reset or freeze.
+* Quit 1845 (`:3501–3505`, `DONE` splits reply), backend lift status 0,
+  no leaked mappings/handlers/TLS. Last status +454.21 flips/submits/
+  accepted 8967/19025/8967. Worker stop and surface destroyed +455.149
+  spawn s; `game/run.log:2006–2008` socket quit 454.00 → acknowledged
+  detach 454.99 → shell closed 455.00. **G40 true**, report and independent
+  replay, no cleanup errors. Player gone +455.921, harness done +513.207
+  observer s; all PIDs gone and GPU lock absent independently checked.
+* Final 1,366 graphics workers, zero draw builds, 316 wave handouts,
+  44 dispatch builds / 4,025.2 ms. Final 274 translations / 156 ms,
+  1,840 creates vs 251/1,828 in CSV through last flip; don't assign the
+  remaining work to movement. Clone final kinds 5596/2/1613/1366/436.
+  `:3515` saved 73,946,261 bytes; wrapper length, SHA-256 and Vulkan
+  header match checks passed. Clone file SHA-256
+  `f7a3ecd4f875827378a397d0fc2ce2060d9ad5337378a7c660b11c6a209e3f2f`.
+
+### Pre-stop A1 cuts
+
+Sheet 3/4 and guest pad reads: forward +353.351–365.352 past officer,
+booth and light. Circle + forward +368.316–371.322, dash toward shed,
+steer +372.826–373.954, clears shed. CSV shift +2.280792 s. Booth
++354.7679–361.2795, burst +369.7468–373.4941. Both zero counted
+creates/translations. Two boundary intervals excluded per cut, all
+<100 ms. Clean rows additionally exclude 8/6 intervals touching 032/036.
+
+| Cut | n | FPS | mean / p50 / p95 / p99=max ms | >100 ms |
+|---|---:|---:|---|---:|
+| 031–033 inclusive | 92 | 14.223 | 70.307 / 71.487 / 76.949 / 82.903 | 0 |
+| 031–033 clean | 84 | 14.151 | 70.669 / 72.150 / 76.949 / 82.903 | 0 |
+| 035–037 inclusive | 35 | 9.647 | 103.656 / 90.820 / 209.181 / 225.022 | 7 |
+| 035–037 clean | 29 | 9.568 | 104.511 / 89.449 / 209.181 / 225.022 | 5 |
+
+All intersecting progress groups, **mixed**. Times per flip unless
+specified, texture phase divided by texture uses, not eligible hits.
+
+| Spawn s | 351.801–361.831 | 361.832–371.865 | 371.866–381.913 |
+|---|---:|---:|---:|
+| Cut / flips | booth / 142 | burst / 117 | burst / 107 |
+| Draws / texture uses per flip | 3119 / 11393 | 3660 / 13987 | 3873 / 17556 |
+| Textures ns/use / ms per flip | 979 / 11.155 | 1003 / 14.026 | 972 / 17.065 |
+| Command / bind wait / batch wait ms | 68.36 / 11.37 / 11.30 | 83.44 / 11.13 / 11.22 | 91.35 / 8.87 / 10.57 |
+| Submissions / queue calls | 53.46 / 39.75 | 58.33 / 46.25 | 62.39 / 50.20 |
+| GPU covered / gaps / before full ms | 32.06 / 38.32 / 27.11 | 34.70 / 49.60 / 35.94 | 37.54 / 57.34 / 43.38 |
+| Active / mean state of 15 | 100% / 7.0 | 96% / 7.5 | 98% / 7.3 |
+
+Player CPU means in booth/burst 422/428% (6/3 metrics). `ps` RSS
+90 samples in MiB, ~5 s apart: +100/200/300/355/375/400/450 s
+4634/6780/6936/6957/7112/7659/8908 (last sampled peak). Mean RSS
+340–380/380–440/440–stop 6986/7796/8750. Separate `private_mb`
+physical footprint means 9936/10971/12119, peak 12384 at +449.5.
+Growth during new scenery/builds, no steady late plateau or evidence
+isolating a leak. This was **A**, not the kept-hit candidate.
+
+### Next decision
+
+Investigate the existing cache-save diagnostic before a new timing grant.
+`renderer/device.rs::save_while_made` checks every 5 s. `platform/
+pipeline_cache.rs::save` reads the shared handle while builders can also
+read it. Patched `MVKPipeline.mm:2693–2736,2866` locks each call but
+`markDirty` resets `_dataSize`; a change between size query and fill
+could leave a zero-sized serializer buffer. Ash 0.38 `device.rs:2253`
+and `prelude.rs:37–64` retry `INCOMPLETE` internally. Consistent with
+`FAULT-FL` and later valid save, not proof of the race or a disk failure.
+First test size→mutation→fill and repeated incomplete handling with a
+bounded CPU fixture; avoid serializing play-time compilation on a guess.
+Require a fresh matched pair grant, same original seed and comparable
+preload readiness. No B1, A2 or B2 attempted.

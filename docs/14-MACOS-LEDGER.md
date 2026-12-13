@@ -204,6 +204,21 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-KEPT-HIT A1 closed**: 3467 observer 0, 3468 harness 1 (interrupted),
+3469 player 0, G40 true. At +454.653 the observer stopped on cache serialization
+`VK_INCOMPLETE` after both cuts. `FAULT-FL.md:213`, ash 0.38 `prelude.rs:37–64`
+and the verified 73,946,261-byte final payload support treating this exact
+size/fill diagnostic as recoverable. Retain it and verify the final file;
+no general relaxation for errors, loss or stalled progress.
+
+**B1 only**: build B once per pair-1 CPU grant below, 600 s. Then one M2 Ultra
+lift, 720 s + 60 s cleanup, same agent, harness, player and bounded observer,
+exact pair-1 command with `HOST=$PWD/target/release/psxrs-build` and
+`LABEL=flmac-kept-b1`. Require original seed `638a9299…`, preserve A and
+restore original, record load/PIDs/whole-run issues. Same recovery and safety
+rules with above cache clarification. Only compare verified pre-stop cuts;
+A1 is not a completed qualification. No further arms or relaunch.
+
 **FLMAC-KEPT-HIT pair 1**: device gates closed, 12 passed with validation;
 one patched MoltenVK teardown reported 256 MB outstanding. Watch memory.
 Retain baseline `7b41e337…` by copying executable to
