@@ -204,6 +204,21 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-LIFECYCLE gameplay verification**: `daa56692`, same agent, M2 Ultra,
+one `lift` run, 720 s + 60 s cleanup, harness and owned player only. Check lock,
+hashes, load and process exits. Record PIDs in wave doc. Socket quit on completion;
+stop on hang, loss, reset or freeze. No automatic retry. Allow bounded harness
+capture recovery with confirmed frame progress. No new build or source changes.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lifecycle-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
 V2 lift build 80139 exited 0; smoke 80501 exit 1 (13 primitive restart
 warnings, recovered capture 002), player 80502 socket quit exit 0. Detached
 before shell closure. Lead reviewed sheet and logs. CPU-only old package
