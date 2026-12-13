@@ -75,17 +75,19 @@ def unsupported(arguments, scenario):
     probe = getattr(arguments, 'scenario', None) == 'fl60-source-probe'
     if probe != scenario.get('source_probe', False):
         return 'source diagnostic requires the named source probe'
-    indexed = 'PSXRS_DRAW_LRU=1'
-    if not probe and any(item.partition('=')[0].upper() == 'PSXRS_DRAW_LRU'
+    modes = ('PSXRS_DRAW_LRU', 'PSXRS_DIAG_DRAW_REPLAY')
+    if not probe and any(item.partition('=')[0].upper() in modes
                          for item in [*scenario.get('env', []), *getattr(arguments, 'env', [])]):
-        return 'indexed draw requires the named source probe'
+        return 'indexed draw or replay requires the named source probe'
     if probe or any(step.split()[0] in ('checkpoint', 'scout-neon')
                     for step, _ in play_steps.expand(scenario['steps'])):
         expected = ['PSXRS_DIAG_PAD_READS=1']
         if probe:
             expected.append('PSXRS_DIAG_SOURCE_MISS=1')
-            if arguments.env == [*expected, indexed, 'PSXRS_GPU_BUS=02']:
-                expected.append(indexed)
+            for mode in modes:
+                if arguments.env == [*expected, mode + '=1', 'PSXRS_GPU_BUS=02']:
+                    expected.append(mode + '=1')
+                    break
             if scenario.get('env') != ['PSXRS_VULKAN=1', 'PSXRS_LIFT_PROGRESS=1',
                                        'PSXRS_LIFT_WHERE=10'] or not scenario.get('frames'):
                 return 'source probe requires standard lift environment and frame rows'

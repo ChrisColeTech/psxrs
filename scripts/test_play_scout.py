@@ -146,11 +146,17 @@ class Scout(unittest.TestCase):
 
     @patch('play_supervise.discovering', return_value=False)
     @patch('play_supervise.enabled', return_value=True)
-    def test_indexed_only_in_exact_supervised_source_environment(self, enabled, discovery):
+    def test_draw_modes_only_in_exact_supervised_source_environment(self, enabled, discovery):
+        modes = ('PSXRS_DRAW_LRU=1', 'PSXRS_DIAG_DRAW_REPLAY=1')
+        for flag, other in (modes, modes[::-1]):
+            with self.subTest(flag=flag):
+                self.check_draw_mode(enabled, discovery, flag, other)
+
+    def check_draw_mode(self, enabled, discovery, flag, other):
         name = 'fl60-source-probe'
         probe = play.load_scenarios()[name]
         pad, miss = 'PSXRS_DIAG_PAD_READS=1', 'PSXRS_DIAG_SOURCE_MISS=1'
-        flag, bus = 'PSXRS_DRAW_LRU=1', 'PSXRS_GPU_BUS=02'
+        bus = 'PSXRS_GPU_BUS=02'
         env = [pad, miss, flag, bus]
         args = SimpleNamespace(scenario=name, save_snapshot='private', snapshot_sha256='a' * 64,
                                bus='02', env=env)
@@ -158,7 +164,8 @@ class Scout(unittest.TestCase):
         self.assertIsNone(check(args, probe))
         for bad in [[pad, flag, bus], [miss, flag, bus], [flag, pad, miss, bus],
                     [pad, miss, flag, flag, bus], [pad, miss, miss, flag, bus],
-                    [pad, miss, 'PSXRS_DRAW_LRU=0', bus], [pad, miss, flag + ' ', bus],
+                    [pad, miss, flag, other, bus], [pad, miss, flag[:-1] + '0', bus],
+                    [pad, miss, flag + ' ', bus],
                     [pad, miss, flag.lower(), bus], [pad, miss, 'OTHER=1', bus]]:
             self.assertIsNotNone(check(SimpleNamespace(**{**vars(args), 'env': bad}), probe), bad)
         for key, value in [('seconds', 361), ('bus', '04'), ('save_snapshot', None)]:
@@ -174,6 +181,8 @@ class Scout(unittest.TestCase):
         args.env = [pad, flag, bus]
         self.assertIsNotNone(check(args, self.route))
         plain = dict(self.route, steps=[])
+        self.assertIsNotNone(check(args, plain))
+        args.env = [flag.lower(), bus]
         self.assertIsNotNone(check(args, plain))
         args.env = [bus]
         self.assertIsNotNone(check(args, dict(plain, env=[flag])))
