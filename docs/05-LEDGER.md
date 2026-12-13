@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-SAVE-VERIFY — Windows lift movement scout, Dec 13
 
+**Closed** `58e18bfa`, `20261213-155303-restore-scout-01`. Python
+78672, player 49556, lift 74032 and helpers exited cleanly. 21/21 steps,
+lead repeated 162 harness tests. Verified 014/016 stationary at water gap
+despite maintained input, 018 healing warning. No 04 authorization.
+Lead `play.py frames` diagnostic cuts 160.17–169.17 (149 intervals,
+16.714 guest FPS) and 191.28–193.45 (17 intervals, 8.516) exclude captures
+and precede obstruction. No modules or pipelines built. Mean reads/programs
+28.39/23.40 and 38.91/28.46 ms per flip respectively, potentially
+overlapping worker totals, not recoverable time. No benchmark credit.
+Next: offline attribution of warm reads and program work; no launch grant.
+
 `97d09e56`: timed input clamps at 30 s; 12 s booth walk cannot contain
 two 10 s groups. Studio reports no autosave through Evade the Police;
 Studio owns later manual New and reload. Windows owns harness gates and
