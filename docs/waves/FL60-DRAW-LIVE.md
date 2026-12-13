@@ -334,3 +334,144 @@ through both policies and compare ordered victims and successful loader
 bytes, then measure full lookup cost including hits. The live pair shows
 lower insertion work under comparable held load, but the walk mismatch
 precludes a causal comparison or evidence of identical victim order.
+
+## W-FL60-DRAW-REPLAY — live falsifier
+
+Apply `3f33b84f`'s same-stream contract to one Windows lift run on 02.
+Pinned `1f7c0358` staged separately as `fl60-replay`; live harness base
+`c31b5a8a`. Permit only exact `PSXRS_DIAG_DRAW_REPLAY=1` instead of
+indexed primary in the guarded source probe. Test exclusivity and scope.
+Require a scan primary with indexed shadow, one complete aggregate,
+three intact maps, hits and churn, equal presence/actions/ordered victims
+and reconciled shared loader bytes. Reject on any mismatch or incomplete
+coverage. Keep the existing visual gates, bounds and cleanup. No retry
+or performance comparison.
+
+### Result — same-stream check passed
+
+**17,154,328 Draw lookups, 209,372 ordered evictions, zero presence,
+action or victim errors.** One `draw-replay` after Draw end, map 1,
+`primary=scan capacity=1024 rows_match=1 valid=1`. Indexed shadow
+from empty. This tests the actual decisions on this stream, not the
+cause of the different walking loads in the earlier pair.
+
+| Whole Draw map | Scan | Indexed shadow |
+|---|---:|---:|
+| Present | 16,943,932 | 16,943,932 |
+| Inserted | 210,396 | 210,396 |
+| Replaced | 0 | 0 |
+| Evicted | 209,372 | 209,372 |
+
+16,943,932 hits + 210,396 attempts = lookups. Every attempt absent;
+no changed source, validation read failure or failed make. Inserts
+minus evictions = 1,024. Each successful insertion compares optional
+victims directly, so this checks order, not just equal totals.
+`shared_bytes=paired_bytes=268552768` equals the sum of Draw loader
+rows. Paired bytes are primary loader inputs on matching presence,
+not independent reads. Validation and make outcomes are shared.
+Failure/refresh and replacement paths remain CPU-fixture evidence only.
+Shadow overhead precludes timing conclusions.
+
+### Pinned staging and harness (Dec 13, UTC−05)
+
+Clean `wave-fl60-replay-pinned` `1f7c0358` on `425a63a5`. No Rust edits.
+Commands in `D:\Projects\psxrs-fl60-save`, all exit 0 unless noted:
+
+* 18:04:41–18:05:09 shell 81288 → 86448 `cargo test --locked -p gpu
+  --lib source` (600 s): 97 passed, one ignored.
+* 18:05:16–48 shell 83820 → 76188 `cargo build --release -p cli
+  --locked --target-dir target/source-pinned-host` (1800 s).
+* 18:06:04–11 shell 73736, helper 73292 (900 s): verified original
+  `target/packages/fl60`, copied to absent sibling `fl60-replay` and
+  rehashed both. Same 6,574 files and original inventory as above.
+* 18:06:18–23 shell 85768 → 78588 `target/source-pinned-host/release/psxrs-build.exe
+  relink --outdir target/packages/fl60-replay -o FirstLight --machine`
+  (900 s): existing lift image retained. Shell 74692, helper 86908
+  verified only `FirstLight.exe`, `FirstLight_data/psxrs-lift-run.exe`
+  and manifest differed from original. Image, both headers, runtime C
+  and object, runner and all 6,327 cache entries match prior full pins.
+
+| Replay SHA256 | Value |
+|---|---|
+| Release and both hosts | `626c2c7c99c681da8186282e5a29260165656f3933c6af8617c909bc95106421` |
+| Manifest | `84e304d528eacafb9ac6b5baa95ca9cfb1776057cb651198dffb9282086b2584` |
+| Staged inventory | `e4f78dd7dd32f2c5c21a3a619c187746dc9e417f1f1becca4f11feea4c82d514` |
+
+Clean `git switch wave-fl60-source-live` to `c31b5a8a`. Python throughout
+with `PYTHONDONTWRITEBYTECODE=1`, `py -B`. Before preflight edit,
+`-m unittest discover -s scripts -p test_play_scout.py -k draw_modes`
+(50276, 180 s) failed on the authorized replay tuple, exit 1.
+`e1e4d9f4` accepts either exact mode in the single optional slot.
+Both orders together, duplicates, missing/reordered diagnostics,
+bad values/case/space, off-probe CLI or scenario injection, missing
+frames, discovery, disabled guard, snapshot, bus and time violations
+are rejected. `py -B -m unittest discover -s scripts -p 'test_play_*.py'`
+(180 s, 18:07:25–28, 67604 → 84004): 179 passed.
+
+### Single authorized Windows lift launch
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-replay/FirstLight_data `
+  --exe target/packages/fl60-replay/FirstLight.exe --bus 02 --seconds 360 --label draw-replay-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 --env PSXRS_DIAG_DRAW_REPLAY=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+450 s outer, 18:08:09–18:11:39. Private `build/play/20261213-180809-draw-replay-01`,
+supervision and previews `D:\Projects\FL60-local\draw-replay-01`.
+Helpers 75568/81600 rechecked both inventories, hosts, snapshots and
+bus before/after; staged saves, marker and `run.json` match, no indexed
+primary. Active RDP #7 session 1 Default, no owner game, only Chrome
+32428/35696 on 02. Log and nvidia-smi confirmed 02 at +1.4 s. CPU
+8–27%, mean 23.35% over 20 samples. First missed status/4 s guard
+from +0.02; 788 status replies, accepted presents 7→5350.
+
+Supervisor 86908 (reused PID, console 85040) → py 72472 → Python
+78940 → player 85156 (+82792) → lift 85076; report 86212/79080.
+Preview helpers 66968, 84692, 87004, 80560, 72404. Inspected PID-owned
+PrintWindow HWND 11863844 (1252×676) and 001 yellow Continue +42.55,
+003 pier flashlight +70.33, 009 left-stick prompt beside officer
++155.17 (zero corrections), 010/011 advanced down dock, Circle prompt
++185.39. Guest reads confirmed Cross and four camera pulses. Walk ack
++155.23, guest forward 155.1636→167.1776 neutral; Circle+forward ack
++185.45, guest 185.4229→194.3805 neutral. No in-hold captures. 012
++196.88 trailing neon and 013 +201.03 neutral at the water gap by
+the green rack and net bin. Endpoints show displacement.
+
+21/21, 13 captures, 203.2 s harness. Five cleanup releases, quit,
+lift status 0, player and supervisor exit 0. Presentation detached
+before DestroyWindow true. No reported leaks, faults or cleanup errors.
+Awake thread 72604 previous 0x80000000, restored (returned 0x80000001).
+Tracked processes gone; both 5090s healthy code 0, 02 recovered to
+59 MiB/0%, no new System 42/153/4101/141. Grant spent.
+
+### Independent log checks
+
+Offline helpers 81288 (reused) and 75664. All 250 rows intact, one
+begin/end each, sequential records, increasing 250 ms completion buckets,
+zero dropped. Clock residuals 0/+300/+400 ns, maps cover +0.967…201.244.
+Recomputed Draw counts and aggregate identities above from raw evidence.
+
+| Map | Rows | Absent | Evictions | Loader B |
+|---|---:|---:|---:|---:|
+| Draw | 129 | 210,396 | 209,372 | 268,552,768 |
+| Fetch | 68 | 1,063 | 39 | 272,128 |
+| Compute | 53 | 317 | 0 | 1,078,156 |
+
+CSV shift +1.151269 s. Walk ack +2…11 selects 144 whole intervals
+(+157.262…166.199), 94,850,360 B inside the prior ±2 ms bucket envelope
+90,919,920…95,355,976 B, 69,390…72,838 Draw evictions. Whole CSV
+5,363 rows, 268,370,020 B vs all maps 269,903,052 B. Exact prefix
+265,303,956 B before Draw seq 127. Last flip +201.137791 lies inside
+127 (+200.969674…201.211454, 4,441,488 B); 128 adds 157,608 B after
+that flip. Excess 1,533,032 B equals one final-flip-sized load,
+consistent with shutdown work, not proof of exact attribution.
+
+| Private evidence | SHA256 |
+|---|---|
+| player.out.txt | `5ea353cab4dad605d19efd30bb6968443b7e18a605a606ae4d4f6e3eecd49ca7` |
+| frames.csv | `0d23debe6fa8219d198563314a9b4348686c9997ca9545330fa79193143c4948` |
+| steps.jsonl | `938f37d0b3c6e254b73b82bd11d499d1fbe7eacc69a16364a9f032b04a503506` |
