@@ -27,7 +27,9 @@ def unsupported(arguments, scenario):
     if requested:
         return '%s unsupported by backend %s' % (', '.join(requested), scenario['backend'])
     if scenario.get('save') or scenario.get('save_seed'):
-        return 'save-seed copying is unavailable; only fresh isolated saves are supported'
+        return 'scenario saves are refused; use explicit --save-seed RUN for lift'
+    if getattr(arguments, 'save_seed', None) is not None and scenario['backend'] != 'lift':
+        return '--save-seed requires lift'
     if any(step.startswith('replay ') for step, _ in play_steps.expand(scenario['steps'])):
         return 'replay is unavailable for backend %s' % scenario['backend']
     seconds = getattr(arguments, 'seconds', None)

@@ -60,6 +60,11 @@ confirmed in source, not reproduced live on Windows. Studio owns dialog
 implementation; Windows retains harness. Defer Windows launch until
 dialog support, memory headroom and a new grant. No usable seed yet.
 
+Accepted harness phase `1a0adcc9` after CI 49149036411 passed 4/4.
+`--save-seed RUN` copies a validated successful local lift run's title
+tree into a fresh marked test root. Verified with fixtures only. Keep
+the staged warm package for the separate post-dialog verification wave.
+
 ### W-FL60-AUDIT — fresh Windows review, 2026-12-13
 
 Owner requests an evidence-based review before further fixes. Base `aa71eb45`
