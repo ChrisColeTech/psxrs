@@ -20,6 +20,25 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`b52dc016`: bench-03 grant spent, **no city test**. At Continue before
+operator input, fence wait reported device loss after 715 presents.
+Retirement returned -4. Lead confirmed System 153/4101 recovery,
+both adapters OK (code 0), tracked player 50488 and lift 85632 gone.
+No reboot. Preserve private `20261213-184344-city-bench-03`, all pins
+and prior failures. Lead matched raw player SHA `52843538` and found
+38 consecutive matching pipeline records with `191400-fl60-loss-check`
+after stripping pipeline handles; the other three historical fence
+losses share the last 18 records. A shared workload is not fault proof.
+Pinned `1f7c0358` already includes `6bfc5cb8`. No current GPU grant.
+Independent W-FL60-LOSS-AUDIT, `psxrs-loss-audit` from `518be6a3`,
+offline findings only. Check competing explanations before another run.
+
+Combined close observer `47d21495` passed CI and local native filters
+5+5+7. Studio trace `76f134b6` rejected resource lease sharing; paced
+contention differential `89c024ed` did not justify a lock policy change.
+Studio reviewing three linked fragment variants offline; 4.942 ms pass
+coverage (2.675 exclusive) is not a savings estimate.
+
 `6fffa87c`: warm-02 closed. Reached grounded Evade the Police; ramp
 522.881 ms max. Lead verified two city gaps 4316.547 / 6277.091 ms,
 21 / 33 dispatch completions (3650.7 / 5855.9 ms). Guard stopped at
