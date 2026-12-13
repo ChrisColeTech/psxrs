@@ -204,6 +204,12 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SPECIALIZATION verification closed**: 85838 build 0; 85959 observer 0,
+85960 harness 1 (14 restart warnings), 85961 lift player 0, G40 passed. All
+136 steps and 88 captures completed. Six prior refusals absent, six matching
+new 1D lane variants inferred, no unresolved-path refusals. No speedup claim:
+booth 13.879, burst 10.290 FPS. See FLMAC-SPECIALIZATION.md for limitations.
+
 **FLMAC-SPECIALIZATION lift verification**: CPU 7295 passed, 41 ignored.
 Three drivers each passed the three persistent-runner and seven image tests;
 all PIDs gone. Same agent, sequential CPU release build (600 s), then one
