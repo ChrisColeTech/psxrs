@@ -8,7 +8,11 @@ use super::super::super::{harvest::Block, push::Push};
 use super::{GAP, Look, PAGE, ProcessMemory, Tracker, groups, members};
 use os::watch::Stamp;
 
-struct Clean;
+/// An optional uncovered last page of stripe zero forces an armed-word walk
+/// for the small bindings. None of the benchmark's looks reach that page.
+struct Clean {
+    partial: bool,
+}
 
 impl Block for Clean {
     fn ready(&self) -> bool {
@@ -17,11 +21,12 @@ impl Block for Clean {
     fn faults(&self) -> u64 {
         0
     }
-    fn clean_word(&self, _: u64) -> u64 {
-        u64::MAX
+    fn clean_word(&self, word: u64) -> u64 {
+        u64::MAX - u64::from(self.partial && word == 0)
     }
-    fn armed_word(&self, _: u64) -> u64 {
-        u64::MAX
+    fn armed_word(&self, word: u64) -> u64 {
+        let last = crate::constants::track::STRIPE_PAGES / 64 - 1;
+        u64::MAX >> u32::from(self.partial && word == last)
     }
     fn armed(&self, _: u64) -> bool {
         true
@@ -29,11 +34,12 @@ impl Block for Clean {
     fn plain(&self, _: u64) -> bool {
         true
     }
-    fn lock(&self, _: u64) -> bool {
-        unreachable!()
+    fn lock(&self, stripe: u64) -> bool {
+        assert!(self.partial && stripe == 0);
+        true
     }
-    fn unlock(&self, _: u64) {
-        unreachable!()
+    fn unlock(&self, stripe: u64) {
+        assert!(self.partial && stripe == 0);
     }
     fn set_armed(&self, _: u64, _: bool) {
         unreachable!()
@@ -115,8 +121,9 @@ fn batch_cost_when_enabled() {
             );
             time
         };
-        let push = batch(Tracker::with_push(Push::new(Box::new(Clean))), 64);
+        let push = |partial| batch(Tracker::with_push(Push::new(Box::new(Clean { partial }))), 128);
+        let (clean, partial) = (push(false), push(true));
         let os = batch(Tracker::default(), 16);
-        eprintln!("{count} looks: prep {prep}, clean push {push}, OS {os} ns/draw");
+        eprintln!("{count} looks: prep {prep}, clean {clean}, partial {partial}, OS {os} ns/draw");
     }
 }

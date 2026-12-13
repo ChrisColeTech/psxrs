@@ -860,3 +860,164 @@ supervised 810 s bus 02 `retire-looks` WATCH run. Verify movement,
 hashes, PIDs and health. Commit diagnostics before optimizing.
 Choose the largest evidenced safe CPU reduction, test equivalence
 including invalidation, errors and epochs, measure CPU cost separately.
+
+### Read-look diagnostic checkpoint `ab9f48ed` (plan `eafc6a42`)
+
+`PSXRS_DIAG_LOOKS=1` only. `read_kinds::outer` keeps the frame
+counter's existing outermost rule across reads and looks. Same two
+clock reads, same ns as the frame counter. Charge to the finishing
+Unix 250 ms bucket via a per-thread Instant/Unix anchor. Each worker
+flushes independently outside its timed work. `diag looks ns <ms>
+<thread>|<kind> ...` has calls, members, ns, samples, sampled ns,
+then ten counts and ten exclusive ns in this order:
+
+1. Ordered hazard checks, deferred handling and forwarding
+2. Windows tracker remainder (including layout, scratch, answers)
+3. pages mutex acquired immediately
+4. pages mutex acquisition after WouldBlock
+5. actual backend query with no written pages
+6. query returning writes or failure
+7. push protection calls
+8. wave retirement within a hazard
+9. valid members and grouping
+10. report recording
+
+Program = `Source::unchanged`, texture = direct `watched_texture`,
+lone = `LookBatch::look` fallback (can include textures), batch =
+nonempty `LookBatch::batch` by size. A batched texture is not counted
+again. One xorshift choice per outer look, roughly 1/64 sampled; no
+per-member clocks on the ordinary path. Sampled mutex acquisition
+tries first and still takes the same lock. Subtract all nested child
+time, including protection from queries and retirement from Ordered.
+Uncharged remainder includes wrapper and timer costs. Per-query clocks
+perturb small calls; compare sampled vs unsampled, do not extrapolate
+raw sampled time by 64. Thread totals explain work, not additive
+critical-path latency. Frame rows are since the previous flip rounded
+to 0.001 ms; a bucket boundary generally cuts a frame.
+
+**Gates** (Windows lift; no inherited PSXRS variables, Python bytecode
+off, shell → cargo, exit 0). Tests added with change, no red claim.
+`cargo fmt -p os -p gpu -p cli` 47112/73048 and individual fmt checks
+73048 (120 s). 600 s gates:
+
+- `PSXRS_DIAG_LOOKS=1 cargo test --locked -p gpu -p os -p cli --lib
+  --bins --quiet -- look watch read_kinds deferred wave_flight`
+  69948 → 58356: CLI 48, GPU 51 (1 ignored), OS 3. Nested read/lookup
+  suppression, worker isolation, bucket size edges, counts, query
+  errors and watch/ordering regressions.
+- `cargo test --locked -p cli --test style --quiet` 74968 → 43408
+  (2 passed), `cargo clippy --locked --workspace --all-targets --
+  -D warnings` 74968 → 51004. Diff check clean.
+- `cargo build --release -p cli --locked` 75768 → 66204 (1800 s).
+  `target/release/psxrs-build.exe relink --outdir target/packages/fl60
+  -o FirstLight --machine` 34088 → 60296 (900 s). Kept pre-diagnostic
+  910206F1… in `target/fl60-pre-looks.exe`, checkpoint CLI as
+  `target/fl60-looks-A.exe`. 6310 module bins. SHA256 A = player,
+  unchanged image, new manifest, unchanged pre-play pipeline cache:
+
+      D5293FBF84A3010F3A46FF800D296CF578D8102C746E62721750CA1753A9F51E
+      F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+      48DED89DD064F4F4C0AEC4D1E2CBE6F891E963E6BD946DC69B73C82236405D8E
+      12A7320F8F40D70D6BB255A4E467D89C51F3848DB119113EF3440C2AD4AB27E8
+
+### 00:51:57 `build/play/20261213-005157-retire-looks`
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --env PSXRS_DIAG_LOOKS=1 --label retire-looks`
+(810 s). Frames ahead off, no discovery. pwsh 69196 (conhost 68008)
+→ py 21880 → Python 74264 → FirstLight 71200 → lift-image 73176
+and conhost 64532. Verified player path, shared sections and PCI bus
+02 by player log and nvidia-smi +7 s. Pre-run two Chrome processes,
+67 MiB idle, controllers code 0, latest 153/4101 records 11796/11797.
+
+407.6 s, 58/58, 32 captures, quit, harness/player/lift 0. CPU
+6/19.1/25% low/mean/high. 8901 paired F6, zero unpaired. No runtime
+faults, reported leaks or cleanup errors. Presentation detached +89 ms,
+window destroyed +191 ms. Recorded PIDs gone, bus 02 idle 47 MiB,
+controllers code 0, no new 153/4101. Metadata and post-run hashes
+matched the player, image and manifest above. Player log/report SHA256:
+
+    2CB3297A18AF3F178B9A7059DB3A7B66D3ACA7FAF6DFBA006CB921DBA3078DF0
+    0A3E99B67BE502FEC7A90263420CD5617826BCD470771E8C230188E106CD357D
+
+`PrintWindow` Python 6332/51648/69800 HWND 33687168 owned by 71200
+at 027/029/031. `legs.jpg` reviewed: move prompt through 028, walked
+past booth to Circle prompt 029–030, neon and green rack, ESCAPE
+DOCKS 031–032. Neutral right stick, LUp 364.01–375.98, Circle+LUp
+387.19–399.18 and both releases. Offline `py -c` local fl60-review
+with retire glob 65800, `py <temp>/fl60_looks.py` 40056, `py -`
+worker and query count check 74888, 30 s each, exit 0. 337 wave
+pairs validated, none new, 337 built at boot, 0.3 ms creation
++19.17 s, no movement-window builds.
+
+| Hold | capture-free s 2–11 | guest n/FPS | p50/p95/p99 ms | shown n/s/FPS |
+|---|---|---|---|---|
+| Walk |366.08–375.08|157/17.541|57.876/61.588/74.352|126/7.1/17.746|
+| Neon |389.25–398.25|72/8.069|114.668/206.904/268.496|55/7.1/7.746|
+
+**Reconciliation.** Spawn Unix 1797141118.2575412 s; frame origin
+1797141119346 ms. Whole log 56,045,773 calls, 183,911,785 members,
+876,458 samples. 100075.436 ms vs 100105.530 ms over 11336 flip
+rows (−0.030%; not exact; rounding alone cannot explain the full
+gap, worker tail flush at shutdown not guaranteed). Compare complete
+250 ms buckets vs flip ends in the same interval, not complete
+interval counts. All 35 buckets present in each hold.
+
+| Hold | Unix ms [a,b) | ends | diagnostic / frames ms | diagnostic / frames ms per flip |
+|---|---|---:|---:|---:|
+| Walk |1797141484500–1797141493250|154|2855.441/2866.462|18.542/18.613|
+| Neon |1797141507750–1797141516500|70|1706.816/1702.317|24.383/24.319|
+
+**Worker attribution.** Calls, members and ns include unsampled
+work. No direct texture calls; this does not mean no texture use.
+
+| Hold / worker / path | calls | members | ms/flip | samples | unsampled / sampled mean ns |
+|---|---:|---:|---:|---:|---:|
+| Walk gpu-looks batch |489456|5923498|10.631|7604|3317/5130|
+| Walk gpu-binds lone |1413156|1413156|4.941|22199|531/1028|
+| Walk gpu-commands program |462621|462621|2.970|7228|980/1541|
+| Neon gpu-looks batch |288725|3765655|14.983|4566|3608/5167|
+| Neon gpu-binds lone |647322|647322|5.416|10199|579/1003|
+| Neon gpu-commands program |280369|280369|3.984|4347|981/1888|
+
+Batch mean 12.10/13.04 members. Sizes 1, 2–4, 5–8, 9–16, 17–32,
+33+: walk calls 3130/82636/81843/260872/58950/2025, neon
+1422/40717/39743/161275/44896/672. 9–32 alone costs 8.22/12.72
+ms per flip. Adjacent renderer groups ending 1797141499856 and
+1797141519889: 563088/348652 first passes, 5078/3436 ms across
+163/85 presents, 1777/665 ms bind waits. The first pass includes
+descriptor work. The workers overlap: this supports pressure on
+the look stage, not a prediction of recoverable frame time.
+
+**Exclusive sampled percentages** (remaining share = wrappers).
+Ordered excludes wave retirement; tracker excludes grouping, mutex,
+backend and record. Empty and nonempty exclude protection time.
+
+| Hold / path | Ordered | tracker | lock fast / busy | empty / nonempty | protect | retire | group | record |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Walk batch |13.22|26.13|0.78/0.61|32.00/2.08|6.29|6.12|4.97|6.11|
+| Walk lone |21.32|25.82|3.85/20.80|16.41/0.05|0|0|0|3.74|
+| Walk program |18.82|20.63|2.28/37.89|11.59/0|0|0|0|2.57|
+| Neon batch |16.99|27.03|0.82/0.78|31.48/2.40|6.36|0.57|5.42|6.36|
+| Neon lone |16.30|26.63|3.89/22.60|18.10/0.11|0.08|0|0|3.92|
+| Neon program |40.66|16.21|2.20/24.08|9.62/0|0|0|0|2.12|
+
+Only six/two sampled batch retirements, so that share is noisy.
+Median bucket empty query share 34.87/33.93%; program Ordered
+10.76/12.01% (neon aggregate skewed). Busy acquisitions batch
+782/7604 and 349/4566; lone 2357/22199 and 1124/10199; program
+2024/7228 and 1044/4347. Every sampled batch reached both Ordered
+and tracker, backend calls matched records. Empty 56440/57444
+and 34866/35655; lone 22180/22199 and 10175/10199; program all.
+The last push line has 127.2M reports and 296.98M clean stripe
+passes. Empty does not imply clean: an armed subset also answers
+empty. Query timing includes stripe acquisition. Sampling adds
+clocks inside the lock; estimates describe this run, not a speed arm.
+
+**Selection.** Reduce push report work under the pages mutex on
+every union. Its mutable hot state, counters and print cadence have
+no other consumer. Move them under that existing lock; keep stripe
+locks and the exact harvest, report, layout and epoch boundaries.
+Measure clean stripes and armed subsets of a partially clean stripe
+against the diagnostic checkpoint with profiling off.
