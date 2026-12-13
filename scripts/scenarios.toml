@@ -308,6 +308,157 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "key a~12 ; 13", "shot key-left", "press LRight~12 ; 13", "shot pad-right",
          "key s~12 ; 13", "shot key-back"]
 
+[flmac-exit]
+extends = "firstlight-stall"
+about = "Mac lift: locate the flashlight transition in quarter-second turns, then check pier travel during and after stick and keyboard holds"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot pier ; 3", "shot neutral",
+         "(press RRight~0.25 ; 0.6 | shot sweep) * 4", "wait 3", "shot halfway",
+         "(press RRight~0.25 ; 0.6 | shot sweep) * 4", "wait 3", "shot heading",
+         "press LUp~12 ; 1", "shot pad-start ; 3", "shot pad-mid ; 4", "shot pad-late ; 2",
+         "shot pad-end ; 4", "shot pad-stop",
+         "press LDown~4 ; 2", "shot reverse ; 4", "shot reverse-stop",
+         "key w~12 ; 1", "shot key-start ; 3", "shot key-mid ; 4", "shot key-late ; 2",
+         "shot key-end ; 4", "shot key-stop",
+         "(press RUp~0.2 ; 0.7 | shot tilt) * 2", "wait 3", "shot raised",
+         "(press RLeft~0.25 ; 0.6 | shot return) * 4", "wait 3", "shot along-pier",
+         "press LUp~12 ; 1", "shot resume ; 4", "shot resume-mid ; 4", "shot resume-late ; 5",
+         "shot final-stop"]
+
+[flmac-aim]
+extends = "firstlight-stall"
+about = "Mac lift: bracket the flashlight above-left, dwell for the next instruction, then check pier travel with pad, reverse and W"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot pier ; 3", "shot neutral",
+         "(press RLeft~0.10 ; 0.6 | shot left ; 3) * 3", "shot level",
+         "press RUp~0.10 ; 0.6", "shot up ; 3", "shot dwell",
+         "(press RRight~0.10 ; 0.6 | shot across ; 3) * 2", "shot near",
+         "press RUp~0.10 ; 0.6", "shot higher ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot back ; 3) * 3", "shot high",
+         "press RDown~0.10 ; 0.6", "shot lower ; 3",
+         "(press RRight~0.10 ; 0.6 | shot scan ; 3) * 2", "shot instruction ; 6", "shot settled",
+         "press RRight~0.20 ; 0.6", "shot ahead ; 3", "press RRight~0.25 ; 0.6", "shot boards ; 3",
+         "press LUp~12 ; 1", "shot pad-start ; 3", "shot pad-mid ; 3", "shot pad-late ; 6",
+         "shot pad-stop", "press LDown~4 ; 2", "shot reverse ; 4", "shot reverse-stop",
+         "key w~12 ; 1", "shot key-start ; 3", "shot key-mid ; 3", "shot key-late ; 6",
+         "shot key-stop ; 5", "shot final"]
+
+[flmac-center]
+extends = "firstlight-stall"
+about = "Mac lift: extend the flashlight search left and up, sample both movement paths, then bracket the lower heading"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped",
+         "press LDown~4 ; 2", "shot reverse ; 4", "shot reverse-stop",
+         "key w~12 ; 1", "shot key ; 3", "shot key-mid ; 3", "shot key-late ; 6", "shot key-stop",
+         "press RDown~0.12 ; 0.6", "shot lower ; 3",
+         "(press RRight~0.10 ; 0.6 | shot return ; 3) * 3", "shot check ; 4",
+         "press LUp~10 ; 2", "shot resume ; 4", "shot resume-mid ; 6", "shot final"]
+
+[flmac-speed]
+extends = "firstlight-stall"
+about = "Mac lift: follow flmac-center through the booth, hold Circle with forward, then sample walking, sustained light speed and steering"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped",
+         "press Circle+LUp~12 ; 1", "shot speed ; 3", "shot speed-mid ; 3", "shot speed-late ; 6",
+         "shot speed-stop ; 3", "shot neutral",
+         "key w~16 ; 1", "shot walk ; 5", "shot walk-mid ; 5", "shot walk-late ; 6", "shot rest",
+         "(press Circle+LUp~28 ; 1 | shot run ; 5 | shot run ; 5 | shot run ; 5 | shot run ; 5 | shot run ; 8 | shot coast) * 2",
+         "press Circle+L-0.45/1~12 ; 1", "shot steer ; 3", "shot steer-mid ; 3",
+         "shot steer-late ; 6", "shot steer-stop",
+         "press Circle+LUp~28 ; 1", "(shot onward ; 5) * 4", "shot onward ; 8", "shot coast",
+         "key w~16 ; 1", "shot resume ; 5", "shot resume-mid ; 5", "shot resume-late ; 6",
+         "shot final ; 4", "shot still"]
+
+[flmac-escape]
+extends = "firstlight-stall"
+about = "Mac lift: replay the booth walk, steer past the dock shed in short bursts, try the bend toward land and check continued movement"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped",
+         "press Circle+LUp~3 ; 0.8", "shot burst ; 2.4", "shot approach",
+         "press L-0.20/1~2 ; 0.8", "shot gap ; 1.4",
+         "key w~5 ; 0.6", "shot shed ; 2", "shot cooler ; 2.5", "shot clear",
+         "press Circle+LUp~4 ; 0.7", "shot sprint ; 1.8", "shot boat ; 2", "shot bend",
+         "press LLeft~2 ; 1", "shot turn ; 1.2", "press RLeft~0.5 ; 0.7", "shot heading",
+         "press Circle+LUp~6 ; 0.8", "shot ramp ; 2", "shot ramp-mid ; 3.5", "shot crest",
+         "key w~10 ; 1", "(shot street ; 2) * 3", "shot street ; 3", "shot rest",
+         "(press Circle+LUp~8 ; 1 | shot dash ; 2 | shot dash ; 2 | shot dash ; 3 | shot coast) * 3",
+         "press L0.30/1~3 ; 1", "shot right ; 2.5", "shot check",
+         "(press Circle+LUp~8 ; 1 | shot run ; 2 | shot run ; 2 | shot run ; 3 | shot coast) * 3",
+         "press L-0.30/1~3 ; 1", "shot left ; 2.5", "shot check",
+         "key w~12 ; 1", "(shot walk ; 2) * 4", "shot walk ; 4", "shot final ; 3", "shot still"]
+
+[flmac-ramp]
+extends = "firstlight-stall"
+about = "Mac lift: pass the shed, steer right onto the boards beside the canoe rack and turn toward the ramp beyond it"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped",
+         "press Circle+LUp~3 ; 0.8", "shot burst ; 2.4", "shot approach",
+         "press L-0.10/1~1.2 ; 0.6", "shot gap ; 0.8",
+         "key w~4 ; 0.6", "shot shed ; 1.5", "shot cooler ; 2", "shot clear",
+         "press Circle+L0.18/1~2.5 ; 0.7", "shot sprint ; 2", "shot rack",
+         "press LRight~1.3 ; 1.5", "shot boards", "press LUp~4 ; 1", "shot bin ; 1.5",
+         "shot cart ; 2", "shot beyond", "press LLeft~2 ; 1", "shot turn ; 1.3",
+         "press RLeft~0.5 ; 0.7", "shot heading",
+         "press Circle+LUp~6 ; 0.8", "shot ramp ; 2", "shot ramp-mid ; 3.5", "shot crest",
+         "key w~10 ; 1", "(shot street ; 2) * 3", "shot street ; 3", "shot rest",
+         "(press Circle+LUp~8 ; 1 | shot dash ; 2 | shot dash ; 2 | shot dash ; 3 | shot coast) * 2",
+         "press LRight~1.5 ; 1.8", "shot shift", "key w~6 ; 1", "shot path ; 2", "shot path ; 4",
+         "shot crossing", "press LLeft~2 ; 2.2", "press RLeft~0.45 ; 0.7", "shot heading",
+         "(press Circle+LUp~8 ; 1 | shot run ; 2 | shot run ; 2 | shot run ; 3 | shot coast) * 3",
+         "key w~12 ; 1", "(shot walk ; 2) * 4", "shot walk ; 4", "shot final ; 3", "shot still"]
+
 [firstlight-turn]
 extends = "firstlight-stall"
 about = "firstlight-walk's route to the pier, then the two right-stick turns with a run of shots after each (the exposure settling as the flashlight leaves the view), then 30 s of standing still and a shot: no walk"

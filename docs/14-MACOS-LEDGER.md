@@ -204,6 +204,269 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**W-FL-MAC-BASE follow-up, 2026-12-12:** Mac lead and one dedicated wave agent in
+the `macos` checkout (docs/04 §2 single-wave exception), starting at `371d4c8d`.
+Plan reviewed: prioritize P1 displacement on the existing verified host while Windows
+owns shutdown. P0 remains a correctness gate. Agent owns wave doc and `flmac-exit`
+before `firstlight-turn` in scripts/scenarios.toml; lead owns ledger. Windows notified.
+CPU grant: `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover
+-s scripts -p 'test_play*.py'` (600 s). Then one M2 Ultra lift grant, harness and
+its child only (log PIDs at launch in wave report), 720 s plus 60 s cleanup:
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-exit \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-exit \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1
+```
+
+Closed: flmac-exit 56326 exit 1, player 56327 socket quit 0, both gone. 14 restart
+warnings, empty lift-run.log despite DONE 1. 47 captures: no travel, turn away from
+light. City-facing hold 12.07 FPS, not established gameplay. Windows notified.
+
+Next: same agent, same Python gate (600 s), then one M2 Ultra lift run (720 s +
+60 s cleanup, harness and player only, PIDs in wave report). Add flmac-aim before
+firstlight-turn to test centered flashlight and travel.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-aim \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-aim \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1
+```
+
+Verify hashes and input timing first. No parallel heavy work, no retry. Stop on hang,
+loss, reset or freeze. Socket quit and verify all PIDs gone before release.
+
+Closed: flmac-aim 56624 exit 1 (14 restart warnings), player 56625 quit 0, both gone.
+45 captures, light still above-left; no traversal. Launch-only lift-run.log, no DONE.
+
+**Mac lead grant: flmac-center, lift.** Windows notified of OS pad trace files and
+scenario. Same agent, macos. One sequential CPU allocation (600 s each; PIDs and
+exits in wave report), default-off successful guest write trace, no guest changes:
+
+```sh
+cargo test --locked -p os --test pad_axes_queries
+cargo test --locked -p os
+cargo fmt --all --check
+cargo clippy --locked -p os --all-targets -- -D warnings
+PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+After gates, one M2 Ultra window (720 s + 60 s cleanup), harness and player only.
+Verify new host, same image and ICD. Allow only timed pad presses and end via
+this run's commands.txt during watch. Same lock, safety, exit and no-retry rules.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-center \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-center \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+Closed: flmac-center 57700 exit 1 (14 primitive restart warnings), 57701 socket
+quit 0; both gone. Reviewed 025–036: left-stick prompt, travel past booth, Circle
+prompt. 347.98–354.58 s: 94 intervals at 14.40 FPS, median/p95/p99 69.22/75.81/76.98 ms.
+All 21 commands reached guest writes. No sustained traversal or clean guest claim.
+Lead sequential CPU verification (600 s each): `cargo test --locked -p os`,
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`.
+Lead reruns 57841 (552 passed), 57997, 58000 all exit 0; Cargo emitted a translator
+manifest warning.
+
+**flmac-speed grant** (same agent, `5dca7741`, lift). CPU 600 s:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`.
+Then M2 Ultra once, 720 s + 60 s cleanup, harness and player only, PIDs in wave
+report. Same verified host/image, safety, lock and no-retry conditions as center.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-speed \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-speed \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+Closed: Python 58385 (116 passed, 4 skipped), harness 58450 exit 1, player
+58451 socket quit 0, both gone. Walking reproduced (14.40 FPS). Circle+LUp
+reached guest, then gfx7 f55227cd at 0x1b94 refused SMRD source 255 on both
+paths. No device loss observed. No relaunch. Windows informed.
+
+**SMRD investigation**: CPU only, same agent. Verify encoding, alignment and units
+before correction. Sequential 600 s per gate, PIDs in wave report:
+
+```sh
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader
+cargo fmt --all --check
+cargo clippy --locked -p shader --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+No GPU, window or dump access granted. Report any missing evidence before guessing.
+
+Closed CPU pass: shader 540 passed (58711), fmt 60482, clippy 60485 and release
+60547 exit 0. See wave report for negative control. Title bytes still unverified.
+
+**SMRD fixture grant**: same agent, CPU `cargo test --locked -p gpu --test lane_path
+--no-run` (600 s), then M2 Ultra, one foreground run per ICD in order below
+(600 s each, only cargo and its test child, record PIDs/exits in wave doc):
+
+1. `/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json`
+2. `/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/MoltenVK_icd.json`
+3. `/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json`
+
+```sh
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val \
+  cargo test --locked -p gpu --test lane_path smrd_literal_x4_reads_the_last_word \
+  -- --exact --test-threads=1
+```
+
+Verify one test actually ran, check PIDs gone before advancing. Stop on failure,
+hang, loss, reset or freeze; no retries. No game grant.
+
+Closed: no-run 60608, patched 60639/60640, SDK 60668/60670, KosmicKrisp
+60686/60687 exited 0, gone. Each driver passed both execution paths, including
+descriptor bounds, output guard and source integrity.
+
+**flmac-smrd**: one corrected-host diagnostic on M2 Ultra, lift, same agent.
+720 s + 60 s cleanup, harness and child only, PIDs in wave report. Verify host
+`0c17d360…`, unchanged image and patched ICD. Stop on first command failure,
+hang, device loss, reset or freeze. Socket quit and check PIDs gone. No retries.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-speed \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-smrd \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env 'PSXRS_DIAG_COMPUTE_DUMP={run}/compute'
+```
+
+Closed: 60718 exit 1 (14 restart warnings, guest halt), 60719 socket quit 0,
+both gone. Real f55227cd literal 264 dwords; passed the previous refusal, reached
+ESCAPE COPS. Walking 13.92 FPS, cold boat leg 6.00 FPS; no sustained route.
+152 dispatch-time pipeline creations (29.928 s summed); check persistence on repeat.
+Lead CPU checks, sequential 600 s each:
+`PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader -p gpu`,
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`.
+Lead checks 60982 (7241 passed, GPU opt-in off), 63269 and 63285 exited 0.
+Confirmed `c28000ff 00000108 bf8c007f` in the dump; reviewed captures 037–048.
+
+**flmac-escape grant**: same agent on `f43ebf4a`, lift. Python gate 600 s
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`.
+Then one M2 Ultra run 720 s + 60 s cleanup, harness and player only; log PIDs
+and load in wave doc. Same hashes, lock and socket quit; stop on command failure,
+hang, loss, reset or freeze. Verify PIDs gone; no retry.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-escape \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-escape \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+Closed: Python 63646 passed, harness 63683 exit 1 (restart warnings, guest
+halt), player 63684 socket quit 0; both gone. Correct objective: ESCAPE DOCKS.
+Warm 3831 modules, 13 dispatch creates (891 ms), 12.69 FPS past shed.
+
+**flmac-ramp**: same agent, existing host, sequential 600 s Python gate
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`.
+One M2 Ultra lift grant, harness and child, 720 s + 60 s cleanup, record PIDs
+and load in wave doc. Same lock, safety, quit and no-retry rules.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+After player and harness exit normally, CPU-only Mac tracker instrumentation
+grant (no optimization until attribution), 600 s each in sequence:
+
+```sh
+cargo test --locked -p cli --bin psxrs-build single_process::access
+cargo fmt --all --check
+cargo clippy --locked -p cli --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+Closed: ramp 63875 exit 1, player 63876 socket quit 0 after capture 061 failed
+during pipeline creation. Both gone. Reached ramp view, not a confirmed crossing.
+Tracker gates passed (64018, 64023, 64026, 64033); 12 focused tests.
+
+**flmac-ramp-track**: single M2 Ultra lift attribution on new host `35731aa6…`,
+720 s + 60 s cleanup, same agent, harness and child only; log PIDs and load
+in wave doc. Same lock/quit checks. Stop on failed command, hang, device loss,
+reset or freeze, no retry. Compare matching landmarks before the previous stop.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-ramp-track \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_TRACK_BATCH=1
+```
+
+Closed: 64115 exit 1 after missed shot 051 during pipeline creation, player
+64116 socket quit 0, both gone. Booth/shed multi watches 4.64/4.51 ms per flip,
+estimated lock 1.20/0.96 ms. Deprioritize batching. Reached ramp transition.
+
+**flmac-ramp-fine**: same agent and host, one M2 Ultra lift diagnostic, harness
+and player only plus one 3 s sample of that verified child during shots 035–039:
+`sample "$PLAYER_PID" 3 -file "$RUN/looks.sample.txt"` (30 s bound, absolute
+run folder). 720 s + 60 s cleanup. Record load and PIDs; stop on first failed
+command, hang, loss, reset or freeze. Socket quit, verify PIDs gone, no retry.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-ramp-fine \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_LIFT_PROGRESS=2
+```
+
+Closed: harness 64246 exit 1 (14 restart warnings), player 64247 socket quit 0,
+sample 64298 exit 0; all gone. 136 steps, 88 captures. Camera transition into city,
+no confirmed street control. `before_host` mutex waits: commands 112/820 samples,
+looks 56/820. Accumulated hazard-lock scopes are not predicted wall savings.
+
+Lead CPU check (600 s each, sequential): `cargo test --locked -p cli`,
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`.
+64437 (182 passed), 64816 and 64820 all exited 0.
+
+| Source | Open issue | Evidence needed |
+|---|---|---|
+| Baseline shots 019–024 | Walking unproven | Displacement beyond the flashlight tutorial |
+| Baseline report | Failed despite host quit 0 | Distinguish guest halt, capture misses and driver warnings |
+| Baseline timing | Boat idle +8.18 ms/flip | Locate the wait preceding full batches |
+| Baseline timing | GPU busy > 16.67 ms in both views | Measure device work separately from queue starvation |
+
+**W-FL-MAC-BASE (2026-12-12), Mac lead, macos, closed:** one CPU gate
+`cargo build --release --locked -p cli --bin psxrs-build` (600 s, 55633 exited 0),
+then the wave doc's `target/FirstLight` lift build (1200 s), then one M2 Ultra
+lift grant per `docs/waves/W-FL-MAC-BASE.md` (only the harness and its child; PIDs
+firstlight-walk 660 s plus cleanup). Lift build 55724 exit 0, harness 55816 exit 1,
+player 55817 socket quit exit 0, all gone. [Wave report](waves/W-FL-MAC-BASE.md):
+patched MoltenVK pier 25.52 FPS, boat 21.17 FPS; extra idle before full batches.
+Camera turns confirmed; walking unproven. Guest halt and warnings need triage.
+
 ### Lead integration and cleanup complete
 
 R18 follow-ups through `57ddc496` merged into `macos` at `73bd6973`.

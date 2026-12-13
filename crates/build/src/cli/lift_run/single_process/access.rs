@@ -108,6 +108,13 @@ impl GuestAccess for Access {
         }
     }
 
+    fn watch_many(&self, looks: &[(u64, u64, Option<Stamp>)]) -> Vec<Watched> {
+        match &self.track {
+            Some(track) => track.watch_many(looks),
+            None => vec![Watched::unknown(); looks.len()],
+        }
+    }
+
     fn written_since(&self, address: u64, length: u64, since: Stamp) -> Option<Vec<(u64, u64)>> {
         self.track.as_ref()?.written_since(address, length, since)
     }
