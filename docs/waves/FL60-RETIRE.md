@@ -1021,3 +1021,77 @@ no other consumer. Move them under that existing lock; keep stripe
 locks and the exact harvest, report, layout and epoch boundaries.
 Measure clean stripes and armed subsets of a partially clean stripe
 against the diagnostic checkpoint with profiling off.
+
+`py -` 30272 (30 s, 0) located the whole-run mismatch at shutdown.
+Cumulative diagnostic minus frames at the four hold edges: +16.286,
++5.265, +0.099, +4.598 ms; at Unix 1797141523500 **+0.056 ms**.
+Final bucket 1797141523750 has only gpu-commands, not gpu-looks
+or gpu-binds. Flip ends at Unix 1797141523782 and 1797141523877 ms
+account for 48.094 ms of frame LOOKS vs 8.51 ms logged there. Exclude
+the partial tail; do not impute missing worker time. Both selected
+windows precede it.
+
+### Windows push optimization `09d7abde`
+
+`write_watch_push::State` now lives in `Pages`, exclusively borrowed
+by `Pages::report`. All destructive queries and their recordings
+were already serialized by this mutex. Removed two redundant mutex
+acquisitions and an atomic swap **per union**. Harvest counts exactly
+once per report, so the multiple of 200000 gives the same progress
+cadence. Harvest directly into existing bounded scratch, converting
+page numbers to the same runner addresses in place before recording.
+Only the block is shared with host disarming. Stripe locks, hot
+streaks, report failure/disable behavior, scratch cap, layout reads,
+per-union epoch advancement even on empty and in-flight invalidation
+are unchanged. No public release policy changes.
+
+**CPU comparison**, profiling off, no device. `PSXRS_LIFT_BENCH=1
+cargo test --release --locked -p cli --bin psxrs-build
+batch_cost_when_enabled -- --nocapture` 73864 → 73872 at `1d65d64c`
+(benchmark extension only after `ab9f48ed`). Saved A test executable.
+B release CPU tests below produced the corresponding B executable.
+`PSXRS_LIFT_BENCH=1 target/fl60-looks-bench-{A,B}.exe
+batch_cost_when_enabled --nocapture --test-threads=1`, shell 72968
+→ 74964/64072/69380/74568, A/B/A/B, all 0, 600 s bound. Each
+number median of seven rounds of 64 shuffled draws repeated 128
+times (OS 16). Clean summaries vs a partial stripe forcing armed-word
+checks for low bindings, synthetic block, no competing worker.
+
+| ns/draw | A1 | B1 | A2 | B2 |
+|---|---:|---:|---:|---:|
+| clean 1 |104|76|103|76|
+| clean 12 |517|363|510|359|
+| clean 20 |859|603|844|620|
+| partial 1 |120|97|118|100|
+| partial 12 |562|446|557|427|
+| partial 20 |890|675|907|644|
+| OS 12 |2894|2762|2777|3088|
+| OS 20 |4949|4605|4608|5124|
+
+12/20 clean push −27–30%, partial −21–29%. OS fallback mixed;
+no OS speed claim. Identical 800k progress counts. This measures
+CPU cost for empty queries, not real contention, dirty rates or FPS.
+
+**Final gates** (exit 0, no inherited switches). CLI fmt/check
+49580 (120 s). 600 s CPU gates:
+
+- `cargo test --locked -p cli --bin psxrs-build --quiet -- watch
+  harvest` 72924 → 72836, 48 passed. `cargo test --release --locked
+  -p cli --bin psxrs-build -- unions_record_only hot_streaks_follow`
+  72412 → 63424, 2 passed. New tests, no red claim: distinct and
+  merged union epochs, no scratch carryover, singleton history,
+  device writes, mapping invalidation, hot-page state across threads
+  and alternating single/batch reports. Existing oversized scratch
+  and injected failure assertions retained.
+- `cargo test --locked -p os -p gpu -p cli --lib --bins --quiet`
+  64912 → 42424 CLI 296, GPU 800 (3 ignored), OS 154 passed. CLI
+  fault text from injected errors. `cargo test --locked -p cli
+  --test style --quiet` 64912 → 71932, two passed. `cargo clippy
+  --locked --workspace --all-targets -- -D warnings` 64912 → 63036.
+- `cargo build --release -p cli --locked` 75360 → 70928 (1800 s).
+  Saved `target/fl60-looks-B.exe`, SHA256
+  `1312F83332D89C2E15631D69079AE81D0C897530702F234834F868C1C76BDFFA`.
+  Package remains warm on A, still matches `target/fl60-looks-A.exe`.
+  No B relink or comparison run. Next: separately granted matched
+  movements, diagnostics off; compare both worker pressure and shown
+  intervals before attributing a gameplay improvement.
