@@ -119,3 +119,55 @@ neutral. Apply the above coverage and byte checks to walk +2…11 s
 (split +6) and early neon +2…4.17 s from press acknowledgements.
 No qualification or comparison. Follow lead ledger CPU, isolated release,
 verified `fl60-source` copy, relink and single 02 gates in order.
+
+### Harness and input pins (Dec 13, Windows local UTC−05)
+
+`663b423c`: `PYTHONDONTWRITEBYTECODE=1 py -B -m unittest discover -s scripts
+-p 'test_play_*.py'` (180 s, shell 78672, 16:16:48–50) exit 0, 171 passed.
+New synthetic checks (no pre-change run) compare the expanded scout prefix,
+nonce gates, timed press and post-neutral shots; reject wrong scenario,
+missing/extra switches, altered base environment, missing frame rows,
+wrong bus, missing snapshot, discovery, unsupervised or over-budget use.
+
+Read-only `py -B -` 74372 16:17:05–07: reject reparse components, nonregular
+files and file link counts other than one. SHA256 over default Python JSON
+of sorted (package-relative POSIX name, lowercase file SHA256) pairs:
+6,574 files `1097b3ce10c4ce52a1ae09702e8c6bd10a727fd1168590ff2ee7cb8b517b238c`;
+6,327 cache bins `1fcff945f6b9a415ef2316bb3912adf20a72567b99a32a59dbf5f857116712da`,
+pipelines `7c1a528e`. Original pair `ffc2bd0d`, image `f3bb72d8`, manifest
+`ebe83ad2` match `155303` full pins; runner.c `34217976`. Helper 58652
+verified incoming and Windows snapshot inventories against `d035597d`.
+
+### Blocked at retained-image check — no launch
+
+* `cargo test --locked -p gpu -p cli -p os` (1800 s, shell 81276 →
+  cargo 82096, 16:17:05–16:20:30) exit 0. 312 summaries: 9,335 passes,
+  45 ignored, no failures (includes repeated fixtures). No opt-ins.
+* `cargo build --release -p cli --locked --target-dir target/source-host`
+  (1800 s, 83452 → 82548, 16:20:39–16:21:28) exit 0. Release host SHA256
+  `6c785d8221cbd5a440404f8f9007ef48ade3c383bcd0a829e3ef31ffecbb95b3`.
+* `py -B -` (76380 → Python 75232, 16:21:38–45): checked original,
+  `shutil.copytree` from `target/packages/fl60` to absent sibling
+  `fl60-source` with `symlinks=True` to avoid following links. Repeated
+  link and hash checks on both. All three inventories identical to above.
+* `target/source-host/release/psxrs-build.exe relink --outdir
+  target/packages/fl60-source -o FirstLight --machine` (900 s, 56628 →
+  81824, 16:21:53–16:25:27) exit 0, **117/117 objects compiled again**
+  due to a changed header item. Private stdout/stderr under `%TEMP%\opencode`
+  `source-{cpu-81276,release-83452,relink-56628}.{log,err}`.
+* `py -B -` (68200 → Python 82084, 16:25:40–44) exit 1 on retained-image
+  assertion. No links. Original full inventory unchanged. Both cache
+  inventories identical, including pipelines. Staged pair matches release
+  host, `runner.c` unchanged, manifest `45c8e883`, 6,691 files aggregate
+  `31c3a486b568d53b06129a8797f3f3db2564b32ceafc18005d720145220a288e`.
+  Staged image `bd3ede3e35d34af31c0dfa7f54b93664b62a8dcf25ae351dc3a112f4535ca02f`
+  differs from required
+  `f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560`.
+  `git diff --no-index` on `psxrs_cpu.h` shows four added lines at 211
+  for an Apple-only `LX_MAC_CLOCK_STOP` branch of `lx_cancel_poll`.
+  `psxrs_runtime.c` also differs. No Windows equivalence inferred.
+
+Recorded cargo/build/copy/relink/check PIDs gone. Preserved the isolated
+copy for review. No retry, bus 02 launch, live measurements or causal
+ceiling. Recommend a new grant with a host built against the retained
+image's matching header/runtime and fresh staging; do not bypass pins.
