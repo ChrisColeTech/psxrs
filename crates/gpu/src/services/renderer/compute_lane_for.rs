@@ -87,13 +87,13 @@ pub(super) fn degamma(inputs: &DispatchInputs<'_>) -> Vec<u32> {
     super::degamma::bindings(samplers, inputs.images.iter().copied())
 }
 
-/// Direct user-word spans. A refused 2D plan (e.g. one coordinate) has no
-/// module, so use the shader's path analysis before caching `unassumed`.
+/// Direct user spans from the plan or, on refusal, shader analysis.
+/// One unknown image invalidates the set before caching `unassumed`.
 pub(super) fn direct_images(
     plan: Option<&DispatchModule>,
     binary: &ShaderBinary,
     resources: u32,
-) -> Vec<(usize, usize)> {
+) -> Option<Vec<(usize, usize)>> {
     let span = |path: &WordPath, count| {
         let at = usize::from(path.register);
         path.hops.is_empty().then_some((at, at + count))
@@ -101,14 +101,16 @@ pub(super) fn direct_images(
     if let Some(module) = plan {
         let images = module.resources().images.iter();
         let direct = |i: &ImageResource| span(&i.location, if i.short_descriptor { 4 } else { 8 });
-        return images.filter_map(direct).collect();
+        return Some(images.filter_map(direct).collect());
     }
-    let image = |read: shader::DescriptorRead| match read.kind {
-        shader::DescriptorKind::Image { .. } => span(&read.path?, read.kind.dwords()),
-        _ => None,
-    };
-    let reads = shader::dispatch_reads(binary, resources).unwrap_or_default();
-    reads.into_iter().filter_map(image).collect()
+    let reads = shader::dispatch_reads(binary, resources).ok()?;
+    let mut paths = Vec::new();
+    for read in reads {
+        if matches!(read.kind, shader::DescriptorKind::Image { .. }) {
+            paths.extend(span(read.path.as_ref()?, read.kind.dwords()));
+        }
+    }
+    Some(paths)
 }
 
 /// Table T#s need their type field supplied to the compiler. Direct ones use user data.

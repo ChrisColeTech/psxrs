@@ -133,3 +133,116 @@ VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu \
 First Light's six logged refusals, actual rendered output, the cost of
 the added lookup and any frame-time benefit remain unverified. No GPU,
 game, release build or dump use in this wave.
+
+## Follow-up plan — `c1a86a0c`, docs/14:207–222
+
+Check the negative planning path with unresolved T# locations and failed
+descriptor analysis. Require proof before caching a typed answer. Add an
+opt-in persistent device fixture under renderer tests, exercising the actual
+lane selector, one runner, moved inputs, refusals, guard words, and pipeline
+build counts separately from module keys. Repeat the sequential CPU gates
+with the Mac validator. Then, only on success, the two granted foreground
+commands per ICD in ledger order. Stop on any device failure or safety event.
+
+### Failed planning: reachable, now closed
+
+PID 84447 failed the new regression on `c1a86a0c` (11 passed, one
+failed). Remove the second coordinate from direct s4 and prefix 17
+`s_mov_b32 s4, s4` instructions. `dispatch_reads` returns an image with
+no path, yet unassumed lane compilation succeeds for Line and fails for
+Plane. With no planning module, the old `filter_map` omitted the path,
+so both outcomes had the same empty type vector. An analysis error also
+became an empty set through `unwrap_or_default`.
+
+`direct_images` now returns `None` on either error or any unknown image
+path. Only complete results populate `direct` (including a known empty
+set for indirect-only programs). Without that entry `LaneState::module`
+refuses **before** looking up or inserting a specialization. Both orders
+retain just the failed plan. This deliberately sends even a potentially
+compilable Line with incomplete discovery to the existing fallback.
+A truncated instruction proves the analysis-error branch; the earlier
+one-coordinate fixture still recovers with a known path. A separate CPU
+control repeats type 14 and recovers both valid variants for all three
+sources. No guessed shape or changes to shader validation.
+
+### CPU results
+
+Same four commands as above, sequential, 600 s each, Mac validator
+exported, Vulkan off. Loads are 1/5/15 minutes; all PIDs checked gone.
+
+| Gate | PID | Load | Exit / outcome |
+|---|---:|---|---|
+| Focused before fix | 84447 | 2.13/3.23/3.64 | 101, regression above |
+| Focused fixture build | 84540 | 1.95/2.67/3.32 | 101, callback tuple coercion; inline at call |
+| Focused | 84546 | 1.90/2.61/3.29 | 0, 17 passed |
+| fmt | 84586 | 2.52/2.71/3.31 | 1, wrapping corrected |
+| Focused | 84605 | 2.27/2.63/3.26 | 0, 17 passed |
+| gpu | 84638 | 2.49/2.66/3.26 | 0, 7295 passed, 41 ignored |
+| fmt | 85305 | 6.81/4.16/3.79 | 0 |
+| Clippy | 85324 | 7.81/4.50/3.91 | 101, duplicate private helper and constant chunks |
+| Clippy | 85430 | 11.86/5.91/4.45 | 0, scoped allowance on shared integration helper and `as_chunks` |
+| Focused | 85502 | 10.49/5.82/4.43 | 0, 14 CPU bodies + 3 opt-in returns, 773 filtered |
+| gpu | 85527 | 9.32/5.72/4.42 | 0, 7295 passed, 0 failed, 41 ignored across 143 summaries |
+| fmt | 85752 | 5.38/5.17/4.27 | 0 |
+
+Both shapes validated again with `spirv-val --target-env vulkan1.3 -`
+using the shared 64×1 fixture (`x = lane & 63`, `y = lane >> 6`).
+
+### Device results — Apple M2 Ultra
+
+Ran the two commands in the proposal above, once each per docs/14 ICD
+in order, foreground, 600 s each. `PSXRS_VULKAN=1` throughout these six.
+The launcher printed PID and load then exec'd Cargo; `DYLD_PRINT_LIBRARIES=1`
+identified each test child's actual library. Checked both PIDs gone with
+`ps` after each exit before advancing. No retry or observed safety event.
+
+| Driver / body | Cargo / child | Load | Passed | Exit (both) |
+|---|---|---|---:|---:|
+| Patched MoltenVK / persistent | 85763 / 85764 | 4.32/4.95/4.22 | 3 | 0 |
+| Patched MoltenVK / lane_path_images | 85768 / 85769 | 3.66/4.78/4.17 | 7 | 0 |
+| SDK MoltenVK / persistent | 85778 / 85779 | 3.41/4.69/4.14 | 3 | 0 |
+| SDK MoltenVK / lane_path_images | 85782 / 85783 | 3.26/4.62/4.12 | 7 | 0 |
+| SDK KosmicKrisp / persistent | 85786 / 85787 | 3.14/4.55/4.10 | 3 | 0 |
+| SDK KosmicKrisp / lane_path_images | 85791 / 85792 | 3.44/4.56/4.11 | 7 | 0 |
+
+Loaded paths relative to `/Users/chris/`, with dyld UUID prefixes:
+
+* `Projects/psxrs-issref/build/moltenvk/lib/libMoltenVK.dylib` `25B9B65A`
+* `VulkanSDK/macOS/lib/libMoltenVK.dylib` `C16FF101`
+* `VulkanSDK/macOS/lib/libvulkan_kosmickrisp.dylib` `CCF7DE1B`
+
+`tests/compute_lane_device.rs`: direct s0, direct s4 and one-hop indirect
+each keep one `DispatchState`, runner, bank and section through
+9→8→9→9 (moved)→14→14→8→9. Call `DispatchState::lane` directly, settle
+each step. Require 64 distinct lane texels with changing step tags, all
+RGBA channels within 1e-6, 16 poison words intact on each side and all
+256 output words untouched on refusal. Across the three drivers: 54
+successful lane dispatches, 18 refusals. The seven existing image tests
+per driver cover load, mip load, sample, gather, integer fetch, forced
+degamma and guest store.
+
+Module evidence: one plan, two successful typed entries with distinct
+keys and correct shapes, one cached type-14 error. Pipeline evidence:
+an empty `WaveBank` without preload/store reports 1 then 2 made at
+dispatch and stays at 2, **18 total across nine runners**. `take` counts
+before `Objects::create`; successful execution and settlement establish
+creation succeeded. This does not measure internal driver compilation
+or persistent cache hits across launches.
+
+### Next matched gameplay grant requested — not run
+
+Request one `cargo build --release --locked -p cli --bin psxrs-build`
+(600 s, Mac validator), record new host SHA-256, verify unchanged v2
+image `6c67e49c7d3e9f6488754bf64db8b21b552991f5c38b37975ffa64661dccfc51`,
+lock, scenario, patched driver and store baseline. Then one M2 Ultra
+`flmac-ramp` using the docs/14 FLMAC-CAPTURE-V2 warm command verbatim
+except `--label flmac-specialization-ramp`. Same bounded observer,
+harness and player, 720 s + 60 s cleanup, capture recovery, G40, socket
+quit and safety stops per FLMAC-CAPTURE; no automatic relaunch. Record
+PIDs, load, independent exits and restart warnings. Check the six known
+hashes for the old mismatch, replacement refusals and first-use builds;
+silence alone does not prove execution. Inspect visual parity and match
+031 reply→033 request (booth) and 035→039 (burst) by landmarks. Compare
+whole-interval FPS, p50/95/99, >100 ms and creates against warm 14.395
+and 10.027 FPS respectively. Reject mismatched cuts; label any new builds
+as confounded and request a separate warm replay before claiming speedup.

@@ -28,7 +28,8 @@ pub(super) fn wanted() -> bool {
 // Direct T# types follow the fixed path order for this program. Planning
 // assumes 2D; each subsequent lookup must use the current dispatch's types.
 type Numbered = (Key, LaneFor, Vec<Option<u32>>);
-type Compiled = Result<(DispatchModule, u64), String>;
+type Module = (DispatchModule, u64);
+type Compiled = Result<Module, String>;
 
 /// The lane modules, by program, state and texel numbers, each with its pipeline's key.
 #[derive(Default)]
@@ -41,10 +42,17 @@ pub(super) struct LaneState {
 }
 
 impl LaneState {
-    fn module(&mut self, key: Key, want: &LaneFor, bin: &ShaderBinary, doubles: bool) -> &Compiled {
+    fn module(
+        &mut self,
+        key: Key,
+        want: &LaneFor,
+        bin: &ShaderBinary,
+        doubles: bool,
+    ) -> Result<&Module, &str> {
         let user = &bin.registers.user_sgprs;
         let mut types = Vec::new();
-        if let Some(paths) = self.direct.get(&key).filter(|_| want.tables.is_some()) {
+        if want.tables.is_some() {
+            let paths = self.direct.get(&key).ok_or("unresolved lane image paths")?;
             let kind = |&(a, b): &(usize, usize)| user.get(a..b).map(|w| w[3] & TYPE_FIELD);
             types.extend(paths.iter().map(kind));
         }
@@ -52,12 +60,16 @@ impl LaneState {
             .entry((key, want.clone(), types))
             .or_insert_with_key(|numbered| {
                 let result = compile(numbered, bin, doubles);
-                if want.tables.is_none() {
-                    let plan = result.as_ref().ok().map(|(module, _)| module);
-                    self.direct.insert(key, direct_images(plan, bin, key.2));
+                let plan = result.as_ref().ok().map(|p| &p.0);
+                if want.tables.is_none()
+                    && let Some(paths) = direct_images(plan, bin, key.2)
+                {
+                    self.direct.insert(key, paths);
                 }
                 result
             })
+            .as_ref()
+            .map_err(String::as_str)
     }
 
     fn tell(&mut self, hash: u64, text: &str) {
@@ -100,20 +112,12 @@ impl DispatchState {
                 .tell(hash, "guest memory isn't kept as sections here");
             return Ok(false);
         };
-        let DispatchState {
-            context,
-            compute,
-            texels,
-            lane,
-            runner,
-            wave_bank,
-            flight,
-            ..
-        } = self;
+        let (context, compute, texels) = (&self.context, &mut self.compute, &mut self.texels);
+        let (lane, runner) = (&mut self.lane, &mut self.runner);
         let runner = match runner {
             Some(runner) => runner,
             empty => {
-                let (bank, flight) = (wave_bank.clone(), Arc::clone(flight));
+                let (bank, flight) = (self.wave_bank.clone(), Arc::clone(&self.flight));
                 empty.insert(WaveRunner::create(Arc::clone(context), bank, flight)?)
             }
         };
@@ -129,7 +133,7 @@ impl DispatchState {
                     continue;
                 }
                 Err(refusal) => {
-                    let text = refusal.clone();
+                    let text = refusal.to_owned();
                     lane.tell(hash, &text);
                     return Ok(false);
                 }

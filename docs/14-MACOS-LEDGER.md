@@ -204,6 +204,25 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SPECIALIZATION lift verification**: CPU 7295 passed, 41 ignored.
+Three drivers each passed the three persistent-runner and seven image tests;
+all PIDs gone. Same agent, sequential CPU release build (600 s), then one
+M2 Ultra lift diagnostic (720 s + 60 s cleanup, harness, player and bounded
+observer). Verify v2 image, lock, cache class, load and matched landmarks.
+Follow FLMAC-CAPTURE recovery and safety rules, socket quit and verify PIDs;
+no automatic relaunch. Record evidence in FLMAC-SPECIALIZATION.md.
+
+```sh
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-specialization-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-SPECIALIZATION verification**: first CPU gates passed (11 focused,
 7289 GPU crate passed, 41 ignored). Same agent, review unresolved direct paths
 on failed planning before device tests. Sequential CPU gates below may be

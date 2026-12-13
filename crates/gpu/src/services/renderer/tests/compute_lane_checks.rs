@@ -73,3 +73,62 @@ fn one_coordinate_can_recover_after_planning_and_a_plane_are_refused() {
     assert!(select(&mut state, &plane, &memory).is_err());
     assert_eq!(select(&mut state, &line, &memory).unwrap(), fresh);
 }
+
+#[test]
+fn an_unresolved_image_after_a_failed_plan_must_not_share_untyped_results() {
+    // Reaching definitions stop after 16 moves; the lane translator can
+    // still follow the unchanged register directly. Only a line has enough
+    // coordinates, so no successful 2D plan can supply the missing path.
+    let make = |kind| {
+        let (mut binary, _) = program(Source::S4, kind, TEXTURE);
+        binary.code.drain(4..8);
+        let mov = 0xbe84_0304u32.to_le_bytes(); // s_mov_b32 s4, s4
+        binary.code.splice(..0, mov.repeat(17));
+        binary
+    };
+    let (line, plane) = (make(8), make(9));
+    let reads = shader::dispatch_reads(&line, super::RESOURCES).unwrap();
+    let image = |r: &shader::DescriptorRead| matches!(r.kind, shader::DescriptorKind::Image { .. });
+    assert!(reads.iter().filter(|r| image(r)).any(|r| r.path.is_none()));
+    let unassumed = super::super::LaneFor::default().unassumed();
+    assert!(shader::compile_lane(&unassumed.binary(&line)).is_ok());
+    assert!(shader::compile_lane(&unassumed.binary(&plane)).is_err());
+    let memory = super::Memory(Vec::new());
+    for order in [[&line, &plane], [&plane, &line]] {
+        let mut state = LaneState::default();
+        for binary in order {
+            let error = select(&mut state, binary, &memory).unwrap_err();
+            assert_eq!(error, "unresolved lane image paths");
+        }
+        assert_eq!(state.modules.len(), 1, "cache only the failed plan");
+    }
+}
+
+#[test]
+fn discovery_error_does_not_enable_an_untyped_retry() {
+    let (mut binary, memory) = program(Source::S0, 9, TEXTURE);
+    binary.code = super::images::LOAD[0].to_le_bytes().to_vec(); // missing second word
+    assert!(shader::dispatch_reads(&binary, super::RESOURCES).is_err());
+    let mut state = LaneState::default();
+    let error = select(&mut state, &binary, &memory).unwrap_err();
+    assert_eq!(error, "unresolved lane image paths");
+    assert_eq!(state.modules.len(), 1);
+}
+
+#[test]
+fn repeated_failed_variants_leave_both_valid_entries_usable() {
+    for source in [Source::S0, Source::S4, Source::Table] {
+        let mut state = LaneState::default();
+        for kind in [9, 8, 9, 14, 14, 8, 9] {
+            let (binary, memory) = program(source, kind, TEXTURE);
+            let result = select(&mut state, &binary, &memory);
+            if kind == 14 {
+                assert!(result.unwrap_err().contains("type 14"));
+            } else {
+                assert_eq!(result.unwrap().descriptor[3] >> 28, kind);
+            }
+        }
+        assert_eq!(state.modules.len(), 4);
+        assert_eq!(state.modules.values().filter(|m| m.is_err()).count(), 1);
+    }
+}

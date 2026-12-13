@@ -7,6 +7,9 @@ use shader::{DispatchMemory, DispatchSize, ImageShape, OtherWork, Work};
 
 #[path = "compute_lane_checks.rs"]
 mod checks;
+#[cfg(target_os = "macos")]
+#[path = "compute_lane_device.rs"]
+mod device;
 
 #[allow(dead_code)]
 #[path = "../../../../../shader/tests/support/wave_images.rs"]
@@ -45,9 +48,11 @@ enum Source {
 
 fn program(source: Source, kind: u32, address: u64) -> (ShaderBinary, Memory) {
     let mut texture = images::texture(address);
-    texture[2] = images::SIDE - 1; // one row, valid for both shapes
+    texture[2] = 63; // one row of 64, valid for both shapes
     texture[3] = (texture[3] & 0x0fff_ffff) | (kind << 28);
     let mut code = images::image_program(&images::LOAD);
+    code[0] = 0x3602_00bf; // v1 = lane & 63
+    code[1] = 0x2c04_0086; // v2 = lane >> 6
     let mut user = vec![0; 14];
     let mut table = Vec::new();
     let output = [0x1000_0000, 0, 0x1000, 0x0002_4fac];
@@ -108,7 +113,7 @@ fn select(
                 continue;
             }
             Ok((module, key)) => (module, *key),
-            Err(error) => return Err(error.clone()),
+            Err(error) => return Err(error.to_owned()),
         };
         let run = LaneRun {
             module,
