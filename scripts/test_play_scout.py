@@ -146,6 +146,40 @@ class Scout(unittest.TestCase):
 
     @patch('play_supervise.discovering', return_value=False)
     @patch('play_supervise.enabled', return_value=True)
+    def test_indexed_only_in_exact_supervised_source_environment(self, enabled, discovery):
+        name = 'fl60-source-probe'
+        probe = play.load_scenarios()[name]
+        pad, miss = 'PSXRS_DIAG_PAD_READS=1', 'PSXRS_DIAG_SOURCE_MISS=1'
+        flag, bus = 'PSXRS_DRAW_LRU=1', 'PSXRS_GPU_BUS=02'
+        env = [pad, miss, flag, bus]
+        args = SimpleNamespace(scenario=name, save_snapshot='private', snapshot_sha256='a' * 64,
+                               bus='02', env=env)
+        check = play_preflight.unsupported
+        self.assertIsNone(check(args, probe))
+        for bad in [[pad, flag, bus], [miss, flag, bus], [flag, pad, miss, bus],
+                    [pad, miss, flag, flag, bus], [pad, miss, miss, flag, bus],
+                    [pad, miss, 'PSXRS_DRAW_LRU=0', bus], [pad, miss, flag + ' ', bus],
+                    [pad, miss, flag.lower(), bus], [pad, miss, 'OTHER=1', bus]]:
+            self.assertIsNotNone(check(SimpleNamespace(**{**vars(args), 'env': bad}), probe), bad)
+        for key, value in [('seconds', 361), ('bus', '04'), ('save_snapshot', None)]:
+            self.assertIsNotNone(check(SimpleNamespace(**{**vars(args), key: value}), probe))
+        self.assertIsNotNone(check(args, dict(probe, env=probe['env'] + [flag])))
+        self.assertIsNotNone(check(args, dict(probe, frames=False)))
+        discovery.return_value = True
+        self.assertIsNotNone(check(args, probe))
+        discovery.return_value = enabled.return_value = False
+        self.assertIsNotNone(check(args, probe))
+        enabled.return_value = True
+        args.scenario = 'fl60-restore-scout'
+        args.env = [pad, flag, bus]
+        self.assertIsNotNone(check(args, self.route))
+        plain = dict(self.route, steps=[])
+        self.assertIsNotNone(check(args, plain))
+        args.env = [bus]
+        self.assertIsNotNone(check(args, dict(plain, env=[flag])))
+
+    @patch('play_supervise.discovering', return_value=False)
+    @patch('play_supervise.enabled', return_value=True)
     def test_probe_settings_do_not_relax_scout(self, enabled, discovery):
         name = 'fl60-source-probe'
         probe = play.load_scenarios()[name]
