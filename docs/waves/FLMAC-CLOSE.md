@@ -71,3 +71,64 @@ the worker without acquiring host locks. Distinguish channel disconnect,
 timeout and write failure. Use socket pairs and a fake dispatcher to exercise
 no dequeue, blocked capture, abandoned reply and a subsequent independent
 request. Keep GPU/window/game work suspended.
+
+## One-time release and Mac window verification — 2026-12-12
+
+Docs/14:207–220 superseded the hold for this check at
+`57ed938adb3a439f53b4af81ed78813a7fa64b15` only. Release host build
+`cargo build --release --locked -p cli --bin psxrs-build` (600 s, PID 67760,
+load 3.03/3.29/3.97) exited 0 in 22.74 s. Used the existing CUSA00575 lift
+package. Preflight passed: manifest/image match, ten steps (five waits and
+five boot captures), no inherited PSXRS/VK variables, no competing player
+or GPU lock. Host and image SHA-256 before and after:
+
+* Host `6166802d89991627c1c5c6b038e2c6c326f72616e4fabb5f26ec3287d1738166`
+* Image `64595a30d816634a92c6ce5f507a6f72376099cd16ab88277b7284ea43534a35`
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py firstlight-smoke \
+  --seconds 120 --source /Users/chris/Projects/psxrs/target/FirstLight/FirstLight_data \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-close
+```
+
+`build/play/20261212-214747-flmac-close`, 120 + 60 s cleanup. Harness 68075,
+player 68076 (PPID and executable verified), event-driven log monitor 68088.
+Load 8.21/4.64/4.44, 27–31% sampled; screen sharing, WindowServer, Terminal
+and Chrome active. Apple M2 Ultra, patched MoltenVK `1.4.2 psxrs`, native
+AppKit window, lift backend. `player.out.txt` reports 84,187,845 cache bytes
+being loaded, no completion line; 0 pipelines and 0 wave pipelines read at
+boot in the closing summary. Driver cache acceptance unconfirmed.
+
+**Smoke failed, delayed detach observed.** 3/10 steps, 456 flips, 29.9 s.
+`game/run.log:66–68` records socket capture and publication of `001-boot.png`
+at front 12.29–12.34 s. 1920×1080, SHA-256
+`50a7d6d0a37553bf1c33adbbab9e1b312f08f24995a5d003903f414e0f408010`;
+sheet 1 shows the Sucker Punch logo. Last completed flip at spawn +18.137 s.
+Capture 002 requested at front 22.50 returned `no retained game frame` at
+25.50. Status still answered at frame 456. Stopped immediately; no retry.
+The 3 s duration is consistent with presenter contention, not proof of it.
+
+* `game/run.log:112–113`: monitor socket quit received and dispatched at
+  25.51; monitor received `quitting`. Harness recovery status at 26.01 went
+  unanswered during close; harness cleanup quit at 28.01 had no second
+  dispatch. `steps.jsonl` explicitly records capture not retried.
+* `player.out.txt:439–445`: final logged wave creation at Unix ms
+  1797130097778 (441.7 ms), then presentation stop and `presentation detached:
+  swapchain retired, surface destroyed` at Unix 1797130097.815. These lines
+  do not isolate which work consumed the close interval.
+* `game/run.log:116–118`: `presentation detached; closing window` at 29.28,
+  **3.77 s after quit dispatch**, then `psxrs shell closed` at 29.29 and
+  a broken-pipe reply. `macos/window.rs:49–51` calls `window.close()` after
+  the loop returns. The worker's detach, front readiness and shell close
+  establish the Mac order. `report.md:65–69` reports G40 false because
+  `scripts/play_close.py` also requires the Windows `DestroyWindow returned`
+  marker; no automated G40 pass claimed.
+
+Player exit **0**, no forced termination or cleanup errors. Harness exit
+**1**: required capture failed, steps incomplete, 13 primitive-restart warnings
+and the capture error; zero skipped draws. Its cleanup quit reports `error:
+command timed out`, distinct from the acknowledged monitor quit. No logged
+device loss, reset or fatal detach failure. All four PIDs verified gone,
+lock absent. No second launch. This checks delayed close, not the cause or
+resolution of A2's unresponsive capture.

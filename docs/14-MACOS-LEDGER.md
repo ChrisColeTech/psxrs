@@ -204,6 +204,30 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+FLMAC-CLOSE result at `57ed938a`: release 67760 exit 0, lift smoke harness
+68075 exit 1 (capture 002 unavailable), player 68076 socket quit exit 0,
+monitor 68088 gone. Confirmed detach 3.77 s after quit, before shell close.
+A2 cause unresolved. Lead CPU reruns sequentially, 600 s each:
+`cargo test --locked -p front`, `cargo fmt --all --check`,
+`cargo clippy --all-targets -- -D warnings`.
+Lead reruns 68157 (49 passed), 68167 and 68170 exited 0. Capture 001 and
+both detach logs reviewed. All allocations below are closed.
+
+**FLMAC-CLOSE follow-up at 57ed938a**: prior CPU restriction superseded after
+A2 review; processes gone, no logged device loss. Sequential CPU release grant
+`cargo build --release --locked -p cli --bin psxrs-build` (600 s), then one
+M2 Ultra lift verification (harness and child only, 120 s + 60 s cleanup).
+Record PIDs and load in wave doc. Verify in-process capture, socket quit,
+detach log before window close and both exits. Stop on hang/loss/reset/freeze.
+No automatic retry. This checks closing, not reproduction of A2.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py firstlight-smoke \
+  --seconds 120 --source /Users/chris/Projects/psxrs/target/FirstLight/FirstLight_data \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-close
+```
+
 **FLMAC-CLOSE**: isolated Mac wave from `macos` 59a73c12, worktree
 `/Users/chris/Projects/psxrs-flmac-close`. All GPU/window/game work suspended
 after A2. CPU-only close decision and regression tests. Sequential 600 s per gate,
