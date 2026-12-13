@@ -18,6 +18,48 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-SAVE — post-walk checkpoint, owner request
+
+`wave-fl60-save` at `b2112135`, `D:\Projects\psxrs-fl60-save`.
+Find or create an isolated First Light post-walk save, restore a copy
+and prove controllable movement. Phase 1: existing evidence read-only,
+`scripts/play*` save handling and focused tests plus `docs/waves/FL60-SAVE.md`.
+No real profile, dump, package mutation or device permission. Subsequent
+bus 02 runs individually granted after preflight and exact command review.
+
+Lead staging: copied retained package to the save worktree's ignored
+`target/packages/fl60` (6558 files); no changes to original. Sole heavy
+gate for lead: build corrected `fd2a581f` CLI from `psxrs-fl60` via
+`cargo build --release -p cli --locked --target-dir ../psxrs-fl60-save/target/save-host`
+(1800 s). Relink only the staged copy using that CLI with
+`relink --outdir target/packages/fl60 -o FirstLight --machine` (900 s)
+after hash checks. No speed comparison or game launch under this gate.
+
+Build/relink passed. Host pair `ffc2bd0d`, manifest `ebe83ad2`, retained
+image `f3bb72d8`, runner source `34217976` and 6311 cache bins `b916ba51`.
+Conditional single save probe for SAVE agent only, if prior evidence
+yields no usable save: Windows lift CUSA00575 bus 02, isolated copy above,
+`PSXRS_FL60_SUPERVISE=1`, `py -B scripts/play.py fl60-save-probe
+--source target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --label post-walk-save`, 810 s outer.
+Use fl60-watch exact route through walk/prompt, pause with Options and
+capture menu, resume safely if possible. No unrelated menu selections.
+Active desktop, scoped awake, no owner game, verify GPU health, memory
+headroom and previous process exit first. Log supervisor/py/Python,
+player, lift and helper PIDs on arrival; only owned handles for cleanup.
+Stop on first missed status, 4 s inactivity, fault, loss or bad close.
+No automatic retry. Verify both GPUs, driver events, exit and save files.
+
+Preflight closed without launch: 02 free ~3 GiB vs ~6177 MiB additional
+used on the prior route. No owned game processes. Agent and lead each
+passed 147 harness tests on `1a0adcc9`; no savedata in 37 Windows roots.
+Studio's isolated E4b `0f2686ab` reached Options → SAVE DATA → Save Game
+at the Circle prompt. Initialize succeeded; Open `4tPhsP6FpDI` refused
+at `startup_dialogs.rs:175–180` before mount. Shared refusal independently
+confirmed in source, not reproduced live on Windows. Studio owns dialog
+implementation; Windows retains harness. Defer Windows launch until
+dialog support, memory headroom and a new grant. No usable seed yet.
+
 ### W-FL60-AUDIT — fresh Windows review, 2026-12-13
 
 Owner requests an evidence-based review before further fixes. Base `aa71eb45`
