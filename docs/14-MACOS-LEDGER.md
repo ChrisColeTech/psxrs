@@ -204,6 +204,13 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE E4b closed**: 29723 supervisor exit 1 on named guest stop,
+29736 lift player exit 0, socket quit and G40 passed, cache restored.
+At the post-walk Circle prompt, Options → Save Game led to a successful
+dialog initialization then `sceSaveDataDialogOpen` refusal (`4tPhsP6FpDI`,
+caller `0x140227e25`). Confirmed menu and trace independently. Seven searches,
+zero mounts or save files. No restore candidate; see `docs/waves/FLMAC-SAVE.md`.
+
 **FLMAC-SAVE E4b probe**: CPU gates closed (5 focused / 198 CLI passed).
 One unmeasured M2 Ultra lift launch, 720 s + 60 s cleanup. Agent owns
 player and single bounded supervisor/control issuer only. Use a new private
