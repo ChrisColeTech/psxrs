@@ -204,6 +204,19 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-STAGE-READS**: isolated from `4822b15a`, CPU only. Sequential 600 s
+per gate, one agent, no GPU, game or dump access. Plan and record PIDs in
+`docs/waves/FLMAC-STAGE-READS.md`. Verify differential behavior before speed.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib stage_second
+cargo test --release --locked -p gpu --lib stage_second -- --nocapture --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 Clock-stop warm verification closed: observer 97514 exit 0, harness 97515
 exit 1 (14 restart warnings), player 97516 exit 0. 136 steps, 88 captures,
 G40 passed, 0.23 s quit to close. Booth 14.563 FPS, burst 10.031 FPS.

@@ -72,6 +72,7 @@ fn stage(
     (base, kind): (u32, ShaderStage),
     modules: &mut Modules,
     memory: &dyn GuestAccess,
+    numbered: impl FnOnce(&Module, &[u32], &dyn GuestAccess) -> Result<second::Numbered, Error>,
 ) -> Result<Stage, Error> {
     let bound = stage_program(registers, base);
     if bound.address == 0 {
@@ -124,7 +125,7 @@ fn stage(
         !first.resources.untyped.is_empty(),
     );
     let numbers = match images {
-        true => second::numbered(&first, &user_data, memory)?,
+        true => numbered(&first, &user_data, memory)?,
         false => Default::default(),
     };
     let mut module = Arc::clone(&first);
@@ -184,7 +185,7 @@ pub(super) fn load(
     }
     // The draw's first reads: the ones it repeats are counted from here.
     measured::same_draw::draw_begins();
-    let mut load = |place| stage(registers, place, modules, memory);
+    let mut load = |place| stage(registers, place, modules, memory, second::numbered);
     let vertex = load((VERTEX_PROGRAM, ShaderStage::Vertex))?;
     let pixel = load((PIXEL_PROGRAM, ShaderStage::Pixel))?;
     let vertex_words = modules.link(&vertex.module, (0, false), &Some)?;
