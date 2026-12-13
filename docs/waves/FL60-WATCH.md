@@ -418,3 +418,97 @@ y=[540,810), pixels with all channels >200: A 031/032 531/440, B
 frames. No later shot or simultaneous 032 PrintWindow. Flag possible
 render artifact, not verified normal neon, persistence or watch causality.
 Movement remains visible; visual correctness at B's endpoint is open.
+
+## 22:44 — CPU-only generation investigation from dea7bc20
+
+Trace actual landing and worker paths, proof/queued restrictions and
+stream locking. Exercise the production placement decision across
+retirement and rollover without Vulkan. If reachable, plan once under
+the recording guard after opening the real generation; keep imports
+outside it. Check reuse, failed retirement, alias and allocation
+behavior, targeted GPU CPU tests, formatting, Clippy and style.
+
+### 22:53 — fb15232e: one flight guard for lane selection and recording
+
+**Correction to the proposed interleaving:** a pending EOP write
+directly overlapping the next lane read is not a good witness.
+`renderer/compute_lane_run.rs` calls `compute_lane_labels::land_reached`
+before the platform run. It queues eligible proven labels or lands
+them via `sections_for` (including a 256-byte margin). A queued label
+does not call `before_host` again on landing. No-proof writes settle
+synchronously. Bind work drains before dispatch.
+
+**Reachable alternative, by call-site inspection:**
+
+1. With memory and events attached, lift `graphics/host_calls.rs:88`
+   starts `gpu-labels` via `land_as_done` before `submit_ahead`.
+   `executor/submission.rs` installs the renderer's shared wave flight.
+   The command thread and `executor/lander.rs::serve` are distinct.
+2. A lane reads L. An END_OF_PIPE word write to L then sends the
+   dispatches (`operation.rs:54–55,135–140`), not a retirement.
+   Unlike a CS_DONE word, this is not a `memory_queued` fast path.
+   `renderer/recorder.rs::send` returns a proof. `Ordered::push`
+   joins the previous sent proof; neither proof removes L from
+   `Writes::reads`. The lander can be scheduled later even when ready.
+3. Later deferred lanes in one open run, disjoint from L and not
+   requiring another settle, copy read-only X, then store four bytes
+   inside X via a different binding range. This is across dispatches,
+   not conflicting aliases within one dispatch. The narrower key
+   doesn't remove X. `Writes::touch` normally prevents reusing X.
+4. Between old `open_run()` and `copied_place()`, the ready nonqueued
+   label lands. `deferred_shared.rs::land` calls `before_host(L,4,true)`.
+   The **earlier** read of L is still tracked, so `Writes::reaches`
+   retires the whole stream, including the later store. On success
+   `wave_stream_retire.rs:108` resets Writes. No concurrent change to
+   the runner-owned Kept table is needed. The old lookup combined the
+   saved run number with cleared history, accepting stale scratch;
+   recording could then begin another run. The label never writes X.
+
+This path needs a retained hazard, asynchronous proven nonqueued
+landing, and the indicated scheduling gap. It is not a claim that
+either historical symptom encountered those conditions.
+
+**Fix and lock scope.** `kept::recording` takes the existing per-flight
+guard once, sends a full run first, calls `command()` once and passes
+that stream and command to `record`. Placement uses the actual
+`stream.opened` and `stream.writes` together. The guard covers final
+placement, validation, descriptor updates, copies, dispatch and hazard
+publication. No retry, second slot allocation, added wait or global
+lock. Prior set capacity/settlement logic and post-record send/settle
+remain outside. `follow`, `reach`, straddling imports, pipeline and
+set allocation precede the guard. `locate`/`spans` inspect existing
+mapping metadata; word slots copy prepared host words. No guest access,
+label queue/entries acquisition or recursive flight lock in added scope.
+The existing entries→flight landing order has no new reverse edge.
+Send/open errors return before placement. Failed waits still retain
+sent work per `retire_now`; no change to its error handling.
+
+**CPU verification**, Windows, bytecode off, no Vulkan/dump opt-ins.
+Cargo commands serial, 600 s limits except fmt 120 s:
+
+* `cargo test --locked -p gpu --lib landing_a_label_cannot_hide -- --nocapture`
+  67972→74308 red 101 on extracted split-lock order, 65776→65824
+  green 0. With rollover and failure controls added, replayed the
+  guard drop/reacquire between begin and placement in the production
+  coordinator: `cargo test --locked -p gpu --lib wave_run::lane::kept::tests --quiet`
+  30272→74188 red 101, 8 pass, only regression fails: run 7,
+  slot 16384, 260288 bytes returned despite the interior store.
+* Restored continuous guard. `cargo test --locked -p gpu --lib --quiet --
+  wave_run::lane wave_flight wave_stream::writes executor::lander
+  executor::deferred executor::tests::device_writes wave_order`
+  64612→64344 green 61 passed. Device-gated bodies skipped. Regression
+  runs the production guard/rollover coordinator, Writes and Kept
+  lookup. A scoped competing thread attempts retirement at the gap
+  and after unlock, without sleeps. CPU substitutes for driver
+  commands and successful retirement's history reset. Controls cover
+  full send before begin, failed send/open without handoff, same-run
+  reuse and unrelated write. Existing lander tests exercise proof
+  ordering and actual worker callback separately.
+* `cargo fmt -p gpu` 66716, `cargo fmt -p gpu --check` 66632,
+  `cargo clippy --locked -p gpu --all-targets -- -D warnings`
+  74672→70408, `cargo test --locked -p cli --test style --quiet`
+  74016→6348 (2 passed), `git diff --check` clean.
+
+No device execution, gameplay, speed, TDR or wedge result. Remaining
+device check: compare readback after the interior store against the
+fresh range with and without an intervening successful retirement.
