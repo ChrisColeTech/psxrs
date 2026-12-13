@@ -136,3 +136,158 @@ xcrun xctrace export --input "$T" --xpath '/trace-toc/run[@number="1"]/data/tabl
   not a scheduling change. No implementation grant here. Reject any later
   candidate on output/order mismatch, shifted waits or no repeatable matched
   wall and targeted-cost reduction. This trace is diagnostic, not a speed arm.
+
+## Measurement — `55a11739`, 2026-12-13
+
+**47 matched flips. Prioritize feeding the recorder and identifying one
+repeated fragment-heavy pass.** Rendering dominates both GPU cuts. Keep
+compute in contention: the planned depth-zero filter misses real dispatch
+IDs. No evidence for optimizing lane-image scans on this leg.
+
+### Ownership and outcome
+
+* One `build/play/20261213-032834-flmac-steady`, commands and limits above.
+  Preflight hashes matched, host/image/manifest matched again after exit.
+  All starting store payloads, lengths, versions, filenames and kind 3–5
+  keys checked; counts as required. `player.out.txt:354,368–391`: patched
+  MoltenVK 1.4.2 concurrent dispatch and chain render, 67,961,458 bytes
+  loaded in 140 ms, 5,233 modules and 1,244/397 pipelines in 1,055 ms.
+  363 bank handouts, 34 dispatch builds, 1,268 graphics worker builds,
+  zero draw builds, 91 translations / 47 ms over the **whole** route.
+* Observer **802 exit 0**, harness **803 exit 1**, owned player **804
+  exit 0**. Launch load 2.39/3.01/3.73, attach 5.85/4.44/4.10;
+  screen sharing, Chrome, WindowServer and Terminal active. Harness
+  25/23/22/23% at +344.6/354.8/365.3/375.6 s. After 031 file/reply,
+  forward pad, live frames and PID/parent/command recheck, profiler
+  **824 exit 0** (+347.596–383.291 observer s, 35.698 s including
+  finalization). No safety event, recovery, conditional sample or retry.
+* 136/136 steps, 88 captures, 1,828 statuses, 9,762 frame rows, 483
+  metrics records. Zero skipped draws. Harness failed solely on 14
+  primitive-restart warnings. Quit 2012, `DONE` at `14018de50` from
+  `140480f97` kind 4, backend status 0, no leak counts, guest log clean.
+  Worker stop and surface destruction +492.123 spawn s; socket quit
+  491.97 → acknowledged detach and shell closed 492.26 front s. Mac
+  G40 true in report and replay. Player gone +492.791, harness done
+  +558.016 observer s. Lock released; independent PID/lock checks clear.
+* TOC confirmed run 1 and all schemas; serial TOC/GPU/encoders/CPU
+  exports **890/902/904/906 exit 0**. Read-only Python PIDs 760, 919,
+  920, 924, 925, 939, 940, 977, 980, 993, 1009 exit 0. Analysis 922
+  exit 1 sorting mixed list/tuple intervals; normalized pairs and reran
+  offline. CPU counts below resolve frame references as well as stack
+  references (discard 977's unresolved stack breakdown).
+
+### Selection and skew
+
+Sheet 3: officer → booth → light, forward `pad-read` +345.843–357.894.
+Spawn Unix 1797150514.904459, CSV start 1797150516.363, trace start
+1797150864.215 (+349.310541), TOC 6.911666 s. First CPU/GPU player
+observations at trace +0.394559/0.395122; both extend past +6.90.
+031 reply to 033 request +347.302202–353.815124: 86 whole intervals;
+59 inside nominal trace, 54 after requiring both streams started. Drop
+seven overlapping 032 (+350.350979–350.778120), no other exclusions.
+Zero counted creates/translations; no slow-tail trimming. CSV 8215–8221
+and 8229–8268 give half-open trace windows **[0.397344,0.945708) and
+[1.478677,4.443207)** by consecutive flip ends (3 µs total difference
+from summed rounded intervals). Never bridge the capture hole.
+
+| Moving booth | n | FPS | mean / p50 / p95 / p99 ms |
+|---|---:|---:|---|
+| Matched trace | 47 | 13.379 | 74.742 / 74.750 / 87.162 / 88.463 |
+| Prior warm, same offsets from 031 reply, own capture removed | 50 | 14.334 | 69.766 / 70.960 / 75.149 / 82.471 |
+| This full 031–033 minus capture | 79 | 13.486 | 74.152 / 74.340 / 87.208 / 91.283 |
+
+Matched mean +7.1%; not a measure of profiler overhead alone. Different
+load and expanded warm store. Nearby 139/126-flip groups (`:2352–2357`,
+`:2425–2430`) show 32.31/35.12 ms Vulkan span union, 39.67/43.84 ms
+gaps, GPU state 7.0/7.8 of 15. Not Metal active intervals or exact cuts.
+
+### What occupied the device
+
+All XML references resolved. Synthetic PID/state/depth negatives, reference
+lookup, disjoint clipping, nested/adjacent unions and leave-one-out
+subtraction passed. Of 67,986 GPU rows, 30,297 selected PID 804 Active
+depth-zero rows match **22,237** distinct (command buffer, encoder) IDs
+and application labels, including clear suffixes. Union per class and
+exclusive = total minus union of all other classes, clipped to both
+windows. No unknown labels. Depth-zero vertex/fragment/compute channels
+6.39/11.46/7.57 ms; vertex/fragment overlap 0.061. Compute channel
+includes blits. All values below ms/flip.
+
+| Class | Depth 0 union / exclusive | All active depths union / exclusive |
+|---|---:|---:|
+| Begin rendering | 17.683 / 17.529 | 17.734 / 15.247 |
+| Dispatch | 2.569 / 2.568 | 7.161 / 6.709 |
+| Copy image | 3.859 / 3.855 | 4.072 / 3.997 |
+| Counter sampling | 1.010 / 0.895 | 1.053 / 0.398 |
+| Copy buffer | 0.027 / 0.027 | 0.032 / 0.024 |
+| Clear color | — / 0.043 | 2.453 / 0.043 |
+| **Player union / uncovered** | **25.228 / 49.514** | **29.604 / 45.139** |
+
+* Primary inter-class shared coverage 0.181; union 24.99/25.27 in
+  the two windows, always below elapsed. Sensitivity: 908/24/1 additional
+  rows at depths 1/2/3. Of 1,243 application dispatch encoders starting
+  inside the windows, 169 appear **only** at depth 1. Unioning all active
+  rows by ID/time (23,061 IDs) adds 4.376 ms, not their summed duration.
+  Dispatch-exclusive ≥3 ms on 17/47 vs 47/47 flips; render and image
+  copies qualify on 47/47 either way. Do not infer shader time from
+  nesting or count clear time twice. Other processes' depth-zero work
+  covers only 1.55/1.08 ms of the respective holes.
+* **One render encoder >2 ms in every selected flip**, 3.045–6.667,
+  median 4.749, mean 4.752 (fragment 4.473, vertex 0.279). Exclusive
+  4.705 primary, 2.436 with nested work included. Always between another
+  render and an image copy in the same buffer ignoring counter markers.
+  Example Metal frame 35, buffer 74553299452, encoder 74553299462.
+  5,023 depth-zero image copies between renders in-buffer cost 3.254
+  ms/flip. Neither a sea shader nor redundant self-copies proven.
+
+### Feed in parallel
+
+2,802 primary internal gaps ≥100 µs, 46.39 ms/flip; 41.98 after a
+counter marker. Ignoring those markers for **labels only**, render to
+render accounts for 22.70 ms. All-depth sensitivity: 2,673 gaps, 42.12
+ms, render to render 22.67. Of these, 3.88 ms stay inside one buffer.
+For cross-buffer gaps, intersect with the next buffer's first encoding
+start to last encoding end: 3.37 ms before, **22.69 during** (21.77
+recorder, 0.92 packet), 12.18 after. An encoding envelope includes
+pauses; end is not commit. Queue readiness and lost time remain unproven.
+
+13,403 Running samples, fixed 1 ms weights. Inclusive weighted ms/flip
+below; last column is sample **count** inside those 21.77 ms/flip of
+recorder-envelope gap intersections. No off-CPU durations or additive
+thread budget. Symbols include mutex syscalls, clocks and tracing.
+
+| Stack-verified role / TID | Total | Selected inclusive stacks | In intersection |
+|---|---:|---|---:|
+| Recorder `dbf051` | 44.79 | record_overlapped 39.83, objects 25.04, record draw 10.77, Textures::image 5.89 | 880; objects 586, image 151 |
+| Binds `dbf053` | 40.17 | bound::add 10.60, Recorder::record 7.51 | 956; add 249 |
+| Looks `dbf052` | 37.28 | DrawWords::prepare 8.83, LookBatch::batch 8.47 | 946; batch 215 |
+| Packet `dbf062` | 34.72 | stages::load 14.13, run_lane 4.32 | 621; load 326 |
+| Submit `dbf064` | 1.28 | vkQueueSubmit 0.74 | 1 |
+
+### Decision for the next grant
+
+1. **First code A/B: recorder single kept-texture hit.** 277 samples
+   under `Textures::image`, 166 with mutex symbols; 151 in the above
+   gap intersections (3.21 weighted ms/flip). `texture_room::index`
+   shares the map with looks. `render/textures.rs:77–97,125–136` sends
+   even one `Kept` through `texture_batch::images`: allocates a result
+   vector and locks for stamp/LRU, then `texture_room::make_room` locks
+   again even below budget. For one `Kept` under limit, retain
+   `uploads.release_done()?`, use counter, measurement and `kept_image`
+   identity check exactly once, return the existing Arc directly. Keep
+   batch path for new/over-limit cases. No skipped validation, shared
+   watch change, stale reinsertion or extra lock across driver calls.
+   Count actual eligible hits, allocations and lock acquisitions; test
+   replacement between lookup/use, eviction, stamp/LRU, last-owner
+   refusal and upload errors against original (`tests/kept_textures.rs`).
+   Reject if rare, contention just moves, or matched unprofiled wall/tails
+   and recorder cost don't improve. 5.89 ms is inclusive, not a saving.
+2. **Device follow-up:** correlate the repeated pass and surrounding
+   copies with bounded pass ordinals, target/write generations, pixel
+   hashes and actual copy extents before changing shaders or transfers.
+   Keep grouping; no per-dispatch split. Require exact mapping, output
+   parity and lower active union as well as wall. If readiness is still
+   ambiguous, join reservation/submit times to IDs before tuning holds.
+3. Lane-image scans do not clear the gate: two named packet samples,
+   zero `compile_lane`; inlining limits attribution. Defer. No new run
+   or implementation implied by this measurement.

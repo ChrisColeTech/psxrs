@@ -204,6 +204,12 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-STEADY closed:** observer 802 exit 0, harness 803 exit 1 (14 restart
+warnings), player 804 exit 0, profiler 824 and exports 890/902/904/906 exit 0.
+G40 passed. 47 whole moving booth intervals: 29.60 ms all-depth GPU coverage
+and 21.77 ms of recorder-envelope gap overlap per flip. `Textures::image`
+5.89 weighted ms inclusive; not a prediction of savings. See FLMAC-STEADY.md.
+
 **FLMAC-STEADY**: approved exact commands and limits in
 `docs/waves/FLMAC-STEADY.md` lines 56–106. One M2 Ultra `flmac-ramp` lift
 on retained host `7b41e337…` (not the stage optimization), 720 s + 60 s cleanup.
