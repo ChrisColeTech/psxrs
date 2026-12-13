@@ -3,7 +3,7 @@
 //! where they are, then for them.
 
 use os::GuestAccess;
-use shader::{BoundMemory, FetchedWord, UntypedFormat, WordPath};
+use shader::{BoundMemory, FetchedWord, ImageResource, UntypedFormat, WordPath};
 use shader::{DispatchInputs, DispatchModule, FetchedBuffer, ShaderBinary, TexelNumber};
 
 use super::stages::words_at;
@@ -23,14 +23,10 @@ pub(crate) fn uses_gds(module: &DispatchModule) -> bool {
 type Table = (WordPath, Vec<u32>);
 
 /// A T#'s type field, in its fourth word.
-const TYPE_FIELD: u32 = 0xf << 28;
+pub(super) const TYPE_FIELD: u32 = 0xf << 28;
 
-/// What a lane module is compiled for: its stored images' texel numbers, its untyped loads'
-/// formats (none: the planning one), and the T#s it reaches through tables (`None`: a
-/// planning compile that takes every image as 2D, `assume_2d_images`, to learn where they
-/// are; then each image's shape is its T#'s type, as a draw's), and the words of each
-/// formatted store's V# in a table (`DispatchModule::store_formats`, as a gfx10 dispatch's;
-/// none until the dispatch has looked).
+/// The inputs discovered by planning. `tables: None` assumes 2D to find image
+/// paths. Direct T# types are keyed separately, including on `unassumed`.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
 pub(crate) struct LaneFor {
     pub numbers: Vec<(u32, TexelNumber)>,
@@ -48,14 +44,10 @@ pub(crate) struct LaneFor {
 }
 
 impl LaneFor {
-    /// This with no T# assumed: what a planning compile falls back to when taking its images
-    /// as 2D is refused (an image read with fewer coordinates than a plane's), which serves a
-    /// program whose T#s are all in user data, where the compile reads them.
-    pub fn unassumed(self) -> Self {
-        Self {
-            tables: Some(Vec::new()),
-            ..self
-        }
+    /// Try the actual user descriptors when assuming 2D fails.
+    pub fn unassumed(mut self) -> Self {
+        self.tables = Some(Vec::new());
+        self
     }
 
     /// `binary` set up to be compiled for this.
@@ -73,10 +65,7 @@ impl LaneFor {
     }
 }
 
-/// For each binding the module loads constant dwords of (`DispatchModule::constant_reach`),
-/// the dwords the dispatch binds of it (its V#'s range), no more than those loads reach: a
-/// dispatch whose ranges cover the loads gives the same, so the module stays; a load past a
-/// shorter range stays guarded and reads 0, as the console's does.
+/// Limit known lengths to constant reach; loads beyond a short range stay guarded.
 pub(super) fn known_dwords(module: &DispatchModule, bindings: &[BoundMemory]) -> Vec<(u32, u32)> {
     let reach = module.constant_reach().into_iter();
     let bound = |binding: u32| bindings.iter().find(|it| it.binding == binding);
@@ -98,12 +87,33 @@ pub(super) fn degamma(inputs: &DispatchInputs<'_>) -> Vec<u32> {
     super::degamma::bindings(samplers, inputs.images.iter().copied())
 }
 
-/// The words of each T# the module reaches through a table, from guest memory, or why one
-/// can't be read. A T# reached from user data needs none: the compile reads it there. Only
-/// the type field is kept: it is all the compile reads (the image's shape,
-/// `translate/images.rs`), so a T# at another address or of another size needs no new
-/// module, as shadPS4 keys its permutations by the image's type (`specialization.h:26-60`;
-/// docs/waves/L1-GFX7.md H4).
+/// Direct user spans from the plan or, on refusal, shader analysis.
+/// One unknown image invalidates the set before caching `unassumed`.
+pub(super) fn direct_images(
+    plan: Option<&DispatchModule>,
+    binary: &ShaderBinary,
+    resources: u32,
+) -> Option<Vec<(usize, usize)>> {
+    let span = |path: &WordPath, count| {
+        let at = usize::from(path.register);
+        path.hops.is_empty().then_some((at, at + count))
+    };
+    if let Some(module) = plan {
+        let images = module.resources().images.iter();
+        let direct = |i: &ImageResource| span(&i.location, if i.short_descriptor { 4 } else { 8 });
+        return Some(images.filter_map(direct).collect());
+    }
+    let reads = shader::dispatch_reads(binary, resources).ok()?;
+    let mut paths = Vec::new();
+    for read in reads {
+        if matches!(read.kind, shader::DescriptorKind::Image { .. }) {
+            paths.extend(span(read.path.as_ref()?, read.kind.dwords()));
+        }
+    }
+    Some(paths)
+}
+
+/// Table T#s need their type field supplied to the compiler. Direct ones use user data.
 pub(super) fn image_tables(
     module: &DispatchModule,
     user: &[u32],
@@ -111,7 +121,7 @@ pub(super) fn image_tables(
 ) -> Result<Vec<Table>, String> {
     let images = module.resources().images.iter();
     let tabled = images.filter(|it| !it.location.hops.is_empty());
-    let words = |it: &shader::ImageResource| {
+    let words = |it: &ImageResource| {
         let count = if it.short_descriptor { 4 } else { 8 };
         let mut words = words_at(&it.location, user, guest, count)
             .map_err(|error| format!("the T# at {}: {error:?}", it.location))?;
@@ -123,8 +133,7 @@ pub(super) fn image_tables(
     tabled.map(words).collect()
 }
 
-/// Each untyped load's format, from word 3 of its V# (as a draw's, `stage_second.rs`), or why
-/// one has no rule.
+/// Each untyped load's format from word 3 of its V#.
 pub(super) fn untyped_formats(
     module: &DispatchModule,
     user: &[u32],
@@ -162,10 +171,7 @@ pub(crate) fn lane_ranges(module: &DispatchModule, inputs: &DispatchInputs<'_>) 
     ranges.collect()
 }
 
-/// Where a dispatch of `module` over `ranges` stores, as (address, bytes), for the draws that
-/// read guest memory as they run (`live_reads.rs`): none when one of its stores has no stored
-/// range of its own to name (a formatted store, or the Global Data Share with `gds`), which
-/// may then be anywhere.
+/// Store ranges for live reads; an unnamed store or GDS may write anywhere.
 pub(crate) fn lane_stores(
     module: &DispatchModule,
     ranges: &[LaneRange],

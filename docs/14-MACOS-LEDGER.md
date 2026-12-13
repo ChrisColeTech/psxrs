@@ -204,6 +204,51 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SPECIALIZATION verification closed**: 85838 build 0; 85959 observer 0,
+85960 harness 1 (14 restart warnings), 85961 lift player 0, G40 passed. All
+136 steps and 88 captures completed. Six prior refusals absent, six matching
+new 1D lane variants inferred, no unresolved-path refusals. No speedup claim:
+booth 13.879, burst 10.290 FPS. See FLMAC-SPECIALIZATION.md for limitations.
+
+**FLMAC-SPECIALIZATION lift verification**: CPU 7295 passed, 41 ignored.
+Three drivers each passed the three persistent-runner and seven image tests;
+all PIDs gone. Same agent, sequential CPU release build (600 s), then one
+M2 Ultra lift diagnostic (720 s + 60 s cleanup, harness, player and bounded
+observer). Verify v2 image, lock, cache class, load and matched landmarks.
+Follow FLMAC-CAPTURE recovery and safety rules, socket quit and verify PIDs;
+no automatic relaunch. Record evidence in FLMAC-SPECIALIZATION.md.
+
+```sh
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-specialization-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-SPECIALIZATION verification**: first CPU gates passed (11 focused,
+7289 GPU crate passed, 41 ignored). Same agent, review unresolved direct paths
+on failed planning before device tests. Sequential CPU gates below may be
+repeated for the fixture, 600 s each, Mac validator set throughout.
+M2 Ultra fixture grant, one foreground run per command per ICD, 600 s each,
+Cargo and its test child only. In order:
+`/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json`,
+`/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/MoltenVK_icd.json`,
+`/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json`.
+Record driver, actual test counts, load, PIDs and exits in wave doc. Check
+processes gone before advancing. Stop on failure, hang, reset, loss or freeze.
+No game grant or retry.
+
+```sh
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu --lib \
+  compute_lane::tests::device -- --test-threads=1
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu \
+  --test lane_path_images -- --test-threads=1
+```
+
 Warm capture replay closed: 82782 observer, 82783 harness exit 1 (14 restart
 warnings), 82784 socket quit 0; G40 passed, all gone. 136 steps, 88 captures.
 Six type-8 refusals persisted despite preload. See `docs/waves/FLMAC-CAPTURE.md`.

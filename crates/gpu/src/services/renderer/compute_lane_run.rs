@@ -57,6 +57,35 @@ pub(crate) enum Lane {
     Refused(String),
 }
 
+/// Resolve the descriptors that must agree before `lane_inputs` checks the module.
+pub(super) fn descriptors(
+    run: &LaneRun<'_>,
+    guest: &dyn GuestAccess,
+    read: &mut dyn FnMut(u64) -> Option<u32>,
+) -> Result<(Vec<shader::BoundMemory>, Option<LaneFor>), String> {
+    let module = run.module;
+    let formats = untyped_formats(module, run.user, guest)?;
+    // A planning module's images are 2D, which the dispatch's check would refuse: compiled
+    // for the T#s first, then for their texel numbers.
+    let tables = Some(image_tables(module, run.user, guest)?);
+    // A formatted store through a V# in a table: compiled for the words found there.
+    let reason = |e: shader::Error| e.to_string();
+    let stores = module.store_formats(run.user, read).map_err(reason)?;
+    let bindings = module.buffer_memory(run.user, read).map_err(reason)?;
+    // Its constant loads proven in range (`known_dwords`): compiled for what is known.
+    let lengths = known_dwords(module, &bindings);
+    let held = run.compiled;
+    let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
+    let again = ((&formats, &tables, &stores, &lengths) != compiled).then(|| LaneFor {
+        formats,
+        tables,
+        stores,
+        lengths,
+        ..held.clone()
+    });
+    Ok((bindings, again))
+}
+
 /// Runs `run` over guest memory. A render `device` is needed only for a module with images.
 pub(crate) fn run_lane(
     (runner, cache): (&mut WaveRunner, &mut TexelCache),
@@ -66,43 +95,17 @@ pub(crate) fn run_lane(
     before: super::live_reads::Before<'_>,
 ) -> Result<Lane, Error> {
     let module = run.module;
-    let formats = match untyped_formats(module, run.user, guest) {
-        Ok(formats) => formats,
-        Err(text) => return Ok(Lane::Refused(text)),
-    };
-    // A planning module's images are 2D, which the dispatch's check would refuse: compiled
-    // for the T#s first, then for their texel numbers.
-    let tables = match image_tables(module, run.user, guest) {
-        Ok(tables) => Some(tables),
-        Err(text) => return Ok(Lane::Refused(text)),
-    };
+    let held = run.compiled;
     let mut read = |address: u64| {
         let mut bytes = [0; 4];
         guest.read(address, &mut bytes).ok()?;
         Some(u32::from_le_bytes(bytes))
     };
-    // A formatted store through a V# in a table: compiled for the words found there.
-    let stores = match module.store_formats(run.user, &mut read) {
-        Ok(stores) => stores,
-        Err(error) => return Ok(Lane::Refused(error.to_string())),
+    let bindings = match descriptors(run, guest, &mut read) {
+        Ok((_, Some(next))) => return Ok(Lane::Again(next)),
+        Ok((bindings, None)) => bindings,
+        Err(text) => return Ok(Lane::Refused(text)),
     };
-    let bindings = match module.buffer_memory(run.user, &mut read) {
-        Ok(bindings) => bindings,
-        Err(error) => return Ok(Lane::Refused(error.to_string())),
-    };
-    // Its constant loads proven in range (`known_dwords`): compiled for what is known.
-    let lengths = known_dwords(module, &bindings);
-    let held = run.compiled;
-    let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
-    if (&formats, &tables, &stores, &lengths) != compiled {
-        return Ok(Lane::Again(LaneFor {
-            formats,
-            tables,
-            stores,
-            lengths,
-            ..held.clone()
-        }));
-    }
     let others = OtherWork {
         same_queue: Work::Known(Vec::new()),
         other_queues: Work::Known(Vec::new()),
@@ -127,12 +130,9 @@ pub(crate) fn run_lane(
     if (&numbers, &orders, &degamma) != (&held.numbers, &held.orders, &held.degamma) {
         return Ok(Lane::Again(LaneFor {
             numbers,
-            formats,
-            tables,
-            stores,
             orders,
             degamma,
-            lengths,
+            ..held.clone()
         }));
     }
     let ranges = lane_ranges(module, &inputs);

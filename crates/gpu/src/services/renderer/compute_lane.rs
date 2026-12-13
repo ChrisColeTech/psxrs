@@ -11,13 +11,12 @@ use std::sync::{Arc, OnceLock};
 
 use shader::{DispatchModule, ShaderBinary, compile_lane};
 
-use super::compute_lane_for::COMPILES;
+use super::compute_lane_for::{COMPILES, TYPE_FIELD, direct_images};
 use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use crate::model::Error;
 use crate::services::platform::{Compute, WaveRunner};
 
-/// The environment variable that sends every dispatch to the wave model.
 const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
 
 /// Whether the lane path is on: unless the wave model is forced (read once).
@@ -26,18 +25,53 @@ pub(super) fn wanted() -> bool {
     *ON.get_or_init(|| !std::env::var(SWITCH).is_ok_and(|it| it != "0"))
 }
 
-type Numbered = (Key, LaneFor);
+// Direct T# types follow the fixed path order for this program. Planning
+// assumes 2D; each subsequent lookup must use the current dispatch's types.
+type Numbered = (Key, LaneFor, Vec<Option<u32>>);
+type Module = (DispatchModule, u64);
+type Compiled = Result<Module, String>;
 
 /// The lane modules, by program, state and texel numbers, each with its pipeline's key.
 #[derive(Default)]
 pub(super) struct LaneState {
-    modules: HashMap<Numbered, Result<(DispatchModule, u64), String>>,
+    modules: HashMap<Numbered, Compiled>,
+    direct: HashMap<Key, Vec<(usize, usize)>>,
     /// What each program last ran compiled for: its next dispatch starts there, not planning.
     last: HashMap<Key, LaneFor>,
     told: HashSet<u64>,
 }
 
 impl LaneState {
+    fn module(
+        &mut self,
+        key: Key,
+        want: &LaneFor,
+        bin: &ShaderBinary,
+        doubles: bool,
+    ) -> Result<&Module, &str> {
+        let user = &bin.registers.user_sgprs;
+        let mut types = Vec::new();
+        if want.tables.is_some() {
+            let paths = self.direct.get(&key).ok_or("unresolved lane image paths")?;
+            let kind = |&(a, b): &(usize, usize)| user.get(a..b).map(|w| w[3] & TYPE_FIELD);
+            types.extend(paths.iter().map(kind));
+        }
+        self.modules
+            .entry((key, want.clone(), types))
+            .or_insert_with_key(|numbered| {
+                let result = compile(numbered, bin, doubles);
+                let plan = result.as_ref().ok().map(|p| &p.0);
+                if want.tables.is_none()
+                    && let Some(paths) = direct_images(plan, bin, key.2)
+                {
+                    self.direct.insert(key, paths);
+                }
+                result
+            })
+            .as_ref()
+            .map_err(String::as_str)
+    }
+
     fn tell(&mut self, hash: u64, text: &str) {
         if self.told.insert(hash) {
             eprintln!("lane path: program {hash:016x} goes to the wave model: {text}");
@@ -45,11 +79,7 @@ impl LaneState {
     }
 }
 
-fn compile(
-    wanted: &Numbered,
-    binary: &ShaderBinary,
-    doubles: bool,
-) -> Result<(DispatchModule, u64), String> {
+fn compile(wanted: &Numbered, binary: &ShaderBinary, doubles: bool) -> Compiled {
     let mut binary = wanted.1.binary(binary);
     binary.registers.doubles = doubles;
     let module = compile_lane(&binary).map_err(|error| error.to_string())?;
@@ -82,41 +112,28 @@ impl DispatchState {
                 .tell(hash, "guest memory isn't kept as sections here");
             return Ok(false);
         };
-        let DispatchState {
-            context,
-            compute,
-            texels,
-            lane,
-            runner,
-            wave_bank,
-            flight,
-            ..
-        } = self;
+        let (context, compute, texels) = (&self.context, &mut self.compute, &mut self.texels);
+        let (lane, runner) = (&mut self.lane, &mut self.runner);
         let runner = match runner {
             Some(runner) => runner,
             empty => {
-                let (bank, flight) = (wave_bank.clone(), Arc::clone(flight));
+                let (bank, flight) = (self.wave_bank.clone(), Arc::clone(&self.flight));
                 empty.insert(WaveRunner::create(Arc::clone(context), bank, flight)?)
             }
         };
-        // As the program last ran (its descriptors are checked against it), or planning; then
-        // compiled for the T#s' words and the untyped loads' formats, then for the texel
-        // numbers (`compute_lane_for.rs`).
+        // Recheck the last specialization, or start with a planning compile.
         let mut wanted = lane.last.get(key).cloned().unwrap_or_default();
         let doubles = context.supported.doubles;
         for _ in 0..=COMPILES {
-            let numbered = (*key, wanted.clone());
-            let compiled = lane.modules.entry(numbered.clone());
-            let compiled = compiled.or_insert_with(|| compile(&numbered, binary, doubles));
-            let (module, module_key) = match compiled {
-                Ok((module, module_key)) => (&*module, *module_key),
+            let (module, module_key) = match lane.module(*key, &wanted, binary, doubles) {
+                Ok((module, module_key)) => (module, *module_key),
                 // A planning compile its 2D images refuse: compiled for no T# assumed instead.
                 Err(_) if wanted.tables.is_none() => {
                     wanted = wanted.unassumed();
                     continue;
                 }
                 Err(refusal) => {
-                    let text = refusal.clone();
+                    let text = refusal.to_owned();
                     lane.tell(hash, &text);
                     return Ok(false);
                 }
@@ -175,3 +192,7 @@ impl DispatchState {
         Ok(false)
     }
 }
+
+#[cfg(test)]
+#[path = "tests/compute_lane.rs"]
+mod tests;
