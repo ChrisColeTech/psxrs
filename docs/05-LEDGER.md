@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`6fffa87c`: warm-02 closed. Reached grounded Evade the Police; ramp
+522.881 ms max. Lead verified two city gaps 4316.547 / 6277.091 ms,
+21 / 33 dispatch completions (3650.7 / 5855.9 ms). Guard stopped at
+bench. Last command received LRight~3; late file append not delivered.
+Player 82064 and lift 81208 gone, harness 1. New **single** warmed
+02 bench scout as below, `--seconds 900 --label city-bench-03` (990 s
+outer), pinned replay `62850a82`, 7691 bins `240f06df`, pipeline
+`969f537f`. Preserve both earlier runs. Same watch/health/guard rules.
+Require fresh advancing status, no stop or stale queue and verified live
+player before each operator submission. Do not enqueue into a freeze.
+Compare actual landmarks, warm builds and any new stalls. No retries.
+
 `876dcd14`: city-route-01 closed, player 62852/lift 86424 exit 0,
 harness 1, guard at aerial ramp. Lead verified 2182.9 and 2025.6 ms
 dispatch builds around 4470.219 ms gap, not proof of sole cause.
