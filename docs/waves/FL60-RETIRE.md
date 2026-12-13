@@ -1342,3 +1342,124 @@ aggregate match prior pins. No Rust build, relink or gameplay.
 The player's actual response within 120 ms is unknown. Recommend
 fresh strict B qualification on 02 after review, same pins and
 power/session controls; do not assume it will clear the intro.
+
+### 06:00 Dec 13 — retry2 at `60a03ee5`: 02 B and 04 A1 clean, 04 B1 device lost
+
+Lead reviewed supervisor, 156 independent play tests. Execute retained
+plan `c96a9e80`, exact pins in Retained arm protocol. `PYTHONDONTWRITEBYTECODE=1`,
+no inherited PSXRS switches. For each row, one 810 s outer covering:
+
+1. `target/fl60-looks-{B,A,B}.exe relink --outdir target/packages/fl60
+   -o FirstLight --machine`, exit 0 each.
+2. `PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+   target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+   --bus BUS --seconds 720 --label looks-ARM-retry2`.
+
+Verified retained executable, packaged host and headless runner,
+image, runner.c, manifest, pipeline and aggregate cache (6311 files)
+before/after relink, before launch and after run. B→B, B→A, A→B.
+run.json host/image/manifest match. Shared switches Vulkan, lift
+progress, WHERE=10, bus and frame CSV; frames ahead off, no diagnostics
+or discovery. Session 1 rdp-tcp#7 active, WTS and input desktop
+checked, nonblank PID-owned 200×48 `PrintWindow` probe each time.
+Supervising thread set 0x80000001 (previous 0x80000000) and cleared
+in finally with 0x80000000 (previous 0x80000001) on the same thread
+each time, including failed B1. No display request or power changes.
+
+`build/play/20261213-HHMMSS-looks-ARM-retry2`, matching supervisor
+logs `target/looks-ARM-retry2.out`. PIDs in order:
+
+| ARM / bus / HHMMSS | supervisor (+conhost) / thread | probe / relink | py → Python → player → image (+conhost) | outer s |
+|---|---|---|---|---:|
+| qual-b / 02 / 060019 |61004 (+70472) / 55208|68248 / 69840|75640→76292→58588→75444 (+76048)|449.61|
+| a1 / 04 / 060813 |73320 (+71624) / 60376|76384 / 74392|48936→75960→76412→67176 (+77632)|442.95|
+| b1 / 04 / 061555 |74132 (+72356) / 71844|44828 / 64260|58624→74500→65580→67844 (+74100)|38.67|
+
+Cache helpers 65316/75820/76132/70380, 57016/73204/23596/31932,
+75264/73200/73588 and post-failure shell 76564→64304. Checks
+before advancing: recorded processes gone (65316 reused by a later
+py process, also gone), controllers code 0, no new 42/153/4101
+through A1. PCI bus confirmed each by log and nvidia-smi +1.4 s.
+02 Chrome only; 04 WebView2, NVIDIA Overlay, GitHub Desktop, Search,
+Explorer, shell, input, settings and Claude on both starts. No game
+beside the player. Start MiB / GPU % 138/0, 1003/0, 1093/7.
+Whole-run CPU low/mean/high % 11/21.2/26, 10/20.7/29, 14/15/16.
+
+**Capture boundary.** Offline `py -` 62336: no pre-shot poll
+triggered in any arm. Minimum remaining budget at logged shot
+actions 2.79/3.10/1.86 s respectively; B1 stopped on a fatal
+signature, not the progress timer. All queued 3888 modules read,
+910 graphics and 337 wave pipelines (414/417/407 ms); sole in-frame
+wave creation each near +19 s (0.3/0.4/0.3 ms).
+
+**Clean runs.** Qual / A1: 406.6/401.6 s, 58/58, 32 game captures
+and three PID-owned window captures each; quit, harness/player/lift
+0, DestroyWindow succeeded, no runtime faults, leaks or cleanup
+errors, F6 paired 8916/9427, unpaired zero. `PrintWindow` helpers
+72408/71648/68008 HWND 985708 and 63952/72896/66496 HWND 21367102
+at 027/029/031. Offline Python 71060/64312 reviewed logs, cache
+pairs (337 validated, none new) and generated legs.jpg. Visually
+checked both: 027/028 left-stick prompt at booth, 029/030 translated
+view with Circle prompt, 031/032 green canoe rack and ESCAPE DOCKS.
+Animation, glare and neon decay vary. Right stick neutral. Front
+LUp press→release 363.03→375.01 / 358.65→370.68, Circle+LUp
+386.19→398.19 / 381.49→393.48, both released.
+
+Capture-free seconds 2–11 after acknowledgements (`play_fl60_legs`).
+Complete guest intervals, front metrics shown counts over their own
+span. Zero module/pipeline creation in all four cuts. **Different
+buses: these are individual observations, not a pair.**
+
+| Arm / cut s | guest n/FPS | p50/p95/p99 ms | shown n/s/FPS | looks / batch waits ms per flip |
+|---|---|---|---|---|
+| 02 B walk 365.11–374.11 |161/18.071|55.675/59.066/62.988|129/7.2/17.917|15.163/5.647|
+| 02 B neon 388.27–397.27 |73/8.213|114.022/204.425/266.816|56/7.1/7.887|20.386/10.007|
+| 04 A1 walk 360.73–369.73 |177/19.759|51.625/55.361/57.675|142/7.1/20.000|20.375/6.685|
+| 04 A1 neon 383.56–392.56 |83/9.337|99.730/175.855/236.142|64/7.1/9.014|25.292/10.080|
+
+In row order: submits/flip 2.14/7.79/2.09/7.76; descriptor bytes
+per flip 1401064/2045943/1430697/2058712. In-cut CPU/GPU samples
+24/36, 23/49, 26/38, 22/49 %. Offline Python 74088: overlapping
+renderer groups ending +371.58/401.69/371.51/391.54 s had
+10.206/7.011/6.268/6.681 ms bind wait per present. These are wider
+groups, not direct lock measurements. No movement observer added.
+
+**B1 stop.** 29.4 s, 1/58. 04 4187 MiB 60% at +20.4 s.
+Accepted presents 596 through +23.39. Intro shot requested +23.64,
+no capture completed. Guard reported device lost +24.2; capture
+and quit pipe closed (109), cleanup quit deadline, harness/player
+1/1. `player.out.txt:319–323,997–1001`: Vulkan fence wait −4,
+IP unknown 0x201795880 precision 0x10, device write V#1
+0x868020000, draw command buffer 6 word 1314 DrawIndex2 not run.
+Fatal queue submit −4, submitted owners retained until exit.
+
+Loss ring 9900–9910. 9907 has 68 bindings of 929b8015, 9908
+d7fe6238 ×4 (ready **or failed**, not completion proof), 9909/9910
+13/5 draw bindings. Offline Python 30164 compared last four against
+`20261212-223551-watch-a1` queues 16817–16820, predating the push
+change. All 38 printed lane/draw binding rows identical after
+stripping whitespace at ends and replacing `pipeline 0x[0-9a-f]+`
+with `pipeline` (LF join, SHA256
+`dfe0f17b5874702eecfc6946e50fa68e8d031434501a982e4db898beb7524322`).
+Recurring signature, not proof of faulting instruction, resource
+identity or cause. Different IP and unexecuted word from WATCH.
+
+System 153 records 11851–11853 Video11 GPUID 400 at 06:16:19,
+4101 record 11854 driver recovered 06:16:20, Application 1001
+12490/12491 LiveKernelEvent 141. At 06:16:39 all owned processes
+gone, session active, both 5090s driver 616.92 responsive, controller
+codes 0, 02/04 48/1081 MiB at 7% each. B pins and full warm cache
+intact. **No retry, A2/B2 not launched. No same-bus delta.**
+
+Preserved SHA256 player.out.txt / report.json in arm order,
+then B1 game/lift-run.log, steps.jsonl and frames.csv:
+
+    FEFE24D95FFDE9E6FF34EA08A43B75FDA4CCFCD17F7BD7B5295D97FDCFCDCDA4
+    7314F0AC066D35EFDEFB8B53F31F108B22BBD774668E3A52EA9AFAA0C3B6B63D
+    7AA324412191AB60211C4474F0C8E0D9B64DB1DA610060C5DBBF51C3DE1F6890
+    DB40DC4E202064426C9181DAB7DFAE3775A4AC2B340F4A8B2B54FF8CCCCCFF98
+    379FEF500D28072CDABA700ECB42F3EFB32CC0FFA19584E28CF9A4E384F394B6
+    157888AB0F897FD596B9A7973FE4680A92D5BA35F444E8C2B9829C3A4F25E4D2
+    A5816734601037CA1EF2D94515B0A5C451D0857052DEFE65FDC41921334B1BBC
+    366A980D26298217EE0FEED89BB31EC824CB853ABE4624D20F771781188978F6
+    52CD00D13F414675DE578C8096FD51C2C9C445062E540E8432C9448D1092FD78
