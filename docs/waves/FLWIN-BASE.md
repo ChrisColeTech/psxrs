@@ -953,3 +953,62 @@ accepted presents, fatal, hang, reset or freeze stops the run. No blind retries.
   even on old proxies. Empty replacement result is separate from original
   failure. No extra lock under the fence; missing observations unknown.
   183605 has logs and captures but no replayable command/input trace.
+
+### 19:16 — fl60-loss-check, lift, grant 1 blocked
+
+* D: 934.7 GiB available, rustc 1.99.0, no inherited PSXRS variables.
+  `a6d94668` E0 `cargo build --release -p cli --locked` 64324 → 68952
+  (1800 s, 24.01 s, exit 0). `target/release/psxrs-build.exe relink --outdir
+  target/packages/fl60 -o FirstLight --machine` 68016 → 70616 (900 s, exit 0).
+  Route test only dirty by relink. No runner rebuild needed. CLI/player
+  8a7010cb32b47cbe3c72ee0b93b6edff25f78fa390c9cf465221bf412a198003;
+  same image e2b6b547f427…, manifest 0209994545a7… now names new runner hash.
+* Above grant 1 exact command, `@base` relative to worktree, both harness
+  flags 1, frames ahead off, no host-sync flag. `build/play/20261212-191400-fl60-loss-check`.
+  65616 → py 68868 → python 69544 → FirstLight 62568 → lift-image 59328
+  and conhost 68960. 5090 bus 02 driver 616.92, Chrome 32428/35696, 97 MiB
+  0% before, log + nvidia-smi confirmed at 1.4 s. No concurrent heavy job.
+  Load samples 8/12/11%; 20.4 s 3141 MiB 5%. Unfocused, dropped inputs.
+* **Not cutoff**. 559 frames, 1/175 steps, no input, no successful capture.
+  Last running status front 23.28, first capture requested 23.59 harness.
+  Supervisor tripped device lost, quit broken pipe at 25.2 s, cleanup quit
+  deadline, player and harness 1/1, 30.4 s. No verified detach. System
+  nvlddmkm 153 record 11788 GPUID 200 19:14:25.515, Display 4101 record
+  11789 recovery 19:14:26.593. All PIDs gone; both 5090s responsive,
+  Windows codes 0, 02 back to 96 MiB/0%/225 MHz. No second launch.
+  SHA256 preserved, player.out.txt, game/lift-run.log, report.json respectively:
+  `1B675F872AC7625C1ABBEFC39CB0A6ECD3556A95BE8E59320BD2CC5A7FBE2086`,
+  `0A065EAB3C7B5EA9534D7B3E56C11E3A561781D83FFF27D10CB70EF52E9FC653`,
+  `C231988A822319DB4D65A9C46C1C38A1855179E598E74AF757A6E9CD06367815`.
+* Output 320–326, 875–1334: unknown IP 0x20107a920 precision 0x10;
+  122 cumulative probe misses. 7779 last observed successful wait.
+  7780–88 unobserved (7788 68 binds, tail includes 929b8015).
+  **7789 queue accepted, fence 0x42281b92dd0/81 wait failed**, d7fe6238
+  ×4 [2,1,1]. 7790 and 7791 both accepted, completion unobserved. Later
+  fatal queue submit -4 not attributable to either accepted call. 7790
+  fence 0x42282371610/943 unobserved after /941 and /942 signalled.
+  13 binds but 16 snapshots: ten skinned draws including previously
+  invisible 10692/3435/11979 repeats. 7791 five binds, 16 snapshots.
+  32/32 and 25/25 retained stream reaches inside respectively. No
+  preflight rejection. No proof of shader addressing, timing or culprit.
+* PM4 word 3261 command 6 0x84a6c2000 V#7 [848022000,869e20000)
+  overlaps 38 sampled nonzero stores from 7785–89 including all four
+  492-byte stores of 7789. `deferred::sections_for` can return None on
+  failed landing; `bound.rs` falls through to copied read refused above
+  256 MiB. Consistent with FLWIN-REF:1509, not proof of a bad descriptor.
+  F6 confirmed in title: thread 17 mutex 848011380 EDEADLK 1402fc049 →
+  release 1402fc078 → EPERM 1402fe21b, sampled count at least 256.
+* Prepared `fl60-center` only. 274 s nominal to neutral, after historical
+  259 s Windows HUD, retain 019→020 dwell and 030 settled, 031–033 during
+  isolated LUp, 034 after release. `py -m unittest discover -s scripts -p
+  test_play_fl60.py` 67536 → 61480 red missing scenario; `test_play*.py`
+  61980 → 62516 green 135 (60 s each). No Windows walk, screenshot or FPS claim.
+* **Review proposal, not run:** same package/supervision, one 60 s
+  `py scripts/play.py firstlight-play @base --bus 02 --seconds 60
+  --env PSXRS_DIAG_FLIGHT=1 --env PSXRS_DIAG_LANE_TIMES=1 --label fl60-lane-isolate`
+  (150 s outer, same stop conditions, no retry). `compute_lane_run.rs`
+  disables deferral; `wave_lane.rs` settles before and after each lane.
+  Failure before draw acceptance narrows the window; successful lane waits
+  followed by loss instead narrow the later queue interval. Different
+  batching, scratch reuse and timing confound a clean result. Slow startup
+  missing the transition is inconclusive. Grants 2/3 prerequisites unmet.

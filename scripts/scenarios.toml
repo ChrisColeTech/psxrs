@@ -308,6 +308,23 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "key a~12 ; 13", "shot key-left", "press LRight~12 ; 13", "shot pad-right",
          "key s~12 ; 13", "shot key-back"]
 
+[fl60-center]
+extends = "firstlight-stall"
+about = "Windows lift: settle the flashlight prompt, then isolate a 12 s walk past the pier booth"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped"]
+
 [fl60-control]
 extends = "firstlight-stall"
 about = "Windows lift: separate neutral, camera, movement and keyboard at the pier; inspect landmarks"

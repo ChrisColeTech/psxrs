@@ -5,6 +5,33 @@ import play
 
 
 class MovementProbe(unittest.TestCase):
+    def test_center_preserves_flashlight_dwell_and_isolates_forward_motion(self):
+        route = play.load_scenarios()['fl60-center']
+        self.assertEqual(route['backend'], 'lift')
+        self.assertTrue(route['frames'])
+        shots, clock, sticks = [], 0, []
+        for step, settle in play.expand(route['steps']):
+            verb, arg = step.split(' ', 1)
+            if verb == 'wait':
+                clock += float(arg)
+            elif verb == 'shot':
+                shots.append((arg, clock))
+            elif arg.startswith(('L', 'R')):
+                stick, duration = arg.split('~')
+                sticks.append((stick, clock, clock + float(duration)))
+            clock += settle
+        self.assertEqual(shots[18][0], 'higher')
+        self.assertGreaterEqual(shots[19][1] - shots[18][1], 3)
+        self.assertEqual(shots[29][0], 'settled')
+        self.assertEqual([name for name, _, _ in sticks if name.startswith('L')], ['LUp'])
+        name, start, end = sticks[-1]
+        self.assertEqual(name, 'LUp')
+        self.assertAlmostEqual(end - start, 12)
+        self.assertGreaterEqual(start, shots[29][1])
+        self.assertTrue(all(start < t < end for _, t in shots[30:33]))
+        self.assertGreater(shots[33][1], end)
+        self.assertLess(clock, route['seconds'])
+
     def test_translation_has_neutral_and_camera_controls_and_an_isolated_reversal(self):
         route = play.load_scenarios()['fl60-control']
         self.assertEqual(route['backend'], 'lift')
