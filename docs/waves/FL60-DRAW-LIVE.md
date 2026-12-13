@@ -146,3 +146,191 @@ or pair. Next test under separate authorization: compare flashlight aim
 after 007 to successful routes and test whether a bounded, visually gated
 aim correction reaches the left-stick prompt. Guest input delivery alone
 does not prove target acquisition. No retry or speed inference.
+
+## Renewal after `bf8b94aa` — plan
+
+009 shows the reticle below/right of the flashlight; successful
+source-close-01 instead shows the officer and left-stick instruction.
+In `scripts/play_scout.py` and the `QuietRun` source-probe dispatch,
+allow up to four operator-selected right-stick cardinal pulses (0.08 or
+0.12 s) only at move, each bound to the latest picture and nonce.
+Require release, neutral status, guarded settle and a new picture before
+another decision. Keep the overall deadline and reserve route time.
+Test stale and queued commands, scope, limits, release/neutral failures
+and normal passage in focused `test_play_*` cases before the Python gate.
+Reverify existing assets, no rebuild. Renewed labels `draw-scan-02`,
+then `draw-index-02` only after clean qualified scan. Exclude tutorial.
+
+### Renewal outcome — both routes complete, walking loads unmatched
+
+**Indexed ran in title with complete diagnostics.** Both 009 pictures
+already showed the left-stick prompt. Zero corrections in either arm.
+Scan had 66 consecutive ≥1 MB walk flips; indexed had none in that
+cut. Do not attribute disappearance of the burst to the recency index:
+an exact LRU should not change misses on an identical reference stream.
+The strongest comparable high-load observation is later during the
+timed Circle hold, not proof of matching movement or frame gain.
+
+#### Code and gates
+
+`9dfd9043` on `wave-fl60-source-live` from `bf8b94aa`. Only guarded
+source-probe move accepts `aim move FILE NONCE RLeft~0.08` or the other
+seven exact cardinal/duration combinations instead of `ack move FILE
+NONCE`. Append one newline-terminated line to run-local `commands.txt`.
+The printed ack supplies FILE and NONCE. All prior lines must remain
+intact. Each correction checks neutral effective input, exact press,
+explicit axis release after the timed pulse and neutral status again;
+12 s supervised settle, recapture and fresh nonce. A correction never
+confirms movement. Fifth picture accepts only ack. Each decision has at
+most 35 s, bounded by the original deadline less 95 s for the route;
+require a further 24 s headroom before issuing a pulse.
+
+`py -B -m unittest discover -s scripts -p 'test_play_*.py'` (180 s),
+17:22:29–32 shell 80180 → 85888 exit 0, 179 passed. Seven synthetic
+`test_play_aim.py` cases: four directions with fresh proofs then Circle;
+fifth refused; stale proof; invalid/queued lines; scope/guard/reserve;
+missing press and refused release; missing neutral. Existing ordinary
+flow and timeout cases passed. No red run: scan-01 demonstrated the
+route failure. Recovery itself remains synthetic-only.
+
+Same Python policy, worktree and **exact scan command above** except
+`--label draw-scan-02`; second command substitutes `--label draw-index-02`
+and inserts `--env PSXRS_DRAW_LRU=1` immediately after
+`--env PSXRS_DIAG_SOURCE_MISS=1`. Both 360 s, 450 s outer, serial, no
+retry. `run.json` confirms both diagnostics and 02, indexed flag absent
+then `1`. No build or relink. All full pins in the table above matched
+before/after **each** arm including 6,327 bins, both packages, release,
+host pair, image, generated files, runner and manifest. Snapshot checks
+as above, including staged saves and markers. Verification helpers
+83936/86020 then 71668/68712. Scan exit, motion, full map coverage,
+clock and byte windows, shutdown edge and health checked before indexed.
+
+#### Custody and visual proof (Dec 13, UTC−05)
+
+Private `build/play/20261213-172352-draw-scan-02` and
+`build/play/20261213-172828-draw-index-02`; PID logs, supervisor output
+and previews under `D:\Projects\FL60-local\<label>`. No media committed.
+
+| Evidence | Scan | Indexed |
+|---|---|---|
+| Supervisor local time | 17:23:52–17:27:32 | 17:28:27–17:32:06 |
+| Shell (+console) → py → Python | 80580 (+85444) → 85468 → 85112 | 77728 (+83300) → 81908 → 78852 |
+| Player (+console) → lift | 76600 (+75224) → 81672 | 65316 (+85312) → 23332 |
+| Awake thread / report helpers | 72472 / 66852 | 82908 / 83176, 69524 |
+| PID-owned PrintWindow HWND | 21824822 | 14221814 |
+| Visual helpers in order | 83604, 86412, 80164, 80936, 84112 | 81672, 72628, 68580, 81760, 84508 |
+| Bus confirmed by log and nvidia-smi | +1.4 | +1.5 |
+| CPU %, 21 samples each | 7–33 mean 26.57 | 7–35 mean 27.05 |
+| Status replies / accepted presents | 849 / 11→5538 | 838 / 13→5333 |
+| Continue, pier, move, Circle confirmed s | 45.75, 76.53, 162.83, 195.17 | 45.17, 74.59, 160.34, 192.94 |
+| Walk ack / guest forward→neutral s | 162.86 / 162.800→174.786 | 160.41 / 160.365→172.365 |
+| Neon ack / guest Circle+forward→neutral s | 195.24 / 195.174→204.169 | 193.00 / 192.983→201.957 |
+| Harness duration / recovered 02 | 213.1 s / 76 MiB, 0% | 211.0 s / 75 MiB, 0% |
+
+Both: active RDP #7 session 1, Default desktop, no owner game, only
+Chrome 32428/35696 on 02 at preflight. Strict first missed status/4 s
+guard from +0.02. Same-thread awake set/restored (previous 0x80000000/
+0x80000001), supervision cleared. Harness, player and lift exit 0,
+21/21, 13 captures each, five cleanup releases each, quit acknowledged,
+presentation detached before DestroyWindow true, no reported leaks,
+faults or cleanup errors. Tracked trees gone (PID reuse includes 80164
+by Chrome and 81672 by a later preview). Both 5090s healthy code 0,
+no new System 42/153/4101/141. Both grants spent.
+
+Inspected both 1252×676 PrintWindow captures and 001 yellow Continue,
+003 flashlight instruction, 009 officer and left-stick instruction,
+010/011 advanced along lamps with Circle prompt, 012 dissipating neon
+and 013 neutral at the water gap by the net bin and green rack. Cross
+and all four original camera pulses reached guest; no extra input.
+Guest edges use `read_us`, not harness time. No in-hold captures;
+endpoints establish displacement, not uninterrupted travel.
+
+#### Coverage and reconciliation
+
+Offline helpers 86236/75900, 85172/66180, 35368/85752, 73844,
+85372/66076. SHA256 of private evidence:
+
+| File | Scan | Indexed |
+|---|---|---|
+| player.out.txt | `b0c553f0822cf66ddf7ecd34773f1d8e72a79395932cce7fe510b29a83fe889f` | `d4eb4ea40ffd82e6b98fbd4f407d2ea54ccfb08def9b8a2320f00935bc99452a` |
+| frames.csv | `236282e7ad4dbaaa4e2fed26fdb82d3ac8c92f0db72836c273e0411af61f934f` | `948c8cf847384c126efda9d3967acccd0618aa646bb187f1cd28c286f7dba15a` |
+| steps.jsonl | `7ad5a2539fdfb3ca06af64a2516838e1ad9e480c1747cd523d1fd71118da9529` | `b246489b686a2856234d6964f663b5d7f8eb82c8b239b22211833e85ff11c500` |
+
+One intact begin/end for each Draw/Fetch/Compute, contiguous seq,
+increasing 250 ms completion buckets, zero dropped or incomplete.
+No split lines: boundary/metrics preceded scan records and followed
+indexed records. Rows 121/71/53 vs 105/68/54. Unix span minus elapsed
+−300/0/0 ns vs +100/+500/+500 ns. Map coverage +0.9262…210.8785 vs
++0.9645…208.8688. Whole-stream absent 179,032 vs 121,548, evictions
+176,667 vs 119,183. No changed, failed validation, failed make or
+replacement in either. `play_frames.read/shift/select` shifts +1.115266
+and +1.142106 s. No builds in cuts; one wave creation each at startup.
+
+Full-stream byte equality **fails at the recording boundary**. Before
+Draw seq 118 scan and 102 indexed, cumulative CSV and loader bytes match
+exactly at 215,814,860 and 140,592,924 respectively. Last CSV ends
++210.743317 / +208.773972 inside the final Draw rows ending +210.876511 /
++208.866127. Excluding/including that row brackets CSV:
+223,626,332 ≤ 225,155,164 ≤ 226,711,156 and
+148,701,856 ≤ 150,146,092 ≤ 151,738,564. Excess 1,555,992 / 1,592,472 B
+is consistent with pending work, not individually assignable. No edits
+or invented flip. Both walk windows independently reconcile exactly.
+
+#### Workload-normalized results
+
+Whole intervals relative to press ack. Walk +2…11, low control +2…5.5,
+early neon +2…4.17. Exploratory held +6…8 **only** for high-load cost,
+not a movement cut. Bounds use first-to-last row spans wholly inside
+actual edges contracted 2 ms vs touching edges expanded 2 ms. All
+selected CSV byte totals fall within the corresponding envelopes.
+
+| Cut | Actual span s | Flips | CSV B | Loader B lower…upper | Draw evictions lower…upper |
+|---|---|---:|---:|---:|---:|
+| Scan walk | 164.876–173.844 | 151 | 79,528,912 | exact | 60,356 |
+| Index walk | 162.431–171.368 | 152 | 71,296 | exact | 66 |
+| Scan low | 164.876–168.314 | 60 | 82,184 | 46,096…88,832 | 44…72 |
+| Index low | 162.431–165.888 | 61 | 37,944 | 20,136…38,456 | 28…40 |
+| Scan burst | 168.797–172.786 | 66 | 79,026,840 | 76,653,064…79,418,416 | 58,082…60,264 |
+| Scan early neon | 197.309–199.253 | 17 | 183,400 | 130,320…246,344 | 80…164 |
+| Index early neon | 195.085–197.125 | 17 | 180,504 | 130,320…223,784 | 80…146 |
+| Scan held | 201.309–203.201 | 14 | 20,941,592 | 19,539,416…25,278,992 | 15,426…20,034 |
+| Index held | 199.037–200.975 | 14 | 20,761,568 | 19,353,800…25,045,592 | 14,918…19,734 |
+
+Walk Draw bytes 79,524,048 vs 67,712, Fetch 19 vs 14 loads, Compute
+zero. Quick returns 60,282 vs 38. Split +2…6 / +6…11: scan 67 flips
+497,920 B / 83 flips 77,841,128 B, indexed 68 flips 66,088 B / 83
+flips zero. One crossing flip omitted per split. Scan burst averaged
+1,197,376 B/flip. Indexed first ≥1 MB pair ended +173.032…173.110,
+after guest walk release. No indexed walk burst comparator.
+
+Elapsed ms per flip across all maps below; last column is **Draw only**
+µs per eviction for the touching set, in make / inclusive insertion /
+nested search order. Every Draw load in these sets evicted. Ratios of
+touching sums are estimates, not upper bounds on individual events.
+
+| Cut | Make ms/flip | Insert ms/flip | Search ms/flip | Draw µs/eviction |
+|---|---:|---:|---:|---|
+| Scan walk | 1.0051 | 3.2165 | 2.9631 | 2.512 / 8.047 / 7.413 |
+| Index walk | .00246 | .00064 | .00010 | 4.450 / 1.324 / .236 |
+| Scan low | .00392… .00562 | .00716… .01126 | .00615… .00981 | 4.082 / 9.332 / 8.172 |
+| Index low | .00209… .00303 | .00068… .00092 | .00011… .00017 | 4.235 / 1.360 / .253 |
+| Scan burst | 2.212…2.292 | 7.081…7.346 | 6.523…6.768 | 2.510 / 8.045 / 7.412 |
+| Scan early neon | .0442… .0791 | .0469… .0932 | .0393… .0788 | 5.876 / 9.442 / 8.165 |
+| Index early neon | .0338… .0583 | .0080… .0139 | .0013… .0021 | 4.627 / 1.384 / .242 |
+| Scan held | 2.794…3.643 | 8.870…11.524 | 8.168…10.603 | 2.521 / 8.051 / 7.409 |
+| Index held | 3.110…3.929 | .781…1.039 | .140… .187 | 2.764 / .734 / .133 |
+
+Held inner rows alone give Draw make/insert 2.511/8.048 vs 2.891/.730
+µs per eviction. Make did not shrink consistently. Widening to ±100 ms
+leaves whole walks and held Draw totals unchanged; indexed early neon
+upper rises to 212 evictions and .01915 ms/flip insertion. Do not infer
+exact onset from split rows. Scan search times only victim selection;
+indexed includes slot recycling. Both nest inside insertion. Neither
+captures hit refresh, nor isolates scheduling, observer or critical-path
+costs. No addition to Programs, no FPS conclusion.
+
+**Next falsifier:** replay one identical address/validation sequence
+through both policies and compare ordered victims and successful loader
+bytes, then measure full lookup cost including hits. The live pair shows
+lower insertion work under comparable held load, but the walk mismatch
+precludes a causal comparison or evidence of identical victim order.
