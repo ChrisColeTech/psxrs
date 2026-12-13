@@ -46,11 +46,14 @@ impl GuestAccess for View {
 
     fn write(&self, at: u64, bytes: &[u8]) -> Result<(), RegistryError> {
         assert_eq!(at, AT);
-        let protection = self.permissions.reported(at)?.unwrap();
+        let protection = self.permissions.reported(at)?.unwrap_or_default();
         if Protections::access(protection) & Protections::WRITE == 0 {
             return Err(RegistryError::new("test", "write", "guest read-only"));
         }
-        let value = u32::from_le_bytes(bytes.try_into().unwrap());
+        let word = bytes
+            .try_into()
+            .map_err(|_| RegistryError::new("test", "write", "not a word"))?;
+        let value = u32::from_le_bytes(word);
         self.words.words()[0].store(value, Ordering::Release);
         Ok(())
     }
@@ -73,7 +76,9 @@ impl Renderer for Device {
     }
 
     fn after_dispatches(&mut self, _: QueuedWrite) -> Result<bool, Error> {
-        panic!("no permission proof for a device write")
+        Err(Error::Driver(
+            "no permission proof for a device write".into(),
+        ))
     }
 
     fn guest_wrote(&mut self, range: Option<(u64, u64)>) {
