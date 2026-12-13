@@ -186,3 +186,18 @@ these straddle hold edges, not exact selector workloads.
    selector builds. Require repeatable improvement in guest and shown
    throughput and check p95/p99, faults and exit. WAIT-FL's displaced
    waits are a specific reason not to accept a smaller timer alone.
+
+## 23:30 follow-up plan — 0707d275
+
+Ledger follow-up. Static work only until lead releases the CPU slot.
+Under the existing retire switch classify ReleaseMem by raw data and
+interrupt selects (3 distinct), width/alignment, existing import coverage,
+deferred overlap and unbounded-read origin. Attach measured wait to the
+initiating class and observe subsequent dependencies, stating blind spots.
+No speculative mapping, landing, submission or changed ordering. Test
+decode, overlap, provenance, attribution and displacement boundaries.
+After explicit release: targeted GPU CPU gates, fmt, Clippy, style,
+release CLI and retained relink. Same strict 810 s plan command as above
+with `--label retire-release` once on 02. Recheck PIDs, health, movement,
+workload and complete buckets. Recommend a candidate only from measured
+coverage and dependency risk; otherwise use the larger alternate target.

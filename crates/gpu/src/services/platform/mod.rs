@@ -33,6 +33,8 @@ mod pipeline_cache;
 mod present;
 mod present_support;
 mod queue;
+#[path = "wave_release.rs"]
+pub(crate) mod release;
 mod render;
 mod resources;
 mod state;

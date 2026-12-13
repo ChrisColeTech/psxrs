@@ -121,6 +121,9 @@ impl DeviceWrites for WaveFlight {
             return Ok(());
         };
         if let Some(why) = stream.writes.reaches(address, length, write) {
+            if write && super::release::enabled() {
+                super::release::hazard(address, length, stream.follows(), &stream.writes);
+            }
             if length != u64::MAX {
                 let cause = if write { "host write" } else { "host read" };
                 super::wave_retire_causes::because_unless_named(cause);

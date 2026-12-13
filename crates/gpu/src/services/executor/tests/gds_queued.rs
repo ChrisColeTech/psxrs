@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use os::{GuestAccess, RegistryError};
 
-use crate::constants::opcodes::DMA_DATA;
+use crate::constants::opcodes::{DMA_DATA, RELEASE_MEMORY};
 use crate::services::executor::QueuedWrite;
 use crate::{Draw, Error, Executor, Flush, Registers, Renderer};
 
@@ -86,6 +86,29 @@ fn run(words: &[u32], takes: bool) -> (Device, Memory) {
     let mut executor = Executor::new().unwrap();
     executor.run(words, &memory, &mut device).unwrap();
     (device, memory)
+}
+
+#[test]
+fn release_interrupt_three_stays_a_host_store_without_an_event() {
+    let mut executor = Executor::new().unwrap();
+    let header = 0xc000_0000 | 5 << 16 | u32::from(RELEASE_MEMORY) << 8;
+    let mut device = Device {
+        takes: true,
+        ..Device::default()
+    };
+    for interrupt in 0..=3 {
+        let memory = Memory::default();
+        let control = 1 << 29 | interrupt << 24;
+        let words = [header, 0, control, 4, 1, 0x1234, 0];
+        executor.run(&words, &memory, &mut device).unwrap();
+        let events = executor.take_events();
+        assert_eq!(events.len(), usize::from(matches!(interrupt, 1 | 2)));
+        assert_eq!(
+            *memory.writes.lock().unwrap(),
+            [(0x1_0000_0004, vec![0x34, 0x12, 0, 0])]
+        );
+        assert!(device.queued.is_empty());
+    }
 }
 
 #[test]

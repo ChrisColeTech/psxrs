@@ -38,6 +38,23 @@ fn add(ordered: &Ordered<'_>, probe: &Arc<Probe>, at: u32, serial: u64, fails: b
 }
 
 #[test]
+fn release_snapshot_neither_waits_for_the_queue_nor_lands_a_label() {
+    let probe = Arc::new(Probe::default());
+    let ordered = Ordered::new(&*probe);
+    assert_eq!(ordered.deferred_at(4, 4), "empty");
+    add(&ordered, &probe, 8, 1, false);
+    assert_eq!(ordered.deferred_at(4, 4), "apart");
+    assert_eq!(ordered.deferred_at(4, 8), "overlap");
+    assert_eq!(ordered.deferred_at(11, 1), "overlap");
+    assert_eq!(ordered.deferred_at(12, 4), "apart");
+    assert_eq!(ordered.deferred_at(8, 0), "apart");
+    let held = ordered.queue.entries().unwrap();
+    assert_eq!(ordered.deferred_at(8, 4), "busy");
+    assert_eq!(held.len(), 1);
+    assert!(probe.0.lock().unwrap().is_empty());
+}
+
+#[test]
 fn overlap_read_and_watch_drain_only_the_required_ordered_prefix() {
     let probe = Arc::new(Probe::default());
     let ordered = Ordered::new(&*probe);

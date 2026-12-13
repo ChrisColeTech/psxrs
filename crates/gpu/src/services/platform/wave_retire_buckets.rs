@@ -26,6 +26,10 @@ pub(in crate::services::platform) struct Sample {
 }
 
 impl Observe for Sample {
+    fn clear_writes(&mut self, writes: &mut super::super::wave_stream::Writes) {
+        super::super::release::cleared(std::mem::take(writes));
+    }
+
     fn waited(&mut self, start: Instant) {
         self.wait += start.elapsed();
         self.waits += 1;
@@ -130,6 +134,9 @@ pub(in crate::services::platform) fn measure<T>(
     work: impl FnOnce(&mut Sample) -> Result<T, Error>,
 ) -> Result<T, Error> {
     let names = super::take();
+    if scope != Scope::Oldest {
+        super::super::release::full(names.1);
+    }
     let mut sample = Sample::default();
     let start = Instant::now();
     let result = work(&mut sample);
@@ -138,6 +145,9 @@ pub(in crate::services::platform) fn measure<T>(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis();
+    if names.0 == "ReleaseMem" {
+        super::super::release::measured(ms, names, sample.waits, sample.wait);
+    }
     BUCKET.with_borrow_mut(|bucket| {
         bucket
             .at(ms, scope, names)

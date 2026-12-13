@@ -33,6 +33,23 @@ fn poisoned() -> Error {
 }
 
 impl Shared {
+    /// Snapshot only. A landing may own the queue; never wait for it for diagnostics.
+    pub(super) fn snapshot(&self, address: u64, bytes: u64) -> &'static str {
+        let Ok(entries) = self.entries.try_lock() else {
+            return "busy";
+        };
+        if entries.is_empty() {
+            return "empty";
+        }
+        let hits = entries.iter().any(|e| {
+            e.length != 0
+                && bytes != 0
+                && e.address < address.saturating_add(bytes)
+                && address < e.address.saturating_add(e.length)
+        });
+        if hits { "overlap" } else { "apart" }
+    }
+
     pub fn entries(&self) -> Result<MutexGuard<'_, VecDeque<Entry>>, Error> {
         self.entries.lock().map_err(|_| poisoned())
     }
