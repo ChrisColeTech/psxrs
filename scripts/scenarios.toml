@@ -373,6 +373,32 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "(press RRight~0.10 ; 0.6 | shot return ; 3) * 3", "shot check ; 4",
          "press LUp~10 ; 2", "shot resume ; 4", "shot resume-mid ; 6", "shot final"]
 
+[flmac-speed]
+extends = "firstlight-stall"
+about = "Mac lift: follow flmac-center through the booth, hold Circle with forward, then sample walking, sustained light speed and steering"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped",
+         "press Circle+LUp~12 ; 1", "shot speed ; 3", "shot speed-mid ; 3", "shot speed-late ; 6",
+         "shot speed-stop ; 3", "shot neutral",
+         "key w~16 ; 1", "shot walk ; 5", "shot walk-mid ; 5", "shot walk-late ; 6", "shot rest",
+         "(press Circle+LUp~28 ; 1 | shot run ; 5 | shot run ; 5 | shot run ; 5 | shot run ; 5 | shot run ; 8 | shot coast) * 2",
+         "press Circle+L-0.45/1~12 ; 1", "shot steer ; 3", "shot steer-mid ; 3",
+         "shot steer-late ; 6", "shot steer-stop",
+         "press Circle+LUp~28 ; 1", "(shot onward ; 5) * 4", "shot onward ; 8", "shot coast",
+         "key w~16 ; 1", "shot resume ; 5", "shot resume-mid ; 5", "shot resume-late ; 6",
+         "shot final ; 4", "shot still"]
+
 [firstlight-turn]
 extends = "firstlight-stall"
 about = "firstlight-walk's route to the pier, then the two right-stick turns with a run of shots after each (the exposure settling as the flashlight leaves the view), then 30 s of standing still and a shot: no walk"

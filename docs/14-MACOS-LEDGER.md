@@ -280,6 +280,86 @@ Lead sequential CPU verification (600 s each): `cargo test --locked -p os`,
 Lead reruns 57841 (552 passed), 57997, 58000 all exit 0; Cargo emitted a translator
 manifest warning.
 
+**flmac-speed grant** (same agent, `5dca7741`, lift). CPU 600 s:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`.
+Then M2 Ultra once, 720 s + 60 s cleanup, harness and player only, PIDs in wave
+report. Same verified host/image, safety, lock and no-retry conditions as center.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-speed \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-speed \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+Closed: Python 58385 (116 passed, 4 skipped), harness 58450 exit 1, player
+58451 socket quit 0, both gone. Walking reproduced (14.40 FPS). Circle+LUp
+reached guest, then gfx7 f55227cd at 0x1b94 refused SMRD source 255 on both
+paths. No device loss observed. No relaunch. Windows informed.
+
+**SMRD investigation**: CPU only, same agent. Verify encoding, alignment and units
+before correction. Sequential 600 s per gate, PIDs in wave report:
+
+```sh
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader
+cargo fmt --all --check
+cargo clippy --locked -p shader --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+No GPU, window or dump access granted. Report any missing evidence before guessing.
+
+Closed CPU pass: shader 540 passed (58711), fmt 60482, clippy 60485 and release
+60547 exit 0. See wave report for negative control. Title bytes still unverified.
+
+**SMRD fixture grant**: same agent, CPU `cargo test --locked -p gpu --test lane_path
+--no-run` (600 s), then M2 Ultra, one foreground run per ICD in order below
+(600 s each, only cargo and its test child, record PIDs/exits in wave doc):
+
+1. `/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json`
+2. `/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/MoltenVK_icd.json`
+3. `/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json`
+
+```sh
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val \
+  cargo test --locked -p gpu --test lane_path smrd_literal_x4_reads_the_last_word \
+  -- --exact --test-threads=1
+```
+
+Verify one test actually ran, check PIDs gone before advancing. Stop on failure,
+hang, loss, reset or freeze; no retries. No game grant.
+
+Closed: no-run 60608, patched 60639/60640, SDK 60668/60670, KosmicKrisp
+60686/60687 exited 0, gone. Each driver passed both execution paths, including
+descriptor bounds, output guard and source integrity.
+
+**flmac-smrd**: one corrected-host diagnostic on M2 Ultra, lift, same agent.
+720 s + 60 s cleanup, harness and child only, PIDs in wave report. Verify host
+`0c17d360…`, unchanged image and patched ICD. Stop on first command failure,
+hang, device loss, reset or freeze. Socket quit and check PIDs gone. No retries.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-speed \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-smrd \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env 'PSXRS_DIAG_COMPUTE_DUMP={run}/compute'
+```
+
+Closed: 60718 exit 1 (14 restart warnings, guest halt), 60719 socket quit 0,
+both gone. Real f55227cd literal 264 dwords; passed the previous refusal, reached
+ESCAPE COPS. Walking 13.92 FPS, cold boat leg 6.00 FPS; no sustained route.
+152 dispatch-time pipeline creations (29.928 s summed); check persistence on repeat.
+Lead CPU checks, sequential 600 s each:
+`PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader -p gpu`,
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`.
+Lead checks 60982 (7241 passed, GPU opt-in off), 63269 and 63285 exited 0.
+Confirmed `c28000ff 00000108 bf8c007f` in the dump; reviewed captures 037–048.
+
 | Source | Open issue | Evidence needed |
 |---|---|---|
 | Baseline shots 019–024 | Walking unproven | Displacement beyond the flashlight tutorial |

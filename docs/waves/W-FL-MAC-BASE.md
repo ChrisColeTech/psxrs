@@ -625,7 +625,7 @@ are **Circle-prompt**, not walking: 241 flips, 3733 draws, 43.10 queue submits,
 37.14 ms covered, 45.92 idle, 36.80 before full, 39.12 looks ms per flip. No
 unmixed 10 s bucket fits the short confirmed movement bracket.
 
-### Next request — `flmac-speed`, not granted
+### `flmac-speed` — approved, `macos` 5dca7741
 
 Add one timed scenario before `firstlight-turn`. Replay `flmac-center` through
 034 including the first 12 s LUp. Replace the reverse with `press Circle+LUp~12 ; 1`,
@@ -635,4 +635,369 @@ effects, successive landmarks and the actual next objective; reject scoring if
 the look or Circle checkpoint is absent. Same host and image, no rebuild. Request
 the same 600 s Python gate, then the exact center command above with scenario
 and label both `flmac-speed`, one M2 Ultra lift run 720 + 60 s, harness and player
-only, same safety and cleanup. Keep moving, prompt and transition cuts separate.
+only, same safety and cleanup. Score only capture-bracketed active movement.
+`front/src/services/control/press.rs` parses each `+` word as an axis or button
+before applying any; `services/tests/press.rs` covers Cross+LUp with one timed
+release. Circle uses the same grammar (30 s maximum). Check actual combination
+and neutral writes. Follow the first hold with W, longer runs with checkpoints,
+a steering leg and a final keyboard leg. No new code or build needed.
+
+2026-12-12 CPU 600 s: `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`,
+PID 58385 exit 0 (120 tests, 4 skipped in 19.768 s, two socket ResourceWarnings).
+Lift preflight/expansion passed: first 62 expanded steps identical through shot
+034, all holds within 30 s, mid-hold and post-release order asserted. 105 steps,
+70 shots, nominal 493.8 s. Host, image, manifest output, patched driver and ICD
+hashes match center; no conflicting psxrs workload or lock seen. WindowServer,
+Terminal and Chrome active, load averages 4.31/4.34/4.13.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-speed \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-speed \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
+`build/play/20261212-184853-flmac-speed`, harness 58450, player 58451 (PPID
+and path verified). Patched MoltenVK 1.4.2 concurrent dispatch and chain render;
+trace active, initial state neutral and connected.
+
+### Speed result — first Circle dispatch blocked by gfx7 SMRD
+
+**Failed**. `report.md`: 63/105 steps, 34/70 captures, 396.9 s. Harness 58450
+exit 1; socket quit front 396.51 s, player 58451 exit 0. Both PIDs checked gone,
+no GPU lock, image hash unchanged. One launch; no relaunch. Harness load 9–31%
+(30–31% during walk), Metal compiler service and biomesyncd busy near Circle.
+
+* Reviewed sheets 1–3 and full 034: flashlight prompt 009–012, beam drops at 020,
+  left-stick instruction 023–030, pass the person, booth and cabinet 031–033,
+  “PRESS AND HOLD ○ TO RUN AT LIGHT SPEED” 034. First LUp written at harness
+  345.844 s and neutral at 357.817 (169 held writes). **Only scored movement:**
+  031 reply to 033 request, 347.24–353.77 s, `frames.csv` shift +1.378184 s,
+  whole intervals, captures included. 93 flips, **14.40 FPS**, nearest-rank
+  median/p95/p99 70.74/75.29/77.08 ms (center: 14.40 FPS, 94 flips). No clean
+  10 s GPU bucket fits. No light-speed or follow-on FPS can be inferred.
+* `steps.jsonl:1607`: `pressed Circle+left stick y 0` at 360.75. In
+  `player.out.txt:2110,2161,2168`, `scePadReadState` writes 8605–8607 all show
+  `buttons=0x2000 left=128,0 right=128,128 connected=1`, skipped 0. First write
+  360.759 s (unix_ms/1000 − 1797119333.476816), 12.642 ms after sample; last
+  366.139 s. `game/run.log:1558` timed Circle release at front 372.67;
+  `steps.jsonl:1681` cleanup acknowledges both released. **No subsequent guest
+  read**, so guest neutral after this combination is unverified.
+* Final CSV intervals 5293.262 and 83.260 ms, last ends 366.221 s; front stops
+  advancing at frame 8605. Capture 035 reported no retained frame twice. Control
+  continued responding during the harness's built-in 30 s capture recovery;
+  it stopped at the deadline and quit. No device loss/reset observed. Fourteen
+  restart warnings again; opening/silent lines only in lift-run.log, no DONE.
+  The capture failure is downstream of stalled rendering, not a movement result.
+* First concrete blocker: `player.out.txt:2180,2182,2303`. Lane fallback on
+  program `00000000f55227cd`, gfx7 byte **0x1b94**, `s_buffer_load_dwordx4`
+  `source Special(255) is not translated`; wave fallback refuses “an SMRD offset
+  with no rule”. Draw command buffer 0 at `0x84bf9a640`, PM4 word **1315**
+  `DispatchDirect`; 121 `not run:` rows including that packet. No evidence that
+  extending the capture deadline would fix this. Also record for shutdown owner:
+  the queued error did not promptly end the still-responsive player.
+
+### Next grant proposal — fix SMRD before another traversal
+
+Coordinate shared shader ownership with Windows. `crates/shader/src/formats/scalar.rs`
+62–70 uses `fixed` for non-immediate offsets. `formats/operand.rs` leaves 255
+special there, whereas `Sources::literal` consumes an extension word and
+`formats/mod.rs` derives length from the reader. Hypothesis: gfx7 IMM=0, offset
+0xff requires a literal extension. Verify against ISA/reference and actual words;
+rule out earlier decode drift and confirm offset units before changing it.
+`translate/descriptors.rs`, `translate/gfx10/guest/bounded.rs::scalar_first` and
+`wave/emit/smem.rs` distinguish dword constants from byte register offsets.
+Do not blindly multiply a literal by four, change all `fixed` operands or skip
+the dispatch. Test immediate 255 vs extended 255, SGPR, truncated input, following
+instruction alignment, address and bounds on lane and wave paths. No matching raw
+program found by filename under `build/`.
+
+Request CPU-only reference/decode work first; sequential 600 s gates:
+`PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader`,
+`cargo fmt --all --check`, `cargo clippy --locked -p shader --all-targets -- -D warnings`,
+`cargo build --release --locked -p cli --bin psxrs-build`. After the fix and
+applicable device fixtures under separate grants, request one M2 Ultra lift
+verification, 720 + 60 s, same `flmac-speed` command above with label
+`flmac-smrd` and `--env 'PSXRS_DIAG_COMPUTE_DUMP={run}/compute'` added for
+offline word verification (`renderer/compute.rs` calls `compute_dump`).
+Verify 035 onward, guest release, real traversal, output and faults; no automatic
+retry. If raw bytes are necessary before implementation, request the diagnostic
+grant separately rather than guess.
+
+### SMRD correction — CPU grant, 2026-12-12
+
+**Evidence before editing.** AMD [Sea Islands ISA 70653, rev 1.3](https://docs.amd.com/v/u/en-US/sea-islands-instruction-set-architecture_0)
+§7.1 table 7.1 distinguishes IMM=1 unsigned dwords, SGPR bytes and SQ_SRC_LITERAL
+32-bit extension (inline constants not allowed). Units of the extension checked
+independently:
+
+* LLVM `llvm/lib/Target/AMDGPU/SMInstructions.td::SMRD_Real_Load_IMM_ci` sets
+  bits 8:0 to 0xff, bits 63:32 to offset, only for gfx7 loads (ops 0–4, 8–12).
+  `llvm/test/MC/AMDGPU/smrd.s` contrasts `c00083ff` (255) with
+  `c00082ff 00000100` (256). `test/CodeGen/AMDGPU/smrd.ll` smrd2 and
+  smrd_load_const2 use CI 0x100 for 0x400 bytes. No extra alignment padding.
+* `shadPS4-main/src/shader_recompiler/frontend/decode.cpp` decodeInstructionSMRD
+  and decodeLiteralConstant, `translate/scalar_memory.cpp` S_LOAD_DWORD and
+  S_BUFFER_LOAD_DWORD lines 42–87: use the literal verbatim as a dword index;
+  shift SGPR bytes right two. Same translator in `iss_mac_port/port/gpu_v2/shadps4`.
+* Observed in `flmac-speed`: decoded opcode, offset, `Special(255)`, not raw
+  program bytes. Given a valid boundary, bits 8:0 must be 0xff: IMM=1 would be
+  Constant, the base field cannot produce 255. The literal value and destination
+  are unknown. Read-only content scan of 151 `.bin` and 152 `.rec` code sections
+  (`build/compute`, `build/d2/crec*`, PSXRSCR1 header and user count; no blobs):
+  143 distinct byte streams, 14 long enough to include 0x1b94. **Zero** aligned
+  words with prefix 0x18, load opcode and bits 8:0=0xff, even before filtering by
+  instruction boundaries. These archives cannot establish earlier decode drift.
+  No game dump access. Verify surrounding boundaries and branch targets on the
+  actual program when available.
+
+Plan: change only the shared gfx7 scalar decoder plus a focused synthetic shader
+fixture. Normalize extended offsets to the existing constant dword path for lane
+and wave. Keep IMM=1/255, SGPR and non-load encodings distinct. Reject unsupported
+byte-address overflow by name, not wraparound. Check width, following instruction,
+truncation, table location, buffer indexing and validated SPIR-V on both paths.
+
+### CPU correction and results
+
+`crates/shader/src/formats/scalar.rs::smrd_offset` now reads exactly one
+little-endian `Reader::literal()` for IMM=0/0xff on the two load families.
+The reader delta sets `Instruction::dwords` to 2; the next instruction starts
+at +8, also when the first word is at 4 mod 8 (as 0x1b94 would be). A missing
+word is a named `literal constant` error at +4. The non-load, IMM=1 and other
+register paths keep their original length. This is gfx7 only (`formats/mod.rs`
+`next` gives gfx10 its own decoder). No broad `fixed` change or 249 extension.
+
+`Operand::Constant` already means dwords to `translate/descriptors.rs::table_load`,
+`scalar_first` and `wave/image_paths.rs`; `wave/emit/smem.rs` scales it by four
+once. No duplicate lowering or emission changes. The encoding holds 32 bits,
+but the current wave path uses **32-bit byte offsets**. Refuse a literal whose
+last accessed dword exceeds `0x3fffffff` explicitly before conversion or adding
+indices. This is an implementation limit, not a claim about hardware overflow.
+No title-specific substitution or assumption about the following guest word.
+
+`crates/shader/tests/gfx7_smrd_literal.rs`: synthetic `c28404ff 00000101`
+(`s_buffer_load_dwordx4 s[8:11], s[4:7], 257`), **not** bytes recovered from
+f55227cd. Exercises immediate 255, literal, register, following `s_endpgm`,
+non-load, truncation, last representable x4 span and rejected overflow. Table
+descriptor path is dword 257; the lane's last-word reach is 261, wave SPIR-V
+contains byte offset 1028. Short and extended 255 yield identical lane IR and
+identical wave SPIR-V. Both large modules pass `spirv-val` (Vulkan 1.3).
+
+Sequential grants, each ≤600 s; PIDs recorded via exec:
+
+| Command | PID | Exit / evidence |
+|---|---|---|
+| `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader --test gfx7_smrd_literal` | 58637 → 58662 → 58703 | 101 before (5/5 failed incl. same lane `Special(255)`; extension decoded as another instruction); after 5 passed, then 6 passed with non-load and emitted-byte checks |
+| `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --locked -p shader` | 58711 | 0, 540 passed, 0 failed/ignored |
+| `cargo fmt --all --check` | 60347, 60482 | 0 both |
+| `cargo clippy --locked -p shader --all-targets -- -D warnings` | 60367 → 60485 | 101 on shared test validator's `panic!`; used the sibling fixtures' test-only lint allowance, then 0 |
+| `cargo build --release --locked -p cli --bin psxrs-build` | 60547 | 0 in 16.35 s |
+
+Release host SHA-256 `0c17d360716032fc802a615c25363ef44cc662266afce75752797e407c713a88`;
+verified new SMRD range diagnostic and pad trace strings. No game, dump, GPU
+or window run. No shader-specific raw code, GPU results or corrected gameplay
+claimed. The earlier decoder issue can itself cause **later** drift; it does not
+prove alignment up to the failing PC.
+
+### SMRD synthetic fixture approved; verification route not granted
+
+1. Approved test-only scope `crates/gpu/tests/lane_path.rs` and
+   `crates/gpu/tests/support/smrd_literal.rs` for
+   `smrd_literal_x4_reads_the_last_word`. Reuse that file's `Memory`, `lane`,
+   `wave` and distinct output/input V#s. Same synthetic program, 64 lanes:
+   set distinct sentinels at wrong-unit offsets and at `INPUT + 1040` (dword
+   260); check every output against the last sentinel with 1044 bytes available,
+   then zero with only 1040, untouched next word and source preserved. Neither
+   an existing short-offset test nor validation alone proves this. CPU first
+   `cargo test --locked -p gpu --test lane_path --no-run`, 600 s, opt-ins off.
+   Then separate foreground M2 Ultra fixture grants (600 s each, cargo and its
+   own test child), one command per `$ICD` in this order:
+   `/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json`,
+   `/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/MoltenVK_icd.json`,
+   `/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json`.
+
+   ```sh
+   VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val \
+     cargo test --locked -p gpu --test lane_path smrd_literal_x4_reads_the_last_word \
+     -- --exact --test-threads=1
+   ```
+
+2. Only after fixture review and a new grant, one corrected-host diagnostic
+   (M2 Ultra lift, 720 + 60 s, harness and child only, stop on safety event
+   or first named command failure, no retry):
+
+   ```sh
+   VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+     PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-speed \
+     --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+     --exe "$PWD/target/release/psxrs-build" --label flmac-smrd \
+     --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+     --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+     --env 'PSXRS_DIAG_COMPUTE_DUMP={run}/compute'
+   ```
+
+   Inspect `compute/00000000f55227cd.bin` from entry to 0x1b94, including earlier
+   literal lengths and branch destinations, and next word at 0x1b9c if confirmed.
+   Check hash identification, dispatch completion, retained shots 035 onward,
+   actual movement and guest release separately. If this program is absent, no
+   title-specific verdict.
+
+### Synthetic fixture results — 2026-12-12, `macos`, M2 Ultra
+
+Ran item 1 above only, all foreground and sequential, 600 s limit each.
+No conflicting workload or lock seen; WindowServer, Terminal, Chrome and
+Windows App active. Load averages at exec (1/5/15 minutes), PIDs from exec and
+the fixture's own stderr. Root `lane_path.rs` 243 lines, support module 47.
+
+| Gate / selected ICD | Cargo / test PID | Load | Exit and actual count |
+|---|---|---|---|
+| CPU `--no-run`, opt-ins unset | 60608 / — | 2.20/4.06/4.16 | 0, built only, 6.74 s |
+| Patched MoltenVK 1.4.2 | 60639 / 60640 | 2.34/3.95/4.12 | 0, 1 passed, 8 filtered, 0.61 s |
+| SDK MoltenVK | 60668 / 60670 | 2.42/3.89/4.09 | 0, 1 passed, 8 filtered, 0.13 s |
+| SDK KosmicKrisp | 60686 / 60687 | 2.73/3.91/4.10 | 0, 1 passed, 8 filtered, 1.54 s |
+
+Each device test printed all four post-assertion results, not an opt-in skip.
+Fresh memory per dispatch; all 262 source dwords distinct. Both `execute_lane`
+and `execute_wave` wrote 64 × `0x5a000104` for the 1044-byte descriptor, then
+64 × zero for 1040 bytes despite the same physically present sentinel. After
+each dispatch the 65th output word was still `0xcccccccc` and all 262 source
+words matched. No driver differences in results; timings are test durations,
+not a speed comparison. `ps` confirmed each pair gone before advancing or
+releasing, no lock left, no failure, hang, loss, reset or retry. No game run.
+Request item 2 above only after review: actual shader alignment, Circle
+progression, guest release and gameplay remain unverified on the new host.
+
+### Corrected-host diagnostic — `flmac-smrd`, approved 2026-12-12
+
+Item 2 command above, M2 Ultra lift 720 + 60 s, `build/play/20261212-190855-flmac-smrd`,
+harness 60718 and player 60719 (verified parent and test-run path). Preflight
+passed, 105 steps including identical 62-step center prefix. Host SHA-256
+`0c17d360716032fc802a615c25363ef44cc662266afce75752797e407c713a88`, SMRD diagnostic
+and trace switches present. CUSA00575 plus patch; manifest and image `64595a30…`,
+driver `4b720b6d…`, ICD `ca22418e…` match full hashes above. Runtime confirms
+patched MoltenVK 1.4.2, chain render, concurrent dispatch, neutral initial read.
+No conflicting workload or lock seen. Launch load 2.11/3.43/3.89, WindowServer,
+Terminal, Chrome and OpenCode active.
+
+**Result: the shader blocker cleared and the route finished; harness failed.**
+`report.md`: 105/105 steps, 70/70 captures, 65 input events, 10331 frames in
+541.8 s, harness exit 1. Player accepted socket quit front 541.11, shell closed
+541.12, player exit 0. `ps -p 60718,60719` empty, no lock present, image hash
+rechecked unchanged. Load 8–33% (22–29% after the walk). Single launch, no
+control failure, capture miss, `not run`, `gpu-commands` error or safety stop.
+Event-driven watch on logs, control and frame progress; long hitches below, no
+10 s frame standstill, loss, reset or freeze observed. No relaunch.
+
+#### Title bytes and alignment
+
+281 compute binaries. `compute/00000000f55227cd.bin` 9824 bytes, SHA-256
+`68e06eb27278a602b187df790f27897430959b73a8b303852ddcd36316de6fa7`,
+group [64,1,1], resources 0x9e. Little-endian words, offsets in bytes:
+
+| At | Word | Interpretation |
+|---|---|---|
+| 1b8c | c0800d28 | s_load_dwordx4 s[0:3], s[12:13], immediate 0x28 |
+| 1b90 | bf8c007f | s_waitcnt |
+| 1b94 | c28000ff | s_buffer_load_dwordx4 s[0:3], s[0:3], IMM=0, selector 255 |
+| 1b98 | 00000108 | literal **264 dwords**; reads dwords 264–267, bytes 0x420–0x42f |
+| 1b9c | bf8c007f | s_waitcnt |
+| 1ba0 | d01c006a 00000711 | next two-word vector instruction |
+
+Read-only raw-word length walk from byte zero (class prefixes, short scalar/vector
+literal/tag selectors, MADMK/AK and two-word encodings, load-only SMRD extension).
+Before 1b94: 759 one-word and 503 two-word instructions, **no earlier SMRD
+extension**. Only 1b94 takes this form. 1803 instructions total (1150 short,
+653 long), `s_endpgm` 265c, exactly 2660 bytes hex. All 33 direct SOPP branch
+targets (10 branches before 1b94; PC+4+4×signed16) land on starts, none on
+1b98; notably 157c→1b8c enters the descriptor load, 1bb0→1c90 exits past it.
+Strong evidence against earlier length drift, not a dynamic branch trace. Actual
+V# overlaps the destination, unlike the synthetic fixture. No refusal for this
+hash, and subsequent frames, reads and objectives advanced. The dump is taken
+before dispatch; it alone is not proof of each output value.
+
+#### Guest sequence and captures
+
+564 `scePadReadState` trace rows, no skipped changes or limit. `unix_ms/1000`
+minus spawn 1797120535.282326. Each row below ends at the next neutral write
+(buttons 0, both sticks 128,128). Held count = cumulative call delta. All
+Circle holds have `0x2000`, other legs 0, right neutral.
+
+| Action | Left | Write → neutral (s) | Held writes |
+|---|---|---|---:|
+| LUp | 128,0 | 346.213–358.192 | 166 |
+| Circle+LUp | 128,0 | 361.252–373.521 | 18 |
+| W | 128,0 | 385.283–402.074 | 69 |
+| Circle+LUp | 128,0 | 406.470–434.405 | 297 |
+| Circle+LUp | 128,0 | 438.365–466.379 | 370 |
+| Circle+diagonal | 70,0 | 469.985–481.985 | 183 |
+| Circle+LUp | 128,0 | 484.810–512.809 | 354 |
+| W | 128,0 | 518.021–534.035 | 236 |
+
+All six sheets reviewed. 009–012 prompt, 020 beam lowered, 023–030 movement
+instruction, 031–033 booth walk, 034 Circle instruction. **035 retained**, 036
+neon trail and “ESCAPE COPS”; 037 identical PNG and same pre-shot frame 8439
+as 036, so not a second displacement sample. 038–042 advance past the officer,
+boxes, boat and shed; W shows the character running. 043–046 healing warning,
+neon movement toward green boat and water. 047 dark then 048 back by the shed;
+050 atop the shed, 051 black then 052 back by boxes. 053–055 stuck near a bin.
+057–060 move from dock to boat/roof then 061 splash, 062 dock again. 063–065
+another edge/return. 066–068 W approaches the shed then the edge; 069–070
+back on the pier. Repeated apparent resets, not continuous city progression.
+Persistent glare/bright hair and dark transitions need review; no claim that
+each black frame is a rendering fault or that the scene is faithful.
+
+#### Timing and faults
+
+`frames.csv` shift +2.052674 s; whole intervals, nearest rank, captures included.
+Short moving samples only (first shot reply to last request); no stationary,
+reset or cutscene score. Not a speed A/B.
+
+| Movement | Seconds | n | FPS | median / p95 / p99 ms |
+|---|---|---:|---:|---|
+| 031–033 booth | 347.63–354.17 | 90 | 13.92 | 72.20 / 76.28 / 81.41 |
+| 044–046 toward boat | 407.77–418.59 | 63 | 6.00 | 96.31 / 357.80 / 2172.92 |
+| 062–063 dock to shed | 498.31–503.39 | 67 | 13.41 | 72.47 / 80.26 / 157.73 |
+| 066–067 keyboard to shed | 519.49–524.58 | 66 | 13.14 | 75.73 / 84.19 / 87.44 |
+
+Cold transition cost matters: the first Circle write→neutral contains 17 complete
+intervals totaling 11.725 s (6 >100 ms); the following W contains 68 totaling
+15.056 s (9 >100 ms). These include 7.723 and 5.335 s hitches respectively;
+using only whole intervals inside 035–037 or 040–042 would discard those tails.
+The 044–046 bracket includes 18 >100 ms and also crosses an 876 ms interval at
+its start. `player.out.txt:370` module store `modules-dbacdfa94084e0d6` read
+**zero** modules, queued zero pipelines. From 361.25–405.99 s, 152 “wave pipeline
+created at its dispatch” lines sum to 29.928 s. 40 creations totaling 6.825 s end
+within the 7.723 s flip, 15 totaling 6.977 s in the 7.407 s flip ending 381.105.
+This implicates `platform/wave_bank.rs::take` cold creation, not proof of exclusive
+time. Even without creation, the mixed late bucket ending ~530.94 s (130 flips,
+includes the edge) has ~32.1 ms device spans, 44.7 idle, 34.1 idle before full,
+~3341 draws/flip, state 6.7. Neither budget fits.
+
+14 primitive restart warnings and `game/lift-run.log:3` “lift guest halted (exit 1)”
+remain. `player.out.txt:7079` DONE 1, unsupported fields zero. Lane fallbacks
+`a8b68717` (binary64) and `c73c37c1` (lane mask vs integer) at 732/6086;
+neither stopped play. No clean guest-exit claim.
+
+### Next proposal — stay on the pier past the shed
+
+Request scenario and wave doc only, `flmac-escape` before `firstlight-turn`.
+Preserve through 034. Use short Circle+LUp bursts, release before the shed and
+steer slightly left **before** contact, straighten down the boards between the
+bin and shed, then checkpoint every 2–3 s through the next bend and objective.
+Avoid long blind holds past the water. Record warm-store boot counts, cold creates,
+guest edges, route continuity, cut-crossing stalls and active-only distributions.
+If the store queues zero again, investigate persistence/worker drain before
+attributing improvement to warming. No new build. Proposed CPU 600 s:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`.
+Then one M2 Ultra lift grant, 720 + 60 s, harness and player only, same stop rules:
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-escape \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-escape \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
