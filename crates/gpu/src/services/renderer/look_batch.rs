@@ -36,7 +36,8 @@ impl LookBatch {
         if looks.is_empty() {
             return;
         }
-        let answers = spent(Span::Looks, || memory.watch_many(&looks));
+        let answers =
+            crate::services::measured::read_kinds::batch(looks.len(), || memory.watch_many(&looks));
         self.answers = looks.into_iter().zip(answers).collect();
     }
 

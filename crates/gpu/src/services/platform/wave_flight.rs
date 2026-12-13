@@ -135,7 +135,9 @@ impl DeviceWrites for WaveFlight {
                 super::wave_retire_causes::because_unless_named(cause);
             }
             super::wave_retire_causes::detail(why);
-            draw_path::timed(Part::HazardRetire, || stream.retire())?;
+            os::watch::looks::time(os::watch::looks::Part::Retire, || {
+                draw_path::timed(Part::HazardRetire, || stream.retire())
+            })?;
         }
         Ok(())
     }

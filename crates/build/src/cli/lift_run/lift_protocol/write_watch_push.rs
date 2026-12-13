@@ -143,7 +143,9 @@ impl Block for crate::services::platform::TrackBlock {
         self.set_page_bit(crate::constants::track::PLAIN, page, on)
     }
     fn protect(&self, base: u64, page: u64, count: u64, writable: bool) -> bool {
-        self.protect(base, page, count, writable)
+        os::watch::looks::time(os::watch::looks::Part::Protect, || {
+            self.protect(base, page, count, writable)
+        })
     }
     fn clean_word(&self, word: u64) -> u64 {
         self.page_word(crate::constants::track::CLEAN, word)

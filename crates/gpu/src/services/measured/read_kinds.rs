@@ -9,6 +9,9 @@ use std::time::{Duration, Instant};
 
 use super::{Kind, Span};
 
+#[path = "look_buckets.rs"]
+mod buckets;
+
 /// The kinds, in `measured::Kind`'s order, then program code and the write watch's looks
 /// (time only: a look reads no bytes).
 pub const READ_KINDS: [&str; 7] = [
@@ -33,16 +36,26 @@ thread_local! {
 
 /// Does `work`, which reads `bytes` bytes of kind `index` (into `READ_KINDS`), and counts it.
 pub(crate) fn counted<T>(index: usize, bytes: u64, work: impl FnOnce() -> T) -> T {
+    outer(index, bytes, None, work)
+}
+
+fn outer<T>(index: usize, bytes: u64, kind: Option<buckets::Kind>, work: impl FnOnce() -> T) -> T {
     if INSIDE.replace(true) {
         return work();
     }
+    let trace = kind.filter(|_| buckets::enabled());
+    let sampled = trace.is_some() && buckets::begin();
     let start = Instant::now();
     let result = work();
-    let took = start.elapsed().as_nanos() as u64;
+    let end = Instant::now();
+    let took = end.duration_since(start).as_nanos() as u64;
     INSIDE.set(false);
     let (nanoseconds, counted) = &EVER[index];
     nanoseconds.fetch_add(took, Ordering::Relaxed);
     counted.fetch_add(bytes, Ordering::Relaxed);
+    if let Some(kind) = trace {
+        buckets::finish(kind, sampled, end, took);
+    }
     result
 }
 
@@ -57,12 +70,19 @@ pub(crate) fn read<T>(kind: Kind, address: u64, bytes: u64, work: impl FnOnce() 
 /// Does `work` and adds its own time, without the timers inside it, to `span`. A watch look
 /// is also counted.
 pub(crate) fn spent<T>(span: Span, work: impl FnOnce() -> T) -> T {
-    match span {
-        Span::Looks | Span::LoneLooks | Span::ProgramLooks => {
-            counted(LOOKS, 0, || super::measured_span(span, work))
-        }
-        _ => super::measured_span(span, work),
-    }
+    let kind = match span {
+        Span::Looks => buckets::Kind::Texture,
+        Span::LoneLooks => buckets::Kind::Lone,
+        Span::ProgramLooks => buckets::Kind::Program,
+        _ => return super::measured_span(span, work),
+    };
+    outer(LOOKS, 0, Some(kind), || super::measured_span(span, work))
+}
+
+pub(crate) fn batch<T>(members: usize, work: impl FnOnce() -> T) -> T {
+    outer(LOOKS, 0, Some(buckets::Kind::Batch(members)), || {
+        super::measured_span(Span::Looks, work)
+    })
 }
 
 /// Each kind's time and bytes since the run began.

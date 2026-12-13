@@ -2,6 +2,9 @@
 //! (docs/waves/READS.md, W-READS' option (g)). Only the lifted runner's memory can answer; any
 //! other `GuestAccess` answers that it doesn't know, and the caller reads in full.
 
+#[path = "look_sample.rs"]
+pub mod looks;
+
 /// When a range was looked at: the number of the report made then, and the layout (the count
 /// of `MAP`, `UNMAP` and `PROTECT` requests started; a value no later look gives while one was
 /// under way). Bytes read after a look are what memory held at that look or later.

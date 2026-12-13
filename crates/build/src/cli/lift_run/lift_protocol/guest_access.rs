@@ -3,7 +3,7 @@
 
 use std::sync::OnceLock;
 
-use os::watch::{Stamp, Watched};
+use os::watch::{Stamp, Watched, looks};
 use os::{GuestAccess, Protections, RegistryError};
 
 use super::channel::Channel;
@@ -161,20 +161,20 @@ impl GuestAccess for Access {
 
     /// Asked only of an image that answers `BASE`; answered only with the write watch.
     fn watch(&self, address: u64, length: u64, since: Option<Stamp>) -> Watched {
-        match self.base() {
+        looks::time(looks::Part::Tracker, || match self.base() {
             Some(base) => self
                 .watch
                 .watch(&self.memory, base, (address, length), since),
             None => Watched::unknown(),
-        }
+        })
     }
 
     /// One report for each group of nearby looks (`write_watch_many.rs`).
     fn watch_many(&self, looks: &[write_watch::Look]) -> Vec<Watched> {
-        match self.base() {
+        looks::time(looks::Part::Tracker, || match self.base() {
             Some(base) => self.watch.watch_many(&self.memory, base, looks),
             None => vec![Watched::unknown(); looks.len()],
-        }
+        })
     }
 
     /// From the tracker's record of which report listed each page (`write_watch_since.rs`).

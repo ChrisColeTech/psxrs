@@ -10,10 +10,10 @@
 
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
 
-use os::watch::{Stamp, Watched};
+use os::watch::{Stamp, Watched, looks};
 
 use crate::constants::guest::{WATCH_PAGE, WATCH_SCRATCH_BYTES, WINDOW_SIZE};
 use crate::services::platform::ProcessMemory;
@@ -52,8 +52,11 @@ impl Pages {
         if written.capacity() < count {
             written.reserve_exact(count - written.len());
         }
-        let result = query(&mut written)
-            .map(|()| self.record(written.iter().map(|host| (host - base) / WATCH_PAGE)));
+        let result = looks::query(&mut written, query).map(|()| {
+            looks::time(looks::Part::Record, || {
+                self.record(written.iter().map(|host| (host - base) / WATCH_PAGE))
+            })
+        });
         written.clear();
         if small && written.capacity() <= WATCH_SCRATCH_BYTES / size_of::<u64>() {
             self.written = written;
@@ -118,7 +121,7 @@ impl Tracker {
             return Watched::unknown();
         };
         let before = self.layout();
-        let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut recorded = looks::lock(&self.pages);
         if base.checked_add(pages.end() * WATCH_PAGE).is_none() {
             return Watched::unknown();
         }
