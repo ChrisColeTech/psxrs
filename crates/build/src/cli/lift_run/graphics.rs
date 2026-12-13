@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use os::{CommandBuffer, GraphicsEvent, GraphicsHost, GuestAccess, RegistryError, Surface};
 
 use crate::constants::play;
+pub(crate) mod close_progress;
 mod close_stop;
 mod diagnostics;
 mod host_calls;
@@ -45,7 +46,7 @@ pub fn create_kept(
         pacing: Arc::new(gpu::Pacer::default()),
         closing: Mutex::new(false),
         close_stop: close_stop::CloseStop::default(),
-        queue: queue::Queue::default(),
+        queue: queue::Queue::observed(),
         pipeline_cache,
         ps4: std::sync::atomic::AtomicBool::new(false),
     })
@@ -64,20 +65,6 @@ impl Graphics {
             Some(thread) => thread.drain(),
             None => Ok(()),
         }
-    }
-
-    /// Called off the window thread; HWND stays live until this returns successfully. The
-    /// registry must see the stop before either a device lookup or a queue waiter can be
-    /// answered closed: that answer alone can make main send DONE. Never hold `closing`
-    /// across the stop callback or queue join: a running job can ask for the device.
-    pub fn close_window(&self) -> Result<(), String> {
-        self.close_stop.close();
-        *self.closing.lock().map_err(|e| e.to_string())? = true;
-        self.queue.stop();
-        if let Some(Ok(host)) = self.host.get() {
-            host.close_window().map_err(|error| error.to_string())?;
-        }
-        Ok(())
     }
 
     /// The frame the run last presented (width, height, B, G, R, A bytes), once it has one.

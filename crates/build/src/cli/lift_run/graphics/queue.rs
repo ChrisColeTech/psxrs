@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use os::{GraphicsEvents, GuestAccess, RegistryError};
 
+use super::close_progress::{Progress, Stage};
+
 /// Frames the guest may be ahead of the command thread.
 pub(super) const AHEAD: usize = 1;
 
@@ -19,6 +21,7 @@ pub(crate) type Failures = Arc<dyn Fn(&RegistryError) + Send + Sync>;
 
 #[derive(Default)]
 pub(super) struct Queue {
+    pub(super) progress: Progress,
     attached: Mutex<Attached>,
     thread: OnceLock<Result<gpu::CommandThread, RegistryError>>,
     failures: Mutex<Option<Failures>>,
@@ -36,6 +39,13 @@ fn poisoned() -> RegistryError {
 }
 
 impl Queue {
+    pub(super) fn observed() -> Self {
+        Self {
+            progress: Progress::start(),
+            ..Self::default()
+        }
+    }
+
     pub fn attach_memory(&self, memory: Arc<dyn GuestAccess>) {
         if let Ok(mut attached) = self.attached.lock() {
             attached.0 = Some(memory);
@@ -57,7 +67,7 @@ impl Queue {
         let (memory, events) = (Arc::clone(memory), Arc::clone(events));
         drop(attached);
         let thread = self.thread.get_or_init(|| {
-            let thread = gpu::CommandThread::new()?;
+            let thread = self.progress.command()?;
             self.hook(&thread);
             Ok(thread)
         });
@@ -96,9 +106,13 @@ impl Queue {
 
     /// Takes no more work: queued jobs are dropped, and the running one ends first.
     pub fn stop(&self) {
+        self.progress.mark(Stage::QueueStop);
         if let Some(Ok(thread)) = self.thread.get() {
             thread.stop();
+        } else {
+            self.progress.mark(Stage::NoThread);
         }
+        self.progress.mark(Stage::QueueReturned);
     }
 }
 

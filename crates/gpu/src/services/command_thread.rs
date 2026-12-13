@@ -9,7 +9,10 @@
 //! dropped jobs would have written makes no next call (GTA VI's render thread), so the failure
 //! is also told to the run as it happens (`on_failure`).
 
+#[path = "close_progress_command.rs"]
+mod close_progress;
 mod queue;
+use close_progress::{Activity, At};
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{JoinHandle, ThreadId};
@@ -26,6 +29,7 @@ const NAME: &str = "gpu-commands";
 
 #[derive(Default)]
 struct Shared {
+    activity: Activity,
     queue: Mutex<Queue>,
     /// A job was queued, or the thread is to stop.
     work: Condvar,
@@ -66,16 +70,22 @@ impl Shared {
                 queue = waited;
             };
             queue.running = true;
+            let serial = queue.ended.saturating_add(1);
             drop(queue);
+            let mut active = self.activity.start(serial, frame);
             let mut done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
                 .unwrap_or_else(|_| Err(refused("a queued job panicked")));
+            active.at(At::Returned);
             let Ok(queue) = self.lock() else { return };
             let idle = done.as_ref().ok().and_then(|_| queue.select_idle());
             drop(queue);
             if let Some(idle) = idle {
+                active.at(At::Idle);
                 done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| idle()))
                     .unwrap_or_else(|_| Err(refused("the idle work panicked")));
+                active.at(At::IdleReturned);
             }
+            active.complete(done.is_err());
             let Ok(mut queue) = self.lock() else { return };
             queue.running = false;
             queue.ended += 1;
@@ -84,11 +94,13 @@ impl Shared {
             self.progress.notify_all();
             drop(queue);
             if let Some((error, jobs, hook)) = failed {
+                active.at(At::Failure);
                 drop(jobs);
                 if let Some(hook) = hook {
                     hook(&error);
                 }
             }
+            active.at(At::Between);
         }
     }
 }
@@ -100,7 +112,14 @@ impl CommandThread {
 
     /// As `new`, its host thread named `name` (a renderer's own threads, `lent_memory.rs`).
     pub fn named(name: &str) -> Result<Self, RegistryError> {
-        let shared = Arc::new(Shared::default());
+        Self::start(name, Activity::default())
+    }
+
+    fn start(name: &str, activity: Activity) -> Result<Self, RegistryError> {
+        let shared = Arc::new(Shared {
+            activity,
+            ..Shared::default()
+        });
         let serving = Arc::clone(&shared);
         let worker = std::thread::Builder::new()
             .name(name.to_owned())
@@ -137,6 +156,7 @@ impl CommandThread {
         queue.jobs.push_back((job, frame));
         queue.queued += 1;
         queue.frames += usize::from(frame);
+        self.shared.activity.queued(queue.queued);
         self.shared.work.notify_one();
         Ok(())
     }
@@ -163,27 +183,6 @@ impl CommandThread {
         queue
             .map_err(|_| refused("the queue's lock is poisoned"))?
             .answer()
-    }
-
-    /// Takes no more jobs, drops the queued ones, and waits for the running one to end.
-    pub fn stop(&self) {
-        if let Ok(mut queue) = self.shared.lock() {
-            queue.stopped = true;
-            let jobs = queue.discard();
-            self.shared.work.notify_all();
-            self.shared.progress.notify_all();
-            drop(queue);
-            drop(jobs);
-        }
-        if self.on_thread() {
-            return;
-        }
-        let worker = self.worker.lock().ok().and_then(|mut worker| worker.take());
-        if let Some(worker) = worker
-            && worker.join().is_err()
-        {
-            eprintln!("{NAME}: command worker panicked");
-        }
     }
 }
 

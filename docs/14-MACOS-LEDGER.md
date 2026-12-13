@@ -204,6 +204,25 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CLOSE-PROGRESS CPU review closed**: lead repeated the five
+commands below. 48360 and 48414 passed five each; 48420 passed 8476;
+49498 fmt and 49518 workspace Clippy exited 0. No window or GPU run.
+Preserve `11903517` SourceClose reporting during any future integration.
+
+**FLMAC-CLOSE-PROGRESS**: isolated `5d872ec3`, same production base as
+frame 6342. CPU-only attribution. Sequential 600 s gates; record actual
+filters, PIDs and exits in `docs/waves/FLMAC-CLOSE-PROGRESS.md`.
+No GPU, game, profiling or dump grants.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib close_progress
+cargo test --locked -p cli --bin psxrs-build close_progress
+cargo test --locked -p gpu -p cli
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+```
+
 **FLMAC-RESOURCES timed run stopped**: `4ab35b9f`, supervisor 44971 exit 1,
 harness 44975 interrupted, player 44976 SIGABRT. All gone; seed restored.
 6342 flips / 12794 submits for 219 status replies. Stall preceded capture
