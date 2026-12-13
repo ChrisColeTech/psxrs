@@ -175,62 +175,34 @@ fn the_first_failure_is_answered_later() {
     assert!(ran.lock().expect("ran").is_empty());
 }
 
-/// Stopping drops what is queued, waits for the running job, and refuses more as a stop.
-#[test]
-fn stop_drops_queued_jobs() {
-    let thread = CommandThread::new().expect("thread");
-    let ran = Arc::new(Mutex::new(0));
-    let (release, gate) = mpsc::channel::<()>();
-    let gate = Mutex::new(gate);
-    let (started, running) = mpsc::channel();
-    let first = Arc::clone(&ran);
-    thread
-        .push(job(move || {
-            started.send(()).expect("started");
-            gate.lock().expect("gate").recv().expect("released");
-            *first.lock().expect("ran") += 1;
-            Ok(())
-        }))
-        .expect("queued");
-    let second = Arc::clone(&ran);
-    thread
-        .push_frame(job(move || {
-            *second.lock().expect("ran") += 10;
-            Ok(())
-        }))
-        .expect("queued");
-    running.recv().expect("running");
-    let stopping = std::thread::spawn(move || {
-        thread.stop();
-        thread
-    });
-    std::thread::sleep(Duration::from_millis(50));
-    release.send(()).expect("release");
-    let thread = stopping.join().expect("stopped");
-    assert_eq!(*ran.lock().expect("ran"), 1);
-    let refused = thread.push(job(|| Ok(()))).expect_err("stopped");
-    assert_eq!(refused.kind, os::LIFECYCLE_STOP);
-    assert_eq!(
-        thread.wait_ahead(0).map_err(|it| it.kind),
-        Err(os::LIFECYCLE_STOP)
-    );
-}
+#[path = "command_stop.rs"]
+mod stop;
 
 /// The idle work runs after the last queued job, before a drain sees that job ended.
 #[test]
 fn the_idle_work_runs_when_the_queue_runs_dry_before_the_drain_returns() {
-    let thread = CommandThread::new().expect("thread");
+    let thread = Arc::new(CommandThread::new().expect("thread"));
+    let limit = Duration::from_secs(5);
     let seen = Arc::new(Mutex::new(Vec::new()));
     let idle_seen = Arc::clone(&seen);
+    let (entered, landing) = mpsc::channel();
+    let (finish, proof) = mpsc::channel();
+    let proof = Mutex::new(proof);
     thread.on_idle(Box::new(move || {
-        idle_seen.lock().expect("seen").push("idle");
+        entered.send(()).expect("idle");
+        proof
+            .lock()
+            .expect("proof")
+            .recv_timeout(limit)
+            .expect("land");
+        idle_seen.lock().expect("seen").extend(["land", "event"]);
         Ok(())
     }));
     let (release, gate) = mpsc::channel::<()>();
     let first = Arc::clone(&seen);
     thread
         .push(job(move || {
-            gate.recv().expect("gate");
+            gate.recv_timeout(limit).expect("gate");
             first.lock().expect("seen").push("first");
             Ok(())
         }))
@@ -240,8 +212,23 @@ fn the_idle_work_runs_when_the_queue_runs_dry_before_the_drain_returns() {
         second.lock().expect("seen").push("second");
         Ok(())
     };
-    thread.push(job(push)).expect("queued");
+    thread.push_frame(job(push)).expect("queued");
     release.send(()).expect("released");
-    thread.drain().expect("drained");
-    assert_eq!(*seen.lock().expect("seen"), ["first", "second", "idle"]);
+    landing.recv_timeout(limit).expect("entered");
+    {
+        let q = thread.shared.lock().expect("queue");
+        assert_eq!((q.running, q.frames, q.ended), (true, 1, 1));
+    }
+    let (done, drained) = mpsc::channel();
+    let waiter = Arc::clone(&thread);
+    std::thread::spawn(move || done.send(waiter.drain()).expect("answer"));
+    finish.send(()).expect("finish");
+    drained
+        .recv_timeout(limit)
+        .expect("answer")
+        .expect("drained");
+    assert_eq!(
+        *seen.lock().expect("seen"),
+        ["first", "second", "land", "event"]
+    );
 }

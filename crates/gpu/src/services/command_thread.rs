@@ -70,9 +70,9 @@ impl Shared {
             let mut done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
                 .unwrap_or_else(|_| Err(refused("a queued job panicked")));
             let Ok(queue) = self.lock() else { return };
-            let idle = queue.idle.clone().filter(|_| queue.jobs.is_empty());
+            let idle = done.as_ref().ok().and_then(|_| queue.select_idle());
             drop(queue);
-            if let Some(idle) = idle.filter(|_| done.is_ok()) {
+            if let Some(idle) = idle {
                 done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| idle()))
                     .unwrap_or_else(|_| Err(refused("the idle work panicked")));
             }
@@ -80,11 +80,14 @@ impl Shared {
             queue.running = false;
             queue.ended += 1;
             queue.frames -= usize::from(frame);
-            let told = queue.record(done).zip(queue.hook.clone());
+            let failed = queue.record(done);
             self.progress.notify_all();
             drop(queue);
-            if let Some((error, hook)) = told {
-                hook(&error);
+            if let Some((error, jobs, hook)) = failed {
+                drop(jobs);
+                if let Some(hook) = hook {
+                    hook(&error);
+                }
             }
         }
     }
@@ -166,16 +169,20 @@ impl CommandThread {
     pub fn stop(&self) {
         if let Ok(mut queue) = self.shared.lock() {
             queue.stopped = true;
-            queue.drop_jobs();
+            let jobs = queue.discard();
             self.shared.work.notify_all();
             self.shared.progress.notify_all();
+            drop(queue);
+            drop(jobs);
         }
         if self.on_thread() {
             return;
         }
         let worker = self.worker.lock().ok().and_then(|mut worker| worker.take());
-        if let Some(worker) = worker {
-            let _ = worker.join();
+        if let Some(worker) = worker
+            && worker.join().is_err()
+        {
+            eprintln!("{NAME}: command worker panicked");
         }
     }
 }
