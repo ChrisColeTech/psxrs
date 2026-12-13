@@ -31,6 +31,7 @@ pub(super) struct Guest {
     pub memory: Arc<dyn GuestAccess>,
     pub call: Box<dyn Fn(u64, [u64; 4]) -> Option<u64> + Send + Sync>,
     pub settle: Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>,
+    pub stopped: Box<dyn Fn() -> bool + Send + Sync>,
 }
 
 const RBX: usize = 3;

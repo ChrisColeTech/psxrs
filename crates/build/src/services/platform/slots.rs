@@ -1,9 +1,8 @@
 //! The host's side of the import slots (`constants::slots`): a named block of shared memory and
 //! two auto-reset events per slot, made before the image starts. The image opens them by name.
 //! Each side spins for a bounded time on the other before it sleeps on an event, and announces
-//! its sleep in the slot first (`host_waits`, `guest_waits`), so a signal is sent only to a
-//! sleeper and none is lost: each side stores its own word and then reads the other's, both
-//! sequentially consistent.
+//! its sleep first (`host_waits`, `guest_waits`). To avoid lost wakes, each side stores its
+//! own word then reads the other's, both sequentially consistent.
 
 #[cfg(windows)]
 mod mapping;
@@ -60,6 +59,11 @@ mod windows {
         /// Only after registry stop. Keep the door and workers alive until DONE.
         pub fn cancel_main(&self) {
             self.word(words::CANCEL_MAIN).store(1, Ordering::Release);
+        }
+
+        /// A host hook can be waiting for a label the closed queue will never write.
+        pub fn hooks_stopped(&self) -> bool {
+            self.word(words::CANCEL_MAIN).load(Ordering::Acquire) != 0 || self.stopped()
         }
 
         /// Ends every wait: the run is over.

@@ -1459,3 +1459,115 @@ same ownership, recovery and measurement requirements as above.
   on event time not observation. CPU tests include warm2 actual burst,
   cap, stale/duplicate/partial lines, reset, fatal/status, harness-only
   gating and measurement exclusion. Three package hashes unchanged.
+
+#### Windows lift results on 12b51415, 02 only
+
+Exact commands/bounds above via local fl60-one.ps1, one per grant, no
+heavy overlap. Chrome 32428/35696, log + nvidia-smi confirmed 02 at
++1.4 s each. All listed PIDs gone after each, no 153/4101, both NVIDIA
+devices code 0. Same three package hashes. `py build/play/fl60-review.py
+<arm>` 59344/66820/73428 verified records, actions, legs.jpg/windows.jpg.
+Player/report SHA256 in order. Prefix build/play/20261212-.
+
+* `203914-fl60-discover` 70828→54048→45964→69744→69484 (+69860),
+  HWND 9111276 helpers 71568/38816/65924. CPU 7–25%, 569.2 s, 76/76
+  both exits 0, F6 10269/0, destroyed +146 ms, 02 idle 73 MiB.
+  Discovery only, not eligible. 122 read/built/given; 172 new pairs
+  verified (294), 51943.8 ms dispatch creation after 360 s, 51944.1
+  total, 167 fresh completions counted. `py -` 66500: frames.csv retains
+  157 >100 ms, including 10328/10225/7294/4159/5114 ms over 4 s.
+  Game 033 pink trail and ESCAPE DOCKS, 038 roof, dark 039–040 and
+  pier again 041. Owned shots through 031 only (fixed local watcher
+  separator to match actual 033-speed_stop and 038-steer_stop thereafter).
+
+      E29AA72A8C39FFC0D29ED82273E8F924F122DFE08993FBBAB48A2A70F6D7FA2D
+      2F22EEBEDBA1A7A05B6F4666FE79B2792FE9EC3DA4B06BEEF6F976B3FC4DED34
+
+* `204959-fl60-speed-warm3` 70532→65480→62192→69396→61508 (+61996),
+  HWND 20710928 helpers 73040/71644/53532/51388/70788/65108/61132/
+  68584/61548/33328. CPU 4–26%, strict, ahead off, 567.1 s, 76/76
+  both exits 0, F6 10816/0, destroyed, runtime 0 no leaks, 02 64 MiB.
+  294 read/built/given, 10 new verified pairs 1553.6 ms after 360 s.
+  Owned and game: walk past booth, 032 Circle prompt, Circle+LUp
+  385.48–397.45 front to green canoe rack with neon and ESCAPE DOCKS
+  033, 038 roof edge, 041 pier. Strict default route qualified, no
+  proof of finishing objective. Discovery unset here and in two.
+
+      A21BDA617BB0E8D47120D5DD15BE5A2321A85DA63AA0938F3910876DF7AFB017
+      803E7AAC52294635058B199337568CB0D5BABD3680A481985D419F7F41F519B5
+
+* `210025-fl60-speed-two` 69324→66064→60692→68368→61592 (+72956),
+  HWND 16581958 helpers 72724/71880/73524/66816/60860. CPU 5–24%,
+  N-2 and third slots ready 56.2 MB, copy mode 0→0. 304 read/built,
+  275 given, 18 new verified pairs 9262.8 ms after 360 s (322).
+  LUp 362.44–374.42 then Circle+LUp 385.62–397.60 matched to rack
+  033, diverged by 035 (back at pier). Next Circle+LUp 425.03.
+  **Strict stop** 441.22 after 12165 accepted; builds occupy 3984.8
+  ms of last 4 s. Quit, detach +83 ms but runtime worker deadline
+  +20020 ms; no DestroyWindow confirmation. 65/76, 463.4 s, harness 1,
+  player 3221226505, 02 idle 65 MiB. No 04 arms. No timing from failure.
+
+      E55117A05665C494F7A78F3FF64D873395954D5F4E7DD812B7D978D56DB89E2A
+      C38574B3145211882A9DDA8CE8E7D5175CDFEA997D5BBE697E638612396B92D1
+
+#### 21:10 — CPU correction plan after strict stop
+
+After lifecycle stop main repeatedly reports 14018de50 from 140480f97,
+rbx 147f9a3a0. Generated chunk_00013.c:8830 invokes hook 4 before
+translated cancellation. This manager's host previous-label wait in
+frames_ahead/particles.rs has no stop test. Reproduce in CPU slot fixture,
+cancel outstanding host label polls via lifecycle, answer halted through
+slot_hooks.rs, test normal completion and unchanged guest labels. No
+rebuild of game, no more GPU commands until revised qualification grant.
+
+* `cargo test --locked -p cli --bin psxrs-build
+  close_interrupts_a_pending_particle_join` 70876→73048 red: no answer
+  until test supplied missing label. Host polls now observe the same
+  cancel word published after registry stop or terminal slots stop;
+  noninteger reply halts lx_hook rather than resuming at a fake label.
+  Test synchronizes on the outstanding wait and verifies label unchanged.
+  `PSXRS_LIFT_PROBE=1 cargo test --locked -p cli --bin psxrs-build --
+  slot_hooks frames_ahead runner_poll stop_end` 41240→51456 19 passed;
+  actual translated runner filter `clock_loop` 69876→66172 2 passed.
+  `cargo fmt -p cli --check` 70280, `cargo clippy --locked -p cli
+  --all-targets -- -D warnings` 72440→27432 and `cargo test --locked
+  -p cli --quiet` 72124→67424 (337 pass) all 0, 600 s limits except
+  fmt 120 s. CPU reproduction and correction, not runtime confirmation.
+
+#### Strict default workload only — no bus 04 comparison
+
+`py scripts/play_fl60_legs.py RUN` first two rows (early pipe close;
+full measure 11 windows via py - 72136), status deltas py - 70380.
+02 warm3 correctness diagnostics, not a performance arm. Seconds 2–11
+after acknowledgement, no captures, all intervals over 16.67 ms.
+
+| leg | harness s | guest n / Hz | accepted status Δ / s | shown metrics Δ / s | guest p50/p95/p99 ms | >100 / >250 ms |
+|---|---|---|---|---|---|---|
+| booth |364.25–373.25|166 / 18.468|161 / 8.70|133 / 7.1|55.853/59.806/61.715|0/0|
+| neon to rack |387.53–396.53|63 / 7.338|62 / 8.54|50 / 7.1|115.877/207.25/799.184|59/2|
+
+Booth per flip 25.327 ms reads (19.933 looks), 17.280 programs,
+5.363 batch waits, 1.854 flip; zero new modules/pipelines. Neon
+35.551 reads (26.993 looks), 35.324 programs, 10.225 batch waits,
+2.415 flip and five new pipelines: not warm steady state. Overlapping
+workers, not additive. `py scripts/play_buckets.py RUN 351 401` no
+complete 10 s group inside either leg; 361.443–371.445 straddles
+onset, excluded. Inside 425.27–453.26 Circle hold, buckets via 72136
+431.575–441.587 and 441.588–451.589: 3345/2400 draws, 316/299
+dispatches per flip, command 62.20/48.34 ms, dispatch 17.34/13.68,
+dispatch drain 4.03/2.65, reads 27.07/19.49. Route already diverges
+by then; these cannot substitute for booth or initial neon.
+
+Request strict walking-first fallback before more cold work: rebuild
+host/relink once then `py scripts/play.py fl60-center @base --bus 02
+--seconds 720 [--env PSXRS_FRAMES_AHEAD=1] --label fl60-booth-<arm>`
+default then two; if clean 04 same A1 B1 A2 B2 with env only B, each
+810 s, verify 030→031 and releases with center-specific offline selector.
+For continued neon use a separately granted strict two after default
+on that package; match through 033 only if landmarks agree.
+Next candidate for walking: `lift_protocol/write_watch_many.rs::groups`
+currently allocates per union and sorts under the shared pages lock.
+Build flat sorted member spans before locking, retain per-union report,
+layout/epoch checks and per-draw isolation; validate against existing
+group results and compare look service and bind waits on matching draws.
+The measured looks include queries; savings from grouping alone unknown.

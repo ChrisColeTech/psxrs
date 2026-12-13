@@ -65,6 +65,7 @@ pub(in crate::cli::lift_run) fn execute(
     // Bound once, after the registry is complete (docs/09 P08a).
     let bound = Arc::new(Bound::new(&registry, &hosts));
     let sampler = sampler::start(&child, root, imports::names(&hosts))?;
+    let hook = super::slot_hooks::install(manifest, &access, devices, Arc::clone(&slots));
     let slot_workers = slot_workers::SlotWorkers::start(
         slots,
         slot_workers::Shared {
@@ -73,7 +74,7 @@ pub(in crate::cli::lift_run) fn execute(
             faults: Arc::clone(&faults),
             channel: channel.clone(),
             access: Arc::clone(&access),
-            hook: super::slot_hooks::install(manifest, &access, devices),
+            hook,
         },
     )?;
     let mut workers = workers::Workers::new();

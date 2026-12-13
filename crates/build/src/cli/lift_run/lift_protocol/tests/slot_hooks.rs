@@ -176,6 +176,7 @@ fn first_lights_frame_wait_through_the_slot() {
         memory: memory.clone(),
         call: Box::new(call),
         settle: Box::new(|| Ok(())),
+        stopped: Box::new(|| false),
     };
     let frames = Arc::new(Frames::new(guest, BASE, &FIRST_LIGHT));
     let hook: Hook = Arc::new(move |id, gpr| frames.hook(id, gpr));
@@ -189,4 +190,48 @@ fn first_lights_frame_wait_through_the_slot() {
     assert_eq!((answered.kind, answered.value), (words::INTEGER, 1));
     gpr[3] = 8;
     assert_eq!(answered.vectors, gpr);
+}
+
+#[test]
+fn close_interrupts_a_pending_particle_join_without_completing_its_label() {
+    const BASE: u64 = 0x1_4000_0000;
+    let slots = slots("join");
+    let memory = Arc::new(Memory::default());
+    for site in FRAMES_AHEAD.sites {
+        memory.write(BASE + site.offset, site.original).unwrap();
+    }
+    let mut gpr = numbered();
+    gpr[3] = BASE + FIRST_LIGHT.particle_manager;
+    let label = 0x40_0000u64;
+    memory
+        .write(BASE + FIRST_LIGHT.labels, &label.to_le_bytes())
+        .unwrap();
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let poll = Arc::clone(&slots);
+    memory.write(gpr[3] + 0x1b88, &5u32.to_le_bytes()).unwrap();
+    let guest = Guest {
+        memory: memory.clone(),
+        call: Box::new(call),
+        settle: Box::new(|| Ok(())),
+        stopped: Box::new(move || {
+            let _ = tx.try_send(());
+            poll.hooks_stopped()
+        }),
+    };
+    let frames = Frames::new(guest, BASE, &FIRST_LIGHT);
+    assert!(frames.hook(4, &mut gpr));
+    let hook: Hook = Arc::new(move |id, gpr| frames.hook(id, gpr));
+    let host = serve(&slots, Some(hook));
+    slots.post_as_guest(SLOT, &post(4, gpr));
+    rx.recv_timeout(LIMIT).expect("entered label wait");
+    assert!(slots.answer_as_guest(SLOT, Duration::ZERO).is_none());
+    slots.cancel_main();
+    let answer = slots.answer_as_guest(SLOT, Duration::from_secs(1));
+    let mut value = [0; 4];
+    memory.read(label, &mut value).unwrap();
+    memory.write(label, &5u32.to_le_bytes()).unwrap();
+    host.join().unwrap();
+    assert_eq!(value, [0; 4]);
+    let answer = answer.expect("cancelled before label completion");
+    assert_eq!(answer.kind, words::ERROR);
 }

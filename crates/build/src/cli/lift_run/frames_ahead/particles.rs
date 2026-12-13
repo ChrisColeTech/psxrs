@@ -66,6 +66,9 @@ impl Frames {
             let holder = self.u64(labels).unwrap_or(0);
             let label = holder.wrapping_add_signed(i64::from(index) * 8);
             while self.u64(label).is_some_and(|value| (value as i64) < target) {
+                if (self.guest.stopped)() {
+                    return;
+                }
                 std::thread::sleep(LOOK);
             }
         }
@@ -95,6 +98,9 @@ impl Frames {
         let label = holder.wrapping_add_signed(i64::from(index) * 8);
         let wait_for = self.particles.previous.swap(target, Ordering::Relaxed);
         while self.u32(label).is_some_and(|value| value < wait_for) {
+            if (self.guest.stopped)() {
+                return false;
+            }
             std::thread::sleep(LOOK);
         }
         true

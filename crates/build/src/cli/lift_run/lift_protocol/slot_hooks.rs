@@ -11,6 +11,7 @@ use super::context::Callbacks;
 use super::guest_access::Access;
 use crate::cli::lift_run::families::Devices;
 use crate::cli::lift_run::frames_ahead::{self, Guest, Hook};
+use crate::constants::slots as words;
 use crate::lift::Manifest;
 use crate::services::platform::{SlotRequest, Slots};
 
@@ -25,12 +26,14 @@ pub(super) fn install(
     manifest: &Manifest,
     access: &Arc<Access>,
     devices: &Devices,
+    slots: Arc<Slots>,
 ) -> Option<Hook> {
     let graphics = Arc::clone(&devices.graphics);
     let guest = Guest {
         memory: Arc::clone(access) as Arc<dyn os::GuestAccess>,
         call: Box::new(call),
         settle: Box::new(move || graphics.settled()),
+        stopped: Box::new(move || slots.hooks_stopped()),
     };
     let main = manifest.runtime_modules.iter().find(|module| module.main);
     let base = main.map_or(0, |module| module.selected_base);
@@ -60,7 +63,13 @@ pub(super) fn answer(
         LINK.with(|held| *held.borrow_mut() = outer);
         answered
     });
-    slots.answer_hook(slot, &gpr, u64::from(answered));
+    // Neither resume nor fall through to guest code on cancellation. lx_hook halts
+    // on a non-integer answer; the lifecycle check still decides whether DONE is clean.
+    if slots.hooks_stopped() {
+        slots.answer(slot, words::ERROR, 0);
+    } else {
+        slots.answer_hook(slot, &gpr, u64::from(answered));
+    }
 }
 
 /// A hook's guest call, on the thread whose hook is being served; `None` outside a hook, or when

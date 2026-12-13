@@ -124,6 +124,7 @@ fn title_hooks(
         memory: Arc::clone(access) as Arc<dyn os::GuestAccess>,
         call: Box::new(move |entry, arguments| calls.image.call_function(entry, &arguments)),
         settle: Box::new(move || graphics.settled()),
+        stopped: Box::new(|| false),
     };
     let base = main.map_or(0, |module| module.selected_base);
     super::frames_ahead::install(&manifest.title_id, base, guest)

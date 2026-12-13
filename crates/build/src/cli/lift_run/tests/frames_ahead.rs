@@ -89,6 +89,7 @@ fn frames(allocates: bool) -> (Arc<Memory>, Frames) {
         memory: Arc::clone(&memory) as Arc<dyn GuestAccess>,
         call: Box::new(call),
         settle: Box::new(|| Ok(())),
+        stopped: Box::new(|| false),
     };
     (memory, Frames::new(guest, BASE, &FIRST_LIGHT))
 }
@@ -213,6 +214,7 @@ fn another_title_installs_no_hooks() {
         memory,
         call: Box::new(|_, _| None),
         settle: Box::new(|| Ok(())),
+        stopped: Box::new(|| false),
     };
     assert!(super::install("CUSA00223", BASE, guest).is_none());
 }
