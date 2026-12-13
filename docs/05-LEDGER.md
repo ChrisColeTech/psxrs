@@ -18,6 +18,25 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-DRAW-LRU — Dec 13, X9 Windows lift
+
+After session refresh recovered completed source-close-01 `487fdd82`
+on `wave-fl60-source-live`. **Grant spent**. 21/21, exits 0; player
+82592, lift 77996 and helpers gone. Verified raw intact rows: 150 walk
+intervals, CSV and source totals both 56,358,752 bytes, Draw 43,052
+evictions, 42,976 recent address returns, 318.155 ms search (2.121
+ms/flip). No evidence that evicted bytes remain identical. Interleaved
+stderr outside the cut documented. No frame gain claimed.
+
+Retained agent `D:\Projects\psxrs-fl60-save` `wave-fl60-draw-lru`
+from `9478a6fd`: prototype opt-in exact Draw-only least-recently-used
+selection without repeated full scans. Preserve validation and capacity.
+CPU only: `cargo test --locked -p gpu`, `cargo fmt -p gpu --check`,
+`cargo clippy --locked -p gpu --all-targets -- -D warnings`,
+`cargo test --locked -p cli --test style` and `cargo test --release
+--locked -p gpu --lib draw_lru -- --nocapture --test-threads=1`,
+1200 s each. No package, game, device or relink grant.
+
 ### W-FL60-SOURCE — X9 lift CPU diagnostic
 
 **Close verification grant:** `9478a6fd`, lead repeated 7 close and 4
