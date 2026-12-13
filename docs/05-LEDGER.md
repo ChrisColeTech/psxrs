@@ -115,6 +115,45 @@ verify acquisition and release in finally. No display or power plan changes.
 Stop on interruption, failed qualification, fault or mismatch. Check active
 session and capture viability after resume before using either GPU.
 
+`71384fd5` disconnected preflight then `51f3312d` retry1 after reconnect:
+055256 B 02 interrupted at intro, 1/58. Guest interval 3754 ms, last status
+488, final metrics 520 presents. Guard stopped at 4 s, harness 1/player 0,
+363 paired F6, zero unpaired, no driver reset. Retry1 closed, no 04 runs.
+W-FL60-RETIRE: Windows supervisor and regression tests only, no GPU. Preserve
+four-second deadline including capture, use fresh accepted-present status.
+
+`60a03ee5`: lead reviewed pre-shot status budget and independently passed
+156 play tests. W-FL60-RETIRE retry2: fresh five grants above, append `-retry2`
+to original labels instead of `-retry1`. Same B 02 qualification then conditional
+04 A1/B1/A2/B2, each 810 s outer, scoped system-required request and all retry1
+session, workload, PID, fault and health limits. Keep four-second watchdog.
+
+`3bf37811` retry2 closed. Lead reviewed both movements: B 02 060019 shown
+17.917/7.887, A1 04 060813 20.000/9.014, both 58/58. Different buses, no
+paired result. B1 04 intro Vulkan -4; 38 normalized bindings match earlier
+WATCH A1. All processes exited, both GPUs recovered; A2/B2 cancelled. Keep
+evidence and pinned packages. W-FL60-RETIRE CPU-only device-loss audit; no
+GPU or player grant. Compare faults against integrated source before edits.
+
+`1ed97502`: replacement/turnover could free a crossing import before
+retirement; two CPU regressions red then green. No proof of eviction during
+either loss. W-FL60-RETIRE after lead checks: exclusive CPU, then one
+supervised bus 02 lift intro, 60 s + 90 s cleanup (150 s outer), same retry2
+session, power, PID, owner-load, watchdog, health and recovery rules. Normal
+batching, retain pinned A/B and cache evidence. Stop on first fault. No 04.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 60 --env PSXRS_DIAG_CROSSINGS=1 --label crossing-intro`
+
+**Night close, 2026-12-13.** Windows stood down at `fd2a581f`. Crossing
+intro grant cancelled unused; no relink, player, GPU test or power request.
+All slots released. Lead passed 7588 GPU tests at `1ed97502`; agent passed
+65 focused CPU and two style tests with the new diagnostic. Transfer-only
+commands remain in flight and failed waits retain ownership. No runtime
+eviction evidence yet. Preserve both fault sequences, pinned A/B hosts,
+lift package and warm caches. Next: review the diagnostic, then renew one
+bounded bus 02 intro before considering any speed trials. If the ranges
+cross but no entries turn over, inspect the full 68+4 dispatch sequence.
+
 ### W-FL60-WATCH — Windows lift, base `28c98ed4`
 
 `D:\Projects\psxrs-fl60`, `wave-fl60-watch`, retained local First Light package.
