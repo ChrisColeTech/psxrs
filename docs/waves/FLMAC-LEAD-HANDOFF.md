@@ -231,16 +231,24 @@ the roof and right of the canoe rack into the aerial transition. 051 at
 places a waypoint, not a save. Supervisor stopped deliberately. No dialog,
 mount, autosave or save file. Player 0 and G40 true.
 
-Next: one separate fresh root. Only if Map visibly labels **L2 Options**,
-tap and release L2 once, then inspect Options before any selection. Require
-highlighted enabled Save Game and all prior fresh-New gates. Stop on refusal
-or ambiguity. Never launch or overwrite the walking master. Verify any new
-candidate by independent fresh-copy Continue before recommending it.
+`city-options-ce592417-01/game`: reached Evade the Police +459.64 s. Lead
+verified `048-map.png` (+471.36 s) actually shows **Options directly**, Save
+Game highlighted and L2 Challenges. The supervisor wrongly required Map
+first and stopped without selecting Save Game. Eight calls, no faults, no
+dialog, mount or files. Player exit 0, supervisor 1, G40 true. No city
+snapshot. This was a supervision error, not a title refusal.
+
+No retry allocated. Keep the original common walking seed. Any future
+city probe must accept direct Options or Map with **L2 Options** followed
+by one L2 tap and release. Never press Cross on Map or L2 on Options.
+Require highlighted enabled Save Game and all prior fresh-New gates.
+Verify any candidate by independent fresh-copy Continue. Next priority:
+measure exposed recorder work separately from Windows' source observer.
 
 ## CI at city menu checkpoint
 
 `37b62e25`, `f05ebdba`, `2d6a1063`, `f69a66a3`, `a25993fd` and `3dd183a1`
 green. `ce592417` 49156630586, `34a7961b` 49158017273 and `1513c631` 49158500668
-green. `cf323c6e`, `cd895627` and `f93d58d3` green; `b209dd7a` 49162192199
-in progress at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
+green. `cf323c6e`, `cd895627`, `f93d58d3` and `b209dd7a` green; `bf3d033f`
+queued at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
 --branch flmac-save-dialog --limit 6`. No promotion based on this snapshot.

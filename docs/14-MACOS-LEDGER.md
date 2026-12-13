@@ -204,6 +204,13 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**City Options closed — no further attempts.** 38966 exited 1 at an incorrect
+Map-only supervisor gate; 39006 exited 0 after socket quit, G40 passed. 048
+shows Options directly, Save Game highlighted, L2 Challenges. Both direct
+Options and Map → L2 Options are legitimate. No selection or new files;
+walking master retained. All save allocations below closed. See
+[lead handoff](waves/FLMAC-LEAD-HANDOFF.md) for both paths and evidence.
+
 **City menu probe closed**: 38736 deliberately stopped (1) at Map, 38752
 socket quit 0, G40 true. 052 showed L2 Options, Cross Place Waypoint.
 No selection, autosave or mount. Cache restored.

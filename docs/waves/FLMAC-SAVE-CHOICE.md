@@ -764,16 +764,102 @@ capture timings; `supervisor.log` records decision groups and waits.
   Source, initial clone, active seed and restored tree SHA-256 all
   `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
 
+### City Options — `bf3d033f`, Mac lift, 2026-12-13
+
+**Options opened directly. Save Game was highlighted with “Press X”.**
+Capture `048-map.png` is named for the expected step, not its contents:
+the actual active tab was **OPTIONS**, with **L2 CHALLENGES** and
+**R2 MAP**. Unlike City New 052, this was not a Map → L2 Options case.
+I made that transition mandatory in the inline supervisor, so it had
+no path to accept the already-visible Save Game row. I stopped at
+`direct-options-L2-is-Challenges` without L2 or menu Cross. This was
+a supervisor limitation, not a title refusal. No retry or reload.
+
+#### Command, route and evidence
+
+From `psxrs-flmac-save`, one `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -u -c`
+inline `QuietRun` supervisor, sole socket issuer. Same verified City New
+release `c70827fe…08ab`, CUSA00575 + patch, image, v2 stop export,
+manifest, ICD, driver and wrapper hashes. Historical player command:
+
+```sh
+ROOT=/Users/chris/Projects/FLMAC-SAVE-local/city-options-ce592417-01/game
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PSXRS_VULKAN=1 PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_WHERE=10 PSXRS_DIAG_SAVE=1 \
+  PSXRS_DIAG_PAD_READS=1 PSXRS_DIAG_MAC_CAPTURE=1 \
+  target/release/psxrs-build play \
+  /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --test-run "$ROOT"
+```
+
+* Both private directories required absent outside Git, created 0700
+  with umask 077. Root inode 34428477 checked empty at launch. No seed,
+  inherited PSXRS/VK/DYLD settings, build or earlier profile access.
+  Checked users before and under lock. Supervisor **38966**, verified
+  player **39006**; spawn Unix ns 1797196034801186000. Unmeasured
+  M2 Ultra; WindowServer, Terminal and screen sharing present. Launch
+  load 4.22/4.81/4.76, exit 9.50/7.60/6.07; samples 15–46%.
+  720 s + 60 s cleanup, 2 s status, 60 s progress, 2,073 checks.
+* Relative to `$ROOT/..`: P `player.out.txt`, G `game/run.log`,
+  S `steps.jsonl`. All 48 in-process captures had written replies.
+  `flmac-ramp` steps 1–62, 11 s neutral, 035 Circle prompt. At
+  +381.56 `press Circle+L-0.09/1~3.4`, +385.41 `press Circle+LUp~5`
+  past the shed to the canoe rack gap (036–038). +399.13 `press LRight~1.5`,
+  +401.43 `press Circle+LUp~4.5` reached the cabinet and net bin (041).
+  Corrected +415.77 `press LLeft~1.3`, +417.82 `press Circle+LUp~4`
+  (G:1896–1909; P:2703–2732 left 0,128, neutral, Circle with 128,0,
+  neutral +421.834). 044 aerial ramp, 045–046 Salmon Lake and Space
+  Needle, **047 +459.637 EVADE THE POLICE** on foot in the courtyard.
+* Verified absent `savedata`; `press Options~0.20` +468.44, release
+  G:2157–2160. P:2996–2997 guest `0x8` +468.485 → connected neutral
+  +468.675. G:2171, **048 +471.355** confirmed directly in the original
+  capture: Save Game selected above New Game and Load Game. No further
+  gameplay input. S contains no choice generation.
+
+| Original | SHA-256 |
+|---|---|
+| 044-view | `a7dd030a8bac15a8b0528859cdcafb7e8c776b40c6716ab47e69c503e7422246` |
+| 047-view | `a6c5098d1fe2cc5fa93997123758988ed14a0410c7e663aefa26f2ec60c1b095` |
+| 048-map (Options) | `3ffa2fe9361d50c364bce466b324af1885b92d92faffac6813bcc9334919596d` |
+
+#### Save and lifecycle checks
+
+* P:3120–3142: two initializations, six searches (two detail pairs
+  omitted), eight returns, zero faults. No dialog, mount, save write,
+  unmount or delete. No `savedata` at close or files under data, temp
+  or download. Root retained. No snapshot or fingerprint eligible.
+* Final S +490.69: 9,743 flips and accepted presents, 20,481 submits.
+  Release clean; `quit` +490.712, `quitting`, ID 2190 written and DONE
+  interleaved (P:3117–3119). **Player exit 0** +491.113; **supervisor
+  exit 1** at the visual gate above. Lift status 0, no leaked mappings,
+  handlers or TLS (P:3144). **G40 true** independently via
+  `play_close.summary` (39081): P:3149–3150 stop then detach Unix
+  1797196525.542; G:2307–2310 socket quit 490.62 → detach acknowledged
+  490.87 → shell closed 490.87. Run PIDs gone. No timeout or GPU fault.
+* P:359–404,3145–3151: 14 known primitive-restart warnings, no MVK
+  errors. 70,920,416 bytes loaded in 153 ms; 5,324 modules and 1,268
+  graphics/430 wave pipelines queued in 1,082 ms. 6,509 records given,
+  14 not found, 33 kept; 11 verified new graphics keys. 71,063,810 bytes
+  saved to isolated APFS clone `used-cache` inode 34428515. Reversed
+  atomic exchange after exit; original inode 33322475 and wrapper
+  `cfacb28a…2628` restored, GPU lock released. Source, initial clone,
+  active seed and restored tree SHA-256 all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+
 ## Unproven
 
-City Save Game availability, later durable resume, direct file reads,
-separate Load selection and independent scanout. Keep the walking master.
-Next request a separate empty-root grant explicitly allowing one L2 from
-the confirmed Map screen, then capture Options and inspect selection
-before considering any Cross. Retain all empty-root and sole-New gates.
+City Save Game activation, New, durable resume, direct file reads, separate
+Load selection and independent scanout. Keep the walking master. Next
+separately authorize a fresh empty-root probe with two first-pause paths:
+inspect Options directly if already active, or tap L2 once only on Map
+with L2 Options and verify release. Require the same enabled highlighted
+Save Game, absent savedata, released opener, neutral pad and stable sole
+New gates on either path. Stop otherwise.
 
 ## Slips
 
+City Options: I omitted the direct Options path in the inline supervisor,
+blocking selection despite the visible row. No source file affected.
 City New and Escape Docks: none. Earlier restore: I invoked the supervisor again after
 the preflight-only failure described above despite the one-supervisor/no-retry
 limit. No second player or repository source change. Only this wave document
