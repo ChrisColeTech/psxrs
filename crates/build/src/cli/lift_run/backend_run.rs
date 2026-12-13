@@ -47,15 +47,27 @@ pub(super) fn macos(
     continuing: bool,
 ) -> Result<(), String> {
     let done = super::single_process::execute(root, manifest, memory, devices, continuing)?;
-    match done.stopped {
-        Some(stop) => return Err(format!("lift guest stopped at {stop}")),
-        None if done.halted != 0 => {
-            return Err(format!("lift guest halted (exit {})", done.halted));
-        }
-        None => {}
-    }
+    completion(done.exit, done.host_stop, done.stopped)?;
     report(&done.trace, manifest, done.calls)
 }
+
+/// Lifecycle v2's -1 identifies main entering lx_ending. A worker fault
+/// can also cause that, so the first recorded error always takes priority.
+#[cfg(not(windows))]
+fn completion(exit: i32, stopping: bool, fault: Option<String>) -> Result<(), String> {
+    if let Some(stop) = fault {
+        return Err(format!("lift guest stopped at {stop}"));
+    }
+    match exit {
+        0 => Ok(()),
+        -1 if stopping => Ok(()),
+        _ => Err(format!("lift guest halted (exit {exit})")),
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "tests/mac_completion.rs"]
+mod tests;
 
 fn report(entries: &[ImportTrace], manifest: &Manifest, calls: u64) -> Result<(), String> {
     for entry in entries {

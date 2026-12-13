@@ -204,6 +204,22 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-LIFECYCLE**: `flmac-integration` at `4b362f95`, Mac single-process
+lift cancellation, guest halt classification and worker completion. CPU only,
+sequential 600 s each, record PIDs and results in docs/waves/FLMAC-LIFECYCLE.md:
+
+```sh
+cargo test --locked -p cli --bin psxrs-build
+cargo test --locked -p front -p cli
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --workspace --locked
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+Focused CPU regressions and corrections within the same limits. No game or
+GPU work under this grant.
+
 FLMAC-CLOSE result at `57ed938a`: release 67760 exit 0, lift smoke harness
 68075 exit 1 (capture 002 unavailable), player 68076 socket quit exit 0,
 monitor 68088 gone. Confirmed detach 3.77 s after quit, before shell close.

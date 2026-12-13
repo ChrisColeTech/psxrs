@@ -3,7 +3,11 @@
 //! `lx_guest_prepare` and `lx_runner_run`.
 
 /// The signal handler (fault and write-tracking guard) and a thread-halt report.
-pub const FAULT: &str = r#"static void report_thread(const char*what,uint64_t id,Cpu*c){char text[2048];const char*names[]=
+pub const FAULT: &str = r#"static volatile int guest_halted;
+static void report_thread(const char*what,uint64_t id,Cpu*c){
+ if(c->halted==2&&c->boundary_hit)return;
+ __atomic_store_n(&guest_halted,1,__ATOMIC_RELEASE);
+ char text[2048];const char*names[]=
  {"rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi","r8","r9","r10","r11","r12","r13","r14","r15"};size_t n=0;
  const char*why=c->unsupported_class==13?" (gfx address without a CPU mapping)":"";
  n+=(size_t)snprintf(text+n,sizeof(text)-n,"lift thread %s thread=%llu address=%llx class=%u%s rip=%llx source=%llx kind=%u\n",
@@ -57,6 +61,14 @@ int lx_guest_prepare(LxGuestWindow*window){
  window->base=guest_base;window->size=LX_GUEST_SIZE;window->bound=LX_GUEST_BOUND;
  if(pthread_key_create(&context_key,0))return 3;
  context_ready=1;install_signals();return 0;}
+/* Versioned export: negative hook answers stop rather than resume.
+   Only an explicit host end of main can return -1, never a guest halt. */
+const int lx_runner_lifecycle_v2=2;
+static int runner_result(const Cpu*c){
+ if(__atomic_load_n(&guest_halted,__ATOMIC_ACQUIRE))return 1;
+ if(c->boundary_address)return c->boundary_hit?0:1;
+ if(!c->halted)return 0;
+ return __atomic_load_n(&main_ended,__ATOMIC_ACQUIRE)?-1:1;}
 int lx_runner_run(const LxHost*host,int continuing){
  if(!guest_base||!host)return 2;lx_host=host;
  if(load_modules())return 3;if(bind_imports())return 4;
@@ -67,13 +79,15 @@ int lx_runner_run(const LxHost*host,int continuing){
  threads[1].id=1;threads[1].cpu=&c;threads[1].live=1;c.stack_size=@STACK@;c.gpr[4]=c.stack_base+c.stack_size-16;
  c.boundary_address=continuing?0:0x@BOUNDARY@ull;
  c.boundary_callsite=continuing?0:0x@CALLSITE@ull;
- for(size_t i=0;inits[i];i++){c.gpr[7]=0;c.gpr[6]=0;c.gpr[2]=0;run_at(&c,inits[i]);}
+ for(size_t i=0;inits[i]&&!c.halted;i++){c.gpr[7]=0;c.gpr[6]=0;c.gpr[2]=0;run_at(&c,inits[i]);}
+ if(!c.halted){
  uint64_t params=LX_STACK+0x100;memcpy(guest_base+params,"eboot.bin",10);uint64_t argv[4]={@ARGC@,params,0,0};
  memcpy(guest_base+params+0x20,argv,sizeof(argv));c.gpr[7]=params+0x20;c.gpr[6]=LX_SENTINEL;c.rip=0x@ENTRY@ull;
  /* Entered as a call, its return address pushed: rsp is 8 past a 16-byte boundary, as the
     console's loader leaves it (reference-matched: shadPS4 core/kernel/exec.cpp:71-80). Code
     built for that alignment (`or` for `add` on an rbp-relative address) fails without it. */
- run_at(&c,c.rip);
+ }
+ if(!c.halted)run_at(&c,c.rip);
  report_main(&c);
  __atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);
  output("DONE %u %u %llx %llx %llx %u %llx %llx %u\n",c.halted,c.boundary_hit,
@@ -88,9 +102,13 @@ int lx_runner_run(const LxHost*host,int continuing){
   (unsigned long long)c.unsupported_address,(unsigned long long)c.dispatch_source,c.dispatch_kind,
   (unsigned long long)lx_load(&c,c.gpr[4],8),(unsigned long long)c.gpr[0]);
   for(int i=0;i<16;i++)fprintf(stderr,"%02x",guest_base[c.unsupported_address+i]);fputc('\n',stderr);}
- return c.boundary_address?(c.boundary_hit?0:1):(c.halted?1:0);}
+ return runner_result(&c);}
 "#;
 
 #[cfg(all(test, target_os = "macos"))]
 #[path = "../tests/runner_main_end.rs"]
 mod tests;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/runner_macos_lifecycle.rs"]
+mod lifecycle_tests;

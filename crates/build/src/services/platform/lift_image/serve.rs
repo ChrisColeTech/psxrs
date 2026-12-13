@@ -27,8 +27,11 @@ type GfxResolveFn = unsafe extern "C" fn(u64, u32, i32) -> i32;
 type HookFn = unsafe extern "C" fn(u32, *mut u64) -> i32;
 
 /// A title's hook at a guest instruction (`lift::title_hooks`): its id and the guest's sixteen
-/// registers, which it may change; `true` continues at the hook's resume address.
-pub type GuestHook = std::sync::Arc<dyn Fn(u32, &mut [u64; 16]) -> bool + Send + Sync>;
+/// registers. None cancels the guest, distinct from both ordinary continuations.
+pub type GuestHook = std::sync::Arc<dyn Fn(u32, &mut [u64; 16]) -> Option<bool> + Send + Sync>;
+
+#[path = "lifecycle.rs"]
+mod lifecycle;
 
 /// One import as the image hands it up: the six integer registers, eight vector registers (two
 /// words each), four stack words, the thread pointer and the guest thread's id.
@@ -78,7 +81,7 @@ unsafe extern "C" fn hook(id: u32, gpr: *mut u64) -> i32 {
     // SAFETY: the image passes its `Cpu`'s sixteen registers, which live for the whole call and
     // which nothing else touches while the guest thread waits in it.
     let gpr = unsafe { &mut *gpr.cast::<[u64; 16]>() };
-    i32::from(hook(id, gpr))
+    hook(id, gpr).map_or(-1, i32::from)
 }
 
 /// Sets (or, with `None`, clears) the run's answer; the `LxHost` to pass the image.
@@ -143,3 +146,7 @@ unsafe extern "C" fn resolve_gfx(address: u64, size: u32, write: i32) -> i32 {
     };
     i32::from(resolve(address, size, write != 0))
 }
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "tests/lifecycle.rs"]
+mod tests;

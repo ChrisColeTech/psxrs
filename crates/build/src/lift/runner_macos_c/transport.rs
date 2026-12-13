@@ -13,7 +13,8 @@ static uint64_t current_thread_id(void){ThreadContext*value=thread_context();ret
    to `lx_runner_run` halted, and `main_ended` says the host ended it: it did not halt itself. */
 static void lx_park(void){pthread_exit(0);}
 static volatile int main_ended;
-static void lx_ending(Cpu*c){__atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);c->halted=1;
+static void lx_ending(Cpu*c){if(c->halted)return;
+ __atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);c->halted=1;
  if(current_thread_id()!=1)lx_park();__atomic_store_n(&main_ended,1,__ATOMIC_SEQ_CST);}
 /* Where a nonlocal transfer could not go on (c_unwind.rs), on stderr in one write. */
 void lx_lost(const Cpu*c,uint64_t slot,uint64_t back,uint64_t site,uint32_t cls){
@@ -32,8 +33,11 @@ void lx_trace_dispatch(Cpu*c){if(lx_dispatch_trace==1||!dispatch_traced(c->rip))
  fprintf(stderr,"lift dispatch thread=%llu rip=%llx gpr=",(unsigned long long)current_thread_id(),(unsigned long long)c->rip);
  for(int i=0;i<16;i++)fprintf(stderr,"%s%llx",i?",":"",(unsigned long long)c->gpr[i]);fprintf(stderr,"\n");fflush(stderr);}
 /* A title's hook (translator emit_hook.rs): the player's answer, with the guest's registers. */
-int lx_hook(Cpu*c,uint32_t id){if(!lx_host||!lx_host->hook)return 0;lx_mxcsr_fold(c);
- int r=lx_host->hook(id,c->gpr);lx_mxcsr_load(c);return r;}
+int lx_hook(Cpu*c,uint32_t id){if(c->halted||!lx_host||!lx_host->hook)return 0;
+ if(__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE)){lx_ending(c);return 0;}
+ lx_mxcsr_fold(c);int r=lx_host->hook(id,c->gpr);lx_mxcsr_load(c);
+ if(r<0||__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE)){lx_ending(c);return 0;}
+ return r;}
 void lx_trace_instruction(Cpu*c,uint64_t rip,uint64_t flags,uint64_t r0,uint64_t r1,uint64_t r2,
  uint64_t r3,uint64_t r4,uint64_t r5,uint64_t r6,uint64_t r7){(void)c;
  fprintf(stderr,"lift instruction thread=%llu rip=%llx flags=%llx r0=%llx r1=%llx r2=%llx r3=%llx r4=%llx r5=%llx r6=%llx r7=%llx\n",
@@ -52,7 +56,7 @@ static void host_import_call(Cpu*c,uint32_t x){uint64_t integers[6]={c->gpr[7],c
  uint64_t vector_words[16]={0},stack[4]={0},value,thread=current_thread_id();
  for(int i=0;i<8;i++)memcpy(vector_words+2*i,c->ymm[i].bytes,16);
  uint64_t rsp=c->gpr[4],caller=lx_load(c,rsp,8),slot=rsp+8;for(int i=0;i<4;i++){if(!lx_range(c,slot+(uint64_t)i*8,8))return;stack[i]=lx_load(c,slot+(uint64_t)i*8,8);}
- if(lifecycle_fault){lx_ending(c);return;}
+ if(__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE)){lx_ending(c);return;}
  int integer=0;if(lx_host->host_import(x,thread,caller,integers,vector_words,stack,c->fs_base,&value,&integer)){lx_ending(c);return;}
  if(integer)c->gpr[0]=value;else memcpy(c->ymm[0].bytes,&value,8);lx_import_return(c);}
 /* The guest's flags reach MXCSR before the host answers, and its own are cleared after. */
@@ -88,7 +92,7 @@ static void*guest_start(void*value){GuestThread*t=value;Cpu*c=cpu_create(t->id);
  c->memory_base=(uint64_t)(uintptr_t)guest_base;c->memory_size=LX_GUEST_BOUND;c->stack_base=base;c->stack_size=t->stack;
  c->gpr[4]=base+t->stack-16;c->gpr[7]=t->arg;c->gpr[6]=t->more[0];c->gpr[2]=t->more[1];c->gpr[1]=t->more[2];
  t->cpu=c;run_at(c,t->entry);t->result=c->gpr[0];t->halted=c->halted!=0;
- if(c->halted&&!__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE))report_thread("halted",t->id,c);
+ if(c->halted)report_thread("halted",t->id,c);
  if(__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE))lx_park();
  thread_finish(t,c,base);return 0;}
 /* The slot is claimed, filled and started under `thread_lock`, and stays `live` until it is freed:
@@ -122,7 +126,8 @@ void lx_guest_exit(void){ThreadContext*v=thread_context();Cpu*c=v?v->cpu:0;uint6
   c->gpr[4]=(c->gpr[4]-128)&~15ull;thread_finish(t,c,stack_base(id));pthread_exit(0);}
  if(c)c->halted=1;pthread_exit(0);}
 int lx_guest_call_function(uint64_t entry,const uint64_t arguments[4],uint64_t*value){
- ThreadContext*v=thread_context();if(!v||!v->cpu||!entry)return 0;Cpu*c=v->cpu;Cpu saved;memcpy(&saved,c,sizeof(Cpu));
+ ThreadContext*v=thread_context();if(!v||!v->cpu||v->cpu->halted||!entry)return 0;
+ Cpu*c=v->cpu;Cpu saved;memcpy(&saved,c,sizeof(Cpu));
  c->gpr[4]=(c->gpr[4]-128)&~15ull;c->gpr[7]=arguments[0];c->gpr[6]=arguments[1];c->gpr[2]=arguments[2];
  c->gpr[1]=arguments[3];run_at(c,entry);*value=c->gpr[0];if(c->halted)return 0;memcpy(c,&saved,sizeof(Cpu));return 1;}
 static int64_t map_next=(int64_t)LX_MAP;
