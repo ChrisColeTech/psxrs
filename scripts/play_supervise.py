@@ -46,6 +46,14 @@ class Guard(threading.Thread):
         fields = dict(s.split(' ', 1) for s in (reply or '').splitlines() if ' ' in s)
         self.status_fields(fields, now)
 
+    def capture_poll(self, now):
+        """Budget for one last status if a shot risks hiding progress across the deadline."""
+        remaining = self.until - now
+        if remaining <= 0:
+            self.trip('presentation progress lost')
+            self.ensure()
+        return remaining if remaining <= 1.0 else None
+
     def status_fields(self, fields, now):
         frame = fields.get('frame', '')
         count = fields.get('accepted_presents', '0' if frame == '0' else '')
@@ -115,6 +123,9 @@ class Discovery(Guard):
                       rb'([0-9]{13}), [0-9]+\.[0-9] ms\r?\n')
     CAP = 30.0
     FRESH = 0.5  # Five watchdog ticks; never credit backlog at its read time.
+
+    def capture_poll(self, now):
+        return None  # Discovery has its own pipeline-work clock and command cadence.
 
     def __init__(self, run, spawned_unix):
         super().__init__(run)
