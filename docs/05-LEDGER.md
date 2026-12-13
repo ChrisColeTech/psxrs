@@ -20,6 +20,38 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-DRAW-LRU — Dec 13, X9 Windows lift
 
+**Diagnostic qualification** `c9315768`: lead repeated seven release
+tests. Mixed 241.52/138.31 and 243.74/139.35 ns per operation, no FPS
+inference. Lead transplanted code to `425a63a5` on `wave-fl60-draw-pinned`.
+Same agent and worktree: `cargo test --locked -p gpu --lib source`
+(600 s), `cargo build --release -p cli --locked --target-dir
+target/source-pinned-host` (1800 s), copy original `target/packages/fl60`
+to absent `target/packages/fl60-draw`, `target/source-pinned-host/release/psxrs-build.exe
+relink --outdir target/packages/fl60-draw -o FirstLight --machine` (900 s).
+Require retained image, header/runtime, runner, fresh host pair, manifest
+and 6327 cache pins. Switch clean to existing `wave-fl60-source-live`
+`487fdd82`, allow only the exact optional indexed flag in source probe
+with negative controls. `py -B -m unittest discover -s scripts -p
+'test_play_*.py'` (180 s). Two **02 correctness** grants serial only:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-draw/FirstLight_data `
+  --exe target/packages/fl60-draw/FirstLight.exe --bus 02 --seconds 360 --label draw-scan-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Second identical except `--label draw-index-01` and add `--env
+PSXRS_DRAW_LRU=1` after source-miss flag. Each 450 s outer. Only after
+first clean exit, full coverage, verified motion and healthy preflight.
+Bus, active desktop, owner exclusion, strict four-second supervision,
+awake, PID tree, cleanup and integrity gates as source-close-01 for each.
+Stop on first failure; no retry, no bus 04 or speed qualification. Compare
+loads, eviction counts and total insertion costs normalized by workload.
+
 After session refresh recovered completed source-close-01 `487fdd82`
 on `wave-fl60-source-live`. **Grant spent**. 21/21, exits 0; player
 82592, lift 77996 and helpers gone. Verified raw intact rows: 150 walk
