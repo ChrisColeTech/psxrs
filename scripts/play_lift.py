@@ -13,14 +13,13 @@ import play_lift_run
 import play_steps
 import play_supervise
 import quiet_play
-import play_preflight
 import play_result
 import play_save
+import play_snapshot
 from play_deadline import Deadline
-from play_preflight import sha256
+from play_preflight import IMAGE, lift as preflight, sha256
 
 QUIT_WAIT = 30.0
-IMAGE = play_host.image('lift-image')
 
 
 def environment(scenario, extra, current=None):
@@ -39,26 +38,6 @@ def environment(scenario, extra, current=None):
     if play_supervise.DISCOVERY in wanted:
         raise SystemExit('cache discovery is a harness setting, not a player option')
     return dict(current, **wanted)
-
-
-def preflight(arguments, scenario, source):
-    """Why the run must not start, or None. Reads only."""
-    if arguments.real_save:
-        return '--real-save is refused: a test run keeps its saves in its own folder'
-    why = play_preflight.unsupported(arguments, scenario)
-    if why:
-        return why
-    image = Path(source) / IMAGE
-    if not image.is_file():
-        return 'no %s in %s' % (IMAGE, source)
-    wanted = getattr(arguments, 'image_sha256', None) or scenario.get('image_sha256')
-    if wanted and sha256(image) != wanted:
-        return 'the image is not the one wanted (%s)' % wanted
-    try:
-        play_steps.expand(scenario['steps'])
-    except ValueError as error:
-        return 'scenario steps: %s' % error
-    return None
 
 
 def close(process, asked=False, sock_dir=None):
@@ -96,16 +75,21 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     why = preflight(arguments, scenario, source)
     if why:
         raise SystemExit('%s: nothing was started' % why)
-    seed = play_save.prepare(arguments, folder, source, discovery)
+    snapshot = play_snapshot.requested(arguments, folder, source, discovery)
+    seed = None if snapshot else play_save.prepare(arguments, folder, source, discovery)
     why = gpu.start_check(print)
     if why:
         raise SystemExit('%s: nothing was started' % why)
-    folder.mkdir(parents=True)
+    try:
+        folder.mkdir(parents=True)
+        saved = snapshot.restore() if snapshot else play_save.restore(seed, folder)
+    except (OSError, ValueError) as error:
+        raise SystemExit(f'isolated run: {error}: nothing was started') from error
     seconds = arguments.seconds if arguments.seconds is not None else scenario['seconds']
     meta = dict(scenario=name, source=str(source), exe=str(executable), backend='lift',
                 seconds=seconds, window=scenario.get('window'), steps=scenario['steps'],
                 definition=scenario, purpose=scenario.get('purpose', 'play'),
-                **play_save.restore(seed, folder),
+                **saved,
                 env={key: value for key, value in env.items() if key.startswith('PSXRS_')},
                 host_sha256=sha256(executable), image_sha256=sha256(Path(source) / IMAGE),
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
@@ -121,6 +105,9 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     started, spawned_unix = time.monotonic(), None
     try:
         game, before = folder / 'game', quiet_play.foreground()
+        if snapshot:
+            play_snapshot.verify(snapshot.root, snapshot.digest)
+            play_snapshot.verify(game, snapshot.digest)
         with (folder / 'player.out.txt').open('xb') as stream:
             started, spawned_unix = time.monotonic(), time.time()
             command = [str(executable), 'play', str(source), '--test-run', str(game)]
@@ -163,6 +150,11 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                     cleanup.append('%s: %s' % (label, value))
             except Exception as failure:
                 cleanup.append('%s: %s' % (label, failure))
+    if snapshot:
+        try:
+            play_snapshot.verify(snapshot.root, snapshot.digest)
+        except (OSError, ValueError) as failure:
+            cleanup.append(f'snapshot integrity after run: {failure}')
     try:
         unchanged = sha256(Path(source) / IMAGE) == meta['image_sha256']
     except OSError as failure:
