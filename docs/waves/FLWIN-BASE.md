@@ -1111,3 +1111,113 @@ Verify process trees, title coverage, exit, driver and owned shots, not speed.
   59988 → 54632 green (120 s). `cargo clippy --locked -p gpu --all-targets
   -- -D warnings` 63188 → 65940 exit 0 (600 s). D: 934.7 GiB free.
   Mac `f43ebf4a` speed route and `c8382594` noted for next wave only.
+
+### 19:41 — cc1e018d Windows lift, CUSA00575: movement, then close failure
+
+`cargo build --release -p cli --locked` 63476 → 68764 (1800 s),
+`target/release/psxrs-build.exe relink --outdir target/packages/fl60 -o FirstLight --machine`
+67700 → 61068 (900 s), both 0. CLI and player, unchanged image, manifest SHA256
+respectively, checked again after route:
+
+    35C660734632F3A9035D9658BA55F3D2CADFDD1D608C3765CA79CE4248310488
+    E2B6B547F427F551DCE0DDCB12BC3E28B4089B9013B6F0830CDFAE16D53CD53B
+    A6F597F11763435D1EA5FCB3BB7B46B0B260CF1EA89019CF538FB27A73B48002
+
+Sequential `py scripts/play.py` with `PYTHONDONTWRITEBYTECODE=1`,
+`PSXRS_FL60_SUPERVISE=1`, @base = `--source target/packages/fl60/FirstLight_data
+--exe target/packages/fl60/FirstLight.exe`. Exact suffixes:
+
+    firstlight-play @base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1 --env PSXRS_DIAG_DRAW_SETTLE=1 --label fl60-boundary
+    firstlight-play @base --bus 02 --seconds 60 --label fl60-default
+    fl60-center @base --bus 02 --seconds 720 --env PSXRS_DIAG_DRAW_SETTLE=1 --label fl60-center-isolated
+
+`build/play/20261212-` + names below. Bounds 150/150/810 s outer.
+Log + nvidia-smi confirmed 02 at 1.4 s each, driver 616.92, Chrome
+32428/35696, no concurrent heavy build, test-run dropped window events.
+CPU load min/mean/max 5/12.5/16, 9/14/18, 5/18.4/26%. Harness 1 each.
+
+* `192823-fl60-boundary`: 25704 → 58340 → 51996 → 71288 → 50452,
+  conhost 61548. 62.0 s, intentional cutoff 7/175, 2045 frames, three
+  captures. Player 0, status 0, F6 363 paired/0 unpaired, detached then
+  DestroyWindow true. First exact ten-shell match at 49 settlements,
+  final 4727 settled, 1 idle, **1560 matches**. Counts + both SPIR-V
+  hashes confirm title workload at request level, not identical bindings,
+  batch boundaries or successful execution of each historical draw.
+* `192944-fl60-default`: 58652 → 70444 → 30400 → 49376 → 43408,
+  conhost 68444. 63.6 s, 7/175, 2738 frames, three captures. No probe.
+  Both startup sheets show title and figures; last CSV rows identical
+  across nine workload fields (2/0/0/3072/4037448/0/265310/159776/0).
+  Quit 60.29, detached +33 ms but no window destruction or final metrics.
+  `result.json`: independent deadline ended player, exit 1. F6 relock
+  reported, no totals. Preserved, reviewed; no reset, both adapters code
+  0, 02 idle 75 MiB 225 MHz, owned PIDs gone. Default failed qualification.
+* `193137-fl60-center-isolated`: 61788 → 60056 → 55656 → 40168 → 59552,
+  conhost 70776. 402.5 s, **62/62**, 34 game captures, 10926 reported
+  frames, 10931 frames.csv rows. First match after 48 settlements, final
+  35042 settled/1 idle/2297 matches. F6 relock, no totals. Player
+  **3221226505 (0xc0000409)** after quit; no completion credit. Series
+  ended here. No device loss or Windows 153/4101 across series. All trees
+  gone, including PrintWindow Python 61684/55252/40056/820/59572/57860/
+  66752/55396 checked gone. Both GPUs responding, codes 0, 02 96 MiB,
+  0%, 225 MHz. No default center, two-frame check or retry.
+
+SHA256 in run order, each player.out.txt / report.json / game/lift-run.log:
+
+    393F032D5D4A998B80C5AC84CCABD88485BAB1A009E510252EBC44FE795F20A8
+    C01BA9910CC7777E87EFED1F554A7621E075EF09F3DC7DDECC6676E101223447
+    1BA773BC81F3B90705EBD28CA5D00DBF9E586B5A03477579D368C7D8B9F95AA8
+    A4D4B499B5B54D209C5E4B96CD7D8D29C15EBF0A84C968A16E9DCB6E7F02D08A
+    9CAF553C344E5D06D4B9FFB1F7C6E860D67722B78C4258FFE02652F235DBFBB9
+    7F89ACB0F1C2E7E72BB908AC5301399FA72678D2F5AFAB61BDCFBD95CE3C57DB
+    9DA9B6E7927C6F21177F10C367240C67056FB8C21AC7626D87B601968DE8AAE6
+    2C7BFFEF506907AC54A23969866B5579F78F6961043C4DB03B39002A9FF5DBA9
+    7F89ACB0F1C2E7E72BB908AC5301399FA72678D2F5AFAB61BDCFBD95CE3C57DB
+
+#### Window and movement
+
+PID 40168 verified HWND PrintWindow method above at 001/012/029/030–033
+and after release, not a simultaneous 034. `py -` 18532 → 51996 and
+64848 → 71024 (30 s each, 0): `prompt.jpg`, `travel.jpg` (game left,
+window right), `tutorial.png`. 012 readable flashlight instruction.
+030/031 near glare, reticle, minimap. Right stick neutral since 349.95.
+LUp only 362.66–374.66 (128,0 → 128,128); 032 near officer moves past
+left, later window shows unobstructed booth, blue float, second officer.
+033 booth leaves left edge, second beam ahead. Release and stopped views
+retain new pier position. Different adjacent poses, consistent landmarks.
+Translation verified; no camera-only attribution. Compared to Mac report
+`f43ebf4a:docs/waves/W-FL-MAC-BASE.md` 574–586, later progression:
+beam still prominent through 030, no readable left-stick instruction at
+023–030; 033 faint inversion hint, 034 banner ends without legible Circle
+text. Release window precedes 034. Do not claim identical HUD or gate.
+
+#### Close blocker and next experiments (proposals only)
+
+Route quit 380.35; player lines 4686–4697 show lifecycle-stop, actual
+swapchain/surface detach +70 ms and pipeline cache saved. Window fatal
++20.031 s. `cli/play/run/host.rs::close_ready` needs both close worker
+and runtime thread finished. The timeout string alone misattributes this
+to detach. Both failed runs sampled main in `14060bb40`, return
+`14018de8a`; route repeated after detach with same stack and target.
+Read-only generated `chunk_00013.c:8819–8842`: `f_14018de50` loads
+target at object +1b88, delays 0x32 while unsigned indexed dword from
+`*0x140f2e0b0` is below target; r14 ad6/default and 2bf9/route. Actual
+value and writer unobserved. No proof of a lost producer, GPU fault or
+safe guest patch. Next CPU fixture: quit while guest polls without an
+import after a producer stops; distinguish completed detach from runtime
+join, test existing lifecycle cancellation at lift safe points, preserve
+normal polling and final log. No fabricated counter advance or longer timeout.
+
+After supported correction and new grants verify uninstrumented startup
+then center on 02 with clean exit. After coordinated inclusion of `c8382594`
+adapt `f43ebf4a` flmac-speed, allow neutral dwell past 034 for readable
+Circle, then Circle+LUp 12 s, verify neon, ESCAPE COPS and roof travel
+on 02. For each validated route separately, bus 04, same warmed package,
+fresh saves, supervisor, 720/810 s; `py scripts/play.py <route> @base
+--bus 04 --seconds 720 [B only: --env PSXRS_FRAMES_AHEAD=1] --label
+fl60-<route>-<arm>` arms a1,b1,a2,b2. No diagnostics. Use capture-free
+timed holds with before/after landmarks; compare seconds 2–11 relative to
+actual input down separately for walking and neon, require matched motion,
+HUD, releases and cleanup. Report accepted presents/s, p50/p95/p99 interval,
+>16.67 ms share, reads/programs/looks and batch waits, CPU and GPU load.
+Stop on first bad status, 4 s presentation gap, fatal, loss or failed close.
+No speed inference from 02.
