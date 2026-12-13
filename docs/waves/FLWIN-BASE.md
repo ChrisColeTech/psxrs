@@ -1012,3 +1012,75 @@ accepted presents, fatal, hang, reset or freeze stops the run. No blind retries.
   followed by loss instead narrow the later queue interval. Different
   batching, scratch reuse and timing confound a clean result. Slow startup
   missing the transition is inconclusive. Grants 2/3 prerequisites unmet.
+
+### 19:17 — lane-isolate plan, Windows lift 6fa845a3
+
+Lead ledger 85–91 grants exactly the above changed diagnostic once on
+02. Same hashes verified, Chrome only, 95 MiB 0%, no heavy command.
+Check d7fe6238 completion and actual draw coverage separately. Compare
+retained observations offline, test a correction only if supported. No walk.
+
+#### Lane-isolate result — 19:22, Windows lift
+
+* `build/play/20261212-191751-fl60-lane-isolate`, exact command above,
+  `@base` relative, PYTHONDONTWRITEBYTECODE and PSXRS_FL60_SUPERVISE 1,
+  150 s outer. Same CLI/player 8a7010cb32b4…, image e2b6b547f427… and
+  manifest 0209994545a7… before and matching run metadata. Driver 616.92.
+  51188 → py 63928 → python 68676 → FirstLight 69628 → lift-image 69212,
+  conhost 70724. Bus 02 confirmed log/nvidia-smi at 1.4 s; Chrome
+  32428/35696, unfocused, dropped user events. CPU samples 5–16%, 02
+  sampled 33–36% 3093–3133 MiB after 20 s. No concurrent heavy commands.
+* Planned cutoff (7/175, mid-step 8, harness 1, player **0**); 61.9 s
+  including cleanup. No guard trip, anomaly, driver event 153/4101 or
+  loss. `game/run.log` quit 60.11; detach before DestroyWindow at 60.25,
+  destroyed true. Runtime metrics status 0; F6 paired **364**, unpaired 0
+  (still reported). All owned PIDs gone, both 5090s respond, Windows codes
+  0, bus 02 92 MiB 0% 225 MHz. Not a scenario or performance pass.
+  SHA256 player.out.txt, game/lift-run.log, report.json respectively:
+  `0595A46EA1470734C5D98AD249627BB64E37DA1F8E5001083F333004DB6A8B0B`,
+  `6EDB52771E8A32A8B261C7D5C61AD092F3D8FEA13B1E038D168C0FF85CF4FEA8`,
+  `8D47A140020ECC21500C6E99B9D60E759EF9BF1076667C4467259AB47925B8A0`.
+* Actual lane coverage: 52 complete top-12 reports × 2,000 runs; summing
+  the printed counts gives 4,244 d7fe6238 and 80,569 929b8015, lower
+  bounds. First report already has 64 and 1,164 respectively. These are
+  **after successful settlement**: `compute_lane_run.rs:162,175` defer
+  false → `compute_lane_cut::run` → `wave_lane.rs:88–91,160–165` settle
+  before/after each, errors propagate before `compute_lane.rs:161–164`
+  counts Lane::Ran. Not the identity of four particular guest dispatches.
+* CPU comparison, `py -` 56996 → 70528 (30 s, 0): `review.png` made from
+  all three owned captures shows title scene with two figures, NEW GAME,
+  then story text. Cross 24.42, Options 31.38, Circle 40.31, Cross 44.45.
+  Compare both frames.csv on submits, modules, pipelines and every read
+  byte count (ignore timings). Last completed loss-check row 559:
+  2/0/0, textures 3072, streams 3545032, indices 0, buffers 263734,
+  descriptors 140800, programs 0. 15 matches before loss, 44 in isolate
+  rows 513–584. Longest matching suffix only two rows; failed frame itself
+  has no row. Title scene and workload class reached, **not proof of the
+  exact affected draws**: normal exit does not emit the loss ring.
+* CPU interval comparison, `py -` 61236 → 67092 (30 s, 0): parse 191400
+  output from submission 7780 onward. 203 printed lane bindings across
+  26 retained dispatches (133 copied, 70 kept). Pairwise half-open scratch
+  intersections all explained by same guest range/slot reuse. No retained
+  kept read intersects a preceding sampled store. Missing 60 dispatches
+  of 7788 in the per-range sample preclude excluding stale inputs.
+  7790–91: 64 distinct set handles; all 85 printed vertex/index placement
+  lengths match snapshot lengths. Only intersection: 7790 #15 and 7791
+  #16 v0, same buffer offset 0 length 1040, same edge e02ff399c8aca28b.
+  7790 #4–10 share 28,656-byte b0 edge 9d737ded0b5ceaf1, #11–13 share
+  31,584-byte b0 edge a5a678954ce147a7. Edge hashes do not test matrix
+  interiors. Neither run contains raw vertex/index/storage payloads for
+  vertex execution or a matched draw differential. No proven incorrect
+  alias, missed barrier or invalid draw; no production change justified.
+* Next proposed discriminator: leave lanes batched and reuse intact within
+  each dispatch stretch. Opt-in only, `renderer/execution.rs::draw` before
+  shell/bind handoff, settle outstanding compute once on transition to
+  draws (not every dispatch or every draw). Propagate errors before handoff.
+  Test pending→success, failed→no handoff, no double settlement and off.
+  Same supervised 60 s/150 s firstlight-play + DIAG_FLIGHT, replace lane
+  timing by that single boundary switch. A failed settle before drawing
+  excludes the following draws for that occurrence; later failure after
+  settlement separates the windows. Timing can still mask failure. Seek
+  matched draw counts using the existing bounded draw trace only separately
+  if needed (historically intrusive, FLWIN-REF:1577). No further run here.
+  Require a clean uninstrumented default startup/exit before fl60-center;
+  shots 030–034 must show translation before the two-frame comparison.
