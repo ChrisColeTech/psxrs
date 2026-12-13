@@ -1,11 +1,5 @@
-//! Guest memory: for the import calls (`Context`), and outside one for the GPU and the vblank
-//! thread (`os::GuestAccess`). It is read and written straight in the guest process once the
-//! runner has answered `BASE` (the host address of guest address 0), without a message and
-//! without the thread the runner starts for one. Only an image linked before that request
-//! existed, which answers `ERROR`, is still asked over the pipe (`READ`, `WRITE`).
-//!
-//! An address outside the guest window, or memory there that is not committed or does not allow
-//! the access, is an error that names the range.
+//! Guest memory for imports, GPU and vblank. Once BASE is known use the mirror or process
+//! memory directly. Older images without BASE use READ and WRITE over the pipe.
 
 use std::sync::OnceLock;
 
@@ -14,6 +8,7 @@ use os::{GuestAccess, Protections, RegistryError};
 
 use super::channel::Channel;
 use super::guest_call::decode;
+#[cfg(test)]
 use crate::constants::guest::WINDOW_SIZE;
 use crate::services::platform::ProcessMemory;
 
@@ -21,9 +16,9 @@ use crate::services::platform::ProcessMemory;
 pub(super) const NO_THREAD: u64 = 0;
 /// Bytes per `WRITE` line: the runner reads lines of 16,384 characters.
 const WRITE_CHUNK: usize = 4096;
-const OUTSIDE: &str = "outside the guest's memory";
 
 pub(super) struct Access {
+    pub(super) releases: Option<release::Releases>,
     pub(super) channel: Channel,
     memory: ProcessMemory,
     base: OnceLock<Option<u64>>,
@@ -40,11 +35,13 @@ pub(super) struct Access {
 
 pub(super) type Settle = Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>;
 
+#[path = "guest_release.rs"]
+pub(super) mod release;
 #[path = "guest_track.rs"]
 pub(super) mod track;
 #[path = "write_watch.rs"]
 mod write_watch;
-use track::{Tracking, allowed, attach};
+use track::{Tracking, allowed, attach, inside, refused};
 
 impl Access {
     /// Access to `child`'s guest memory, with nothing to be mapped in `closed`, tracked by
@@ -63,6 +60,7 @@ impl Access {
             None => (write_watch::Tracker::default(), None),
         };
         Ok(Self {
+            releases: release::enabled(),
             closed,
             channel,
             memory: ProcessMemory::open(child)?,
@@ -98,23 +96,13 @@ impl Access {
     }
 }
 
-/// Refuses a range that is not wholly inside the guest window or the AMM window: past them is
-/// the runner's own memory.
-fn inside(kind: &'static str, address: u64, length: usize) -> Result<(), RegistryError> {
-    let end = address.checked_add(length as u64);
-    let amm = os::mapper::in_amm_window(address, length as u64);
-    if amm || end.is_some_and(|end| end <= WINDOW_SIZE) {
-        return Ok(());
-    }
-    Err(refused(kind, address, length, OUTSIDE))
-}
-
-fn refused(kind: &'static str, address: u64, length: usize, reason: &str) -> RegistryError {
-    let detail = format!("{address:#x}+{length:#x}: {reason}");
-    RegistryError::new("guest memory", kind, detail)
-}
-
 impl GuestAccess for Access {
+    fn release_word(
+        &self,
+        at: u64,
+    ) -> Result<Option<os::sections::ReleaseWord<'_>>, RegistryError> {
+        self.prepare_release(at)
+    }
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError> {
         inside("read", address, bytes.len())?;
         if bytes.is_empty() {

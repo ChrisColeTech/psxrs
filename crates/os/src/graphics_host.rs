@@ -15,6 +15,15 @@ pub trait GuestAccess: Send + Sync {
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError>;
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError>;
 
+    /// Prepare an aligned host release without touching the destination or holding a lock
+    /// across completion. None means unsupported: use the ordinary synchronous path. An
+    /// implementing backend must reject lost authority (including revoke then restore) and
+    /// replacement, serialize the single store with mapping changes and update its watch.
+    /// Neither preparation nor publication errors permit a fallback write.
+    fn release_word(&self, _at: u64) -> Result<Option<sections::ReleaseWord<'_>>, RegistryError> {
+        Ok(None)
+    }
+
     /// Looks at `length` bytes at `address` with the write watch, and says whether they are
     /// unchanged since `since`. A read made after this call holds memory as of this look or
     /// later. Memory without a write watch doesn't know.

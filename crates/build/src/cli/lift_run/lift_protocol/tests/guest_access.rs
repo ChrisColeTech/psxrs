@@ -38,6 +38,7 @@ pub(in super::super) fn answering() -> (super::Access, Requests) {
     let channel = super::Channel::over(to_guest, to_host, events);
     let memory = crate::services::platform::ProcessMemory::this_process().expect("this process");
     let access = super::Access {
+        releases: None,
         channel,
         memory,
         base: std::sync::OnceLock::new(),

@@ -3,6 +3,10 @@
 //! its own view of each section, so a view the guest drops stays valid until the device has
 //! let go of it.
 
+/// One host publication bound to a particular guest word. Dropping it cancels it.
+/// Consume only after checked completion; an error is terminal, never a request to replay.
+pub type ReleaseWord<'a> = Box<dyn FnOnce(u32) -> Result<(), crate::RegistryError> + 'a>;
+
 /// One live view of guest memory: `size` bytes at guest `address`, from byte `offset` of its
 /// section. `serial` tells a view from a later one at the same address.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
