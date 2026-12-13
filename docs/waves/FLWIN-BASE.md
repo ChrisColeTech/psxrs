@@ -1084,3 +1084,30 @@ retained observations offline, test a correction only if supported. No walk.
   if needed (historically intrusive, FLWIN-REF:1577). No further run here.
   Require a clean uninstrumented default startup/exit before fl60-center;
   shots 030–034 must show translation before the two-frame comparison.
+
+### 19:24 — Windows lift draw boundary plan, d3dee175
+
+Read lead ledger 93–107, active AGENTS and protocol. Add renderer-local
+`PSXRS_DIAG_DRAW_SETTLE=1` only: arm after successful dispatch, first
+draw before shell or handoff checks actual pending wave work under its
+lock and retires if needed. Count transitions and exact ten-count shape
+with module identity, bounded output. `renderer/{execution,mod,device,
+draw_settle}.rs`, adjacent tests and `platform/wave_flight.rs`. CPU
+red/green (600 s), fmt, Clippy, E0 release/relink. Bus 02 same @base and
+supervisor/bytecode flags; exact grant lines 98,100 (150 s each), then
+default center/conditional two or, only after failed default and recovery,
+line 105 isolated center (810 s). No heavy overlap or automatic repeats.
+Verify process trees, title coverage, exit, driver and owned shots, not speed.
+
+* CPU red `cargo test --locked -p gpu --lib -- draw_settle::tests`
+  19820 → 59584 (600 s) 1 pass, 2 failures: missing retirement and
+  handoff on failure. Green same plus `fence_state::generations
+  platform::in_flight wave_stream::writes::tests delayed_inputs` 68356 →
+  50052, 25 pass. Single check per successful dispatch stretch before
+  shell, under wave lock; idle distinct, errors return before draw.
+  Candidate counts only hash module words; first match and shutdown
+  totals, not proof of completion. Disabled by default, no recorder change.
+  `cargo fmt -p gpu --check` 62968 → 69792 module ordering red then
+  59988 → 54632 green (120 s). `cargo clippy --locked -p gpu --all-targets
+  -- -D warnings` 63188 → 65940 exit 0 (600 s). D: 934.7 GiB free.
+  Mac `f43ebf4a` speed route and `c8382594` noted for next wave only.

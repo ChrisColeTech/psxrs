@@ -68,6 +68,9 @@ impl DeviceRenderer {
             rounds_each_operation: context.rounds_each_operation,
             tables: kept_tables::KeptTables::default(),
             compute,
+            boundary: super::draw_settle::Boundary::configured(
+                std::env::var("PSXRS_DIAG_DRAW_SETTLE").ok().as_deref(),
+            ),
             watch: watch::Watch::default(),
             gds_draws: false,
             kept,
@@ -89,7 +92,8 @@ impl DeviceRenderer {
             self.kept.pipelines.line(),
             self.kept.waves.line(),
         ];
-        store.chain(banks).collect()
+        let boundary = self.boundary.as_ref().map(|it| it.line());
+        store.chain(banks).chain(boundary).collect()
     }
 }
 

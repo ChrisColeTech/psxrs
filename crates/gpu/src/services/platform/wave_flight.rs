@@ -74,6 +74,18 @@ impl WaveFlight {
         self.lock().as_mut().map_or(Ok(None), WaveStream::retire)
     }
 
+    /// Diagnostic draw boundary. Check and retire under the same lock: a host
+    /// access may already have retired this stretch. GPU timing is optional.
+    #[allow(dead_code)] // Also built without the PS4 renderer in platform tests.
+    pub(crate) fn retire_for_draw(&self) -> Result<bool, Error> {
+        let mut held = self.lock();
+        let Some(stream) = held.as_mut().filter(|it| it.in_flight()) else {
+            return Ok(false);
+        };
+        stream.retire()?;
+        Ok(true)
+    }
+
     /// How many retirements there have been (`WaveStream::retired`).
     pub fn retired(&self) -> u64 {
         self.lock().as_ref().map_or(0, |stream| stream.retired)
