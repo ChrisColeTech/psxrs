@@ -18,6 +18,70 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60 — 2026-12-12, Windows lift
+
+Plan briefed from `e4f942da8` in `D:\Projects\psxrs-fl60`, branch `wave-fl60`.
+Plan `9c8ce65a` reviewed: 55,643.3 ms / 2,515 flips = 22.12 ms command service;
+fix PrintWindow path type and select the owned main HWND. Same agent assigned execution.
+Exclusive CUSA00575 read-only source per E0, one heavy build/test at a time (E0 limits).
+GPU grants below reference exact commands in `wave-fl60:docs/waves/FLWIN-BASE.md`
+at `9c8ce65a`; `@base` expands to `--source target/packages/fl60/FirstLight_data
+--exe target/packages/fl60/FirstLight.exe` (absolute paths under the wave also allowed).
+Each line is one supervised grant, sequential, no loops. Player deadline plus 90 s outer.
+
+- 02: E1 `fl60-check` and `fl60-hostsync` (430 s each), `fl60-walk` (750 s).
+- 02: E2 `fl60-control`, `fl60-cal`, `fl60-two-check`, `fl60-path` (750 s each).
+  One second calibration `fl60-cal` for reproducibility. E4 `fl60-watch` (430 s).
+- 04: E4 `fl60-a1`, `fl60-b1`, `fl60-a2`, `fl60-b2` (750 s each), only after E2
+  route and correctness checks. No other speed arms until further allocation.
+- 02: E4 device_batch_scenes A then B, lane and order/label commands, 900 s each.
+
+Owned PIDs only: each command's py/Python/player/lift or cargo/test descendants.
+Record each PID tree at launch in the wave log for ledger reconciliation. Check bus,
+conflicts and exit before each handoff. Stop on hang, device loss/reset, freeze or fatal
+failure; no automatic retry. Inherited reported F6/quit faults require investigation,
+not a pass. Additional grants by lead at the next checkpoint.
+
+**E1 safety review, `0a3a142a`:** `fl60-check` 70084→48424→71352→67744→71284,
+conhost 69416, all gone. Grant closed. Missed status at 223.11 s, recovered; later quit
+at 269.10 s, presentation detached, player exit 0, harness 1 (130/175). Two long gaps,
+Clippy concurrent; no identified device loss. No timing inference. CPU tests 8,985 passed.
+No concurrent heavy commands during further game runs. Require tested fail-fast supervision
+before the next grant: stop on first missed status, failed progress or earlier safety trigger.
+After those checks the next grant is **02 `fl60-hostsync` only**, E1 command above, 430 s.
+If safe and all PIDs exited, 02 corrected default E1 `fl60-check` with label
+`fl60-fixed` (430 s) then existing 02 walk/control/calibration grants. No automatic rerun.
+Hold speed trials until route review. Record findings and PID trees per invocation.
+If opt-in, set `PSXRS_FL60_SUPERVISE=1` for the harness on these runs.
+
+**Safety stop 18:36, `451a076b` — all Windows GPU grants suspended.** Supervised
+`fl60-hostsync` on 02, 63164→71436→68504→22704→70740 and 65320 all gone.
+Player/harness 1/1. At 27.36 s runtime stopped, quit acknowledged 27.39 s. NVIDIA
+153 and Display 4101 recovery. Fence device loss: 13909 finished, 13910 unfinished
+(13 bindings), 13911 not queued. Matches FLWIN-REF; cause unknown. No retries.
+Same agent assigned CPU-only investigation, instrumentation and mock fixtures.
+
+**Correction at `7b46e457`:** the old recorder conflated fence readiness with successful
+completion. 13904–13909 cannot be exonerated; 13910 has 13 recorded bindings, not a proven
+draw count; 13911 acceptance unknown. No demonstrated TDR fix. W-FL60 CPU only continues
+with serial-specific completion and producer ranges, 600 s per focused test. No GPU grants.
+
+**Windows resumption, owner revision 2026-12-12.** Supersedes the suspension above.
+Both 5090s respond to NVIDIA queries, Windows device codes 0, prior game PIDs gone.
+W-FL60 owns the release build and lift relink per E0 after focused CPU checks.
+Bus 02, sequential, `PYTHONDONTWRITEBYTECODE=1`, `PSXRS_FL60_SUPERVISE=1`, `@base` as above:
+
+1. `py scripts/play.py firstlight-play @base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1 --label fl60-loss-check`
+   (150 s outer; an incomplete scenario at the intentional cutoff is diagnostic only).
+2. After clean startup and exit, `py scripts/play.py fl60-center @base --bus 02 --seconds 720 --label fl60-center`
+   (810 s outer; adapt `5dca7741` flmac-center to Windows, verify actual walking).
+3. `py scripts/play.py fl60-center @base --bus 02 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-center-two`
+   (810 s outer; after verified route, check picture and movement).
+
+Own only launched py/Python/player/lift descendants. Record each PID tree, bus and exit.
+No heavy build beside gameplay. Close failed runs, retain diagnostics and verify recovery
+before continuing. A recurring loss goes to evidence review before a changed experiment.
+
 ### FLWIN-BASE — 2026-12-12, Windows lead
 
 Bus 04 released after all PIDs exited. FLWIN-BASE, First Light lift, 340 s (420 s outer limit):

@@ -24,8 +24,9 @@ grants each run, naming the wave, exact command, timeout and owned PIDs in the h
 on Windows the PCI bus). Windows (lead revision, 2026-12-04; replaces the 2026-12-02 one-workload
 limit, which was ours, not the owner's): both cards run work at once, bus 04 for interleaved
 (A, B, A, B) speed comparisons and bus 02, which drives the monitor, for non-speed runs. macOS: one
-integrated GPU that drives the display, so one GPU/window run at a time. No automatic device-loss
-retries; release only after owned processes exit. CPU-only checks may continue; one heavy
+integrated GPU that drives the display, so one GPU/window run at a time. Release only after
+owned processes exit. Windows recovery follows `AGENTS.md`; macOS retains its device-loss
+stop. CPU-only checks may continue; one heavy
 build/test gate is separately assigned. The owner said not to wait for a quiet machine: record
 concurrent load rather than waiting. This allocation overrides earlier unrestricted GPU-sharing
 advice in the handoff and wave documents. Every active worktree receives the restriction in its

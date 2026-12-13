@@ -101,11 +101,12 @@ interactive play: `dist/psxrs/psxrs-build.exe play target/packages/neptunia-slot
 
 - **GPU grants.** The lead assigns every GPU run; agents never claim an idle GPU. A grant names the
   wave, the GPU, the command, the timeout and the owned PIDs; release it only after its processes
-  exit. Stop at once on a hang, device loss, a driver reset or a frozen display; never retry
-  automatically. Active allocations: docs/05-LEDGER.md (Windows), docs/14-MACOS-LEDGER.md (Mac).
+  exit. Active allocations: docs/05-LEDGER.md (Windows), docs/14-MACOS-LEDGER.md (Mac).
   - Windows: both cards are used. Speed A/Bs run on bus 04, interleaved A, B, A, B; non-speed runs
     (play routes, captures, correctness fixtures) on bus 02 at the same time. Bus 02 drives the
-    monitor. Never run beside the owner's game on that GPU.
+    monitor. Never run beside the owner's game on that GPU. After a driver reset, preserve
+    the failed run's evidence, verify driver recovery and process exit, then continue with
+    the next bounded grant without waiting for owner approval.
   - Mac: one GPU (M2 Ultra, integrated) that drives the display; no buses, no `PSXRS_GPU_BUS`; one
     agent GPU/window run at a time. The owner's game may run alongside (owner, 2026-12-10): don't
     block on it or ask to close it.

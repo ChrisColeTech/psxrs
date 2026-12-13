@@ -110,7 +110,6 @@ Both hosts:
   The grant names the wave, the exact command, the timeout and the owned PIDs, and is recorded in
   the host's ledger. Check availability immediately before launch; never run beside the owner's
   game on that GPU. Release the grant only after its processes have exited.
-- Stop on device loss or a driver reset; do not retry automatically.
 - CPU-only work may continue beside a GPU run, but only one heavy build/test gate runs at a time,
   and the lead assigns it too. Opt-in GPU/window tests stay disabled outside a grant.
 - Do not wait for a quiet machine (owner, 2026-12-02); record concurrent load with timings.
@@ -118,8 +117,9 @@ Both hosts:
 **Windows.** Two cards, both used at once (lead revision 2026-12-04; the 2026-12-02 one-workload
 limit was ours, not the owner's). Bus 04 takes speed A/Bs, run interleaved (A, B, A, B) so both
 sides share the same load, with no quiet windows. Bus 02 drives the monitor and takes non-speed
-runs (play routes, captures, correctness fixtures) at the same time; stop at once on any hang or
-device loss there. Each grant also names the PCI bus (`PSXRS_GPU_BUS`; bus 04 when unset), and
+  runs (play routes, captures, correctness fixtures) at the same time. After a failed run,
+  follow the Windows recovery rule in `AGENTS.md`. Each grant names the PCI bus
+  (`PSXRS_GPU_BUS`; bus 04 when unset), and
 the selected device's bus is verified before a run is accepted. The ledger is
 `docs/05-LEDGER.md`. Kill with `taskkill /PID <pid>`, never `taskkill /IM`.
 
