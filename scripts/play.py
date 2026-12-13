@@ -115,6 +115,8 @@ def main():
     parser.add_argument('--env', action='append', default=[])
     parser.add_argument('--option', action='append', default=[])
     parser.add_argument('--real-save', action='store_true')
+    parser.add_argument('--save-seed', metavar='RUN',
+                        help='lift only: copy saves from a completed build/play run basename')
     parser.add_argument('--faults', action='store_true')
     parser.add_argument('--ab-lanes', action='store_true')
     parser.add_argument('--label')

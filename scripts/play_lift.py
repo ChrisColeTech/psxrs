@@ -15,6 +15,7 @@ import play_supervise
 import quiet_play
 import play_preflight
 import play_result
+import play_save
 from play_deadline import Deadline
 from play_preflight import sha256
 
@@ -95,7 +96,8 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     why = preflight(arguments, scenario, source)
     if why:
         raise SystemExit('%s: nothing was started' % why)
-    why = why or gpu.start_check(print)
+    seed = play_save.prepare(arguments, folder, source, discovery)
+    why = gpu.start_check(print)
     if why:
         raise SystemExit('%s: nothing was started' % why)
     folder.mkdir(parents=True)
@@ -103,7 +105,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     meta = dict(scenario=name, source=str(source), exe=str(executable), backend='lift',
                 seconds=seconds, window=scenario.get('window'), steps=scenario['steps'],
                 definition=scenario, purpose=scenario.get('purpose', 'play'),
-                save_origin='fresh isolated run root',
+                **play_save.restore(seed, folder),
                 env={key: value for key, value in env.items() if key.startswith('PSXRS_')},
                 host_sha256=sha256(executable), image_sha256=sha256(Path(source) / IMAGE),
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
