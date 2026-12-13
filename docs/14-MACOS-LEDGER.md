@@ -204,6 +204,11 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-RECORDER-MAP closed**: observer 6913, player 6915 and profiler 7026
+exit 0; harness 6914 exit 1 solely on 14 restart warnings. G40 passed. 40
+moving flips: 4.942 ms recurring render pass, 0.022 ms following copy and
+18.501 ms of GPU gaps overlapping queued work. No speedup inferred.
+
 **FLMAC-RECORDER-MAP live grant**: CPU gates closed (7805 passed, 43 ignored).
 Approve the exact commands in FLMAC-RECORDER-MAP.md “Proposed diagnostic
 grant only” on host `bad71813…`. One M2 Ultra `flmac-ramp` lift, 720 s + 60 s
