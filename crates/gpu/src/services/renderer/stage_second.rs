@@ -7,9 +7,10 @@ use shader::{TexelNumber, UntypedFormat, WordPath};
 use super::super::module_key::SHAPE_BITS;
 use super::super::modules::{Module, Modules};
 use super::super::textures::integer_formats::texel_number;
-use super::words_at;
+use super::{terminal, words_at};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::services::measured::{self, Kind};
 
 /// Each image's texel numbers, and the bindings the module decodes sRGB for (`degamma`).
 pub(in crate::services::renderer) type Numbered = (Vec<(u32, TexelNumber)>, Vec<u32>);
@@ -17,6 +18,30 @@ pub(in crate::services::renderer) type Numbered = (Vec<(u32, TexelNumber)>, Vec<
 /// What a second pass is given: image tables' words, untyped formats, and `Numbered`.
 pub(in crate::services::renderer) type Second =
     (Vec<(WordPath, Vec<u32>)>, Vec<UntypedFormat>, Numbered);
+
+/// Fixed-width T# and S# consumers need no temporary vectors. Only the draw's
+/// register slice is stable. Resolve and read a table anew at every use, even
+/// when the shape plan will visit the same address later (possibly at half width).
+fn descriptor<const N: usize>(
+    path: &WordPath,
+    user: &[u32],
+    memory: &dyn GuestAccess,
+) -> Result<[u32; N], Error> {
+    if path.hops.len() > 1 {
+        let words = words_at(path, user, memory, N)?;
+        return Ok(std::array::from_fn(|i| words[i]));
+    }
+    let Some(address) = terminal(path, user, memory, N)? else {
+        // terminal checked the entire register range.
+        return Ok(std::array::from_fn(|i| user[path.register as usize + i]));
+    };
+    let mut bytes = [[0; 4]; N];
+    measured::read(Kind::Descriptors, address, (N * 4) as u64, || {
+        memory.read(address, bytes.as_flattened_mut())
+    })
+    .map_err(|error| Error::Guest(error.to_string()))?;
+    Ok(bytes.map(u32::from_le_bytes))
+}
 
 /// The bindings the module decodes sRGB for (`degamma.rs`): its samplers whose S# forces
 /// it, and its images whose views decode already.
@@ -27,8 +52,8 @@ fn degamma(
 ) -> Result<Vec<u32>, Error> {
     let mut samplers = Vec::new();
     for sampler in &module.resources.samplers {
-        let words = words_at(&sampler.location, user_data, memory, 4)?;
-        samplers.push((sampler.binding, words.first().copied().unwrap_or_default()));
+        let words = descriptor::<4>(&sampler.location, user_data, memory)?;
+        samplers.push((sampler.binding, words[0]));
     }
     // No T# is read for a draw none of whose samplers forces it: nearly every draw.
     use super::super::degamma::bindings;
@@ -37,8 +62,8 @@ fn degamma(
     }
     let mut images = Vec::new();
     for image in &module.resources.images {
-        let words = words_at(&image.location, user_data, memory, 8)?;
-        images.push((image.binding, words[..8].try_into().unwrap_or_default()));
+        let words = descriptor(&image.location, user_data, memory)?;
+        images.push((image.binding, words));
     }
     Ok(bindings(samplers.into_iter(), images.into_iter()))
 }
@@ -81,8 +106,8 @@ fn texel_numbers(
 ) -> Result<Vec<(u32, TexelNumber)>, Error> {
     let mut numbers = Vec::new();
     for image in &module.resources.images {
-        let words = words_at(&image.location, user_data, memory, 8)?;
-        let described = Texture::from_words(words[..8].try_into().unwrap_or_default());
+        let words = descriptor(&image.location, user_data, memory)?;
+        let described = Texture::from_words(words);
         let number = texel_number(described.number_format);
         if number != TexelNumber::Float {
             numbers.push((image.binding, number));
@@ -113,3 +138,7 @@ pub(super) fn untyped_formats(
         each.collect()
     })
 }
+
+#[cfg(test)]
+#[path = "tests/stage_second.rs"]
+mod stage_second;

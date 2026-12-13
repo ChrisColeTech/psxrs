@@ -356,6 +356,34 @@ cargo fmt --all --check
 cargo clippy --locked -p gpu --all-targets -- -D warnings
 ```
 
+**FLMAC-STEADY closed:** observer 802 exit 0, harness 803 exit 1 (14 restart
+warnings), player 804 exit 0, profiler 824 and exports 890/902/904/906 exit 0.
+G40 passed. 47 whole moving booth intervals: 29.60 ms all-depth GPU coverage
+and 21.77 ms of recorder-envelope gap overlap per flip. `Textures::image`
+5.89 weighted ms inclusive; not a prediction of savings. See FLMAC-STEADY.md.
+
+**FLMAC-STEADY**: approved exact commands and limits in
+`docs/waves/FLMAC-STEADY.md` lines 56–106. One M2 Ultra `flmac-ramp` lift
+on retained host `7b41e337…` (not the stage optimization), 720 s + 60 s cleanup.
+Same agent owns harness, verified player, bounded observer and one attached
+6 s Metal System Trace + Time Profiler (180 s outer); conditional sample only
+as documented. Check lock, load and exits, record PIDs, stop on hang, loss,
+reset or freeze, no relaunch. Afterward serial CPU exports (180 s each) and
+analysis (120 s each). No source or build changes.
+
+**FLMAC-STAGE-READS**: isolated from `4822b15a`, CPU only. Sequential 600 s
+per gate, one agent, no GPU, game or dump access. Plan and record PIDs in
+`docs/waves/FLMAC-STAGE-READS.md`. Verify differential behavior before speed.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib stage_second
+cargo test --release --locked -p gpu --lib stage_second -- --nocapture --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 Clock-stop warm verification closed: observer 97514 exit 0, harness 97515
 exit 1 (14 restart warnings), player 97516 exit 0. 136 steps, 88 captures,
 G40 passed, 0.23 s quit to close. Booth 14.563 FPS, burst 10.031 FPS.
