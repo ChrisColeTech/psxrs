@@ -19,7 +19,12 @@ pub(super) fn prepare(
     request: &DrawRequest,
     objects: &DrawObjects,
     targets: &mut HashMap<u64, Target>,
+    #[cfg(target_os = "macos")] mut map: Option<&mut super::recorder_map::Map>,
 ) -> Result<(), Error> {
+    #[cfg(target_os = "macos")]
+    if let Some(map) = map.as_deref_mut() {
+        map.prepare(request, targets);
+    }
     // Kept tables' targets too, but those the draw draws into, which are attached in the same
     // layout; a barrier only where the layout changes.
     let drawn: Vec<u64> = request.drawn_into().map(|spec| spec.address).collect();
@@ -40,7 +45,14 @@ pub(super) fn prepare(
         let sampled = target.sampled_by(read_depth == Some(*address));
         target.image.transition(buffer, sampled);
     }
-    super::parts::record(device, buffer, &objects.parts, targets)?;
+    super::parts::record(
+        device,
+        buffer,
+        &objects.parts,
+        targets,
+        #[cfg(target_os = "macos")]
+        map,
+    )?;
     // Its stored-to targets, before anything renders; its Global Data Share was zeroed once for
     // the batch by the host.
     super::storage_images::prepare(buffer, objects, targets)

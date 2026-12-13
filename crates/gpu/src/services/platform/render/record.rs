@@ -119,7 +119,15 @@ pub(super) fn draw(
     super::pass::causes::list(cause, request, objects);
     if !continued {
         pass.close(device, buffer);
-        super::record_draw::prepare(device, buffer, request, objects, targets)?;
+        super::record_draw::prepare(
+            device,
+            buffer,
+            request,
+            objects,
+            targets,
+            #[cfg(target_os = "macos")]
+            pass.1.as_deref_mut(),
+        )?;
     }
     // A target has its zeros, all of them, from when it was made (`RenderDevice::ensure`).
     let barrier = (!continued).then_some(buffer);
@@ -159,12 +167,24 @@ pub(super) fn draw(
         if let Some(samples) = &objects.samples {
             samples.begin(buffer);
         }
+        #[cfg(target_os = "macos")]
+        let start = super::recorder_map::stamp(pass);
         // SAFETY: the buffer is recording outside rendering; the views and the arrays above
         // outlive the call; the targets are in the layouts the attachments name.
         unsafe { device.cmd_begin_rendering(buffer, &rendering) };
+        #[cfg(target_os = "macos")]
+        if let Some(map) = &mut pass.1 {
+            map.open(start, request.extent);
+        }
     }
     pass.opened(key, request, objects);
+    #[cfg(target_os = "macos")]
+    let start = super::recorder_map::stamp(pass);
     super::record_draw::commands(device, buffer, request, objects, pass)?;
+    #[cfg(target_os = "macos")]
+    if let Some(map) = &mut pass.1 {
+        map.draw(start, request);
+    }
     if counts(objects) {
         pass.close(device, buffer);
         if let Some(samples) = &objects.samples {

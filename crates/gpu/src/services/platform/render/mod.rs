@@ -22,7 +22,6 @@ mod layouts;
 mod mesh_draw;
 mod objects;
 mod objects_release;
-#[path = "part_shown.rs"]
 mod part_shown;
 mod parts;
 mod pass;
@@ -34,6 +33,8 @@ mod queries;
 mod query_completion;
 mod record;
 mod record_draw;
+#[cfg(target_os = "macos")]
+mod recorder_map;
 mod rectangles;
 mod retirement;
 mod sampler_cache;
@@ -89,9 +90,8 @@ pub(crate) struct RenderDevice {
         crate::services::renderer::request::StoredKey,
         crate::services::platform::resources::Image,
     )>,
-    /// What a test fills each new target with before its zeros, so no area is zero by chance.
     #[cfg(test)]
-    dirty: Option<zeros::Fill>,
+    dirty: Option<zeros::Fill>, // Test fill before zeroing, so no area is zero by chance.
     context: Arc<Context>,
 }
 

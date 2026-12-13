@@ -20,6 +20,8 @@ use crate::services::renderer::request::TargetSpec;
 use crate::services::renderer::textures::target_views::view_family;
 
 pub(super) struct Target {
+    #[cfg(target_os = "macos")]
+    pub(super) generation: u64,
     pub spec: TargetSpec,
     pub image: Image,
     /// Nothing has drawn into it yet: it is all zeros.
@@ -148,6 +150,8 @@ impl RenderDevice {
         let (image, filled) = image;
         let fresh = true;
         let target = Target {
+            #[cfg(target_os = "macos")]
+            generation: super::recorder_map::generation(),
             spec,
             image,
             fresh,

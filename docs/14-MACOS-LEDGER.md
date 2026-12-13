@@ -240,6 +240,33 @@ cargo clippy --locked -p gpu --all-targets -- -D warnings
 cargo build --release --locked -p cli --bin psxrs-build
 ```
 
+**FLMAC-RECORDER-MAP closed**: observer 6913, player 6915 and profiler 7026
+exit 0; harness 6914 exit 1 solely on 14 restart warnings. G40 passed. 40
+moving flips: 4.942 ms recurring render pass, 0.022 ms following copy and
+18.501 ms of GPU gaps overlapping queued work. No speedup inferred.
+
+**FLMAC-RECORDER-MAP live grant**: CPU gates closed (7805 passed, 43 ignored).
+Approve the exact commands in FLMAC-RECORDER-MAP.md “Proposed diagnostic
+grant only” on host `bad71813…`. One M2 Ultra `flmac-ramp` lift, 720 s + 60 s
+cleanup, same agent owns harness, player, bounded observer, one 6 s attached
+Metal + CPU trace (180 s outer), optional conditional 3 s sample (30 s outer).
+Restore seed after exit; use FLMAC-CAPTURE safety limits, record load/PIDs and
+G40. Stop on hang, loss, reset or freeze; no relaunch. After exit, serial
+exports 180 s each and read-only analyses 120 s each per plan.
+
+**FLMAC-RECORDER-MAP**: isolated Mac CPU-only experiment from `ce894d01`.
+Same agent; gated diagnostics, no GPU or game. Record PIDs, limits, alignment
+and coverage in `docs/waves/FLMAC-RECORDER-MAP.md`. Sequential 600 s gates:
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib recorder_map
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-KEPT-HIT pair 2 closed**: A2 4179/4180/4181 and B2 4372/4373/4374
 exits 0/1/0 each, 14 restart warnings each, G40 passed both. Pooled texture
 phase 984→887 and 934→848 ns/use in pairs 1 and 2. Retain the narrow change;
