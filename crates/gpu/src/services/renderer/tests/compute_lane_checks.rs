@@ -132,3 +132,37 @@ fn repeated_failed_variants_leave_both_valid_entries_usable() {
         assert_eq!(state.modules.values().filter(|m| m.is_err()).count(), 1);
     }
 }
+
+#[test]
+fn proof_observes_real_typed_lookups_and_does_not_count_the_plan_as_a_dispatch() {
+    use super::super::trace::Proof;
+
+    for (source, register) in [(Source::S0, 0), (Source::S4, 4)] {
+        let proof = Proof::parse("ac").unwrap();
+        let mut state = LaneState::default();
+        for kind in [9, 8, 9, 14, 14] {
+            let (binary, memory) = program(source, kind, TEXTURE);
+            let fresh = select(&mut LaneState::default(), &binary, &memory);
+            let _scope = proof.begin(0xac).unwrap();
+            let result = select(&mut state, &binary, &memory);
+            assert_eq!(result, fresh);
+            if kind == 14 {
+                state.tell(0xac, &result.unwrap_err());
+            }
+        }
+        // CPU selection stops before recording: no runner-local hits or recorded successes.
+        let text = proof.summary();
+        assert!(text.contains("dropped=0 rows=3"), "{text}");
+        for (kind, shape) in [(9, "Plane"), (8, "Line")] {
+            let direct = format!("direct: Some([({register}, Some({kind}))])");
+            let line = text.lines().find(|s| s.contains(&direct)).unwrap();
+            assert!(line.contains(&format!("compiled: [(1, {shape}, Some({kind}))]")));
+            assert!(line.contains("variant: Some") && line.contains("local: 0"));
+        }
+        let failed = text.lines().find(|l| l.contains("Refused")).unwrap();
+        assert!(failed.contains("count=2 ") && failed.contains("Some(14)"));
+        assert!(failed.contains("variant: None") && failed.contains("compiled: []"));
+        assert!(!text.contains("Recorded"));
+        assert_eq!(state.modules.len(), 4);
+    }
+}

@@ -1,9 +1,6 @@
-//! Wave-model pipelines built at boot (`docs/waves/W3c.md`). A dispatch can't be put off until
-//! its pipeline is ready, so what helps is having it before the first dispatch: each pipeline
-//! a run makes is kept in the module store (its module's words by their SHA-256, and its
-//! bindings), and the next boot builds every one on the workers. A dispatch takes the one
-//! built for its words and bindings (waiting while it is being built); each is given once,
-//! since its descriptor set becomes the taker's (`wave_run.rs`). Any other is made there.
+//! Wave and lane pipelines built at boot (`docs/waves/W3c.md`). Workers build the previous
+//! run's stored SPIR-V and binding combinations. A dispatch takes its pipeline once (the
+//! descriptor set becomes its own), waiting for a pending build or making a missing one.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -18,6 +15,7 @@ use crate::model::cache_record::key_of;
 use crate::model::words::{WordReader, WordWriter, words_of};
 use crate::services::module_store::ModuleStore;
 use crate::services::phases::{in_frame, pipeline_created};
+use crate::services::renderer::compute_lane_run::trace;
 use crate::services::single_flight::Flight;
 use crate::services::worker_pool::WorkerPool;
 
@@ -27,6 +25,7 @@ pub(crate) type Kinds = Vec<(u32, vk::DescriptorType, u32)>;
 type Key = ([u8; 32], Kinds);
 
 pub(crate) struct WaveBank {
+    pub(crate) proof: trace::Proof,
     context: Arc<Context>,
     flight: Flight<Key, Mutex<Option<Objects>>>,
     pool: Arc<WorkerPool>,
@@ -73,6 +72,7 @@ impl WaveBank {
         store: Option<Arc<ModuleStore>>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            proof: trace::Proof::configured(),
             context: Arc::clone(context),
             flight: Flight::new(usize::MAX),
             pool,
@@ -104,11 +104,13 @@ impl WaveBank {
             let taken = held.lock().unwrap_or_else(PoisonError::into_inner).take();
             if let Some(objects) = taken {
                 self.count(2);
+                trace::taken(&key.0, built);
                 return Ok(objects);
             }
         }
         self.count(3);
         let objects = self.create(spirv, kinds)?;
+        trace::taken(&key.0, true);
         in_frame("wave pipeline created at its dispatch", start);
         let bank = Arc::downgrade(self);
         self.pool.submit(false, move || {
@@ -184,11 +186,11 @@ impl WaveBank {
 
     /// What the bank did, for the run's log.
     pub fn line(&self) -> String {
-        let [read, built, given, made] =
-            self.counts.each_ref().map(|it| it.load(Ordering::Relaxed));
+        let [read, built, given, made] = self.counts.each_ref().map(|c| c.load(Ordering::Relaxed));
         format!(
             "wave pipelines: {read} read at boot, {built} built at boot, {given} given to a \
-             dispatch, {made} made at the dispatch"
+             dispatch, {made} made at the dispatch{}",
+            self.proof.summary()
         )
     }
 }

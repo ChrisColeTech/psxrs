@@ -430,3 +430,124 @@ and one read-only preflight store listing used bare `python3` without
 that setting. The observer, harness and post-run analysis used the
 absolute Homebrew interpreter and bytecode suppression. Only this wave
 doc changed in the working tree.
+
+## FLMAC-LANE-PROOF plan — `abbde785`, `flmac-lane-proof`
+
+Add a bounded runtime hash filter and record actual lane decisions, direct
+descriptor types, selected variants and synchronous pipeline acquisition
+outcomes. Distinguish recording from GPU completion. No added synchronization
+of device work, cache-policy changes or title constants. Expected files:
+renderer `compute_lane{,_for,_run}.rs` as needed, sibling trace helper,
+`platform/wave_bank.rs` and focused tests. Check positive, refusal and
+disabled paths, attribution and bounds. Run only the five sequential CPU
+gates in docs/14 with the Mac validator, 600 s each. Propose the warm
+diagnostic for separate approval.
+
+### Implementation and evidence contract
+
+The preceding ramp associated compiled shaders by constants, bindings
+and time. It could not join a guest program to `Lane::Ran`. This diagnostic
+places one scope around `DispatchState::lane`, including its refusal and
+error exits. No title or hash constants in the implementation.
+
+* `compute_lane_trace.rs`, under `compute_lane_run`: the renderer's bank
+  reads `PSXRS_DIAG_LANE_PROOF` at construction. Select 1–16 distinct
+  comma-separated hexadecimal u64s, optional `0x`, up to 320 bytes.
+  Unset, empty, `0`, malformed, duplicate or oversized lists disable it.
+  A selected hash with no lane attempt prints `rows=0`, not a success.
+* `compute_lane.rs` observes direct user spans at the actual typed lookup.
+  `direct` is `(start SGPR, current type)`; unknown path set, no direct
+  paths and a missing descriptor are respectively `None`, `Some([])` and
+  a missing type inside a pair. `compiled` lists `(binding, shape, type
+  if available)` from the selected module; `variant` is its local u64
+  identity. Each typed lookup clears the prior attempt, so planning and
+  `Again` don't inflate terminal counts or lend a failed variant a key.
+  `Refused` is counted even after the first per-hash warning. `Error` is
+  the default for exits without a recorded or refused result.
+* `compute_lane_run.rs` captures the actual `LaneDispatch` keys after
+  `halves`, before recording. `Recorded` requires `Lane::Ran`: accepted
+  for recording, possibly already submitted, **not** a GPU completion,
+  output check or timing. No change to defer, settle, fallback or keys.
+* `platform/wave_bank.rs` captures only successful `take` paths on the
+  recording thread. `preloaded` = `get_or_build` returned an existing
+  object, possibly after an existing worker wait. `built` = created here,
+  including when the dispatch built a queued key itself. Each take includes
+  the existing full length-prefixed SPIR-V SHA-256, not the kind-5 filename.
+  `wave_lane.rs:135–142` calls `take` only on a runner-local miss and keeps
+  the object before any ring retry. Only for `Recorded` is `local` the
+  number of keys without a take. For cuts the two keys are ordered but a
+  lone take is not attributed to a particular half. Local u64 keys are
+  decimal and process-local, not the full `(key, binding kinds)` map key.
+* Thread-local observations do not sample differences in global counters.
+  Up to four direct and four compiled images per row, 32 distinct rows per
+  selected hash per bank; repeated rows increment a saturating count.
+  Aggregation uses `try_lock` only, with no lock held across dispatch.
+  `dropped` counts contention or row overflow. Formatting is deferred to
+  `WaveBank::line` via `DeviceRenderer::kept_lines` on close. `host.rs`
+  itself uses `try_lock`: missing summaries, `unavailable`, nonzero drops,
+  truncation or broken framing invalidate a completeness claim. Aggregates
+  cannot establish temporal 9→8→9 order. No new GPU query, wait, cache
+  lookup, file writer or per-dispatch print.
+
+### CPU gates — no device or game
+
+Sequential, 600 s per command, `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val`,
+no GPU, trace or dump opt-ins. Python by absolute path with
+`PYTHONDONTWRITEBYTECODE=1`. All listed PIDs checked gone.
+
+| Command | PID | Load 1/5/15 | Exit and outcome |
+|---|---:|---|---|
+| `cargo test --locked -p gpu --lib compute_lane` | 86338 | 2.23/2.68/3.44 | 0; 22 passed (19 CPU bodies, 3 opt-in returns), 773 filtered |
+| `cargo test --locked -p gpu` | 86375 | 3.14/2.86/3.49 | 0; 7300 passed, 0 failed, 41 ignored, 143 summaries |
+| `cargo fmt --all --check` | 87045 | 10.82/6.38/4.84 | 1; wrapping and trailing blank line |
+| `cargo fmt --all --check` | 87049 | 6.97/5.92/4.73 | 0 after scoped edits |
+| `cargo clippy --locked -p gpu --all-targets -- -D warnings` | 87074 | 5.49/5.65/4.66 | 0 |
+| `cargo build --release --locked -p cli --bin psxrs-build` | 87243 | 4.68/5.48/4.64 | 0; 13.39 s |
+
+Five new tests; no pre-existing diagnostic to run them against.
+`tests/compute_lane_checks.rs` compares real traced s0/s4 9→8→9 and two
+type-14 refusals with fresh untraced selection, checking descriptor, shape,
+variant, no false recording and one terminal count per attempt. The four
+`tests/compute_lane_trace.rs` cases cover exact/disabled selection, bank
+sources versus local and unsuccessful exits, cuts versus other threads,
+and contention/overflow/incomplete descriptors. Bank and recording events
+in these unit tests are injected, not Vulkan results. Existing shape and
+SPIR-V validation passed. No test here proves live driver attribution.
+
+Release host SHA-256
+`296334ccc86ce7e232ba3e2df6a50c96c9b3c3aec76ae06997de1f5b96de06b5`
+contains the switch and summary prefix. Image, manifest, patched ICD and
+dylib still match the preceding verification. Read-only check 87244 exit
+0: same 6163/14/1783/1510/500 records, checked kind-5 digests and all six
+candidate kind-3 SPIR-V keys from the table above. `pipelines.bin` still
+`23fbf12d83b2c51bf8bd8eba60082a6e407c3ef58031612962b5fef18e3823f9`.
+
+### Proposed warm lift grant — not run
+
+One M2 Ultra launch with this host, unchanged v2 CUSA00575 + patch,
+same isolated base and expanded store, no rebuild. Harness, owned player
+and bounded observer, 720 s + 60 s cleanup, FLMAC-CAPTURE observer,
+atomic lock, recovery and safety rules, socket quit, check PIDs and G40.
+Stop on safety event; no automatic relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lane-proof-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1 \
+  --env PSXRS_DIAG_LANE_PROOF=406fbf28,8607c0db,ae955b19,6148a7c6,c83407ff,deed60fb
+```
+
+Verify load, hashes, actual preload, player opt-in and six complete
+`lane-proof` summaries. For each candidate require positive `Recorded`
+counts at s0 type 8, compiled Line 8 at the predicted slot, actual key
+and matching retained SPIR-V on acquisition. Separately check Plane 9,
+distinct keys, local reuse, builds, refusals and errors. A different
+digest pairing falsifies that prior association; a build instead of a
+preload is a warm miss, not necessarily a lane failure. Report absent
+hashes as unobserved. Match 031–033 and 035–039 visually and by input,
+report full-interval tails and creation costs separately. Do not infer
+speedup from these diagnostic counts or a different route.
