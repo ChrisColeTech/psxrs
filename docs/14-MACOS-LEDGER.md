@@ -204,6 +204,15 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-STEADY**: approved exact commands and limits in
+`docs/waves/FLMAC-STEADY.md` lines 56–106. One M2 Ultra `flmac-ramp` lift
+on retained host `7b41e337…` (not the stage optimization), 720 s + 60 s cleanup.
+Same agent owns harness, verified player, bounded observer and one attached
+6 s Metal System Trace + Time Profiler (180 s outer); conditional sample only
+as documented. Check lock, load and exits, record PIDs, stop on hang, loss,
+reset or freeze, no relaunch. Afterward serial CPU exports (180 s each) and
+analysis (120 s each). No source or build changes.
+
 **FLMAC-STAGE-READS**: isolated from `4822b15a`, CPU only. Sequential 600 s
 per gate, one agent, no GPU, game or dump access. Plan and record PIDs in
 `docs/waves/FLMAC-STAGE-READS.md`. Verify differential behavior before speed.
