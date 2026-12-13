@@ -77,6 +77,31 @@ workspace package-by-package equivalent. All 13 packages passed separately;
 `cargo clippy --workspace --locked --all-targets -- -D warnings` passed.
 Studio confirmed ownership and will provide isolated CPU test commits.
 
+**Accepted return `0b4de924`**, 22 tracks / 90 hypotheses, docs only.
+X: six import observation sites (lane, queued word/copy and GDS); scratch
+copies are not covered by that counter. A: longer continuous holds needed
+for two full groups, per-flip counts supplemental. I: three legitimate
+early-refusal schedules and a separate timing-sensitive overlap check.
+U1–4: active count can be erased, losing error delivery in checked builds;
+`host_calls` idle can land events after stop, and already-selected work can
+delay join. Distinguish the two schedules before changing idle policy.
+Z1–4: proxy lookup precedes serial validation; `deferred::through` can hold
+entries while waiting; polls need state too. Assignment does not require
+state and `due` expedites waiting, so no permanent cycle established.
+`driver_settings::joins_submissions` restricts this to MoltenVK in normal
+use. Studio owns U/Z after review. No title or device-loss attribution.
+
+### W-FL60-LEND — Windows CI refusal and overlap tests
+
+After the audit merge, branch `wave-fl60-lend` in `D:\Projects\psxrs-fl60-lend`
+from this committed brief. Only `platform/tests/lent_memory{,_staged}.rs`
+under GPU services and `docs/waves/FL60-LEND.md`. Sole CPU gate:
+`cargo test --locked -p gpu --lib -- lent_memory command_thread` and
+`cargo test --locked -p gpu --lib -- lent_memory command_thread --test-threads=1`,
+600 s each, plus focused repetitions and formatting. No game, GPU, dump,
+package or production edits. Require both schedules and sticky first error;
+stop and return if a production seam is needed.
+
 ### W-FL60-RETIRE — Windows lift, base `02515a0d`
 
 WATCH merged. Reuse `D:\Projects\psxrs-fl60` on `wave-fl60-retire` with
