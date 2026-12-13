@@ -17,11 +17,11 @@ use crate::services::renderer::request::{
     Bound, DrawRequest, TextureBytes, TextureKey, TextureSpec, TextureView,
 };
 
-const A: u64 = 0x10_0000;
-const C: u64 = 0x20_0000;
+pub(super) const A: u64 = 0x10_0000;
+pub(super) const C: u64 = 0x20_0000;
 
 /// A linear RGBA texture of SIDE x SIDE at `address`.
-fn key(address: u64) -> TextureKey {
+pub(super) fn key(address: u64) -> TextureKey {
     let third = 0xfac | 8 << 20 | 9 << 28;
     let size = (SIDE - 1) | (SIDE - 1) << 14;
     let words = [
@@ -169,6 +169,11 @@ fn an_eviction_or_a_replacement_after_the_lookup() {
 /// the request, and nothing that runs uses it.
 #[test]
 fn a_refused_draw_holding_the_last_reference() {
+    refused_last_reference(false);
+    refused_last_reference(true);
+}
+
+fn refused_last_reference(room: bool) {
     let Some(mut device) = device() else { return };
     device.held.textures.limit = 1;
     device
@@ -181,6 +186,10 @@ fn a_refused_draw_holding_the_last_reference() {
         .expect("drawn");
     device.finish(Flush::Wait).expect("finished");
     assert_eq!(Arc::strong_count(&looked.image), 1, "only the lookup's");
+    // A stale lookup can still take the shortcut after the cache has room again.
+    if room {
+        device.held.textures.limit = crate::constants::TEXTURE_CACHE_BYTES;
+    }
     let mut refused = with(A, TextureBytes::Kept(looked));
     let texture = Texture::from_words([0, 0, 0, 0xfac, 0, 0, 0, 0]);
     refused
@@ -199,3 +208,6 @@ fn a_refused_draw_holding_the_last_reference() {
     device.record(&draw((AT, SIDE), RED, SIDE)).expect("drawn");
     red(&mut device);
 }
+
+#[path = "kept_texture_device.rs"]
+mod kept_texture_device;

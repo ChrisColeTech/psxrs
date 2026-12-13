@@ -9,10 +9,13 @@ use super::{Held, Textures};
 use crate::services::renderer::request::TextureKey;
 
 /// The held textures. A use that panicked left whole entries, so they are used as they are.
-pub(super) fn lock(
-    held: &Mutex<HashMap<TextureKey, Held>>,
-) -> MutexGuard<'_, HashMap<TextureKey, Held>> {
-    held.lock().unwrap_or_else(PoisonError::into_inner)
+pub(super) fn lock<I>(
+    held: &Mutex<HashMap<TextureKey, Held<I>>>,
+) -> MutexGuard<'_, HashMap<TextureKey, Held<I>>> {
+    let map = held.lock().unwrap_or_else(PoisonError::into_inner);
+    #[cfg(test)]
+    super::kept_texture::locked();
+    map
 }
 
 impl Textures {

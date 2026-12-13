@@ -240,6 +240,95 @@ cargo clippy --locked -p gpu --all-targets -- -D warnings
 cargo build --release --locked -p cli --bin psxrs-build
 ```
 
+**FLMAC-KEPT-HIT pair 2 closed**: A2 4179/4180/4181 and B2 4372/4373/4374
+exits 0/1/0 each, 14 restart warnings each, G40 passed both. Pooled texture
+phase 984→887 and 934→848 ns/use in pairs 1 and 2. Retain the narrow change;
+burst p95 rose twice and pre-full gaps were flat. No general FPS claim.
+
+**FLMAC-KEPT-HIT B1 closed**: build 3844 exit 0, observer 3913 exit 0,
+harness 3917 exit 1 (14 restart warnings), player 3918 exit 0. G40 true.
+Booth 14.151→14.317 FPS and 979→880 ns/use, burst 9.568→9.875 FPS;
+one partial pair, no accepted speedup.
+
+**A2 and B2**: two separate M2 Ultra lift grants in that order. Exact
+pair-1 command and bounds below, no build. A2 `LABEL=flmac-kept-a2`,
+`HOST=$PWD/build/flmac-kept-a/psxrs-build` (`7b41e337…`); B2
+`LABEL=flmac-kept-b2`, `HOST=$PWD/target/release/psxrs-build` (`228e856f…`).
+Each 720 s + 60 s cleanup, same agent owns harness, player, bounded observer.
+Verify seed `638a9299…` each time and restore original. Same lock, load,
+RSS, PIDs and safety checks. Retain recoverable cache diagnostics as for B1.
+Require A2 player 0, G40 true and all PIDs gone before B2. Stop on unexpected
+failure, hang, loss, reset or freeze; no retries.
+
+**FLMAC-KEPT-HIT A1 closed**: 3467 observer 0, 3468 harness 1 (interrupted),
+3469 player 0, G40 true. At +454.653 the observer stopped on cache serialization
+`VK_INCOMPLETE` after both cuts. `FAULT-FL.md:213`, ash 0.38 `prelude.rs:37–64`
+and the verified 73,946,261-byte final payload support treating this exact
+size/fill diagnostic as recoverable. Retain it and verify the final file;
+no general relaxation for errors, loss or stalled progress.
+
+**B1 only**: build B once per pair-1 CPU grant below, 600 s. Then one M2 Ultra
+lift, 720 s + 60 s cleanup, same agent, harness, player and bounded observer,
+exact pair-1 command with `HOST=$PWD/target/release/psxrs-build` and
+`LABEL=flmac-kept-b1`. Require original seed `638a9299…`, preserve A and
+restore original, record load/PIDs/whole-run issues. Same recovery and safety
+rules with above cache clarification. Only compare verified pre-stop cuts;
+A1 is not a completed qualification. No further arms or relaunch.
+
+**FLMAC-KEPT-HIT pair 1**: device gates closed, 12 passed with validation;
+one patched MoltenVK teardown reported 256 MB outstanding. Watch memory.
+Retain baseline `7b41e337…` by copying executable to
+`$PWD/build/flmac-kept-a/psxrs-build` (A, `4822b15a` source). Candidate B
+`$PWD/target/release/psxrs-build` after one sequential CPU build (600 s):
+`PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build`.
+Verify toolchain, hashes and production delta. Separate grants A1 then B1,
+labels `flmac-kept-a1`, `flmac-kept-b1` and absolute HOST paths above.
+One M2 Ultra lift run each, 720 s + 60 s cleanup, same agent, harness, player
+and bounded observer. Identical verified APFS cache seeds; restore original.
+Record PIDs, load and RSS, use FLMAC-CAPTURE recovery and stop rules. No
+relaunch. Require matched setup, clean player quit, G40 and PIDs gone before B1;
+stop on unexpected fault, hang, loss, reset or freeze. Keep known warnings.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$HOST" --label "$LABEL" --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' \
+  --env PSXRS_DIAG_GPU_GAPS=1 --env PSXRS_DIAG_GPU_PSTATE=1 \
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-KEPT-HIT device verification**: CPU gates passed, 7730 GPU crate
+tests passed with 43 ignored. Three serial M2 Ultra grants, one invocation
+per ICD as specified under FLMAC-KEPT-HIT.md “Proposed device gate”:
+patched MoltenVK, SDK MoltenVK, then KosmicKrisp. Same agent owns Cargo
+and its test child only, 600 s each. Verify validation layer, driver and
+four actual tests each; record load, PIDs and exits. Check all gone before
+advancing. Stop on validation error, failure, hang, loss, reset or freeze.
+No retry, game or release build.
+
+```sh
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val \
+  VK_LAYER_PATH=/Users/chris/VulkanSDK/macOS/share/vulkan/explicit_layer.d \
+  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
+  cargo test --locked -p gpu --lib services::platform::render::textures::tests:: \
+  -- --nocapture --test-threads=1
+```
+
+**FLMAC-KEPT-HIT**: isolated `4822b15a` (traced host base, without the
+descriptor allocation change). CPU-only first pass, same agent. Sequential
+600 s commands with Mac validator, no GPU or dump opt-ins; record PIDs and
+results in `docs/waves/FLMAC-KEPT-HIT.md`.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib kept_texture
+cargo test --locked -p gpu --lib texture_room
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 Clock-stop warm verification closed: observer 97514 exit 0, harness 97515
 exit 1 (14 restart warnings), player 97516 exit 0. 136 steps, 88 captures,
 G40 passed, 0.23 s quit to close. Booth 14.563 FPS, burst 10.031 FPS.

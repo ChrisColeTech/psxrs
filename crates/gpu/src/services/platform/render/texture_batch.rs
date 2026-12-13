@@ -31,6 +31,8 @@ impl Textures {
     pub fn images(&mut self, textures: &[&TextureSpec]) -> Result<Vec<Arc<Image>>, Error> {
         self.uploads.release_done()?;
         let mut found: Vec<Option<Arc<Image>>> = Vec::with_capacity(textures.len());
+        #[cfg(test)]
+        super::kept_texture::allocated(found.capacity());
         let mut staged = Vec::new();
         let mut bytes = Vec::new();
         for (index, texture) in textures.iter().enumerate() {

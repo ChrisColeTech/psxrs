@@ -27,8 +27,8 @@ use crate::services::platform::resources::{Commands, Image, ImageBlocks};
 use crate::services::renderer::request::{TextureBytes, TextureKey, TextureSpec};
 use room::lock;
 
-struct Held {
-    image: Arc<Image>,
+struct Held<I = Image> {
+    image: Arc<I>,
     source: Arc<[u8]>,
     /// The write watch's look made before the read that gave `source` (READS.md (g)).
     stamp: Option<Stamp>,
@@ -36,7 +36,25 @@ struct Held {
     used: u64,
 }
 
-type Shared = Arc<Mutex<HashMap<TextureKey, Held>>>;
+type Shared<I = Image> = Arc<Mutex<HashMap<TextureKey, Held<I>>>>;
+
+/// A kept image adds no bytes. When eviction cannot run, skip the batch's
+/// result vector and second map lock. A declined call leaves release to `images`.
+fn single_use(
+    bytes: u64,
+    limit: u64,
+    uses: &mut u64,
+    release: impl FnOnce() -> Result<(), Error>,
+) -> Result<bool, Error> {
+    if bytes > limit {
+        return Ok(false);
+    }
+    release()?;
+    *uses += 1;
+    #[cfg(test)]
+    kept_texture::hit();
+    Ok(true)
+}
 
 pub(super) struct Textures {
     /// Behind a lock of its own, so the interpreter can look while the recorder records
@@ -75,6 +93,13 @@ impl Textures {
     /// The image of `texture`: a kept one, or made anew when there is none or its bytes have
     /// changed.
     pub fn image(&mut self, texture: &TextureSpec) -> Result<Arc<Image>, Error> {
+        if let TextureBytes::Kept(kept) = &texture.bytes
+            && single_use(self.bytes, self.limit, &mut self.uses, || {
+                self.uploads.release_done()
+            })?
+        {
+            return Ok(self.kept_image(texture, kept));
+        }
         let mut made = self.images(&[texture])?;
         made.pop()
             .ok_or_else(|| Error::Driver("a texture upload made no image".into()))
@@ -125,14 +150,14 @@ impl Textures {
     /// and an older one is never put back. The draw shares it either way.
     /// Its entry takes this draw's look, made before the read that matched its bytes.
     fn kept_image(&mut self, texture: &TextureSpec, kept: &KeptTexture) -> Arc<Image> {
-        measured::texture(&texture.key, kept.source.len(), || Compared::Same);
-        if let Some(held) = lock(&self.held).get_mut(&texture.key)
-            && Arc::ptr_eq(&held.image, &kept.image)
-        {
-            held.stamp = texture.stamp;
-            held.used = self.uses;
-        }
-        Arc::clone(&kept.image)
+        reuse(
+            &self.held,
+            &texture.key,
+            texture.stamp,
+            self.uses,
+            &kept.image,
+            kept.source.len(),
+        )
     }
 
     /// How many images were made since the last call, and their memory. A batch that shares
@@ -142,6 +167,29 @@ impl Textures {
     }
 }
 
+fn reuse<I>(
+    shared: &Shared<I>,
+    key: &TextureKey,
+    stamp: Option<Stamp>,
+    used: u64,
+    image: &Arc<I>,
+    bytes: usize,
+) -> Arc<I> {
+    measured::texture(key, bytes, || Compared::Same);
+    #[cfg(test)]
+    kept_texture::compared(bytes);
+    if let Some(held) = lock(shared).get_mut(key)
+        && Arc::ptr_eq(&held.image, image)
+    {
+        held.stamp = stamp;
+        held.used = used;
+    }
+    Arc::clone(image)
+}
+
+#[cfg(test)]
+#[path = "tests/kept_texture.rs"]
+mod kept_texture;
 #[cfg(test)]
 #[path = "tests/kept_textures.rs"]
 mod tests;
