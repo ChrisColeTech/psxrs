@@ -1256,3 +1256,12 @@ failure and diagnose. No other Mac changes.
   passed, 43 ignored (1800 s each). `cargo fmt --all --check` Windows
   command length 206; rustfmt changed files then `cargo fmt -p <each>
   --check` 56356 all packages 0 (300 s).
+* `17b228b5` E0 release 63576→71476 exit 0 (1800 s). Route tests
+  `py -m unittest discover -s scripts -p test_play_fl60.py` 61528 red
+  missing route, `-p test_play_*.py` 70780→66272 117 green (60 s,
+  bytecode off). Frozen fl60-speed: match center through 030, LUp 12,
+  stopped then 8 s dwell, prompt, Circle+LUp 12, keyboard walk 16,
+  two 28 s runs, angled 12 s, onward 28, keyboard 16. No command
+  within a hold; at least one second between expiry and game capture.
+  Compare first 2–11 s after confirmed down per leg (also 14–23 s
+  for long holds if valid), never combine different view classes.

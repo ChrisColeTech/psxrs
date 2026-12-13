@@ -5,6 +5,32 @@ import play
 
 
 class MovementProbe(unittest.TestCase):
+    def test_speed_has_capture_free_legs_bracketed_by_landmarks(self):
+        routes = play.load_scenarios()
+        route = routes['fl60-speed']
+        self.assertEqual(route['backend'], 'lift')
+        self.assertTrue(route['frames'])
+        self.assertEqual(route['sheet_every'], 0)
+        steps = play.expand(route['steps'])
+        center = play.expand(routes['fl60-center']['steps'])
+        prefix = center[:center.index(('shot settled', 0)) + 1]
+        self.assertEqual(steps[:len(prefix)], prefix)
+        actions = []
+        for i in range(len(prefix), len(steps)):
+            step, settle = steps[i]
+            if step.startswith('shot '):
+                continue
+            action, duration = step.split('~')
+            actions.append(action)
+            self.assertGreaterEqual(float(duration), 12)
+            self.assertGreater(settle, float(duration))
+            self.assertTrue(steps[i - 1][0].startswith('shot '))
+            self.assertTrue(steps[i + 1][0].startswith('shot '))
+        self.assertEqual(actions[:3], ['press LUp', 'press Circle+LUp', 'key w'])
+        self.assertGreaterEqual(actions.count('press Circle+LUp'), 2)
+        self.assertGreaterEqual(dict(steps)['shot stopped'], 5)
+        self.assertIn(('shot prompt', 0), steps)
+
     def test_center_preserves_flashlight_dwell_and_isolates_forward_motion(self):
         route = play.load_scenarios()['fl60-center']
         self.assertEqual(route['backend'], 'lift')
