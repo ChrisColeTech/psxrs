@@ -272,3 +272,35 @@ hide, lifecycle assertions or the second visible cycle. No retry. For a renewed 
 the fixture now requests PW_CLIENTONLY without the full-content flag and logs print
 callbacks, first pixel and mismatch count. Nonuniform and exact BGR assertions remain.
 CPU gates above repeated after that change with opt-in absent. Live result outstanding.
+
+### Renewal at ee29749a — client-only popup verification
+
+Docs only (`docs/waves/FL60-SAVE-VERIFY.md`). One display 02 fixture after desktop,
+controller and owner-game checks, 120 s outer, no retry. With `PSXRS_CHOICE_WINDOW_TEST=1`
+run `cargo test --locked -p front --lib choice_popup_window -- --test-threads=1 --nocapture`.
+Record PrintWindow diagnostics, exact BGR and lifecycle results, PIDs and cleanup.
+No Vulkan, title, relink or dump access.
+
+**Passed, Dec 13.** WTS session 1 (rdp-tcp#7) active, input desktop opened and
+closed, foreground present. No owner game found. Both RTX 5090 controllers OK/code 0,
+02 and 04 at 0% utilization, llama-server PID 73168 present. RDP at 96 DPI; both
+physical display_active flags disabled. This verifies Win32 on the active desktop,
+not physical scanout, Vulkan composition or either game backend (lift/native).
+
+One launch of the command above: cached build 0.08 s, Cargo PIDs 76000 and 77468,
+front PID 73912, **exit 0**, 1 passed, 45 filtered, 0.13 s. PID-checked 960×640
+owner `0x6806c0`; hidden opt-out popup destroyed before two visible cycles:
+
+| Popup HWND | Generation/row in capture order | PW_CLIENTONLY result |
+|---|---|---|
+| `0x8b0728` | 1/0, 1/1, 2/1, 2/1 after hide/show | 4/4 nonuniform, zero BGR mismatches |
+| `0x8c0728` | 1/0, 1/1, 2/1, 2/1 after hide/show | 4/4 nonuniform, zero BGR mismatches |
+
+All eight were 440×192, first BGRA `[38, 28, 24, 255]`. Row and generation
+redraws changed the pixels. No print callback lines appeared; the evidence is the
+PrintWindow output itself. Ownership, visibility and nonactivation checks passed.
+Forced repaint without backing pixels cleared readiness. Unexpected hide in cycle 1
+and destruction in cycle 2 each blocked the injected in-process control edge and
+requested one close without an answer. HWND and paint-reference teardown passed;
+`choice fixture teardown complete` printed. All three PIDs, fixture directory and
+opt-in confirmed absent afterward. No retry.
