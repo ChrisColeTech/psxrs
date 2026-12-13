@@ -18,6 +18,65 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-AUDIT — fresh Windows review, 2026-12-13
+
+Owner requests an evidence-based review before further fixes. Base `aa71eb45`
+on `gameplay-60fps`, `D:\Projects\psxrs-fl60-audit`, `wave-fl60-audit`.
+Audit only: `docs/waves/FL60-AUDIT.md`. Include the separate Windows
+`fd2a581f` and Mac `7d258992` checkpoints, prior handoffs and outstanding CI.
+No builds, GPU, game, dump or package grants. Lead must check each hypothesis
+and issue coverage against code and evidence before dispatching fixes.
+
+Lead pre-review: `65329fe1` CI 49103314984 failed on Mac at
+`lent_memory_staged.rs:125` with the injected "no looks" error. The only
+change through `aa71eb45` was this ledger, and CI 49105174709 passed 4/4.
+Both remote development branches advanced to that green base; confirmed
+merged recorder-map and stage-reads refs retired. Check the worker publishing
+failure between `push_frame` and `wait_ahead` before blaming stage descriptors.
+Treat the green rerun as evidence of variability, not a correction.
+
+**Lead return 1, `8eb04b5c`** (20 tracks, 82 hypotheses). Recheck remote
+state, separate I's sibling hazards from causes of line 125, verify observer
+coverage for transfers, runnable filters and a workload acceptance method.
+Add Studio's two shared findings below. No implementation grant yet.
+
+Lead review by rank in `FL60-AUDIT.md` (source and evidence aliases there).
+These are mechanism verdicts, not runtime attribution. Independently ran
+`play_fl60_legs.measure` over 225753, 003443, 005157, 060019, 060813 and
+recomputed the two loss hashes from raw logs. No new title runs.
+
+| Track / source | Lead checks in rank order; outstanding discriminator |
+|---|---|
+| D, losses | Both 38-row sequences hash to `dfe0f17b…4322` after removing pipeline handles. 1 possible via X; 2 missing producer history; 3 range reach does not prove index safety; 4 no proven premature generation reuse; 5 IP/event evidence cannot isolate a driver. Need full 68+4 history and both draw groups. |
+| X, code | 1 insert and 2 clear release owners on base; `install` on RETIRE retains both. 3 copies before imports can invalidate planning, reversed on RETIRE. 4 `used`/`sent` cannot alone certify final drop. `wave_stream_owners::drain` waits before clearing; require real exposure and failed-wait coverage. |
+| H, supervision | 1 pre-shot status gap possible; 2 contention historical only; 3 slow condition warnings also in success; 4 long intro can consume most of 4 s; 5 suspension specific to that run. `capture_poll` must not renew deadline itself. |
+| Q, shutdown | 1 translated stop and 2 both particle loops have cancellation paths; 3 `close_ready` checks detach and worker; 4 loss followed by pipe failure cannot establish an ordinary shutdown cycle. Force stop inside each wait. |
+| V, captures | 1 previous generation defect real but no draw link; 2 skipped checks are not equality evidence; 3 `request_reads` exposes target and kept paths, newer changes postdate wedge; 4 unmatched shot leaves effect plausible. Need same-frame byte and window comparison. |
+| Wk, walking | 1 look costs overlap; 2 `descriptor` still rereads, slow-frame correlation only; 3 confirmed 506/749.8 ms dispatch/label drains in adjacent group; 4 `Recorder::queue` allows backlog. Measure queue age before choosing worker. |
+| N, neon | 1 `wave_run` records unbounded reads, not proof of dominant key; 2 higher dispatch density supported; 3 361108/91 vs 651673/182 draws cannot alone explain period ratio; 4 measured 7.76 vs 2.09 submits/flip, not queue submissions. Trace producer-to-wait. |
+| T, tails | 1 all five neon maxima 236–276 ms; 2 later upload cannot directly precede peak by CSV order; 3 guest delay plausible, no scheduler join; 4 aggregate waits insufficient. Align event sequence and completion timestamps. |
+| Lk, watch | 1 base hot/count mutexes real, speed synthetic; 2 sampling can bias contention; 3 `answered` requires compatible stamps; 4 cumulative faults do not date churn. Need contemporaneous exposed service. |
+| C, release | 1 checked publication needs completion; 2 `reads_any` conservative by construction; 3 another release does not remove initial wait; 4 failed proof must remain sticky. `operation` orders drains before publication. No evidence for async overlap. |
+| G, queue | 1 waited timestamps and submitted counts have different boundaries; 2 recorder backlog and 3 starvation both possible; 4 submit/wait totals overlap. No Windows occupancy claim without joined spans. |
+| Pp, pipelines | 1 synchronous create explains cold cost only; 2 variants require complete kinds; 3 `take` consumes a preloaded object; 4 persistent growth argues against wholesale loss. Track exact key through preload and use. |
+| S, loading | 1 imports possible without creates; 2 historical uploads need current timing; 3 earlier burst not evidence of current kernel; 4 coincidence with capture cannot establish starvation. Align by shot. |
+| A, comparison | 1 aim and 2 tutorial mismatch invalidate controls; 3 different devices and 4 censored B1 prevent speed inference. Confirmed nine-second cuts and no rolling 60 s. 060813 shown 20.000/9.014; 060019 17.917/7.887. |
+| K, depth | 1 `frames_ahead::wait` depends on ready slots; 2 9632/9754 ms service supports saturation risk; 3 particle joins may serialize; 4 input timing confound remains. Require actual N−2 occupancy and matched play. |
+| I, CI | 1 `serve` can record before `wait_until` checks `answer`; 2 next drain is not exclusive, `queued` increments before wait; 3 second stage cannot produce this injected first error; 4 unwind is a separate safety question. Three refusing unwrap sites need deterministic tests. |
+| J, integration | 1 history changes alter timing; 2 six keys do not match loss tail; 3 descriptor fast path preserves live reads but Windows timing unknown; 4 portability/scratch unmerged. No retroactive attribution to later commits. |
+| M, fixture | 1 Vec address incompatible with Windows section HANDLE; 2 placement and 3 serial reuse only testable with real section, object comparison guards reuse; 4 refusal precedes GDS copy. No title inference. |
+| F, shader | 1 equality at 64/128 misses 80; 2 positive alignment still selects sticky via `!near`; 3 rounding needs independent aligned inputs; 4 f32 flush cannot explain f64 FMA. No active software key established. |
+| O, movie | 1 silent sink cannot prove audio sync; 2 late decode may be buffered; 3 bounded tag retention and 4 flush/reset differ in `videodec_windows`. Require real sink and reordered timestamp tests. |
+| Stop, Studio/code | `command_thread.rs:72–82,166–178` vs `queue.rs:58–63`: stop can clear active frame count before decrement; empty queue permits idle selection after stop. Separate already-selected callbacks. |
+| Proxy, Studio/code | `completion.rs:114–137` resolves proxy before `fence_state.rs:97ff` tests failure, completed and serial. Old ticket can wait for current proxy naming. Preserve failure precedence. |
+
+Studio reserved for shared stop and proxy work after review; Windows for
+lender tests and cross-host CPU validation. Neither finding yet explains
+device loss. Windows `cargo fmt --all --check` hit OS error 206; use the
+workspace package-by-package equivalent. All 13 packages passed separately;
+`cargo clippy --workspace --locked --all-targets -- -D warnings` passed.
+Studio confirmed ownership and will provide isolated CPU test commits.
+
 ### W-FL60-RETIRE — Windows lift, base `02515a0d`
 
 WATCH merged. Reuse `D:\Projects\psxrs-fl60` on `wave-fl60-retire` with
