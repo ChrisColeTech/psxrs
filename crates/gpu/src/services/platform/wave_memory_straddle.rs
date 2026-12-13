@@ -8,9 +8,11 @@
 
 use ash::vk;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::{Entry, WaveMemory, imported, shared};
 use crate::constants::overlap::LANE_STRADDLES;
+use crate::services::platform::wave_flight::WaveFlight;
 
 /// The alignment of a straddling import's start and end (the 64 KiB a view is mapped at, so the
 /// host pointer meets any device's import alignment).
@@ -31,7 +33,7 @@ impl WaveMemory {
         &mut self,
         address: u64,
         bytes: u64,
-        retain: impl FnOnce(Box<dyn Send>),
+        flight: &WaveFlight,
     ) -> Result<(), crate::model::Error> {
         let Some(end) = address.checked_add(bytes).filter(|_| bytes != 0) else {
             return Ok(());
@@ -64,7 +66,39 @@ impl WaveMemory {
             piece,
             offset,
         };
-        install(&mut self.straddles, low, entry, retain);
+        // Sample only after import succeeds. Hold flight across the decision so
+        // a concurrent retirement cannot invalidate the recorded generation.
+        let cache = &mut self.straddles;
+        let full = cache.len() >= LANE_STRADDLES;
+        let held = self.crossings.enabled().then(|| flight.lock());
+        self.crossings.with(|trace| {
+            let Some(stream) = held.as_ref().and_then(|guard| guard.as_ref()) else {
+                trace.missing_stream();
+                return;
+            };
+            let now = stream.stamp();
+            if full {
+                trace.turnover();
+                for (&at, old) in cache.iter() {
+                    trace.displaced(at, Arc::strong_count(&old.piece), false, now);
+                }
+            } else if let Some(old) = cache.get(&low) {
+                trace.displaced(low, Arc::strong_count(&old.piece), true, now);
+            }
+            trace.install(
+                low,
+                bytes,
+                entry.piece.buffer,
+                Arc::strong_count(&entry.piece),
+                now,
+            );
+        });
+        install(cache, low, entry, |old| {
+            let mut guard = held.unwrap_or_else(|| flight.lock());
+            if let Some(stream) = guard.as_mut().filter(|s| s.in_flight()) {
+                stream.retain(old);
+            }
+        });
         Ok(())
     }
 }

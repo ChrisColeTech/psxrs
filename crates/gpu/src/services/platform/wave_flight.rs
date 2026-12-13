@@ -135,9 +135,13 @@ impl DeviceWrites for WaveFlight {
                 super::wave_retire_causes::because_unless_named(cause);
             }
             super::wave_retire_causes::detail(why);
-            os::watch::looks::time(os::watch::looks::Part::Retire, || {
+            let result = os::watch::looks::time(os::watch::looks::Part::Retire, || {
                 draw_path::timed(Part::HazardRetire, || stream.retire())
-            })?;
+            });
+            stream.crossings.with(|trace| {
+                trace.host(address, length, write, why, result.is_ok(), stream.stamp());
+            });
+            result?;
         }
         Ok(())
     }

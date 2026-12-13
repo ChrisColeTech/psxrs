@@ -64,6 +64,7 @@ impl WaveRunner {
         // until the run retires (pieces are freed only after a retirement), and the word is
         // 4-byte aligned inside it.
         unsafe { device.cmd_update_buffer(command, buffer, offset, &value.to_le_bytes()) };
+        stream.used_import(buffer, address, 4);
         transfer_before(device, command);
         stream.writes.queue(address, 4, Some(value));
         Ok(true)
@@ -94,6 +95,8 @@ impl WaveRunner {
             .size(bytes)];
         // SAFETY: as in `label`; both ranges are inside their buffers and don't overlap.
         unsafe { device.cmd_copy_buffer(command, from.0, to.0, &region) };
+        stream.used_import(from.0, source, bytes);
+        stream.used_import(to.0, target, bytes);
         transfer_before(device, command);
         stream.writes.queue(target, bytes, None);
         stream.writes.read(Some((source, bytes)));

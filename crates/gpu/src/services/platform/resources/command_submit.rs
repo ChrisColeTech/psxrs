@@ -7,6 +7,11 @@ mod chain;
 mod handoff;
 
 impl Commands {
+    /// Identity only. Sampling an armed generation neither polls nor proves it.
+    pub(in crate::services::platform) fn recording_fence(&self) -> (vk::Fence, u64) {
+        (self.fence.handle, self.fence.serial())
+    }
+
     pub fn send(
         &mut self,
         wait: Option<vk::Semaphore>,
