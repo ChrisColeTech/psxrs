@@ -20,6 +20,15 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Independent audit returned read-only. Lead reproduced the normalized
+42-row suffix across five losses, 8+10 matching **CSV** control windows
+and five distinct Windows 141 dump references (two WER events each).
+See `docs/waves/FL60-LOSS-AUDIT.md`. W-FL60-PRODUCERS: retained
+Windows agent on `wave-fl60-source-live` at `b52dc016` owns offline
+producer graph report only. Read preserved loss-check evidence, compare
+with pinned code, enumerate gaps and first differentiating test. No
+launch, relink, GPU work, cache mutation or system changes.
+
 `b52dc016`: bench-03 grant spent, **no city test**. At Continue before
 operator input, fence wait reported device loss after 715 presents.
 Retirement returned -4. Lead confirmed System 153/4101 recovery,
