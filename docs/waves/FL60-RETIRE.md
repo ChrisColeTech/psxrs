@@ -530,3 +530,117 @@ path. This establishes correctness at a deliberately conservative cost,
 not a stall reduction. Test denial, races, cancellation, ordered reads,
 failures and exact notification. CPU-only changed-crate units, style,
 fmt and Clippy. Both former device grants cancelled.
+
+### Dec 13 00:25 — checked host publication, Windows lift, CPU only
+
+Plan `01896990`; OS/lift `1b30c0ee`; executor and completion
+`c248891e`; real runner CPU regression `a8a1c521`. No game, device,
+dump, relink, package or cache operation. No push.
+
+**Decision.** `PSXRS_CHECKED_RELEASE=1` opts a Windows lift `Access`
+into a synchronous correctness path. This is deliberately distinct from
+`PSXRS_QUEUE_RELEASE` (not implemented). `GuestAccess::release_word`
+defaults to `Ok(None)`; other hosts, Mac and private/no-mirror runs
+continue through the original host path. The executor only asks for
+exactly `[0x62f, 0x23000000, lo, hi, value, 0]`, dword aligned,
+40-bit address. This is a narrow CS_DONE fixture form, **not** proof
+of which full controls the game used. Select 1 / interrupt 3 semantics
+reference-matched above. Other forms retain the previous packet path.
+An opted-in denial or any failure after acceptance stops the operation;
+neither is a request to replay it.
+
+**Permission and lifetime.** The capability is a borrowed one-use
+host closure, not a buffer handle. Preparation changes no guest bytes
+or protections. `guest_release.rs` checks bounds and an explicit
+`Protections::region` covering the entire word with WRITE access;
+unknown is not allowed. `guest_view_sections.rs` checks ready, mapped
+and plain under the runner stripe, and captures the covering live
+section including serial and offset. Protect/unmap take the optional
+gate **after** any GPU settle, revoke overlapping tickets and keep the
+gate through the runner reply and rights update. This includes AMM
+unmap without adding a GPU settle. Map holds it until the placement is
+known, revoked and recorded. Revocation is conservative at 16 KiB.
+A ticket holds no guard while waiting; dropping it abandons the store.
+At publication recheck ticket, rights and section. Store once with
+`AtomicU32` Release under the gate, stripe and mirror read lock.
+
+Refinement to plan: ordinary `write` follows the address again, can
+take the private/pipe path and uses a byte copy. Instead, the checked
+host store binds the original mirror identity through the aligned
+atomic store. It brackets publication with `Tracker::changing_range`
+so a concurrent look sees a change in progress and an older stamp
+cannot answer unchanged. This does not make a protected page writable.
+
+**Completion.** `reads_done`, prepare, dispatch send, verify each
+submission answer, wait the last run's proof outside the flight lock,
+live-read guard, full renderer finish (including wave status and recorder),
+earlier labels in order, normal host-write hazard check, publish, exact
+`guest_wrote`. A failed submit may signal the fence via an empty
+replacement (`resources/command_handoff.rs`); waiting the fence alone
+would not establish submission success. Earlier direct retirement
+errors are remembered even if a watch translated failure to unknown.
+Deferred proof waits drop the entries lock and compare serial again;
+a winning lander is not replayed, and a lander failure blocks checked
+publication. No mapping guard covers submission or completion. Existing
+driver fence synchronization remains internal to the renderer.
+No queue label, speculative wait value, later dispatch, or `reads_any`
+exception. Full finish can be more expensive than the old path.
+
+**CPU gates.** `PYTHONDONTWRITEBYTECODE=1`; no inherited PSXRS flags.
+Shell → cargo PIDs; outer 600 s, fmt 120 s. Exit 0 unless noted.
+New contract tests added with the change, no pre-change red claim.
+
+- `cargo test --locked -p cli -p gpu --lib --bins -- guest_release
+  checked_release release_permission` 75056 → 74828, 4 GPU passes;
+  CLI filter matched zero. Corrected `cargo test --locked -p cli
+  --bin psxrs-build guest_access::release -- --nocapture` 63484 →
+  73360, 3 passed. Denied no backend, no mirror, missing or partial
+  rights, read-only, invalid address, short view. Revoke/restore,
+  AMM unmap/remap with reused identity, changed serial, unrelated
+  unmap, cancellation and publication failure covered.
+- `PSXRS_DIAG_RETIRES=1 cargo test --locked -p gpu --lib --
+  checked_release release_permission wave_release` 67572 → 66228,
+  4 passed. Final suite below adds ordered disjoint label failure,
+  lander winning mid-wait and sticky failure. Fault injection at
+  reads, preparation, send, submit answer, fence, live, status, hazard
+  and publication verified no later step. Host polling, immediate
+  masked wait, another word, exact range and no IRQ checked.
+- `cargo test --locked -p os -p gpu -p cli --lib --bins --quiet`
+  70136 → 68148: cli 294, gpu 796 (3 ignored), os 152 passed. No
+  Vulkan; opt-in runner bodies skipped here. CLI fault text from
+  injected test failures. `cargo test --locked -p cli --test style
+  --quiet` 63540 → 75712 and final 73444 → 59680, both 2 passed.
+- `PSXRS_LIFT_PROBE=1 cargo test --locked -p cli --bin psxrs-build
+  checked_release_through_a_real_lift_mirror -- --nocapture
+  --test-threads=1` 68900 → 56472 → runner 69580 and 63156 → 32596
+  → 56632 after stripe checks, 1 passed each. Extended to raw polling:
+  same command with filter `track::views::`, 69060 → 72576 → checked
+  runner 70920, **2 passed**, including existing shared-view regression.
+  Generated synthetic Windows runner, real pipe, mirror, map/protect,
+  watch and executor, injected release capability and CPU renderer.
+  Guest reported old `07070707` on another page while finish held,
+  then polled the shared dword with acquire loads. Reached next import
+  with no more packets. Runner READ bytes `6300000007070707`, prior
+  clean stamp changed, one exact notification. During other finishes
+  a second thread revoked/restored or unmapped/remapped. Both packets
+  errored without notification; bytes remained all 07 or all zero,
+  respectively. Probe children stopped and reaped by their owners;
+  recorded PIDs absent at close.
+- `cargo clippy --locked --workspace --all-targets -- -D warnings`
+  29668 → 72728 and final 64284 → 53428 clean. `cargo fmt --all
+  --check` 72764 hit Windows command length error 206; `cargo fmt
+  --check -p <package>` 74060 passed for each of 13 workspace members;
+  final CLI fmt/check 68276 clean. Staged diff checks passed.
+- Iteration failures (101): 62160 → 73320 borrowed closure capture,
+  63564 → 50396 test module path, 31228 → 55904 method visibility,
+  75256 → 64372 and 57572 → 73772 Clippy test-only helper under
+  combined cfg; separate test and Windows guards, changed-crate
+  Clippy 63944 → 69588 clean. All superseded by green gates.
+
+**Limits:** simulated device completion, no real submit, status,
+device loss or gameplay evidence. The CPU contract is usable for a
+future comparison, not an asynchronous optimization. Before trying
+overlap, isolate a checked status per submission and ensure every
+possible dependent dispatch waits for publication outside the queue
+it would otherwise block. Establish actual full packet controls and
+permission coverage before budgeting a device or title experiment.
