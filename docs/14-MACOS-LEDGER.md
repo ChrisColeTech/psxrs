@@ -204,6 +204,14 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**Start here — [Mac lead handoff](waves/FLMAC-LEAD-HANDOFF.md)**, 2026-12-13.
+Post-audit queue/fence fixes integrated; restart census isolated `f69a66a3`,
+save choice implementation `ce592417`, cancellation verified `34a7961b`.
+Only active assignment at this checkpoint: isolated New Save, Studio implementer
+`ses_d8f89f2e4ffe69i3GOTVI4Ijq0`. Await its report before another run.
+No confirmed payload or restore yet. See linked report for checkpoints, hashes,
+exact commands, cache isolation, jurisdiction and restore prerequisites.
+
 **FLMAC-SAVE-CHOICE Back closed**: 37430/37442 exit 0, G40 true. Lead
 verified captures 037/038, successful result and terminate, zero mounts.
 Real presents 8822→8943; returned to Options without saving.
