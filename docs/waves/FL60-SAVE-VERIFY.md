@@ -659,3 +659,186 @@ path avoiding the gap; Studio's discontinuous post-reset route is not a match.
   cache bins before/after. Independent original and incoming inventories
   verified before/after (helpers 81084/80476); disposable marker and slot
   also match the four-file fingerprint after exit. Grant spent.
+
+### X9 warm draw attribution — offline at 58e18bfa
+
+Scope: this document only. Recompute the two pre-obstruction `155303`
+diagnostic cuts, map the CSV to the issuing `fd2a581f` host and compare
+current code. Distinguish cumulative worker service from exposed delay;
+select one falsifiable next experiment. No build, device, game or test run.
+
+**First experiment: count and time program-source replacements, specifically
+the full-map oldest-entry search on insertion.** About six seconds into the
+walk, program *load* bytes jump nearly three orders of magnitude and stay
+high. This is not the counter for comparing an existing program against
+memory. A build-free frame can still reload a source and scan 1,025 entries.
+The run does not say which cache missed, whether it evicted, or how much
+of that work delayed the next draw. Measure before changing retention.
+
+#### Reproduction and discriminator
+
+Read-only `PYTHONDONTWRITEBYTECODE=1`, `py -B -` from this worktree, exit 0.
+For `build/play/20261213-155303-restore-scout-01` (`ffc2bd0d`, Windows lift
+02), `scripts/play_frames.py` `read`, `shift`, `select`: add
+`1797195184589/1000 - 1797195183.4796524 = 1.109348 s` to CSV ends;
+keep only intervals whose start and end are both inside the specified cut.
+Mean ms per selected interval, decimal bytes, not accepted presents:
+
+| Harness cut | n | interval | Reads | Programs | descriptor ms / B | program read ms / B | look ms | batch wait ms |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Walk 160.17–169.17 | 149 | 59.831 | 28.387 | 23.402 | 6.410 / 1,568,481 | 0.381 / 655,436 | 17.413 | 5.970 |
+| Neon 191.28–193.45 | 17 | 117.427 | 38.912 | 28.463 | 14.133 / 2,038,074 | 0.011 / 11,336 | 22.142 | 14.758 |
+
+Whole rows actually span 160.221–169.136 and 191.308–193.304 (16.714 and
+8.516 guest FPS). Both `modules` and `pipelines` zero throughout. First
+neon shot requested 194.48; no later neon, rack stop or fade in this sample.
+Only 17 early intervals: high Programs without high program bytes here rules
+out a general explanation by reloads alone. Neither cut qualifies a block.
+
+Split the walk in time order on `extra['read_programs_bytes'] >= 1_000_000`
+(exploratory gap in the data, not a future frame exclusion). First 67 rows
+end through +164.107, range 0–16,144 B; all next 82 from +164.176 through
++169.136 are 1,172,224–1,201,664 B. No intermediate rows. Compare older
+`psxrs-fl60/build/play` walks using the same whole +2…11 s from `press LUp~12`
+ack. Each row below is one consecutive run of the same flag, not an A/B.
+
+| Run, seconds into walk (ends) | n | program B | read_programs_ms | Programs | Reads | descriptor ms | look ms | interval |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 155303 2.110–5.937 | 67 | 1,440 | 0.001 | 18.221 | 27.854 | 6.601 | 17.482 | 58.003 |
+| 155303 6.006–10.966 | 82 | 1,189,798 | 0.691 | 27.635 | 28.823 | 6.255 | 17.357 | 61.324 |
+| 060019 02 `1312f833` 2.100–5.900 | 72 | 1,714 | 0.002 | 16.757 | 24.489 | 5.694 | 14.826 | 53.591 |
+| same 5.958–7.080 | 20 | 1,196,690 | 0.626 | 25.392 | 26.044 | 5.143 | 14.729 | 58.974 |
+| same 7.137–10.951 | 69 | 2,624 | 0.002 | 17.268 | 26.801 | 5.920 | 15.641 | 56.103 |
+| 060813 04 `d5293fbf` 2.077–8.079 | 123 | 916 | 0.001 | 19.032 | 24.779 | 7.603 | 20.419 | 49.224 |
+| same 8.133–10.982 | 54 | 1,204,199 | 0.687 | 26.946 | 26.754 | 7.226 | 20.276 | 53.765 |
+
+This extends FL60-AUDIT Wk and its 060813 tail split without sorting on
+speed. In `155303` Programs rises 9.414 ms while period rises 3.321 ms;
+descriptor bytes also change 1.492→1.631 MB. As a check against simple
+scene drift, `225753` 02 `4a93fe7a` alternates inside walk end offsets
+6.6–9.8 s. Below/above the same threshold: 35/17 rows, descriptor MB
+1.630/1.633, submits 2.06/2.18, Programs 20.772/27.332 ms but intervals
+59.985/61.711. Conversely `003443` and `005157` each have just **one**
+high row in the walk. Never pool these hosts, diagnostics or views. The
+pattern is intermittent; different traffic and queue slack remain confounds.
+
+#### What was timed
+
+Paths below at `fd2a581f`, `G=crates/gpu/src/services`, `R=G/renderer`.
+
+* `crates/build/src/cli/lift_run/frame_rows.rs:70–104,127–145` snapshots
+  `G/frame_parts.rs::frame_parts` on counted calls; submits accumulate,
+  counted flip ends difference the previous totals. `G/phases.rs::timed`
+  charges elapsed wall on return less tracked measurement cost where active
+  (`measured/open.rs::leave`), to relaxed cumulative `EVER` counters.
+  Not CPU samples, device time or an atomic snapshot of one flip's jobs.
+  Work straddling a boundary can post in a later row. `MADE` counts
+  translation/creation, not cache lookups, source loads or store hits.
+* `R/request_draw.rs:85` wraps `stages::load` in Programs on gpu-commands.
+  VS/PS program and optional vertex fetch checks, keys, first module lookup,
+  second-pass inputs **before** the `seconds` pointer + exact words check,
+  pixel routing and both links still run warm. Module miss can decode a
+  stored module (`modules_compile.rs`); `compute_wave_store.rs:37` also
+  charges Programs, not every compute dispatch. `read_programs_ms` instead
+  covers `G/programs.rs::read` around `memory.read` for the 8-byte header
+  and full record-bearing range or 256-byte fetch pieces, including
+  `Noting` bookkeeping when wrapped. Counts requested bytes, not unique
+  code. Includes compute source loads (`compute_codes.rs:59`). Excludes
+  allocation before that timer, `shader::find_programs`, fetch parsing,
+  `modules.rs:134` code clone/Shared hash and cache insertion.
+* Crucial distinction: `R/sources.rs:48–65,92–146` watches sources with
+  ≥512 B of recorded reads. Otherwise or on inconclusive/dirty/checking
+  paths, validation uses direct `memory.read` into scratch and exact byte
+  comparison, **not** `programs::read`. Dirty but equal can return the
+  existing Arc. An absent address or failed comparison invokes `make`.
+  Unmapped/error, changed bytes, a new address and capacity churn cannot
+  be told apart from the CSV. `G/kept.rs:70–92` refreshes on get; only
+  over-limit insertion scans `held.iter().min_by_key(used)` for eviction,
+  not same-address replacement. Draw programs, fetch and compute each
+  have their own 1,024-entry `Sources`; compiled modules are separate.
+  `player.out.txt:2502` 38,063/38,063 kept **dispatch** programs refers to
+  `compute_codes` numbered reuse in a wider group, not draw hits.
+* `R/stage_second.rs` reads T#8 for texel numbers, S#4 for degamma and
+  T#8 again when forced; `image_tables` separately resolves indirect
+  shape words (short 4 or 8), `untyped_formats` consumes V# word 3.
+  `word_path.rs` distinguishes registers from mutable pointer hops;
+  `read_resolve.rs` sorts terminals, reads bounded hole-free unions and
+  falls back to exact ordered fields on failure. Descriptor time crosses
+  these stage reads, binding plans and `kept_ranges` table reads. Repeated
+  addresses do not license reusing values. Current `58e18bfa` uses fixed
+  arrays in `stage_second::descriptor` for shallow paths and retains deep
+  fallback; the issuing host used `words_at` vectors. Do not propose that
+  landed change again or suppress the later shape read.
+* `R/binds.rs:89–171` sends shell → gpu-looks (`Phase::Looks` first
+  pass, descriptor preparation and batched watch) → gpu-binds
+  (`request_reads.rs:54` Reads: pool start, consume this draw's answers
+  and words, indices/range, streams, both bindings and tail; inline path
+  does its own first pass). Returning old requests and recorder handoff
+  are outside Reads. `measured/read_kinds.rs::outer` suppresses nested
+  kinds on **one thread**, not overlap with enclosing phases or other
+  workers. `read_looks_ms` spans batch, lone, texture and program watch
+  paths, not `Phase::Looks`. Reads + Programs + read_looks exceeds period
+  on 145/149 walk rows: never add or subtract these as a partition.
+  Level 1 fine lines of zero are disabled, not evidence of no reads.
+  RETIRE:974–1005 `005157` batch/lone/program 10.631/4.941/2.970 ms
+  on three workers illustrate Lk, not transferable savings. Current
+  `look_batch` uses `spent(Span::Looks)` instead of the host's separately
+  bucketed batch; watch internals and queue shutdown also differ. Source
+  lookup, Kept, program reader, frame rows and staged binding path match.
+* `155303` lines 2469–2503 approximate +161.343–171.351, crossing release:
+  163 flips, 562,561 Programs vs 562,598 Reads, 5,017 ms Looks, 1,397 ms
+  bind waits including 1,082.2 ms label drains. Neither an interior group
+  nor evidence that looks starved. `platform/lent_memory.rs:101–147`
+  limits each stage to 512 ahead, `recorder.rs:118` to 640; queued/running
+  work can hide command cost, downstream pressure can delay handoff and
+  a drain can absorb time saved upstream. CSV `waits_ms` is renderer lock
+  wait, not these drains. RETIRE:1420–1426 has the same boundary limitation.
+
+#### One proposed instrument and decision rule (future grants only)
+
+1. Add an off-by-default **source miss** diagnostic at `Sources::get` only
+   on the rebuild branch. Tag the three callers (draw, fetch, compute).
+   Distinguish absent vs present-unequal vs reread error using the existing
+   comparison result, no extra guest access. Record per class counts,
+   requested load bytes (sum successful `Noting::read` lengths **before**
+   prefix coalescing), inclusive make time and separate insertion time.
+   In `Kept::add` time just the over-limit victim search for these maps,
+   count evictions and same-key replacements. Search is **inside** insert.
+   Keep a bounded diagnostic ring of recently evicted addresses per map
+   to count quick returns; unknown history is not a cold-miss claim.
+2. Use bounded thread-local records, common monotonic clock, command
+   submission/flip sequence and overflow flag. For exposure only, record
+   empty-to-enqueue spans at the existing locked worker transitions
+   (`command_thread.rs::Shared::serve` actually waiting, `queue` first
+   push), separately for looks/binds/recorder. Exclude running jobs,
+   idle callbacks, shutdown and wake latency. Intersect the **union** of
+   draw/fetch search spans with looks starvation; check whether gaps
+   propagate to binds and recorder. Never sum worker gaps. A busy consumer
+   may still drain later: compare label drains and whole periods as well.
+   No per-draw output or new synchronization. Flush privately outside the
+   cut; reject overflow, unmatched edges, builds or perturbation versus
+   diagnostic-off control. Reconcile load bytes against aligned CSV totals,
+   separately identifying boundary-crossing calls.
+3. **Ceiling and falsifier.** Even deleting all counted program reads
+   directly saves at most 0.381 ms/flip of recorded walk service, 0.011
+   early neon, assuming perfect exposure and no secondary effects. For
+   the proposed search change the direct ceiling is measured search
+   wall/flip, currently unknown. If the entire 9.414 ms Programs excess
+   on 82 rows were removable and exposed, the scenario estimate is only
+   5.18 ms averaged over 149; this is an optimistic sensitivity, not a
+   causal bound. A 3% walk cut needs 1.795 ms/flip, or 3.26 per high row
+   if confined there. Reject this target if replacements dominate without
+   eviction, search time cannot cover that budget, or reduced service
+   merely moves waits and leaves period unchanged. If scans dominate
+   and are exposed, first prototype exact indexed LRU for the implicated
+   source map only, preserving capacity, recency, identity and validation.
+   No larger cache or changed watch policy on this evidence.
+4. Future CPU fixtures: 1,024 vs cyclic 1,025 distinct addresses, refresh
+   before eviction, same-address changed/dirty-equal/unmapped and failed
+   make, prefix rereads vs retained bytes, separate fetch/compute counts.
+   Compare every hit, victim, returned bytes/error and guest read sequence
+   against the original. Synthetic clocks: empty vs running-last-job,
+   idle callback, delayed wake, overlapping gaps, failed queue and overflow.
+   Compare on/off overhead before interpretation. Reproduce on current
+   Windows lift 02 under a new grant first. Existing motion, two-group
+   and matched 04 gates still apply to any performance claim.
