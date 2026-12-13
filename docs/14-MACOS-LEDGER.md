@@ -204,6 +204,37 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-KEPT-HIT device verification**: CPU gates passed, 7730 GPU crate
+tests passed with 43 ignored. Three serial M2 Ultra grants, one invocation
+per ICD as specified under FLMAC-KEPT-HIT.md “Proposed device gate”:
+patched MoltenVK, SDK MoltenVK, then KosmicKrisp. Same agent owns Cargo
+and its test child only, 600 s each. Verify validation layer, driver and
+four actual tests each; record load, PIDs and exits. Check all gone before
+advancing. Stop on validation error, failure, hang, loss, reset or freeze.
+No retry, game or release build.
+
+```sh
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val \
+  VK_LAYER_PATH=/Users/chris/VulkanSDK/macOS/share/vulkan/explicit_layer.d \
+  VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
+  cargo test --locked -p gpu --lib services::platform::render::textures::tests:: \
+  -- --nocapture --test-threads=1
+```
+
+**FLMAC-KEPT-HIT**: isolated `4822b15a` (traced host base, without the
+descriptor allocation change). CPU-only first pass, same agent. Sequential
+600 s commands with Mac validator, no GPU or dump opt-ins; record PIDs and
+results in `docs/waves/FLMAC-KEPT-HIT.md`.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib kept_texture
+cargo test --locked -p gpu --lib texture_room
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 Clock-stop warm verification closed: observer 97514 exit 0, harness 97515
 exit 1 (14 restart warnings), player 97516 exit 0. 136 steps, 88 captures,
 G40 passed, 0.23 s quit to close. Booth 14.563 FPS, burst 10.031 FPS.
