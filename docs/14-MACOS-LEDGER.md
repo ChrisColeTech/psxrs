@@ -204,6 +204,12 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CAPTURE**: isolated `flmac-capture` from `macos` 59a73c12. CPU-only
+front lifecycle diagnostics. No GPU or game grant. Sequential 600 s per gate:
+`cargo test --locked -p front`, `cargo fmt --all --check`,
+`cargo clippy --locked -p front --all-targets -- -D warnings`. Record PIDs and
+outcomes in `docs/waves/FLMAC-CAPTURE.md`.
+
 **W-FL-MAC-BASE follow-up, 2026-12-12:** Mac lead and one dedicated wave agent in
 the `macos` checkout (docs/04 §2 single-wave exception), starting at `371d4c8d`.
 Plan reviewed: prioritize P1 displacement on the existing verified host while Windows
