@@ -1,16 +1,19 @@
 //! **Diagnostic, never for play.** With `PSXRS_DIAG_RETIRES=1`, each retirement of the wave
-//! stream's runs (`wave_stream_retire.rs`) is counted by its cause, and the counts are printed
-//! every 500 retirements (docs/waves/L1-GFX7.md §7). A caller names its cause with `because`
+//! stream's runs (`wave_stream_retire.rs`) is timed by cause in short per-thread buckets.
+//! A caller names its cause with `because`
 //! just before it retires; a retirement with none named counts as `settle`. A host access that
 //! waits names what in the runs reached it with `detail` (`wave_flight.rs`, FLWIN-REF R2), and
 //! names its cause only when its caller named none (`because_unless_named`).
 
 use std::cell::Cell;
-use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::OnceLock;
+use std::time::Instant;
+
+#[path = "wave_retire_buckets.rs"]
+mod buckets;
+pub(super) use buckets::{Scope, measure};
 
 const SETTLE: &str = "settle";
-const EVERY: u64 = 500;
 
 thread_local! {
     static CAUSE: Cell<&'static str> = const { Cell::new(SETTLE) };
@@ -25,6 +28,9 @@ thread_local! {
 /// and made the counted walk unlike the uncounted one (`docs/waves/WAIT-FL.md`).
 pub(crate) fn because_packet(opcode: Option<u8>) {
     if wanted() {
+        if opcode.is_none() {
+            clear();
+        }
         PACKET.with(|it| it.set(opcode.map(packet_name)));
     }
 }
@@ -39,7 +45,7 @@ fn packet_name(opcode: u8) -> &'static str {
     names[usize::from(opcode)]
 }
 
-fn wanted() -> bool {
+pub(super) fn wanted() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| std::env::var("PSXRS_DIAG_RETIRES").is_ok_and(|it| it == "1"))
 }
@@ -65,39 +71,40 @@ pub(super) fn detail(what: &'static str) {
     }
 }
 
-/// The key a retirement is counted under: its cause, and what made it necessary.
-fn key(cause: &'static str, detail: Option<&'static str>) -> String {
-    match detail {
-        Some(detail) => format!("{cause}: {detail}"),
-        None => cause.to_owned(),
+fn clear() {
+    CAUSE.with(|it| it.set(SETTLE));
+    DETAIL.with(|it| it.set(None));
+}
+
+pub(super) fn idle() {
+    if wanted() {
+        clear();
     }
 }
 
-/// Counts a retirement (`retired` says whether any run was waited for) under the cause named.
-pub(super) fn count(retired: bool) {
-    if !wanted() {
-        return;
-    }
+type Names = (&'static str, &'static str, &'static str);
+
+fn take() -> Names {
+    let packet = PACKET.with(Cell::get).unwrap_or("-");
     let cause = CAUSE.with(|it| it.replace(SETTLE));
-    let detail = DETAIL.with(|it| it.replace(None));
-    if !retired {
-        return;
-    }
-    let mut key = key(cause, detail);
-    if let Some(packet) = PACKET.with(Cell::get) {
-        key = format!("{packet}: {key}");
-    }
-    static COUNTS: Mutex<BTreeMap<String, u64>> = Mutex::new(BTreeMap::new());
-    let mut counts = COUNTS.lock().unwrap_or_else(PoisonError::into_inner);
-    *counts.entry(key).or_default() += 1;
-    if counts.values().sum::<u64>().is_multiple_of(EVERY) {
-        eprintln!("diag retires by cause: {counts:?}");
+    let detail = DETAIL.with(|it| it.replace(None)).unwrap_or("-");
+    (packet, cause, detail)
+}
+
+/// The normal path specializes to no extra clocks or counters inside the wait loop.
+pub(super) trait Observe {
+    fn waited(&mut self, _: Instant) {}
+    fn cleanup(&mut self) {}
+    fn notify(&mut self, work: impl FnOnce()) {
+        work();
     }
 }
+
+impl Observe for () {}
 
 #[cfg(test)]
 mod tests {
-    use super::{key, packet_name};
+    use super::{CAUSE, DETAIL, PACKET, packet_name, take};
     use crate::constants::opcodes::{DISPATCH_DIRECT, NOP};
 
     #[test]
@@ -110,11 +117,12 @@ mod tests {
     }
 
     #[test]
-    fn a_retirement_is_counted_by_its_cause_and_what_reached_it() {
-        assert_eq!(key("settle", None), "settle");
-        assert_eq!(
-            key("label landing", Some("a run reads it")),
-            "label landing: a run reads it"
-        );
+    fn a_cause_and_detail_apply_once_but_the_packet_survives() {
+        PACKET.with(|it| it.set(Some("Draw")));
+        CAUSE.with(|it| it.set("label landing"));
+        DETAIL.with(|it| it.set(Some("a run reads it")));
+        assert_eq!(take(), ("Draw", "label landing", "a run reads it"));
+        assert_eq!(take(), ("Draw", "settle", "-"));
+        PACKET.with(|it| it.set(None));
     }
 }
