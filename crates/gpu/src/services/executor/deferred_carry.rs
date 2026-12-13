@@ -46,6 +46,13 @@ impl<'a> Ordered<'a> {
             }
         }
         self.queue.check_release()?;
+        // A concurrent watch could consume status during our unlocked fence wait.
+        // After full finish no submission may remain, nor any remembered error.
+        if let Some(device) = &self.device
+            && device.release_submitted()?.is_some()
+        {
+            return Err(Error::Driver("unfinished release submission".into()));
+        }
         self.before(at, 4, true)
             .map_err(|error| Error::Driver(error.to_string()))
     }

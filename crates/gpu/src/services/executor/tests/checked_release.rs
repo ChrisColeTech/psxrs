@@ -70,6 +70,10 @@ impl Completion for Probe {
 
 impl DeviceWrites for Probe {
     fn release_submitted(&self) -> Result<Option<Done>, Error> {
+        if self.steps.lock().unwrap().last() == Some(&"status") {
+            self.step("recheck")?;
+            return Ok(None);
+        }
         self.step("submitted")?;
         let proof = Probe {
             steps: self.steps.clone(),
@@ -117,7 +121,7 @@ impl Renderer for Device<'_> {
     }
 }
 
-const ORDER: [&str; 10] = [
+const ORDER: [&str; 11] = [
     "reads",
     "prepare",
     "send",
@@ -125,6 +129,7 @@ const ORDER: [&str; 10] = [
     "fence",
     "live",
     "status",
+    "recheck",
     "hazard",
     "publish",
     "notified",
