@@ -65,6 +65,43 @@ Accepted harness phase `1a0adcc9` after CI 49149036411 passed 4/4.
 tree into a fresh marked test root. Verified with fixtures only. Keep
 the staged warm package for the separate post-dialog verification wave.
 
+W-FL60-SAVE-VERIFY: `D:\Projects\psxrs-fl60-save` now on
+`wave-fl60-save-verify` from `a25993fd`. Windows lead repeated 7/7
+save-dialog probe tests and full OS suite (exit 0) on isolated `f05ebdba`.
+Studio owns shared FrontHost contract, CLI and OS. Windows agent plans
+Windows-only visible choice, capture and input paths in FL60-SAVE-VERIFY.md
+pending observed game request and shared API. No launch or device grant.
+
+Confirmed `2d6a1063` LIST/SAVE, zero slots, New present, Back default.
+Isolated `e30c5cac` includes the exact Studio API. Windows owns Win32
+choice surface, input, capture and focused tests under `crates/front`
+only, excluding shared host contract and Mac sources. Sole CPU gate:
+`cargo test --locked -p front`, package fmt, all-target front Clippy and
+CLI style (600 s each). No window, GPU, game, relink or dump grant.
+
+Lead return `479b5166`: `Popup::create` registers the class unconditionally
+and treats an existing class as failure; successive consumers in one
+process can lose the chooser. Verify matching class identity and repeat
+creation. One Windows-only opt-in fixture grant on display 02, no Vulkan:
+`$env:PSXRS_CHOICE_WINDOW_TEST='1'; cargo test --locked -p front --lib
+choice_popup_window -- --test-threads=1 --nocapture` (120 s outer).
+Only owned cargo/rustc/test descendants, log PIDs. Use inactive owned
+test windows only, PID-checked popup capture, no injected desktop input.
+Check active desktop, controller health and no owner game first, verify
+cleanup, clear opt-in. No actual game or title package grant.
+
+`ee29749a`: first run 75160/79472/75692 exited (101), class recreation
+and visibility passed but popup PrintWindow was uniform. One renewed
+fixture grant with above exact command, 120 s, display 02 and same PID
+and cleanup rules. Client-only capture with callback diagnostics must
+still be nonuniform and byte-equal in BGR; no automatic retry.
+
+Renewal passed `f65a24f0`: 76000/77468/73912 exited, eight 440x192
+client-only captures matched BGR in two visible cycles on RDP. Lead
+repeated 69 front and 2 style tests, per-package fmt and workspace
+Clippy. Await shared RunHost, pad and OS lifecycle before game validation.
+No title save, Vulkan or restoration proof from this fixture.
+
 ### W-FL60-AUDIT — fresh Windows review, 2026-12-13
 
 Owner requests an evidence-based review before further fixes. Base `aa71eb45`
