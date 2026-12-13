@@ -204,6 +204,41 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**City Options closed — no further attempts.** 38966 exited 1 at an incorrect
+Map-only supervisor gate; 39006 exited 0 after socket quit, G40 passed. 048
+shows Options directly, Save Game highlighted, L2 Challenges. Both direct
+Options and Map → L2 Options are legitimate. No selection or new files;
+walking master retained. All save allocations below closed. See
+[lead handoff](waves/FLMAC-LEAD-HANDOFF.md) for both paths and evidence.
+
+**City menu probe closed**: 38736 deliberately stopped (1) at Map, 38752
+socket quit 0, G40 true. 052 showed L2 Options, Cross Place Waypoint.
+No selection, autosave or mount. Cache restored.
+
+**City Options verification**: one M2 Ultra lift under same exact City New
+command, with fresh `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/city-options-ce592417-01/game`.
+Same agent owns supervisor and player, 720 s + 60 s cleanup. Same lock,
+load, cache clone/restore, safety, PID and G40 checks. At confirmed Evade
+the Police → Map with L2 Options label, tap `L2~0.20` once, verify release
+and inspect. Only select visibly enabled Save Game then explicit New under
+all original gates. Preserve native payload privately only after successful
+unmount and clean exit. No retry, reload or changes to the walking master.
+
+**Escape probe closed**: supervisor 38490/player 38512 exited 0, G40 true.
+Evade the Police +260.81 s; no autosave, `d035597d` unchanged. See
+[lead handoff](waves/FLMAC-LEAD-HANDOFF.md) for steering and boundaries.
+
+**City New only**: one M2 Ultra lift, same agent, 720 s + 60 s cleanup,
+single supervisor and player. Exact New command in FLMAC-SAVE-CHOICE.md
+with a fresh outside-Git `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/city-ce592417-01/game`,
+no seed or existing root. Same warm cache clone, lock, observer, safety and
+restoration rules. Reach confirmed Evade the Police and only then inspect
+Options. Require absent savedata, visible Save Game, released opener, neutral
+pad, stable ready generation and sole New Save option. One fresh Cross for
+New. Stop on ambiguity, existing slots, refusal or overwrite risk. No retries
+or reload. Preserve any native payload after clean close and G40, separately
+from the walking master. Record PIDs, hashes, route and first blocker.
+
 **FLMAC-SAVE Continue closed**: 38205/38227 exit 0, G40 true. One earlier
 preflight exited before launch due to wrong expected inode; supervisor restarted
 outside its limit, one player only. Source, master and copy hash unchanged.

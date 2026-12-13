@@ -2,8 +2,8 @@
 
 ## Read first
 
-**Last verified: Continue recognizes the private copy and skips the long movie.
-It repeats the flashlight and walk. No exact post-walk restore yet.**
+**Last verified: Continue skips the long movie but repeats flashlight and walk.
+Escape Docks reached Evade the Police without an autosave. Keep `d035597d`.**
 Check the newest dated ledger entry and the
 completion notes below before starting anything. This file is a handoff, not
 a GPU grant. Never reuse a live run directory or treat a cache as a checkpoint.
@@ -204,15 +204,51 @@ the one-supervisor limit. Exactly one player ran. Validate the actual new
 inode against the master, not a previous run's inode.
 
 Lead recomputed the four-file fingerprint on original, snapshot and restore
-after exit: identical. Next: use another disposable copy to cross Escape Docks,
-check automatic writes and compare hashes after clean exit. A changed objective
-or a changed file alone is not proof of a later resume. Verify any candidate
-by independent fresh-copy Continue before replacing the recommended seed.
+after exit: identical. Windows independently reports the same partial shortcut
+(`08473137`). Keep this as the common walking seed.
 
-## CI at restore checkpoint
+### Escape Docks boundary (`f93d58d3`, same executable)
+
+`escape-ce592417-01/game` was another disposable copy. See the [full route,
+commands and capture hashes](FLMAC-SAVE-CHOICE.md#visual-route-and-first-obstacle).
+Continue → Georgetown +39.79 s, Circle +102.86, Escape Docks +112.27.
+The first approach suffered in-game setbacks. From 026 back at the light,
+`Circle+L-0.09/1~3.4` then `Circle+LUp~5` 3.83 s later cleared the rooftop
+and canoe rack. `Circle+L-0.33/1~2`, `RLeft~0.45`, neutral through aerial
+transition; camera correction not proven necessary. Lead verified 035 and
+037: Evade the Police at +260.81 s in brick courtyard under searchlight.
+Only startup mount/unmount; no automatic write through quit +285.77 s.
+Same four-file fingerprint, G40 passed. No later snapshot. Short exploratory
+walk/dash 13.66/12.54 FPS, not a controlled comparison.
+
+### City menu boundary
+
+`city-ce592417-01/game`: fresh profile, not a restore. After a setback,
+`Circle+L-0.09/1~3.4` followed 3.87 s later by `Circle+LUp~5` led over
+the roof and right of the canoe rack into the aerial transition. 051 at
++489.60 s showed Evade the Police. Lead verified 052 at +500.45 s:
+**MAP**, Georgetown 0%, Two Years Earlier / Evade the Police. Cross here
+places a waypoint, not a save. Supervisor stopped deliberately. No dialog,
+mount, autosave or save file. Player 0 and G40 true.
+
+`city-options-ce592417-01/game`: reached Evade the Police +459.64 s. Lead
+verified `048-map.png` (+471.36 s) actually shows **Options directly**, Save
+Game highlighted and L2 Challenges. The supervisor wrongly required Map
+first and stopped without selecting Save Game. Eight calls, no faults, no
+dialog, mount or files. Player exit 0, supervisor 1, G40 true. No city
+snapshot. This was a supervision error, not a title refusal.
+
+No retry allocated. Keep the original common walking seed. Any future
+city probe must accept direct Options or Map with **L2 Options** followed
+by one L2 tap and release. Never press Cross on Map or L2 on Options.
+Require highlighted enabled Save Game and all prior fresh-New gates.
+Verify any candidate by independent fresh-copy Continue. Next priority:
+measure exposed recorder work separately from Windows' source observer.
+
+## CI at city menu checkpoint
 
 `37b62e25`, `f05ebdba`, `2d6a1063`, `f69a66a3`, `a25993fd` and `3dd183a1`
 green. `ce592417` 49156630586, `34a7961b` 49158017273 and `1513c631` 49158500668
-green. `cf323c6e` 49159632950 and `cd895627` 49160436966 in progress
-at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
+green. `cf323c6e`, `cd895627`, `f93d58d3` and `b209dd7a` green; `bf3d033f`
+queued at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
 --branch flmac-save-dialog --limit 6`. No promotion based on this snapshot.
