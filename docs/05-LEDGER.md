@@ -110,7 +110,18 @@ exact cause if early and at repeated drains. Channel rendezvous verifies
 overlap. The separate 100 ms negative probe cannot alone prove entry
 into drain; read counters and completed joins check the resulting order.
 No local reproduction of the original Mac scheduling window. Cross-host
-CI pending; no production changes or gameplay measurements.
+CI passed 4/4 at `007e2dbd` (49141426734); no production changes or
+gameplay measurements.
+
+### Studio audit and Windows verification
+
+Integrated the reviewed Mac audit `fce1c039` (20 sets, 85 entries;
+49140940080 passed 4/4). On Windows, isolated `b40b3e52` passed
+`cargo test --locked -p gpu --lib command_thread -- --test-threads=1`
+both debug and `--release` (14/14 each, five stop cases), 8022 GPU
+crate tests, package fmt and workspace Clippy. Queue CI still pending.
+Isolated `7e70bc95` uses the same CPU gates with filter `fence`.
+No device or title opt-ins.
 
 ### W-FL60-RETIRE — Windows lift, base `02515a0d`
 
