@@ -8,6 +8,8 @@
 
 #[path = "../../shader/tests/support/lane_programs.rs"]
 mod lane_programs;
+#[path = "support/smrd_literal.rs"]
+mod smrd_literal;
 #[path = "../../shader/tests/support/wave_programs.rs"]
 mod wave_programs;
 
@@ -134,6 +136,13 @@ fn atomic_adds_land_in_place_aligned_or_not() {
         // `glc` returns the old words 20-23 into v16, which the second add adds: 10 + 86.
         assert_eq!(found, [96, 24], "at {base:#x}, {bound:?}");
         assert_eq!(found, waves.read_at(base, 2));
+    }
+}
+
+#[test]
+fn smrd_literal_x4_reads_the_last_word() {
+    if enabled() {
+        smrd_literal::check();
     }
 }
 
