@@ -204,6 +204,42 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CLOCK-STOP live verification:** CPU gates closed (9484 passed,
+43 ignored). Same agent, fresh isolated package, existing packages preserved.
+One CPU build (1800 s), read-only CUSA00575 + patch. Only after verifying
+the exported stop symbol, actual linked poll and hashes, one M2 Ultra lift
+run, harness, player and bounded observer, 720 s + 60 s cleanup. Same
+FLMAC-CAPTURE rules and conditional sample as FLMAC-HISTORY-VERIFY. Stop
+on hang, loss, reset or freeze. Verify quit and exits, no retry. Record
+PIDs, load, worker/guest status and G40 in FLMAC-CLOCK-STOP.md.
+
+```sh
+target/release/psxrs-build build /Users/chris/games/inFAMOUS-First-Light/CUSA00575 \
+  --backend lift --outdir target/FirstLightClock -o FirstLightClock --jobs 8 --machine
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-clock-stop \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-CLOCK-STOP**: isolated from verified history run `7acd22ef`. CPU only.
+One Mac agent, sequential 600 s per gate, focused regressions first. Preserve
+Windows behavior and existing timeout. Record commands, PIDs and evidence in
+`docs/waves/FLMAC-CLOCK-STOP.md`. No device, dump or game grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p cli --bin psxrs-build
+cargo test --locked -p translator -p cli -p front
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-HISTORY-VERIFY closed**: release 90977 exit 0, observer 91009 exit 0,
 harness 91010 exit 1, player 91011 SIGABRT, sample 91052 exit 0. All gone.
 136 steps, 88 captures, 9742 flips. Surface detached, runtime still in guest

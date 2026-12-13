@@ -31,6 +31,7 @@ pub struct LiftImage {
     pub bound: u64,
     prepare: unsafe extern "C" fn(*mut LxGuestWindow) -> i32,
     runner_run: unsafe extern "C" fn(*const LxHost, i32) -> i32,
+    request_stop: Option<unsafe extern "C" fn()>,
     read: unsafe extern "C" fn(u64, *mut u8, usize, *mut u64) -> i32,
     write: unsafe extern "C" fn(u64, *const u8, usize, *mut u64) -> i32,
     spawn: unsafe extern "C" fn(u64, u64, *const u64, u64, i32, *mut u64) -> u64,
@@ -70,6 +71,7 @@ impl LiftImage {
                 bound: 0,
                 prepare: resolve(handle, c"lx_guest_prepare").map_err(at)?,
                 runner_run: resolve(handle, c"lx_runner_run").map_err(at)?,
+                request_stop: resolve(handle, c"lx_request_stop_v2").ok(),
                 read: resolve(handle, c"lx_host_mem_read").map_err(at)?,
                 write: resolve(handle, c"lx_host_mem_write").map_err(at)?,
                 spawn: resolve(handle, c"lx_guest_spawn").map_err(at)?,
@@ -85,6 +87,16 @@ impl LiftImage {
                 query: resolve(handle, c"lx_guest_query").map_err(at)?,
             })
         }
+    }
+
+    /// Optional addition to v2: no change to the host table or the guest CPU layout.
+    pub(crate) fn stop_signal(self) -> Option<impl Fn() + Send + Sync + 'static> {
+        let request = self.request_stop?;
+        Some(move || {
+            // SAFETY: this image stays loaded. Its zero-argument stop export only sets
+            // an atomic flag, including before runner entry and during teardown.
+            unsafe { request() }
+        })
     }
 
     /// Reserves the guest window at its fixed base (`lx_guest_prepare`); its nonzero code is the

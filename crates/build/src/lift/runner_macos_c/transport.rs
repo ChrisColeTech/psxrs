@@ -16,6 +16,11 @@ static volatile int main_ended;
 static void lx_ending(Cpu*c){if(c->halted)return;
  __atomic_store_n(&lifecycle_fault,1,__ATOMIC_SEQ_CST);c->halted=1;
  if(current_thread_id()!=1)lx_park();__atomic_store_n(&main_ended,1,__ATOMIC_SEQ_CST);}
+#if defined(LX_MAC_CLOCK_STOP) && defined(LX_GUEST_LINKED)
+/* A close signals only this image. Only the guest thread touches its Cpu or ends main. */
+void lx_request_stop_v2(void){__atomic_store_n(&lifecycle_fault,1,__ATOMIC_RELEASE);}
+int lx_clock_end(Cpu*c){lx_ending(c);return 1;}
+#endif
 /* Where a nonlocal transfer could not go on (c_unwind.rs), on stderr in one write. */
 void lx_lost(const Cpu*c,uint64_t slot,uint64_t back,uint64_t site,uint32_t cls){
  const char*why=cls==8?"past the host code that called the guest":cls==9?"to or from another stack":

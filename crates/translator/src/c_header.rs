@@ -142,6 +142,10 @@ static inline void lx_unsupported(Cpu *c,uint64_t a,uint32_t cls) {
 void lx_host_import(Cpu *c,uint32_t index);
 #if defined(_WIN32) && defined(LX_GUEST_LINKED)
 int lx_cancel_poll(Cpu *c);
+#elif defined(__APPLE__) && defined(LX_GUEST_LINKED) && defined(LX_MAC_CLOCK_STOP)
+__attribute__((visibility("hidden"))) extern volatile int lifecycle_fault;
+int lx_clock_end(Cpu *c);
+#define lx_cancel_poll(c) (__atomic_load_n(&lifecycle_fault,__ATOMIC_ACQUIRE) && lx_clock_end(c))
 #else
 #define lx_cancel_poll(c) 0
 #endif

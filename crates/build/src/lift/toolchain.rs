@@ -22,17 +22,17 @@ pub use split_link::kept as kept_parts;
 
 /// `-march=x86-64-v3` (AVX2, BMI2, FMA; LIFT-SPEED E1): the host's level, recorded as `CPU_LEVEL`;
 /// `lift-run` refuses a CPU without it (`cpu_level.rs`) rather than let the image crash.
-/// `LX_GUEST_LINKED`: the guest window's base and bound are given at link (W-ABI), so changing a
-/// package's bound compiles nothing. On arm64 `-ffp-contract=off` is mandatory (docs/13 §0.2: else
-/// `a*b+c` becomes `fmadd`), and on macOS the image names its floor (D-M5), not the SDK's version.
+/// `LX_GUEST_LINKED` supplies window bounds at link. Mac clock polls change the object
+/// cache key; retain the deployment floor and separate arm64 FP operations (docs/13 §0.2).
 #[cfg(target_arch = "x86_64")]
 pub const FLAGS: [&str; 3] = ["-O3", "-march=x86-64-v3", "-DLX_GUEST_LINKED"];
 #[cfg(all(not(target_arch = "x86_64"), target_os = "macos"))]
-pub const FLAGS: [&str; 4] = [
+pub const FLAGS: [&str; 5] = [
     "-O3",
     "-ffp-contract=off",
     compile::MACOS_VERSION_MIN,
     "-DLX_GUEST_LINKED",
+    "-DLX_MAC_CLOCK_STOP",
 ];
 #[cfg(not(any(target_arch = "x86_64", target_os = "macos")))]
 pub const FLAGS: [&str; 3] = ["-O3", "-ffp-contract=off", "-DLX_GUEST_LINKED"];

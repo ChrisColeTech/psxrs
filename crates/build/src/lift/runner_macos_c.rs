@@ -64,7 +64,7 @@ typedef struct LxHost{
 }LxHost;
 typedef struct LxGuestWindow{unsigned char*base;uint64_t size;uint64_t bound;}LxGuestWindow;
 static const LxHost*lx_host;
-static volatile int lifecycle_fault;
+__attribute__((visibility("hidden"))) volatile int lifecycle_fault;
 volatile long lx_dispatch_trace;
 static volatile int64_t dispatch_address;
 static pthread_mutex_t output_lock=PTHREAD_MUTEX_INITIALIZER;

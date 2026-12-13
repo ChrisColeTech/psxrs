@@ -32,6 +32,7 @@ fn detect_legacy_hooks_without_executing_the_runner() {
             .unwrap();
         assert!(output.status.success(), "{output:?}");
         let image = LiftImage::open(&path).unwrap();
+        assert!(image.stop_signal().is_none(), "legacy image {name}");
         let version = image.lifecycle_v2(&path);
         if name == "legacy" {
             assert!(version.unwrap_err().contains("rebuild"));
