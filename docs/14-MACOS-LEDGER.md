@@ -204,6 +204,23 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CAPTURE-V2 ramp**: CPU gates closed, 152 Python passed/4 skipped,
+57 front passed, lead 11 close tests passed. Same agent and worktree, single
+M2 Ultra lift diagnostic on host `cfa9737f…`, image `6c67e49c…`, 720 s +
+60 s cleanup, harness, player and bounded observer. Record PIDs/load, enforce
+the monitor rules in FLMAC-CAPTURE.md, no relaunch. Stop on hang, device loss,
+reset or freeze; socket quit, confirm exit and log failures independently.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-capture-v2-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-CAPTURE-V2**: CPU only, Mac G40 and monitor regression checks.
 Sequential 600 s gates, same agent, PIDs in `docs/waves/FLMAC-CAPTURE.md`:
 
