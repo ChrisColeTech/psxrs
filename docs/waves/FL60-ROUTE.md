@@ -132,3 +132,161 @@ updated, nothing removed. Preserved as found. No build or relink.
 | owned.png | `d20477af6ca3e1dfaf8022ce9b86b67a56834b49b48c0cbc9341a9d19fc2c9ad` |
 | 104-watch.png | `8e690ef8971ce1b294e0a64c94ce2049eba44fb4c498ad9c6793aeb1fc445f45` |
 | 105-watch.png | `687073ff7620b69a40f1097439e44bc1a34910fdd029e550ef1bbe3c8b6d21a6` |
+
+## Warm renewal from `876dcd14`
+
+One identical 02 command above with label `city-route-warm-02`, 720/810 s.
+Before launch require the original pins, the **after** replay and cache
+hashes above and preserved failed-run evidence. Inspect alignment before
+the two separate timed presses. A repeat ramp stall falsifies avoidance;
+failure to reach that landmark is inconclusive. Compare boot and dispatch
+wave counts, timestamps, presentation gaps and resulting cache. Require
+grounded courtyard before city steering; same strict stop and exclusions.
+
+### Outcome — crossed the old boundary; new stop by courtyard bench
+
+**155 aerial ramp → 156 beyond ramp → 171 grounded Evade the Police.**
+The earlier 4,470.219 ms ramp interval did not recur here. The run
+subsequently failed the same strict guard on a **6,277.091 ms** city
+interval with neutral controls. No continuous city qualification.
+
+`build/play/20261213-182558-city-route-warm-02`, private supervisor
+and PrintWindow under `D:\Projects\FL60-local\city-route-warm-02`.
+Dec 13 UTC−05, 18:25:57–18:37:54. Exact command and environment above
+with only `--label city-route-warm-02` substituted. `run.json` verified
+bus 02, pad reads and standard lift settings. Single launch, no retry.
+
+### Landmark and input ledger
+
+Same conventions as above. Inspected 003 yellow Continue (also owned
+window), 011 flashlight, 017/024/031 aim, 039–040 officer, 042 move,
+046–050 through booth, 051 Circle. Cross ack +45.25; RLeft~0.20,
+RUp~0.20, RLeft~0.24, RUp~0.16 at +74.88/94.34/113.75/132.97.
+LUp~12 +168.55, guest 168.520→180.780. 25 acknowledged timed presses,
+25 guest active→neutral pairs. No menu or save action.
+
+Dock pairs were submitted together after visual checks, still separated
+by watch captures and neutral returns. `A` = `Circle+L-0.09/1~3.4`;
+`F(n)` = `Circle+LUp~n`. Times are individual acks, not joined legs.
+
+| Ack s | Input | What actually happened |
+|---|---|---|
+| 199.23, 206.23 | A, F(10) | 054–064 past shed, stopped at water facing green rack |
+| 236.38, 243.25 | LRight~1.3, F(5) | 067–076 healing warning, water edge, fade, dock reset |
+| 269.91, 275.97 | A, F(10) | 080–081 black despite earlier restored alignment; 082–091 past boxes to right of rack |
+| 311.97 | Circle+L0.10/1~5 | 095–100 healing warning, flash and reset |
+| 342.69, 349.67 | A, F(14) | 103 at Georgetown light, 104–112 over roof to water gap, blocked |
+| 378.62, 383.62 | LRight~1.05, F(7) | 116–124 fade, reset, reached shed wall; 127 black |
+| 428.64, 435.78 | A, Circle+L0.06/1~12 | 132–142 from light over roof to red cooler on right; blocked |
+| 469.08, 474.59 | LLeft~1.3, F(10) | 146–148 reset during correction; 149–150 **back at light**, 151–154 straight past boxes along right, 155 ramp |
+
+The crossing was **not** a clean reproduction of the angled pair.
+Guest left 468.994→470.272 straddled reset. From the inspected 149–150
+alignment the already queued straight dash read 474.577→484.528. No
+steering through the transition. 155 +486.58 aerial, 156 +491.56 red
+trees across water, 157–159 helicopter/street, 162–165 Salmon Lake,
+overpass and Space Needle, 167–169 street approach. Exclude all of it.
+170 +563.30 objective with residual neon; 171 +568.28 on foot between
+planters, 172–173 looking up at helicopter searchlight in brick courtyard.
+
+| Ack | Timed press | Guest read → neutral | Evidence |
+|---:|---|---|---|
+| 593.66 | RDown~0.65 | 593.671→594.872 | 179–180 camera down, planter ahead |
+| 616.50 | RRight~1.10 | 616.487→617.975 | 185–190 turned to brick alley, no travel credit |
+| 635.22 | LUp~12 | 635.144→647.289 | 191–195 along brick wall through opening left of mesh fence; 196–200 stopped against concrete planter |
+| 663.67 | LRight~3 | 663.638→669.862 | 201–204 cleared planter laterally, 205–207 by bench, wall vent and meter |
+
+**Candidate only:** 192 +636.62, 193 +638.72, 194 +641.25 and 195
++642.19 show successive displacement through the alley. By 196 +647.31
+blocked; exact contact time unknown. Reject the full hold. Lateral input
+was already neutral in status +666.94; delayed guest neutral is not
+extra travel. `commands.txt` has one additional `Circle+L-0.85/1~6`
+line appended at +693.64 after the stop and player exit, before I saw
+the failure. No corresponding control dispatch or guest input; no city
+neon trial. Use steps and pad evidence, not command file length.
+
+### Pipeline and presentation reconciliation
+
+Spawn 1797204358.438273, CSV epoch 1797204359500 ms, shift +1.061727 s.
+10,778 rows including initial row without interval. Below: completion
+timestamps from `in the frame: wave pipeline created at its dispatch`
+and CSV end times in (start,end]. Sums are logged work, not additions
+to frame time or a causal decomposition.
+
+| Harness s | Wave creates | Sum ms | Longest interval ms (end s) |
+|---|---:|---:|---:|
+| 0–474.59 | 6 | 507.1 | 2,129.115 (19.035) |
+| 474.59–491.56 ramp | 4 | 546.3 | 522.881 (491.422) |
+| 491.56–568.28 scripted to grounded | 63 | 10,063.7 | 1,273.627 (506.282) |
+| 568.28–635.22 | 0 | 0 | 437.995 (571.108) |
+| 635.22–663.67 | 0 | 0 | 436.491 (636.857) |
+| 663.67–682.41 | 25 | 4,071.7 | 4,316.547 (670.448) |
+| 682.41–end | 33 | 5,855.9 | 6,277.091 (688.613) |
+
+Ramp completions +485.378/485.467/491.060/491.333 took 75.7/71.3/
+152.2/247.1 ms. Accepted presents advanced 9314→9363 between +483.16
+and +487.94. Neither prior multi-second build appears. Different route
+and new work elsewhere: consistent with warming, not proof of sole cause.
+
+First long city interval +666.132…670.448 contained 21 completions
+(3,650.7 ms). Guard observes **status**, not CSV duration: 10685 first
+seen +666.94, still there +668.38, 10688 by +670.88, inside 4 s.
+Second interval +682.336…688.613 contained 33 completions +682.431
+through +688.393 (5,855.9 ms). Last advance seen +682.41 to 10773,
+unchanged through +686.25, effective input neutral. No missed status
+recorded. Guard's quit pipe timed out (logged +688.42); 207 capture
+path reply +689.27, no final capture event. 206 completed records,
+207 PNGs. 207 inspected: still facing bench. CSV resumed briefly.
+
+All 131 dispatch lines total 21,044.7 ms, matching terminal count.
+Prior wave read/built/given/made 337/337/289/11, now **347/347/317/131**.
+Kind-5 records 337→347→477. Dispatch counts are events, not distinct
+persisted keys (`1f7c0358` `wave_bank.rs` checks store presence before
+keeping); each launch added one fewer distinct record than dispatch
+creates. No per-key attribution or `wave pipeline not kept` error.
+48,030,227-byte pipeline cache loaded in 20 ms. Graphics 919 read,
+1,191 built on workers, six at draw. Saved 59,018,529 bytes.
+
+### Pins and custody
+
+Pre helper 86876 checked both package inventories, cache and pipeline
+against the exact hashes above. Post 50500 compared the full private
+pre-inventory: 1,316 additions (574 Draw modules, 334 SPIR-V, 278
+graphics pipelines, 130 wave pipelines), only `pipelines.bin` changed,
+none removed. Original inventory, replay noncache pins, release and
+both snapshots unchanged; staged save and marker verified. All seven
+prior evidence hashes and 105 PNG count verified before/after. Offline
+checks 76300, 64676, 32788, 62292 (excluded blank first interval).
+
+Active RDP #7 session 1 Default; no owner game, Chrome 32428/35696
+on 02. Log and nvidia-smi confirmed +1.4. CPU 7–35%, mean 25.84%
+over 67 samples. Supervisor 86420 (+68448) → py 69592 → Python 61696
+→ player 82064 (+85076) → lift 81208; reports 79228/73140. PrintWindow
+85340, HWND 14944488, 1252×676. Awake thread 83032 set/restored
+(previous 0x80000000, restore returned 0x80000001). Strict guard
++0.02, 1,896 statuses. Harness 691.5 s failed 1/2, supervisor 1,
+close recorded command timeout, player exit 0, lift status 0. Detached
+before DestroyWindow true. Sole cleanup error supervision; no reported
+leaks or runtime faults. Owned processes gone (nvidia-smi PID 84848
+reused by SearchFilterHost). Both 5090s healthy code 0; 02 72→95 MiB,
+0% after. No new System 42/153/4101/141. Grant spent.
+
+| SHA256 | Value |
+|---|---|
+| Replay after (7,938) | `62850a825c3111f7d23d4f9a6a2648136d328620dd727242c7ad758c5d75a8be` |
+| Cache after (7,691) | `240f06df125269bf0d0998c0ae98c7106e8ce0fbbf7c16a6d8126c9523ae03f7` |
+| pipelines.bin | `969f537f50dfc9bd897b968e662c693532dc8081636a77395dac8f3f145eeaf4` |
+| player.out.txt | `2b50082e2ad1d89f89115fd70981f002f8da675fce37add3d94778caf1ad1014` |
+| steps.jsonl | `86a2d1c1e6a1e606bde3f90a540530aa3c08272a10bbe8a3182e501ba3e4831e` |
+| frames.csv | `457aaa84f0d335f26bbc2b5666eb849613317cce5bcfd9ac7c0ccf9d771cbdb1` |
+| commands.txt | `9647d0f63b41d8ec373c357ab3523d8c228f6aa20add7c36aab2db45956974a8` |
+| owned.png | `5d8bc9e31a15769eaf39d503e8d2f6d63055c96e8e2c257699ac6c980ae3bc97` |
+| 155-watch.png | `c8ccbbba2c7c40d972bdf749e0194e110040df2bbec62832c2d8a36a9b665173` |
+| 171-watch.png | `8ac5143ef11079e9aa9851438d3a3bfd1342db89362ec66965ef528700a2eb70` |
+| 195-watch.png | `2012b7f3f128667bb974cddf0e64e0bd87e051c63edd4db7b6605088a9adb0b2` |
+| 196-watch.png | `2fa624907c8aa0051bd5a87d44adb66ab331290c1767dbce9ad40673e40364f3` |
+| 207-watch.png | `99e5bb6c76d0be1fd1b251193a79781f655e145419ad240c2ddd72d80d161d7f` |
+
+Next falsifier under a separate grant: pin this cache and revisit the
+bench approach with the same guard. Check for recurrent dispatch work
+and steer around the planter before claiming any longer alley segment.
