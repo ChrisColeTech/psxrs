@@ -52,8 +52,8 @@ fn load(memory: &dyn GuestAccess) -> Result<u8, Error> {
 }
 
 #[test]
-fn dirty_equal_changed_and_failed_reads_preserve_the_guest_sequence() {
-    let run = |setting| {
+fn draw_lru_dirty_equal_changed_and_failed_reads_preserve_the_guest_sequence() {
+    let run = |setting, indexed| {
         // After a dirty-equal hit and a change, fail validation once, then both
         // validation and the full load. The old value must still be in the map.
         let memory = Memory {
@@ -61,6 +61,7 @@ fn dirty_equal_changed_and_failed_reads_preserve_the_guest_sequence() {
             ..Memory::default()
         };
         let mut map = Sources::new(1);
+        map.0 = Store::select(1, &Kind::Draw, indexed);
         map.2 = Trace::selected(Kind::Draw, setting);
         let mut get = || map.get(0, &memory, load);
         let first = get().expect("first");
@@ -87,8 +88,10 @@ fn dirty_equal_changed_and_failed_reads_preserve_the_guest_sequence() {
         let watches = memory.watches.into_inner().expect("watches");
         (error, reads, watches)
     };
-    let off = run(None);
-    assert_eq!(off, run(Some("1")));
+    let off = run(None, None);
+    assert_eq!(off, run(Some("1"), None));
+    assert_eq!(off, run(None, Some("1")));
+    assert_eq!(off, run(Some("1"), Some("1")));
     let sizes: Vec<_> = off.1.iter().map(|(_, size)| *size).collect();
     assert_eq!(
         sizes,
@@ -96,6 +99,44 @@ fn dirty_equal_changed_and_failed_reads_preserve_the_guest_sequence() {
     );
     assert_eq!(off.2.len(), 5);
     assert_eq!(off.2[1].expect("stamp after equal").epoch, 1);
+}
+
+#[test]
+fn draw_lru_mixed_sources_preserve_load_identity_errors_reads_and_watches() {
+    let run = |indexed, setting| {
+        let memory = Memory {
+            fail: (11..20_000).step_by(37).collect(),
+            ..Memory::default()
+        };
+        let mut map = Sources::new(17);
+        map.0 = Store::select(17, &Kind::Draw, indexed);
+        map.2 = Trace::selected(Kind::Draw, setting);
+        let mut seed = 7_u32;
+        let mut results = Vec::new();
+        for i in 0..4096 {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let address = u64::from(seed >> 16) % 23;
+            memory.byte.store((i / 59) as u8, Ordering::Relaxed);
+            // The insertion number distinguishes a hit from any remake of equal bytes.
+            let result = map.get(address, &memory, |guest| {
+                let mut all = [0; 512];
+                guest
+                    .read(address, &mut all[..8])
+                    .and_then(|()| guest.read(address, &mut all))
+                    .map_err(|e| Error::Guest(e.to_string()))?;
+                Ok((i, all[0]))
+            });
+            results.push(result.map(|v| *v).map_err(|e| e.to_string()));
+        }
+        let reads = memory.reads.into_inner().expect("reads");
+        let watches = memory.watches.into_inner().expect("watches");
+        (results, reads, watches)
+    };
+    let scan = run(None, None);
+    assert!(scan.0.iter().any(Result::is_err));
+    assert!(!scan.2.is_empty());
+    assert_eq!(scan, run(Some("1"), None));
+    assert_eq!(scan, run(Some("1"), Some("1")));
 }
 
 #[test]
