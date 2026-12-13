@@ -1134,3 +1134,15 @@ at about four hours.
 tree apart from one shortened doc comment.
 
 Process: each wave merges into `macos` only after the lead (§7) re-runs its gate independently.
+
+**Combined Mac verification (closed)**: detached `28c98ed4`, no GPU or game.
+CPU gates sequential, 600 s each, all passed (9067 tests, 41 ignored).
+PIDs and results in `docs/waves/FLMAC-VERIFY.md`:
+
+```sh
+cargo fmt --all --check
+cargo check --workspace --all-targets --locked
+cargo clippy --workspace --all-targets --locked -- -D warnings
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo test --workspace --locked
+cargo build --release --locked -p cli --bin psxrs-build
+```
