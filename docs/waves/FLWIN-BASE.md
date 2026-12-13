@@ -1271,3 +1271,85 @@ failure and diagnose. No other Mac changes.
   `py -m unittest discover -s scripts -p test_play_fl60.py` 21336→31228
   4 pass (60 s), including repeated command timestamps, overlapping
   capture and missing acknowledgement rejection.
+
+#### E Windows lift runs — `build/play/20261212-` prefix
+
+E0 build 63068→68124 0 (1800 s), 117 misses, 5 hooks CUSA00575;
+relink 64088→69336 0 (900 s), unchanged image. `17b228b5` binaries,
+`c965081c` scripts. SHA256 CLI=player, image, manifest:
+
+    F04F66A021690D300A5464BF66D59AD543706A86397F1A197BF6EF6B4F19689F
+    F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+    39C851BE96CB7600056F052B2F55E0113A5087407D61BC32A833FBB06EF1E6B9
+
+`PYTHONDONTWRITEBYTECODE=1 PSXRS_FL60_SUPERVISE=1 py scripts/play.py`
+with @base as above. One at a time with no concurrent heavy work.
+Trees pwsh→py→Python→player→image (+conhost); SHA prefixes player.out/report.json.
+
+* `195850-fl60-quit-check` `firstlight-play @base --bus 02 --seconds 60
+  --label fl60-quit-check` (150 s). 56160→72224→71836→50356→71716
+  (+68784), PrintWindow 67596 title HWND 14944008. Player 0, harness 1
+  only planned cutoff 7/175; 61.7 s, 2754 frames, F6 363/0. Detached
+  +34 ms, destroyed +79 ms. CPU 5–17%. aa2ed5937beb/220a066adaaf.
+* `200023-fl60-walk-default` `fl60-center @base --bus 02 --seconds 720
+  --label fl60-walk-default` (810 s). 71584→64708→9600→72588→69996
+  (+66740), HWND 46664028 PrintWindow 64400/69016/60872/69520/54772/
+  68860/18908. Both 0, 62/62, 381.6 s, 11113 frames, F6 8658/0.
+  Detached +78 ms destroyed +161 ms. CPU 4–24%. ab759950c950/8a3c60a75eb3.
+  `py -` 71756→71808 (30 s) travel.jpg pairs. 030 left stick instruction,
+  LUp only 361.89–373.88; officer and booth pass left, second beam, 034
+  readable Circle light-speed prompt, matched in release window. Default
+  walking verified, closer to Mac progression than isolated. Both runs
+  frames ahead off, runtime 0, no leaks, all PIDs gone, no 153/4101,
+  adapters healthy, 02 idle 80 then 68 MiB, Chrome 32428/35696.
+* `200812-fl60-speed-check` `fl60-speed @base --bus 02 --seconds 720
+  --label fl60-speed-check` (810 s). 69484→62288→71336→66892→56756
+  (+10284), HWND 20842232 PrintWindow 49376/70804/22704. Frames ahead
+  off, CPU 7–26%, Chrome 32428/35696, bus confirmed +1.4 s. **Safety
+  stop**, 60/76, 32 captures, 392.6 s. Harness 1, player 0 after guard
+  quit, runtime 0, no leaks or reported runtime fault, F6 9084/0.
+  Surface detached +70 ms, window destroyed +147 ms. All PIDs gone,
+  no 153/4101, both GPUs code 0, 02 idle 72 MiB 225 MHz. Package
+  hashes rechecked unchanged. Logs and captures retained; SHA256
+  player.out.txt, report.json, game/lift-run.log:
+
+      9CCCAA3E6C28D0FE97EBB180CDCDE163B634FD20608BB869D0DBE1D8B23A65E1
+      C6BC5F3940822475EDF27800A5F4494C436E14609757D2312B97A64B1AB13BF5
+      7509BCE0C6EFC978CF8B7A67EBD73EF693FD5B9AF9D8C628D182B981610DADE4
+
+#### First neon transition — cold pipeline creation, not a timing result
+
+`py -` 65840→71756 (30 s, 0) `transition.jpg` from owned frames:
+030 move instruction; LUp 362.95–374.94 front seconds, 031/032 and
+owned-031 agree on moved pier and readable Circle prompt. Both Circle
+and LUp down 386.16, acknowledged harness 386.20. No further capture.
+Accepted presents reached 11571 at 386.50 and remained there through
+390.42 with valid status. Guard quit 390.5 before scheduled release.
+
+`phases::in_frame` timestamps the end of `WaveBank::take` creation
+(includes words/key work). Align to result.spawned_unix. Twelve
+nonoverlapping dispatch-time builds 386.285–390.608 s, **4223.3 ms**
+total, about 3924 ms inside the four-second no-progress interval.
+Largest 1387.7 ms. Final build ended after quit was requested. This
+accounts for the stall without inferring hang or device loss. No neon
+or ESCAPE DOCKS verification. `wave_bank.rs:94–174` builds misses
+synchronously, queues persistence, then preloads retained keys on next
+boot. 79 read/built/given, 13 created at dispatch including one earlier
+0.3 ms. 24 records newly kept; pipeline cache saved 32741263 bytes.
+
+Read-only `py -` 69476→68952 (30 s, 0) checked all **91** kind-5
+records and corresponding kind-3 SPIR-V under modules-d0edb8ce90f83022
+for magic, layout, kind, common version, length, payload digest,
+length-prefixed SHA key, binding count/size and SPIR-V magic. 12 new
+pairs with timestamps matching the 12 creates. SHA256 of sorted new
+kind-5 filename stems joined by LF, no trailing LF:
+`4d423e1263bcea7356c636be7668727df52a8d71d2e40fee4f09a8195392e247`.
+
+Default speed check grant spent. Stop before two-frame/04. Request a
+changed cache-state check `py scripts/play.py fl60-speed @base --bus 02
+--seconds 720 --label fl60-speed-warm` (810 s outer), same supervisor
+and four-second limit, same package, no cache edits. Verify 91 boot
+keys and no repeat of this burst, review post-Circle movement, new builds,
+HUD and shutdown. Further unseen pipelines possible. Only after clean
+default route, check two and then matched 04 quartet per ledger. No
+driver changes, bypass or retry here.
