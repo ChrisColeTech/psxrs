@@ -204,6 +204,26 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SPECIALIZATION verification**: first CPU gates passed (11 focused,
+7289 GPU crate passed, 41 ignored). Same agent, review unresolved direct paths
+on failed planning before device tests. Sequential CPU gates below may be
+repeated for the fixture, 600 s each, Mac validator set throughout.
+M2 Ultra fixture grant, one foreground run per command per ICD, 600 s each,
+Cargo and its test child only. In order:
+`/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json`,
+`/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/MoltenVK_icd.json`,
+`/Users/chris/VulkanSDK/macOS/share/vulkan/icd.d/libkosmickrisp_icd.json`.
+Record driver, actual test counts, load, PIDs and exits in wave doc. Check
+processes gone before advancing. Stop on failure, hang, reset, loss or freeze.
+No game grant or retry.
+
+```sh
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu --lib \
+  compute_lane::tests::device -- --test-threads=1
+VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu \
+  --test lane_path_images -- --test-threads=1
+```
+
 Warm capture replay closed: 82782 observer, 82783 harness exit 1 (14 restart
 warnings), 82784 socket quit 0; G40 passed, all gone. 136 steps, 88 captures.
 Six type-8 refusals persisted despite preload. See `docs/waves/FLMAC-CAPTURE.md`.
