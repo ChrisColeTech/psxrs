@@ -20,6 +20,22 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-SOURCE — X9 lift CPU diagnostic
 
+**Superseding grant:** `7d76f36d` stopped before launch: Apple-only
+header/runtime changes rebuilt 117 objects, image `bd3ede3e`. Preserve
+that copy. Lead staged `wave-fl60-source-pinned` `4f5ee1aa` in same
+worktree: `fd2a581f` plus only `159a246a` diagnostic. Agent sole CPU
+`cargo test --locked -p gpu --lib sources::` (600 s), `cargo build
+--release -p cli --locked --target-dir target/source-pinned-host` (1800 s).
+Copy untouched `target/packages/fl60` to absent `target/packages/fl60-pinned`,
+`target/source-pinned-host/release/psxrs-build.exe relink --outdir
+target/packages/fl60-pinned -o FirstLight --machine` (900 s).
+Require identical retained `f3bb72d8` full SHA256, runner, generated
+header/runtime and cache, verified matched diagnostic host pair. Return
+clean worktree to existing `wave-fl60-source-live` `7d76f36d` for harness,
+repeat Python gate. One bus 02 grant below with **both** `fl60-source/`
+paths replaced by `fl60-pinned/`, label `source-pinned-01` (360 s,
+450 s outer), same conditions and cleanup. No other launch.
+
 `159a246a`: lead repeated four source-miss tests and 82 source-filter
 passes (1 ignored), reviewed read order and victim observer. Isolated
 `wave-fl60-source-live` `06171990` combines it with `b9445139` and
