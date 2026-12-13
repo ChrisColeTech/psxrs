@@ -37,7 +37,7 @@ def windows(events, captures):
 
 def spans_for(scenario, events, captures):
     spans = list(windows(events, captures))
-    if scenario == 'fl60-booth':
+    if scenario in ('fl60-booth', 'fl60-watch'):
         if [s[1] for s in spans] != ['press LUp~12', 'press Circle+LUp~12']:
             raise ValueError('expected booth walk then first neon hold')
     elif scenario != 'fl60-speed' or len(spans) != 11:

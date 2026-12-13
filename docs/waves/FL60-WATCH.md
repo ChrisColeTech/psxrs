@@ -110,3 +110,33 @@ CPU gates, sequential, 600 s limits unless noted, all exit 0:
 * `cargo clippy --locked -p cli --all-targets -- -D warnings` 69104→72008.
 * `cargo test --locked -p cli --test style --quiet` 61888→73192, 2 pass.
 * `cargo fmt -p cli --check` 67308 (120 s), `git diff --check` clean.
+
+## 22:00 — real Windows lift comparison plan
+
+Lead ledger W-FL60-WATCH, AGENTS, docs/04 and FLWIN-BASE E0. Clean
+`git switch --detach bb703aac`, `cargo build --release -p cli --locked`
+73448→74628, copy release CLI to `target/fl60-watch-A.exe`, restore
+`git switch wave-fl60-watch` (`daf50f3d`), same build 71184→53912,
+copy to `target/fl60-watch-B.exe`. Both exit 0, 1800 s. SHA256 A/B
+and existing warm package image:
+
+    CC6C5DC0BC8219D3DFF8BFE467E78CFE819E84ABEC9DE7C682DA98FEEBB633D4
+    17E11517CFEED743D592E6906171FF1B839A88C3C5C0B9FFF80FB73F217B55EC
+    F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+
+Freeze proposed `fl60-watch` through 020 then left/up/left and dwell;
+test prefix, walk and neon holds and selector. Relink matching host
+before each grant, check hashes. Strict supervisor, bytecode off, no
+discovery, overrides or heavy overlap. `py scripts/play.py fl60-watch
+@base --bus <bus> --seconds 720 --label watch-<arm>` with `@base` =
+`--source target/packages/fl60/FirstLight_data --exe
+target/packages/fl60/FirstLight.exe`. 810 s outer each. 02 check-a,
+check-b then 04 a1,b1,a2,b2 only after both visually qualify. Review
+prompt, translation, releases, closure and driver state after each.
+No advances on missed 02. Match walk and neon separately; seconds 2–11,
+no mid-hold captures; retain all stalls and check workload and caches.
+
+`py -m unittest discover -s scripts -p test_play_fl60.py` 51072 red
+missing route and selector; `-p test_play_*.py` 71932→34740 130 passed,
+60 s. Prefix, exact aim and dwell, final eight steps and capture exclusion
+checked. Review 025/026 prompt, 027/028 walk and Circle, 029/030 neon.

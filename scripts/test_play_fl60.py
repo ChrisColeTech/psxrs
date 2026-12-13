@@ -5,6 +5,22 @@ import play
 
 
 class MovementProbe(unittest.TestCase):
+    def test_watch_aims_after_dwell_then_keeps_both_booth_holds(self):
+        routes = play.load_scenarios()
+        booth = play.expand(routes['fl60-booth']['steps'])
+        route = routes['fl60-watch']
+        self.assertEqual(route['backend'], 'lift')
+        self.assertTrue(route['frames'])
+        steps = play.expand(route['steps'])
+        dwell = booth.index(('shot dwell', 0)) + 1
+        self.assertEqual(steps[:dwell], booth[:dwell])
+        self.assertEqual(steps[dwell:-8], [
+            ('press RLeft~0.10', 0.6), ('shot across', 3),
+            ('press RUp~0.12', 0.6), ('shot higher', 3),
+            ('press RLeft~0.10', 0.6), ('shot center', 5), ('shot check', 3)])
+        self.assertEqual(steps[-8:], booth[-8:])
+        self.assertEqual(sum(s.startswith('shot ') for s, _ in steps), 30)
+
     def test_booth_is_speed_through_neutral_034(self):
         routes = play.load_scenarios()
         speed = play.expand(routes['fl60-speed']['steps'])
@@ -20,6 +36,9 @@ class MovementProbe(unittest.TestCase):
         actions = [dict(ctl='press LUp~12', reply='pressed left', t=10),
                    dict(ctl='press Circle+LUp~12', reply='pressed Circle', t=33)]
         spans = spans_for('fl60-booth', actions, [(23, 24), (31, 32), (46, 47)])
+        self.assertEqual(spans_for('fl60-watch', actions, []), spans)
+        with self.assertRaises(ValueError):
+            spans_for('fl60-watch', actions, [(20, 21)])
         self.assertEqual([(lo, hi) for _, _, lo, hi in spans], [(12, 21), (35, 44)])
         for bad in (actions[:1], actions + actions, [actions[0], dict(actions[1], ctl='press R~12')]):
             with self.assertRaises(ValueError):
