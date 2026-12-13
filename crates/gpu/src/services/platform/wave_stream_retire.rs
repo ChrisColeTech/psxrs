@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use super::WaveStream;
 use crate::model::Error;
 use crate::services::batch_times::{self, Timing};
+use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 use crate::services::platform::wave_retire_causes::{self as diag, Observe, Scope};
 use crate::services::platform::wave_status::{status_flags, written_pages};
@@ -29,7 +30,32 @@ impl WaveStream {
     /// Sends the open run and waits for every run sent; tells the write watch what they wrote
     /// and refuses by name a flag one of them set. Answers the device's time for them.
     pub fn retire(&mut self) -> Result<Option<Duration>, Error> {
-        self.full_retirement(Scope::Direct)
+        self.full_retirement(Scope::Direct).inspect_err(|error| {
+            // A failed watch can become "unknown" after consuming the shared status.
+            // It must never become a successful checked release later in this stream.
+            self.release_fault.get_or_insert_with(|| error.to_string());
+        })
+    }
+
+    /// A failed submit can be replaced by an empty submission that signals the same
+    /// fence. Check each actual answer before waiting on the last run outside the lock.
+    pub(in crate::services::platform) fn release_submitted(
+        &mut self,
+    ) -> Result<Option<Done>, Error> {
+        if let Some(fault) = &self.release_fault {
+            return Err(Error::Driver(fault.clone()));
+        }
+        if self.sent.is_empty() {
+            return Ok(None);
+        }
+        for run in &mut self.sent {
+            run.commands.check()?;
+            run.commands.handed_over()?;
+        }
+        self.last
+            .clone()
+            .map(Some)
+            .ok_or_else(|| Error::Driver("missing wave release fence".into()))
     }
 
     fn full_retirement(&mut self, scope: Scope) -> Result<Option<Duration>, Error> {

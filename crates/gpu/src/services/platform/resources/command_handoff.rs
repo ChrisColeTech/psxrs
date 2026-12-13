@@ -155,7 +155,7 @@ impl Commands {
     }
 
     /// Waits until a submit handed to the submit thread was made, and reports its failure.
-    pub(super) fn handed_over(&mut self) -> Result<(), Error> {
+    pub(in crate::services::platform) fn handed_over(&mut self) -> Result<(), Error> {
         let Some((answered, joins)) = self.handed.take() else {
             return Ok(());
         };

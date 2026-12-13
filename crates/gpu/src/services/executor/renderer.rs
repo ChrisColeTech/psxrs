@@ -55,6 +55,13 @@ pub trait DeviceWrites: Send + Sync {
     fn sent(&self) -> Option<Done> {
         None
     }
+
+    /// For checked host publication after `dispatches_done`: verify actual submission
+    /// before returning a fence to wait outside the flight lock. `finish` must still
+    /// retire and check status. A synchronous renderer has no fence.
+    fn release_submitted(&self) -> Result<Option<Done>, Error> {
+        Ok(None)
+    }
 }
 
 /// What turns a draw into pixels.

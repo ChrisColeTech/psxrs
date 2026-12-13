@@ -15,6 +15,41 @@ use crate::constants::opcodes::END_OF_PIPE_EVENT;
 use crate::model::Error;
 
 impl<'a> Ordered<'a> {
+    pub(in crate::services::executor) fn wait_release(&self) -> Result<(), Error> {
+        if let Some(device) = &self.device
+            && let Some(done) = device.release_submitted()?
+        {
+            done.wait()?;
+        }
+        Ok(())
+    }
+
+    pub(in crate::services::executor) fn before_release(&self, at: u64) -> Result<(), Error> {
+        // Even an unrelated older label can fail. Only this command thread can add entries;
+        // the lander may remove them. Wait on owned proofs outside the queue lock before
+        // settling the remainder in packet order, after the renderer's full finish.
+        while self.queue.is_pending() {
+            let held = self.queue.entries()?;
+            self.queue.check_release()?;
+            let Some(front) = held.front() else { break };
+            let (serial, proof) = (front.serial, front.done.clone());
+            drop(held);
+            if let Some(proof) = proof {
+                proof.wait()?;
+            }
+            let mut held = self.queue.entries()?;
+            self.queue.check_release()?;
+            if let Some(entry) = held.front().filter(|e| e.serial == serial) {
+                self.land_entry(entry)?;
+                held.pop_front();
+                self.queue.changed(&held);
+            }
+        }
+        self.queue.check_release()?;
+        self.before(at, 4, true)
+            .map_err(|error| Error::Driver(error.to_string()))
+    }
+
     pub(in crate::services::executor) fn deferred_at(
         &self,
         address: u64,

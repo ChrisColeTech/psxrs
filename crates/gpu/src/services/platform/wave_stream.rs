@@ -46,6 +46,7 @@ pub(crate) struct WaveStream {
     sent: Vec<Run>,
     /// The last run sent: its proof says every run sent so far has ended (`queue.rs`).
     pub last: Option<crate::services::completion::Done>,
+    release_fault: Option<String>,
     spare: Vec<Run>,
     made: u64,
     /// What every run since the last retirement may write, and their labels and copies.
@@ -83,6 +84,7 @@ impl WaveStream {
             queued: 0,
             sent: Vec::new(),
             last: None,
+            release_fault: None,
             spare: Vec::new(),
             made: 0,
             writes: Writes::default(),
@@ -101,8 +103,7 @@ impl WaveStream {
         self.pending.push(keep);
     }
 
-    /// A label or a copy still belongs on the queue: the open run holds dispatches, or a
-    /// run was sent and not waited for. The next run's submit waits for that one.
+    /// A label or copy belongs after an open dispatch or a run sent but not yet retired.
     pub fn follows(&self) -> bool {
         self.dispatching() || !self.sent.is_empty()
     }
@@ -112,8 +113,7 @@ impl WaveStream {
         !self.sent.is_empty() || self.open.as_ref().is_some_and(|(_, begun)| *begun)
     }
 
-    /// Whether the open run holds dispatches: only then does a write recorded after them come
-    /// after nothing but dispatches, as the queue must make it (`wave_queued.rs`).
+    /// Whether the open run holds dispatches (`wave_queued.rs`).
     pub fn dispatching(&self) -> bool {
         self.queued > 0
     }
@@ -172,7 +172,7 @@ impl WaveStream {
         Ok(offset)
     }
 
-    /// Counts a dispatch recorded with no params (a lane dispatch, `wave_lane.rs`).
+    /// Counts a dispatch with no params (a lane dispatch, `wave_lane.rs`).
     pub fn count(&mut self) {
         self.queued += 1;
         self.runs += 1;

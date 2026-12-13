@@ -162,6 +162,10 @@ pub(crate) fn observed(device: Arc<dyn DeviceWrites>) -> Arc<dyn DeviceWrites> {
 }
 
 impl DeviceWrites for Observed {
+    fn release_submitted(&self) -> Result<Option<Done>, Error> {
+        self.0.release_submitted()
+    }
+
     fn before_host(&self, address: u64, length: u64, write: bool) -> Result<(), Error> {
         TRACE.with_borrow_mut(|trace| {
             if let Some(last) = &mut trace.previous {

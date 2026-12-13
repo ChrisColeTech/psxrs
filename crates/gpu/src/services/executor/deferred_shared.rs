@@ -26,6 +26,8 @@ pub(in crate::services::executor) struct Shared {
     stopped: AtomicBool,
     /// The device work in flight a landing waits for, as the last run had it.
     device: Mutex<Option<Arc<dyn DeviceWrites>>>,
+    /// A lander failure cannot be lost to a later successful retry of an older label.
+    release_fault: std::sync::OnceLock<String>,
 }
 
 fn poisoned() -> Error {
@@ -33,6 +35,13 @@ fn poisoned() -> Error {
 }
 
 impl Shared {
+    pub(super) fn check_release(&self) -> Result<(), Error> {
+        match self.release_fault.get() {
+            Some(error) => Err(Error::Driver(error.clone())),
+            None => Ok(()),
+        }
+    }
+
     /// Snapshot only. A landing may own the queue; never wait for it for diagnostics.
     pub(super) fn snapshot(&self, address: u64, bytes: u64) -> &'static str {
         let Ok(entries) = self.entries.try_lock() else {
@@ -136,10 +145,14 @@ impl Shared {
                 return Ok(None);
             }
             // Done, or failed: the wait returns at once, and says which.
-            done.wait()?;
+            done.wait().inspect_err(|error| {
+                self.release_fault.get_or_init(|| error.to_string());
+            })?;
         }
         let device = self.device.lock().map_err(|_| poisoned())?.clone();
-        let interrupt = land(entry, memory, device.as_ref())?;
+        let interrupt = land(entry, memory, device.as_ref()).inspect_err(|error| {
+            self.release_fault.get_or_init(|| error.to_string());
+        })?;
         entries.pop_front();
         self.changed(&entries);
         Ok(Some(interrupt))

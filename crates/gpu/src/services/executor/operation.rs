@@ -7,6 +7,9 @@ use crate::model::Error;
 use crate::services::platform::release;
 use os::GraphicsEvent;
 
+#[path = "checked_release.rs"]
+mod checked_release;
+
 #[cfg(test)]
 #[path = "tests/gds_queued.rs"]
 mod gds_queued;
@@ -55,6 +58,9 @@ impl Executor {
             if met {
                 return Ok(());
             }
+        }
+        if opcode == RELEASE_MEMORY && checked_release::land(body, memory, renderer)? {
+            return Ok(());
         }
         if opcode == RELEASE_MEMORY
             && release::enabled()
