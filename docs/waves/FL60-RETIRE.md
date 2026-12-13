@@ -1655,3 +1655,25 @@ wait reason. Emit on success too. No displacement before a matched
 loss excludes this path for that occurrence; a sole-owner displacement
 before last use completes demonstrates exposure, not fault attribution.
 No launch, relink, package change or evidence cleanup in this audit.
+
+### 06:31 — crossing-intro plan at `1ed97502`
+
+Opt-in `PSXRS_DIAG_CROSSINGS=1` only. Bound detailed history and
+keep cumulative coverage, eviction and wait counts. Track import
+interval/buffer, strong count, actual recorded direct/transfer use,
+run and full-retirement generations, displacement reason, retention
+and host hazard reason/outcome. Print on success and failure. Check
+begun-but-uncounted work, sent and failed work versus idle; make
+absence of coverage distinct from observed zero turnover. No change
+to ordering, batching, cache size or waits. Expected files: platform
+wave memory/recording/stream/flight, diagnostic module, constants,
+focused CPU fixtures. Avoid Mac-owned code.
+
+Analysis and edits only until explicit CPU release. Then targeted
+CPU tests, fmt, style, Clippy, release lift build/relink with retained
+A/B and warm cache checks. One ledger grant, retry2 preflight,
+scoped awake request, supervision and recovery as above, 150 s outer:
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 60 --env
+PSXRS_DIAG_CROSSINGS=1 --label crossing-intro`. Check capture and
+process tree, stop at first fault, preserve evidence. Report whether
+turnover occurred while still referenced; if absent, name next test.
