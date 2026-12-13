@@ -300,3 +300,152 @@ Recommend explicit once-only emission for all three maps at this existing
 post-queue-stop reporting point, including empty maps, with a missing-lock
 marker and no duplicate at drop. Test while owners remain live, repeated
 close and retained-owner exit before any separately granted probe.
+
+## Close verification — Windows X9 lift, 20261213-165112-source-close-01
+
+**Draw source churn explains the walk load burst.** Of 43,052 absent
+Draw loads, 42,976 (99.82%) revisit an address within 64 Draw evictions.
+No changed or failed validations triggered rebuilds. Search alone measures
+2.121 ms per counted walk flip, above the 1.795 ms screening threshold.
+This warrants testing exposure; it does not establish recoverable time.
+
+### Reproduction and custody (Dec 13, local UTC−05)
+
+Close verification grant in lead `docs/05`, worktree and Python policy
+as above. Clean `wave-fl60-source-pinned` `d6d47e6f` (close fix on
+`4f5ee1aa`). No edits. Gates exited 0:
+
+* 16:48:34 shell 80992 `cargo test --locked -p gpu --lib source`
+  (600 s): 86 passed including seven close and four miss tests, one
+  ignored. 16:49:09–41 shell 83368 → 63120 `cargo build --release -p cli
+  --locked --target-dir target/source-pinned-host` (1800 s).
+* 16:49:52–59 shell 9392 → 78024 guarded copy as above, `fl60` to
+  absent `target/packages/fl60-close`, original before/after and copy
+  match. 16:50:03–08 shell 80944 → 74228 `target/source-pinned-host/release/psxrs-build.exe
+  relink --outdir target/packages/fl60-close -o FirstLight --machine`
+  (900 s): image unchanged, not linked.
+* 16:50:25 shell 80636 → 81232 checked both inventories. Only player,
+  headless and manifest differ. Clean `git switch wave-fl60-source-live`
+  to `835c0758`. 16:50:35 shell 75004 `py -B -m unittest discover -s
+  scripts -p 'test_play_*.py'` (180 s): 171 passed. Helper 74276 checked
+  both snapshots and 02. No previous staging reused.
+
+SHA256 before and after (84316, 16:55:21–25), same inventory method:
+
+| Item | SHA256 |
+|---|---|
+| Release, player and headless | `e484e4cb9262783b3f53c763914a7dc5e4f339894c322a1be0636c50dd9a74a7` |
+| Manifest | `75a93787890e87a31218ac2841c854d0f447e649e1948354e90b8819ac09b8a4` |
+| Close package, 6,574 files | `b08ffcefc93c13cee16b41b2f53dfc5361ca94495581934aaefa4a3911f9670a` |
+
+Full original `1097b3ce`, retained image `f3bb72d8`, runner, generated
+headers/runtime and both 6,327-bin `1fcff945` cache inventories matched
+the pins above, no links. `run.json` host/image/manifest matched. Incoming
+master, Windows snapshot, staged save hashes and disposable marker verified.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-close/FirstLight_data `
+  --exe target/packages/fl60-close/FirstLight.exe --bus 02 --seconds 360 --label source-close-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Single launch, 450 s outer, 16:51:12–16:54:57. Active RDP #7 session 1,
+Default input desktop, no owner game; only Chrome 32428/35696 on 02.
+Log and nvidia-smi confirmed 02 at +1.4. Both 5090s OK code 0 before
+and after, 02 recovered to 86 MiB/0%, no new System 42/153/4101/141.
+CPU 13–28%, mean 23.45% (22 samples). Strict first missed status/4 s
+guard from +0; 890 replies, 889 with accepted presents 10→5785.
+
+Private `D:\Projects\FL60-local\source-close-01` PID log, stdout/stderr,
+PrintWindow and thumbnails. Shell 72432 (+81432) → py 76256 → Python
+23332 → player 82592 (+67952) → lift 77996; report 63864/73960.
+Thread 47732 set/restored awake (previous 0x80000000/0x80000001),
+supervision cleared. Owned tree gone; sampled PID 62876 reused later.
+21/21 steps, 13 captures, 218.3 s harness, five cleanup releases,
+quit acknowledged, zero exits, no reported faults, leaks or cleanup
+errors. Source output preceded presentation detach then DestroyWindow true.
+
+PID-owned PrintWindow helper 69580 HWND 9833108 1252×676; other previews
+82500/75796/79672/76604. Visually confirmed Continue 001 +48.02, pier
+003 +79.02, move 009 +166.36 and Circle 011 +200.49 before proceeding.
+Walk ack +166.42, guest forward to neutral 166.372→178.364 `read_us`
+seconds. Neon ack +200.55, Circle and forward 200.536→209.569 to neutral.
+No interior neon captures. 012/013 requested +211.157/+215.047 show
+the stop and neutral at the dock; endpoints cannot establish continuous
+travel. Use only the prior short early-neon cut. Unscored.
+
+### Integrity and attribution
+
+Private `build/play/20261213-165112-source-close-01` SHA256:
+
+* `player.out.txt` `5fb69ead109d9d43a65ab07518d1a50990bf2125a0048a15bc4e16e6953e584c`
+* `frames.csv` `53575318365312f1ce7ae5422c1a1a2dec2cc115208921340539794a4af2576c`
+* `steps.jsonl` `ba6ad4d9ee66166829f89485fbe54632b0487f227327d3ab78527760d7f57d26`
+
+Offline helpers 66448/81276/58128/84968. Exactly 221 source labels,
+one begin/end each: Draw 1 (94 rows), Fetch 2 (69), Compute 3 (52).
+**Interleaving:** player lines 3143–45 split Draw seq 16 (bucket 384,
+outside every cut). In memory only, remove the inserted `boundary:main-after-runtime-init:`
+message through newline after `changed=` and `metrics backend=lift`
+through newline after `read_failed=`. Both continuation values are literal
+zeros; 5,728 bytes. No guessed fields. Raw line parsing alone fails there.
+Independently summed intact raw rows for every cut with identical results.
+
+Contiguous zero-based sequences, increasing 250 ms buckets matching
+completion, no dropped rows, duplicates or incomplete markers. Starts
++0.908336…0.908352, common end +216.160093; Unix span minus elapsed
+−100/+200/+100 ns respectively. Whole stream 94,150 absent, 91,781
+evictions, 55,940 quick. Zero changed, read_failed, make_failed or
+replaced throughout. Successful loader bytes = CSV requested bytes
+119,333,924 across 5,802 rows. This equality does not measure hit traffic.
+
+`play_frames.read/shift/select`: 1797198673606/1000 − 1797198672.51521
+= +1.090790 s. Whole intervals only, walk ack +2…11 split at +6,
+neon +2…4.17. No builds in cuts; one 0.3 ms wave creation at Unix ms
+1797198691996 outside. Times below are elapsed means in ms/flip.
+
+| Cut | Actual span s | n | CSV B | B/flip | program read | Programs | Reads | interval |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Walk | 168.44746–177.41040 | 150 | 56,358,752 | 375,725 | .2054 | 21.428 | 28.332 | 59.753 |
+| First | 168.44746–172.40592 | 70 | 85,624 | 1,223 | .0013 | 17.541 | 26.794 | 56.549 |
+| Late | 172.47326–177.41040 | 79 | 55,092,032 | 697,367 | .3810 | 24.772 | 29.680 | 62.495 |
+| Early neon | 202.56607–204.54061 | 17 | 200,976 | 11,822 | .2528 | 28.747 | 36.764 | 116.149 |
+
+Map offsets aligned as above. Lower = entire first-to-last span inside
+edges contracted 2 ms; upper = any touch after expanding 2 ms. Counts
+below use upper rows. Search is nested in insertion. Do not sum with
+CSV phases, or infer exclusive cost.
+
+| Cut | Loader B lower…upper | Absent Draw/Fetch/Compute | Evictions / quick | Make lower…upper | Insert upper | Search lower…upper |
+|---|---:|---:|---:|---:|---:|---:|
+| Walk | 56,358,752 exact | 43052/20/0 | 43052/42976 | .685 exact | 2.295 | 2.121 exact |
+| First | 85,624 exact | 82/14/0 | 82/52 | .00582 exact | .01079 | .00935 exact |
+| Late | 51,655,304…56,273,128 | 42970/6/0 | 42970/42924 | 1.185…1.295 | 4.348 | 3.705…4.019 |
+| Early neon | 155,240…262,000 | 164/71/4 | 164/0 | .038… .314 | .091 | .039… .078 |
+
+Walk Draw 56,353,632 B + Fetch 5,120 B; all evictions and search
+are Draw. Total make 102.7276 ms, insert 344.2617, search 318.1550.
+Late upper minus CSV is exactly the excluded crossing flip (1,181,096 B);
+Draw seq 38 and Fetch seq 28 straddle the late start. Neon CSV lies
+inside the envelope, not uniquely apportioned. Expanding 100 ms leaves
+walk, late and neon uppers unchanged but pulls the burst into first
+(search upper .364 ms); avoid precision claims at onset.
+
+47 consecutive ≥1 MB flips ending +172.4733…175.4197 account for
+56,268,976 B, Programs 28.540 ms; last 33 total 4,152 B. Burst-only
+search 6.753…6.755 ms/flip, make 2.176…2.177. Duration differs from
+the prior 55 flips. Neither run is a paired off control.
+
+**Next falsifiable target:** test whether a bounded 64-entry Draw victim
+store with full existing validation would actually reuse these addresses.
+First measure shadow matches, dirty-equal, changed and failed reads plus
+retained bytes; reject reuse if most quick addresses fail validation.
+Address recurrence alone cannot establish byte stability after eviction.
+Separately measure whether scans delay the critical path: even perfect
+scan removal would need about 85% of measured walk search exposed to
+reach 1.795 ms/flip. Make alone falls short. No speed or general neon
+claim. Grant spent.
