@@ -389,3 +389,168 @@ shell closed 507.51 in that order. `report.md:165` and independent replay
 both give Mac G40 true. `quit (quitting)`, no cleanup errors. Observer
 elapsed: player exit +508.292 s, harness exit +580.255 s after reporting.
 All three PIDs verified gone, lock absent.
+
+## Warm replay — 2026-12-12, isolated `e714de2c`
+
+One M2 Ultra lift launch under docs/14:211–224. Same diagnostic command
+above changing only `--label flmac-capture-v2-warm` (720 + 60 s cleanup).
+`build/play/20261212-231522-flmac-capture-v2-warm`. Identical 136 steps,
+CUSA00575 + patch, v2 export verified. Preflight passed, no inherited VK
+or PSXRS overrides, competing player or lock. Host/image/manifest hashes
+match the full hashes above before and after. Driver and ICD unchanged.
+
+Observer 82782, harness 82783, player 82784 (parent and executable checked).
+Launch load 2.29/2.68/3.40, WindowServer, OpenCode, screen sharing, Terminal
+and Chrome active. Samples 10–32%, 31/31/29% near the cuts vs 27/25/24%.
+The observer baselined 1142 keys, distinguished new worker records from
+status and frame progress and credited 184 new graphics keys. No recovery,
+safety trip, manual quit, forced termination or relaunch.
+
+### Store acceptance and remaining first-use work
+
+`player.out.txt:368–391`: patched MoltenVK 1.4.2 psxrs **loaded** the prior
+`68b045ce…` cache's 64,269,478 bytes in 131 ms. Two frames in flight, third
+slots ready. `modules-dbacdfa94084e0d6` read 4891 modules (4877 draw + 14
+wave), queued 1142 graphics and 357 wave-bank pipelines in 1039 ms. Loading
+is not a per-pipeline hit guarantee.
+
+| Evidence | Prior ramp | Warm replay |
+|---|---:|---:|
+| Graphics keys at boot → final | 783 → 1142 | 1142 → 1326 |
+| Graphics built on workers / at draw | 1142 / 0 | 1325 / 1 |
+| Wave-bank boot built / given to a dispatch | 67 / 67 | 357 / 326 |
+| Dispatch builds / summed ms | 291 / 39884.9 | 83 / 8306.8 |
+| Reported module translations / ms | 2331 / 1492 | 652 / 403 |
+| Completed intervals >250 ms / >1 s | 83 / 16 | 44 / 4 |
+
+Warm total 1766 pipeline creates = 1326 graphics + 357 boot + 83 dispatch;
+CSV first row 8, later intervals 1758. The sole draw-time create took
+0.9 ms. All 652 new kind-1 draw records appeared after +389 s; kind-2
+wave modules stayed at 14. **The module counter does not count every lane
+variant:** `compute_lane.rs:48–64` calls `compile_lane` directly, unlike
+`modules_compile.rs` and `compute_wave_store.rs` using `phases::translated`.
+Neither a create nor a translated module equals a lane cache miss.
+
+All 439 final kind-5 records passed payload and key digest checks. The 82
+new records all start with the lane storage layout, none with the wave
+dynamic-params layout. Each file mtime matches one dispatch completion
+within −1/+10 ms; the unmatched build is 1.2 ms at +17.063. Layout and
+timing are evidence, not an instrumented mapping from dispatch to shader.
+Worst flip 9105, +440.484–445.119, 4635.195 ms: 35 creates, **33 dispatch
+builds / 4179.8 ms**, five module translations and 63.71 ms draw pipeline
+phase. In contrast flips 9148/9160 took 1095.7/1161.8 ms with zero dispatch
+builds and 937.4/991.6 ms draw pipeline time. These timings can overlap.
+
+### Route and matched intervals
+
+Guest pad right stick left +282.215, up +286.581, later corrections. Sheets
+3–4: pass officer and booth, 034 Circle prompt, 035 purple burst, 036 shed
+approach, 037 left gap, 038 beyond shed and 039 cooler; no red border there.
+Forward +346.149–358.106; Circle + forward +361.232–364.391, correction
++365.698–367.017, W +367.991–372.042. Both predeclared legs qualify here.
+**Only the booth matches the preceding v2 ramp.** That run's 035–039
+had different landmarks and 49 dispatch builds in nine whole intervals;
+its 1.161 FPS is not a paired baseline. Warm burst instead matches the
+earlier off-state dock geography (A1 10.298, A2 9.980 FPS, different host).
+
+Whole intervals, `play_frames` shift +1.507928 s, nearest ranks, captures
+included. Primary 6460.411 ms vs prior 6499.210 ms, 14.395 vs 13.694 FPS
+(+5.1% descriptive only); prior p95/99 81.21/97.04 ms. Neither primary
+had creates. Warm secondary 7978.429 ms. All listed intervals missed 60 Hz.
+
+| Spawn cut s | n | FPS | p50 / p95 / p99 / max ms | >100 ms | boundary crossings ms |
+|---|---:|---:|---|---:|---|
+| 031–033 347.570–354.159 | 93 | 14.395 | 71.12 / 76.19 / 82.27 / 82.27 | 0 | 76.95 / 73.99 |
+| 035–039 362.680–370.728 | 80 | 10.027 | 91.16 / 165.72 / 218.41 / 218.41 | 15 | 245.99 / 96.31 |
+| 078–080 later dash 467.430–471.960 | 52 | 11.639 | 82.14 / 115.40 / 268.92 / 268.92 | 5 | 83.97 / 104.02 |
+
+Full forward hold 166 intervals at 13.970 FPS, p95/99 78.61/82.27;
+burst through W release including pauses 105 at 9.792, 176.85/218.41.
+No new modules/pipelines from +346 to +376.2. Mixed buckets ending
++352.108 and +372.140: busy/idle/before-full 31.80/39.39/27.50 and
+38.84/61.14/45.33 ms per flip. First-use work cannot explain that deficit.
+
+042 already aerial vs 067 previously. 053–056 still tracking; police HUD
+by 058. Sheets 6–8 show wall and rooftop traversal, Seattle Center street,
+stop at brick wall, another dash to Paramount. 078–080 is active but not
+a cross-run match (12 modules, three graphics creates). 081–088 blocked
+at parapet despite forward input; exclude from walking scores. Different
+routes and cache contents preclude a whole-run speedup claim.
+
+### Warm type-8 evidence and actionable CPU experiment
+
+The same six distinct programs still fell back from lane to wave, type 8
+vs compiled Plane `Some(9)`: `406fbf28`, `8607c0db`, `ae955b19`, `6148a7c6`
+at binding 11 (`:2576–2579`, bracketed +376.140–377.091); `c83407ff` at
+10 and `deed60fb` at 11 (`:2799–2800`, +398.104–399.151). Both brackets
+have zero pipeline creates and zero translated modules. The prior six
+associated long builds (8752.2 ms) did not recur there. `LaneState::tell`
+reports once per hash, not how many dispatches fell back. Warm reuse hides
+the build cost, not the descriptor mismatch.
+
+Read-only decode of the 14 checked kind-2 records (`module_codec.rs`,
+`resource_codec.rs`): twelve single-image records with 14 user SGPRs and
+group [64,1,1], six Plane and six Line, all full T# at **s0, zero hops**.
+Hashing the encoded SPIR-V with the length prefix joins those six Line
+modules to the prior slow kind-5 names `cb44b38e13`, `ea7ea54e42`,
+`ea4d888a42`, `9f06882786`, `659b776e89`, `82a49e7a78`. These are wave
+binding 4, not the lane binding numbers. Strong evidence for direct user
+data, not proof of the exact prior lane cache state or a logged 9→8→9.
+
+**Proposed next CPU-only scope**, `crates/gpu/src/services/renderer/`
+`compute_lane.rs`, `compute_lane_for.rs`, `compute_lane_run.rs`,
+`compute_state.rs`, `platform/wave_bank.rs` under `services/`, and their tests:
+
+1. Reuse the production lane lookup and extract the pre-device descriptor
+   decision through `lane_inputs` for a CPU fixture. `compute_state.rs:91–99`
+   keys program number, group size and resources. `compute_lane.rs:105–112`
+   starts with `last[Key]`, caching both success and refusal by `(Key,LaneFor)`.
+   `image_tables` only keys paths with hops. But `ShaderRegisters::words`
+   reads direct SGPRs during compile; the type check can refuse before the
+   next specialization (`compute_lane_run.rs:95–122`). Do not alter the
+   shared program key or remove that check.
+2. Start with `shader/tests/support/wave_images.rs` LOAD + store, [64,1,1],
+   output V# s0–3, T# s4–11 (word 3 = user[7]); add the observed s0 T#
+   placement with nonoverlapping output. Hold code, group and resources
+   fixed; vary only bits 31:28 of descriptor word 3, 9→8→9, with valid
+   one-row extents. Compare each reused lookup with an empty-cache compile,
+   `buffer_memory`/`lane_inputs`, shape, SPIR-V and module key. Require a
+   fresh Line success before attributing a cached refusal to stale Plane.
+   If fresh also refuses, preserve fallback and report the real refusal.
+3. If reproduced, include only direct path/type pairs in `LaneFor`, refreshed
+   from current user words **before** reusing a specialized entry, including
+   cached failures. Preserve bounded planning and `Again` for indirect
+   descriptors; never store direct types only in `registers.tables` because
+   direct reads bypass it. Require Plane→Line→same Plane key, exactly two
+   final variants excluding planning, no new shape for address-only changes.
+   Test reverse order, indirect table mutation, short/missing/unsupported
+   descriptors and unchanged refusal semantics. Validate both SPIR-V variants.
+4. Keep `WaveBank` keyed by actual SPIR-V plus binding kinds. Add bounded
+   opt-in counters distinguishing lane compiler misses, typed refusals and
+   worker hits versus dispatch builds only if needed to join later evidence.
+   Proposed gates with Mac validator, device and dump opt-ins unset:
+   `cargo test --locked -p gpu --lib compute_lane`, `cargo test --locked -p gpu`,
+   `cargo fmt --all --check`, `cargo clippy --locked -p gpu --all-targets -- -D warnings`.
+   No implementation or test launch under this replay grant.
+
+### Trace, faults and close
+
+88 complete capture sequences, no recovery, timeout or lost reply. Median/max
+ms enqueue→dequeue 0.686/2.004, host 34.09/1333.31, PNG 396.20/528.17,
+feedback→reply 0.646/0.900, overall 437.48/1668.46. Longest 069 (ID 1801)
+overlaps flip 9105. No repeat of the prior 3 s no-frame error. Quit 2005
+has all four events, but `DONE 1 0 0 0 0 0 14018de50 140480f97 4` interrupts
+`phase=returned` across `player.out.txt:4336–4337`; 796 trace prefixes,
+795 intact records. Keep the framing issue open.
+
+`game/lift-run.log:3` clean end, backend status 0, 63,689,844 calls.
+Worker stop and detach `:4345–4346` at Unix 1797135817.636, front
+`game/run.log:2204–2206` socket quit 495.28 → readiness then shell close
+at 495.53. **Mac G40 true** in `report.md:161` and independent replay.
+Player 0 (+496.024 observer seconds), harness 1 (+566.398 after reports).
+All three PIDs gone, no lock. 495.9 s player, 9603 flips, 136/136 steps,
+88 in-process 1920×1080 captures. Only harness failure: 14 primitive-restart
+warnings. Zero skipped draws. Separately one `VK_INCOMPLETE` cache write
+at `:3656`; final 73,445,708-byte payload length and checksum verified,
+file SHA-256 `abd7db281dda2b11ae05c628d4c5b1d926e8cb49c2211f2f6cb7357e90fd64c5`.
+No observed loss, hang, reset or freeze.

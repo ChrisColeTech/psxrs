@@ -204,6 +204,23 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+Warm capture replay closed: 82782 observer, 82783 harness exit 1 (14 restart
+warnings), 82784 socket quit 0; G40 passed, all gone. 136 steps, 88 captures.
+Six type-8 refusals persisted despite preload. See `docs/waves/FLMAC-CAPTURE.md`.
+
+**FLMAC-SPECIALIZATION**: isolated from `29d38555`, Mac agent, CPU only.
+Prove or disprove stale direct descriptor types against fresh compilation
+before changing reuse. Sequential 600 s each, validator exported for every gate,
+no device or dump opt-ins. Record PIDs in `docs/waves/FLMAC-SPECIALIZATION.md`.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib compute_lane
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 Closed capture-v2 ramp: 82525 exit 1 (14 restart warnings and recovered capture
 081), 82526 socket quit 0. Mac G40 passed. 136 steps, 88 shots. Booth 13.694 FPS.
 Host capture waited 3 s before PNG. No attribution to a specific internal wait yet.
