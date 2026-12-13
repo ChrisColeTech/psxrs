@@ -17,6 +17,9 @@ use super::track_clean::Clean;
 use super::track_pages::{Seen, Table, runs};
 use crate::constants::track::{GUARD_PAGE_SHIFT, HOT_HARVESTS, HOT_SKIP};
 
+#[path = "track_batch.rs"]
+mod batch;
+
 /// What the tracker needs of the page protection (`PageGuard`, or a test's stand-in).
 pub(in super::super) trait Protection: Send + Sync {
     fn pages(&self) -> u64;
@@ -34,6 +37,7 @@ const MOVING: u64 = u64::MAX;
 
 pub(in super::super) struct Tracker {
     guard: Box<dyn Protection>,
+    diagnostic: Option<Box<batch::Report>>,
     table: Mutex<(u64, Table, Clean)>,
     /// Device writes, imports and layout changes started: with the guard's writes, what a
     /// range found clean is clean since (`track_clean.rs`).
@@ -52,6 +56,7 @@ impl Tracker {
     pub fn new(guard: Box<dyn Protection>) -> Self {
         Self {
             guard,
+            diagnostic: batch::Report::configured(),
             table: Mutex::new((0, Table::default(), Clean::default())),
             dirtied: AtomicU64::new(0),
             started: AtomicU64::new(0),
@@ -102,19 +107,20 @@ impl Tracker {
     }
 
     /// The look at `length` bytes at `address`: written pages are recorded and armed again.
-    pub fn watch(&self, address: u64, length: u64, since: Option<Stamp>) -> Watched {
+    fn one(&self, (address, length, since): batch::Look, probe: &mut impl batch::Probe) -> Watched {
         let Some(pages) = self.pages_of(address, length) else {
             return Watched::unknown();
         };
         let before = self.layout();
         let at = (self.guard.writes(), self.dirtied.load(Ordering::SeqCst));
-        let mut table = self.table.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut table = probe.lock(|| self.table.lock().unwrap_or_else(PoisonError::into_inner));
         table.0 += 1;
         let epoch = table.0;
         let since_epoch = since.map(|since| since.epoch);
         // A range found clean, with nothing written anywhere since: what the walk would find.
         if let Some(last) = table.2.get((address, length), at) {
             drop(table);
+            probe.hit();
             self.count([1, 0, 0, 0]);
             let changed = since_epoch.is_none_or(|since| last > since);
             return self.answer((epoch, before), since, changed);

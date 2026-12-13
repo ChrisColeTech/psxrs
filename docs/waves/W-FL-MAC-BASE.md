@@ -980,16 +980,22 @@ remain. `player.out.txt:7079` DONE 1, unsupported fields zero. Lane fallbacks
 `a8b68717` (binary64) and `c73c37c1` (lane mask vs integer) at 732/6086;
 neither stopped play. No clean guest-exit claim.
 
-### Next proposal — stay on the pier past the shed
+### `flmac-escape` — approved, `macos` f43ebf4a
 
-Request scenario and wave doc only, `flmac-escape` before `firstlight-turn`.
+Correction from full-size `flmac-smrd` 041/043: objective **ESCAPE DOCKS**, not
+“ESCAPE COPS” as read on the reduced sheet above. The officer, blue cooler and
+shed mark the first gap. The minimap in 043 suggests a left bend near the green
+boat; a turn there is a hypothesis, not a known route. Use brief steering and
+separate timed legs. A warm cache may change distance per second.
+
+Scenario and wave doc only, `flmac-escape` before `firstlight-turn`.
 Preserve through 034. Use short Circle+LUp bursts, release before the shed and
 steer slightly left **before** contact, straighten down the boards between the
 bin and shed, then checkpoint every 2–3 s through the next bend and objective.
 Avoid long blind holds past the water. Record warm-store boot counts, cold creates,
 guest edges, route continuity, cut-crossing stalls and active-only distributions.
 If the store queues zero again, investigate persistence/worker drain before
-attributing improvement to warming. No new build. Proposed CPU 600 s:
+attributing improvement to warming. No new build. CPU 600 s:
 `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'`.
 Then one M2 Ultra lift grant, 720 + 60 s, harness and player only, same stop rules:
 
@@ -1001,3 +1007,521 @@ VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.j
   --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
   --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
 ```
+
+Python gate PID 63646 exit 0, 120 tests, 4 skipped, 19.731 s, two prior socket
+ResourceWarnings. Preflight and timing checks passed: identical first 62 steps,
+133 total, 88 shots, 445 s nominal, all holds ≤30 s and no scheduled overlap.
+Host `0c17d360…`, patched CUSA00575 image `64595a30…`, driver `4b720b6d…`, ICD
+`ca22418e…` match full hashes above. No conflicting workload or lock; launch
+load 4.41/8.21/6.64, WindowServer, Chrome, Terminal and Windows App active.
+`build/play/20261212-192629-flmac-escape`: harness 63683, player 63684 (parent
+and path verified); patched 1.4.2 concurrent dispatch and chain render confirmed.
+
+### Escape result — warm cache, travel up to the canoe rack
+
+**Failed report**, 133/133 steps, 88/88 captures, 88 input events, 10116 frames
+in 492.2 s. Harness exit 1; front 491.78 socket quit, shell closed 491.79,
+player exit 0. Both PIDs confirmed gone, no lock left, image SHA-256 unchanged
+after. Single launch, load 8–26% (18–26% from first walk onward). Event-driven
+monitor saw no command failure, hang, device loss, reset or freeze. No retry.
+14 restart warnings, `game/lift-run.log:3` guest halted exit 1, `player.out.txt:2785`
+DONE 1 with zero unsupported fields. Same two lane fallbacks at 437/2159 as
+`flmac-smrd`, neither fatal. No missing captures or SMRD refusal.
+
+**Control vs progression.** All eight sheets reviewed. 009–012 flashlight,
+016 beam lowers, 019–030 move prompt. 031–034 repeat booth walk to Circle.
+035–037 neon past the officer and toward the gap; left bias takes the player
+past the shed but into the cooler (038–040). 041–043 burst reaches water by
+the green **canoe rack**. 044–046 left turn takes a narrow finger pier, not
+the ramp. 047 dark, 048 back at the officer. 049–052 W then passes the officer,
+boxes, shed, cooler and red bin; 053 reaches the rack again. Full-size 053
+shows water directly ahead, connected boards **right** of the piling past
+the net bin to the yellow cart; the red ramp is across the water to the left.
+054–063 repeated forward holds leave the player at the edge despite neon effects.
+064–065 dark/return. 066–070 reach the rack again; 071–079 blocked, 080–082
+another return. 082–084 W approaches the shed, 085–088 blocked. “ESCAPE DOCKS”
+remains. Repeatable short travel, not sustained escape or city gameplay.
+
+`steps.jsonl` vs `pad-read` Unix ms minus spawn 1797121589.971567: 555 trace
+rows, connected, zero skipped, 10109 calls at last summary. All 18 control
+intervals from the booth walk on have guest onset and return to neutral. First
+Circle+LUp (`0x2000`, left 128,0) 361.080–364.246 s, 31 writes; bias 102,0
+365.600–367.542, 22 writes; W 368.596–373.573, 58 writes. Second burst
+375.205–379.219, 40 writes. W after return 393.106–403.083, 126 writes. Even
+the two stationary bursts starting 405.328 and 415.164 delivered 91 and 90
+writes. Later steering reached 166,0 and 89,0. Do not infer travel from input.
+
+**Active samples only.** `frames.csv` +1.462433 s, first reply through last
+request, whole intervals incl. intervening captures, nearest rank. 035–037
+includes release/coasting between inputs. Stop cuts before visible blocking;
+no scoring fades, resets, stationary bursts, or whole scenario.
+
+| Movement | Seconds | n | FPS | median/p95/p99 ms | >100 ms |
+|---|---|---:|---:|---|---:|
+| 031–033 booth | 347.48–354.03 | 94 | 14.47 | 68.67 / 73.75 / 76.35 | 0 |
+| 035–037 first burst and bias | 362.52–366.55 | 39 | 10.11 | 86.14 / 203.21 / 225.26 | 5 |
+| 041–042 toward rack | 376.31–378.12 | 18 | 10.14 | 95.20 / 122.50 / 122.50 | 5 |
+| 049–052 W past shed | 394.46–401.39 | 87 | 12.69 | 77.03 / 91.51 / 170.26 | 2 |
+| 068–069 neon past boxes | 440.58–442.62 | 22 | 11.07 | 91.03 / 99.28 / 102.85 | 1 |
+| 082–084 W to shed | 474.17–478.67 | 62 | 13.88 | 70.80 / 78.87 / 88.13 | 0 |
+
+**Persistence verified.** Same `modules-dbacdfa94084e0d6`. Boot line 391:
+3831 modules read, 896 pipelines and 286 wave pipelines queued in 820 ms;
+prior `flmac-smrd` line 370: 0/0/0. Queued is not proof every pipeline was
+built or consumed: no end-of-run bank totals. Count and sum `in the frame`
+lines by completion stamp in `player.out.txt` (elapsed wall, not exclusive).
+
+| Diagnostic | `flmac-smrd` cold | `flmac-escape` warm |
+|---|---:|---:|
+| Module translations, whole run | 3831 / 2141.3 ms | 12 / 12.0 ms |
+| Wave creates at dispatch, whole run | 287 / 38702.7 ms | 13 / 891.1 ms |
+| Wave creates ending 361.25–405.99 s | 152 / 29927.8 ms | 12 / 889.9 ms |
+| Whole-run intervals >1 s / worst | 11 / 7722.5 ms | 0 / 858.8 ms |
+
+Only one warm dispatch create before 361 s (16.98, 1.2 ms); all remaining
+creates at 383.50–386.79 during the left turn. None during the 049–052 walk.
+Worst interval after 361 s 363.0 ms at 433.62, outside that cluster. Cache
+reuse removed the observed multi-second tail on this run; changed inputs,
+load and absence of the compute dump preclude a controlled speed comparison.
+
+### Next bottleneck and proposal (not granted)
+
+Closest progress bucket around W (392.22–402.25 s, **mixed** onset and hold,
+not an FPS score): 130 flips, 453047 draws, 4162818 tracker looks by delta
+(9.19 per draw, all callers). Per flip: `Phase::Looks` 39.0 ms, binds 11.5,
+programs 22.0, reads 25.0, 44.1 queue calls, 34.0 covered, 42.8 idle including
+33.4 before full, mean state 7.8. Earlier 362.02–372.06 mixed approach:
+108 flips, 3832 draws/flip, 44.6 ms looks, 36.9 covered and 55.7 idle
+(41.8 before full). 049–052 itself averages 13.85 ms `read_looks_ms` and
+7.12 ms descriptor reads per flip; 035–037 20.18 and 10.67. These are
+overlapping counters: `measured/read_kinds.rs` combines batched, lone and
+program looks; full labels identify the next submit, not who stalled it.
+
+**First fix candidate:** Mac single-process draw watch batching. `gpu`'s
+`renderer/binds.rs::first_pass` → `draw_looks.rs::look_once` → `look_batch.rs`
+already asks once per draw; `executor/deferred.rs::watch_many` orders the
+allowed ranges. But `crates/build/src/cli/lift_run/single_process/access.rs`
+implements only `watch`, so `crates/os/src/graphics_host.rs:28` loops and
+`access/track.rs::watch` retakes the table lock, increments epochs and updates
+four counters per valid range, even on `track_clean.rs` hits. Aggregate counts
+do **not** isolate batchable calls. Measure ranges/batch, clean hits, lock time
+and misses first. Try a one-lock clean fast path within a draw, preserving input
+order, per-range stamps and layout/write-generation rechecks. Drop the lock for
+the existing slow path on misses; no cross-draw reuse or ordering bypass. Test
+against sequential answers for overlapping/disjoint/invalid ranges, CPU fault,
+device writes, remap and stale stamps. Reject on any false unchanged answer,
+or no matched reduction in look time, full gaps and frame tails. If watch is
+small, split `renderer/draw_words.rs::prepare` and `draw_looks.rs::textures`
+instead. Even eliminating gaps leaves device work above budget: rank encoder
+union in matched movement before choosing a GPU pass to change.
+
+**Request next:** coordinate Mac `single_process/access.rs`, `access/track.rs`,
+new `access/track_batch.rs` and focused tracker tests for the CPU-first candidate.
+Sequential 600 s gates: `cargo test --locked -p cli --bin psxrs-build single_process::access`
+(verify nonzero focused count), `cargo fmt --all --check`,
+`cargo clippy --locked -p cli --all-targets -- -D warnings`,
+`cargo build --release --locked -p cli --bin psxrs-build`. For route discovery
+on the existing warm host **before** changing host hash, request `flmac-ramp`
+before `firstlight-turn` and wave doc, same Python gate and `flmac-escape`
+command above replacing scenario and label with `flmac-ramp`, one M2 Ultra
+lift run 720 + 60 s, harness and player only, same safety rules. Use less left
+bias at 036; steer right before the water at 042, take the boards past the
+net bin, turn left only beyond the rack toward the red ramp. Require captures
+of the cart, ramp, then changed objective. Compare performance only on matched
+legs with the same cache class under separate later grants.
+
+### `flmac-ramp` and CPU attribution — approved, `macos` f43ebf4a
+
+First, one existing-host route as above, shorter shed correction and a right
+offset toward the connected walkway. Then, only after normal player/harness
+cleanup, instrument the Mac tracker in the files above. No optimization. Keep
+the default watch operation, ordering, stamps and synchronization. Separate
+single from multi-range requests, clean hits and misses, and sample total cost
+independently of lock acquisition timing. No game run on the new binary yet.
+
+`flmac-escape` Python gate above PID 63838 exit 0 (120 tests, 4 skipped,
+19.371 s; two socket warnings). Preflight passed: 136 steps, 88 shots, identical
+first 65 steps, nominal 444.2 s and no scheduled hold overlap. Host/image/driver/ICD
+hashes as escape; no conflicting workload or lock. Launch 1.77/3.38/4.76,
+WindowServer, Terminal and Chrome active. Exact escape command with scenario
+and label `flmac-ramp`, M2 Ultra lift 720+60 s, `build/play/20261212-193953-flmac-ramp`,
+harness 63875, player 63876 (PPID/path verified). Patched 1.4.2; 3843 modules read,
+901 pipelines and 298 wave pipelines queued in 806 ms.
+
+**Stopped on the first failed command**, not a completed route. At front 429.72
+capture 061 returned `no retained game frame` after 3 s. Safety monitor sent
+socket quit at 429.73 (`quitting`), shell closed 429.73, player exit 0, harness
+exit 1 with normal report/cleanup, no cleanup errors. `ps` confirmed both gone,
+lock absent and image unchanged before CPU work. No retry, hang, loss, reset or
+freeze observed. 100/136 steps, 60 captures, 9444 frames, 430.5 s, load 8–26%.
+14 restart warnings and capture error; no DONE, launch-only lift log. No named
+GPU command failure. Four new lane fallbacks (`406fbf28`, `8607c0db`, `ae955b19`,
+`6148a7c6`), binding 11 T# type 8 vs compiled Plane/9. 25 wave pipeline creates
+sum to 13115.7 ms. Flips ending 383.22/425.39 took 4112.7/5676.7 ms. A 3252.1 ms
+dispatch-time creation ended at 429.338 s, overlapping the failed request
+426.8–429.8; no further completed flip past 426.012. Check shape specialization
+and retained-frame lock timeout separately, not proof the fallback caused failure.
+
+031–034 booth and Circle objective repeated. 035–039 pass the shed and cooler,
+040–046 blocked by boxes at the right edge (043 is not proof of the boards).
+047–050 left turn and dash over a roof; 051–052 dark/return. 053–055 W to shed,
+056 blocked; 057–058 neon over shed, 059 white transition and **060 overhead
+view of yellow cart, red ramp and upper pier**. No proof of climbing the ramp
+or new objective. `scePadReadState` confirms right bias (151,0) with Circle
+375.001–377.492 s and full right at 378.720; no neutral read until 382.953,
+across a hitch. Final observed write 9446 at 425.970 still Circle+LUp.
+
+Whole intervals, CSV shift +1.440440 s; only short moving brackets scored:
+
+| Shots | Seconds | n | FPS | median/p95/p99 ms |
+|---|---|---:|---:|---|
+| 031–033 | 348.90–355.54 | 95 | 14.42 | 69.74 / 76.15 / 78.91 |
+| 035–039 | 364.17–372.15 | 87 | 10.99 | 83.33 / 148.47 / 222.68 |
+| 053–055 | 404.95–409.48 | 61 | 13.63 | 72.04 / 81.92 / 92.23 |
+| 057–058 | 414.86–416.94 | 21 | 10.70 | 87.19 / 92.94 / 240.59 |
+
+### Mac watch attribution — CPU only after ramp cleanup
+
+`crates/build/src/cli/lift_run/single_process/`: `access.rs` forwards a draw's
+`watch_many` slice to the tracker, retaining unknown answers when tracking is
+off. `access/track.rs` retains one ordered operation per range, including the
+original table/arming locks, stamps, updates, counters and invalid-range path.
+`access/track_batch.rs` adds **measurement only**. No combined locks, cached
+answers across draws or extra lookups. `PSXRS_DIAG_TRACK_BATCH=1` read once
+at tracker creation; otherwise no diagnostic allocation, TLS draws, clocks
+or reporting. An empty slice returns empty without sampling.
+
+* Per-thread randomly seeded generator selects disjoint cohorts by **call**, not
+  range. Each 1/512. One times the ordinary call including result collection,
+  without per-range clocks. The other counts clean-cache hits, misses and
+  invalid ranges and times table-lock acquisition per valid range. Sampling
+  here includes lock acquisition overhead and possible scheduling, not lock
+  hold time or pure contention. A back-to-back clock pair per probe estimates
+  timer cost. No probe timing enters `total_ns`. Aggregation and output happen
+  after the guest operation and outside its locks.
+* `watch-sample` rows, one per class per ~1 s window, max 900 windows. `direct`
+  = `watch`, `one` = singleton `watch_many`, `multi` = ≥2 ranges supplied to
+  `watch_many` after caller filtering. Treat only multi as potentially batchable.
+  Use `unix_ms`, `span_us`, sequence and actual sample counts. Sum complete
+  windows in each matched leg; exclude incomplete triples. Sampled multi share
+  = multi `ranges` / all `ranges`; time share = multi `total_ns` / all
+  `total_ns`. Scale by 512 for estimated totals; compare valid probe ranges ×
+  512 to deltas of `lift progress track` as a sampling check. `hits` /
+  (`hits` + `misses`) describes cache eligibility, **not** unchanged bytes.
+  `all_clean` / `probes` gives fully clean call fraction. Report raw
+  `lock_ns` / valid probed ranges and `clock_ns` / probes, plus lock cost per
+  probe vs ordinary time per call, separately for each class. Do not subtract
+  the two sampled totals as though they timed the same calls. These are estimates;
+  no production cost or speed improvement claimed.
+* `access/tests/track.rs` exposes its fake to sibling tests only.
+  `access/tests/track_batch.rs` forces cohorts via thread-local state, never
+  process env changes. Compare ordered answers, stamps and counters against
+  independent sequential calls across duplicates, overlaps, invalid ranges,
+  CPU writes, device writes and remaps. Assert classification, hits vs misses
+  and invalid, and that the report cap does not stop guest operations.
+
+Sequential 600 s CPU commands, no GPU opt-in:
+
+| Command | PID | Exit / result |
+|---|---|---|
+| `cargo test --locked -p cli --bin psxrs-build single_process::access` | 63977 → 64018 | 0 both, 12 passed incl. 3 new, 135 filtered; removed unused test import |
+| `cargo fmt --all --check` | 63998 → 64023 | 1 on generator line; named multiplier, reran tests and fmt, 0 |
+| `cargo clippy --locked -p cli --all-targets -- -D warnings` | 64026 | 0 |
+| `cargo build --release --locked -p cli --bin psxrs-build` | 64033 | 0, 3.67 s |
+
+New host SHA-256 `35731aa6199d1be0430a0df45c201cb7b16ff8873d7bfc70c48051434de166ff`;
+verified diagnostic switch, output prefix and `probed_ranges` present. No run
+on this host. No further GPU grant consumed.
+
+### Matched attribution grant — approved, 2026-12-12
+
+One M2 Ultra lift run, 720 s + 60 s cleanup, harness and player only, no build
+or scenario change. Same patched ICD and image; verify new host, lock and load.
+Stop on first failed command, hang, loss, reset or freeze, socket quit, check
+owned PIDs gone, no retry.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-ramp-track \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_TRACK_BATCH=1
+```
+
+`build/play/20261212-195441-flmac-ramp-track`, harness 64115, player 64116
+(PPID/path verified). Preflight and exact 136-step equality with `flmac-ramp`
+checked. Host `35731aa6…`, patched image `64595a30…`, driver `4b720b6d…` and
+ICD `ca22418e…` match full hashes above. No conflicting workload or lock seen.
+Launch 2.01/2.69/3.68, WindowServer, Terminal, Chrome and OpenCode active.
+Patched 1.4.2 confirmed; same module store, 3892 modules read, 907 pipelines
+and 322 wave pipelines queued in 1160 ms.
+
+#### Result and landmark match
+
+Stopped on the first failed command. Capture 051 requested at front 397.53 s
+returned `no retained game frame` at 400.53; monitor sent socket quit immediately
+(`quitting`), shell closed 400.54, player 64116 exit 0. Harness 64115 exit 1,
+87/136 steps, 50 captures, 8814 frames, 401.6 s. Both checked gone; no lock,
+unchanged image SHA-256, no retry. Load 9–29% (27–29% in the matched cuts).
+14 primitive restart warnings, capture error at `game/run.log:1723`, opening
+and silent-audio lines only in lift log, no DONE. No named GPU command failure,
+device loss, reset or freeze seen.
+
+* Sheets 3–5: 031–033 repeat the person/booth walk, 034 Circle, 035–039 neon
+  and walking past the shed and cooler. 040 **diverges**: clear of boxes this
+  time. 041–044 beside canoe rack and blue boat toward yellow cart. 045–050
+  overhead transition along red ramp to street; not evidence of player-controlled
+  street travel. Earlier 053–055 and 057–058 comparisons unavailable.
+* Guest writes (`pad-read` unix ms minus spawn 1797123282.153306): LUp
+  346.150–358.169, Circle+LUp 361.274–364.258, bias (115,0) 365.635–366.813,
+  W 367.831–371.888, Circle+(151,0) 373.425–375.945, right 377.006–378.318.
+  Each returned to neutral. Last logged call 8816 at 394.648 still Circle+LUp.
+* Same cache namespace, vs prior 3843/901/298 modules read/pipelines queued/wave
+  queued, not proof of exact hit count. 23 dispatch-time wave creates total
+  9250.6 ms; none in either matched cut. Later 3421 ms flip ending 385.81
+  includes a 3210 ms creation. Last flip ends 394.734; a 3159.9 ms creation
+  ends at 398.036 during the failed capture. Six type-8 vs compiled Plane/9
+  lane fallbacks including new `c83407ff` binding 10 just before that creation
+  and `deed60fb` binding 11 after. Timing proximity does not identify a pipeline
+  key. No neutral write, movement or continued rendering inferred after this.
+
+CSV shift +1.754694 s. Whole intervals inside the same shot reply→request
+brackets, captures included; no scoring blocked or overhead views.
+
+| Match | Seconds | n | FPS (prior) | Median/p95/p99 ms | >100 ms |
+|---|---|---:|---:|---|---:|
+| 031–033 | 347.62–354.21 | 91 | 14.04 (14.42) | 72.15 / 76.21 / 82.19 | 0 |
+| 035–039 | 362.61–370.49 | 81 | 10.43 (10.99) | 87.20 / 170.45 / 234.89 | 10 |
+
+#### Attribution: do not optimize Mac tracker batching first
+
+All 330 sequences had all three classes. For the two rows above take only
+complete sampling windows, respectively 289–293 (348.515–353.535, 71 flip
+ends) and 304–309 (363.579–369.705, 63). Estimates = sum ns × 512 / 1e6 /
+flip ends in those windows. Separate disjoint total and lock cohorts; raw lock
+includes acquisition, scheduling and timing cost. “Adjusted” subtracts the
+mean adjacent clock-pair duration per valid acquisition as a sensitivity check,
+not a precise measure of contention. `one` adds 0.023/0.004 ms per flip.
+
+| Leg, class | Timed calls/ranges | Probes; hits/misses/invalid | Total ms/flip | Lock vs clock ns | Lock raw / adjusted ms/flip |
+|---|---:|---:|---:|---:|---:|
+| Booth direct | 526/526 | 560; 464/96/0 | 2.52 | 423 / 18 | 1.71 / 1.64 |
+| Booth multi | 452/3595 | 417; 1681/1682/6 | 4.64 | 68 / 19 | 1.65 / 1.20 |
+| Shed direct | 510/510 | 560; 512/48/0 | 3.12 | 439 / 19 | 2.00 / 1.91 |
+| Shed multi | 405/3561 | 442; 2388/1629/30 | 4.51 | 48 / 18 | 1.56 / 0.96 |
+
+Multi accounts for 87.2/87.4% of ranges but only 64.6/59.1% of tracker time.
+Only 47/417 and 62/442 multi calls were entirely clean. Direct locks cost more
+in aggregate than multi locks and cannot be eliminated by within-draw batching.
+Sanity check across the surrounding three mixed progress windows 342.212–372.243:
+11,945,508 valid looks (397.8k/s) vs 387.0k/s estimated from probes over the
+29 contained windows (−2.7%, edges differ). These include all tracker callers.
+
+**Ceiling, not a predicted gain:** eliminating the entire multi call costs at
+most its observed work, ~4.6 ms/flip at the sampled means. Even deleting every
+multi acquisition saves only ~1.6 ms raw, before retaining the first lock,
+miss handling, or CPU/GPU overlap. For sampling sensitivity, resampling whole
+one-second windows with replacement (10k draws of 5/6 windows, seed 1234,
+2.5–97.5 percentiles of ratio of sums) gives 4.16–5.20 / 3.98–5.06 ms for
+multi total and 1.15–2.16 / 1.20–1.89 for raw multi locks. Use **~5.2 ms
+all-work / ~2.2 ms lock-only** as optimistic planning limits for these legs,
+not hard statistical bounds or a claim of independence. Largest individual
+window multi total 5.61/5.57 ms. The samples measure work, not critical path.
+
+No complete GPU bucket lies inside either short leg. Nearest mixed 10 s buckets
+ending 352.220/372.243, per flip: waited-device span union 32.1/36.7 ms,
+idle ≥100 µs 39.1/57.5, before full 27.7/42.9, looks 32.7/46.1, programs
+15.9/27.9, reads 20.5/27.8. State 6.6/7.0. Across all three surrounding
+buckets (375 flips), union 34.14, idle 45.65, before full 33.08, looks 38.11
+vs 4.54 multi tracker ms/flip on the contained windows. Even zero idle leaves
+more than twice the 16.67 ms budget. Within actual moving CSV cuts,
+`read_looks_ms` 12.45/17.17 and `read_descriptors_ms` 5.83/10.14 are broader
+than the tracker; do not add nested timers or interpret their difference as
+pure lock time.
+
+#### Proposed next experiment — not granted
+
+1. Route blocker first: correlate new type-8 fallbacks and seconds-long pipeline
+   creation. In `crates/gpu/src/services/renderer/{compute_lane,compute_lane_for,
+   compute_lane_run}.rs` trace only a changed type: binding, direct vs table,
+   current and compiled kind, chosen `LaneFor` and module key. Pair with
+   `platform/wave_bank.rs::take` hit/build duration by key. `image_tables`
+   collects only table paths; `compute_state.rs::Key` omits user data. Test
+   unchanged program with alternating direct type 9→8→9, then table equivalent,
+   checking against `shader/src/model/dispatch_descriptors.rs` and wave output.
+   If stale specialization reproduces, key by required type bits and recompile
+   before binding; preserve descriptor checks. Reject if type mismatch isn't
+   tied to the expensive builds; investigate capture retention separately.
+2. Steady-state priority: determine whether `gpu-looks` is spending time on
+   ordering before `Access` or resolving descriptors. Existing
+   `services/measured/draw_path.rs` fine clocks expose hazard lock/retire,
+   recorder and prepare. Pair with a short CPU sample; inspect
+   `executor/deferred.rs::before/landed`, `platform/wave_flight.rs::before_host`,
+   `watch_many.rs::forward` vs `renderer/{draw_looks,draw_words,read_resolve}.rs`.
+   Predict elevated pre-watch checks or descriptor resolution during full gaps.
+   Reject that priority if samples show the stage waiting for work or recorder
+   backpressure; trace ready→submit instead. Only coalesce checks with proven
+   range/order parity. Independently rank device render/compute/copy union before
+   changing passes. No tracker optimization justified.
+
+Smallest **existing-host** follow-up request to distinguish steady-state causes:
+one M2 Ultra lift grant, same command as attribution above with label
+`flmac-ramp-fine`, replace `--env PSXRS_DIAG_TRACK_BATCH=1` with
+`--env PSXRS_LIFT_PROGRESS=2`. Bound 720 + 60 s cleanup. Include one owned
+`sample "$PLAYER_PID" 3 -file "$RUN/looks.sample.txt"` (30 s limit, verified
+child PID, absolute run directory) during 035–039. Compare fine timers and
+stacks, not speed, against the low-overhead result. Stop on first command
+failure or safety event. Any shared edits, new fixture or Metal trace require
+separate coordination and grants. No further run started.
+
+### `flmac-ramp-fine` — approved one-run attribution, 2026-12-12
+
+Exact command in docs/14 `flmac-ramp-fine` (above tracker command with label
+`flmac-ramp-fine` and `--env PSXRS_LIFT_PROGRESS=2` replacing tracker sampling).
+`build/play/20261212-200634-flmac-ramp-fine`: harness 64246, child 64247
+(PPID and test-run path verified), M2 Ultra lift 720 + 60 s. Hashes as track,
+136-step match and preflight verified; no conflicting workload or lock. Load
+1.98/2.95/3.52, WindowServer, Windows App, Terminal, Chrome active. Patched 1.4.2,
+3965 modules read, 926 pipelines and 344 wave pipelines queued in 803 ms.
+
+**Finished all 136 steps, 88 captures, 9731 frames in 492.9 s. Report failed**
+on 14 primitive restart warnings (`report.md:20–33`). No capture or command
+failure, hang, loss, reset or freeze observed. No retry. `game/lift-run.log`
+opening and silent-audio lines only, no DONE; guest end still unverified. Socket
+quit front 492.51 s, shell closed 492.52, player exit 0, harness exit 1. Image
+SHA-256 unchanged, `ps -p 64246,64247,64298` empty, no GPU lock. Load 8–32%.
+
+One foreground-observed sample, 30 s bound. Triggered on 035 reply after checking
+64247 still had PPID 64246 and this test-run path. PID 64298, exit 0, spawn
+362.423 s, observed finished incl. symbol processing 366.284 s; load averages
+6.05/4.59/4.04. `RUN` = absolute folder ending `20261212-200634-flmac-ramp-fine`.
+
+```sh
+sample 64247 3 -file "$RUN/looks.sample.txt"
+```
+
+**Landmarks and scope.** 031–033 repeat the booth walk (347.41–353.96,
+86 whole intervals, median/p95 75.18/84.03 ms; CSV +1.482202 s). 034 still
+shows the light and person, not the same clear Circle text as track. 035–036
+neon along the boards, 037–038 near the officer, 039 approaching the shed;
+behind track's position by 039. Guest writes Circle+LUp 360.994–364.165,
+(115,0) 365.845–366.988, W 368.025–372.131, each returns neutral. 035–039
+362.41–370.72: 60 intervals, median/p95/max 94.93/279.74/558.41 ms; 20 >100.
+**Diagnostic, not speed**: fine clocks and the sampler perturb the path. Do not
+compare this bracket as an A/B. 041–056 reach the canoe rack and stick, then
+fade/return. 061–070 another rack approach; 071–073 fade/return. 074–076
+pass the shed and reach the canoe walkway. 077–088 overhead ramp and city to
+SALMON LAKE, not controlled city travel. Last pad summary neutral.
+
+#### Decision: avoid repeated wave-stream mutex acquisitions on disjoint reads
+
+`looks.sample.txt`: 820 samples per named thread, **not** 3000. Count stacks
+once per category (subtract direct child counts to recover self samples, then
+attribute each self count to its ancestors; totals checked to 820/thread).
+Counts include blocked samples, not CPU milliseconds. Nested categories below
+must not be summed.
+
+* `gpu-looks` 13496180, lines 5059–5532: 447 under `draw_looks::look_once`.
+  `DrawWords::prepare` 138, **70 inside `WaveFlight::before_host`**, leaving
+  68 outside that check. `LookBatch::batch` 146, 60 inside `before_host`,
+  42 inside the Mac tracker. Together 130 in `before_host`, 56 in mutex wait,
+  32 in mutex wake/drop, 35 in clock paths. The repeated cost crosses both
+  descriptor resolution and the watch batch. 303 samples in command-thread
+  condition wait; this stage isn't continuously fed.
+* Packet `gpu-commands` 13496190, lines 7141–8551 (`Host::submit_ahead`):
+  145 inside `before_host`, **112 in `__psynch_mutexwait`**, 2 in mutex drop,
+  30 in clock paths. 136 of 145 are under draw shell/program work (e.g.
+  `stages::second::numbered → words_at → read_into → Ordered::before`).
+  Separately, 129 samples under `compile_lane` from dispatch. The first
+  `c73c37c1` lane-mask fallback is near 365.27 s. Not every slow sample is a
+  lock and that compile has no per-hash time here.
+* `gpu-binds` 13496181: 19 `before_host` (13 mutex wait), 342 condition waits.
+  Recorder `gpu-commands` 13496179 (`record_overlapped`), 446 recording,
+  298 in the outer queue wait. `gpu-submit` 13496192: 808 under receive.
+  This is not a recorder consistently holding up the producer.
+
+Fine clocks (`player.out.txt` draw path lines 2099/2201 and next two buckets),
+inclusive **ms/flip summed over callers**, not serial savings. `hazard-lock` is
+the wave-stream mutex in `platform/wave_flight.rs:107`, **not** `Tracker.table`.
+
+| Bucket end s | flips | hazard locks/flip | lock / retire ms | recorder ahead / lock / drain ms | device union / gaps / before full ms |
+|---|---:|---:|---|---|---|
+| 351.950 | 134 | 53394 | 15.26 / 0.04 | 0.56 / 0.62 / 5.28 | 31.59 / 43.15 / 31.42 |
+| 371.996 (sample) | 79 | 74087 | 38.16 / 0.66 | 0.87 / 1.04 / 10.84 | 38.23 / 88.05 / 66.12 |
+| 382.022 | 107 | 70779 | 24.15 / 0.56 | 0.68 / 0.80 / 7.02 | 34.30 / 59.53 / 47.10 |
+| 392.044 | 107 | 71077 | 23.90 / 0.55 | 0.69 / 0.81 / 7.95 | 35.14 / 58.23 / 47.34 |
+
+In the sampled bucket 5,852,908 acquisitions vs **92 retirements**. This is
+not a measured negative-cache hit rate. `recorder-queue` 14.67 includes work
+other than waiting; `recorder-ahead` is the backpressure boundary. Fine timers
+amplify contention (the hazard timer ends while the guard is held); prefer
+the unsampled neighbors for scale. The lower-overhead track shed cut had
+17.17 ms/flip outer watch and 10.14 descriptor reads, of which multi tracker
+work alone was ~4.51. No inference that 38 ms is recoverable. Device union
+still exceeds budget even after removing every gap.
+
+**Separate late costs.** No dispatch-time wave pipeline creation from 340–392 s.
+23 across the run total 2857.0 ms (one at 17.014, five at 454.00–454.43,
+one at 467.17, sixteen after 470 totaling 2129.4 ms). Type-8 vs Plane/9
+fallbacks 406fbf28, 8607c0db, ae955b19, 6148a7c6 near 460.66–461.09 s;
+no same-stamp pipeline attribution. In the overhead city bucket ending
+483.124 s, 24 flips, 6056 ms graphics pipeline phase, 4542 ms recorder-ahead
+and 4302 ms bind drains at dispatch, 8683 ms queue gaps. Recorder pressure
+is real **there**, not the steady dock diagnosis. No type-8 change proposed
+from these timing coincidences.
+
+#### Specific next patch request (not granted)
+
+Coordinate Windows first. Request **only** `crates/gpu/src/services/platform/`
+`wave_flight.rs`, a new `wave_flight_reads.rs`, `tests/wave_flight.rs` and
+`tests/wave_flight_reads.rs`, plus this doc. No `renderer/execution.rs`,
+descriptor, Mac tracker, pipeline or shader edits. Use existing
+`wave_stream_writes.rs::Writes::touch`, which covers `any`, stores and queued
+label/copy destinations. Implement a bounded thread-local negative page cache
+for **host reads only** while flying, behind a comparison switch, off until
+review. Design:
+
+1. Key by non-reused flight identity, mutation generation and page. Invalidate
+   under the exclusive stream lock **before** exposing mutable stream access;
+   publish stable generation only after mutation/retirement and watch notification
+   complete, including error exits. Use ordered atomic versioning with an
+   in-progress state, disable on exhaustion, no address-only identities. Keep
+   the current acquire/release `flying` protocol. Read-only checks must not
+   themselves invalidate the generation: inspect via `as_ref()` first and
+   acquire mutable access only when retirement is needed.
+2. On a slow-path negative read under lock, cache a page only if `touch` says
+   **the entire page** is clear. A subsequent contained read can omit this
+   mutex only with a matching stable generation (revalidate before return).
+   All writes, ambiguous sizes, overflow, cross-page ranges, stale entries
+   and possible overlaps take the original exact path. Never bypass
+   `Ordered::landed`, change actual memory reads, defer a retirement or share
+   the stream itself. If mutation invalidation cannot be guaranteed at every
+   publication point, do not enable the shortcut.
+3. Differential tests: compare every skip against `touch` on generated ranges;
+   same-page disjoint vs overlapping stores, unbounded writes, label/copy,
+   cross-page and overflow; overlapping host writes against device reads;
+   invalidate on newly recorded work, retire/error, replaced flight, and
+   concurrent writer paused mid-publication. Verify stale cache never admits a
+   read and correct bytes/notification after retirement. Include bypass counts
+   vs exact negatives and locked retirements, without per-read clock calls.
+4. Reject if hit rate is poor, any ordered output or retirement differs, or
+   fewer acquisitions merely move waits. Require materially fewer hazard locks
+   **and** lower full gaps and whole-interval times on repeated matched dock
+   legs with no p95/p99 regression. Use the same release binary toggled off/on,
+   identical warm cache, normal progress, interleaved A/B under separate grants;
+   exclude transition and failed legs. Do not use profiler FPS as control.
+
+Proposed first grant CPU only, sequential 600 s each:
+`cargo test --locked -p gpu --lib wave_flight`,
+`cargo test --locked -p gpu --lib wave_stream_writes`,
+`cargo fmt --all --check`, `cargo clippy --locked -p gpu --all-targets -- -D warnings`.
+Request device fixtures and play only after CPU review. No further run started.
+
+Require comparable boot store and matching **landmarks**, starting with 031–033
+and 035–039. Check the 053–055 and 057–058 cuts only if reached in the same
+state. Isolate dispatch creation windows and compare to frame rows and full gaps.
+If multi clean locks are a material exposed cost, propose a differential tested
+fast path; if direct or miss costs dominate, pursue that path instead. Keep
+capture availability and type-8 fallbacks as separate issues.

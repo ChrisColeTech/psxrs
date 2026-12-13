@@ -14,7 +14,7 @@ use crate::constants::track::{GUARD_PAGE_SHIFT, HOT_HARVESTS, HOT_SKIP};
 const PAGE: u64 = 1 << GUARD_PAGE_SHIFT;
 
 #[derive(Default)]
-struct Fake {
+pub(super) struct Fake {
     plain: Mutex<HashSet<u64>>,
     armed: Mutex<HashSet<u64>>,
     arm_calls: Mutex<u64>,
@@ -23,7 +23,7 @@ struct Fake {
 
 impl Fake {
     /// A CPU write: the guard's fault disarms the page.
-    fn write(&self, page: u64) {
+    pub(super) fn write(&self, page: u64) {
         if self.armed.lock().unwrap().remove(&page) {
             *self.writes.lock().unwrap() += 1;
         }
@@ -69,7 +69,7 @@ impl Protection for Shared {
 }
 
 /// A tracker whose pages 0..64 are committed read-write.
-fn tracker() -> (Tracker, Arc<Fake>) {
+pub(super) fn tracker() -> (Tracker, Arc<Fake>) {
     let fake = Arc::new(Fake::default());
     let tracker = Tracker::new(Box::new(Shared(Arc::clone(&fake))));
     tracker.changing((0, 64 * PAGE), || ());
