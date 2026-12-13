@@ -20,7 +20,20 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### Lead handoff — 2026-12-13, 15:13 EST — First Light CUSA00575
 
-**Resume here. No working post-walk save demonstrated yet.** The short-term
+**Resume here. Mac created a save; reload and checkpoint position unverified.**
+Studio reports the isolated New attempt below succeeded at the Circle
+prompt on `ce592417`. Fresh Cross, 69 calls without faults, Mount2,
+SaveIcon, SetParam and Umount returned 0. Both exits 0, G40 true,
+8677→8828 accepted presents. In `savedata/10000000/CUSA00575/infamousssUser0/`:
+`dis.dat` 131072 bytes, `sce_sys/icon0.png` 25898, `sce_sys/param.sfo`
+1596. Private Mac root `FLMAC-SAVE-local/new-ce592417-01/snapshot`
+under the Studio projects directory, reported hash including marker
+`d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+Direct run, not a harness seed. Preserve original; verify disposable
+copy in a fresh process. See `flmac-save-dialog:docs/waves/FLMAC-LEAD-HANDOFF.md`
+for Studio updates (initial `1513c631` predates New). No Windows title proof.
+
+The short-term
 goal is a real, reusable checkpoint at the Circle prompt after the first
 walk. Success means a new process restores a disposable copy and accepts
 movement without replaying the opening. Record skipped sequences, landmark,
@@ -30,7 +43,7 @@ icon alone is insufficient. No FPS claim from these runs.
 | Owner | Last verified state | Next action |
 |---|---|---|
 | Windows lead | `gameplay-60fps` `3dd183a1`, `macos` `a25993fd` share the restore harness. Isolated `wave-fl60-save-verify` `125500e8` combines `f65a24f0` and `ce592417`, CI 49156741584 passed 4/4. | Review Studio follow-ups. Reconcile Mac ledger, rerun affected gates, then integrate and fast-forward only after green CI. |
-| Studio lead | `flmac-save-dialog` `34a7961b` documents live **Back**, code `ce592417`. Same implementer assigned one isolated New attempt (720 s + 60 s cleanup); no result at handoff. | Obtain first failure or closed snapshot and latest `docs/14-MACOS-LEDGER.md`. Do not launch a competing run. Qualify restore separately. |
+| Studio lead | `flmac-save-dialog` `34a7961b` documents live **Back**, code `ce592417`. New succeeded as reported above. | Check latest `docs/14-MACOS-LEDGER.md` for disposable restore and movement evidence. Do not launch a competing run. |
 | Windows save agent | Native popup and simulated host complete. No title launched. Warm package in `D:\Projects\psxrs-fl60-save` is **not** the combined build. | Recheck available VRAM and get a new ledger grant before live tests. Retain the worktree and package. |
 
 **Evidence and boundaries.** Read `AGENTS.md`, docs/04 and the wave docs
