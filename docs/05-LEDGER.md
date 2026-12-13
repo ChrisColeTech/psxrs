@@ -192,6 +192,22 @@ After clean checks, same warmed package:
 
 `py scripts/play.py fl60-booth @base --bus 04 --seconds 720 --env PSXRS_FRAMES_AHEAD=1 --label fl60-booth-b2`
 
+**Integration checkpoint, Windows lift `81c63e24` and macOS `59a73c12`.** All four
+completed runs used 322 cached pipelines, 63/63 steps, exits 0/0, no leaked resources
+or unpaired F6 events. No GPU allocation active. PID trees (including conhost):
+
+| bus / arm | owned PIDs | result |
+|---|---|---|
+| 02 default | 66852/49752/66336/46260/61724/7196 | walked and reached canoe rack |
+| 02 two | 7520/56328/72500/67700/57428/72580 | same, third slots installed |
+| 04 A1 | 68740/65816/67640/47612/57512/70772 | still facing flashlight at 034 |
+| 04 B1 | 70860/70544/66308/70192/70648/66860 | left-stick prompt, Circle, canoe rack |
+
+Lead reviewed A1/B1 sheet 3: different progression, no speed comparison. A2/B2 not
+launched. Recalibrate before the next series. Windows and Mac scenario insertions
+resolved by retaining both sets; all 42 TOML definitions equal their parent versions.
+Mac's separate experimental branches are outside this integration.
+
 ### FLWIN-BASE — 2026-12-12, Windows lead
 
 Bus 04 released after all PIDs exited. FLWIN-BASE, First Light lift, 340 s (420 s outer limit):

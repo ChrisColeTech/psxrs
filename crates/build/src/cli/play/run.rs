@@ -5,10 +5,14 @@
 //! belongs to the process that owns the window; the lifted guest is a child process that ends
 //! with this one (the job the player confines its children in).
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 mod host;
+#[cfg(test)]
+#[path = "tests/run_close.rs"]
+mod tests;
 
 use super::panel::StopPanel;
 use super::stop_text::{details, fill, stop_text};
@@ -29,8 +33,6 @@ pub struct RunHost {
     route: PadRoute,
     silent_audio: bool,
     test: Option<Arc<front::TestRun>>,
-    /// What lift-run.log begins with; the run's end is written after it.
-    opening: String,
     /// Shows why the run stopped, over its last frame.
     panel: StopPanel,
     closing: super::closing::Closing,
@@ -57,7 +59,6 @@ impl RunHost {
         Ok(RunHost {
             silent_audio,
             test,
-            opening,
             state: Arc::new(Mutex::new(play::RUNNING.to_owned())),
             root: root.to_path_buf(),
             log,
@@ -84,25 +85,39 @@ impl RunHost {
             silent_audio: self.silent_audio,
             test: self.test.clone(),
         };
-        let opening = self.opening.clone();
         let started = std::thread::Builder::new()
             .name("lift-run".to_owned())
             .spawn(move || {
                 let result = lift_run::execute(&root, true, &devices);
-                let line = match &result {
-                    Ok(()) => String::new(),
-                    Err(error) => format!("{}{error}\n", play::ERROR_PREFIX),
-                };
-                if let Err(error) = std::fs::write(&log, opening + &line) {
-                    eprintln!("{}: {error}", log.display());
-                }
-                set(&state, stop_text(result.is_ok(), &line, &details(&log)));
+                set(&state, finish_log(&log, result));
             });
         match started {
             Ok(thread) => self.thread = Some(thread),
-            Err(error) => set(&self.state, fill(play::NOT_STARTED, &error.to_string())),
+            Err(error) => {
+                let reason = fill(play::NOT_STARTED, &error.to_string());
+                set(&self.state, finish_log(&self.log, Err(reason)));
+            }
         }
     }
+}
+
+/// Never truncate the launch evidence at shutdown. A write failure must leave
+/// the guest error in stderr even if the window is already closing.
+fn finish_log(log: &Path, result: Result<(), String>) -> String {
+    let line = match &result {
+        Ok(()) => play::ENDED.to_owned(),
+        Err(error) => format!("{}{error}", play::ERROR_PREFIX),
+    };
+    let written = std::fs::OpenOptions::new()
+        .append(true)
+        .open(log)
+        .and_then(|mut file| writeln!(file, "{line}"));
+    if let Err(error) = written {
+        let failure = format!("{}{}: {error}; {line}", play::ERROR_PREFIX, log.display());
+        eprintln!("{failure}");
+        return stop_text(false, &failure, &details(log));
+    }
+    stop_text(result.is_ok(), &line, &details(log))
 }
 
 fn set(state: &Mutex<String>, text: String) {

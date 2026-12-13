@@ -1,7 +1,16 @@
 //! Generation state shared by the real Vulkan fence and the CPU failure fixtures.
 use crate::constants::overlap as words;
 use crate::model::Error;
+use crate::services::platform::in_flight::probe::{Generation, Proof};
 use std::time::{Duration, Instant};
+
+/// Readiness is not proof: a failed proxy must not complete its dependants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Pending,
+    Signalled,
+    Failed,
+}
 
 #[derive(Default)]
 pub(super) struct State {
@@ -9,6 +18,7 @@ pub(super) struct State {
     completed: u64,
     pub failed: bool,
     pub waited: Duration,
+    proof: Proof,
 }
 
 impl State {
@@ -19,6 +29,25 @@ impl State {
     /// The generation last armed.
     pub fn sent(&self) -> u64 {
         self.sent
+    }
+
+    pub fn track(&mut self, handle: u64, enabled: bool) -> Proof {
+        if !enabled {
+            return None;
+        }
+        self.proof = Some(Generation::new(handle, self.sent));
+        self.proof.clone()
+    }
+
+    pub fn proof(&self) -> Proof {
+        self.proof.clone()
+    }
+
+    pub fn fail(&mut self) {
+        self.failed = true;
+        if let Some(proof) = &self.proof {
+            proof.note(self.sent, "submission failed");
+        }
     }
 
     pub fn arm(&mut self, reset: impl FnOnce() -> Result<(), Error>) -> Result<u64, Error> {
@@ -34,21 +63,35 @@ impl State {
             return Err(error);
         }
         self.sent = serial;
+        self.proof = None;
         self.waited = Duration::ZERO;
         Ok(serial)
     }
 
-    /// Whether `wait(serial)` would return at once: completed, failed or not this generation's
-    /// (both errors), or `signalled` says the device is done with it (then it is completed).
-    pub fn poll(&mut self, serial: u64, signalled: impl FnOnce() -> bool) -> bool {
-        if self.failed || serial <= self.completed || serial != self.sent {
-            return true;
+    /// Keep the same failure gate as wait, even for a proxy of an old generation.
+    /// Historical observations survive independently in the generation tickets.
+    pub fn poll(&mut self, serial: u64, query: impl FnOnce() -> Outcome) -> Outcome {
+        if self.failed {
+            return Outcome::Failed;
         }
-        let done = signalled();
-        if done {
+        if serial != 0 && serial <= self.completed {
+            return Outcome::Signalled;
+        }
+        if serial == 0 || serial != self.sent {
+            return Outcome::Failed;
+        }
+        let outcome = query();
+        if let Some(proof) = &self.proof {
+            match outcome {
+                Outcome::Signalled => proof.note(serial, "signal observed"),
+                Outcome::Failed => proof.note(serial, "proxy failed"),
+                Outcome::Pending => {}
+            }
+        }
+        if outcome == Outcome::Signalled {
             self.completed = serial;
         }
-        done
+        outcome
     }
 
     pub fn wait(
@@ -68,6 +111,16 @@ impl State {
         let started = Instant::now();
         let result = wait();
         self.waited += started.elapsed();
+        if let Some(proof) = &self.proof {
+            proof.note(
+                serial,
+                if result.is_ok() {
+                    "wait succeeded"
+                } else {
+                    "wait failed"
+                },
+            );
+        }
         if let Err(error) = result {
             self.failed = true;
             return Err(error);
@@ -77,6 +130,9 @@ impl State {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/fence_generations.rs"]
+mod generations;
 #[cfg(test)]
 #[path = "tests/overlap_fences.rs"]
 mod tests;

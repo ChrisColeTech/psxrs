@@ -59,11 +59,31 @@ impl Graphics {
 
     /// `stop_on_close` with the registry's lifecycle stop; it holds the registry weakly, so a
     /// run that has ended keeps nothing alive.
+    #[cfg(any(not(windows), test))]
     pub fn stop_registry_on_close(&self, registry: &Arc<os::Registry>) {
+        self.stop_then(registry, || {});
+    }
+
+    #[cfg(windows)]
+    pub fn stop_image_on_close(
+        &self,
+        registry: &Arc<os::Registry>,
+        slots: &Arc<crate::services::platform::Slots>,
+    ) {
+        let slots = Arc::downgrade(slots);
+        self.stop_then(registry, move || {
+            if let Some(slots) = slots.upgrade() {
+                slots.cancel_main();
+            }
+        });
+    }
+
+    fn stop_then(&self, registry: &Arc<os::Registry>, after: impl Fn() + Send + Sync + 'static) {
         let registry: Weak<os::Registry> = Arc::downgrade(registry);
         self.stop_on_close(Box::new(move || {
             if let Some(registry) = registry.upgrade() {
                 registry.stop_lifecycle();
+                after();
             }
         }));
     }

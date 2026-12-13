@@ -14,10 +14,16 @@ impl Renderer for DeviceRenderer {
         draw: &Draw,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
+        super::draw_settle::Boundary::before(&mut self.boundary, || {
+            self.compute.flight.retire_for_draw()
+        })?;
         let Some(shell) = self.shell(registers, draw, memory)? else {
             draw_log::log(None);
             return Ok(());
         };
+        if let Some(probe) = &mut self.boundary {
+            probe.observe(draw, &shell.request);
+        }
         self.gds_draws |= shell.gds.is_some();
         self.watch.check(memory, "a draw");
         // A developer's record of this draw (`PSXRS_DIAG_DRAW_RECORD`) is made here, before
@@ -139,6 +145,11 @@ impl Renderer for DeviceRenderer {
         // asked once its stores are known), and each submission waits there for the one
         // before it (`platform/queue.rs`), so the device runs them first.
         let ran = self.dispatch_compute(registers, dispatch, memory);
+        if let Some(probe) = &mut self.boundary
+            && ran.is_ok()
+        {
+            probe.dispatched();
+        }
         // A dispatch may write guest memory back (`compute_wave_written.rs`); a wave-model run
         // with no memory write and no stored image leaves every texture read good.
         if (ran.is_err() || self.compute.wrote)

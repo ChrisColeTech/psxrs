@@ -97,8 +97,9 @@ def finish(folder, result):
         result['runtime_faults'] = report['anomalies']['runtime_faults']
         if result['runtime_faults']:
             reasons.append('runtime faults in final logs')
+        complete = 'discovery only' if result.get('cache_discovery') else 'completed'
         result.update(report_status='complete', success=not reasons,
-                      outcome='failed' if reasons else 'completed')
+                      outcome='failed' if reasons else complete)
         report.update(result)
         save(folder, 'report.json', report)
         # The initially conservative heading is replaced only after the worker completed.

@@ -13,10 +13,19 @@ macro_rules! slots {
 #define LX_SLOT_CALL 3u
 #define LX_SLOT_RESULT 0xffffffffu
 typedef struct{volatile LONG state,host_waits,guest_waits,active;uint32_t index,kind;uint64_t request,thread,caller,integers[6],xmm[16],stack[4],thread_pointer,value;char pad[48];}LxSlot;
-typedef struct{uint32_t magic,version;volatile LONG stop;char pad[52];LxSlot slot[LX_THREADS];}LxSlots;
+typedef struct{uint32_t magic,version;volatile LONG stop,cancel_main;char pad[48];LxSlot slot[LX_THREADS];}LxSlots;
+_Static_assert(offsetof(LxSlots,cancel_main)==12,"main cancellation");
 _Static_assert(sizeof(LxSlot)==320&&offsetof(LxSlots,slot)==64,"slot layout");
 _Static_assert(offsetof(LxSlot,integers)==48&&offsetof(LxSlot,xmm)==96&&offsetof(LxSlot,stack)==224&&offsetof(LxSlot,thread_pointer)==256&&offsetof(LxSlot,value)==264,"slot payload");
 static LxSlots*lx_slots;static char slots_name[200];static HANDLE slot_door,slot_events[LX_THREADS][2];static LONGLONG slot_spin;
+/* Main may be polling entirely inside a lifted call. Unwind through the normal
+   halted checks, never out of a host import or by changing its polled memory. */
+#if defined(LX_GUEST_LINKED)
+int lx_cancel_poll(Cpu*c){
+ if(!lx_slots||!__atomic_load_n(&lx_slots->cancel_main,__ATOMIC_ACQUIRE)||c!=threads[1].cpu)return 0;
+ if(!c->halted)lx_ending(c);
+ return 1;}
+#endif
 static int open_slots(void){const char*name=getenv("PSXRS_LIFT_SLOTS");if(!name)return 0;LxSlots*s=0;HANDLE m=0;
  if(strlen(name)<sizeof(slots_name)-16&&(m=OpenFileMappingA(FILE_MAP_ALL_ACCESS,FALSE,name)))s=MapViewOfFile(m,FILE_MAP_ALL_ACCESS,0,0,sizeof(LxSlots));
  if(m)CloseHandle(m);char e[256];snprintf(e,sizeof e,"%s-door",name);if(s&&s->magic==0x54584c53u&&s->version==1)slot_door=OpenEventA(EVENT_MODIFY_STATE,FALSE,e);

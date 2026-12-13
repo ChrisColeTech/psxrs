@@ -54,7 +54,7 @@ pub(in crate::cli::lift_run) fn execute(
     let registry = Arc::new(
         run::registry(manifest, memory, devices, gpu_access).map_err(|error| error.to_string())?,
     );
-    devices.graphics.stop_registry_on_close(&registry);
+    devices.graphics.stop_image_on_close(&registry, &slots);
     devices.graphics.report_failures(faults.gpu());
     if continuing {
         // The run goes on into the game, and its calls are compared with nothing. A failed one
@@ -65,6 +65,7 @@ pub(in crate::cli::lift_run) fn execute(
     // Bound once, after the registry is complete (docs/09 P08a).
     let bound = Arc::new(Bound::new(&registry, &hosts));
     let sampler = sampler::start(&child, root, imports::names(&hosts))?;
+    let hook = super::slot_hooks::install(manifest, &access, devices, Arc::clone(&slots));
     let slot_workers = slot_workers::SlotWorkers::start(
         slots,
         slot_workers::Shared {
@@ -73,7 +74,7 @@ pub(in crate::cli::lift_run) fn execute(
             faults: Arc::clone(&faults),
             channel: channel.clone(),
             access: Arc::clone(&access),
-            hook: super::slot_hooks::install(manifest, &access, devices),
+            hook,
         },
     )?;
     let mut workers = workers::Workers::new();
@@ -159,7 +160,7 @@ pub(in crate::cli::lift_run) fn execute(
     let Some(done) = done else {
         return Err(format!("lift peer exited before DONE with {status}"));
     };
-    if !status.success() && !super::stop_end::host_stopped(&done, stopped) {
+    if !status.success() && !super::stop_end::host_stopped(&done, stopped, status.code()) {
         // DONE halted boundary-hit boundary callsite unsupported class rip source kind.
         return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }

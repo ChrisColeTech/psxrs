@@ -34,6 +34,7 @@ mod draw_override;
 mod draw_record;
 mod draw_record_noting;
 pub(crate) mod draw_replay;
+mod draw_settle;
 #[path = "draw_trace.rs"]
 pub(crate) mod draw_trace;
 mod draw_words;
@@ -104,6 +105,7 @@ pub(crate) struct DeviceRenderer {
     tables: kept_tables::KeptTables,
     /// The PS4's compute modules and the device's compute objects (`compute_state.rs`).
     compute: compute_state::DispatchState,
+    boundary: Option<draw_settle::Boundary>,
     /// The watched guest qword diagnostic (`PSXRS_DIAG_WATCH`, `watch.rs`).
     watch: watch::Watch,
     /// A draw queued since the draws were last submitted binds the GDS (`gds_order.rs`).

@@ -308,6 +308,79 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "key a~12 ; 13", "shot key-left", "press LRight~12 ; 13", "shot pad-right",
          "key s~12 ; 13", "shot key-back"]
 
+[fl60-center]
+extends = "firstlight-stall"
+about = "Windows lift: settle the flashlight prompt, then isolate a 12 s walk past the pier booth"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 1", "shot forward ; 3", "shot mid ; 3", "shot late ; 6", "shot stopped"]
+
+[fl60-speed]
+extends = "firstlight-stall"
+about = "Windows lift: bracket booth walk, neon and ESCAPE DOCKS travel without mid-hold captures"
+seconds = 720
+window = [0, 720]
+sheet_every = 0
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 13", "shot stopped ; 8", "shot prompt",
+         "press Circle+LUp~12 ; 13", "shot speed-stop ; 3", "shot neutral",
+         "key w~16 ; 17", "shot rest ; 3",
+         "press Circle+LUp~28 ; 29", "shot coast ; 3",
+         "press Circle+LUp~28 ; 29", "shot roof ; 3",
+         "press Circle+L-0.45/1~12 ; 13", "shot steer-stop ; 3",
+         "press Circle+LUp~28 ; 29", "shot onward ; 3",
+         "key w~16 ; 17", "shot final ; 4", "shot still"]
+
+[fl60-booth]
+extends = "fl60-speed"
+about = "Windows lift: capture-free booth walk and first neon hold through 034 neutral"
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 13", "shot stopped ; 8", "shot prompt",
+         "press Circle+LUp~12 ; 13", "shot speed-stop ; 3", "shot neutral"]
+
+[fl60-control]
+extends = "firstlight-stall"
+about = "Windows lift: separate neutral, camera, movement and keyboard at the pier; inspect landmarks"
+seconds = 660
+window = [0, 660]
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 10", "shot prompt",
+         "press RRight~1 ; 2", "shot look", "press RUp~0.5 ; 2", "shot vertical",
+         "shot neutral-start", "wait 6", "shot neutral-end",
+         "press RRight~1 ; 2", "shot right", "press RLeft~1 ; 2", "shot restored",
+         "shot before-forward", "press LUp~6 ; 3", "shot during-forward", "wait 4",
+         "shot after-forward", "shot before-back", "press LDown~6 ; 3", "shot during-back",
+         "wait 4", "shot after-back", "shot before-keyboard", "key w~6 ; 3",
+         "shot during-keyboard", "wait 4", "shot after-keyboard",
+         "press LLeft~5 ; 6", "shot left", "press LRight~5 ; 6", "shot return"]
+
 [flmac-exit]
 extends = "firstlight-stall"
 about = "Mac lift: locate the flashlight transition in quarter-second turns, then check pier travel during and after stick and keyboard holds"

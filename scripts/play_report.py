@@ -65,6 +65,19 @@ def anomaly_markdown(anomaly):
     return lines
 
 
+def relocks(folder):
+    """One witnessed sequence and the final counts, never inferred from capped samples."""
+    path = folder / 'player.out.txt'
+    lines = []
+    if path.is_file():
+        with path.open(encoding='utf-8', errors='replace') as stream:
+            for line in stream:
+                if ('lift image: F6 totals:' in line or
+                        (not lines and 'lift image: mutex relock sequence (F6)' in line)):
+                    lines.append(line.strip()[:400])
+    return lines
+
+
 def write(folder):
     folder = Path(folder)
     meta = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
@@ -90,6 +103,7 @@ def write(folder):
         report['acceptance'] = play_acceptance.build(
             folder, meta, result, report['anomalies']['runtime_faults'])
         report['close_order'] = play_close.summary(folder)
+        report['relocks'] = relocks(folder)
     # Contact sheets are a separate, separately bounded step (`write_sheets`): decoding many
     # captures must never fail or delay the verdict (S1: 144 captures exceeded 60 s).
     report['sheets_status'] = 'pending'
@@ -100,6 +114,7 @@ def write(folder):
              '- ran %s s, steps %s/%s' %
              (result['seconds'], result['steps_done'], result['steps'])]
     if lift:
+        lines += ['- ' + line for line in report['relocks']]
         lines += ['- host SHA-256 `%s`; image SHA-256 `%s`, unchanged after: %s' % (
                       meta['host_sha256'], meta['image_sha256'], result.get('image_unchanged')),
                   '- error: %s; end: %s; closed: %s' % (result.get('step_error'),

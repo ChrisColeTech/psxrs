@@ -57,6 +57,10 @@ fn probing() -> bool {
     std::env::var_os("PSXRS_LIFT_PROBE").is_some()
 }
 
+#[cfg(windows)]
+#[path = "runner_relock.rs"]
+mod relock;
+
 /// A run that does not continue, or is traced, never sets the index, and an ended run's thread
 /// stops before it. The index is taken from the import's target, so both bases must agree.
 #[test]

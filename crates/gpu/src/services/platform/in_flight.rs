@@ -2,8 +2,8 @@
 //! each pipeline a command buffer binds is noted with its program (a draw's two modules, a
 //! dispatch's module key and guest program), in a short ring per command buffer; a submission
 //! moves its buffer's ring into the last few submissions. On `ERROR_DEVICE_LOST` the device
-//! fault report is followed by these submissions, oldest first, each marked finished or not.
-//! No printing, no waits and no syncs before a loss: one lock and a few words per binding.
+//! fault report is followed by these submissions, oldest first, each marked by poll readiness.
+//! Normally one lock and a few words per binding. Optional details: `in_flight_probe.rs`.
 
 use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
@@ -17,6 +17,8 @@ use crate::services::completion::Done;
 #[path = "in_flight_report.rs"]
 mod report;
 pub(super) use report::lost;
+#[path = "in_flight_probe.rs"]
+pub(super) mod probe;
 
 #[cfg(test)]
 #[path = "tests/in_flight.rs"]
@@ -43,15 +45,16 @@ pub(crate) enum Work {
 struct Binding {
     work: Work,
     pipeline: u64,
-    /// A dispatch's module key; none for a draw.
+    /// A dispatch's module key or a draw's vertex module.
     key: u64,
-    /// A dispatch's guest program, as the dispatch trace names it; none for a draw.
+    /// A dispatch's guest program or a draw's pixel module.
     program: u64,
     groups: [u32; 3],
 }
 
 #[derive(Default)]
 struct Recording {
+    probe: Option<Box<probe::Trace>>,
     /// The last bindings, each with the times it was bound in a row.
     bindings: VecDeque<(Binding, u32)>,
     total: u64,
@@ -65,7 +68,7 @@ struct Submission {
     queued: Option<u64>,
     buffer: u64,
     recording: Recording,
-    done: Done,
+    done: Option<Done>,
 }
 
 #[derive(Default)]
@@ -138,7 +141,7 @@ pub(crate) fn bound(
         program,
         groups,
     };
-    with(|state| state.open.entry(buffer.as_raw()).or_default().add(binding));
+    with(|state| state.bind(buffer.as_raw(), binding));
 }
 
 impl Recording {
@@ -158,13 +161,16 @@ impl Recording {
     }
 }
 
-/// `buffer` was submitted, finished when `done` is: its bindings since the last submission
-/// become this submission's. The oldest kept ones the device has finished are let go.
-pub(crate) fn sent(buffer: vk::CommandBuffer, done: &Done) {
+/// Keep the last 24 snapshots without polling or retaining fence owners in probe mode.
+/// Otherwise prune poll-ready history as before. This never retires actual owners.
+pub(super) fn sent(buffer: vk::CommandBuffer, done: &Done, proof: probe::Proof) {
     with(|state| {
-        let recording = state.open.remove(&buffer.as_raw()).unwrap_or_default();
+        let mut recording = state.open.remove(&buffer.as_raw()).unwrap_or_default();
+        let done = proof.is_none().then(|| done.clone());
+        recording.arm(proof);
         state.numbered += 1;
-        while state.sent.front().is_some_and(|it| it.done.is_done()) {
+        let ready = |it: &Submission| it.done.as_ref().is_some_and(Done::is_done);
+        while state.sent.front().is_some_and(ready) {
             state.sent.pop_front();
         }
         if state.sent.len() == KEPT_SUBMISSIONS {
@@ -175,7 +181,7 @@ pub(crate) fn sent(buffer: vk::CommandBuffer, done: &Done) {
             queued: None,
             buffer: buffer.as_raw(),
             recording,
-            done: done.clone(),
+            done,
         });
     });
 }

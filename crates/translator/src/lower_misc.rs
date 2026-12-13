@@ -50,6 +50,14 @@ pub fn lower(i: &Instruction) -> Result<Lowered, TranslateError> {
         }
         _ => return Ok(trap(i)),
     };
+    // Pure guest waits can loop without making an import. At a clock read or
+    // spin hint no host lock is held by the instruction and no write is pending.
+    if matches!(
+        i.mnemonic(),
+        Mnemonic::Rdtsc | Mnemonic::Rdtscp | Mnemonic::Pause
+    ) {
+        return Ok(Lowered::Code(format!("if(lx_cancel_poll(c))return;{code}")));
+    }
     Ok(Lowered::Code(code))
 }
 

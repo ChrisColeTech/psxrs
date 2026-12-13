@@ -35,8 +35,17 @@ pub(super) fn poll(hwnd: HWND, state: &mut State<'_>) -> bool {
         }
         Ok(false) if started.elapsed() < Duration::from_secs(words::CLOSE_SECONDS) => {}
         result => {
-            let error = result.err().unwrap_or_else(|| words::CLOSE_TIMEOUT.into());
-            note(state, &format!("{}: {error}", words::CLOSE_FAILED));
+            let error = result.err().map_or_else(
+                || {
+                    format!(
+                        "fatal: {} timed out after {} s",
+                        state.host.close_waiting_on(),
+                        words::CLOSE_SECONDS
+                    )
+                },
+                |error| format!("{}: {error}", words::CLOSE_FAILED),
+            );
+            note(state, &error);
             // Never invalidate a surface still in use. The player's job ends its guest too.
             std::process::abort();
         }
