@@ -1298,3 +1298,47 @@ or guest frame, or renew on a stale or late reply. Keep discovery,
 unsupervised runs and movement polling unchanged. Focused Python
 tests first: actual commands, timing, stall and failure controls;
 full play suite after lead release. No launch, relink or build.
+
+#### 05:58 — capture-boundary correction `034900c4` (plan `d00ea2d4`)
+
+The strict guard now supplies the remaining status budget only
+when 0 < time left ≤ 1 s; expired means stop. `QuietRun.capture`
+does one synchronous `status` before requesting the shot in that
+case, on the existing command thread. Recheck the overall last-second
+exclusion after the call. Record the fresh frame for shot metadata;
+only the original guard's validated, increasing `accepted_presents`
+received before expiry renews its 4 s clock. No guard lock across
+the exchange, timer suspension, new reader or movement observer.
+Discovery opts out and keeps its existing pipeline rules.
+
+**Replay.** Offline `py -` 51232 (30 s, 0) read saved `steps.jsonl`
+action timestamps. Retry1 intro was the sole shot, 0.12 s left.
+Neither `005157-retire-looks` nor `003443-retire-coverage` would
+trigger at any of 32 shot starts each (minimum 2.79/2.81 s left).
+Those are rounded log timestamps, not new game runs. The replay
+feeds 474 at 19.27, 488 at 19.53, still 488 at 23.16. At 23.41:
+
+- Before: `capture captures\001-intro.png` → watchdog tick at
+  23.54 → `quit`, even in the recovery fixture.
+- After: `status` (120 ms budget) → hypothetical 494 at 23.44 →
+  `capture captures\001-intro.png` (4 s command cap); tick 23.54
+  passes, shot returns 23.97. Deadline 27.44, not 27.97.
+- Same guest frame 493 but still 488 presents: `status` → `capture`
+  → `quit` during capture, deadline remains 23.53. Missing, invalid,
+  stopped, decreasing, timed out or at/after deadline: `status` →
+  `quit`, no shot. Already expired: `quit` only. Real watchdog
+  thread can quit during a blocked status, and cannot be revived.
+  No extra poll with recent progress, ordinary runs or discovery.
+
+**Gates**, `PYTHONDONTWRITEBYTECODE=1`, shell → py, no GPU.
+`py -m unittest discover -s scripts -p test_play_supervise.py -k intro`
+71124→70816 red (30 s, 1; original missed status; repeated subtests
+also exposed fixture shot numbering, reset per case). Without filter
+67876→71632 14 passed, final 77132→73156 17 passed (30 s, 0).
+After lead release `py -m unittest discover -s scripts -p test_play_*.py`
+66696→62556 **137 passed** (60 s, 0). Diff check clean. Retained
+A/B, B package host, runner, image, manifest, pipeline and 6311-file
+aggregate match prior pins. No Rust build, relink or gameplay.
+The player's actual response within 120 ms is unknown. Recommend
+fresh strict B qualification on 02 after review, same pins and
+power/session controls; do not assume it will clear the intro.
