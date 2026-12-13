@@ -554,3 +554,261 @@ Require ≥30 shared flips and robust same-buffer GPU/Running joins before
 ranking. If the repeat-specific removable envelope plus uncertainty falls
 below 2 ms/flip, reject lease sharing; if dominated by mandatory work,
 target that measured path separately. No speed or ownership verdict here.
+
+## Timed preparation — external observer first (`9d31140d`)
+
+**Replace the observer-age cutoff.** Read-only replay before code,
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -`, exit 0: 42866
+origins/rates, 42873 six-second stress, 42874 revised decision. No launch.
+R1 and counts map origins from S were respectively CSV epoch +4.049–4.106
+and +4.188–4.200 ms. Use CSV Unix origin with ±25 ms slack, not profiler
+or supervisor spawn. `c` = elapsed since CSV epoch at 031 reply. Online
+bracket the flushed successful capture event by previous empty read and
+current read (monotonic and Unix pairs), include poll lag and clock error
+using earlier c for start, later c for end. Reject clock jumps, missing
+CSV/landmark or stale observations. `d` = maximum delay from earliest
+reply observation bound to proposed launch including PID recheck. Recompute
+immediately before attachment. Require existing safety checks, confirmed
+031 file/reply, recent connected forward guest pad, advancing status,
+present and CSV, no recovery, live verified PID/parent/command, one attempt.
+
+From 031 reply to first common trace data: STEADY 2.403 s and R1 3.186 s
+(trace epoch after 2.008/2.751 s plus first player data ~0.395/0.435 s).
+Use **3.50 s plus d** as startup allowance. Two samples, not a guarantee.
+032 was finished by +3.491 and 033 requested after +6.505. Forecast only
+the interior after 032, allowing [3.60,6.30] relative to 031. Six seconds
+truncated conservatively at +5.95 predicts only 28 R1 flips. Propose
+**one 8 s** trace instead. Window **342:24:240**, no waits for activation.
+
+```
+L = max(3.60, 342.025 - c, d + 3.50)
+U = min(6.30, 365.975 - c, 7.95)
+p = max(0.075, nearest-rank p95 of full CSV intervals in prior 3 s)
+n = max(0, floor((U-L)/p) - 1)
+```
+
+Require ≥30 recent intervals and **n ≥30**, reserving boundary alignment.
+At launch use conservative bounds as above; for replay c from result
+spawn + exact capture reply − CSV origin and d=100 ms. R1 c=345.9777,
+p=78.762 ms, n=33, actual CSV 8314–8349 **36** whole inside forecast;
+counts c=352.2513, p=75 ms, n=35, actual 7837–7873 **37**. Both admit.
+Only R1 has actual trace data. At 250 ms lag still 31/33; 4 s startup
+would reject both (26/28). Synthetic c=337/338.4/359.8/361/367 s at
+80 ms predicts 14/32/31/16/0: reject, admit, admit, reject, reject.
+95 ms at c=350 rejects (27). Never substitute predictions for post-run
+≥30 actual capture-free, build-free moving intervals inside all streams.
+
+Density cross-check (read-only PID 44880 exit 0): 215/222 complete
+intervals inside CSV +344.025…359.975 in the two records. Use the higher
+expected timed rows/full interval, 5914.514, divided by the recent mean
+period, floored at 79476.28 rows/s. At prior means 72.975/71.793 ms,
+including the 25% reserve, ~2.432M/2.472M rows. Both still admit.
+
+**External decision for the supervisor** (no harness edit). Poll complete
+flushed lines, taking paired Unix/monotonic times just before each read.
+`early` is the last such read without the 031 completion; `late` the
+first with it, widened to include read completion. `now` is fresh after
+ownership/file recheck. Reject stale pad, ceased advance, late release,
+missed poll, time jump or any failed safety check first. `periods` are
+seconds, consecutive whole completed intervals ending in the last three
+seconds before the event, using the live CSV. Do not wait for a better
+forecast. Freeze the decision inputs in the observer log. No trace on
+failure, and no second decision.
+
+```python
+def admit(early, late, now, csv_unix, periods):
+    # Tuples are (unix, monotonic); time.monotonic uses the observer's clock.
+    if len(periods) < 30 or min(periods) <= 0:
+        return False
+    if not early[1] <= late[1] <= now[1]:
+        return False
+    if any(abs((u - early[0]) - (m - early[1])) > .005 for u, m in [late, now]):
+        return False
+    p = max(.075, sorted(periods)[math.ceil(.95 * len(periods)) - 1])
+    lag = now[1] - early[1]
+    left = max(3.60, 342.025 - (early[0] - csv_unix), lag + 3.50)
+    right = min(6.30, 365.975 - (late[0] - csv_unix), 7.95)
+    rate = max(79476.28, 5914.514 * len(periods) / sum(periods))
+    return math.floor((right - left) / p) - 1 >= 30 and 30 * rate <= 2621440
+```
+
+Final combined predicate replay, read-only 44915 exit 0: with a simulated
+poll bracket −50/+10 ms around the logged reply, both recordings admit
+at 100 and 250 ms total lag, both reject at 750 ms. Synthetic 40 ms poll
+width and 100 ms lag reproduced all five early/late outcomes above.
+95 ms period rejected for coverage and 60 ms for capacity.
+
+### Implemented timed mode
+
+Mac `PSXRS_DIAG_RECORDER_RESOURCES=timed` with a valid map selects
+`recorder-map-v3-timed ns`. Only `platform/render` changes:
+`recorder_map{,_events}.rs`, `recorder_resources.rs`, new
+`recorder_resources_{timing,measure}.rs`, `objects.rs`, `sets.rs`,
+`tests/recorder_resources_controls.rs` and new
+`tests/recorder_resources_timing.rs`. No `record.rs` edit needed.
+One seed per timed window from a randomized hasher. At recorder entry
+increment a one-based serial for **every mapped queued job**, then take
+the low byte of `DefaultHasher` over `write_u64(seed)` followed by
+`write_u64(serial)` before seeing the request or its result. Replay with
+the same toolchain. Bytes 32–255 are unsampled; 0–31 each choose one
+specific occurrence. No dependence on slot value or predecessor hit.
+
+Ordinary stage fill uses a statically dispatched no-op; Mac checks the
+existing configuration once per build, with no configuration initialization,
+allocation, TLS access or extra clocks when timed mode is off. No per-slot
+TLS fetches. A timed 2+14 job takes its single armed choice before both
+stages. An eligible callback records two elapsed ns readings from the
+map origin and publishes only scalar timestamps after the end reading.
+No TLS borrow spans an operation. Missing operations are explicit; failed
+jobs still emit X, outstanding choices clear at job end. B/E may occur
+between filling and D, so resetting adjacency there does not destroy a
+pending timing. No new waits, retained owners, driver requests or guest
+reads. Existing binding order, fallible returns and fresh writes remain.
+
+`git diff 86346ac0 7d258992 -- crates/gpu/src/services/platform/render/{objects,sets}.rs`
+piped to `git apply --check -` passed against this working diff. The stage
+dispatch replaces only the post-allocation loop; the checked demand and
+`Writes::new`/`Writes::stage` seams are separate. Current 188/199 lines;
+isolated scratch deltas +10/+1 fit 198/200. No descriptor scratch, Windows
+specific files, Sources/Kept, watch, submission or retirement edits. This
+is a textual compatibility check, not a combined or Windows build.
+
+### Decode and estimate
+
+v1 and counts-only keep their headers and rows. In v3, selected 2+14 D
+has adjacent R then **one T** in the same pass/batch. The previous R's
+optional T is transparent to adjacency. T payload is
+`[serial, seed, ticket, part, ordinal, numerator, denominator, start, end, valid]`.
+Probability **1/256 per occurrence**, 1/8 per job for selection. Ordinal
+is zero-based within operation kind in vertex then pixel fill order,
+not binding number. `valid=0` means selected but missing, never zero cost.
+
+| Ticket | Part | Measured operation |
+|---|---:|---|
+| 0–4 | 1 | Existing `Phase::Textures` wrapper including mandatory `Textures::image` |
+| 5–9 | 2 | `shown_view` + `sampled_view`, including resolution/returned owner |
+| 10–14 | 3 | Push existing view and image owners together, including vector growth |
+| 15–17 | 4 | `held.samplers.get`, including effective key and returned owner |
+| 18–20 | 5 | Push existing sampler owner |
+| 21–22 | 6 | Vertex/pixel `update_descriptor_sets` call alone inside sealed callback |
+| 23–29 | 7 | Guest buffer resolution only, excluding subsequent pushes |
+| 30, 31 | 0 | Empty clock pair immediately before first image / first update respectively |
+
+Match only actual R variants, never infer unsupported ordinals. Owner pushes
+do not time the Arc operations inside mandatory lookup or later destruction.
+Driver update excludes pointer assembly, pool allocation and info fill.
+No timing for Words, pipeline take, other setup or missing variants; leave
+unmeasured residuals unknown. For each class, same R cohort and interval
+mask, **sum observed clipped ns ×256 / selected flip count** for total
+work per flip over its occurrences. Do not multiply again by slot count.
+For per-draw estimates divide weighted sum by all eligible draws. Report
+empty tickets separately, per-point quantization and distribution; show
+raw and sensitivity to per-occurrence empty cost, not an automatic credit.
+Report missing, off-shape, sampled and matched counts; reject missing
+expected operations in the ordinary 2+14 cohort. Validate monotonic
+containment `entered ≤ start ≤ end ≤ commands start`, serial replay,
+admission, no overflows and D/R/T order. Mark partial edges unknown.
+
+For each sampled interval intersect with proven backlog and separately
+the executing buffer's incoming all-depth GPU gap using **new** calibration.
+Also give the whole D envelope, allowing direct counts vs timed comparison.
+No sum of overlapping job, worker, clock and driver spans. Report adjacent
+flip block uncertainty, totals with/without large outliers, empty-control
+and alignment sensitivity. Nominally at 1191 all-eight pairs/flip ×30,
+~140 observations per ticket **before** overlap restrictions. Running
+samples are independent points, potentially very few in short brackets;
+do not turn profiler weights into CPU durations. Reject attribution if
+grouping, observer cost, tails, missing coverage or uncertainty swamp the
+effect. Keep the 2 ms/flip removable-work screen and later 1 ms/flip wall
+gate separate. No cache or sharing decision from lookup times alone.
+
+### CPU gates — 2026-12-13
+
+Sequential, 600 s each, `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val`,
+no device/dump flags. Cargo PID / launch load 1,5,15 / result:
+
+* `cargo test --locked -p gpu --lib recorder_` 42932 / 2.69,2.45,3.00 /
+  0, 13/13. Added release-only dispatch control next.
+* `cargo test --release --locked -p gpu --lib recorder_ -- --nocapture --test-threads=1`
+  42960 / 3.48,2.77,3.09 / 0, 15/15.
+* `cargo test --locked -p gpu` 42975 / 3.77,2.87,3.11 / 0,
+  8267 passed, 0 failed, 43 ignored across 143 summaries with repeats
+  and guards, library 857/0/3.
+* `cargo fmt --all --check` 44660 / 9.79,5.47,4.13 / 1, one import
+  order corrected; 44712 / 11.61,6.41,4.52 / 0.
+* `cargo clippy --locked -p gpu --all-targets -- -D warnings` 44732 /
+  11.71,6.71,4.66 / 0.
+* `cargo build --release --locked -p cli --bin psxrs-build` 44883 /
+  10.81,7.07,4.87 / 0, 13.62 s. Mach-O arm64 release SHA-256
+  `594e6225b79e73a8f023166454baad4a7dab79199737e007e4a1647bd97f49e6`.
+  PIDs gone. Existing ledger edit belongs to lead.
+
+New diagnostic, no pre-existing product failure. Exhausted 256 tickets,
+checked operation count/order vs no-op, selected ordinal containment and
+both empty controls, missing/abandoned/error and nested access, unchanged
+stand-in owner counts, reproducible schedule independent of earlier results,
+v3 R equality to counts, loss precisely at T. Prior v1 and counts controls
+still pass. Release 3 warm + 18 rotated 8192-draw stand-in callback rounds,
+21513/172032 sampled. Min/upper-middle/max ns/draw static 4.76/5.16/5.43,
+off gate 4.75/5.17/5.43, sparse with selection and collection
+26.76/29.03/30.93. Empty stage arguments at the off gate; identical
+black-box operation walk. Separate map callback upper middles D/v1/counts
+56.60/55.06/421.40 ns. These controls do not measure real object creation,
+per-binding code generation effects, a driver call or gameplay overhead.
+
+### Proposed timed grant only — not run
+
+One M2 Ultra warm `lift` allocation, 720 s + 60 s cleanup. No rebuild.
+Check release hash above, same `9d43da74…` v2 image, `f91cd39a…` manifest,
+`ca22418e…` ICD and `4b720b6d…` driver. Verify free before/under exclusive
+`psxrs/build/gpu.lock`; clone only original `638a9299…b536` seed via APFS
+to new `build/flmac-resources-timed`, verify before and after exchange,
+restore original inode/hash on every exit, keep used clone separate.
+Own supervisor, one harness/control issuer, player/writer and at most one
+profiler. Same FLMAC-CAPTURE independent status, capture recovery, progress,
+fault and close deadlines as counts. No inherited pixel selector, serial
+diagnostics, manual capture retry, relaunch or extra profiler. Record
+times, PIDs, load, RSS, route, warnings, tails, G40, all exits. Stop on
+unsafe ambiguity, unexpected failure, hang, loss, reset or freeze. Socket
+quit via harness, verify PIDs gone and restoration before serial exports.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 \
+  --source /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-resources-timed \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1 \
+  --env 'PSXRS_DIAG_RECORDER_MAP=342:24:240:{run}/recorder.map' \
+  --env PSXRS_DIAG_RECORDER_RESOURCES=timed \
+  --env 'PSXRS_DIAG_DRAW_RECORD={run}/pixel-metadata'
+```
+
+Use `admit` above after verified 031, not absolute observer time. `RUN`
+is the fresh absolute run path. 180 s outer including profiler finalize.
+After exit, serial 180 s each, verify run 1 TOC and schemas before tables;
+read-only `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -` analysis
+120 s each. Refit P/E to recorder Encoding and hold out odd batches;
+require unique mapping at both clock bounds, ≥95% family adjacency and
+exposure coverage, ≥30 actually shared whole moving capture-free intervals
+with no counted builds. Report every missing/unmapped cohort. No retry.
+
+```sh
+T="$RUN/recorder.trace"
+xcrun xctrace record --template 'Metal System Trace' --instrument 'Time Profiler' \
+  --attach "$PLAYER_PID" --time-limit 8s --output "$T" --no-prompt
+xcrun xctrace export --input "$T" --toc --output "$RUN/toc.xml"
+xcrun xctrace export --input "$T" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="metal-gpu-intervals"]' --output "$RUN/gpu.xml"
+xcrun xctrace export --input "$T" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="metal-application-encoders-list"]' --output "$RUN/encoders.xml"
+xcrun xctrace export --input "$T" --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' --output "$RUN/cpu.xml"
+```
+
+240 MiB = 2,621,440 rows at 96 bytes, 109,227/s. Add R where missing
+and expected one T per eight 2+14 jobs: R1/counts 79,476/78,358 rows/s.
+Reserve 25% over the higher estimate → 2,384,289 rows; reject projections
+over cap (synthetic 90k/s → 2.70M). Re-evaluate against observed flip rate
+and historical rows/flip before attach. The map isn't live-readable;
+growth can exceed estimates. Require intact footer, zero loss and full
+actual coverage. Late/missing evidence means skip, no retry.

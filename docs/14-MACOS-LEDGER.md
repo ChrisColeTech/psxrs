@@ -204,6 +204,32 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-RESOURCES timed live**: preflight passed on both historical cuts;
+13 debug, 15 release, 8267 GPU crate CPU tests passed. Same agent, exact
+commands in FLMAC-RESOURCES.md “Proposed timed grant only” on `594e6225…`.
+One M2 Ultra lift, 720 s + 60 s cleanup; supervisor, harness, player and
+one conditional 8 s Metal/CPU attachment (180 s outer) only. Use validated
+031 admission predicate and 342:24:240 map. Record PIDs/load, lock, G40,
+misses and seed restoration. Stop on ambiguity, hang, loss, reset or freeze;
+no retries. After exit serial exports 180 s each, offline analysis 120 s each.
+
+**FLMAC-RESOURCES timed preparation**: same agent at `9d31140d`.
+CPU only. First replay the attachment decision offline on R1 and counts
+timestamps, including startup margin, map capacity and minimum usable
+intervals. Separate mandatory work, sampled resources, descriptor updates
+and empty control. Record PIDs and evidence in FLMAC-RESOURCES.md.
+Sequential 600 s gates; no live trace, GPU or game grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib recorder_
+cargo test --release --locked -p gpu --lib recorder_ -- --nocapture --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-RESOURCES counts closed**: supervisor 42495 exit 0, harness 42499
 exit 1 (14 warnings + recovered intro capture), player 42500 exit 0, G40 true.
 All gone, no lock. Lead independently counted 98,851 all-eight matches,

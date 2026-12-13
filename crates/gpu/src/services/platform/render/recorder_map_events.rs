@@ -162,12 +162,7 @@ impl Map {
     }
 
     pub(super) fn write(&self, mut out: impl Write) -> io::Result<()> {
-        let version = if self.counts.is_some() {
-            "v2-counts"
-        } else {
-            "v1"
-        };
-        writeln!(out, "recorder-map-{version} ns")?;
+        writeln!(out, "recorder-map-{} ns", self.version())?;
         for Row(kind, batch, pass, data) in &self.rows {
             writeln!(out, "{kind} {batch} {pass} {data:?}")?;
         }

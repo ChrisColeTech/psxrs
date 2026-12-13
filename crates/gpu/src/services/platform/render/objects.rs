@@ -121,9 +121,7 @@ impl DrawObjects {
             tables: Vec::new(),
             table_targets: Vec::new(),
         };
-        for (index, stage) in stages.into_iter().flatten().enumerate() {
-            objects.stage_set(stage, objects.sets[index], targets, held, stored)?;
-        }
+        objects.fill_stages(stages, targets, held, stored)?;
         let views = &mut objects.views;
         objects.attachments = super::attachments::level_views(request, targets, views)?;
         for stream in &request.streams {
