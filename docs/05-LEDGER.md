@@ -18,6 +18,19 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-SOURCE — X9 lift CPU diagnostic
+
+Retained Windows implementer in `D:\Projects\psxrs-fl60-save`, now
+`wave-fl60-source` from `5ba472ec`. Prior report `b9445139` remains
+on `wave-fl60-save-verify`. Lead reproduced 1,440 vs 1,189,929 program
+bytes/flip in whole intervals 160.17–164.17 and 164.17–169.17 of scout,
+no builds. `Kept::add` scans the map above capacity; frequency and cost
+unproven. Own GPU renderer source-miss classification and Kept observer
+only, no cache policy change. CPU only: `cargo test --locked -p gpu`,
+`cargo fmt -p gpu --check`, `cargo clippy --locked -p gpu --all-targets
+-- -D warnings`, `cargo test --locked -p cli --test style`, 1200 s each.
+No device, dump, package, relink or game grant.
+
 ### W-FL60-SAVE-VERIFY — Windows lift movement scout, Dec 13
 
 **Closed** `58e18bfa`, `20261213-155303-restore-scout-01`. Python
