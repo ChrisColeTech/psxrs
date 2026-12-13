@@ -1,14 +1,18 @@
-//! Miss-only diagnostics. Each map owns its clock, recent victims and sparse buckets.
-//! No clocks on hits, guest data in the report or logging while rebuilding a source.
+//! Miss diagnostics and optional Draw policy validation. No hit clocks or guest data output.
 
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::AtomicBool;
+#[cfg(test)]
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::{Error, GuestAccess, Source, Store, rebuild};
-use crate::constants::prepare::{SOURCE_BUCKET_MS, SOURCE_BUCKETS, SOURCE_MISS_ENV, SOURCE_RECENT};
+use crate::constants::prepare::{SOURCE_BUCKET_MS, SOURCE_BUCKETS, SOURCE_RECENT};
+
+#[path = "draw_replay_source.rs"]
+mod draw_replay;
 
 #[derive(Debug)]
 pub(in crate::services::renderer) enum Kind {
@@ -52,6 +56,7 @@ pub(in crate::services::renderer) struct Trace {
     rows: Vec<Row>,
     recent: VecDeque<u64>,
     dropped: u64,
+    replay: Option<Box<draw_replay::Replay>>,
 }
 
 fn unix_ns() -> u128 {
@@ -60,26 +65,6 @@ fn unix_ns() -> u128 {
 }
 
 impl Trace {
-    pub(super) fn configured(kind: Kind) -> Option<Box<Self>> {
-        Self::selected(kind, std::env::var(SOURCE_MISS_ENV).ok().as_deref())
-    }
-
-    pub(crate) fn selected(kind: Kind, setting: Option<&str>) -> Option<Box<Self>> {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        (setting == Some("1")).then(|| {
-            Box::new(Self {
-                closed: None,
-                kind,
-                id: NEXT.fetch_add(1, Ordering::Relaxed),
-                origin: Instant::now(),
-                unix_ns: unix_ns(),
-                rows: Vec::with_capacity(SOURCE_BUCKETS),
-                recent: VecDeque::with_capacity(SOURCE_RECENT),
-                dropped: 0,
-            })
-        })
-    }
-
     /// Assign the entire miss to its completion bucket, retaining its outer edges.
     fn row(&mut self, first: Duration, last: Duration) -> Option<&mut Row> {
         let bucket = last.as_millis() / u128::from(SOURCE_BUCKET_MS);
@@ -117,6 +102,9 @@ impl Trace {
         });
         let end = Instant::now();
         let inserted = result.is_ok();
+        if let Some(replay) = &mut self.replay {
+            replay.made(address, reason, inserted, bytes, victim.map(|v| v.0));
+        }
         // Check before recording this insertion's eviction, even at capacity zero.
         let quick = inserted && reason == Reason::Absent && self.recent.contains(&address);
         let expired = victim.is_some() && self.recent.len() == SOURCE_RECENT;
@@ -186,7 +174,8 @@ impl Trace {
             "source-miss end map={id} rows={} dropped={} elapsed_ns={elapsed} unix_ns={end}",
             self.rows.len(),
             self.dropped
-        )
+        )?;
+        self.write_replay(out)
     }
 
     pub(in crate::services::renderer) fn finish_time() -> (Instant, u128) {

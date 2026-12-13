@@ -131,5 +131,8 @@ impl Drop for Trace {
 }
 
 #[cfg(test)]
+#[path = "tests/draw_replay_close.rs"]
+mod draw_replay_close;
+#[cfg(test)]
 #[path = "tests/source_close.rs"]
 mod tests;
