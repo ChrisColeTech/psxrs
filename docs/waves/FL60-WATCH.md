@@ -225,3 +225,89 @@ then only if both qualify `watch-a1/b1/a2/b2` sequentially on 04.
 Require matched camera, 027/028 movement prompt, 029/030 translation
 and Circle, independent 031/032 neon gate, clean exits and GPU health.
 If 02 misses, stop and test feedback correction offline on saved views.
+
+### 22:37 — revised route qualified; 04 A1 device loss before gameplay
+
+`py -m unittest discover -s scripts -p test_play_fl60.py` red 74204
+missing correction; `-p test_play_*.py` green 73872→62788 130 tests,
+60 s. Route frozen at `4bf0572e`. Commands as above, one relink
+(1800 s, 0) immediately before each launch, same pinned A/B host,
+image and corresponding 697332C4…/67C4B47A… manifest SHA256 as
+check-a/b. Strict supervisor, bytecode off, no discovery, frames ahead
+off, no diagnostics, no heavy overlap. All runs read 3888 modules,
+909 graphics and 322 wave pipelines. Prefix `build/play/20261212-`.
+All listed PIDs gone after their run. Hash pairs below player.out.txt,
+report.json. Local `py build/play/fl60-review.py lift-a/lift-b`
+59536/73824, `py -` 69380/65744/38868 offline review, exits 0.
+
+* `222021-watch-lift-a` 02 +1.4 s confirmed. Relink 74164→54180,
+  74500→71848→64612→56972→55124 (+46820), HWND 23397904
+  PrintWindow 30400/73316/73392. 407.4 s, CPU 5–24%, F6 8888/0,
+  detach +44 ms, destroyed +149 ms, 02 idle 67 MiB. Front LUp
+  363.76–375.75; Circle+LUp 386.92–398.89.
+
+      0AD5D1FF60A42C75ED0ADDB0E3BB2C8725B8598EEB7DE54924DEDD75793EB42A
+      6E51D7C3ED3A4BF7B8B80980F295A51493BCE987F7957B2A9D378E64F6EC0806
+
+* `222804-watch-lift-b` 02 +1.4 s confirmed. Relink 72880→74336,
+  61856→73492→74648→70960→69436 (+47112), HWND 37750370
+  PrintWindow 72772/69992/70092. 408.0 s, CPU 9–24%, F6 8949/0,
+  detach +34 ms, destroyed +128 ms, 02 idle 48 MiB. Front LUp
+  364.12–376.12; Circle+LUp 387.51–399.50.
+
+      5496E443641A5A50D011E89FA80F3F6F6192A69D33907A0718B47836A5BB1EDE
+      297C464A2D1C13C13B773D4D875C6AC726D78F17E3EA6521CDA9B76602437DE1
+
+02 both 58/58, 32 shots, harness/player/runtime 0, no leaks or
+153/4101, both GPU codes 0, Chrome 32428/35696. Right neutral,
+releases confirmed. Game and owned views in legs.jpg: stable officer,
+booth, left-stick prompt 024–028, small horizontal framing offset
+between arms but no dwell drift. Past booth to Circle 029–030 then
+green canoe rack and ESCAPE DOCKS 031–032. No aiming miss. Both
+252 wave keys given; no new wave records or in-window creates.
+
+02 qualification diagnostics only; same capture-free 2–11 s selector.
+Guest p50/p95/p99 ms, aggregate shown counts (no per-present timestamps).
+All intervals over 16.67 ms. No complete 10 s command group inside a
+hold, so no attribution of adjacent group timers to these samples.
+
+| Check | harness s | guest n | p50/p95/p99 | shown Δ/s | descriptor MB/flip | reads / read looks / programs / batch waits ms |
+|---|---|---:|---|---|---:|---|
+| A walk |365.83–374.83|159|56.89/60.08/70.93|127/7.1|1.441|26.36/20.64/18.72/5.42|
+| B walk |366.19–375.19|161|56.16/59.38/61.96|128/7.1|1.408|25.96/17.96/17.28/5.79|
+| A neon |388.99–397.99|72|113.72/206.99/268.75|56/7.2|2.046|35.60/26.27/33.90/9.61|
+| B neon |389.58–398.58|72|113.96/213.56/267.05|55/7.2|2.069|35.77/22.93/33.62/9.36|
+
+#### Safety stop — 04 baseline A1
+
+`223551-watch-a1`, host A **before** flat spans. Relink 69564→21132,
+16656→71000→59736→67084→43856 (+65104), 04 confirmed +1.5 s.
+CPU 5–13%, 04 4347 MiB 7% at start, 7440 MiB 60% at 20.4 s;
+concurrent desktop PIDs in `target/watch-a1.out`. 2/58, 32.3 s,
+intro capture acknowledged 24.55, Cross 24.61, accepted 718 from
+24.92 through 28.16. No movement or PrintWindow stage reached.
+Device lost stop +28.2 s, quit acknowledged, harness 1/player
+3221226505. Detach failed on presentation retirement -4 +32 ms,
+fatal +138 ms. Not a worker timeout. SHA256 player/report/lift-run:
+
+    A643E0B138444599979A3D8908F3A56AB492305C728AF4B858EB4525A2348718
+    C00AAC2FCD5D967676FB866C92324318E303637BF55FD7B8F6DF7D9B5151FEC9
+    906CF715B7930488AC4C320CBD382570DE39C3EA4F53B69B4AB1ACC33441417A
+
+Windows nvlddmkm 153 records 11794–11796 GPUID 400 Video11,
+Display 4101 11797 recovered 22:36:21, two Application 1001
+LiveKernelEvent 141 reports. Both RTX 5090s 616.92 code 0 and
+responsive, 04 returned to 4324 MiB / 0% / 180 MHz. Package hashes
+rechecked. Evidence preserved. **No retry, B1/A2/B2 not launched.**
+
+`player.out.txt:324+`: Vulkan fence wait -4, IP unknown 0x201756520
+precision 0x10, V#1 0x868020000; command 6 word 3053 not run.
+Queue 16812 ready-or-failed (not completion proof), 16813–16820
+unobserved. 16817 has 68 binds of 929b8015, 16818 d7fe6238 ×4,
+16819 13 binds including alternating 35136/10092/6219/6921/6990/
+5286/13809, 16820 five binds. Same queue pattern as FLWIN-BASE
+13909–10 and 7788–91, not proof of the faulty instruction or submit.
+No watch timing result. Recommend a separate bounded 02 diagnostic
+with immutable flight snapshots and compute-to-draw settlement as
+discriminator before considering another series. Keep settlement off
+in timing; do not mix altered synchronization into these arms.
