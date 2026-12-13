@@ -5,7 +5,7 @@
 use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::{Binding, State, Submission, Work, with};
+use super::{Binding, History, STATE, State, Submission, Work, using};
 
 static REPORTED: AtomicBool = AtomicBool::new(false);
 
@@ -31,10 +31,20 @@ pub(in crate::services::platform) fn lost() {
     }
     let printed = std::thread::Builder::new()
         .name("gpu-lost".into())
-        .spawn(|| eprint!("{}", with(|state| text(state))));
+        .spawn(|| eprint!("{}", snapshot(&STATE)));
     if printed.is_err() {
         eprintln!("in flight at the loss: the report's thread could not be started");
     }
+}
+
+pub(super) fn snapshot(history: &History) -> String {
+    // Clone only the bounded ring. Queue places and bindings are from one instant;
+    // readiness is observed afterwards, without excluding the submit thread.
+    let sent = using(history, |state| state.sent.clone());
+    text(&State {
+        sent,
+        ..State::default()
+    })
 }
 
 pub(super) fn text(state: &State) -> String {

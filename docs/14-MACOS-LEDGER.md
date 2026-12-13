@@ -204,6 +204,26 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-HISTORY-VERIFY**: isolated original `17f90755` baseline plus history
+correction only. Sequential release build (600 s), then one M2 Ultra lift
+verification, 720 s + 60 s cleanup. Agent owns harness, player and bounded
+observer. Ordinary history only. On first sustained lack of progress (10 s
+without flip or verified build progress) or delayed close (5 s), one optional
+`sample "$PLAYER_PID" 3 -file "$RUN/history.sample.txt"` of the verified player
+only, 10 s outer limit, asynchronous to safety checks. Record PIDs and load,
+stop on hang, loss, reset or freeze, no relaunch. Same FLMAC-CAPTURE controls.
+
+```sh
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-history-verify \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-SPECIALIZATION verification closed**: 85838 build 0; 85959 observer 0,
 85960 harness 1 (14 restart warnings), 85961 lift player 0, G40 passed. All
 136 steps and 88 captures completed. Six prior refusals absent, six matching
@@ -247,6 +267,26 @@ VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu --lib \
   compute_lane::tests::device -- --test-threads=1
 VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu \
   --test lane_path_images -- --test-threads=1
+
+**FLMAC-HISTORY verification**: four original CPU failures, 19 focused tests
+green after correction, 7653 passed / 43 ignored in GPU crate. This is a
+demonstrated lock-order defect, not proof of the cause at frame 9117.
+Lead sequential gates (600 s each): `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu`, `cargo fmt --all --check`,
+`cargo clippy --all-targets -- -D warnings`.
+Lead reruns 90530 (7653 passed), 90875 and 90878 exited 0.
+
+**FLMAC-HISTORY**: isolated Mac wave from `ef8570e9`, CPU-only investigation
+of lock order in submission history. Frame 9117 cause unknown. Single agent;
+sequential 600 s per gate; record PIDs, evidence and limitations in
+`docs/waves/FLMAC-HISTORY.md`. Device and game opt-ins unset.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib in_flight
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
 ```
 
 Warm capture replay closed: 82782 observer, 82783 harness exit 1 (14 restart
