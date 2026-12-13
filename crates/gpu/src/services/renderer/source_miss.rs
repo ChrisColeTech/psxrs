@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use super::{Error, GuestAccess, Kept, Source, rebuild};
+use super::{Error, GuestAccess, Source, Store, rebuild};
 use crate::constants::prepare::{SOURCE_BUCKET_MS, SOURCE_BUCKETS, SOURCE_MISS_ENV, SOURCE_RECENT};
 
 #[derive(Debug)]
@@ -101,7 +101,7 @@ impl Trace {
 
     pub(super) fn rebuild<T>(
         &mut self,
-        kept: &mut Kept<u64, Source<T>>,
+        kept: &mut Store<Source<T>>,
         address: u64,
         reason: Reason,
         memory: &dyn GuestAccess,
