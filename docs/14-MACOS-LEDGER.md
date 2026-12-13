@@ -204,6 +204,12 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-LANE-PROOF closed**: observer 87321 exit 0, harness 87322 exit 1
+(14 primitive restart warnings), player 87323 exit 0, G40 passed. All six
+hashes recorded both shapes: 905 records, 12 preloaded acquisitions, 893
+local reuses, no selected builds or refusals. Recording is not per-dispatch
+completion evidence. Booth 14.459 FPS, burst 10.464 FPS; no causal gain claimed.
+
 **FLMAC-LANE-PROOF warm lift**: CPU gates closed, 7300 passed, 41 ignored,
 release `296334cc…`. One M2 Ultra lift run, same agent, harness, player and
 bounded observer, 720 s + 60 s cleanup. Verify lock, PIDs, load, hash selection,
