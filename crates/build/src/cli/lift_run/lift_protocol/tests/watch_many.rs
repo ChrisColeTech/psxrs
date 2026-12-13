@@ -7,6 +7,9 @@ use os::watch::{Stamp, Watched};
 
 use super::super::many::{Look, groups};
 
+#[path = "watch_batches.rs"]
+mod batches;
+
 #[test]
 fn looks_share_a_report_only_when_their_pages_are_close() {
     // Page 2 + GAP + 1 leaves exactly GAP pages after page 2: shared. The next range leaves
