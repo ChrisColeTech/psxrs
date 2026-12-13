@@ -52,15 +52,19 @@ pub(super) fn submit(
         .wait_dst_stage_mask(&parts.stages)
         .signal_semaphores(&parts.signals);
     submit.push(main.push_next(&mut values));
-    if probe::enabled() {
+    let tracing = probe::enabled();
+    if tracing && !buffers.is_empty() {
         probe::entering(buffers, chain, chained, early.is_some(), fence);
     }
     // SAFETY: arrays live through the call, the fence is armed and the queue lock covers it.
     let made = unsafe { device.queue_submit(queue, &submit, fence) };
-    match made {
-        Ok(()) => crate::services::platform::in_flight::submitted(buffers),
-        Err(error) if probe::enabled() => probe::failed(buffers, error),
-        Err(_) => {}
+    if tracing && buffers.is_empty() {
+        probe::replacement(chain, fence, made);
+    }
+    if made.is_ok() {
+        crate::services::platform::in_flight::submitted(buffers);
+    } else if tracing && let Err(error) = made {
+        probe::failed(buffers, error);
     }
     made
 }
@@ -107,10 +111,10 @@ impl Commands {
             timestamps.stop(&self.context.device, self.buffer);
         }
         self.end()?;
-        let done = self.fence.arm()?;
+        let (done, proof) = self.fence.arm()?;
         let serial = self.fence.serial();
         self.pending = Some(done.clone());
-        crate::services::platform::in_flight::sent(self.buffer, &done);
+        crate::services::platform::in_flight::sent(self.buffer, &done, proof);
         let early = self
             .early
             .filter(|_| std::mem::take(&mut self.early_recorded));

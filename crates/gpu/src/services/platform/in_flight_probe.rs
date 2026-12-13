@@ -8,7 +8,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use super::{Recording, State, with};
 use ash::vk::{self, Handle};
 
+#[path = "in_flight_generation.rs"]
+mod generation;
+pub(in crate::services::platform) use generation::{Generation, Proof, replacement};
+
 const DRAWS: usize = 16;
+const LANES: usize = 8;
 pub(super) static MISSED: AtomicU64 = AtomicU64::new(0);
 
 // The queue lock may be held. Never delay submission behind a report or a fence poll.
@@ -29,6 +34,10 @@ pub(in crate::services::platform) fn enabled() -> bool {
 
 #[derive(Default)]
 pub(super) struct Trace {
+    lanes: VecDeque<String>,
+    proof: Proof,
+    group: Proof,
+    replacement: Option<i32>,
     draws: VecDeque<String>,
     attempt: Option<Attempt>,
     draw_wait: Option<bool>,
@@ -52,6 +61,10 @@ impl Recording {
 
     pub(super) fn details(&self, out: &mut String) {
         let Some(trace) = &self.probe else { return };
+        trace.generation_text(out);
+        for lane in &trace.lanes {
+            let _ = writeln!(out, "    {lane}");
+        }
         if let Some(ok) = trace.draw_wait {
             let _ = writeln!(out, "    draw slot wait succeeded: {ok}");
         }
@@ -67,6 +80,22 @@ impl Recording {
             let _ = writeln!(out, "    {draw}");
         }
     }
+}
+
+// Some test crates compile only the queue, without lane dispatches.
+#[allow(dead_code)]
+pub(in crate::services::platform) fn lane(buffer: vk::CommandBuffer, text: String) {
+    let program = super::PROGRAM.with(std::cell::Cell::get);
+    let entry = format!("lane program {program:016x} {text}");
+    note(|state| {
+        if let Some(recording) = state.open.get_mut(&buffer.as_raw()) {
+            let lanes = &mut recording.trace().lanes;
+            if lanes.len() == LANES {
+                lanes.pop_front();
+            }
+            lanes.push_back(entry);
+        }
+    });
 }
 
 impl State {
@@ -98,9 +127,14 @@ impl State {
     }
 
     fn attempted(&mut self, buffers: &[vk::CommandBuffer], attempt: Attempt) {
+        let group = self.group(buffers, attempt);
         for buffer in buffers {
             if let Some(recording) = self.pending(buffer.as_raw()) {
-                recording.trace().attempt = Some(attempt);
+                let trace = recording.trace();
+                trace.attempt = Some(attempt);
+                if Some(buffer) != buffers.last() {
+                    trace.group = group.clone();
+                }
             }
         }
     }

@@ -63,7 +63,7 @@ fn the_report_names_each_submission_its_state_and_its_programs() {
             queued,
             buffer,
             recording,
-            done,
+            done: Some(done),
         };
         state.sent.push_back(submission);
     }

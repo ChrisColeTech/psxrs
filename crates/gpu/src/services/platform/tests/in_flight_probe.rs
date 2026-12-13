@@ -24,7 +24,7 @@ fn send(state: &mut State, serial: u64, owner: &Arc<Generations>) {
         buffer: 7,
         recording,
         queued: None,
-        done: Done::new(owner.clone(), serial),
+        done: Some(Done::new(owner.clone(), serial)),
     });
 }
 
@@ -48,7 +48,7 @@ fn reuse_keeps_the_old_timeline_draws_and_fence_generation() {
     send(&mut state, 1, &owner);
     state.attempted(&buffers, call);
     state.sent[0].queued = Some(1);
-    assert!(!state.sent[0].done.is_done());
+    assert!(!state.sent[0].done.as_ref().unwrap().is_done());
     owner.0.store(1, Ordering::Release);
     state.waited(7, true);
     state.draw(7, 1, "abandoned".into());
@@ -70,7 +70,7 @@ fn reuse_keeps_the_old_timeline_draws_and_fence_generation() {
     assert!(second.contains("21->22") && second.contains("failure Some(-4)"));
     assert!(second.contains("queue unconfirmed") && second.contains("new draw"));
     assert!(!second.contains("old draw") && !second.contains("abandoned"));
-    assert!(!state.sent[1].done.is_done());
+    assert!(!state.sent[1].done.as_ref().unwrap().is_done());
 }
 
 struct Failed;
@@ -91,7 +91,7 @@ fn a_failed_wait_is_ready_but_does_not_prove_a_finished_submission() {
         queued: Some(13909),
         buffer: 7,
         recording: Default::default(),
-        done,
+        done: Some(done),
     });
     let text = report::text(&state);
     assert!(!text.contains(": finished,"), "{text}");

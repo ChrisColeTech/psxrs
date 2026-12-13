@@ -14,7 +14,11 @@ use super::copies::{copy_back, copy_in};
 use super::places::Place;
 use super::{LaneDispatch, LaneRan};
 use crate::model::Error;
+use crate::services::platform::in_flight::probe;
 use crate::services::platform::wave_order::{Order, Touches};
+
+#[path = "wave_lane_coverage.rs"]
+mod coverage;
 
 impl WaveRunner {
     /// Writes `set` for `run` and records it: the batch's command buffer is begun by its first.
@@ -28,6 +32,14 @@ impl WaveRunner {
         let (context, flight) = (Arc::clone(&self.context), Arc::clone(&self.flight));
         let device = &context.device;
         let parts = self.parts()?;
+        coverage::check(
+            run.ranges,
+            places,
+            parts.scratch_bytes(),
+            &context.properties.limits,
+        )
+        // Placement remembers copies before copy_in records them.
+        .inspect_err(|_| parts.kept.clear())?;
         let scratch = parts.scratch.buffer;
         let (mut direct, mut copied) = (0, 0);
         let mut words = run
@@ -42,10 +54,10 @@ impl WaveRunner {
                     before,
                 } => {
                     direct += 1;
-                    let word = range.before.map(|it| it.0 as usize);
-                    let slot = (words.as_mut()).zip(word.filter(|_| *before > 0));
-                    if let Some(slot) = slot.and_then(|((_, it), at)| it.to_mut().get_mut(at)) {
-                        *slot = u32::try_from(*before).unwrap_or(0);
+                    if *before > 0 {
+                        let block = words.as_mut().map(|(_, it)| it.to_mut().as_mut_slice());
+                        coverage::prefix(range, *before, block)
+                            .inspect_err(|_| parts.kept.clear())?;
                     }
                     (*buffer, *offset, *size)
                 }
@@ -118,6 +130,12 @@ impl WaveRunner {
             );
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[]);
             device.cmd_dispatch(command, x, y, z);
+        }
+        if probe::enabled() {
+            probe::lane(
+                command,
+                coverage::describe(run, places, stream.opened, scratch),
+            );
         }
         for image in images.iter_mut() {
             image.after(command);

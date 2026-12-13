@@ -68,7 +68,7 @@ struct Submission {
     queued: Option<u64>,
     buffer: u64,
     recording: Recording,
-    done: Done,
+    done: Option<Done>,
 }
 
 #[derive(Default)]
@@ -161,13 +161,16 @@ impl Recording {
     }
 }
 
-/// `buffer` was submitted, finished when `done` is: its bindings since the last submission
-/// become this submission's. Drop poll-ready history only; this never retires actual owners.
-pub(crate) fn sent(buffer: vk::CommandBuffer, done: &Done) {
+/// Keep the last 24 snapshots without polling or retaining fence owners in probe mode.
+/// Otherwise prune poll-ready history as before. This never retires actual owners.
+pub(super) fn sent(buffer: vk::CommandBuffer, done: &Done, proof: probe::Proof) {
     with(|state| {
-        let recording = state.open.remove(&buffer.as_raw()).unwrap_or_default();
+        let mut recording = state.open.remove(&buffer.as_raw()).unwrap_or_default();
+        let done = proof.is_none().then(|| done.clone());
+        recording.arm(proof);
         state.numbered += 1;
-        while state.sent.front().is_some_and(|it| it.done.is_done()) {
+        let ready = |it: &Submission| it.done.as_ref().is_some_and(Done::is_done);
+        while state.sent.front().is_some_and(ready) {
             state.sent.pop_front();
         }
         if state.sent.len() == KEPT_SUBMISSIONS {
@@ -178,7 +181,7 @@ pub(crate) fn sent(buffer: vk::CommandBuffer, done: &Done) {
             queued: None,
             buffer: buffer.as_raw(),
             recording,
-            done: done.clone(),
+            done,
         });
     });
 }

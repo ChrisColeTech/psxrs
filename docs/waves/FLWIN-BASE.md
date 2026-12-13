@@ -914,3 +914,42 @@ Checkpoint by 19:43 or blocker; no retry.
   serial is distinct from a newer failure. Green `fence_state::` 67376 →
   33468 exit 0, 6 passed. This is a joined proof bug, **not a Windows TDR
   explanation**: `driver_settings::joins_submissions` selects MoltenVK only.
+
+### 19:11 Windows lift resumption — owner revision f98f36c3
+
+Read lead AGENTS and ledger lines 69–83. Supersedes prior suspension.
+Finish CPU gates (including bounded snapshot retention without owner refs),
+E0 release and relink existing package, verify hashes. Bus 02 sequential
+with supervision, no concurrent heavy commands. `py scripts/play.py
+firstlight-play @base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1
+--label fl60-loss-check` (150 s outer). Separate expected incomplete steps
+from faults; preserve any loss, check process exit and recovery before review.
+After clean startup and exit adapt `5dca7741` flmac-center through settled,
+12 s LUp with owned shots in scripts/scenarios.toml and focused step tests.
+`py scripts/play.py fl60-center @base --bus 02 --seconds 720 --label fl60-center`
+then only on verified movement repeat with `--env PSXRS_FRAMES_AHEAD=1`
+and label fl60-center-two (810 s outer each). First bad status, 4 s without
+accepted presents, fatal, hang, reset or freeze stops the run. No blind retries.
+
+* E CPU results (`cargo test --locked -p gpu --lib --`, 600 s, Vulkan/dumps
+  unset): `fence_state::generations platform::in_flight::probe` 68960 → 33424
+  9 passed; add `record::coverage` 1592 → 68044 red missing/short/kept/prefix
+  checks; add `lane::kept::tests` 65604 → 65260 green 22. `cargo fmt -p gpu`
+  63376 → 67996 (120 s), `cargo clippy --locked -p gpu --all-targets -- -D warnings`
+  62232 → 71288 (600 s) passed. Granted `fence_state::tests platform::in_flight
+  wave_stream::writes::tests delayed_inputs` 64788 → 71008, then after owner-free
+  retention 66700 → 71464: 19 each. `fence_state::generations record::coverage
+  lane::kept::tests lane::places::tests only_the_explicit_probe` 61148 → 33972
+  23 passed. `PSXRS_DIAG_FLIGHT=1` `fence_state::generations platform::in_flight
+  record::coverage only_the_explicit_probe` 65112 → 71288 19 passed. Final
+  fmt --check 68760 → 61328 and same Clippy 68164 → 71328 passed.
+* Off: cached switch and optional pointer checks, no ticket allocation or
+  lane text. Always check final range/place pairs and span sums (linear),
+  including the empty-vector mapping miss in copied_place. Clear remembered
+  copies on rejection. No observed title violation or measured overhead yet.
+  On: last 24 records without Done owners or diagnostic polls, 8 lane
+  dispatches × first 12 bindings each. Immutable generation observations
+  remain distinct after reuse; runtime poll respects sticky wait failures
+  even on old proxies. Empty replacement result is separate from original
+  failure. No extra lock under the fence; missing observations unknown.
+  183605 has logs and captures but no replayable command/input trace.

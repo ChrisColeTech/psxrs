@@ -48,7 +48,8 @@ pub(super) fn text(state: &State) -> String {
         let missed = super::probe::MISSED.load(Ordering::Relaxed);
         let _ = writeln!(
             out,
-            "  queue probe lock misses {missed}; missing events are unknown"
+            "  queue probe lock misses {missed}; missing events unknown; fence signals alone \
+             do not prove submission acceptance"
         );
     }
     ordered.sort_by_key(|it| (it.queued.unwrap_or(u64::MAX), it.number));
@@ -66,9 +67,10 @@ fn submission_text(out: &mut String, submission: &Submission) {
         recording,
         done,
     } = submission;
-    let readiness = match done.is_done() {
-        true => "ready or failed",
-        false => "not observed ready",
+    let readiness = match done {
+        None => "snapshot only",
+        Some(done) if done.is_done() => "ready or failed",
+        Some(_) => "not observed ready",
     };
     let place = queued.map_or("queue unconfirmed".to_owned(), |it| format!("queue {it}"));
     let kept = recording.bindings.len();

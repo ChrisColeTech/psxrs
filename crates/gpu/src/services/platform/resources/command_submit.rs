@@ -17,9 +17,9 @@ impl Commands {
             timestamps.stop(&self.context.device, self.buffer);
         }
         self.end()?;
-        let done = self.fence.arm()?;
+        let (done, proof) = self.fence.arm()?;
         self.pending = Some(done.clone());
-        crate::services::platform::in_flight::sent(self.buffer, &done);
+        crate::services::platform::in_flight::sent(self.buffer, &done, proof);
         let device = &self.context.device;
         let buffers = [self.buffer];
         // An early recording goes first, in a batch of its own; the main batch's barriers

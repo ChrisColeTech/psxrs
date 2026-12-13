@@ -4,7 +4,8 @@ use super::fence_state::{Outcome, State};
 use crate::constants::overlap as words;
 use crate::model::Error;
 use crate::services::completion::{Completion, Done};
-use ash::vk;
+use crate::services::platform::in_flight::probe;
+use ash::vk::{self, Handle};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 pub(super) struct Fence {
@@ -88,7 +89,8 @@ impl Fence {
         named.unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    pub fn arm(self: &Arc<Self>) -> Result<Done, Error> {
+    pub fn arm(self: &Arc<Self>) -> Result<(Done, probe::Proof), Error> {
+        let tracing = probe::enabled();
         let mut state = self
             .state
             .lock()
@@ -99,12 +101,13 @@ impl Fence {
             unsafe { self.context.device.reset_fences(&[self.handle]) }
                 .map_err(|error| vk_error("fence reset", error))
         })?;
-        Ok(Done::new(self.clone(), serial))
+        let proof = state.track(self.handle.as_raw(), tracing);
+        Ok((Done::new(self.clone(), serial), proof))
     }
 
     pub fn fail(&self) {
         if let Ok(mut state) = self.state.lock() {
-            state.failed = true;
+            state.fail();
         }
     }
 
@@ -114,6 +117,7 @@ impl Fence {
             .lock()
             .map_err(|_| Error::Driver(words::LOCK.into()))?;
         let proxy = self.proxy();
+        let proof = state.proof();
         state.wait(serial, || match proxy {
             Proxy::Other(fence, serial) => fence.wait(serial),
             // SAFETY: this generation was submitted; mutex excludes reset and other waiters.
@@ -122,7 +126,13 @@ impl Fence {
                     .device
                     .wait_for_fences(&[self.handle], true, u64::MAX)
             }
-            .map_err(|error| vk_error("fence wait", error)),
+            .map_err(|error| {
+                // Publish before vk_error can start the asynchronous loss report.
+                if let Some(proof) = proof {
+                    proof.note(serial, "wait failed");
+                }
+                vk_error("fence wait", error)
+            }),
         })
     }
 }
