@@ -20,6 +20,30 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-SOURCE — X9 lift CPU diagnostic
 
+**Close verification grant:** `9478a6fd`, lead repeated 7 close and 4
+miss tests. `5e036da5` transplanted onto pinned branch as `d6d47e6f`.
+Retained agent only, CPU `cargo test --locked -p gpu --lib source`
+(600 s), `cargo build --release -p cli --locked --target-dir
+target/source-pinned-host` (1800 s). Copy original `target/packages/fl60`
+to absent `target/packages/fl60-close`, relink via
+`target/source-pinned-host/release/psxrs-build.exe relink --outdir
+target/packages/fl60-close -o FirstLight --machine` (900 s). Verify all
+previous image/runtime/cache pins and new host pair. Switch clean to
+`wave-fl60-source-live` `835c0758` and repeat Python gate (180 s).
+One 02 probe from save worktree, 450 s outer; prior active desktop,
+GPU, strict watchdog, PID ownership, awake and cleanup conditions apply.
+No retry. Reject incomplete, duplicate or missing maps.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-close/FirstLight_data `
+  --exe target/packages/fl60-close/FirstLight.exe --bus 02 --seconds 360 --label source-close-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
 **Closed** `835c0758`: verified retained image `f3bb72d8`, run
 `20261213-163031-source-pinned-01`, player 69484, lift 81908, Python
 64260 and helpers gone; 21/21, clean exits. Lead reproduced 65,870,464
