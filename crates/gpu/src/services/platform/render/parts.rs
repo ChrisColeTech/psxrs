@@ -96,6 +96,7 @@ pub(super) fn record(
     buffer: vk::CommandBuffer,
     parts: &[Part],
     targets: &mut HashMap<u64, Target>,
+    #[cfg(target_os = "macos")] mut map: Option<&mut super::recorder_map::Map>,
 ) -> Result<(), Error> {
     use vk::ImageLayout as Layout;
     let (reading, writing) = (Layout::TRANSFER_SRC_OPTIMAL, Layout::TRANSFER_DST_OPTIMAL);
@@ -117,11 +118,17 @@ pub(super) fn record(
             .src_subresource(layers(part.aspect))
             .dst_subresource(layers(part.aspect))
             .extent(part.image.extent.into())];
+        #[cfg(target_os = "macos")]
+        let start = map.as_ref().map_or(0, |map| map.now());
         // SAFETY: both images are live and in the layouts named; the region is the whole
         // copy and lies inside the target, whose texel size the copy's format shares.
         unsafe {
             device.cmd_copy_image(buffer, target.image.image, reading, copy, writing, &region)
         };
+        #[cfg(target_os = "macos")]
+        if let Some(map) = map.as_deref_mut() {
+            map.copy(start, part.source, target, &region[0]);
+        }
         let sampled = Layout::SHADER_READ_ONLY_OPTIMAL;
         transition(device, buffer, copy, part.aspect, writing, sampled);
     }

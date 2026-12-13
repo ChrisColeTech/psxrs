@@ -111,9 +111,26 @@ impl Recorder {
         self.note_targets(&request);
         self.pipelines.ask_for(&request);
         let device = Arc::clone(&self.device);
+        #[cfg(target_os = "macos")]
+        let ready = RenderDevice::recorder_ready();
         self.thread.push_frame(Box::new(move || {
+            #[cfg(target_os = "macos")]
+            let taken = ready.map(|ready| ready.taken());
             let mut device = locked(&device).map_err(|error| error.into_registry("record"))?;
-            record(&mut device, request).map_err(|error| error.into_registry("record"))
+            #[cfg(target_os = "macos")]
+            if let Some(taken) = taken {
+                device.recorder_start(taken);
+            }
+            let result = record(&mut device, request);
+            #[cfg(target_os = "macos")]
+            if taken.is_some() {
+                let publish = device.recorder_end(result.is_ok());
+                drop(device);
+                if let Some(publish) = publish {
+                    publish();
+                }
+            }
+            result.map_err(|error| error.into_registry("record"))
         }))?;
         Ok(draw_path::timed(Part::RecorderAhead, || {
             self.thread.wait_ahead(QUEUED_DRAWS)

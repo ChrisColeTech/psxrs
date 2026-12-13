@@ -83,6 +83,10 @@ impl Batch {
     pub fn record(&mut self, commands: &mut Commands) -> Result<vk::CommandBuffer, Error> {
         if !self.open {
             commands.begin()?;
+            #[cfg(target_os = "macos")]
+            if let Some(map) = &mut self.pass.1 {
+                map.batch(commands.buffer);
+            }
             self.open = true;
         }
         Ok(commands.buffer)

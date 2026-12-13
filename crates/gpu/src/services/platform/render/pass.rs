@@ -64,14 +64,23 @@ impl Open {
 
 /// The batch's open pass, if any.
 #[derive(Default)]
-pub(super) struct Pass(Option<Open>);
+pub(super) struct Pass(
+    Option<Open>,
+    #[cfg(target_os = "macos")] pub(super) Option<Box<super::recorder_map::Map>>,
+);
 
 impl Pass {
     /// Ends the open pass, if any.
     pub fn close(&mut self, device: &ash::Device, buffer: vk::CommandBuffer) {
         if self.0.take().is_some() {
+            #[cfg(target_os = "macos")]
+            let start = super::recorder_map::stamp(self);
             // SAFETY: the buffer is recording inside the rendering this pass began.
             unsafe { device.cmd_end_rendering(buffer) };
+            #[cfg(target_os = "macos")]
+            if let Some(map) = &mut self.1 {
+                map.close(start);
+            }
         }
     }
 
