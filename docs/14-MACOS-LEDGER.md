@@ -297,6 +297,91 @@ for New only. No overwrite or other confirmation. Observe mount, payload,
 unmount, clean quit and G40. Preserve stopped root and snapshot outside Git
 after confirmed writes and clean close. No restore, retries or extra runs.
 
+**FLMAC-CLOSE-PROGRESS CPU review closed**: lead repeated the five
+commands below. 48360 and 48414 passed five each; 48420 passed 8476;
+49498 fmt and 49518 workspace Clippy exited 0. No window or GPU run.
+Preserve `11903517` SourceClose reporting during any future integration.
+
+**FLMAC-CLOSE-PROGRESS**: isolated `5d872ec3`, same production base as
+frame 6342. CPU-only attribution. Sequential 600 s gates; record actual
+filters, PIDs and exits in `docs/waves/FLMAC-CLOSE-PROGRESS.md`.
+No GPU, game, profiling or dump grants.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib close_progress
+cargo test --locked -p cli --bin psxrs-build close_progress
+cargo test --locked -p gpu -p cli
+cargo fmt --all --check
+cargo clippy --workspace --locked --all-targets -- -D warnings
+```
+
+**FLMAC-RESOURCES timed run stopped**: `4ab35b9f`, supervisor 44971 exit 1,
+harness 44975 interrupted, player 44976 SIGABRT. All gone; seed restored.
+6342 flips / 12794 submits for 219 status replies. Stall preceded capture
+011, recorder window and profiler. Socket quit acknowledged, backend status
+0, presentation close worker exceeded 20 s; no detach marker, G40 failed.
+No trace or timed inference. No retry granted. Separate CPU diagnosis next.
+
+**FLMAC-RESOURCES timed live**: preflight passed on both historical cuts;
+13 debug, 15 release, 8267 GPU crate CPU tests passed. Same agent, exact
+commands in FLMAC-RESOURCES.md “Proposed timed grant only” on `594e6225…`.
+One M2 Ultra lift, 720 s + 60 s cleanup; supervisor, harness, player and
+one conditional 8 s Metal/CPU attachment (180 s outer) only. Use validated
+031 admission predicate and 342:24:240 map. Record PIDs/load, lock, G40,
+misses and seed restoration. Stop on ambiguity, hang, loss, reset or freeze;
+no retries. After exit serial exports 180 s each, offline analysis 120 s each.
+
+**FLMAC-RESOURCES timed preparation**: same agent at `9d31140d`.
+CPU only. First replay the attachment decision offline on R1 and counts
+timestamps, including startup margin, map capacity and minimum usable
+intervals. Separate mandatory work, sampled resources, descriptor updates
+and empty control. Record PIDs and evidence in FLMAC-RESOURCES.md.
+Sequential 600 s gates; no live trace, GPU or game grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib recorder_
+cargo test --release --locked -p gpu --lib recorder_ -- --nocapture --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+**FLMAC-RESOURCES counts closed**: supervisor 42495 exit 0, harness 42499
+exit 1 (14 warnings + recovered intro capture), player 42500 exit 0, G40 true.
+All gone, no lock. Lead independently counted 98,851 all-eight matches,
+4,443 partial and 860 seeds. Capture 031 arrived after the profiler cutoff;
+no trace acquired. 7.989 ms/flip overlaps same-batch queued work only.
+Strict GPU-gap overlap, running CPU time and recoverable cost unknown.
+
+**FLMAC-RESOURCES live counts**: CPU gates closed, 8207 passed, 43 ignored.
+Approved exact commands and safety conditions in FLMAC-RESOURCES.md
+“Proposed single counts diagnostic”, release `703a8b64…`. Same agent,
+one M2 Ultra lift run 720 s + 60 s cleanup. Supervisor, harness, player and
+one 6 s attached trace (180 s outer), no other launches. Restore original
+cache on exit. Record PIDs, load, G40 and warnings. Stop on safety event;
+no retry. After exit serial FLMAC-RECORDER-MAP exports (180 s each) and
+read-only Python analysis (120 s per invocation).
+
+**FLMAC-RESOURCES**: isolated from `b8ce3ccf`. Plan and read-only analysis
+first. Mac owns recorder attribution; Windows owns Sources/Kept, watch,
+submission and lifetime diagnostics. Separate recorder CPU preparation,
+worker overlap and GPU waits. Plan reviewed; CPU-only counts-first diagnostics.
+Same agent; 600 s each sequentially. Record PIDs in FLMAC-RESOURCES.md.
+No GPU, game or profile grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib recorder_
+cargo test --release --locked -p gpu --lib recorder_ -- --nocapture --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-SAVE-CHOICE cancellation only**: CPU gates closed, 9985 passed,
 43 ignored. One M2 Ultra lift with `c70827fe…`, exact command and procedure
 in FLMAC-SAVE-CHOICE.md “First proposed grant”. 720 s + 60 s cleanup;

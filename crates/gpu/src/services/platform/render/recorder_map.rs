@@ -1,7 +1,6 @@
 //! One bounded Mac recorder window. The device already owns the pass exclusively.
 //! No file work in the window; only owned scalar observations reach the writer.
 use std::path::PathBuf;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -11,12 +10,18 @@ use super::pass::Pass;
 #[path = "recorder_map_events.rs"]
 mod events;
 use events::Ready;
+#[path = "recorder_resources.rs"]
+mod resources;
+pub(super) use resources::probe;
+use resources::window;
 
 struct Window {
     origin: Instant,
     first: u64,
     end: u64,
     rows: usize,
+    counts: bool,
+    seed: Option<u64>,
     path: PathBuf,
 }
 
@@ -36,6 +41,8 @@ impl Window {
             first,
             end: first + u64::from(seconds) * 1_000_000_000,
             rows: (usize::from(mib) << 20) / size_of::<Row>(),
+            counts: false,
+            seed: None,
             path,
         })
     }
@@ -47,12 +54,6 @@ impl Window {
     fn ready(&self, now: u64) -> u64 {
         if now < self.first { 0 } else { now }
     }
-}
-
-fn window() -> Option<&'static Window> {
-    static REQUEST: OnceLock<Option<Window>> = OnceLock::new();
-    let read = || Window::parse(&std::env::var("PSXRS_DIAG_RECORDER_MAP").ok()?);
-    REQUEST.get_or_init(read).as_ref()
 }
 
 // Replacing an image at an address starts a new lifetime even if Vulkan reuses its handle.
@@ -77,6 +78,7 @@ pub(super) struct Map {
     pass: u32,
     job: [u64; 3],
     entered: u64,
+    counts: Option<Box<resources::Counts>>,
 }
 
 impl Map {
@@ -92,6 +94,7 @@ impl Map {
             pass: 0,
             job: [0; 3],
             entered: 0,
+            counts: window.resources(),
         })
     }
 
@@ -121,6 +124,9 @@ impl Map {
 
     fn end_job(&mut self, ok: bool, end: u64) -> bool {
         let now = self.now();
+        if let Some(counts) = &mut self.counts {
+            counts.end_job(ok && now < end);
+        }
         if !ok {
             let [ready, taken, producer] = self.job;
             self.push('X', [ready, taken, self.entered, now, producer]);
@@ -164,6 +170,7 @@ impl RenderDevice {
         if let Some(map) = slot {
             map.entered = entered;
             map.job = job;
+            map.arm();
         }
     }
 
