@@ -20,6 +20,35 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-DRAW-LRU — Dec 13, X9 Windows lift
 
+**Replay live grant** `3f33b84f`: lead repeated 6 release fixtures,
+229,472 lookups, 66,128 victims identical, scan 596/598 vs indexed
+271/270 ns per lookup on synthetic mix. Combined `47d21495` Mac close
+verification separately passed Windows 5 GPU, 5 CLI and 7 source-close.
+Lead pinned `05939146` on `425a63a5` → `1f7c0358`. Retained agent in
+`psxrs-fl60-save` only, `cargo test --locked -p gpu --lib source`
+(600 s), `cargo build --release -p cli --locked --target-dir
+target/source-pinned-host` (1800 s). Copy original `target/packages/fl60`
+to absent `target/packages/fl60-replay`, `target/source-pinned-host/release/psxrs-build.exe
+relink --outdir target/packages/fl60-replay -o FirstLight --machine`
+(900 s). Verify existing image/header/runtime/runner/cache pins and new
+pair. Switch clean to `wave-fl60-source-live` `c31b5a8a`. Allow exclusive
+replay flag in source probe, negative tests and Python suite (180 s).
+One supervised scan-primary 02 correctness run only, 450 s outer:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-replay/FirstLight_data `
+  --exe target/packages/fl60-replay/FirstLight.exe --bus 02 --seconds 360 --label draw-replay-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 --env PSXRS_DIAG_DRAW_REPLAY=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Same active desktop, owner exclusion, health, awake, strict guard,
+bounded visual correction, PID tracking and cleanup as scan-02. No
+retry, no speed claim. Require complete coverage and nonzero churn.
+
 **Both renewal grants closed** `c31b5a8a`, 21/21 each. Lead independently
 repeated 179 Python tests and recomputed 151/152 walking flips with
 79,528,912/71,296 bytes and 60,356/66 Draw evictions. Reject as a matched
