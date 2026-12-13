@@ -6,6 +6,13 @@ claims by revision and workload, trace independent failure mechanisms, rank
 falsifiers and give the lead gated follow-up briefs. Only expected file:
 `docs/waves/FL60-AUDIT.md`. Read-only audit; no implementation or runtime grant.
 
+Send-back scope (`8eb04b5c`): refresh remote and CI state, separate the
+line-125 fault tree from sibling risks, verify Windows GDS fixtures, command
+filters and diagnostic coverage on base versus `fd2a581f`, and specify
+workload acceptance. Extended to shared command-thread stop/idle accounting
+and old-ticket proxy ordering, in coordination with Studio. Same document
+only; static review, no runtime grant.
+
 ## Decision and evidence boundaries
 
 **Review the ownership correction before another launch. Keep the crash open.**
@@ -38,10 +45,14 @@ mean `.rs` unless otherwise indicated. Line references stay pinned to the named 
   `60a03ee5` retry2 used retained A `d5293fbf` and B `1312f833` hosts,
   image `f3bb72d8`, not a relink of `aa71eb45`, `6bfc5cb8` or `948b284e`.
   Rpt 1116–54, 1346–66 for pins. Mac-derived changes on base lack a Windows
-  movement comparison on this exact combination. `git branch -r --no-merged
-  aa71eb45` separates RETIRE, descriptor-plan/verify, swizzle, flight-wip,
-  key-reuse and issref-item6-wip from merged stage-reads, recorder-map and
-  `origin/macos` (`966fba64`). No inference about unpublished changes.
+  movement comparison on this exact combination. Both development branches
+  reached `aa71eb45`; `gh run view 49105174709` confirms success there
+  for check, macos, launcher and launcher-macos. Send-back remote check
+  (`git ls-remote --heads origin`, not cached tracking refs): `macos`
+  at `aa71eb45`, `gameplay-60fps` now `de1086cc` (only docs/05 changed
+  since base); recorder-map and stage-reads retired, merged changes remain.
+  RETIRE `fd2a581f`, flmac-audit `23015eeb`, descriptor-plan/verify,
+  swizzle, flight-wip, key-reuse and issref-item6-wip remain separate.
 
 ### Evidence matrix
 
@@ -56,6 +67,7 @@ mean `.rs` unless otherwise indicated. Line references stay pinned to the named 
 | Pp/S cold and non-movement | Discovery and warm records allow progress; [FLWIN-STALL](FLWIN-STALL.md):97–190 and [FLWIN-BACK](FLWIN-BACK.md) reduced selected import, upload and shot costs. | First-use builds, splash/loading, cutscene and no-submit stalls remain. Discovery is not strict qualification. |
 | A/K comparisons | Ledger:410–424, W:18–49,144–214,281–314, Rpt:1154–1288,1346–1465. | Frames-ahead A1 stayed in glare, B1 moved; original WATCH B late; revised A1 lost; push qualification sleep/disconnect/guard then retry2 B1 lost. No quartet. |
 | I CI | [49103314984](https://github.com/ChrisColeTech/psxrs/actions/runs/49103314984) `65329fe1`: macos failed, other three green. [49105174709](https://github.com/ChrisColeTech/psxrs/actions/runs/49105174709) all four green. | Only `docs/05-LEDGER.md` differs. Shared lender/test contract unresolved. |
+| U/Z shared shutdown and proofs | Static: stop can erase a running frame's count; old fence waits resolve the current proxy first. History lock correction is on base. | No title correlation. Idle policy and error delivery need explicit tests. Pending joined proxy is not the Windows NVIDIA policy. Coordinate both with Studio. |
 | J/M/F/O integration | Shared history, specialization, kept hits and fixed-width reads landed. [FLWIN-MOVIE](FLWIN-MOVIE.md):94–135 decoded both films. | Windows combo, Mac-only experiments, GDS fixture, software FMA fallback and A/V evidence below. |
 
 ### Independent re-reduction (not new runs)
@@ -201,8 +213,41 @@ or permission for repeated launches.
    oldest, remap and failed waits. Join use ID to eventual submit,
    completion and final drop if ambiguous; missing coverage is unknown.
 
+**Transfer coverage at `fd2a581f` only.** Yes, a run with no dispatch can
+reach `used_import`. R/execution:53–57 `after_dispatches` drains binds
+and calls R/compute_wave_writes:128–151 `after` with a queued write.
+It needs a runner; GDS needs no prior dispatch. The separate ahead path
+is R/compute_lane_labels:24–42 `land_reached` for a pending label near
+known read-only use. The six call sites in P are:
+
+* `wave_queued:41–69` `WaveRunner::{label,label_ahead}` → `word` after
+  update (4 bytes); `:76–99` `copy` after DMA, both source and target.
+  Ordinary label and copy need `follows()` (open dispatch or earlier
+  sent run, `wave_stream:103–114`); `label_ahead` can start work.
+* `wave_gds:23–99` `WaveRunner::gds`, In source and Out target after
+  recording. Fill has no guest import. Refused operations don't count.
+* `wave_lane_record::record:128–136` direct bindings after dispatch only. Scratch
+  `wave_lane_copies::{copy_in,copy_back}` at :62,104 have no hook;
+  `wave_lane_kept:121–134` → `wave_memory_reach:131–144` walks ordinary
+  pieces, not the straddle map. A kept hit need not copy again.
+
+Recording is not a counter increment. `wave_memory:112–118` prefers a
+single piece, then an existing crossing; `reach` imports pieces, not new
+crossings. `wave_crossings:53–55,125–148` silently ignores unmatched
+handle/range pairs, including ordinary transfers. Matching a shared handle
+does not identify the owner used. No kind breakdown; zero `gaps` cannot
+prove every transfer was observed. `wave_stream:107–108,122–146,177–197`
+counts begun/sent work without needing a dispatch; successful handoff
+stamps still-live uses, not device completion. Force crossing-spanning
+DMA/GDS after lane installation, plus a piece-only negative control and
+pre-send displacement; compare recorder-side expected matches to trace.
+Do not require a naturally aligned label to cross a piece boundary.
+`wave_crossing_report:14–79` samples milestones and reports on Drop;
+a fatal exit can omit the final totals. The 64-detail limit
+(`crates/gpu/src/constants/overlap.rs:14`) is not a full use history.
+
 Gate: review `6bfc5cb8` separately from `948b284e`. Rpt:1632–48,1681–1712
-and P/tests/wave_memory_straddle, branch P/wave_stream_owners::drain test
+and `fd2a581f` P/tests/wave_memory_straddle and P/wave_stream_owners::drain test
 policy, not actual VkBuffer survival. Require unchanged ordering/error
 semantics, live owner through last wait, bounded high water, validation
 and sentinels. Enabled trace must show relevant uses, no gaps, and
@@ -272,6 +317,7 @@ no resurrection; actual near-edge response remains unverified until seen.
    mutex; `b0ce657e` proposed joined cycle not established on Windows.
    → Force failed handoff while draining, index by thread ID and fence
    generation. Remove only proven lock inversion, retain failed owners.
+   See U/Z for two independent shared-code findings.
 
 Gate: CPU `clock_loop`, `close_interrupts_a_pending_particle_join`, slot
 and history fault tests plus actual normal and interrupted exits, detached
@@ -282,6 +328,115 @@ double unlock. Probe `runner_relock` 2 paired/5 raw; 060019/060813
 8916/9427 paired, zero unpaired. No observed current ownership failure;
 any unpaired event reopens with thread, object, epoch, PCs and intervening
 wait/reuse, never by changing guest return codes or hiding faults.
+
+### U — shared command-thread shutdown, accounting and idle work
+
+Studio referral, independently traced on `aa71eb45` (same command-thread
+files at `fd2a581f`). Here CT = G/command_thread, CQ = G/command_thread/queue.
+**Confirmed invariant failure under a legal schedule; no recorded First
+Light stop proves this schedule.** L/graphics:69–80 publishes stop and
+closing, then joins via L/graphics/queue:97–102 **before** host close.
+L/graphics/host_calls:30–49 can queue a present frame with both attachments;
+inline and unattached paths do not. R/recorder:116 also queues frames;
+P/lent_memory:163–170 normally drains before stop. Do not infer one
+worker's exposure from another's name or from the CI refusal.
+
+1. **H static — running frame loses its count.** CT:60–69 pops the
+   frame, leaving it counted. Stop at :166–178 sets stopped and calls
+   CQ:59–63, adding only queued jobs to `ended` but setting **all**
+   `frames` to zero. CT:79–83 then subtracts one. G/tests/command_thread:
+   178–217 instead blocks a plain job with a frame still queued. →
+   Gate a running `push_frame`, enqueue mixed jobs, observe stopped under
+   lock, then release. Require one outstanding frame before release,
+   zero after, `ended == queued`, no queued side effects. Subtract just
+   discarded frame flags, preserving the active one; saturation hides it.
+2. **H conditional — failure evidence lost or state corrupted.** The
+   subtraction is outside `catch_unwind` and before `record`/notify;
+   CT:176–178 ignores the join result. With overflow checks, expect a
+   worker panic and poisoned lock instead of the real job error; ordinary
+   unchecked release wraps to `usize::MAX` on success (Cargo.toml:31–32
+   sets debug info only). CQ:67–87 resets counts on failure and rejects
+   stopped calls, so wrap alone does **not** imply an infinite frame wait.
+   → Repeat U1 returning an injected error with hook registered. Observe
+   join outcome and queue before Drop; retain first error once and wake
+   waiters. Surface unexpected worker failure independently of job failure.
+3. **H selection, M consequence — stop manufactures an idle transition.**
+   CT:72–78 checks empty and successful job, not stopped. CQ:48–54
+   describes normal dry-queue semantics; G/tests/command_thread:219–247
+   requires idle before normal drain. L/graphics/host_calls:75–85 can
+   land deferred writes and deliver events, not merely sample counters.
+   → Block a **non-frame** job, stop with a queued successor, release it.
+   Count idle entry, labels, events and errors against normal drain and
+   failed job controls. Define stop policy with Studio: prevent new idle
+   selection after cancellation unless final landing is required; then
+   explicitly order and prove that landing before detach. Never silently
+   lose required writes or publish canceled work.
+4. **M — already selected idle delays close.** CT:73–78 clones under
+   lock, invokes outside it; :166–178 joins without interrupting an active
+   callback. A selection guard alone cannot retract it. No blocked idle
+   stack from `210025` (Q points elsewhere). → Stop after idle entry,
+   hold its simulated proof, verify join remains pending and registry
+   stays valid. Release success/error separately; require bounded teardown,
+   no double delivery. Add cancellation at a safe wait boundary only
+   where landing semantics allow it, never detach a live worker.
+
+Gate: deterministic channels, bounded external timeout and explicit
+worker result, debug and release, frame/plain × queued/empty × success/
+failure, repeated stop, ordinary drain, failure hook and lifecycle status.
+Require actual stopped state, not the existing 50 ms sleep. Verify title
+exposure separately by worker ID, running flag, idle phase and close epoch.
+
+### Z — old completion ticket waits on a newer joined proxy
+
+Studio referral; also noted at `b0ce657e`. Paths here under P/resources
+unless qualified. Same `completion`, `fence_state`, `command_handoff`
+and `command_joined` on both reviewed trees. **Ordering confirmed; neither
+a title deadlock nor wrong-generation GPU success established.**
+P/context:137–140 → P/driver_settings:100–107 selects joining only for
+MoltenVK. `command_handoff:123–139` calls `joining()` only then. Normal
+Windows NVIDIA uses `apart`; `send_held` alone does not select joining.
+
+1. **H static — unrelated pending proxy blocks an old wait.** Complete
+   F:n, rearm n+1, set Pending. G/completion:34–38 forwards n;
+   `completion:82–89,114–122` holds state while `proxy()` waits, before
+   `fence_state:97–111` can skip the closure. `tests/overlap_fences:4–22`
+   and `tests/fence_generations:49–76` test inner State only.
+   → Hold assignment with a latch and
+   require old wait to finish before release, current wait still pending.
+   Resolve proxy lazily inside the validated wait closure, preserving
+   failed-before-completed precedence and reset exclusion.
+2. **M — deferred label amplifies delay.** E/deferred:63–75,90–101
+   retains `batch.after(runs)` (P/wave_flight:110–116 clones `last`)
+   and waits with entries held; G/completion:
+   53–66 waits earlier first. A clone can outlive slot reuse; no such
+   serial pair logged. `command_submit:57–65` normally checks its own
+   handoff first. → Delay a cloned earlier proof until rearm, then query
+   an overlapping label. If only the old proof stalls, fix Z1 and keep
+   ordered landing; if the current batch remains pending, that wait is real.
+3. **M — secondary poll convoy, not the former history cycle.**
+   `completion:151–174` snapshots proxy without the condition wait but
+   locks state first. A waiter in Z1 can block even an old `is_done`.
+   `380241a4` P/in_flight_history:11–54 now polls outside history;
+   `command_joined:171–177` assigns via `joined_to` without taking
+   fence state. → Pause assignment, run poll and history confirmation
+   concurrently. Require confirmation independent of poll; after Z1,
+   no old-only convoy. Investigate a remaining cycle only with lock edges.
+4. **L for permanent hang — missing assignment or submit stall.**
+   `command_waiters:27–41` wakes and `command_joined:114–123` expedites
+   held work. Even failed submission normally reaches assignment after
+   :158–176; failed channel send falls back to `alone` (handoff:144–148).
+   → Inject delayed submit, normal rejection and interrupted submitter
+   separately. Track reservation→assignment→answer; on demonstrated
+   orphan, guarantee explicit failed resolution and retain owners, never
+   turn a failed or empty replacement submission into success.
+
+Gate: test the **outer** wait and poll, joined and apart, old/current/
+future, signalled, pending and sticky failed owner. `tests/fence_generations:
+26–47` deliberately rejects even an old proof after owner failure. No
+recursive wait or newer fence query on completed healthy old serial;
+no early success for current. Verify actual joined and apart readback
+(`tests/command_joined:31–58` forces both) and Studio's MoltenVK
+coverage. No Windows performance or crash attribution from this defect.
 
 ### V — stale or missing rendering and endpoint wedge
 
@@ -435,8 +590,10 @@ complete buckets and do not add nested read timers.
 The hypothesis changed with evidence. Rpt:205–251 first suggested an
 ordered chain, :403–445 ruled out import-as-authority, :534–637 added
 checked synchronous publication, :794–831 found **no observed independent
-work** before the next release or consuming wait. `PSXRS_CHECKED_RELEASE`
-is not `PSXRS_QUEUE_RELEASE`. Neither is a qualified performance mode.
+work** before the next release or consuming wait. `PSXRS_CHECKED_RELEASE=1`
+enables Windows host tickets (T/guest_release:21–24); E/operation:62
+calls the checked landing path. `PSXRS_QUEUE_RELEASE` is a proposal,
+not a player switch in either source tree. No queued-mode qualification.
 
 1. **H — mandatory first completion.** E/operation:28–67,157–165,
    E/checked_release::land and T/guest_release::prepare separate reads,
@@ -602,6 +759,41 @@ draw/dispatch/byte distributions. Successful steps alone cannot prove
 view, translation, mission progression or sustained 60. Extend matched
 travel beyond the rack and separately verify keyboard and normal play.
 
+**How to pass A.** B:316–322 requires two complete interior progress
+groups **per block**. `L/graphics_rate:14–26,55–98,154–166` emits on
+the first counted completion at or beyond 10 s, then resets; it is not
+a fixed grid. `L/frame_rows:70–104` reports submits per flip, not the
+required pair of draw and dispatch counts. Host submit calls are not
+dispatches (L/graphics/host_calls:63–95).
+
+* Freeze a revised, repeatable route on 02 with e.g. ≥36 s uninterrupted
+  movement per workload, no capture inside, verified state and release.
+  Predeclare the usable block from acknowledgement +2 s to release −1 s,
+  excluding capture margins. Record actual rate-reset timestamps on the
+  same clock as the hold, group IDs and flip bounds; account for renderer
+  snapshots taken after reset. Reject ambiguous edges, partial groups,
+  mixed states or fewer than two contiguous complete groups. Duration
+  alone cannot guarantee two. Expand and recalibrate if short.
+* For each complete group divide its draw and dispatch totals by its
+  counted guest flips, never shown samples. Require positive denominators,
+  compare corresponding groups and pooled totals per flip within 5% of A
+  for each metric in both pairs. Match pass/target mix, travel and load;
+  predeclare bands from controls. Keep all groups and report tails.
+  If adding per-flip counters, key by ordered guest flip, reconcile sums
+  against the same complete groups, reject dropped/duplicate IDs or work
+  attributed across boundaries. Use those counters to check the short
+  cuts too; they do **not** waive the two-group rule. A different short-
+  block criterion needs explicit lead adoption before collection.
+* `scripts/play_fl60_legs.py:16–45` scores 9 s cuts, including two
+  disjoint cuts for ≥28 s actions. Neither one cut nor their union
+  satisfies B. `fl60-watch` and `fl60-booth` 12 s holds cannot qualify,
+  including 225753, 003443, 005157, 060019, 060813 and the templates
+  below. `fl60-speed` later 28 s actions could contain two groups only
+  on favorable alignment **over the continuous action**, not its cuts;
+  those different views cannot qualify the initial walk/neon pair.
+  A fresh longer scenario and selector with verified boundaries are
+  needed for an acceptance quartet. No existing quartet qualifies.
+
 ### K — two frames in flight, unqualified on Windows
 
 1. **M — useful producer/consumer overlap.** [FLWIN-HOOK](FLWIN-HOOK.md):
@@ -634,42 +826,71 @@ from Mac-only defaults or initial flashlight divergence.
 11:41:15.302–.312Z, `P/tests/lent_memory_staged.rs:125:50`,
 `a_failed_first_stage_is_answered_and_its_second_never_runs`,
 `unwrap` on `Err(Guest("gpu bind: not supported yet: no looks"))`;
+The preceding `.281Z` `gpu-commands:` line prints that same refusal
+(G/command_thread/queue:69), corroborating worker recording.
 835 passed, 1 failed, 3 ignored in that summary. `git diff --name-only
 65329fe1 aa71eb45` = ledger only. Test dates to `f4998610`.
+
+**Fault tree for :125 only.** There is one supported error path, not
+four competing explanations for this exact string. The rankings below
+cover that failure and three independent sibling test hypotheses.
 
 1. **H — valid early refusal, invalid unwrap.** P/lent_memory:110–132
    first maps `"no looks"` through `into_registry("bind")`; after
    `push_frame` unlock, worker can `record(done)` before caller's
    `wait_ahead(512)`. G/command_thread:128–163 checks `answer()` even
    below capacity; G/tests/command_thread:148–174 explicitly requires it.
-   No schedule trace, but exact string matches → barrier-control both
-   orderings; assert exact first error if early **and** on repeated
-   drains, second never entered. Do not swallow errors or delay reporting.
-2. **M contract risk — drain-only promise ambiguous.** P/lent_memory:
-   82–84 says next drain answers; not “only”. P/tests/lent_memory:78
-   has the same unconditional unwrap for a refusing single-stage job.
-   → Force worker completion before wait in both APIs and inspect callers.
-   Specify sticky failure at handoff or later and always drain; if a
-   caller relies on acceptance-only status, separate enqueue accounting
-   from failure reporting without suppressing the latter.
-3. **L for this line — cross-stage propagation.** P/lent_memory:119–123
-   propagates a fast second-stage error into head; staged:82 assumes
-   success too. Here second logs and succeeds, no prior job. → Force
-   second-first refusal in the sibling case; require exact cause and
-   no later second-stage reads, distinguish already-started first work.
-4. **L for this line, consequential — borrow/drain failure.** E/submission:
-   29–52 eagerly calls `reads_done` on Result error; P/lent_memory:
-   138–170 drains both and keeps queued count on error. An unwind in a
-   submission is distinct from a caught worker panic (G/command_thread:
-   68–81). No such panic text here → inject early error with earlier
-   stage two held and test unwinding separately. If any job outlives
-   the borrow, enforce scope-bound draining before pointer expiry.
+   G/command_thread/queue:67–87 stores and clones the first error.
+   No schedule trace → gate **after enqueue before caller re-lock**
+   until worker record, expect Err at handoff; block first stage until
+   handoff returns, expect Ok then Err at drain. Assert exact cause on
+   every drain in both schedules and no second entry. No delayed reporting.
 
-Gate: deterministic before/after-error schedules, exact errors, repeated
-drain including drop, no late memory use; replace reliance on the 15 ms
-sleep in staged:44–72 with a rendezvous if testing overlap. Verify all
-test binaries that include the module, parallel and serial, Windows and
-macOS CI. A single rerun cannot disprove the interleaving.
+   Exclusions: staged:117–125 creates two fresh threads and submits one
+   job. P/lent_memory:67–74 and G/command_thread:99–115 give fresh
+   queues and distinct worker IDs, so neither a previous failure at
+   `queue.answer()` before enqueue nor the inline path at :129 applies.
+   One frame never exceeds 512. The first closure returns `"no looks"`
+   without a guest read; `?` at P/lent_memory:113 skips even constructing
+   `then`. The second would log and succeed. Queue poison, worker panic
+   and stop have different messages (:47–50,70–71; queue:80–85).
+   Drain at staged:126 and executor submission teardown have not run
+   at the failing unwrap. The green ledger-only successor changes none
+   of these paths.
+
+**Independent sibling risks; none explains line 125:**
+
+2. **H possible — single-thread refusal at P/tests/lent_memory:78.**
+   `new` supplies one worker; `lend` wraps a successful first and
+   `None => then()` runs the refusing job there (P/lent_memory:56–64,
+   82–92,119–125). Earlier read at :76 delays but cannot prevent early
+   failure. → Force both orders as in I1; accept only the exact
+   `"a refused draw"` cause if early, keep :81–87's repeated failure,
+   one read and rejected subsequent handoff.
+3. **M possible — staged:82 double propagation.** After successful
+   job zero, stage two can record `"a refused draw"` before head's
+   `next.wait_ahead` (P/lent_memory:119–122), then head can record it
+   before caller's :131. Both races must go that way; otherwise drain
+   can see the second error directly. → Gate both boundaries and invert
+   each separately. Require exact cause, earlier second completed and
+   no later second reads (:83–112). Do not forbid already-started first
+   stages by inference from a second-stage failure.
+4. **M possible — staged:70 scheduler-dependent overlap assertion.**
+   `hand_off` sleeps 15 ms on stage two (:33–48); caller or first
+   worker can be descheduled longer even with correct independent
+   threads. No evidence this assertion failed in the cited job. →
+   Delay job one's enqueue until job zero's second logs to demonstrate
+   sensitivity. Replace delay-based ordering with a bounded rendezvous:
+   hold second zero, require first one while held, release on every
+   outcome, retain FIFO, thread-name and no-late-read assertions.
+
+Gate: deterministic schedules, exact errors, repeated drain and Drop,
+parallel and serial GPU library tests, Windows and macOS CI. Preserve
+borrow safety: E/submission:29–52 eagerly evaluates `reads_done` on
+Result failure at end; P/lent_memory:138–170 drains both, retaining
+queued count on error. Hold an earlier second stage while first fails;
+require no return past borrow expiry with outstanding accesses. No
+evidence of a product lifetime violation from this CI failure.
 
 ### J — shared integration and Mac dependencies
 
@@ -712,12 +933,21 @@ Windows on exact merged tree, compare both caches and regression titles.
 
 ### M — Windows GDS fixture failure, product result unknown
 
-1. **H — pointer used as HANDLE.** FLWIN-BACK invalid handle at sync;
-   P/tests/wave_gds:50–52 returns a `Vec` pointer, P/wave_views::host →
-   P/guest_import_placed::placed_view → P/guest_import_views:58–106
-   maps/closes a handle. Correct elsewhere, invalid Windows contract →
-   use P/owned_words::OwnedWords as P/tests/lane_kept_device:47–73.
-   Verify actual section identity before any GDS command.
+1. **H — pointer used as HANDLE.** FLWIN-BACK:277–280 invalid handle
+   at sync. P/tests/wave_gds:16–52,61–72 returns a `Vec` pointer.
+   P/wave_memory:79–104,139–150 `sync → follow → wanted` reaches
+   P/wave_views:22–34 `open → placed_view` via P/guest_import_calls:34–42.
+   P/guest_import_placed:32–74 compares/duplicates a Windows HANDLE;
+   P/guest_import_views:58–106 maps/closes it. A pointer works on the
+   non-Windows path only. → Use the verified test-only import
+   `crate::services::platform::owned_words::OwnedWords` (P/mod:79–81,
+   P/tests/lane_kept_device:15,47–73,155), **not** the integration
+   helper's private copy. Wrap `OwnedWords::new(BYTES, 0)` in fixture
+   Memory, keep `live`/generation, index `words()[at / 4]` for this
+   fixture's byte offsets and delegate `open()` for each import.
+   P/owned_words:44–111 creates the section/view and duplicates the
+   handle for the caller; :126–148 supplies aligned words elsewhere.
+   Verify shared sentinels before GDS, keep owner through retirement.
 2. **L — view placement/offset mismatch after correction.** Current
    fixture aligns only 16 KiB, but offset zero and 2 MiB size; placement
    has fallback. → Exercise occupied placeholder and unplaced view with
@@ -732,7 +962,9 @@ Windows on exact merged tree, compare both caches and regression titles.
    target read, apart read and refused transfer. Correct range tracking
    or barriers only on post-import mismatch.
 
-Gate: all three opt-in P/tests/wave_gds tests actually execute on 02
+Gate: P/wave_run:28–29 names P/wave_gds **`gds`**, whose :109–111
+names the test module `tests`. Select `wave_run::gds::tests`, not
+the filename `wave_gds`. Require all three tests actually execute on 02
 with validation, expected `[MAX,7,7,0x12345678,MAX]`, source 9, no
 recording on refusal. Unset Vulkan returns before assertions. No basis
 to blame gameplay GDS from the fixture failure.
@@ -825,10 +1057,45 @@ as 60 Hz gameplay. Other clips remain outside demonstrated coverage.
 * **Coverage vs comparability.** `scripts/scenarios.toml:328–382` defines
   `fl60-speed`, `fl60-booth`, `fl60-watch`. B's proposed `fl60-route`
   and `fl60-long` are **not defined** here. The revised 9 s selectors
-  cannot contain even one 10 s group, let alone B:316–322's two. Add
-  aligned per-flip counts or a tested longer matched scenario before
-  claiming workload equivalence; `fl60-speed` has a different aim prefix.
+  cannot contain even one 10 s group, let alone B:316–322's two. Use A's
+  longer matched blocks for acceptance; per-flip checks are supplemental.
+  `fl60-speed` has a different aim prefix.
   Dense visual and watch-check observations belong in separate grants.
+
+### Switch and filter audit (static, no invocation)
+
+`aa71eb45` and `fd2a581f` are divergent trees. Lines below are base
+unless marked. `scripts/play_lift.py:25–40,91–94` strips the harness
+flag `PSXRS_FL60_SUPERVISE=1`, rejects stray inherited player variables
+and supplies the frames path. Use repeated `--env NAME=value` for player
+options. `fl60-watch` inherits `PSXRS_LIFT_PROGRESS=1`, frames and
+Vulkan via `scripts/scenarios.toml:262–272,328,352,367` and following
+`extends` lines. Keep `PSXRS_FL60_CACHE_DISCOVERY` unset. In both trees
+strict supervision exists; only RETIRE has `capture_poll`
+(`scripts/play_supervise.py:49–55`, `play_lift_run.py:134`). A poll
+does not itself renew the deadline.
+
+| Availability | Actual reader → effect |
+|---|---|
+| Both | `PSXRS_DIAG_GPU_GAPS=1` G/gpu_gaps:18,64–89 → L/graphics_rate:162–166 prints only with progress. `PSXRS_DIAG_RETIRES=1` P/wave_retire_causes:49–51 → P/wave_stream_retire:77, about full retirement, and `reclaim` for oldest; P/wave_release:17–19 uses the same switch, not a publication mode. |
+| Both | `PSXRS_DIAG_FLIGHT=1` P/in_flight_probe:32 → P/resources/completion:92–105 enables generation proofs; on base P/in_flight_history:14 changes retained ticket. `PSXRS_DIAG_DRAW_SETTLE=1` R/device:71–72 → R/execution:17 and R/draw_settle:26–52 retires at a pending compute→draw transition, not every dispatch. |
+| Both | `PSXRS_DIAG_LANE_TIMES=1` R/compute_lane_times:16 → R/compute_lane_run:163,176 disables lane deferral. `PSXRS_DIAG_DISPATCH_TIMES=1` P/wave_program_times:15 → P/wave_lane:89,168 and P/wave_run:171–174 affects **both** paths. Disable both for normal adjacency. |
+| Both | `PSXRS_WATCH_CHECK` **present**, even `0`, enables byte checks (G/watch_check:74–81, R/sources:54, R/texture_watch:68). Windows `PSXRS_LIFT_TRACK=watch` selects OS watch instead of default push setup (T/guest_track:100–107); verify actual tracker. `PSXRS_FRAMES_AHEAD=0/1` L/frames_ahead:66–80 overrides title defaults (`crates/build/src/lift/title_hooks/table.rs:7–10`). |
+| Base only of these two | `PSXRS_DIAG_LANE_PROOF=929b8015,d7fe6238` is a hex **hash list**, not a Boolean (R/compute_lane_trace:16,30–55, P/wave_bank:75, R/compute_lane:107,178–183). Counts selected/recorded work, not completion or the missing ordered store trace. |
+| RETIRE only | `PSXRS_DIAG_LOOKS=1` G/measured/look_buckets:139 → G/measured/read_kinds:42–57,70–84. `PSXRS_DIAG_CROSSINGS=1` P/wave_crossings:17–24, P/wave_batch:51 and X above. Neither switch produces coverage on base. Require enabled banner and relevant records on the actual candidate. |
+
+Rust filters match module/function substrings, not source filenames.
+Before future runs use the corresponding test target with `-- --list`
+and check each expected name separately; a combined filter succeeding
+does not prove each matched. Rpt:1701–1704's `wave_gds` and
+`command_submit` tokens do not identify the intended suites. See
+P/resources/commands:14–15 (`submission`), command_submit:4–7 (`chain`,
+`handoff`), command_handoff:20–21 (`joined`), P/wave_lane:34–35 (`plan`).
+`wave_crossings`, `wave_memory::straddle::tests` and
+`wave_stream::retire::owners` require the corresponding RETIRE changes.
+`kept_interior_store` is a function in `wave_run::lane::kept::device`.
+`guest_access::release::tests` is the Windows CLI filter for
+T/tests/guest_release (T/guest_access:38–39); `checked_release` is GPU-side.
 
 ### Proposed briefs, not grants
 
@@ -846,19 +1113,28 @@ first review deadline for each row: 45 minutes of active investigation
 or first blocker, report earlier; longer runs/series need separate
 lead-scheduled windows, one arm per grant.
 
+**Studio coordination:** `23015eeb:docs/waves/FLMAC-AUDIT-REVIEW.md:20–28`
+and `de1086cc:docs/05-LEDGER.md` W-FL60-AUDIT reserve U and Z for Studio
+after review. Studio supplies isolated CPU test commits; Windows owns I
+and cross-host validation. Exchange exact SHAs and red/green schedules
+through the lead before integration. No concurrent Windows CT/CQ, fence
+or proxy edits in LEND, STOP or FEED.
+
 | Priority / proposed ID | Ownership, falsifier and deliverable | Verification and stop |
 |---|---|---|
-|0 `FL60-LEND`|I, P/tests/lent_memory*, G/command_thread only if contract violated. Force early and delayed refusal; no renderer changes for a test-only assumption.|`cargo test --locked -p gpu --lib -- lent_memory command_thread` and serial equivalent, repeat controlled schedules, CI both hosts. Escalate any late access before speed work.|
-|0 `FL60-XOWN`|X/D, review `6bfc5cb8` and `948b284e` against base, P/wave_memory*, lane placement, stream owners and observer only. Reproduce same-low and capacity loss plus plan stability; reject unrelated push changes from this comparison.|`cargo test --locked -p gpu --lib -- wave_memory wave_crossings wave_stream wave_run::lane wave_flight lane_copy_plan command_submit` plus failed wait/transfer and actual device lifetime fixture. After review, one crossing intro below.|
+|0 `FL60-LEND`|I, P/tests/lent_memory*, coordinate any scheduling seam with Studio. Force early and delayed refusal; no renderer changes for a test-only assumption.|`cargo test --locked -p gpu --lib -- lent_memory command_thread` and serial equivalent, repeat controlled schedules, CI both hosts. Escalate any late access before speed work.|
+|0 Studio stop|U, CT/CQ and tests. Block active frame and idle separately; require correct counts, hook, join and landing policy.|`cargo test --locked -p gpu --lib command_thread` and repeat with `--release`; Windows `cargo test --locked -p cli --bin psxrs-build graphics::queue`. Stop on poison, late delivery or missed join.|
+|0 Studio proxy|Z, P/resources/completion, fence_state and tests. Force old wait before current assignment and verify failure precedence.|`cargo test --locked -p gpu --lib -- fence_state in_flight::history` plus new outer fixture by name. Separate device grant `cargo test --locked -p gpu --lib commands::submission::handoff -- --nocapture --test-threads=1`.|
+|0 `FL60-XOWN`|X/D, review `6bfc5cb8` and `948b284e` against base, P/wave_memory*, lane placement, stream owners and observer only. Reproduce same-low and capacity loss plus plan stability; reject unrelated push changes from this comparison.|After integration `cargo test --locked -p gpu --lib -- wave_memory wave_crossings wave_stream wave_run::lane wave_flight commands::submission::chain` plus failed wait/transfer and actual device lifetime fixture. After review, one crossing intro below.|
 |0 conditional `FL60-CHAIN`|D/V if ownership not explanatory. P/wave_lane_record, lane copies, R/compute_lane_trace and in-flight records. Bounded full 68+4 and following **both** draw batches with slot/store ranges, fence generation, first host hazard, success snapshot and overflow count. Preserve batching.|CPU partial trace, generation reuse, overlapping and padded writes; `kept_interior_store` on 02 plus one newly authorized intro. Require actual sequence, not shell count. If exposure absent, report inconclusive; no blind retry.|
-|1 `FL60-STOP`|H/Q, `scripts/play_{supervise,lift_run}.py`, `cli/play/run/host`, L/frames_ahead, T/slot_hooks only as implicated. Review `034900c4` independently, force cadence, blocked pipe and both pending polls.|Play supervision tests, `cargo test --locked -p cli --bin psxrs-build -- slot_hooks frames_ahead stop_end runner_poll`, translated clock probes; verify interrupted and normal exits separately. No relaxed timer.|
+|1 `FL60-STOP`|H/Q, `scripts/play_{supervise,lift_run}.py`, `cli/play/run/host`, L/frames_ahead, T/slot_hooks only as implicated. Review `034900c4` independently, force cadence, blocked pipe and both pending polls.|Play supervision tests, `cargo test --locked -p cli --bin psxrs-build -- slot_hooks frames_ahead stop_end`; separate `PSXRS_LIFT_PROBE=1` with `cargo test --locked -p cli --bin psxrs-build -- clock_loop f6_distinguishes` (runner_poll:27,57 and runner_relock:43, modules `poll` and `relock`). Require actual probes and clean interrupted/normal exits.|
 |1 `FL60-VIEW`|V/J, R/look_batch, request reads, sources and P/render texture diagnostics. Correlate first wrong ordered use with paired window; if bytes match investigate clip/effect rather than watch changes.|B:E4 pixel/alias tests, exact K/V mutations, separate 02 visual check; skip speed if unexplained repeat defect.|
 |1 `FL60-FEED`|G/C/N/T/S, G/measured, command_thread, batch_times, P/resources and L graphics telemetry. Join queue generation, producer key, packet, draw/dispatch and wait by flip. Exclude raw pointers as persistent IDs. No changed dispatch policy.|`cargo test --locked -p gpu --lib -- gpu_gaps measured wave_retire_causes checked_release reads_order command_thread` plus overlapping and missing-span oracle. One 02 profile below; choose largest **exposed** service per hold and late event.|
 |2 `FL60-PRODUCER`|N/C/T, R/compute_lane*, P/wave_run or measured kernel only. Fix one proven expensive fallback or producer. If no key dominates, follow measured feed gap instead. No asynchronous release prototype without new proof.|Lane/image and order fixtures below, masked poll and alias readback. Repeat aligned gap trace before diagnostic-off quartet. Reject displaced wait or changed dispatch results.|
-|2 `FL60-READ`|Wk/Lk, T/write_watch*; review `09d7abde` only on common safe baseline. If cold service isn't exposed, target measured warm program/descriptor setup as separate wave, not a combined B.|`cargo test --locked -p cli --bin psxrs-build -- watch harvest`, compare dirty, clean and contested push/OS. Device-write and byte differential then matched series.|
+|2 `FL60-READ`|Wk/Lk, T/write_watch*; review `09d7abde` only on common safe baseline. If read service isn't exposed, target measured warm program/descriptor setup as separate wave, not a combined B.|`cargo test --locked -p cli --bin psxrs-build -- write_watch harvest`, compare dirty, clean and contested push/OS. Device-write and byte differential then matched series.|
 |2 `FL60-FIRSTUSE`|Pp/S, P/wave_bank, compute_objects, P/render/guest_prefetch only after identifying cold marker. Separate first-use compilation from import. Preserve validated cache pairs.|CPU missing/corrupt records, failure and retry; B:1426–1437 isolated 02 comparison under fresh grant, strict cold and warm holds. No cache deletion on pinned package.|
 |2 `FL60-ROUTE`|A/K, `scripts/scenarios.toml`, `play_fl60_legs.py`, L/frames_ahead. Test longer verified continuation, freeze version and bands before comparisons. Test two-frame option alone only after stability.|`test_play_fl60.py`, negative short, capture and state mismatches; 02 both modes, matched 04 then default long confirmation. Reject any failed exit or unmatched progression.|
-|Separate `FL60-GDS`, `FL60-FMA`, `FL60-AV`|M: fixture only first; F: shader binary64 wide ops plus strict oracle; O: O/videodec_windows and sink observation. Dispatch independently; F moves up if relevant key found. Mac validation via lead, J on every shared change.|M: `cargo test --locked -p gpu --lib wave_gds -- --nocapture --test-threads=1`; F: `cargo test --locked -p gpu --test lane_f64 -- --nocapture --test-threads=1`; separate real 02 grants. O: validated `firstlight-movie` plus separate authorized audio-aware session, no demo claim.|
+|Separate `FL60-GDS`, `FL60-FMA`, `FL60-AV`|M: fixture only first; F: shader binary64 wide ops plus strict oracle; O: O/videodec_windows and sink observation. Dispatch independently; F moves up if relevant key found. Mac validation via lead, J on every shared change.|M: `cargo test --locked -p gpu --lib wave_run::gds::tests -- --nocapture --test-threads=1`; F: `cargo test --locked -p gpu --test lane_f64 -- --nocapture --test-threads=1`; separate real 02 grants. O: validated `firstlight-movie` plus separate authorized audio-aware session, no demo claim.|
 
 ### Common operating and acceptance gates
 
@@ -877,7 +1153,10 @@ lead-scheduled windows, one arm per grant.
    SDK validation, no new VUID. Relevant `lane_aliases`, `lane_path`,
    `lane_path_images`, `device_batch_order`, `device_batch_label`,
    `device_batch_scenes` 300 seeded scenes byte-equal together/apart and
-   A/B. Record actual device PID and readback; clear fixture environment.
+   A/B (`PSXRS_BATCH_PIXELS_OUT` A then only `PSXRS_BATCH_PIXELS_IN`
+   B for that same file, `crates/gpu/tests/device_batch_scenes.rs:36–68`).
+   M checks `PSXRS_VULKAN` presence, F's `crates/gpu/tests/support/wave_memory.rs:105` requires
+   literal `1`. Record device PID and readback; clear fixture environment.
 3. Lead assigns exclusive retained lift source/package to one wave.
    Preserve failed evidence and pinned A/B/cache; B:E0 **relink only**
    for compatible candidates, invoked by each saved matching CLI before
@@ -893,10 +1172,6 @@ lead-scheduled windows, one arm per grant.
    py scripts/play.py fl60-watch @base --bus 02 --seconds 60 --env PSXRS_DIAG_CROSSINGS=1 --label xown-intro
    py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_GPU_GAPS=1 --env PSXRS_DIAG_RETIRES=1 --label feed
    py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label qual
-   py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label a1
-   py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label b1
-   py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label a2
-   py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label b2
    ```
 
    First line after setup only after observer review and renewed grant,
@@ -904,7 +1179,12 @@ lead-scheduled windows, one arm per grant.
    scheduled cutoff** (cf W:325–346) is diagnostic-only, require player
    and lift 0, clean close and actual coverage. Not a grant for following
    lines. Others 810 s outer each, unique wave labels, fresh saves, 58/58
-   and harness/player/lift 0. For K only add `--env PSXRS_FRAMES_AHEAD=1`
+   and harness/player/lift 0. These are short diagnostics/qualification
+   only. After A's longer route is defined and passes 02, freeze its
+   scenario, timeout and step count. Use `py scripts/play.py $route @base
+   --bus 04 --seconds $ceiling --label $arm` separately for A1/B1/A2/B2
+   under new grants, with matching relink and all gates per arm.
+   For K only add `--env PSXRS_FRAMES_AHEAD=1`
    on separately qualified B and its B arms. No heavy concurrency.
 4. Verify active desktop, scoped system-required acquisition/release on
    same thread even on error, actual bus, load, no owner game on it,
@@ -926,7 +1206,8 @@ lead-scheduled windows, one arm per grant.
    stable sustained movement and clean exits. No hardware-ceiling claim
    from a single route or sum of overlapping timers.
 
-**Inventory:** 20 distinct open or unverified tracks, 82 ranked hypotheses
-(five each D/H, four each otherwise). Historical fixes and rejected
+**Inventory:** 22 distinct open or unverified tracks, 90 ranked hypotheses
+(five each D/H, four each otherwise; I includes one explanation for the
+reported panic and three separate sibling risks). Historical fixes and rejected
 experiments are controls, not further counted issues. This report is the
 only deliverable. No implementation, game, device or test execution.
