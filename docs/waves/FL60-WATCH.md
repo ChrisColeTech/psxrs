@@ -523,3 +523,89 @@ release CLI and relink retained warm package once. Pin host and image,
 keep A/B, one strict `fl60-watch` on 02 (`watch-generation`, 810 s).
 Review owned views, prompt, movement, endpoint, frame diagnostics,
 driver health and exits. No causal inference from a single run.
+
+### 23:06 — 8dcb92df Windows device readback and default lift
+
+Checked previous report with `rg` and raw UTF-8 `py -c` 72400,
+Unicode categories `py -` 64912: no stray C0/DEL or Unicode control/
+format characters. PID arrows are U+2192 (E2 86 92), not SUB bytes.
+Bytecode off throughout. No new production changes. Fixture compile
+`cargo test --locked -p gpu --lib --no-run` 46820→68756,
+`cargo fmt -p gpu --check` 72064 (120 s), `cargo clippy --locked
+-p gpu --all-targets -- -D warnings` 55396→43856 and `cargo test
+--locked -p cli --test style --quiet` 71872→73668 (2 pass), all 0,
+600 s unless noted. `git diff --check` clean.
+
+**22:56:46, bus 02 once**, 600 s, `PSXRS_VULKAN=1 PSXRS_GPU_BUS=02
+cargo test --locked -p gpu --lib kept_interior_store -- --nocapture
+--test-threads=1`. pwsh 67432→61148→65784→34988, exit 0, 1 passed,
+0 ignored, 0.46 s. `target/kept-interior.out` and `.err`: test PID
+34988 printed NVIDIA GeForce RTX 5090 at PCI bus 02 device 00,
+actual wave pipeline creation and both post-assertion lines:
+
+    retire=false hits=1 outputs=[7, 7, 99] interior=99 sentinels=60
+    retire=true hits=1 outputs=[7, 7, 99] interior=99 sentinels=60
+
+Fresh owned guest section per path; device load at offset 16 of a
+64-byte V# twice, 4-byte store via separate interior V#, load again.
+Host writes through GuestAccess panic. The second load hit a kept
+scratch copy, the large key remained after the narrow store and the
+third load added no hit. Verified retirement count 0/1 before final
+settle, 1/2 after; the explicit intermediate settle also exposed 99.
+All other dwords in source and three destination ranges retained
+0xa55a1234. Both orderings give the same readback, not a forced
+device-side reproduction of the CPU scheduling gap. All PIDs gone,
+02 idle 47 MiB. Removed both fixture variables before rebuild.
+
+`cargo build --release -p cli --locked` 60476→64900 (1800 s), then
+`target/release/psxrs-build.exe relink --outdir target/packages/fl60
+-o FirstLight --machine` 41084→72404 (900 s), both 0. Retained A/B
+hashes checked unchanged. 6279 module-cache bin files before relink;
+pipeline cache SHA256 identical across relink. Release CLI = package
+host; host/image/manifest matched run.json and post-run hashes.
+SHA256 host, image, manifest, pre-play pipeline cache:
+
+    4A93FE7AAC7F3E57A4E80AECD15D9D21F836A88DAB19BDBF58C9FFD47A4E678D
+    F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+    55522C1895ECAE5C54552D94888769CD148F6E8FC5B3B5CCF08503050D418381
+    D0B587B60202165454A7263CAC885B552085A0F97191C9D8BC2C1D37E8CAA453
+
+**22:57:53 `build/play/20261212-225753-watch-generation`**.
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch @base --bus 02
+--seconds 720 --label watch-generation` (810 s). Strict watchdog,
+frames ahead off, default lift, bus 02 log + nvidia-smi +1.4 s,
+Chrome 32428/35696, CPU 5/19.7/25% min/mean/max. 73320→48796→28812
+→58644→71344 (+64496 conhost), HWND 28837504 PrintWindow
+52672/71768/72640. 407.4 s, 58/58, 32 captures. Harness/player/
+runtime 0, no faults or reported leaks, F6 8761/0. Detached +35 ms,
+destroyed +147 ms. All listed build/run PIDs gone, 02 idle 47 MiB,
+both cards code 0, no new 153/4101 across grants. SHA256 player.out.txt
+and report.json:
+
+    88968C4439308CAD1757C43F8ABF794731C5A96AD8B7476EA059FD4C4782579A
+    C87804B4899D6E7E9108DCD939276EA352ADCB4AD0E5A785351161EA36BA1A8D
+
+Offline `py build/play/fl60-review.py generation` 70720, `py -`
+58216/64912/74148, 30 s, 0. Boot 3888 modules, 909 graphics,
+322 wave built, 257 given, one early 0.3 ms create. 322 validated
+wave records, no new pairs or movement-window module/pipeline creates.
+`review.jpg`, `legs.jpg` and full-size 032: officer 023, stable move
+prompt 024–028, translation past booth to Circle 029–030, green rack
+and ESCAPE DOCKS 031–032. Front LUp 363.55–375.55 and Circle+LUp
+386.82–398.81, right neutral, releases confirmed. No previous white
+wedge visible. Different endpoint effects: red border and magenta
+glow also in owned 031. Same bright ROI 544/2349 pixels; 1978 of
+032's bright pixels are in x=[960,1100) around the character. No
+claim of effect fidelity, TDR prevention or wedge correction.
+
+Capture-free seconds 2–11. Guest percentiles ms; shown aggregate only.
+All guest intervals over 16.67 ms. No comparative speed inference.
+
+| Hold | harness s | guest n/FPS | p50/p95/p99 | shown n/s/FPS | descriptor MB/flip | reads / read looks / programs / batch waits ms |
+|---|---|---|---|---|---:|---|
+| Walk |365.61–374.61|156/17.35|59.07/64.63/73.61|123/7.1/17.32|1.484|26.77/18.22/21.06/5.45|
+| Neon |388.89–397.89|73/8.21|113.36/202.12/275.25|56/7.1/7.89|2.062|35.96/23.75/34.64/9.82|
+
+Neon one >250 ms interval. Adjacent 391.64–401.65 s group includes
+release: 4113 draws, 497 dispatches, command 110.22 ms/flip,
+dispatch 33.69, looks 40.05. Overlapping work, not selector timing.
