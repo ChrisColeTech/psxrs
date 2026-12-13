@@ -29,12 +29,19 @@ events at 393.6+ are too late to explain the divergence. Exclude A1.
 
 Same script is not the same sampled camera path: through first across
 the logged left holds total 0.55 s A1 vs 0.58 B1, up 0.28 vs 0.29.
-Short pulses span few frames; the reticle is left of glare in A1 by
-020. No proof of exact guest sampling or frames-ahead causality.
+Short pulses span few frames. `py -` 70524/10792 (120 s, 0) checked
+019–021 crops and bright core: resize game view to 500×281 grayscale,
+centroid of pixels ≥249 in [80,305)×[0,145). At 020 fixed reticle
+≈(250,106); glare A1 (159,54) vs B1 (187,68). A1 was farther off
+both horizontally and vertically; even 023 (204,55) still high,
+then rightward sweep reversed horizontal progress. No proof of exact
+guest sampling or frames-ahead causality.
+
 Propose a **separate** qualification: keep booth through 020, replace
-021–028 sweep with `press RLeft~0.10 ; 0.6`, `shot across ; 5`,
-`shot check ; 3`. If still in glare, stop that attempt before walking;
-use its reticle offset to recalibrate. On readable move prompt keep
+021–028 sweep with `press RLeft~0.10 ; 0.6`, `shot across ; 3`,
+`press RUp~0.12 ; 0.6`, `shot higher ; 3`, `press RLeft~0.10 ; 0.6`,
+`shot center ; 5`, `shot check ; 3`. If still in glare stop before
+walking; use reticle offset to recalibrate. On readable move prompt keep
 `shot instruction ; 6`, `shot settled`, then existing final six steps.
 Gate both modes on same officer/booth and readable prompt before walking;
 require translated view and Circle before neon. Freeze that exact prefix
@@ -63,3 +70,43 @@ recording and stamps. Clean push models already clean stripes only;
 OS backend uses real watched pages. No lock contention, no guest.
 At 12/20 looks prep 227/413 ns vs 636/1048 ns complete clean push:
 worth testing removal of per-union allocation under the pages mutex.
+
+## Flat spans — CPU checkpoint
+
+`write_watch_many.rs` builds valid members with original index and page
+ends, stable sorts on first page and records contiguous member spans.
+Two pre-sized vectors replace pages, order, growing groups and one vector
+per union. Sorting, allocation and grouping precede the pages lock;
+drop follows unlock. Pre-sort layout sample and post-report samples
+unchanged. Recheck disabled after locking. Same checked bounds, merge
+gap, query order, destructive query/record lock and epoch per union.
+No grouping across calls. Windows-only via `lift_protocol::guest_access`.
+
+Same release command after change 65112→47024 then 73916→69860
+(final layout placement and disabled recheck), exit 0. Median ns/draw
+baseline `bb703aac` → final; synthetic, not game samples.
+
+| Looks | Prep | Complete clean push | Complete OS watch |
+|---:|---:|---:|---:|
+|1|48→20|120→90|477→499|
+|4|80→38|239→204|1019→948|
+|12|227→75|636→504|3176→2759|
+|20|413→142|1048→837|5318→4568|
+|32|693→306|1772→1364|8509→7301|
+
+Keep: 12/20 prep down 67/66%, clean push down 21/20%. Complete OS
+varies (including slower singleton); not attributing OS deltas to
+sorting alone. The remaining clean-push time includes locks, queries,
+epochs, answer preparation and drop; it is not a measure of contention.
+No dirty-stripe, frame-rate or live queue improvement established.
+
+CPU gates, sequential, 600 s limits unless noted, all exit 0:
+
+* `cargo test --locked -p cli --bin psxrs-build write_watch --quiet`
+  67000→74332 44 then 73172→33020 45 passed. Differential 0–80
+  members incl holes, ties, nesting; real duplicate epochs, overflow,
+  failed query disables tracking, existing gaps, mapping and edge tests.
+  Equivalence tests, no intended red behavior change.
+* `cargo clippy --locked -p cli --all-targets -- -D warnings` 69104→72008.
+* `cargo test --locked -p cli --test style --quiet` 61888→73192, 2 pass.
+* `cargo fmt -p cli --check` 67308 (120 s), `git diff --check` clean.

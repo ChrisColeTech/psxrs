@@ -4,8 +4,8 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use super::super::super::{harvest::Block, pages_of, push::Push};
-use super::{GAP, Look, PAGE, ProcessMemory, Tracker, groups};
+use super::super::super::{harvest::Block, push::Push};
+use super::{GAP, Look, PAGE, ProcessMemory, Tracker, groups, members};
 use os::watch::Stamp;
 
 struct Clean;
@@ -99,8 +99,7 @@ fn batch_cost_when_enabled() {
     for count in [1, 4, 12, 20, 32] {
         let draws = draws(count);
         let prep = median(&draws, 256, |draw| {
-            let pages: Vec<_> = draw.iter().map(|(a, l, _)| pages_of(*a, *l)).collect();
-            black_box(groups(&pages, GAP));
+            black_box(groups(members(draw), GAP));
         });
         let batch = |tracker: Tracker, rounds| {
             let warm = tracker.watch_many(&memory, base, &draws[0]);

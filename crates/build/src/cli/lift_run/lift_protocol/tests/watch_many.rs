@@ -5,7 +5,8 @@ use super::{PAGE, ProcessMemory, Tracker};
 use crate::constants::guest::WATCH_MERGE_GAP_PAGES as GAP;
 use os::watch::{Stamp, Watched};
 
-use super::super::many::{Look, groups};
+use super::super::many::{Look, groups, members};
+use std::ops::RangeInclusive;
 
 #[path = "watch_batches.rs"]
 mod batches;
@@ -25,13 +26,102 @@ fn looks_share_a_report_only_when_their_pages_are_close() {
         Some(1..=1),
         Some(last..=last + 9),
     ];
-    let found = groups(&pages, GAP);
+    let found = grouped(&pages);
     let wanted = [
         (0..=joined, vec![2, 4, 3]),
         (apart..=apart + 1, vec![0]),
         (last..=last + 9, vec![5]),
     ];
     assert_eq!(found, wanted);
+}
+
+fn grouped(pages: &[Option<RangeInclusive<u64>>]) -> Vec<(RangeInclusive<u64>, Vec<usize>)> {
+    let looks: Vec<_> = pages
+        .iter()
+        .map(|p| match p {
+            Some(r) => (r.start() * PAGE, (r.end() - r.start() + 1) * PAGE, None),
+            None => (0, 0, None),
+        })
+        .collect();
+    let batch = groups(members(&looks), GAP);
+    batch
+        .unions
+        .into_iter()
+        .map(|(union, span)| {
+            let members = batch.members[span].iter().map(|m| m.index).collect();
+            (union, members)
+        })
+        .collect()
+}
+
+#[test]
+fn flat_spans_match_stable_grouping_with_holes_ties_and_nested_ranges() {
+    for count in 0..=80 {
+        let pages: Vec<_> = (0..count)
+            .map(|i| {
+                let start = (i * 31 + count) % 17 * (GAP + 1);
+                (!i.is_multiple_of(7)).then_some(start..=start + i % 11)
+            })
+            .collect();
+        let mut order: Vec<_> = pages
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| Some((i, p.clone()?)))
+            .collect();
+        order.sort_by_key(|(_, p)| *p.start());
+        let mut expected: Vec<(RangeInclusive<u64>, Vec<usize>)> = Vec::new();
+        for (index, range) in order {
+            match expected.last_mut() {
+                Some((union, members)) if *range.start() <= union.end() + GAP + 1 => {
+                    *union = *union.start()..=(*union.end()).max(*range.end());
+                    members.push(index);
+                }
+                _ => expected.push((range, vec![index])),
+            }
+        }
+        assert_eq!(grouped(&pages), expected);
+    }
+}
+
+#[test]
+fn overflowing_base_skips_the_union_but_a_failed_report_disables_tracking() {
+    let memory = ProcessMemory::this_process().unwrap();
+    let tracker = Tracker::default();
+    let looks = [(0x1_0000, 8, Some(Stamp::default())), (0x1_0010, 8, None)];
+    let unknown = [Watched::unknown(); 2];
+    assert_eq!(tracker.watch_many(&memory, u64::MAX, &looks), unknown);
+    assert!(!tracker.off.load(super::Ordering::Relaxed));
+    // The process has no write-watch reservation at 64 KiB.
+    assert_eq!(tracker.watch_many(&memory, 0, &looks), unknown);
+    assert!(tracker.off.load(super::Ordering::Relaxed));
+    let valid = crate::services::platform::watched_pages(32);
+    assert_ne!(valid, 0);
+    assert_eq!(tracker.watch_many(&memory, valid, &looks), unknown);
+}
+
+#[test]
+fn duplicate_ranges_compare_their_own_epochs_in_original_order() {
+    let memory = ProcessMemory::this_process().unwrap();
+    let base = crate::services::platform::watched_pages(4);
+    assert_ne!(base, 0);
+    let tracker = Tracker::default();
+    let old = tracker.watch(&memory, base, (PAGE, 8), None).stamp.unwrap();
+    memory.write(base + PAGE, &[42]).unwrap();
+    let new = tracker
+        .watch(&memory, base, (PAGE, 8), Some(old))
+        .stamp
+        .unwrap();
+    let looks = [
+        (PAGE, 8, Some(new)),
+        (0, PAGE, Some(old)),
+        (PAGE, 8, Some(old)),
+    ];
+    let answers = tracker.watch_many(&memory, base, &looks);
+    assert_eq!(answers[0].stamp, answers[2].stamp);
+    assert_eq!(
+        answers.iter().map(|w| w.unchanged).collect::<Vec<_>>(),
+        [true, true, false]
+    );
 }
 
 /// A shared report reports the gap's pages too, and records them: a later look that covers the
