@@ -71,6 +71,20 @@ and 7.61 neon FPS before forwarding changes. Independent checks at `e9fb6b84`:
 8469 GPU/OS/CLI tests, package formatting and workspace Clippy passed. Hold
 checked publication for review of failure propagation during oldest-run reuse.
 
+`8f599853` 003443-retire-coverage closed, 58/58, exit 0, host 910206f1 /
+image f3bb72d8, F6 8876 paired, zero unpaired. Lead verified booth, prompt,
+canoe rack and ESCAPE DOCKS. Neon 91/91 permission eligible, 22.86 ms/flip,
+no demonstrated overlap. Keep checked releases off. Read looks 18.15/24.03
+ms per walking/neon flip. Follow-up W-FL60-RETIRE after lead checks: exclusive
+CPU and one bus 02 lift diagnostic, WATCH @base supervision, owned PID tree,
+health and exit checks as above, 810 s outer. No comparison arms.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --env PSXRS_DIAG_LOOKS=1 --label retire-looks`
+
+Lead reviewed `a1b44b4f` fault retention and publication recheck. At `8f599853`
+8472 GPU/OS/CLI tests passed, plus per-package formatting and workspace Clippy.
+CPU slot handed back for read-look attribution. Checked release remains opt-in.
+
 ### W-FL60-WATCH — Windows lift, base `28c98ed4`
 
 `D:\Projects\psxrs-fl60`, `wave-fl60-watch`, retained local First Light package.
