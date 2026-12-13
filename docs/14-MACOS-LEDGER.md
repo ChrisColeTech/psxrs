@@ -204,6 +204,19 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**City menu probe closed**: 38736 deliberately stopped (1) at Map, 38752
+socket quit 0, G40 true. 052 showed L2 Options, Cross Place Waypoint.
+No selection, autosave or mount. Cache restored.
+
+**City Options verification**: one M2 Ultra lift under same exact City New
+command, with fresh `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/city-options-ce592417-01/game`.
+Same agent owns supervisor and player, 720 s + 60 s cleanup. Same lock,
+load, cache clone/restore, safety, PID and G40 checks. At confirmed Evade
+the Police → Map with L2 Options label, tap `L2~0.20` once, verify release
+and inspect. Only select visibly enabled Save Game then explicit New under
+all original gates. Preserve native payload privately only after successful
+unmount and clean exit. No retry, reload or changes to the walking master.
+
 **Escape probe closed**: supervisor 38490/player 38512 exited 0, G40 true.
 Evade the Police +260.81 s; no autosave, `d035597d` unchanged. See
 [lead handoff](waves/FLMAC-LEAD-HANDOFF.md) for steering and boundaries.

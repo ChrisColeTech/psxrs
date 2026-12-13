@@ -221,15 +221,26 @@ Only startup mount/unmount; no automatic write through quit +285.77 s.
 Same four-file fingerprint, G40 passed. No later snapshot. Short exploratory
 walk/dash 13.66/12.54 FPS, not a controlled comparison.
 
-Next: one isolated fresh-root manual New at the confirmed city objective.
-Do not overwrite or launch the walking master. A changed objective or a
-changed file alone is not proof of a later resume. Verify any candidate
-by independent fresh-copy Continue before recommending it.
+### City menu boundary
 
-## CI at restore checkpoint
+`city-ce592417-01/game`: fresh profile, not a restore. After a setback,
+`Circle+L-0.09/1~3.4` followed 3.87 s later by `Circle+LUp~5` led over
+the roof and right of the canoe rack into the aerial transition. 051 at
++489.60 s showed Evade the Police. Lead verified 052 at +500.45 s:
+**MAP**, Georgetown 0%, Two Years Earlier / Evade the Police. Cross here
+places a waypoint, not a save. Supervisor stopped deliberately. No dialog,
+mount, autosave or save file. Player 0 and G40 true.
+
+Next: one separate fresh root. Only if Map visibly labels **L2 Options**,
+tap and release L2 once, then inspect Options before any selection. Require
+highlighted enabled Save Game and all prior fresh-New gates. Stop on refusal
+or ambiguity. Never launch or overwrite the walking master. Verify any new
+candidate by independent fresh-copy Continue before recommending it.
+
+## CI at city menu checkpoint
 
 `37b62e25`, `f05ebdba`, `2d6a1063`, `f69a66a3`, `a25993fd` and `3dd183a1`
 green. `ce592417` 49156630586, `34a7961b` 49158017273 and `1513c631` 49158500668
-green. `cf323c6e` 49159632950 and `cd895627` 49160436966 in progress
-at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
+green. `cf323c6e`, `cd895627` and `f93d58d3` green; `b209dd7a` 49162192199
+in progress at inspection. Check current exact SHA with `gh run list --repo ChrisColeTech/psxrs
 --branch flmac-save-dialog --limit 6`. No promotion based on this snapshot.

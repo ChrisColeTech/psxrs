@@ -661,17 +661,120 @@ and flips, 10,906 submits.
   `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
   GPU lock released.
 
+### City New — `b209dd7a`, Mac lift, 2026-12-13
+
+**Stopped before opening Save Game.** Reached **Evade the Police** from
+an empty root. Unlike the earlier pier pause, the city pause opened on
+**MAP**. Cross meant **Place Waypoint**. The screen offered **L2 OPTIONS**
+but did not show Save Game. The supervisor required a visible Save Game
+selection at this point. No menu Cross, L2, save dialog, autosave, payload
+or snapshot. This does not establish whether saving is available on the
+Options tab.
+
+#### Command and isolation
+
+From `/Users/chris/Projects/psxrs-flmac-save`, one inline
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -u -c` supervisor
+using `QuietRun` as sole socket issuer. Historical launch command:
+
+```sh
+ROOT=/Users/chris/Projects/FLMAC-SAVE-local/city-ce592417-01/game
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PSXRS_VULKAN=1 PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_WHERE=10 PSXRS_DIAG_SAVE=1 \
+  PSXRS_DIAG_PAD_READS=1 PSXRS_DIAG_MAC_CAPTURE=1 \
+  target/release/psxrs-build play \
+  /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --test-run "$ROOT"
+```
+
+* Required absent run parent and root outside Git; created both 0700,
+  umask 077. Verified game inode 34418624 empty immediately before launch.
+  No seed, inherited PSXRS/VK/DYLD variables, frame CSV, build or retry.
+  Checked users before and under GPU lock. Verified release SHA-256
+  `c70827fea0c32c4d81e1dcf565ad461d5ccd52967d4cc8585848529166b808ab`,
+  v2 stop export, CUSA00575 + patch and same image, manifest, wrapper,
+  ICD and driver hashes as New. No earlier game or snapshot root used.
+* Supervisor **38736**, verified child **38752**, spawn Unix ns
+  1797195188222292000. Unmeasured M2 Ultra, WindowServer, Terminal and
+  screen sharing present. Launch load 2.26/3.05/3.57, exit 7.07/6.48/5.10,
+  samples 9–41%. 720 s + 60 s cleanup, 2 s status, 60 s progress guard,
+  2,184 checks. No timeout, guest fault, device loss, reset or freeze.
+
+#### Route and gate evidence
+
+Relative to `$ROOT/..`: P `player.out.txt`, G `game/run.log`, S
+`steps.jsonl`. Times from spawn include visual inspection. 52 successful
+socket captures with written replies, originals in `game/captures/`,
+`sips -Z 780` review images from 035 onward. S records exact input and
+capture timings; `supervisor.log` records decision groups and waits.
+
+1. `flmac-ramp` steps 1–62 through 034, including `press LUp~12` +346.46,
+   then 11 s neutral. 035 +373.209 confirmed the Circle light-speed prompt.
+   `press Circle+L-0.09/1~3.4` +379.79 and `press Circle+LUp~5` +383.70
+   passed the red-roof shed on its left (036–038, **Escape Docks**).
+2. `press Circle+L0.17/1~2.5` +398.47 and `press Circle+LUp~3.6`
+   +401.61 reached the water gap facing the green canoe rack (039–040),
+   the first movement obstacle. `press LRight~1.6` +414.69 and
+   `press Circle+LUp~4.5` +417.23: bin, fast-healing warning, fade,
+   then back at the Georgetown light (041–045). In-game setback only.
+3. From 045, `press Circle+L-0.09/1~3.4` +444.48 then
+   `press Circle+LUp~5` +448.35. P:2917–2983 shows Circle `0x2000`,
+   left 116,0 then 128,0 with neutral between and by +453.464.
+   046–048 over the roof, down the boards right of the rack, then aerial
+   ramp view. No further steering. 049–050 Salmon Lake and Space Needle;
+   **051 +489.600 EVADE THE POLICE** entering the brick courtyard.
+4. Rechecked absent `savedata`, then `press Options~0.20` +497.51
+   (G:2337; P:3208–3209 `0x8` → connected neutral at +497.744).
+   **052 +500.450**: Georgetown 0% cleared, Current Memory **Two Years
+   Earlier / Evade the Police**. MAP active, L2 Options and R2 Upgrades,
+   Cross Place Waypoint, Circle Back. No Save Game row. At +511.664
+   sent `stop-map-not-save` to the supervisor, deliberately failing its
+   `visible-save` assertion. **Supervisor exit 1** is this gate stop,
+   not a title refusal. No second menu action. Opener release, ready
+   generation and sole-New gates were never reached.
+
+| Original | SHA-256 |
+|---|---|
+| 035-objective | `900cfeae10f83768f46fb386408a300c3c78357e0dab5f7233636bd99524bd75` |
+| 047-view | `d7df103a1eefce8ddd721f35412938ee26bf897c25df2be6399a7f1f44e4b50f` |
+| 051-view | `9f406ca8ba32e498df3e74d8b31d94223ff384d40ff601ddc2577e36d3c82f7d` |
+| 052-pause | `559a798ff76ceddf2b30d44602675067ae9fe114c68b5e5692a694dc64f9fbd9` |
+
+#### Save trace, close and cache
+
+* P:3289–3311: eight attempts, eight returns, zero faults. Two
+  initializations and six searches (two detail pairs omitted). Zero
+  dialog opens, mounts, SaveIcon, SetParam, unmounts or deletes.
+  No choice generation in S. `savedata` absent throughout and after
+  close; no files in data, temp or download. No snapshot eligible.
+* Last status +511.66: 10,225 flips and accepted presents, 21,437 submits.
+  Released inputs, socket `quit` +511.688, `quitting`, ID 2309 written
+  (DONE interleaved, P:3286–3288). **Player exit 0** +512.163, lift
+  status 0 and no leaked mappings/handlers/TLS (P:3313). **G40 true**:
+  P:3318–3319 worker stop then detach Unix 1797195699.942; G:2439–2442
+  socket quit 511.60 → detach acknowledgment 511.86 → shell closed
+  511.87. Independent `play_close.summary` agreed (38894). Run PIDs gone.
+* P:359–405,3314–3320: patched MoltenVK 1.4.2, 14 known primitive
+  restart warnings, no MVK errors. 70,920,416 bytes loaded in 143 ms;
+  5,324 modules and 1,268 graphics/430 wave pipelines queued in 1,097 ms.
+  6,500 records given, 19 not found, 99 kept; 11 verified new graphics
+  keys. 72,837,916 bytes saved to separate APFS clone `used-cache`
+  inode 34418629. Atomic exchange reversed after player exit; original
+  inode 33322475 and wrapper `cfacb28a…2628` restored, GPU lock released.
+  Source, initial clone, active seed and restored tree SHA-256 all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+
 ## Unproven
 
-No later durable resume, direct file-read evidence, separate Load selection
-or independent scanout. Keep the New master. Next separately authorize a
-fresh-copy route through Evade the Police to the next native save boundary;
-minimize review pauses during the dock escape. Qualify any changed save
-with a separate disposable Continue before recommending it.
+City Save Game availability, later durable resume, direct file reads,
+separate Load selection and independent scanout. Keep the walking master.
+Next request a separate empty-root grant explicitly allowing one L2 from
+the confirmed Map screen, then capture Options and inspect selection
+before considering any Cross. Retain all empty-root and sole-New gates.
 
 ## Slips
 
-Escape Docks: none. Earlier restore: I invoked the supervisor again after
+City New and Escape Docks: none. Earlier restore: I invoked the supervisor again after
 the preflight-only failure described above despite the one-supervisor/no-retry
 limit. No second player or repository source change. Only this wave document
 edited.
