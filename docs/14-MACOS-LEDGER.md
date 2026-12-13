@@ -204,6 +204,72 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+Closed capture-v2 ramp: 82525 exit 1 (14 restart warnings and recovered capture
+081), 82526 socket quit 0. Mac G40 passed. 136 steps, 88 shots. Booth 13.694 FPS.
+Host capture waited 3 s before PNG. No attribution to a specific internal wait yet.
+
+**FLMAC-CAPTURE-V2 warm replay**: one M2 Ultra lift run, same agent, harness,
+player and bounded observer, 720 s + 60 s cleanup. Same lock, hashes, load,
+PIDs, capture recovery and safety rules. Verify expanded store at boot and
+actual matched landmarks. No relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-capture-v2-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-CAPTURE-V2 ramp**: CPU gates closed, 152 Python passed/4 skipped,
+57 front passed, lead 11 close tests passed. Same agent and worktree, single
+M2 Ultra lift diagnostic on host `cfa9737f…`, image `6c67e49c…`, 720 s +
+60 s cleanup, harness, player and bounded observer. Record PIDs/load, enforce
+the monitor rules in FLMAC-CAPTURE.md, no relaunch. Stop on hang, device loss,
+reset or freeze; socket quit, confirm exit and log failures independently.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-capture-v2-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-CAPTURE-V2**: CPU only, Mac G40 and monitor regression checks.
+Sequential 600 s gates, same agent, PIDs in `docs/waves/FLMAC-CAPTURE.md`:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -m unittest discover -s scripts -p 'test_play*.py'
+cargo test --locked -p front
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+Prior lifecycle ramp closed: 81013 exit 1, 81014 socket quit 0, monitor 81025
+stopped early during ongoing pipeline work. All gone. Capture branch independent
+lead checks 81228 (52 front tests), 81239 fmt, 81242 clippy passed.
+
+**FLMAC-LIFECYCLE gameplay verification**: `daa56692`, same agent, M2 Ultra,
+one `lift` run, 720 s + 60 s cleanup, harness and owned player only. Check lock,
+hashes, load and process exits. Record PIDs in wave doc. Socket quit on completion;
+stop on hang, loss, reset or freeze. No automatic retry. Allow bounded harness
+capture recovery with confirmed frame progress. No new build or source changes.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lifecycle-ramp \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1
+```
+
 V2 lift build 80139 exited 0; smoke 80501 exit 1 (13 primitive restart
 warnings, recovered capture 002), player 80502 socket quit exit 0. Detached
 before shell closure. Lead reviewed sheet and logs. CPU-only old package
@@ -287,6 +353,12 @@ cargo test --locked -p front
 cargo fmt --all --check
 cargo clippy --locked -p front --all-targets -- -D warnings
 ```
+
+**FLMAC-CAPTURE**: isolated `flmac-capture` from `macos` 59a73c12. CPU-only
+front lifecycle diagnostics. No GPU or game grant. Sequential 600 s per gate:
+`cargo test --locked -p front`, `cargo fmt --all --check`,
+`cargo clippy --locked -p front --all-targets -- -D warnings`. Record PIDs and
+outcomes in `docs/waves/FLMAC-CAPTURE.md`.
 
 **W-FL-MAC-BASE follow-up, 2026-12-12:** Mac lead and one dedicated wave agent in
 the `macos` checkout (docs/04 §2 single-wave exception), starting at `371d4c8d`.

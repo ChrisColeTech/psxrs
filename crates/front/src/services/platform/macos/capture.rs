@@ -8,11 +8,21 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
 use super::message_loop::State;
+use super::pipe::{Stage, stage};
 use crate::constants::actions as words;
+use crate::model::VideoFrame;
 use crate::model::actions::CaptureKind;
+use crate::services::capture::{Frame, write_png};
 use crate::services::output;
 
 pub fn request(state: &mut State<'_>, kind: CaptureKind, path: Option<PathBuf>) -> String {
+    stage(Stage::Path);
+    let reply = capture(state, kind, path);
+    stage(Stage::Feedback);
+    reply
+}
+
+fn capture(state: &mut State<'_>, kind: CaptureKind, path: Option<PathBuf>) -> String {
     let prefix = match kind {
         CaptureKind::Game | CaptureKind::Compatible => words::SCREENSHOT,
         CaptureKind::FullResolution => words::FULLRES,
@@ -28,17 +38,10 @@ pub fn request(state: &mut State<'_>, kind: CaptureKind, path: Option<PathBuf>) 
     {
         return format!("error: {error}\n");
     }
-    let frame = match state.host.video_frame() {
-        Some(video) => Ok(crate::services::capture::Frame {
-            width: video.width,
-            height: video.height,
-            bgra: video.bgra,
-        }),
-        None => Err(words::NO_FRAME.to_owned()),
-    };
-    let result = frame.and_then(|frame| crate::services::capture::write_png(&path, &frame));
+    let result = save(|| state.host.video_frame(), |frame| write_png(&path, frame));
     match result {
         Ok(()) => {
+            stage(Stage::PublishDone);
             state.session.status.captures.fetch_add(1, Ordering::AcqRel);
             state
                 .session
@@ -48,4 +51,18 @@ pub fn request(state: &mut State<'_>, kind: CaptureKind, path: Option<PathBuf>) 
         }
         Err(error) => format!("error: {error}\n"),
     }
+}
+
+pub(super) fn save(
+    video: impl FnOnce() -> Option<VideoFrame>,
+    write: impl FnOnce(&Frame) -> Result<(), String>,
+) -> Result<(), String> {
+    stage(Stage::Host);
+    let video = video().ok_or_else(|| words::NO_FRAME.to_owned())?;
+    stage(Stage::Png);
+    write(&Frame {
+        width: video.width,
+        height: video.height,
+        bgra: video.bgra,
+    })
 }
