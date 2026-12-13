@@ -812,3 +812,116 @@ over cap (synthetic 90k/s → 2.70M). Re-evaluate against observed flip rate
 and historical rows/flip before attach. The map isn't live-readable;
 growth can exceed estimates. Require intact footer, zero loss and full
 actual coverage. Late/missing evidence means skip, no retry.
+
+## Timed live attempt — `4ab35b9f`, 2026-12-13 — stopped, no attribution
+
+**Frame 6342 stalled before the timed window.** The UI kept answering.
+The supervisor stopped at the prescribed capture-recovery deadline; the
+player acknowledged socket quit but aborted at the presentation close
+deadline. **G40 false.** No relaunch, profiler, exports or map file. Do
+not treat this as a sample of zero resource cost or repeat the speed run.
+
+### Single launch and restoration
+
+`build/play/20261213-171659-flmac-resources-timed`, exact warm M2 Ultra
+`lift` command in “Proposed timed grant only”, 720 s + 60 s cleanup.
+`run.json` confirms `342:24:240`, `timed`, metadata without pixel selector.
+Verified host `594e6225…f49e6` (also `game/lift-run.log:1`), lift image
+`9d43da74…`, manifest `f91cd39a…`, ICD `ca22418e…` and driver `4b720b6d…`
+by full SHA-256 before and after. `player.out.txt:354,369` M2 Ultra,
+MoltenVK 1.4.2 psxrs, concurrent dispatch and chain render on.
+
+* Free PID and lock checks before and under atomic `psxrs/build/gpu.lock`.
+  APFS `clonefile` cache only, `renamex_np(RENAME_SWAP)`, reverse in
+  finally. Original, clone, active seed and restored sorted tree hashes
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** restored, `pipelines.bin` `cfacb28a…2628`.
+  Verified 8553 seed records. Used clone `build/flmac-resources-timed`
+  inode **34579974** kept separate. Only `pipelines.bin` differs, same
+  70,920,472 bytes, valid payload digest, file SHA-256
+  `a88bde4f782686bd3e59fda025eadd595db9a0aa7301effaa0d4410900330e80`.
+  No successful close-time save line; do not promote the clone.
+* Supervisor **44971 exit 1** (`present deadline`), harness **44975**
+  interrupted once by that supervisor (SIGINT → `KeyboardInterrupt`,
+  completed failed report, exit 1 by `play_result.exit_code`; the wait
+  result was not printed). Verified player **44976 exit −6 / SIGABRT**
+  from `result.json`, parent, full executable, source and test root
+  confirmed at both startup notes. No manual status, capture or quit
+  issuer. Load at launch 2.48/4.08/4.14; observer +242/302/342 s player
+  RSS KiB 7246848/7251344/7251344, CPU 388/23/24%, load 4.64/4.38/4.26,
+  2.81/3.94/4.10 and 2.25/3.66/3.99. Restored and unlocked by +374.721 s;
+  independent `ps` found all three gone, lock absent, tree reverified.
+* Read-only `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -`,
+  120 s bounds, 45110 status/clock/G40/trees, 45118 clone differential,
+  45126 wrapper digest, exits 0. No hang sample or live debugger authorized.
+
+### Last progress and close evidence
+
+`result.json` 24/136 steps, 364.9 s, image unchanged, 341 metrics, 1219
+status replies. Ten 1920×1080 in-process PNGs. Sheet 1: 009–010 at the
+flashlight/right-stick prompt, before movement. 010 completed +251.520
+spawn s. Fourteen primitive-restart warnings, no skipped draws reported,
+silent device 2 six underruns. Preload 70,920,416 bytes in 250 ms,
+5324 modules read, 1268 graphics and 430 wave queued in 1117 ms. No new
+graphics key; one dispatch create +17.562 s, 1.2 ms (`player.out.txt:439`).
+
+1. Spawn Unix 1797200220.131249, CSV shift +1.894751 s. `frames.csv:6344`
+   last end +256.364699 s, interval 38.918 ms, batch waits 7.787 ms.
+   Last 100 rows zero counted modules/pipelines. Last completed progress
+   group `player.out.txt:1648–1653` 251 flips, median 39.7 ms, p95 42.0.
+   It predates the stall. Neither those GPU gaps nor elapsed host counters
+   identify what failed to advance.
+2. `steps.jsonl:1107–1108` advances 6341 → 6342, GNM 12792 → 12794.
+   **219** status replies +256.59…344.49 s keep frame/game flips/accepted
+   presents at 6342 and GNM 12794. Last reply still lifecycle running,
+   runtime thread true, FPS 0. Thus progress stopped **before** capture
+   011 and at least 85 s before any job could be timed (delay 342 s
+   from in-process window origin). This excludes the active bracket,
+   row collection and profiler as triggers of that initial stall; it
+   does not isolate general codegen, a queue wait or device behavior.
+3. `player.out.txt:1690–1696` 011 ID 1125 dequeued, path → host for
+   ~3.001 s → feedback, error reply and written; no PNG. `game/run.log:1173`
+   no retained game frame, +284.65 spawn s. 120 responsive recovery
+   status replies without advance. No replacement capture. Harness released
+   Circle/Cross/Options, then socket quit once at the 60 s recovery limit.
+   `Host::last_frame` (`gpu/src/services/host.rs:91–96`) can return None
+   at presenter acquisition or `last_surface`; timing suggests contention,
+   not proof of the holder.
+4. `player.out.txt:1697–1703` quit ID 1249 enqueue/dequeue and written;
+   reply text interleaves with runtime output. Harness records `quitting`.
+   DONE RIP/source/kind `14018de50/140480f97/4`, backend status 0,
+   zero reported leak counts. `game/run.log:1301–1302` front socket quit
+   344.31 → fatal 364.32 **waiting on presentation close worker**. No
+   worker stop, detach or shell close. G40 failed in report and independent
+   `play_close.summary`. DONE does not establish command-worker exit.
+
+### Coverage, falsifier and next action
+
+031 never occurred. The validated predicate had **no input**, not a
+rejection on lag or capacity. No trace PID, no S/P/E calibration, no
+D/R/T or footer, zero shared intervals versus ≥30 required. All timed
+classes, empty controls, inclusion/containment checks, coverage fractions,
+uncertainty, Running samples and strict own-gap × same-batch backlog are
+**unavailable**. The earlier counts-only 95.70% structural repeat result
+stands separately. **Sharing is neither justified nor falsified by this
+attempt.** No comparison against the 2 ms screen is possible.
+
+**Prioritize the pre-quit plateau and close-worker boundary over another
+resource run.** This is the audit S/Q symptom pattern, not proof of K's
+cause. `build/src/cli/play/{run/host.rs:44–54,closing.rs:13–48}` puts
+the reported wait after panel stop and before confirmed detach, rather
+than the runtime-after-detach path. `cli/lift_run/graphics.rs:73–81` orders
+stop callback, closing flag, queue stop then host close. Queue stop can
+wait for the active worker (`gpu/src/services/command_thread.rs:167–185`);
+host close also checks renderer lines before the first presenter stop
+marker (`host.rs:112–121`, `close_gate.rs:86–98`). Absence of that marker
+does not prove a particular join or driver wait.
+
+Recommend a separate, coordinated CPU grant for bounded nonblocking
+entry/return markers at those boundaries and deterministic held-active-job
+vs held-presenter controls. Record last completed and outstanding command
+and wait identity without taking the contested locks. If queue stop
+returns, reject active-join as the close blocker; if presenter stop is
+reached, distinguish drain from detach. Require independently authorized
+stall-time stacks before attributing the original pre-quit failure. Keep
+the safety deadline, retirement and lease rules. No further run here.

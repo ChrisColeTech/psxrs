@@ -204,6 +204,13 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-RESOURCES timed run stopped**: `4ab35b9f`, supervisor 44971 exit 1,
+harness 44975 interrupted, player 44976 SIGABRT. All gone; seed restored.
+6342 flips / 12794 submits for 219 status replies. Stall preceded capture
+011, recorder window and profiler. Socket quit acknowledged, backend status
+0, presentation close worker exceeded 20 s; no detach marker, G40 failed.
+No trace or timed inference. No retry granted. Separate CPU diagnosis next.
+
 **FLMAC-RESOURCES timed live**: preflight passed on both historical cuts;
 13 debug, 15 release, 8267 GPU crate CPU tests passed. Same agent, exact
 commands in FLMAC-RESOURCES.md “Proposed timed grant only” on `594e6225…`.
