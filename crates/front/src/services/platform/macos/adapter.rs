@@ -1,5 +1,7 @@
-//! The AppKit window adapter's C ABI (docs/13 §4.5): opaque handles, C types, one error code
-//! per entry, consumed here as safe methods; `unsafe` stays here, in `services/platform`.
+//! The AppKit window adapter's C ABI (docs/13 §4.5).
+
+#[path = "choice_surface.rs"]
+mod choice_surface;
 
 use std::ffi::{c_char, c_int, c_void};
 
@@ -25,7 +27,6 @@ pub struct Event {
     pub height: f64,
 }
 
-/// The shared NSApplication, and one window, as opaque adapter handles.
 pub struct App(*mut c_void);
 pub struct Window(*mut c_void);
 

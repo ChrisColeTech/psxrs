@@ -17,6 +17,7 @@
  * details and run-state lines under it). */
 @interface PsxrsView : NSView
 @property(nonatomic, strong) CAMetalLayer *metal;
+@property(nonatomic, strong) CALayer *choice;
 @property(nonatomic, strong) NSImage *icon;
 @property(nonatomic, copy) NSString *details;
 @property(nonatomic, copy) NSString *runState;
@@ -45,6 +46,12 @@
 NSString *PsxrsFrontString(const char *text, size_t len);
 /* BGRA8 bytes -> NSImage, or nil on allocation failure. */
 NSImage *PsxrsFrontIcon(const uint8_t *bgra, uint32_t width, uint32_t height);
+
+/* Private, nonmodal choice surface. The same BGRA bitmap is used for capture. */
+int psxrs_choice_prepare(PsxrsWindow *window);
+int psxrs_choice_focus(PsxrsWindow *window);
+int psxrs_choice_draw(PsxrsWindow *window, const char *heading, const char *row,
+                      int back, uint8_t *pixels, size_t length);
 
 /* The public header declares `struct PsxrsApp` and `struct PsxrsWindow`; the casts below move
  * between the opaque tag and the real object types (all plain pointers). */

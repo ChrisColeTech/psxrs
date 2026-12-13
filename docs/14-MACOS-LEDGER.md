@@ -204,6 +204,31 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE-CHOICE cancellation only**: CPU gates closed, 9985 passed,
+43 ignored. One M2 Ultra lift with `c70827fe…`, exact command and procedure
+in FLMAC-SAVE-CHOICE.md “First proposed grant”. 720 s + 60 s cleanup;
+supervisor/control issuer and player only. Fresh isolated outside-Git root,
+cache-only clone and verified restoration. Confirm visible dialog, neutral
+pad, current generation and real present counts. Back only; never choose
+New. Stop on failure or safety event. Socket quit, G40, verify PIDs gone.
+Record evidence and load in the wave doc. No retry, creation or reload.
+
+**FLMAC-SAVE-CHOICE**: `flmac-save-dialog` at `2d6a1063`, one agent.
+Observed empty LIST/SAVE only. CPU implementation, no live profile or game.
+Windows owns Windows surface and harness. Sequential 600 s checks with
+validator and no GPU opt-ins, focused regressions first; record PIDs,
+bounds and outcomes in `docs/waves/FLMAC-SAVE-CHOICE.md`.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p os --lib save_dialog
+cargo test --locked -p os -p front -p cli
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-SAVE-DIALOG mode confirmed**: 31265 exit 1 on expected refusal,
 31278 exit 0, G40 passed. LIST/SAVE, zero entries, new item, default Back.
 No payload. Shared `front::model::host` choice contract initially opts out.

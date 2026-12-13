@@ -16,6 +16,7 @@ const ALREADY_SYSTEM_INITIALIZED: u64 = 0x80b8_0002;
 pub(crate) struct CommonDialog {
     pub initialized: AtomicBool,
     pub used: AtomicBool,
+    pub saves: std::sync::OnceLock<crate::startup_dialogs::SaveSession>,
 }
 
 pub(crate) fn register(registry: &mut Registry) -> Result<Arc<CommonDialog>, RegistryError> {

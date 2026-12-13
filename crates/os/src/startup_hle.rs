@@ -6,10 +6,27 @@ use crate::{Registry, RegistryError, Value};
 /// lifecycle state their waits and threads end with, and the direct memory.
 #[derive(Clone)]
 pub struct KernelServices {
+    dialogs: Arc<crate::startup_common_dialog::CommonDialog>,
     pub(crate) direct: crate::startup_memory::DirectMemory,
     pub(crate) queues: crate::startup_event_queues::Queues,
     pub(crate) sync: crate::startup_sync::State,
     pub(crate) threads: crate::late_modules::CreatedThreads,
+}
+
+impl KernelServices {
+    /// Only the host of an isolated test run with an attached choice surface opts in.
+    pub fn attach_save_choices(
+        &self,
+        pad: Arc<crate::PadInput>,
+        saves: std::path::PathBuf,
+        icon: fn(&[u8]) -> bool,
+    ) {
+        if pad.choices_enabled() {
+            self.dialogs
+                .saves
+                .get_or_init(|| crate::startup_dialogs::SaveSession::new(pad, saves, icon));
+        }
+    }
 }
 
 pub fn register_startup(
@@ -55,7 +72,7 @@ pub fn register_kernel_with(
     crate::startup_mmap::register_msync(registry)?;
     crate::startup_sysmodule::register(registry)?;
     let dialogs = crate::startup_common_dialog::register(registry)?;
-    crate::startup_dialogs::register(registry, dialogs)?;
+    crate::startup_dialogs::register(registry, Arc::clone(&dialogs))?;
     crate::startup_error_dialog::register(registry)?;
     crate::startup_remoteplay::register(registry)?;
     crate::startup_disc_map::register(registry)?;
@@ -102,6 +119,7 @@ pub fn register_kernel_with(
     )?;
     crate::startup_posix::register(registry)?;
     Ok(KernelServices {
+        dialogs,
         direct,
         queues,
         sync,

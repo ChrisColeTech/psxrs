@@ -4,6 +4,7 @@
 //! (reference-matched: shadPS4Plus `pad/pad.h`, `OrbisPadButtonDataOffset`).
 
 mod button;
+mod choice;
 mod data;
 mod motion;
 mod outputs;
@@ -89,6 +90,7 @@ pub struct PadOutput {
 #[derive(Default)]
 struct Shared {
     now: PadSample,
+    choice: choice::Gate,
     history: VecDeque<PadSample>,
     next_touch: u8,
     output: PadOutput,
@@ -114,7 +116,7 @@ impl PadInput {
         if shared.history.len() == HISTORY {
             shared.history.pop_front();
         }
-        let sample = shared.now;
+        let sample = shared.visible();
         shared.history.push_back(sample);
     }
 
@@ -155,7 +157,8 @@ impl PadInput {
     pub fn sample(&self) -> PadSample {
         self.shared
             .lock()
-            .map_or_else(|poisoned| poisoned.into_inner().now, |shared| shared.now)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .visible()
     }
 
     /// The samples since the last call, oldest first and at most `limit`; with none new, the
@@ -168,7 +171,7 @@ impl PadInput {
         let skip = shared.history.len().saturating_sub(limit);
         let samples: Vec<PadSample> = shared.history.drain(..).skip(skip).collect();
         if samples.is_empty() {
-            return vec![shared.now];
+            return vec![shared.visible()];
         }
         samples
     }

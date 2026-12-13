@@ -25,7 +25,10 @@ pub fn event(state: &mut State<'_>, event: &input::Event) {
             device,
             button,
             pressed,
-        } => state.host.button_changed(device, *button, *pressed),
+        } => {
+            state.choice.button(device, *button, *pressed);
+            state.host.button_changed(device, *button, *pressed);
+        }
         input::Event::Axes { device, axes } => state.host.axes_changed(device, *axes),
         input::Event::Motion { device, motion } => state.host.motion_changed(device, *motion),
     }
@@ -43,6 +46,7 @@ pub fn press(state: &mut State<'_>, pressed: &Pressed, down: bool) -> String {
         state.host.axes_changed(control, axes);
     }
     for button in &pressed.buttons {
+        state.choice.button(control, *button, down);
         state.host.button_changed(control, *button, down);
         state.session.logger.line(&format!(
             "input: {control} {button} {}",
@@ -122,10 +126,16 @@ pub fn keyboard(state: &mut State<'_>, key: u32, down: bool) {
     let snapshot = state.keyboard.key(key, down);
     for button in snapshot.buttons.difference(&state.keyboard_sent.buttons) {
         state
+            .choice
+            .button(input::constants::KEYBOARD, *button, true);
+        state
             .host
             .button_changed(input::constants::KEYBOARD, *button, true);
     }
     for button in state.keyboard_sent.buttons.difference(&snapshot.buttons) {
+        state
+            .choice
+            .button(input::constants::KEYBOARD, *button, false);
         state
             .host
             .button_changed(input::constants::KEYBOARD, *button, false);
