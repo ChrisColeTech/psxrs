@@ -3,7 +3,7 @@
 //! Win32 message loop does (docs/13 §4.4).
 
 use std::sync::atomic::Ordering;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::adapter::{self, Window};
 use super::{actions, capture, presses, sizing, title};
@@ -12,6 +12,9 @@ use crate::constants::window as window_words;
 use crate::model::FrontHost;
 use crate::model::Shows;
 use crate::model::control::Command;
+
+#[path = "close.rs"]
+mod close;
 
 pub struct State<'a> {
     pub host: &'a mut dyn FrontHost,
@@ -36,13 +39,38 @@ pub struct State<'a> {
 
 pub fn run(window: &Window, state: &mut State<'_>) -> Result<(), String> {
     loop {
-        if poll_close(state) {
-            return state.error.take().map_or(Ok(()), Err);
-        }
         if state.close_started.is_none() {
             tick(window, state);
         }
-        let event = window.next_event(1.0)?;
+        if let Some(started) = state.close_started {
+            // Pump AppKit, but do not dispatch new actions against a closing surface.
+            let detached = close::wait(
+                || state.host.close_ready(),
+                || started.elapsed(),
+                || window.next_event(1.0).map(drop),
+            );
+            if let Err(error) = detached {
+                state
+                    .session
+                    .logger
+                    .line(&format!("{}: {error}", window_words::CLOSE_FAILED));
+                // Returning to the caller would invalidate a surface still in use.
+                std::process::abort();
+            }
+            state
+                .session
+                .logger
+                .line("presentation detached; closing window");
+            return state.error.take().map_or(Ok(()), Err);
+        }
+        let event = match window.next_event(1.0) {
+            Ok(event) => event,
+            Err(error) => {
+                state.error = Some(error);
+                request_close(state);
+                continue;
+            }
+        };
         match event.kind {
             adapter::EVENT_CLOSE => request_close(state),
             adapter::EVENT_KEY_DOWN => {
@@ -67,35 +95,6 @@ pub fn request_close(state: &mut State<'_>) {
         state.close_started = Some(Instant::now());
         state.session.status.closing.store(true, Ordering::Release);
         state.host.quit_requested();
-    }
-}
-
-/// True once the host's presentation has detached and the loop should end (the caller then
-/// closes the window). While closing, normal timer work stops; only `close_ready` is polled.
-fn poll_close(state: &mut State<'_>) -> bool {
-    let Some(started) = state.close_started else {
-        return false;
-    };
-    match state.host.close_ready() {
-        Ok(true) => {
-            state
-                .session
-                .logger
-                .line("presentation detached; closing window");
-            true
-        }
-        Ok(false) => started.elapsed() < Duration::from_secs(window_words::CLOSE_SECONDS),
-        result => {
-            let error = result
-                .err()
-                .unwrap_or_else(|| window_words::CLOSE_TIMEOUT.into());
-            state
-                .session
-                .logger
-                .line(&format!("{}: {error}", window_words::CLOSE_FAILED));
-            // Never invalidate a surface still in use.
-            std::process::abort();
-        }
     }
 }
 
