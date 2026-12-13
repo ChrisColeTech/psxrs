@@ -9,7 +9,7 @@ use shader::{ExportControl, FetchShader, ResourcePlan};
 
 pub(super) use super::module_key::Key;
 use super::read_plan::{Plan, Scratch};
-use super::sources::Sources;
+use super::sources::{Kind, Sources};
 use super::stages::Second;
 use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
 use crate::formats::spirv;
@@ -102,6 +102,10 @@ fn one_spirv(spirvs: &mut KeyMap<Shared<u32>, ()>, spirv: Shared<u32>) -> Shared
 }
 
 impl Modules {
+    pub(super) fn source_traces(&mut self) -> [super::source_close::Slot<'_>; 2] {
+        [self.programs.trace(), self.fetches.trace()]
+    }
+
     /// The device's float facts every module is told: special floats kept, and each
     /// operation rounded alone.
     pub fn floats(&self) -> (bool, bool) {
@@ -113,10 +117,10 @@ impl Modules {
             read_scratch: Scratch::default(),
             preserves_special_floats,
             rounds_each_operation: false,
-            programs: Sources::new(KEPT_PROGRAMS),
+            programs: Sources::configured(KEPT_PROGRAMS, Kind::Draw),
             calls: Kept::new(KEPT_PROGRAMS),
             exports: Kept::new(KEPT_PROGRAMS),
-            fetches: Sources::new(KEPT_PROGRAMS),
+            fetches: Sources::configured(KEPT_PROGRAMS, Kind::Fetch),
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
             seconds: HashMap::new(),

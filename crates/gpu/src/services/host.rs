@@ -14,7 +14,7 @@ use super::executor::Executor;
 use super::frame_dump;
 use super::phases::{Phase, timed};
 use super::platform::Presenter;
-use super::renderer::DeviceRenderer;
+use super::renderer::{DeviceRenderer, SourceClose};
 use crate::model::Error;
 use from_memory::shape;
 
@@ -38,6 +38,7 @@ pub struct Host {
     presenter: CloseGate<Presenter>,
     executor: Mutex<Executor>,
     renderer: Mutex<DeviceRenderer>,
+    source_close: SourceClose,
     pub(super) frame_dump: Option<PathBuf>,
     pub(super) flips: AtomicU64,
     pub(super) shown: super::shown::Shown,
@@ -57,12 +58,13 @@ impl Host {
         if let Some(path) = &options.pipeline_cache {
             eprintln!("{}", presenter.context().keep_pipeline_cache(path));
         }
-        let renderer = DeviceRenderer::create(presenter.context(), &options.pipeline_cache)?;
+        let mut renderer = DeviceRenderer::create(presenter.context(), &options.pipeline_cache)?;
         Ok(Self {
             pacing,
             shown: presenter.shown.clone(),
             presenter: CloseGate::new(presenter),
             executor: Mutex::new(Executor::new()?),
+            source_close: SourceClose::new(&mut renderer),
             renderer: Mutex::new(renderer),
             frame_dump: options.frame_dump,
             flips: AtomicU64::new(0),
@@ -110,11 +112,7 @@ impl Host {
     /// The title's pipeline cache is saved then: a run's process ends after this without
     /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
-        if let Ok(renderer) = self.renderer.try_lock() {
-            for line in renderer.kept_lines() {
-                eprintln!("{line}");
-            }
-        }
+        self.source_close.report(&self.renderer);
         let closed = self.presenter.close(Presenter::detach);
         if let Ok(presenter) = self.presenter.retained() {
             match presenter.context().save_pipeline_cache() {

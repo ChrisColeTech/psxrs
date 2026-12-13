@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 use os::GuestAccess;
 
-use super::sources::Sources;
+use super::sources::{Kind, Sources};
 use crate::constants::KEPT_PROGRAMS;
 use crate::model::Error;
 use crate::services::kept::KeyMap;
@@ -32,13 +32,17 @@ impl Default for Codes {
     fn default() -> Self {
         Self {
             numbers: KeyMap::default(),
-            programs: Sources::new(KEPT_PROGRAMS),
+            programs: Sources::configured(KEPT_PROGRAMS, Kind::Compute),
             numbered: KeyMap::default(),
         }
     }
 }
 
 impl Codes {
+    pub(super) fn source_trace(&mut self) -> super::source_close::Slot<'_> {
+        self.programs.trace()
+    }
+
     /// `code`'s number: the one it was given when first seen, else the next.
     pub fn number(&mut self, code: &[u8]) -> u32 {
         if let Some(number) = self.numbers.get(code) {
