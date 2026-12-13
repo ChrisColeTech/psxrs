@@ -552,3 +552,110 @@ both rates, mean interval, p50/p95/p99/max, >16.67/33.34/100/250 ms, slowest
 corroboration, no repeated >3% median regression or material tail/input/picture
 regression. Otherwise inconclusive. Flag either rate <59.5, p95 >17.5 ms or
 p99 >20 ms. Neon alone cannot clear a walk+neon comparison or sustained X9.
+
+### X9 straight scout — Windows lift from 97d09e56
+
+Lead's Dec 13 scout grant supersedes the proposed calibration above for this
+attempt only. Add `fl60-restore-scout` in `scripts/scenarios.toml`, bounded
+single-shot acknowledgements and straight hold in `play_scout.py` via
+`play_lift_run.py`, preflight constraints and focused `test_play_*.py` cases.
+Prove stale/invalid input, deadline, incomplete route and release handling.
+Run the sole 180 s harness gate before one strict 02 scout (360 s, 450 s outer)
+on the pinned pair and disposable save. No retry. Inspect Continue, pier, move
+and Circle separately. Bracket walk; sample neon about every five seconds.
+The first obstruction, failure, reset or cinematic ends usable travel; camera
+motion alone does not count. No steering, later save work or speed evidence.
+
+`checkpoint NAME` captures once, prints a fresh challenge after the reply
+and gives the operator 35 s within the overall deadline to inspect it and append
+exactly `ack NAME FILE NONCE` plus newline to run-local `commands.txt`.
+Require unchanged acknowledged history and that one new line. Wrong, duplicate
+or queued commands fail; no watch dispatch. A missing line times out in the
+supervised loop and does not complete the step. `scout-neon` requires all four
+gates and 52 s remaining, issues one untimed press, takes shots relative to its
+ack at 5/10/15/20/25/30 s and requests release at 36 s. The `finally` release
+uses a one-second pipe bound even on a guard stop if the process is still live.
+The original independent watchdog, quit and pending-input cleanup remain.
+
+CPU `py -B -m unittest discover -s scripts -p 'test_play_*.py'` (180 s,
+`PYTHONDONTWRITEBYTECODE=1`): initially 3 fixture errors (mock process missing
+argv), fixed the mock; 162 passed in 2.108 s, exit 0. Eight new cases cover
+the complete control/capture sequence, stale/queued/watch input, supervised
+timeout and incomplete steps, replay and missing gates, latched failure during
+capture, ambiguous press and failed release cleanup, insufficient time and
+preflight exclusions. Scenario census also checks ordered special steps.
+
+One 02 grant, 450 s outer, Windows lift:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-scout --source target/packages/fl60/FirstLight_data `
+  --exe target/packages/fl60/FirstLight.exe --bus 02 --seconds 360 --label restore-scout-01 `
+  --env PSXRS_DIAG_PAD_READS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+#### Result: straight travel blocked at the water gap before the green canoe rack
+
+**Reject the 36 s route.** `build/play/20261213-155303-restore-scout-01`,
+Windows lift 02, 19 in-process captures. The last translating approach is
+012→013; 014 already shows the character standing at the near edge, facing
+the rack across water with the continuing planks to the right. Cut credit at
+the rack approach, not at the later damage or fade. No exact collision frame
+or continuous duration inferred from sampled views. No steering or retry.
+
+* Save open `player.out.txt` +719 ms. `steps.jsonl` seconds from spawn:
+  001 yellow Continue +36.38, verified also by PID-owned PrintWindow; confirmed
+  +45.09, Cross +45.14. 002–003 pier/flashlight, confirmed +73.48. Camera
+  pulses +73.55/+90.83/+105.22/+121.45. Glare at 007, officer/booth and
+  move prompt 008–009, confirmed +158.12. LUp +158.17, no interior shot,
+  translated view down the dock at lamps and blue sign, Circle at 010–011,
+  confirmed +189.22. One Circle+LUp ack +189.28, release ack +225.36.
+* Below are **request–reply bounds relative to that press ack**, including
+  capture overhead. The scout measures neither FPS nor workload equivalence.
+
+| Shot | Relative s | Visual evidence |
+|---|---:|---|
+| 012 | 5.20–6.17 | Neon passing boat and small shed, ESCAPE DOCKS. |
+| 013 | 10.17–11.03 | Bright neon at end of straight boards, green canoe rack ahead. |
+| 014 | 15.14–16.08 | First definite stop, out of neon at water edge beside right-hand pier. |
+| 015–016 | 20.17–21.11 / 25.00–25.92 | Same rack, post, blue net bin, plank edge and feet position. Idle pose changes only. |
+| 017 | 30.24–31.11 | Red border and purple effect, still at same edge. |
+| 018 | 37.70–38.63 | After release: “YOUR FAST-HEALING POWER IS FAILING! RUN AWAY!” Same location. |
+| 019 | 41.89–42.49 | Fade to near-black. No restored position, cinematic or objective change verified. |
+
+`game/run.log` front walk 158.11–170.10, Circle and left up 189.21–225.28.
+`player.out.txt` guest `scePadReadState` saw Cross `0x4000`, all four right
+stick pulses with neutral returns and walk 158.133–170.097 s (`read_us`).
+Circle `0x2000`, left 128,0, right 128,128 from 189.237 s (call 5405);
+37 held trace rows, no intervening edge or reported skips. Neutral buttons
+and sticks at 225.379 s (call 5735). Guest input persisted through the
+obstruction. No credit for effects, automatic camera or any later reset.
+Neither this path nor the short walk provides two complete movement groups.
+Next route would need separate authorization and evidence of a continuous
+path avoiding the gap; Studio's discontinuous post-reset route is not a match.
+
+#### Grant closure
+
+* RDP #7 session 1 active, Default input desktop, both RTX 5090s OK (code 0)
+  before and after. Only Chrome on 02 at preflight, PCI bus 02 confirmed by
+  log and nvidia-smi +1.4 s. CPU 9–34%, mean 26.4% (23 samples). Strict
+  first-missed-status/4 s accepted-present guard from +0, explicit status
+  counts 13→5787. No new System 42/153/4101/141; 02 back to 114 MiB, 0%.
+* `D:\Projects\FL60-local\restore-scout-01` private logs, thumbnails and
+  `owned.png` (helper 65392, HWND 10685014, 1252×676). Shell 83404
+  (+72692), py 64516 → Python 78672 → player 49556 (+67420) → lift 74032;
+  report helper 79080. `pids.log` has sampled monitoring helpers. System
+  awake set/cleared on thread 74840, previous 0x80000000/0x80000001;
+  supervision env cleared. All tracked processes gone; 37756 and 81084
+  reused by unrelated later processes. No forced close.
+* Harness/player/lift status 0, 21/21 steps, 234.1 s, explicit release and
+  four cleanup releases acknowledged, quit → quitting, detach before
+  DestroyWindow (true), no leaks, runtime faults or cleanup errors.
+  `eligible_for_60fps=false`. Staged pair `ffc2bd0d`, image `f3bb72d8`,
+  manifest `ebe83ad2`, runner `34217976` unchanged by full SHA256; 6327
+  cache bins before/after. Independent original and incoming inventories
+  verified before/after (helpers 81084/80476); disposable marker and slot
+  also match the four-file fingerprint after exit. Grant spent.

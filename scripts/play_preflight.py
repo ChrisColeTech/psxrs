@@ -6,6 +6,7 @@ from pathlib import Path
 
 import play_host
 import play_steps
+import play_supervise
 
 __all__ = ['IMAGE', 'lift', 'sha256', 'unsupported']
 IMAGE = play_host.image('lift-image')
@@ -71,4 +72,11 @@ def unsupported(arguments, scenario):
         seconds = scenario['seconds']
     if not math.isfinite(seconds) or seconds <= 0:
         return 'scenario seconds must be finite and positive'
+    if any(step.split()[0] in ('checkpoint', 'scout-neon')
+           for step, _ in play_steps.expand(scenario['steps'])):
+        if (not play_supervise.enabled() or play_supervise.discovering()
+                or scenario['backend'] != 'lift' or snapshot is None or seconds > 360
+                or getattr(arguments, 'bus', None) != '02'
+                or arguments.env != ['PSXRS_DIAG_PAD_READS=1', 'PSXRS_GPU_BUS=02']):
+            return 'scout requires supervised lift, pinned snapshot, bus 02 and pad reads'
     return None
