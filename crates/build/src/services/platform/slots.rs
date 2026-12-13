@@ -57,6 +57,11 @@ mod windows {
             unsafe { self.view.add(at).cast::<u64>().write_volatile(value) }
         }
 
+        /// Only after registry stop. Keep the door and workers alive until DONE.
+        pub fn cancel_main(&self) {
+            self.word(words::CANCEL_MAIN).store(1, Ordering::Release);
+        }
+
         /// Ends every wait: the run is over.
         pub fn stop(&self) {
             self.word(8).store(1, Ordering::SeqCst);

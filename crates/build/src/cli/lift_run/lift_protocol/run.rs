@@ -54,7 +54,7 @@ pub(in crate::cli::lift_run) fn execute(
     let registry = Arc::new(
         run::registry(manifest, memory, devices, gpu_access).map_err(|error| error.to_string())?,
     );
-    devices.graphics.stop_registry_on_close(&registry);
+    devices.graphics.stop_image_on_close(&registry, &slots);
     devices.graphics.report_failures(faults.gpu());
     if continuing {
         // The run goes on into the game, and its calls are compared with nothing. A failed one
@@ -159,7 +159,7 @@ pub(in crate::cli::lift_run) fn execute(
     let Some(done) = done else {
         return Err(format!("lift peer exited before DONE with {status}"));
     };
-    if !status.success() && !super::stop_end::host_stopped(&done, stopped) {
+    if !status.success() && !super::stop_end::host_stopped(&done, stopped, status.code()) {
         // DONE halted boundary-hit boundary callsite unsupported class rip source kind.
         return Err(format!("lift-image exited {status}: {}", done.trim_end()));
     }

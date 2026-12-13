@@ -17,6 +17,9 @@ mod halt;
 #[cfg(windows)]
 #[path = "runner_hooks.rs"]
 mod hooks;
+#[cfg(windows)]
+#[path = "runner_poll.rs"]
+mod poll;
 #[path = "runner_precision.rs"]
 mod precision;
 #[path = "runner_self.rs"]

@@ -39,6 +39,11 @@ pub trait FrontHost {
         Ok(true)
     }
 
+    /// Last incomplete close stage, for the window's bounded shutdown report.
+    fn close_waiting_on(&self) -> &'static str {
+        "presentation detach"
+    }
+
     /// The window exists: `handle` is its native handle, for a run that shows its frames inside
     /// it. Called once, before the first message is dispatched.
     fn window_ready(&mut self, _handle: isize) {}

@@ -1221,3 +1221,38 @@ HUD, releases and cleanup. Report accepted presents/s, p50/p95/p99 interval,
 >16.67 ms share, reads/programs/looks and batch waits, CPU and GPU load.
 Stop on first bad status, 4 s presentation gap, fatal, loss or failed close.
 No speed inference from 02.
+
+### E continuation 19:43 Windows lift plan from eff02274
+
+Lead ledger 109–138, AGENTS and protocol reviewed. Correct objective ESCAPE
+DOCKS. Standalone `git cherry-pick -x c8382594`, shader tests. CPU reproduce
+main polling after detach, trace the lifecycle stop to a real lift safe
+point in build/runtime runner and test normal execution, errors and quit;
+separate front/host close stages. Reassess by 20:08. Adapt only route
+from f43ebf4a in scripts/scenarios.toml and test_play_fl60.py with dwell,
+before/after captures and no captures inside measured holds. Sequential CPU
+gates, release/relink once, then exact supervised grants 120–136 on the
+same code, @base as above, 150 s startup then 810 s each. Require clean
+player close, PID/driver checks, verify PrintWindow and route on 02 before
+04 ABAB, compare walking/neon seconds 2–11 only if matched. Stop on first
+failure and diagnose. No other Mac changes.
+
+* `d138daa4` standalone -x pick. `cargo test --locked -p shader --test
+  gfx7_smrd_literal` 32592→70660 six passed. Runner probe enabled
+  (`PSXRS_LIFT_PROBE=1 cargo test --locked -p cli --bin psxrs-build --`):
+  `main_in_a_clock_loop` 65024→71192 red timeout after registry stop,
+  then `threads::poll:: stop_end:: graphics::tests:: threads::slots::
+  --test-threads=1` 63236→62688 12 passed including finite clock loop,
+  cancellation, crash and malformed DONE, callback, slot and fault cases
+  (600 s per gate). Real translated loop, Windows runner and Rust mapping,
+  no GPU. Publish a separate cancel word after registry stop, never shut
+  down the slots early. Main returns through halted checks on RDTSC,
+  RDTSCP or PAUSE. No clock/label changes. Distinguish panel, presentation
+  worker and runtime wait under same 20 s deadline. Import-free code
+  without these instructions is not covered. Rebuild lift from E0 source
+  required for changed emitted instructions. D: 934.4 GiB available.
+* `cargo clippy --workspace --locked --all-targets -- -D warnings`
+  62688→53920 0, `cargo test --workspace --locked` 5964→69348 9510
+  passed, 43 ignored (1800 s each). `cargo fmt --all --check` Windows
+  command length 206; rustfmt changed files then `cargo fmt -p <each>
+  --check` 56356 all packages 0 (300 s).

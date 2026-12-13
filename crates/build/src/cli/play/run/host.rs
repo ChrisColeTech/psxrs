@@ -24,6 +24,10 @@ impl FrontHost for RunHost {
         self.panel.close();
     }
 
+    fn close_waiting_on(&self) -> &'static str {
+        self.closing.waiting_on()
+    }
+
     fn close_ready(&mut self) -> Result<bool, String> {
         if !self.panel.stopped() {
             return Ok(false);

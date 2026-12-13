@@ -4,18 +4,20 @@
 //! line and code as a guest that stopped on its own. Such an end is clean when the host had
 //! begun its stop before the `DONE` came and main stopped at no unsupported instruction.
 
-/// The `DONE` fields: halted, boundary hit, boundary address, boundary callsite, unsupported
-/// address, class, rip, dispatch source, dispatch kind.
-const HALTED: usize = 1;
-const UNSUPPORTED: usize = 5;
-
 /// Whether `done`, read with the image's failing exit status, is the end of a run the host
 /// stopped (`stopped`: the lifecycle stop had run when the line was read).
-pub(super) fn host_stopped(done: &str, stopped: bool) -> bool {
+pub(super) fn host_stopped(done: &str, stopped: bool, code: Option<i32>) -> bool {
     let fields: Vec<&str> = done.split_whitespace().collect();
-    let halted = fields.get(HALTED).copied();
-    let unsupported = fields.get(UNSUPPORTED).copied();
-    stopped && fields.first() == Some(&"DONE") && halted == Some("1") && unsupported == Some("0")
+    // A crash after DONE, unsupported class, or partial report is not cancellation.
+    stopped
+        && code == Some(1)
+        && matches!(
+            fields.as_slice(),
+            ["DONE", "1", "0", "0", "0", "0", "0", rip, source, kind]
+                if u64::from_str_radix(rip, 16).is_ok()
+                    && u64::from_str_radix(source, 16).is_ok()
+                    && kind.parse::<u32>().is_ok()
+        )
 }
 
 #[cfg(test)]

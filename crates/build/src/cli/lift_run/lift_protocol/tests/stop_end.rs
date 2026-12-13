@@ -1,4 +1,13 @@
-use super::host_stopped;
+fn host_stopped(line: &str, stopped: bool) -> bool {
+    super::host_stopped(line, stopped, Some(1))
+}
+
+#[test]
+fn a_crash_after_done_or_a_partial_report_is_not_a_clean_close() {
+    assert!(!super::host_stopped(STOPPED, true, Some(-1073741819)));
+    assert!(!host_stopped("DONE 1 0 0 0 0", true));
+    assert!(!host_stopped("DONE 1 0 0 0 0 7 a b 3", true));
+}
 
 /// The line p1 ended with (docs/waves/FLWIN.md R2.5, A2): main halted by its failed call.
 const STOPPED: &str = "DONE 1 0 0 0 0 0 7fff000000000048 140a6a6a0 3\n";

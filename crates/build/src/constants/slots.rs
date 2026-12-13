@@ -18,6 +18,10 @@ pub const VERSION: u32 = 1;
 pub const SLOTS: usize = 256;
 #[cfg(windows)]
 pub const HEADER_BYTES: usize = 64;
+/// Reserved header word after `stop`: request main's cooperative return without
+/// tearing down the transport (pending host calls still need their answers).
+#[cfg(windows)]
+pub const CANCEL_MAIN: usize = 12;
 #[cfg(windows)]
 pub const SLOT_BYTES: usize = 320;
 #[cfg(windows)]
