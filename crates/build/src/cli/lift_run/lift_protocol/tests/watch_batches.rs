@@ -121,7 +121,12 @@ fn batch_cost_when_enabled() {
             );
             time
         };
-        let push = |partial| batch(Tracker::with_push(Push::new(Box::new(Clean { partial }))), 128);
+        let push = |partial| {
+            batch(
+                Tracker::with_push(Push::new(Box::new(Clean { partial }))),
+                128,
+            )
+        };
         let (clean, partial) = (push(false), push(true));
         let os = batch(Tracker::default(), 16);
         eprintln!("{count} looks: prep {prep}, clean {clean}, partial {partial}, OS {os} ns/draw");

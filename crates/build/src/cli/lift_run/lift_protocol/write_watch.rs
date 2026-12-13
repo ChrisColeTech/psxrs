@@ -32,6 +32,7 @@ pub(super) struct Pages {
     written: Vec<u64>,
     /// Ranges a `MAP`, `UNMAP` or `PROTECT` changed, or is changing (`write_watch_moved.rs`).
     moved: moved::Moved,
+    harvest: push::State,
 }
 
 impl Pages {
@@ -40,7 +41,7 @@ impl Pages {
         &mut self,
         base: u64,
         size: usize,
-        query: impl FnOnce(&mut Vec<u64>) -> Result<(), String>,
+        query: impl FnOnce(&mut push::State, &mut Vec<u64>) -> Result<(), String>,
     ) -> Result<u64, String> {
         let count = size.div_ceil(WATCH_PAGE as usize).max(1);
         let small = count <= WATCH_SCRATCH_BYTES / size_of::<u64>();
@@ -52,7 +53,7 @@ impl Pages {
         if written.capacity() < count {
             written.reserve_exact(count - written.len());
         }
-        let result = looks::query(&mut written, query).map(|()| {
+        let result = looks::query(&mut written, |out| query(&mut self.harvest, out)).map(|()| {
             looks::time(looks::Part::Record, || {
                 self.record(written.iter().map(|host| (host - base) / WATCH_PAGE))
             })
@@ -126,8 +127,8 @@ impl Tracker {
             return Watched::unknown();
         }
         let size = (pages.end() - pages.start() + 1) * WATCH_PAGE;
-        let report = recorded.report(base, size as usize, |written| {
-            self.query(memory, base, pages.clone(), written)
+        let report = recorded.report(base, size as usize, |state, written| {
+            self.query(state, memory, base, pages.clone(), written)
         });
         let Ok(epoch) = report else {
             self.off.store(true, Ordering::Relaxed);

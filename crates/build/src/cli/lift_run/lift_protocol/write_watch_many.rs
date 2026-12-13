@@ -96,8 +96,8 @@ impl Tracker {
                 continue;
             }
             let size = (union.end() - union.start() + 1) * WATCH_PAGE;
-            let report = recorded.report(base, size as usize, |written| {
-                self.query(memory, base, union.clone(), written)
+            let report = recorded.report(base, size as usize, |state, written| {
+                self.query(state, memory, base, union.clone(), written)
             });
             let Ok(epoch) = report else {
                 self.off.store(true, std::sync::atomic::Ordering::Relaxed);
