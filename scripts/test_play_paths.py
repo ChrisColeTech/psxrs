@@ -35,12 +35,14 @@ class Scenarios(unittest.TestCase):
                 self.assertEqual(steps, [('wait 22', 0), ('watch', 0)])
                 self.assertEqual(scenario['seconds'], 600)
                 steps = steps[:-1]  # Only this terminal, bounded operator watch is allowed.
-            if name == 'fl60-restore-scout':
+            if name in ('fl60-restore-scout', 'fl60-source-probe'):
                 self.assertTrue(scenario['requires_snapshot'])
                 special = [pair for pair in steps if pair[0].startswith(('checkpoint', 'scout-'))]
-                self.assertEqual(special, [(s, 0) for s in (
-                    'checkpoint Continue', 'checkpoint pier', 'checkpoint move',
-                    'checkpoint Circle', 'scout-neon')])
+                expected = ['checkpoint Continue', 'checkpoint pier', 'checkpoint move',
+                            'checkpoint Circle']
+                if name == 'fl60-restore-scout':
+                    expected.append('scout-neon')
+                self.assertEqual(special, [(s, 0) for s in expected])
                 steps = [pair for pair in steps if pair not in special]
             drives = ('wait', 'shot', 'press', 'release', 'key', 'unkey', 'motion')
             self.assertTrue(all(step.split()[0] in drives

@@ -124,6 +124,49 @@ class Scout(unittest.TestCase):
             play_scout.neon(self.run_steps)
         self.pipe.assert_not_called()
 
+    def test_probe_reuses_gates_then_waits_for_timed_neutral_before_endpoint(self):
+        run = self.run_steps
+        route = play.load_scenarios()['fl60-source-probe']
+        steps = play_steps.expand(route['steps'])
+        self.assertEqual(steps[:-3], run.steps[:-3])
+        run.steps = steps
+        run.say.side_effect = self.acknowledge
+        shots = []
+
+        def capture(name):
+            shots.append((name, self.clock))
+            return Path(name + '.png')
+
+        run.capture.side_effect = capture
+        self.assertIsNone(run.execute())
+        line, at = self.lines[-1]
+        self.assertEqual(line, 'press Circle+LUp~9')
+        self.assertEqual(shots[-3:], [('Circle', at), ('speed-stop', at + 10.5),
+                                     ('neutral', at + 13.5)])
+
+    @patch('play_supervise.discovering', return_value=False)
+    @patch('play_supervise.enabled', return_value=True)
+    def test_probe_settings_do_not_relax_scout(self, enabled, discovery):
+        name = 'fl60-source-probe'
+        probe = play.load_scenarios()[name]
+        env = ['PSXRS_DIAG_PAD_READS=1', 'PSXRS_DIAG_SOURCE_MISS=1', 'PSXRS_GPU_BUS=02']
+        args = SimpleNamespace(scenario=name, save_snapshot='private', snapshot_sha256='a' * 64,
+                               bus='02', env=env)
+        check = play_preflight.unsupported
+        self.assertIsNone(check(args, probe))
+        self.assertIsNotNone(check(args, self.route))
+        self.assertIsNotNone(check(args, dict(probe, env=probe['env'] + ['OTHER=1'])))
+        self.assertIsNotNone(check(args, dict(probe, frames=False)))
+        for key, value in [('scenario', 'fl60-restore-scout'), ('bus', '04'), ('seconds', 361),
+                           ('save_snapshot', None), ('env', env[1:]), ('env', env[::2]),
+                           ('env', env + env[:1]), ('env', env + ['PSXRS_GPU_BUS=04'])]:
+            changed = SimpleNamespace(**{**vars(args), key: value})
+            self.assertIsNotNone(check(changed, probe), (key, value))
+        discovery.return_value = True
+        self.assertIsNotNone(check(args, probe))
+        discovery.return_value = enabled.return_value = False
+        self.assertIsNotNone(check(args, probe))
+
     @patch('play_supervise.discovering', return_value=False)
     @patch('play_supervise.enabled', return_value=True)
     def test_requires_strict_guard_and_scout_settings(self, enabled, discovery):

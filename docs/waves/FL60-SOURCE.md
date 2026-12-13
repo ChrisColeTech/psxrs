@@ -108,3 +108,14 @@ passed, 45 ignored, zero failed across 143 summaries (includes repeated
 fixtures across targets); CLI style 2/2. Initial formatting check found
 layout differences, corrected before the passing check. No live run:
 stderr capture on actual lift teardown and timing overhead remain unverified.
+
+## Live Windows lift probe — isolated `06171990`
+
+Plan on `wave-fl60-source-live`: add `fl60-source-probe` to
+`scripts/scenarios.toml`, restrict its exact supervised settings in
+`scripts/play_preflight.py`, cover isolation and route in `test_play_*`.
+Repeat the four visual gates, timed nine-second neon, endpoint after
+neutral. Apply the above coverage and byte checks to walk +2…11 s
+(split +6) and early neon +2…4.17 s from press acknowledgements.
+No qualification or comparison. Follow lead ledger CPU, isolated release,
+verified `fl60-source` copy, relink and single 02 gates in order.

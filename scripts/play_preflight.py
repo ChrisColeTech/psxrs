@@ -72,11 +72,20 @@ def unsupported(arguments, scenario):
         seconds = scenario['seconds']
     if not math.isfinite(seconds) or seconds <= 0:
         return 'scenario seconds must be finite and positive'
-    if any(step.split()[0] in ('checkpoint', 'scout-neon')
-           for step, _ in play_steps.expand(scenario['steps'])):
+    probe = getattr(arguments, 'scenario', None) == 'fl60-source-probe'
+    if probe != scenario.get('source_probe', False):
+        return 'source diagnostic requires the named source probe'
+    if probe or any(step.split()[0] in ('checkpoint', 'scout-neon')
+                    for step, _ in play_steps.expand(scenario['steps'])):
+        expected = ['PSXRS_DIAG_PAD_READS=1']
+        if probe:
+            expected.append('PSXRS_DIAG_SOURCE_MISS=1')
+            if scenario.get('env') != ['PSXRS_VULKAN=1', 'PSXRS_LIFT_PROGRESS=1',
+                                       'PSXRS_LIFT_WHERE=10'] or not scenario.get('frames'):
+                return 'source probe requires standard lift environment and frame rows'
         if (not play_supervise.enabled() or play_supervise.discovering()
                 or scenario['backend'] != 'lift' or snapshot is None or seconds > 360
                 or getattr(arguments, 'bus', None) != '02'
-                or arguments.env != ['PSXRS_DIAG_PAD_READS=1', 'PSXRS_GPU_BUS=02']):
+                or arguments.env != [*expected, 'PSXRS_GPU_BUS=02']):
             return 'scout requires supervised lift, pinned snapshot, bus 02 and pad reads'
     return None

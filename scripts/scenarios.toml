@@ -401,6 +401,18 @@ steps = ["wait 34", "checkpoint Continue", "press Cross~0.18 ; 11", "shot George
          "press LUp~12 ; 13.5", "shot stopped ; 8", "checkpoint Circle",
          "scout-neon", "shot speed-stop ; 3", "shot neutral"]
 
+[fl60-source-probe]
+extends = "fl60-restore-scout"
+about = "Windows lift: confirmed walk and timed nine-second neon for source attribution"
+purpose = "source miss diagnostic only; unscored"
+source_probe = true
+steps = ["wait 34", "checkpoint Continue", "press Cross~0.18 ; 11", "shot Georgetown ; 7",
+         "checkpoint pier", "press RLeft~0.20 ; 2", "shot left ; 14",
+         "press RUp~0.20 ; 2", "shot up ; 11", "press RLeft~0.24 ; 2", "shot closer ; 13",
+         "press RUp~0.16 ; 2", "shot higher ; 15", "shot instruction ; 8", "checkpoint move",
+         "press LUp~12 ; 13.5", "shot stopped ; 8", "checkpoint Circle",
+         "press Circle+LUp~9 ; 10.5", "shot speed-stop ; 3", "shot neutral"]
+
 [fl60-save-probe]
 extends = "fl60-watch"
 about = "Windows lift: pause at the first post-walk Circle prompt and inspect save availability"
