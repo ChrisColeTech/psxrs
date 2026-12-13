@@ -8,6 +8,7 @@ use super::{WaveStream, Writes};
 use crate::model::Error;
 use crate::services::batch_times::{self, Timing};
 use crate::services::flushes::Flush;
+use crate::services::platform::wave_retire_causes::{self as diag, Observe, Scope};
 use crate::services::platform::wave_status::{status_flags, written_pages};
 
 /// `PSXRS_DIAG_WRITE_PLANS=1`: each dispatch is retired alone, and the pages it wrote that its
@@ -28,14 +29,23 @@ impl WaveStream {
     /// Sends the open run and waits for every run sent; tells the write watch what they wrote
     /// and refuses by name a flag one of them set. Answers the device's time for them.
     pub fn retire(&mut self) -> Result<Option<Duration>, Error> {
-        self.send()?;
-        super::super::wave_retire_causes::count(!self.sent.is_empty());
+        self.full_retirement(Scope::Direct)
+    }
+
+    fn full_retirement(&mut self, scope: Scope) -> Result<Option<Duration>, Error> {
+        self.send().inspect_err(|_| diag::idle())?;
         if self.sent.is_empty() {
+            diag::idle();
             self.pending.clear();
             return Ok(None);
         }
         let span = crate::services::measured::Span::WaveSettles;
-        crate::services::measured::spent(span, || self.retire_now())
+        if diag::wanted() {
+            return diag::measure(scope, |sample| {
+                crate::services::measured::spent(span, || self.retire_now(sample))
+            });
+        }
+        crate::services::measured::spent(span, || self.retire_now(&mut ()))
     }
 
     /// The oldest run sent, waited for alone and taken back to record into again. The runs
@@ -43,30 +53,39 @@ impl WaveStream {
     /// stream is still in flight until then, so a host read still waits for it.
     pub(super) fn oldest(&mut self) -> Result<super::Run, Error> {
         if self.sent.len() < 2 || whole() {
-            self.retire()?;
+            self.full_retirement(Scope::Fallback)?;
             let spare = self.spare.pop();
             return spare.ok_or_else(|| Error::Driver("no wave run".into()));
         }
-        super::super::wave_retire_causes::count(true);
         let span = crate::services::measured::Span::WaveSettles;
-        crate::services::measured::spent(span, || {
-            let started = Instant::now();
-            self.sent[0].commands.wait_sent()?;
-            if let Some(timing) = self.sent[0].commands.take_timing() {
-                let waited = started.elapsed();
-                batch_times::add(Flush::WaveDispatches, Timing { waited, ..timing });
-            }
-            Ok(self.sent.remove(0))
-        })
+        if diag::wanted() {
+            return diag::measure(Scope::Oldest, |sample| {
+                crate::services::measured::spent(span, || self.take_oldest(sample))
+            });
+        }
+        crate::services::measured::spent(span, || self.take_oldest(&mut ()))
     }
 
-    fn retire_now(&mut self) -> Result<Option<Duration>, Error> {
+    fn take_oldest(&mut self, sample: &mut impl Observe) -> Result<super::Run, Error> {
+        let started = Instant::now();
+        let result = self.sent[0].commands.wait_sent();
+        sample.waited(started);
+        result?;
+        if let Some(timing) = self.sent[0].commands.take_timing() {
+            let waited = started.elapsed();
+            batch_times::add(Flush::WaveDispatches, Timing { waited, ..timing });
+        }
+        Ok(self.sent.remove(0))
+    }
+
+    fn retire_now(&mut self, sample: &mut impl Observe) -> Result<Option<Duration>, Error> {
         let mut gpu: Option<Duration> = None;
         // Oldest first; a run whose wait fails stays sent with those after it, never reused.
         while !self.sent.is_empty() {
             let run = &mut self.sent[0];
             let started = Instant::now();
             let waited = run.commands.wait_sent();
+            sample.waited(started);
             let timing = run.commands.take_timing();
             let waited = waited.map(|()| started.elapsed());
             if let (Ok(waited), Some(timing)) = (&waited, timing) {
@@ -82,6 +101,7 @@ impl WaveStream {
             self.spare.push(run);
         }
         // The GPU has finished the runs that name these views and uploads.
+        sample.cleanup();
         self.pending.clear();
         self.retired += 1;
         let bytes = self.status.bytes();
@@ -101,7 +121,7 @@ impl WaveStream {
         self.checked.clear();
         written.extend(self.writes.queued_ranges());
         written.extend(self.writes.lane_ranges());
-        os::watch::device_wrote(&written);
+        sample.notify(|| os::watch::device_wrote(&written));
         let flags = status_flags(bytes);
         let runs = std::mem::take(&mut self.runs);
         self.status.bytes_mut().fill(0);
