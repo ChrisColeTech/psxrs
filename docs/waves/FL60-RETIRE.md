@@ -1677,3 +1677,36 @@ scoped awake request, supervision and recovery as above, 150 s outer:
 PSXRS_DIAG_CROSSINGS=1 --label crossing-intro`. Check capture and
 process tree, stop at first fault, preserve evidence. Report whether
 turnover occurred while still referenced; if absent, name next test.
+
+#### 06:40 — night checkpoint, plan `3ddc19aa`, code `948b284e`
+
+Windows lift. Owner stopped before release build, relink or launch.
+No run active, no power request taken, no new device evidence.
+A/B, package, warm cache and previous captures untouched. No push.
+
+Opt-in observer tracks bounded live intervals, actual direct/transfer
+uses by buffer and contained address, last run/fence generation,
+full retirement, strong counts, turnover/replacement, retention,
+remap, gaps and host hazard outcomes. Successful milestones and
+drop summaries supplement error reports. Zero uses means missing
+coverage; gaps or truncated output limit inference. A last use since
+full retirement may already have completed via oldest reclaim.
+`command()` sets begun before returning even for transfer-only work;
+`send` keeps the run sent before propagating errors. Failed waits
+leave that run and all pending owners held. No idle-with-recorded
+path found under the flight lock; diagnostic counts that discrepancy.
+
+CPU only, 600 s limits, no PSXRS switches. Initial fmt/test
+74624→66308/74180, 65 passed. Final 59032→71268/72088
+`cargo fmt -p gpu` then `--check`, →42692 `cargo test --locked
+-p gpu --lib --quiet -- wave_crossings wave_memory wave_stream
+wave_run::lane wave_flight wave_order wave_gds command_submit` 65
+passed including four observer and three ownership fixtures (new
+coverage, no red claim). →43076 `cargo test --locked -p cli --test
+style --quiet` 2 passed; →73072 `cargo clippy --locked -p gpu
+--all-targets -- -D warnings` clean. All exit 0; PIDs gone.
+
+Next after renewed grant: build/relink with pins, then the single
+supervised 02 intro above. If covered with no turnover, next compare
+full 68+4 store/read and kept-slot histories at the matching draw
+boundary, including host wait reason and queue generations.
