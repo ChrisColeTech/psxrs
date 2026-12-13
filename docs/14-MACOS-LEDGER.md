@@ -204,6 +204,18 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-AUDIT — 2026-12-13.** Fresh independent audit from `macos` `aa71eb45`
+in `/Users/chris/Projects/psxrs-flmac-audit`, branch `flmac-audit`. Auditor
+owns `docs/waves/FLMAC-AUDIT.md`; lead owns this ledger and independent review.
+Read-only evidence analysis including unmerged `7d258992`; no GPU, game,
+heavy CPU or implementation grants. Review each ranked hypothesis against
+source and run evidence, return gaps and re-review before assigning fixes.
+Windows owns GPU lifetime/reset and `lent_memory_staged` CI triage.
+
+First review returned: `docs/waves/FLMAC-AUDIT-REVIEW.md`. Coverage gaps,
+overlong citations, queue-stop hazards and cache-load latency need revision.
+No fixes granted pending re-review.
+
 **FLMAC-LANE-PROOF closed**: observer 87321 exit 0, harness 87322 exit 1
 (14 primitive restart warnings), player 87323 exit 0, G40 passed. All six
 hashes recorded both shapes: 905 records, 12 preloaded acquisitions, 893
