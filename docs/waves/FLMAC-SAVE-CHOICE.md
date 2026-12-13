@@ -146,14 +146,7 @@ command without `-p cli`, PID 37150 load 8.25/11.42/7.44 exit 0. Windows
 rerun gates 1–2 natively and the CLI `save_choice` filter above. No Windows
 platform or harness edits.
 
-## Unproven
-
-Real AppKit presentation, the title's supplied icon and full ABI validation,
-actual poll behavior and cancellation, subsequent dialogs, writes and reload.
-The probe observed icon presence, not its format. Unsupported requests
-remain refusals. A successful cancellation would not prove persistence.
-
-### First proposed grant: cancellation only, not executed
+### First grant: cancellation only — command and bounds
 
 One unmeasured M2 Ultra Mac lift, 720 s plus 60 s cleanup. Verify release
 hash above, CUSA00575 + patch, retained FirstLightClock v2 `9d43da74…`,
@@ -183,6 +176,122 @@ trace omissions and any first fault. Respect existing capture and progress
 deadlines; stop immediately on refusal, unsafe ambiguity, loss, hang, reset
 or freeze. Socket quit, G40, PID cleanup, no relaunch. No creation or restore
 grant inferred.
+
+### Live cancellation — `ce592417`, 2026-12-13
+
+**Passed the scoped Back check.** The guest waited for the choice while
+real presents continued. One fresh Circle removed the visible prompt,
+GetResult and Terminate succeeded, and the title returned to Options.
+No New selection, file creation, overwrite, restore, retry or second launch.
+
+* Exact command above. Stopped private 0700 ROOT retained at
+  `/Users/chris/Projects/FLMAC-SAVE-local/back-ce592417-01/game`.
+  Paths below are relative to its parent. Empty at launch, no savedata,
+  no profile overrides. `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3`
+  supervisor/control issuer **37430 exit 0**, verified player **37442 exit
+  0** after 402.632 s. One private decision FIFO to the supervisor, not
+  a second player control client. Launch load 1.55/4.10/5.28, WindowServer,
+  Terminal and screen sharing present. Supervisor load samples 6–29%.
+  1,643 checks, status 2 s, progress 60 s, Back required within 29 s of
+  initiating Open, overall 720 s + 60 s cleanup. No safety stop, loss,
+  reset, freeze, hang, recovery or deadline. No build for this grant.
+* Verified the release hash above, FirstLightClock CUSA00575 base + patch,
+  v2 stop export, image `9d43da74…20d0`, manifest `f91cd39a…8d45`, ICD
+  `ca22418e…`, driver `4b720b6d…`. Verified no conflicting users before
+  and under the exclusive GPU lock. APFS cache-only clone and atomic
+  exchange; seed, clone, active seed and restored original SHA-256
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475** and wrapper `cfacb28a…2628` restored after
+  exit; clone **34370721** retained at `used-cache`. `player.out.txt`
+  (P) 359,373–374,385,394,404,2652: patched MoltenVK 1.4.2 psxrs on
+  M2 Ultra; 70,920,416 bytes loaded in 352 ms; 5,324 modules and
+  1,268 graphics/430 wave pipelines queued in 1,112 ms. Ten new graphics
+  keys verified during observation; 70,931,632 payload bytes saved to clone.
+  P:378–383,397–403,405 retain 14 primitive restart warnings, zero
+  `[mvk-error]`. Not a clean performance qualification or an FPS test.
+
+#### Action, display and real presentation evidence
+
+`steps.jsonl` (S) 1583–1726: calibrated ramp through 034, wait 11 s.
+Inspected 035 (pier and Circle light-speed objective) then Options ~0.20
+at +374.14. Inspected 036: **OPTIONS → SAVE DATA → Save Game — Press ✕**
+highlighted, above New Game and Load Game. Only then one Cross ~0.18 at
++387.79 (S:1800–1802). `game/run.log` (G) 1729–1732 shows press and
+release at front 387.41 → 387.59. P:2529–2535 shows Cross `0x4000`,
+Open and then connected neutral pad. S:1804–1871: 63 status samples
+with generation **1** and ready **1**, maximum sample gap 0.28 s.
+
+Inspected **037-choice.png**: centered dark Save Game dialog, highlighted
+yellow **New Save**, “✕ / X Select” and **“○ / Z Back”** over the Options
+menu. Supervisor verified released Cross, neutral guest pad, running poll
+and unchanged generation/ready before and after readback and immediately
+before Back. G:1741, S:1812, `supervisor.log:90–96`. Only after inspection
+and matching generation, **one Circle ~0.18** at +397.77 (S:1870–1872),
+9.973 s after initiating the opening Cross. G:1799–1802 shows Circle
+397.38 → 397.56. No choice in S:1873 onward. Inspected **038-after_back.png**
+at +400.20: original Options menu, Save Game highlighted, no overlay.
+38 successful in-process captures, no error reply. SHA-256:
+
+| Capture | Hash |
+|---|---|
+| 035-objective | `6f459448599bddacaa33d96305266c6b559315832ce50fb89cf821a0e668f19d` |
+| 036-pause | `b0a3f4d9c746b12b08a03a2aacb5c92af2ab588b200018338da6957b8cfa1ae2` |
+| 037-choice | `534ae9c5f5c3a7f47ed6a2983e182d343f496492df926118343c18d99bc3c6f6` |
+| 038-after_back | `4c8e69d65ac2e23fc78dd1ce094f198114178deb3c25c751f55e6fe49f33e97e` |
+
+**Guest pause vs display:** the guest dialog thread spent **9.844051 s**
+between Open return (trace us 386454865) and GetResult entry (396298916).
+This is a guest poll interval, not a stopped renderer. First and last
+generation-1 replies S:1804/1871 (+388.05/+397.77) show `game_flips` and
+`accepted_presents` **8822 → 8943 (+121)**, GNM submits 17846 → 18088
+(+242). `frame`, flips and accepted presents agreed on every active sample.
+037 was bracketed by 8841/8845. S:1871/1873 immediately across withdrawal
+both report **8943**, generation 1 → absent, no extra present for hiding
+the layer. S:1892 at +402.25 shows 8999 accepted, 18200 submits. These are
+host presentation counters (`graphics/diagnostics.rs:21–32`), not inferred
+from overlays, PNGs or monitor scanout. No gameplay resume was requested.
+
+#### ABI, result and shutdown
+
+* P:2530–2534 thread 24: Initialize and Open both returned 0. Sample
+  mode/display 1/1, animation present, no message/error/progress/userData
+  or option override, items present, default title, non-null dirs count 0,
+  new item present, no custom label, icon and size set, focus 4/style 0.
+  Reaching RUNNING implies the actual request passed header, user, range,
+  animation, item and bounded PNG decode checks. No icon bytes or private
+  contents logged. P:2535–2598: all 11 sampled reads after Open before
+  Back were connected, neutral sticks/buttons/triggers; P:2603–2616 stays
+  neutral after Back. No Circle edge in these guest samples.
+* P:2536–2544,2599–2602,2621–2643: 39 UpdateStatus calls, first four
+  returned 2, 35 pairs omitted. FINISHED is inferred from the title
+  leaving its poll loop and the guarded GetResult succeeding; the final
+  poll value is not directly logged. GetResult and Terminate each returned
+  0 once. API success is not the selected row: Back maps to cancellation
+  (common result 1), covered by CPU tests, not a dump of guest output.
+  52 trace lines including all 22 summaries and footer: 52 attempts,
+  52 returns, zero faults, 38 pairs omitted (35 polls and three of seven
+  searches). No first refusal. Zero mount, icon-save, parameter-write,
+  delete or unmount calls. No savedata entry throughout checks or at exit;
+  no files in data/temp/download. No save or reload candidate.
+* Release cleanup clean. Single socket quit acknowledged at +402.260.
+  P:2616–2620 quit ID 1738, DONE splits the written row; P:2645 lift
+  status 0, zero leaked mappings, handlers or TLS. Worker stop and surface
+  destruction P:2650–2651 at Unix 1797192493.548; G:1834–1836 front quit
+  401.88 → detach acknowledged 402.10 → shell closed 402.11. **G40 true**
+  in supervisor and independent `play_close.summary` (analysis PID 37519
+  exit 0). Both run PIDs gone, GPU lock absent, restored hashes verified.
+
+## Unproven
+
+This proves the cancellation path for the observed shape only. No independent
+screen scanout observation, New selection, subsequent message flow, save
+write or reload. Next request a **separate** fresh-root grant for one new
+slot only: repeat the same menu and generation checks, require empty root,
+release the opening press, then a fresh explicit New choice. Stop at any
+unexpected prompt/refusal or overwrite risk. Preserve relative metadata
+and hashes only, require actual title payload beyond SFO/icon, socket quit,
+G40 and cache restoration. Any restored-copy test needs its own later grant
+and support for non-empty profiles.
 
 ## Slips
 

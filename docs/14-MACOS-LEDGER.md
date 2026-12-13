@@ -204,6 +204,21 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE-CHOICE Back closed**: 37430/37442 exit 0, G40 true. Lead
+verified captures 037/038, successful result and terminate, zero mounts.
+Real presents 8822→8943; returned to Options without saving.
+
+**New Save only**: one unmeasured M2 Ultra lift using the identical command
+from FLMAC-SAVE-CHOICE.md “First proposed grant” and verified `c70827fe…`
+host. Fresh private `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/game`
+outside Git, must not already exist. 720 s + 60 s cleanup, one supervisor
+and owned player. Same lock, observer, load, PID, cache clone and restoration
+rules as Back. After walk and Options verify visible New Save, absent savedata,
+released opener, neutral pad and stable ready generation. One fresh Cross
+for New only. No overwrite or other confirmation. Observe mount, payload,
+unmount, clean quit and G40. Preserve stopped root and snapshot outside Git
+after confirmed writes and clean close. No restore, retries or extra runs.
+
 **FLMAC-SAVE-CHOICE cancellation only**: CPU gates closed, 9985 passed,
 43 ignored. One M2 Ultra lift with `c70827fe…`, exact command and procedure
 in FLMAC-SAVE-CHOICE.md “First proposed grant”. 720 s + 60 s cleanup;
