@@ -20,7 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### Lead handoff — 2026-12-13, 15:13 EST — First Light CUSA00575
 
-**Resume here. Mac created a save; reload and checkpoint position unverified.**
+**Resume here. Mac created a save; Windows imported it. Reload position unverified.**
+SMB snapshot received in `D:\Projects\FL60-local\incoming-d035597d`.
+Local `import_studio.py` verified the fingerprint below, copied the four files
+to `windows-restore-01\game` with `play_save.restore` and verified again.
+Keep both untouched. W-FL60-SAVE-VERIFY agent owns CPU harness adaptation
+and one bus 02 Windows lift restore grant from `D:\Projects\psxrs-fl60-save`:
+`PSXRS_FL60_SUPERVISE=1`, `py -B scripts/play.py fl60-restore-probe
+--source target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 600 --label studio-restore --save-snapshot
+D:\Projects\FL60-local\windows-restore-01\game --snapshot-sha256
+d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+690 s outer. Existing crossing-corrected `ffc2bd0d` host only for read/load,
+not new dialog support. Fresh copy only; no blind menu choices. Log owned
+Python, player and descendants by PID; strict four-second guard, active
+desktop, no owner game, health and cleanup checks. No retry or relink.
 Studio reports the isolated New attempt below succeeded at the Circle
 prompt on `ce592417`. Fresh Cross, 69 calls without faults, Mount2,
 SaveIcon, SetParam and Umount returned 0. Both exits 0, G40 true,
