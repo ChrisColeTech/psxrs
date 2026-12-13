@@ -8,7 +8,6 @@ use std::time::Instant;
 use super::adapter::{self, Window};
 use super::{actions, capture, presses, sizing, title};
 use crate::constants::control as control_words;
-use crate::constants::window as window_words;
 use crate::model::FrontHost;
 use crate::model::Shows;
 use crate::model::control::Command;
@@ -53,7 +52,7 @@ pub fn run(window: &Window, state: &mut State<'_>) -> Result<(), String> {
                 state
                     .session
                     .logger
-                    .line(&format!("{}: {error}", window_words::CLOSE_FAILED));
+                    .line(&error.line(state.host.close_waiting_on()));
                 // Returning to the caller would invalidate a surface still in use.
                 std::process::abort();
             }

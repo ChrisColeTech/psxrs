@@ -240,6 +240,93 @@ cargo clippy --locked -p gpu --all-targets -- -D warnings
 cargo build --release --locked -p cli --bin psxrs-build
 ```
 
+Clock-stop warm verification closed: observer 97514 exit 0, harness 97515
+exit 1 (14 restart warnings), player 97516 exit 0. 136 steps, 88 captures,
+G40 passed, 0.23 s quit to close. Booth 14.563 FPS, burst 10.031 FPS.
+No pipeline creates on the warm burst. No proof of the exact exit safe point.
+
+**FLMAC-CLOCK-STOP cold run closed**: fresh build 96887 exit 0, observer
+97276 exit 0, harness 97277 exit 1 solely on 14 restart warnings, player
+97278 exit 0. 136 steps, 88 captures, G40 passed. Quit to shell close 0.25 s
+at an import boundary; not evidence of a live clock cancellation.
+
+**Warm verification**: same agent, one M2 Ultra lift run with retained store,
+720 s + 60 s cleanup, harness, player, bounded observer. Same lock, load,
+hash, PID, conditional sample and recovery rules as cold. Stop on hang,
+device loss, reset or freeze. Verify socket quit and exits, no relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-clock-stop-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-CLOCK-STOP live verification:** CPU gates closed (9484 passed,
+43 ignored). Same agent, fresh isolated package, existing packages preserved.
+One CPU build (1800 s), read-only CUSA00575 + patch. Only after verifying
+the exported stop symbol, actual linked poll and hashes, one M2 Ultra lift
+run, harness, player and bounded observer, 720 s + 60 s cleanup. Same
+FLMAC-CAPTURE rules and conditional sample as FLMAC-HISTORY-VERIFY. Stop
+on hang, loss, reset or freeze. Verify quit and exits, no retry. Record
+PIDs, load, worker/guest status and G40 in FLMAC-CLOCK-STOP.md.
+
+```sh
+target/release/psxrs-build build /Users/chris/games/inFAMOUS-First-Light/CUSA00575 \
+  --backend lift --outdir target/FirstLightClock -o FirstLightClock --jobs 8 --machine
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-clock-stop \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+**FLMAC-CLOCK-STOP**: isolated from verified history run `7acd22ef`. CPU only.
+One Mac agent, sequential 600 s per gate, focused regressions first. Preserve
+Windows behavior and existing timeout. Record commands, PIDs and evidence in
+`docs/waves/FLMAC-CLOCK-STOP.md`. No device, dump or game grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p cli --bin psxrs-build
+cargo test --locked -p translator -p cli -p front
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
+**FLMAC-HISTORY-VERIFY closed**: release 90977 exit 0, observer 91009 exit 0,
+harness 91010 exit 1, player 91011 SIGABRT, sample 91052 exit 0. All gone.
+136 steps, 88 captures, 9742 flips. Surface detached, runtime still in guest
+clock loop during sample. Close deadline expired. Different route; no verdict
+on original 9117 stall. See FLMAC-HISTORY.md for sample and limitations.
+
+**FLMAC-HISTORY-VERIFY**: isolated original `17f90755` baseline plus history
+correction only. Sequential release build (600 s), then one M2 Ultra lift
+verification, 720 s + 60 s cleanup. Agent owns harness, player and bounded
+observer. Ordinary history only. On first sustained lack of progress (10 s
+without flip or verified build progress) or delayed close (5 s), one optional
+`sample "$PLAYER_PID" 3 -file "$RUN/history.sample.txt"` of the verified player
+only, 10 s outer limit, asynchronous to safety checks. Record PIDs and load,
+stop on hang, loss, reset or freeze, no relaunch. Same FLMAC-CAPTURE controls.
+
+```sh
+PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-history-verify \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-SPECIALIZATION verification closed**: 85838 build 0; 85959 observer 0,
 85960 harness 1 (14 restart warnings), 85961 lift player 0, G40 passed. All
 136 steps and 88 captures completed. Six prior refusals absent, six matching
@@ -283,6 +370,26 @@ VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu --lib \
   compute_lane::tests::device -- --test-threads=1
 VK_DRIVER_FILES="$ICD" PSXRS_VULKAN=1 cargo test --locked -p gpu \
   --test lane_path_images -- --test-threads=1
+
+**FLMAC-HISTORY verification**: four original CPU failures, 19 focused tests
+green after correction, 7653 passed / 43 ignored in GPU crate. This is a
+demonstrated lock-order defect, not proof of the cause at frame 9117.
+Lead sequential gates (600 s each): `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu`, `cargo fmt --all --check`,
+`cargo clippy --all-targets -- -D warnings`.
+Lead reruns 90530 (7653 passed), 90875 and 90878 exited 0.
+
+**FLMAC-HISTORY**: isolated Mac wave from `ef8570e9`, CPU-only investigation
+of lock order in submission history. Frame 9117 cause unknown. Single agent;
+sequential 600 s per gate; record PIDs, evidence and limitations in
+`docs/waves/FLMAC-HISTORY.md`. Device and game opt-ins unset.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib in_flight
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
 ```
 
 Warm capture replay closed: 82782 observer, 82783 harness exit 1 (14 restart

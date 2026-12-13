@@ -14,6 +14,8 @@ use ash::vk::{self, Handle};
 
 use crate::services::completion::Done;
 
+#[path = "in_flight_history.rs"]
+mod history;
 #[path = "in_flight_report.rs"]
 mod report;
 pub(super) use report::lost;
@@ -52,7 +54,7 @@ struct Binding {
     groups: [u32; 3],
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Recording {
     probe: Option<Box<probe::Trace>>,
     /// The last bindings, each with the times it was bound in a row.
@@ -60,6 +62,7 @@ struct Recording {
     total: u64,
 }
 
+#[derive(Clone)]
 struct Submission {
     number: u64,
     /// Its place in the queue's order, once `vkQueueSubmit` has taken it: a submission is
@@ -81,14 +84,19 @@ struct State {
     modules: HashMap<u64, [u64; 2]>,
 }
 
-static STATE: Mutex<Option<State>> = Mutex::new(None);
+type History = Mutex<Option<State>>;
+static STATE: History = Mutex::new(None);
 
 thread_local! {
     static PROGRAM: Cell<u64> = const { Cell::new(0) };
 }
 
 fn with<T>(work: impl FnOnce(&mut State) -> T) -> T {
-    let mut held = STATE.lock().unwrap_or_else(PoisonError::into_inner);
+    using(&STATE, work)
+}
+
+fn using<T>(history: &History, work: impl FnOnce(&mut State) -> T) -> T {
+    let mut held = history.lock().unwrap_or_else(PoisonError::into_inner);
     work(held.get_or_insert_with(State::default))
 }
 
@@ -164,37 +172,10 @@ impl Recording {
 /// Keep the last 24 snapshots without polling or retaining fence owners in probe mode.
 /// Otherwise prune poll-ready history as before. This never retires actual owners.
 pub(super) fn sent(buffer: vk::CommandBuffer, done: &Done, proof: probe::Proof) {
-    with(|state| {
-        let mut recording = state.open.remove(&buffer.as_raw()).unwrap_or_default();
-        let done = proof.is_none().then(|| done.clone());
-        recording.arm(proof);
-        state.numbered += 1;
-        let ready = |it: &Submission| it.done.as_ref().is_some_and(Done::is_done);
-        while state.sent.front().is_some_and(ready) {
-            state.sent.pop_front();
-        }
-        if state.sent.len() == KEPT_SUBMISSIONS {
-            state.sent.pop_front();
-        }
-        state.sent.push_back(Submission {
-            number: state.numbered,
-            queued: None,
-            buffer: buffer.as_raw(),
-            recording,
-            done,
-        });
-    });
+    history::sent(&STATE, buffer.as_raw(), done, proof);
 }
 
 /// `vkQueueSubmit` took `buffers`: each one's latest submission gets the queue's next place.
 pub(crate) fn submitted(buffers: &[vk::CommandBuffer]) {
-    with(|state| {
-        for buffer in buffers.iter().map(|it| it.as_raw()) {
-            let latest = state.sent.iter_mut().rev().find(|it| it.buffer == buffer);
-            if let Some(submission) = latest.filter(|it| it.queued.is_none()) {
-                state.queued += 1;
-                submission.queued = Some(state.queued);
-            }
-        }
-    });
+    history::submitted(&STATE, buffers);
 }

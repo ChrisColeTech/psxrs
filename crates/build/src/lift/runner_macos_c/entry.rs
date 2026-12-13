@@ -112,3 +112,7 @@ mod tests;
 #[cfg(all(test, target_os = "macos"))]
 #[path = "../tests/runner_macos_lifecycle.rs"]
 mod lifecycle_tests;
+
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../tests/runner_mac_clock_stop.rs"]
+mod clock_stop;

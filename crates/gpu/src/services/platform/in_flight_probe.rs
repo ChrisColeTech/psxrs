@@ -32,7 +32,7 @@ pub(in crate::services::platform) fn enabled() -> bool {
     *ON.get_or_init(|| std::env::var("PSXRS_DIAG_FLIGHT").as_deref() == Ok("1"))
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Trace {
     lanes: VecDeque<String>,
     proof: Proof,

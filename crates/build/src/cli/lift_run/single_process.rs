@@ -84,7 +84,7 @@ pub(super) fn execute(
     let registry = Arc::new(
         super::registry(manifest, memory, devices, gpu).map_err(|error| error.to_string())?,
     );
-    devices.graphics.stop_registry_on_close(&registry);
+    devices.graphics.stop_mac_on_close(&registry, image);
     if continuing {
         registry.forget_calls().map_err(|error| error.to_string())?;
     }

@@ -3,7 +3,26 @@
 
 use super::{Arc, Devices, Manifest, Run};
 use crate::cli::lift_run::frames_ahead::{self, Guest, Hook};
-use crate::services::platform::GuestHook;
+use crate::cli::lift_run::graphics::Graphics;
+use crate::services::platform::{GuestHook, LiftImage};
+
+impl Graphics {
+    /// Publish registry stop first: only then can a clock-only main return a host stop.
+    /// A close before installation runs this same callback immediately.
+    pub(crate) fn stop_mac_on_close(&self, registry: &Arc<os::Registry>, image: LiftImage) {
+        let Some(signal) = image.stop_signal() else {
+            self.stop_registry_on_close(registry);
+            return;
+        };
+        let registry = Arc::downgrade(registry);
+        self.stop_on_close(Box::new(move || {
+            if let Some(registry) = registry.upgrade() {
+                registry.stop_lifecycle();
+                signal();
+            }
+        }));
+    }
+}
 
 pub(super) fn for_run(manifest: &Manifest, run: &Run, devices: &Devices) -> GuestHook {
     let main = manifest.runtime_modules.iter().find(|module| module.main);
