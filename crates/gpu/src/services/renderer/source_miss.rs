@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::io::{self, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::{Error, GuestAccess, Kept, Source, rebuild};
@@ -43,7 +43,8 @@ struct Row {
     search: Duration,
 }
 
-pub(super) struct Trace {
+pub(in crate::services::renderer) struct Trace {
+    pub(in crate::services::renderer) closed: Option<Arc<AtomicBool>>,
     kind: Kind,
     id: u64,
     origin: Instant,
@@ -54,10 +55,8 @@ pub(super) struct Trace {
 }
 
 fn unix_ns() -> u128 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos()
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    now.map_or(0, |time| time.as_nanos())
 }
 
 impl Trace {
@@ -65,10 +64,11 @@ impl Trace {
         Self::selected(kind, std::env::var(SOURCE_MISS_ENV).ok().as_deref())
     }
 
-    fn selected(kind: Kind, setting: Option<&str>) -> Option<Box<Self>> {
+    pub(crate) fn selected(kind: Kind, setting: Option<&str>) -> Option<Box<Self>> {
         static NEXT: AtomicU64 = AtomicU64::new(1);
         (setting == Some("1")).then(|| {
             Box::new(Self {
+                closed: None,
                 kind,
                 id: NEXT.fetch_add(1, Ordering::Relaxed),
                 origin: Instant::now(),
@@ -149,8 +149,12 @@ impl Trace {
         result
     }
 
-    fn write_to(&self, out: &mut impl Write) -> io::Result<()> {
-        let (elapsed, end) = (self.origin.elapsed().as_nanos(), unix_ns());
+    pub(in crate::services::renderer) fn write_to(
+        &self,
+        out: &mut impl Write,
+        finish: (Instant, u128),
+    ) -> io::Result<()> {
+        let (elapsed, end) = ((finish.0 - self.origin).as_nanos(), finish.1);
         let (id, kind) = (self.id, &self.kind);
         writeln!(
             out,
@@ -184,12 +188,9 @@ impl Trace {
             self.dropped
         )
     }
-}
 
-impl Drop for Trace {
-    fn drop(&mut self) {
-        #[cfg(not(test))]
-        let _ = self.write_to(&mut io::stderr().lock());
+    pub(in crate::services::renderer) fn finish_time() -> (Instant, u128) {
+        (Instant::now(), unix_ns())
     }
 }
 

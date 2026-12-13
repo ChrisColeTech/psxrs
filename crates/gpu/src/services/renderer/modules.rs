@@ -102,6 +102,10 @@ fn one_spirv(spirvs: &mut KeyMap<Shared<u32>, ()>, spirv: Shared<u32>) -> Shared
 }
 
 impl Modules {
+    pub(super) fn source_traces(&mut self) -> [super::source_close::Slot<'_>; 2] {
+        [self.programs.trace(), self.fetches.trace()]
+    }
+
     /// The device's float facts every module is told: special floats kept, and each
     /// operation rounded alone.
     pub fn floats(&self) -> (bool, bool) {

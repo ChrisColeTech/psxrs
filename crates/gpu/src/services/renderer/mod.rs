@@ -62,6 +62,8 @@ pub(crate) mod request;
 mod request_reads;
 mod samplers;
 pub(crate) mod shader_dump;
+mod source_close;
+pub(super) use source_close::SourceClose;
 mod sources;
 mod stages;
 mod stencil;

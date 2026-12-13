@@ -21,8 +21,8 @@ use crate::services::watch_check::{self, Watching};
 
 #[path = "source_miss.rs"]
 mod miss;
-pub(super) use miss::Kind;
-use miss::{Reason, Trace};
+use miss::Reason;
+pub(super) use miss::{Kind, Trace};
 
 /// A place in guest memory and what it held.
 type Read = (u64, Vec<u8>);
@@ -128,6 +128,10 @@ fn unchanged(
 }
 
 impl<T> Sources<T> {
+    pub(super) fn trace(&mut self) -> &mut Option<Box<Trace>> {
+        &mut self.2
+    }
+
     #[cfg(test)]
     pub fn new(limit: usize) -> Self {
         Self(Kept::new(limit), Vec::new(), None)
