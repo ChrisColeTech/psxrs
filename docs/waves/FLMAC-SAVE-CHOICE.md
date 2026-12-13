@@ -516,19 +516,165 @@ image review. All 21 in-process captures received written replies.
   `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`
   verified, lock released.
 
+### E4b Continue → Escape Docks — `f93d58d3`, 2026-12-13
+
+**Reached EVADE THE POLICE. No later save observed.** The new objective
+appeared in a brick courtyard after the dock ramp and city chase. The
+title never mounted again after startup. The stopped copy still matches
+the New master; there is no changed checkpoint to snapshot or promote.
+
+#### One unmeasured Mac lift launch
+
+Exact copy and player commands (directory setup shown as shell equivalents).
+Historical paths: this run directory is now occupied.
+
+```sh
+cd /Users/chris/Projects/psxrs-flmac-save
+umask 077
+BASE=/Users/chris/Projects/FLMAC-SAVE-local
+MASTER="$BASE/new-ce592417-01/snapshot"
+RUN="$BASE/escape-ce592417-01"
+ROOT="$RUN/game"
+mkdir -m 700 "$RUN"
+/bin/cp -cRp "$MASTER" "$ROOT"
+# After validation, exclusive GPU lock and cache exchange:
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PSXRS_VULKAN=1 PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_WHERE=10 PSXRS_DIAG_SAVE=1 \
+  PSXRS_DIAG_PAD_READS=1 PSXRS_DIAG_MAC_CAPTURE=1 PSXRS_LIFT_FRAMES="$RUN/frames.csv" \
+  target/release/psxrs-build play \
+  /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --test-run "$ROOT"
+```
+
+* One `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -u -c`
+  inline `QuietRun` supervisor **38490**, cp **38498**, verified child
+  **38512** (executable and parent). All exited 0. No invocation retry,
+  build, overrides, harness result or second player. Same verified release
+  `c70827fe…08ab`, CUSA00575 + patch, manifest, image, stop v2 export,
+  ICD and patched MoltenVK as above. M2 Ultra, WindowServer, Terminal
+  and screen sharing present. Launch load 2.58/3.03/3.46, exit
+  6.94/5.40/4.41; samples 9–33%. Spawn Unix ns 1797194517101041000.
+* Required absent outside-Git run and game, private 0700 parent, marker
+  and complete savedata only. Checked owner, device, modes, types, link
+  counts, names, sizes, ns mtimes and digests. Compared live inode sets
+  dynamically (ten disjoint entries per tree including roots: master
+  34398091, copy 34408949). Revalidated both under lock before play.
+  No active package, seed or copy users. Supervisor alone issued socket
+  commands; decisions via private FIFO. 720 s + 60 s cleanup, 2 s status,
+  60 s progress limit, 1,344 checks. No missing capture, timeout, guest
+  stop, device loss, reset or freeze.
+
+#### Visual route and first obstacle
+
+Paths relative to `$RUN`: P `player.out.txt`, G `game/run.log`, S
+`steps.jsonl`. Numbers refer to `game/captures/NNN-view.png` (37 socket
+captures, 37 written replies; `/usr/bin/sips -Z 700` previews in `review`).
+Times below are seconds from spawn including inspection. Each input is
+`press` plus the indicated socket argument. Exact capture waits and
+decision groups are in `supervisor.log`; S records request/reply times.
+
+* 001 +22.60 Continue highlighted over Battle Arenas and New Game.
+  `Cross~0.18` +31.17 once; 002 +39.79 Georgetown 0% cleared, 003
+  flashlight prompt. `RLeft~0.20` +53.50, `RUp~0.20` +55.12, then
+  `RLeft~0.24` +63.05 and `RUp~0.16` +64.62 brought the light to
+  the reticle. 008 +79.89 **Use left stick to move**. `LUp~12` +88.03
+  took the character past the officer and booth (009–011); guest left
+  128,0 → neutral +88.075–100.078 (P:875–942).
+* 011 +102.86 light-speed prompt. `Circle+LUp~3` +110.75 (P:999–1048
+  `0x2000`, left 128,0 then neutral). 012 +112.27 pink trail and
+  **ESCAPE DOCKS**; 013 red-roof shed on right. `L-0.10/1~1.2`
+  +124.64 then `LUp~4` +126.71 through the cooler gap. **First obstacle:**
+  014–016 “Your fast-healing power is failing! Run away!” near green
+  canoe rack. During review the title returned to the earlier pier;
+  `Circle+L0.16/1~2.5` +139.07 reached the shed's waterside post
+  instead (017–019). `LLeft~1.65` +159.09 and `Circle+LUp~5` +161.19
+  straddled black/fade back to Georgetown (020–022). `Circle+LUp~7`
+  +174.90 met the shed wall (023–025); 026 +194.85 back at the light.
+  These were in-game setbacks within one process, without menu input.
+* From that visible alignment `Circle+L-0.09/1~3.4` +201.68 then
+  `Circle+LUp~5` +205.51 carried the character over the roof, beyond
+  the rack to the far shed (027–029). P:1562–1639 Circle with left
+  116,0 then 128,0, neutral between and by +210.60. `Circle+L-0.33/1~2`
+  +220.67 then `RLeft~0.45` +223.21 (P:1695–1746); already in the
+  elevated camera sequence by 030, so the ramp crossing cannot be
+  attributed to the last camera input. Neutral from +223.694 onward.
+* 030–031 ramp to broad illuminated pier, 032–034 helicopter, Salmon
+  Lake neon, overpass and Space Needle. **035 +260.81 EVADE THE POLICE**
+  on foot between planters and brick buildings with fire escapes.
+  036–037 through +278.91 same courtyard, overhead searchlight and
+  **EVADE POLICE** HUD. Stopped at that objective. No manual save,
+  New, overwrite, delete or further objective attempted.
+
+| Original | SHA-256 |
+|---|---|
+| 012 | `15f5f6e253d52f859ba03e5a67d6f56d269b5442d338ce1f4b2c06570c161e05` |
+| 029 | `bc15c62b0aee3e0b5031d2030a6dcfce81a9c015a7e8f389109f36ca8daf2f87` |
+| 031 | `8f66129b3c35267ec74cb648e21d06724a96b86bc9cc59bab75bb6be93e748be` |
+| 035 | `8323f47f7fc54f924d1e9f1e29f1b90bb34d2050d728be5150d7eb117f109e7b` |
+| 037 | `d6d2df7abfe8109346c5bad605a4b9ead3ee1566ce6960e9853497ede360f6c0` |
+
+#### Frame observations, save boundary and close
+
+`frames.csv` SHA-256 `a979513d2d1ed41c3ad16433f4c0a3a0cd041ec74d8abaf4f816c982d4136772`,
+4,710 rows of flip data, epoch 1797194518614 ms (+1512.959 ms).
+Descriptive only. Whole intervals inside active pad windows, away from
+capture requests, no trimming; nearest-rank percentiles, zero counted
+modules/pipelines in these slices:
+
+| Spawn seconds | CSV lines | n | FPS | mean / p50 / p95 ms |
+|---|---|---:|---:|---|
+| 89–91.9 walk | 2137–2174 | 38 | 13.66 | 73.23 / 72.62 / 78.34 |
+| 202–204.8 dash | 3685–3718 | 34 | 12.54 | 79.76 / 80.02 / 85.51 |
+
+The largest interval **1,999.506 ms** ended at CSV 207046.681 ms
+(spawn +208.560), during the next forward dash, with 12 pipelines
+counted. It overlapped capture 028 (+207.556–208.831). Cause unresolved;
+not a capture-free sample. Last status +285.65: 4,708 accepted presents
+and flips, 10,906 submits.
+
+* P:386–398,2093–2115: seven searches (three detail pairs omitted),
+  one Mount2 → Umount on thread 22 at trace us 384296–385691, both
+  returned 0 before title input. Including initialization, 11 attempts,
+  11 returns, no faults. No later mount, SaveIcon, SetParam, Delete
+  or dialog. Live metadata monitoring saw no changes. After clean exit,
+  independent reduction 38637 verified the full **New inventory above**
+  including marker, three slot files, five directories, ns mtimes and
+  every file hash. No other files in data, temp or download. Master
+  before/after and stopped copy fingerprint
+  `d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+  Private disposable output retained separately. No new snapshot.
+* Release clean, `quit` +285.771, `quitting`, ID 1427 written, DONE,
+  lift status 0 and no leaked mappings, handlers or TLS (P:2091–2117).
+  **G40 true** independently via `play_close.summary`: P:2122–2123
+  stop and detach Unix 1797194802.928; G:1525–1528 quit 285.68 →
+  acknowledged detach 285.97 → shell closed 285.97. Exit +286.164,
+  no forced termination. Supervisor, cp, player and offline reductions
+  38637/38638 checked gone.
+* P:359–409,2118–2124: 14 known primitive-restart warnings, no MVK
+  errors. 70,920,416 bytes loaded in 152 ms; 5,324 modules, 1,268
+  graphics/430 wave pipelines queued in 1,126 ms. 6,251 records given,
+  14 not found, 44 kept; one verified new graphics key. 71,868,045 bytes
+  saved to isolated APFS `used-cache` inode 34408959. Cache-only clone,
+  atomic exchange under GPU lock, original inode 33322475 and wrapper
+  `cfacb28a…2628` restored after exit. Source, clone at start, active
+  seed and restored tree all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  GPU lock released.
+
 ## Unproven
 
-Exact payload reads, arbitrary Load selection, independent scanout and
-progress beyond the saved tutorial remain unproven. Next, separately
-authorize a fresh-copy Continue route through the light-speed prompt
-to a later checkpoint. Use the flashlight and walk as required gates;
-add bounded read-count evidence if file-level proof is required.
+No later durable resume, direct file-read evidence, separate Load selection
+or independent scanout. Keep the New master. Next separately authorize a
+fresh-copy route through Evade the Police to the next native save boundary;
+minimize review pauses during the dock escape. Qualify any changed save
+with a separate disposable Continue before recommending it.
 
 ## Slips
 
-I invoked the supervisor again after the preflight-only failure described
-above despite the one-supervisor/no-retry limit. No second player or
-repository source change. Only this wave document edited.
+Escape Docks: none. Earlier restore: I invoked the supervisor again after
+the preflight-only failure described above despite the one-supervisor/no-retry
+limit. No second player or repository source change. Only this wave document
+edited.
 
 ## Questions
 

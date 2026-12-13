@@ -2,8 +2,8 @@
 
 ## Read first
 
-**Last verified: Continue recognizes the private copy and skips the long movie.
-It repeats the flashlight and walk. No exact post-walk restore yet.**
+**Last verified: Continue skips the long movie but repeats flashlight and walk.
+Escape Docks reached Evade the Police without an autosave. Keep `d035597d`.**
 Check the newest dated ledger entry and the
 completion notes below before starting anything. This file is a handoff, not
 a GPU grant. Never reuse a live run directory or treat a cache as a checkpoint.
@@ -204,10 +204,27 @@ the one-supervisor limit. Exactly one player ran. Validate the actual new
 inode against the master, not a previous run's inode.
 
 Lead recomputed the four-file fingerprint on original, snapshot and restore
-after exit: identical. Next: use another disposable copy to cross Escape Docks,
-check automatic writes and compare hashes after clean exit. A changed objective
-or a changed file alone is not proof of a later resume. Verify any candidate
-by independent fresh-copy Continue before replacing the recommended seed.
+after exit: identical. Windows independently reports the same partial shortcut
+(`08473137`). Keep this as the common walking seed.
+
+### Escape Docks boundary (`f93d58d3`, same executable)
+
+`escape-ce592417-01/game` was another disposable copy. See the [full route,
+commands and capture hashes](FLMAC-SAVE-CHOICE.md#visual-route-and-first-obstacle).
+Continue → Georgetown +39.79 s, Circle +102.86, Escape Docks +112.27.
+The first approach suffered in-game setbacks. From 026 back at the light,
+`Circle+L-0.09/1~3.4` then `Circle+LUp~5` 3.83 s later cleared the rooftop
+and canoe rack. `Circle+L-0.33/1~2`, `RLeft~0.45`, neutral through aerial
+transition; camera correction not proven necessary. Lead verified 035 and
+037: Evade the Police at +260.81 s in brick courtyard under searchlight.
+Only startup mount/unmount; no automatic write through quit +285.77 s.
+Same four-file fingerprint, G40 passed. No later snapshot. Short exploratory
+walk/dash 13.66/12.54 FPS, not a controlled comparison.
+
+Next: one isolated fresh-root manual New at the confirmed city objective.
+Do not overwrite or launch the walking master. A changed objective or a
+changed file alone is not proof of a later resume. Verify any candidate
+by independent fresh-copy Continue before recommending it.
 
 ## CI at restore checkpoint
 

@@ -204,6 +204,21 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**Escape probe closed**: supervisor 38490/player 38512 exited 0, G40 true.
+Evade the Police +260.81 s; no autosave, `d035597d` unchanged. See
+[lead handoff](waves/FLMAC-LEAD-HANDOFF.md) for steering and boundaries.
+
+**City New only**: one M2 Ultra lift, same agent, 720 s + 60 s cleanup,
+single supervisor and player. Exact New command in FLMAC-SAVE-CHOICE.md
+with a fresh outside-Git `ROOT=/Users/chris/Projects/FLMAC-SAVE-local/city-ce592417-01/game`,
+no seed or existing root. Same warm cache clone, lock, observer, safety and
+restoration rules. Reach confirmed Evade the Police and only then inspect
+Options. Require absent savedata, visible Save Game, released opener, neutral
+pad, stable ready generation and sole New Save option. One fresh Cross for
+New. Stop on ambiguity, existing slots, refusal or overwrite risk. No retries
+or reload. Preserve any native payload after clean close and G40, separately
+from the walking master. Record PIDs, hashes, route and first blocker.
+
 **FLMAC-SAVE Continue closed**: 38205/38227 exit 0, G40 true. One earlier
 preflight exited before launch due to wrong expected inode; supervisor restarted
 outside its limit, one player only. Source, master and copy hash unchanged.
