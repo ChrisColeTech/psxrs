@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`876dcd14`: city-route-01 closed, player 62852/lift 86424 exit 0,
+harness 1, guard at aerial ramp. Lead verified 2182.9 and 2025.6 ms
+dispatch builds around 4470.219 ms gap, not proof of sole cause.
+One warm bus 02 renewal only: same exact command below replacing
+`city-route-01` with `city-route-warm-02`, same 720/810 s bounds,
+preflight, PID, cleanup and strict guard. Verify `876dcd14` post-run
+pins first (replay `9022ae2e`, 6375 bins `1547565d`, pipeline `7c722fd8`).
+Preserve failed run. Inspect alignment before paired angled/forward
+commands; verify actual ramp crossing, dispatch builds and first city
+landmark. No scoring, new builds/relink, save actions or automatic retry.
+
 Replay grant closed `22960834`. Lead repeated 179 tests, verified raw
 SHA256 and sequential 129/68/53 rows, single valid terminal aggregate:
 17,154,328 lookups, 209,372 ordered victims, zero mismatches, 268,552,768
