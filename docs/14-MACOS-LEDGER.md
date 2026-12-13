@@ -204,6 +204,11 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+Clock-stop warm verification closed: observer 97514 exit 0, harness 97515
+exit 1 (14 restart warnings), player 97516 exit 0. 136 steps, 88 captures,
+G40 passed, 0.23 s quit to close. Booth 14.563 FPS, burst 10.031 FPS.
+No pipeline creates on the warm burst. No proof of the exact exit safe point.
+
 **FLMAC-CLOCK-STOP cold run closed**: fresh build 96887 exit 0, observer
 97276 exit 0, harness 97277 exit 1 solely on 14 restart warnings, player
 97278 exit 0. 136 steps, 88 captures, G40 passed. Quit to shell close 0.25 s

@@ -357,3 +357,184 @@ same image with this expanded store to separate repeatable movement
 cost from cold builds. If live poll attribution is required, first add
 a bounded stop-only reason at the guest ending path with CPU controls
 for import versus clock stop. Do not infer it from successful close.
+
+## Warm lift verification — `c4b0b118`, 2026-12-13
+
+**Reuse confirmed.** The first burst lost its large dispatch-build
+hitches, but still took 99.7 ms/flip on average. Booth throughput was
+effectively unchanged. Mac G40 passed; the guest ended at the particle
+join dispatch, with no unique stop-site marker.
+
+### One retained-store arm
+
+`build/play/20261213-025555-flmac-clock-stop-warm`, same M2 Ultra,
+ordinary history, patched MoltenVK and CUSA00575 + patch lift package.
+From `psxrs-flmac-verify`, docs/14 grant (720 s + 60 s cleanup):
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-clock-stop-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
+* No rebuild. Cold/warm `run.json` source, definition, steps and three
+  hashes equal. Post-run host/image/manifest SHA-256 again
+  `7b41e337…0696` / `9d43da74…20d0` / `f91cd39a…8d45`; same ICD and
+  driver verified before launch. Launch load 2.23/3.59/5.09; WindowServer,
+  screen sharing, Terminal and OpenCode active. Harness 9–37%, 26/28/29/31%
+  at +346/356/366/376 s, 29/31/37/36% at +457/467/478/488 s.
+* Observer 97514 exit 0, harness 97515 exit 1, player 97516 exit 0.
+  Player gone +494.857, harness finished +561.116 observer s. Independent
+  PID and GPU lock checks clear. Neither 10 s without flip/build progress
+  nor 5 s delayed close triggered a sample. No safety event, intervention,
+  retry or relaunch. Read-only analysis PIDs 97606/97622/97742/97760/
+  97763/97776/97819 exited 0.
+
+### Cache acceptance and remaining builds
+
+* Starting wrapper SHA-256 matched cold save `825c36a1…7d88`; starting
+  store records validated, counts exactly as above. `player.out.txt:368–391`
+  loaded 64,123,241 bytes in 133 ms, read 4,965 modules and queued
+  1,164 graphics + 375 wave-bank pipelines in 1,028 ms. CSV cumulative
+  creates already 1,539 before +3 s, unchanged through +16 s. Preloading
+  rebuilds device objects; file acceptance gives no driver hit ratio.
+* `:3899–3902`: 6,367 store records given, 268 misses, 447 kept.
+  268 translations / 164 ms vs cold 4,965 / 2,864 ms. 14,986,097 ahead
+  asks, 1,244 worker builds, zero draw builds or outstanding waits at
+  close. No aggregate worker build duration or graphics preload-take
+  count here. Wave bank 375 read and built at boot, **348 given to
+  dispatch**, 23 built at dispatch / 262.7 ms vs cold 376 / 4,066.0 ms.
+  CSV 1,642 creates (eight initial) = 1,244 + 375 + 23. These counts
+  exclude a separate timing of `compute_lane.rs::compile_lane`, which
+  bypasses `phases::translated`; zero CSV events cannot exclude that work.
+* Final kinds 1–5: 5231/2/1478/1244/397; length and payload checks and
+  kind 3–5 keys verified. 80 new order-zero graphics keys (+169.040–
+  461.871), 77 new kind 3 records and 22 new bank keys with distinct
+  SPIR-V digests absent at start. Their mtimes fall 0.7–2.0 ms after
+  22 distinct logged builds; +17.047 (1.2 ms) has no new matching file.
+  Timing isn't identity. Saved 67,961,458 payload bytes, wrapper length
+  and digest verified, file SHA-256
+  `760fb675cf37eb6b2212137c56015434e6160c4234994b4ae924adfb341cca91`.
+
+### Landmark comparison
+
+Same whole-interval and nearest-rank rules as cold; warm shift
++1.518016 s, 9,909 rows. Sheets 3–4 and guest `pad-read`: forward
++346.868–358.912 past officer to booth/light, prompt 034, Circle +
+forward +361.963–365.040, neon 035, shed approach 036, gap 037.
+Steer +366.395–367.626, forward +368.622–372.614. Warm clears the
+shed by 038, passes coolers to rack 040, aerial 042. Cold was blocked.
+Pair only the booth and initial effect/approach, not identical poses.
+
+| Warm cut / spawn s | n | FPS | p50 / p95 / p99 / max ms | >100 | Creates / translations | Dispatch builds / ms |
+|---|---:|---:|---|---:|---|---|
+| 031–033 booth 348.301–354.843 | 94 | 14.563 | 69.390 / 75.038 / 82.471 / 82.471 | 0 | 0 / 0 | 0 / 0 |
+| 035–037 burst 363.384–367.124 | 36 | 10.031 | 87.563 / 202.267 / 224.393 / 224.393 | 5 | 0 / 0 | 0 / 0 |
+| 035–039 warm escape only 363.384–371.293 | 84 | 10.785 | 86.037 / 142.517 / 224.393 / 224.393 | 8 | 0 / 0 | 0 / 0 |
+| 074–076 warm descent to street only 456.582–461.087 | 45 | 10.185 | 76.149 / 192.605 / 251.279 / 251.279 | 18 | 6 / 26 | 0 / 0 |
+
+Cold booth 14.558 FPS; burst 7.183 FPS, p95/99 556.191/616.592 ms.
+Burst median barely moved (87.14 → 87.56); cold's 81 dispatch builds /
+882 ms disappeared. Small samples: both burst p99s are maxima. No causal
+speedup estimate. Warm 078–080 turns into a pillar by public parking;
+083–088 ends against a Georgetown fence despite forward input. Reject
+these and the differently timed aerial/street route as paired movement.
+
+* Warm burst flips 8519/8521/8522/8524 took 193.467/202.267/224.393/
+  173.911 ms outside capture; 8526 (111.375) overlapped 036. Programs /
+  reads / batch waits on 8521 were 88.81/60.64/43.28 ms, but on the
+  longest only 27.42/30.92/9.04. No single attribution. Neither cut
+  discarded a >100 ms boundary interval.
+* Whole run >100/250/500/1000 ms: 661/16/3/0, with creates 25/5/0/0.
+  Flips 3589/463/3859 took 841.353/710.577/705.865 ms, zero counted
+  translations or creates; only 3859 overlapped capture (006). More
+  >100 ms intervals than cold on a different route; not a paired tail.
+
+### Steady draw, queue and device costs
+
+Exact booth/burst CSV means in ms/flip: programs 15.46/27.48,
+reads 20.49/28.92, descriptor reads 5.45/11.35, read looks 12.07/19.01,
+pipeline phase 4.23/5.52 and batch waits 11.66/10.74. Nested and
+concurrent timers. For context, complete ~10 s `play_buckets` groups
+(`player.out.txt:2357,2425,2523` onward), **not** exact cuts, no
+counted creates/translations in their complete intervals:
+
+| Per flip unless noted | +351.978 end | +361.983 | +371.991 |
+|---|---:|---:|---:|
+| Flips in group | 145 | 135 | 105 |
+| Draws | 3188 | 3391 | 3851 |
+| Command submit wall ms | 66.74 | 71.90 | 92.80 |
+| Programs / exclusive dispatch ms | 15.96 / 12.33 | 17.68 / 14.17 | 26.79 / 23.29 |
+| Looks / reads / binds ms | 32.41 / 21.26 / 9.40 | 35.66 / 23.01 / 10.11 | 44.48 / 27.72 / 11.87 |
+| Hand-off / bind wait / batch wait ms | 8.39 / 11.19 / 10.03 | 9.95 / 10.26 / 11.75 | 11.17 / 8.57 / 10.62 |
+| Submissions / queue calls | 54.94 / 39.88 | 54.93 / 41.84 | 62.23 / 50.61 |
+| Device covered / idle ms | 30.92 / 37.77 | 33.82 / 40.02 | 37.19 / 57.78 |
+| Idle before full / wave dispatch ms | 26.22 / 5.78 | 29.80 / 5.50 | 40.62 / 12.73 |
+| Mean GPU state / 15 | 7.7 | 7.7 | 6.9 |
+
+In the burst group 229 command submits occupied 9,744 ms of ~10 s;
+403,995 draw packets cost 741.1 ms exclusive, 21,272 dispatches
+2,445.4 ms. Label/dispatch bind drains took 601.6/252.0 ms. Full
+batches carried 368,819 draws in 3,525 batches (~105 each); full GPU
+time 22.81 ms/flip, wave 8.87. Present submit 1.51 ms/flip, acquire
+and queue present each <0.02. Idle ≥100 µs is named for the submission
+ending the gap, not a diagnosis of batch capacity. Command work nearly
+fills the interval while the device waits; summing threads or assuming
+all gaps recoverable would overstate savings. Even covered device time
+at observed clocks exceeds the entire 16.67 ms target.
+
+### Highest-value next experiment: one draw-stage descriptor pass
+
+Target command-side `renderer/stages.rs:122–143` before `modules.seconds`.
+`stage_second.rs` reads T#s for texel number, again for forced degamma,
+then resolves indirect shapes through `image_tables`. Propose deriving
+all three from one fresh full-width T# per eligible image in one stage
+evaluation, using the existing read plan/scratch and borrowing direct
+words. Keep short/exceptional paths on the original implementation
+(`Plan::images` can read four words where `numbered` requests eight).
+Preserve ordering, first error, sampler forcing, integer type, shape
+mask and binding order. No cross-draw reuse, binding snapshot changes,
+watch or retirement edits. Unlike the prior stage cache in `FLWIN-DRAW`,
+this removes repeated work **before** a hit can be proved.
+
+First CPU differential gate: count actual duplicate reads/allocations
+and time complete second passes; compare keys and failures on direct,
+indirect, short, faulting, sRGB, integer and changed-between-draw inputs.
+Reject if ordered reads cannot be preserved or the saving is negligible.
+Programs alone take 5.0–7.0 µs/draw in the outer groups; 1 µs saved
+would be 3.2–3.9 ms/flip of work, not a predicted FPS gain. This is a
+larger target than the prior borrowed queue probe (~0.2–0.3 µs/adopted
+ask), with more evidence than changing the batch cap. Duplicate share
+is unmeasured. Require separately granted matched warm movement to
+show lower command wall, pre-full idle and tails with correct captures.
+
+### Quit and guest end
+
+* 494.8 s, 136/136 steps, 486 metrics rows, 94 input events, 1,822
+  status replies. +493.54 flips/submits/accepted 9902/21804/9902;
+  final CSV flip 9909 +494.151. 88/88 in-process 1920×1080 PNGs,
+  796 control events. Median/p95/max ms enqueue→dequeue 0.62/1.17/1.98,
+  host→PNG 35.45/112.37/645.20, PNG→publish 395.55/430.91/435.89,
+  enqueue→written 437.09/529.78/992.98. Longest 006.
+* `player.out.txt:3892–3898` quit 2006 enqueue/dequeue/reply/written
+  494.160649/494.161700/494.161714/494.161723 control s. Interleaved
+  `DONE 1 0 0 0 0 0 14018de50 140480f97 4`, status 0, 66,478,821 calls,
+  zero leaked mappings/handlers/TLS. `game/lift-run.log:3` clean.
+  `generated/chunk_00040.c:23216` dispatches from that source to
+  `chunk_00013.c:8820` (kind 4). Hook 4 at `0x14018de64` is particle
+  join; it precedes the first clock poll and can resume past it.
+  `runner.c:186–192,211–215` and `single_process/hooks.rs` allow both
+  hook cancellation and clock cancellation to reach `lx_ending` with
+  the same dispatch fields. Host-requested end on quit, no distinct
+  instruction reason or individual guest worker exits. **No proof of
+  a live clock hit** or need for a guest counter change.
+* Worker stop and surface destroyed +494.262 spawn s, cache saved.
+  `game/run.log:2205–2207` socket quit 494.16 → detach acknowledged
+  494.39 → shell closed 494.39. **Mac G40 true** (`report.md:161`,
+  independent `play_close.summary`), no surface or cleanup errors.
+  Zero skipped draws, same two lane fallbacks. Harness failure solely
+  14 MoltenVK primitive-restart warnings, not a clean qualification.
