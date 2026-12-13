@@ -130,3 +130,85 @@ The fix covers hook cancellation and runner termination, not an arbitrary
 guest loop without hooks/imports, a blocked driver call, or A2's capture
 stall. A real rebuilt image's close order, final lift log and process exit
 remain unverified. No GPU, dump or game grant used.
+
+## Lifecycle v2 build and smoke — 2026-12-12
+
+Follow-up grant docs/14:207–221 at `faa960b31b3f100539433702e9c6f70db2d2ef51`.
+`target/FirstLight` did not exist; `target` resolved inside this worktree.
+316 GiB available. No prior package reused or replaced. Sequential commands:
+
+```sh
+target/release/psxrs-build build /Users/chris/games/inFAMOUS-First-Light/CUSA00575 \
+  --backend lift --outdir target/FirstLight -o FirstLight --jobs 8 --machine
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py firstlight-smoke \
+  --seconds 120 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lifecycle-v2
+```
+
+Build PID 80139, 1800 s limit, load 2.35/4.65/5.69, exit 0 in 376.818 s.
+117/117 objects compiled (zero cache hits), 46,786 functions, 2,665,208
+instructions, five frames-ahead hooks. Manifest confirms lift CUSA00575,
+the source above and `/Users/chris/games/inFAMOUS-First-Light/CUSA00575-patch`.
+Build output, manifest and independently hashed 315,915,680-byte image agree.
+`nm -gU` and `xcrun dyld_info -exports` both showed `_lx_hook`,
+`_lx_runner_run` and **`_lx_runner_lifecycle_v2`**. Mach-O segment mapping
+of the latter's address `0x125d6a20` to `__TEXT` file offset `0x125d6a20`
+gave little-endian integer **2**. SHA-256 before and after smoke:
+
+* Host `477151affe23739e9fdb3ada780e028fb557c7b24d1c9df725892214b67a0980`
+* Image `6c67e49c7d3e9f6488754bf64db8b21b552991f5c38b37975ffa64661dccfc51`
+* Manifest `32b39fd7ed9d15a77cc7a3142363e084fe762527a0e57aa0efb90342ed2ac08f`
+
+### One launch: player 0, harness 1
+
+Preflight verified image hash, ten steps, Vulkan opt-in, no inherited
+PSXRS/VK overrides, GPU lock or competing player. Harness 80501, player
+80502 (PPID/path verified), event-driven safety and exit observer 80531.
+120 s + 60 s cleanup. Load 7.31/7.83/6.98, harness samples 22–25%;
+Spotlight indexing, screen sharing, WindowServer and Windows App active.
+Run `build/play/20261212-223356-flmac-lifecycle-v2`. Apple M2 Ultra,
+patched MoltenVK `1.4.2 psxrs`, 1234×658 IMMEDIATE swapchain. Empty
+pipeline cache, zero boot modules or queued pipelines. `player.out.txt:371–372`
+confirms two frames in flight and third slots ready (56.2 MB).
+
+64.7 s, 10/10 steps, 1631 frames, five distinct 1920×1080 in-process PNGs.
+`game/run.log:68–69,111–124,166–167,209–210,252–253` records the requests
+and publication. Sheet 1 shows 001 Sucker Punch logo, 002 dim title fade,
+003–005 First Light title and Cross prompt. No gameplay inference.
+
+Capture 002 at front 24.53 returned `no retained game frame` at 27.53.
+Status stayed responsive: frame 454 through spawn +31.64 s, 455 at
++32.14 s. The 12,837.275 ms flip ended at +32.135 s. Eight wave creations
+(1298.1 ms summed) and 282 translations (149.4 ms) were logged during
+the interval; these do not explain its full length. Harness recovery
+requested 002 again only after progress, front 32.06, published at 32.51
+(`capture_retry` taken after 5.1 s more). No relaunch or manual retry.
+
+### Quit, worker and detach order
+
+* `game/run.log:255–256`: `ctl: quit` at front 64.34, `quit: control socket`
+  at 64.35. `result.json`: `quit (quitting), exit code 0`, no cleanup errors.
+* `player.out.txt:1153–1155`: `DONE 1 0 0 0 0 0 7fff000000000163 140a690a0 3`,
+  then boundary and `metrics backend=lift status=0 calls=4178259`.
+  `game/lift-run.log:1–3` retained identity and silent-audio lines and
+  appended **`The run ended without a stop.`** The guest halt bit did not
+  become a spurious backend failure. The raw runner return was not logged.
+* `player.out.txt:1160–1162`: at Unix 1797132901.399, presentation stop
+  then `presentation detached: swapchain retired, surface destroyed`;
+  6,849,921 cache bytes saved. `game/run.log:257–258` records front readiness
+  then shell closed, both at 64.39. The worker log was observed before
+  detach; `RunHost::close_ready` requires detach and runtime join before
+  the front readiness line. There is no separate join timestamp.
+* Observer Unix times (receipt, not instrumented durations): worker line
+  1797132901.381, front readiness .421, shell closed .424, player exit
+  .481, harness exit 1797132905.443. All four PIDs verified gone; no lock.
+  No observed hang, device loss, reset, freeze or forced termination.
+
+**Issues:** harness failed solely on final-log runtime faults: 13 MoltenVK
+primitive-restart `VK_ERROR_FEATURE_NOT_PRESENT` warnings plus the recovered
+002 no-frame error. Zero skipped draws. `report.md:73–74` also reports
+G40 false: `scripts/play_close.py:13,39–43` requires the Windows
+`DestroyWindow returned` marker. Mac ordering above is direct evidence,
+not an automated G40 pass. This verifies v2 startup and host-requested
+close, not cancellation during a known blocked particle join or A2's stall.

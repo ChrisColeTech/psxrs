@@ -204,6 +204,38 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+V2 lift build 80139 exited 0; smoke 80501 exit 1 (13 primitive restart
+warnings, recovered capture 002), player 80502 socket quit exit 0. Detached
+before shell closure. Lead reviewed sheet and logs. CPU-only old package
+rejection (60 s, no window; expect exit 1 and named rebuild reason):
+
+```sh
+target/release/psxrs-build lift-run /Users/chris/Projects/psxrs/target/FirstLight/FirstLight_data \
+  --test-run "$PWD/build/flmac-legacy-rejection"
+```
+
+Lead gates sequential 600 s each: `cargo test --locked -p cli -p front`,
+`cargo fmt --all --check`, `cargo clippy --all-targets -- -D warnings`.
+Closed: legacy PID 80586 exited 1 as expected: `rebuild the Mac lift image:
+lx_runner_lifecycle_v2 required`. Original SHA-256 still `64595a30…`.
+Lead 80590 (241 passed), 80947 and 80971 all exited 0.
+
+**FLMAC-LIFECYCLE v2 verification, `faa960b3`**: CPU gates below closed
+(9079 passed, 41 ignored). Same agent, read-only CUSA00575 + patch. New
+lift package in this worktree only, CPU 1800 s, then one M2 Ultra lift smoke,
+120 s + 60 s cleanup. Harness and its player only; record PIDs and load in
+wave doc. Verify hashes, v2 export, actual capture, socket quit, worker log,
+detach and process exits. Stop on hang, loss, reset or freeze; no relaunch.
+
+```sh
+target/release/psxrs-build build /Users/chris/games/inFAMOUS-First-Light/CUSA00575 \
+  --backend lift --outdir target/FirstLight -o FirstLight --jobs 8 --machine
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py firstlight-smoke \
+  --seconds 120 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lifecycle-v2
+```
+
 **FLMAC-LIFECYCLE**: `flmac-integration` at `4b362f95`, Mac single-process
 lift cancellation, guest halt classification and worker completion. CPU only,
 sequential 600 s each, record PIDs and results in docs/waves/FLMAC-LIFECYCLE.md:
