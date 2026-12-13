@@ -442,3 +442,63 @@ handoff needs a default-deny capability from `GuestAccess` and the
 Windows lift owner covering this word's guest rights, view identity
 and validity through completion, including protection/unmap races.
 Do not infer that the actual game's words were read-only.
+
+### 00:01 Dec 13 — CPU fallback e1b98ad7
+
+`530f9907` permission regression, `2ab61143` explicit fixture errors.
+`e1b98ad7` changes `services/watch_many.rs::forward`, used by
+`executor/deferred.rs` and `gfx10/checked.rs`. The check can land
+pending writes. Stop the initial scan at the first refusal; if none,
+pass the original slice to the backing watch and reuse its answer
+vector. Resize to the requested length (unknown padding or truncate).
+Otherwise copy the accepted prefix, record that refusal, check only
+the suffix, gather and scatter in order. No cached answers or merged
+draws. No changes to watch epochs, hazard policy or guest memory.
+
+`PYTHONDONTWRITEBYTECODE=1`, no PSXRS switches; CPU only. Intel Core
+Ultra 9 285K load snapshots 4/2% at benchmark command starts. One
+heavy gate at a time, 600 s outer except fmt 120 s. Commands exit 0
+unless noted. `cargo test --locked --release -p gpu --lib
+watch_forward_cost -- --ignored --nocapture --test-threads=1`
+63740 → 67908 baseline and 58976 → 66336 changed. Median of nine
+50,000-batch samples per cell, ns/batch. Includes a fresh answer
+vector and synthetic predicate, no OS query, contention or actual
+device. Mixed refuses one rotating position (all refused at size 1).
+
+| Looks | All allowed before / after | Mixed before / after |
+|---:|---:|---:|
+|1|141 / 48|74 / 74|
+|4|165 / 49|161 / 166|
+|12|319 / 53|318 / 229|
+|20|433 / 58|434 / 292|
+|32|542 / 64|541 / 390|
+
+All-allowed 12/20 saves 266/375 ns per batch here. Mixed four is
+5 ns worse. The fraction of real all-allowed batches and the share
+of read-looks time spent forwarding are unknown. No FPS inference.
+
+- Before: `cargo test --locked --release -p gpu --lib watch_forward::
+  -- --test-threads=1` 28988 → 73180 exit 101 as intended: original
+  slice identity failed. Every refusal mask for lengths 0–6, duplicates,
+  exact/short/long answers, ordered checks and one backing call passed.
+- After: `cargo test --locked --release -p gpu --lib --quiet`
+  74016 → 72388, 791 pass, 3 ignored. Includes both forwarding tests.
+  Vulkan-gated bodies skipped. This builds only a CPU test executable.
+- `cargo fmt -p gpu` 61516/66820/71452, check 58612 initially
+  flagged a line wrap, formatted 74248; final fmt and `--check` 73600.
+  `cargo clippy --locked -p gpu --all-targets -- -D warnings`
+  8356 → 69604 first rejected unwrap/panic in mock trait methods;
+  after explicit errors 60988 → 70400 clean.
+- Final `cargo test --locked -p gpu --lib --quiet -- release_permission
+  watch_many gfx10::checked executor::deferred executor::wait_order
+  executor::operation` 73848 → 61792, 27 pass, benchmark ignored.
+  `cargo test --locked -p cli --test style --quiet` 27432 → 62336,
+  2 pass. Staged diff check clean.
+
+No queued-release implementation enabled or delivered. Both GPU grants
+unused. No CLI release rebuild or relink. Retained host FF0610F6…,
+image F3BB72D8…, manifest 10EAC75E… match the full hashes above.
+Next: coordinate the OS/lift capability and a completion proof before
+reopening the device path. In particular, raw host polling must not
+observe a success word ahead of prior writes or a failed status check;
+`locate` plus a queue barrier alone does not establish that contract.
