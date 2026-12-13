@@ -311,3 +311,110 @@ No watch timing result. Recommend a separate bounded 02 diagnostic
 with immutable flight snapshots and compute-to-draw settlement as
 discriminator before considering another series. Keep settlement off
 in timing; do not mix altered synchronization into these arms.
+
+## 22:39 — boundary isolation plan from 41978db4
+
+Remaining speed arms cancelled. Ledger 69–72: relink pinned A once,
+verify hashes, strict supervised lift `py scripts/play.py firstlight-play
+@base --bus 02 --seconds 60 --env PSXRS_DIAG_FLIGHT=1 --env
+PSXRS_DIAG_DRAW_SETTLE=1 --label watch-boundary` once (150 s outer).
+Verify bus, descendants, exits and driver health. Compare request
+coverage with historical submissions, audit lifetimes and ordering,
+check B 032 against retained views. No timing or cure inference.
+
+### 22:43 — Windows lift isolation result
+
+`target/fl60-watch-A.exe relink --outdir target/packages/fl60 -o
+FirstLight --machine` 72520→72948 (900 s, 0). Full SHA256 before,
+run.json and after match pinned check-a above: CC6C5DC0… host,
+F3BB72D8… image, 697332C4… manifest. Exact command above with
+`PYTHONDONTWRITEBYTECODE=1 PSXRS_FL60_SUPERVISE=1`, frames ahead off.
+`build/play/20261212-223956-watch-boundary`, 62528→33328→72756→74008
+→59008 (+72016 conhost). Bus 02 confirmed by log and nvidia-smi +1.5 s.
+Chrome 32428/35696, CPU 4/12/15% min/mean/max. 62.0 s, harness 1
+solely scheduled cutoff 7/175; quit acknowledged, player/runtime 0,
+F6 363/0, no reported leaks, faults or cleanup errors. Detached +44 ms,
+DestroyWindow true +147 ms. All PIDs gone, no new 153/4101, both
+cards code 0, 02 idle 48 MiB. SHA256 player.out.txt/report.json/result.json:
+
+    982F85DA986F937C7AEFD45550BAF4A69C2532EB0FD3E1D4F6E5FE2A01E47F05
+    7538DE8959CBB39AC308B2F2CF8C79EFE9029974B308D72BDF2AB63D2A91C7EE
+    D5DF87A8D363C5AE299047026327FE0E335D19DB923172CA437F58CE39639138
+
+Game captures 001–003 show title figures, NEW GAME and story text
+(`build/play/watch-start.jpg`, not a separate window check). First
+ten-shell match at settlement 49; final **4790 settled, 1 already
+idle, 1581 matches**. `renderer/execution.rs:17–25,151` arms after
+dispatch, retires before first draw shell, observes requests before
+handoff. `draw_settle.rs` resets partial matches on dispatch but does
+not require a particular predecessor, or even a fresh settlement for
+each match. Thus both mechanisms exercised; no joined proof that one
+particular 68+4 stretch preceded the ten requests, or of GPU completion.
+No loss ring on clean exit. Different bus and serialization from A1.
+
+#### Offline comparisons and lifetime audit
+
+`py -` 74540/60360/72720/74036/74360 (30 s each, 0). Last check
+asserted four consecutive submission summaries equal across **183605
+13908–11, 191400 7788–91, 223551 16818–21** (A1 queue numbers one
+lower). Compare guest program, group triples and repeats, draw module
+pairs, counts, instances and repeats, excluding handles and lane keys.
+68 × 929b8015 in 19 groups of repeats, 4 × d7fe6238 [2,1,1], then
+13 and 5 pipeline binds. Lane keys 83a20c3d…/27da8013… in 183605
+and A1 versus f7ca7bb3…/de341340… in 191400; not byte identity.
+7790's detailed 16 draws include 10692, 3435 and 11979 omitted by
+the binding summary; #4–13 exactly supply the detector's counts and
+module pair. Neither other summary proves those extra draws. Old
+13909 “finished” withdrawn per FLWIN-BASE:800; 7789 fence /81 wait
+failed, 7790/91 unobserved, 13911 unconfirmed. No guilty submit known.
+
+* 7789 run 1313: all eight kept b0/2/3/4 reads (dispatches 2,4)
+  have an earlier copy with identical run, scratch, guest address,
+  logical length, slot and size. No intersection with preceding b5
+  stores in that run (four 492-byte outputs). This does not cover
+  missing 7788 inputs. 7790/91 separate descriptor epochs 942/641,
+  64 distinct sets; shared v0 only as documented in FLWIN-BASE:1066.
+  #4 b0 read then #5 kept 28656 bytes, same edge, not a full-content
+  check. No guest address linking b0 to b5 proven by these snapshots.
+* `platform/wave_stream.rs` begins/ends with `wave_batch.rs:143`
+  ALL_COMMANDS write→read/write barrier. Windows non-range lanes
+  barrier after copy-back. `wave_stream_retire.rs` waits before
+  recycling; failed waits leave the run sent. `wave_lane.rs:182`
+  resets parts only when idle. A stale *value* need not be freed memory.
+
+#### Next discriminator — kept copy across a run change
+
+`wave_lane.rs:157–159` selects `opened`, plans places, then records.
+`wave_lane_kept.rs:117–120` checks the supplied run against the copy
+and current writes, not that it is still open. Flight lock is released
+between these operations. A landing thread (`executor/deferred_shared.rs:
+137–153` → `wave_flight.rs:113–130`) can retire on an overlapping host
+write. `wave_lane_record.rs:95–114` reacquires and calls `command()`,
+which may begin a new generation, without revalidating kept places.
+Risk: old scratch remains allocated but no longer represents guest bytes.
+Not observed in 7789; not established as the cause of either symptom.
+
+Proposed CPU test first, no game: seed run N with read-only copy X,
+select kept X, force retirement and overlapping host write X→Y between
+placement and record, reopen N+1. Assert no old-slot bind or dispatch;
+require replan/copy Y. Also force retirement before lookup, same-run
+reuse, idle unrelated access and failed retirement (no handoff). Test
+the production generation guard under the flight lock, not a mock of
+its answer. If reproduced, reject stale plans before recording and
+rebuild placements **and descriptors** under a stable generation.
+For later diagnostics count planned vs actual run mismatches with kept
+slots and intersecting writes before dispatch, retain first offending
+tuple. Zero mismatches through a reproduced loss excludes this path
+for that occurrence; a mismatch alone does not establish a TDR cause.
+
+#### Visual exception
+
+`build/play/watch-streak.jpg`: A/B rows, game 031, owned PrintWindow
+031, game 032. B 032 alone shows a pale tapered wedge from near the
+character's head to the right edge. At 1920×1080 in x=[960,1920),
+y=[540,810), pixels with all channels >200: A 031/032 531/440, B
+459/**28393**; earlier check-a/b last pairs 296–409. B capture requests
+400.66 and 404.80 front seconds: adjacent saved shots, not consecutive
+frames. No later shot or simultaneous 032 PrintWindow. Flag possible
+render artifact, not verified normal neon, persistence or watch causality.
+Movement remains visible; visual correctness at B's endpoint is open.
