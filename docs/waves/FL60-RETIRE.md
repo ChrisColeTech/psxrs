@@ -1463,3 +1463,16 @@ then B1 game/lift-run.log, steps.jsonl and frames.csv:
     A5816734601037CA1EF2D94515B0A5C451D0857052DEFE65FDC41921334B1BBC
     366A980D26298217EE0FEED89BB31EC824CB853ABE4624D20F771781188978F6
     52CD00D13F414675DE578C8096FD51C2C9C445062E540E8432C9448D1092FD78
+
+### 06:19 — CPU-only loss audit plan at `3bf37811`
+
+Read retained loss rings, successful boundary traces and prior
+FLWIN-BASE/WATCH evidence. Separate reporting range from producers,
+GPU IP from guest addresses, fence observations from completion proof.
+Trace generations, ranges, overlap, barriers, command/descriptor
+ownership and reset on success and failure. Compare retained source
+with integrated `966fba64`, including specialization and history.
+Analysis only pending CPU release. If an integrated lifetime defect
+is proven, first reproduce on CPU and limit changes to owned wave or
+command lifetime code; otherwise document the smallest discriminating
+experiment. Preserve package and evidence; no GPU, game or relink.
