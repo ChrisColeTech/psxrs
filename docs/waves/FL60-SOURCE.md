@@ -171,3 +171,132 @@ Recorded cargo/build/copy/relink/check PIDs gone. Preserved the isolated
 copy for review. No retry, bus 02 launch, live measurements or causal
 ceiling. Recommend a new grant with a host built against the retained
 image's matching header/runtime and fresh staging; do not bypass pins.
+
+## Superseding grant — pinned image, missing source report
+
+**Windows lift 02, `20261213-163031-source-pinned-01`: route completed,
+attribution rejected.** The walk reproduced the burst. There are **no**
+`source-miss` begin, row or end records in the run or supervisor logs.
+Draw, Fetch and Compute are all uncovered, not zero. No valid classification,
+byte reconciliation or upper search ceiling. Grant spent; no retry.
+
+### Build and pins (Dec 13, UTC−05)
+
+Clean `wave-fl60-source-pinned` `4f5ee1aa` (`fd2a581f` plus diagnostic
+only). No edits. Commands from `D:\Projects\psxrs-fl60-save`; Windows
+Python via `py -B` with `PYTHONDONTWRITEBYTECODE=1`. Exit 0 unless noted.
+
+* 16:27:31–59 shell 57760 → cargo 78128 `cargo test --locked -p gpu
+  --lib sources::` (600 s): 74 passed including all four miss fixtures,
+  one ignored. Filter also matches `resources::`.
+* 16:28:06–55 shell 71668 → cargo 84024 `cargo build --release -p cli
+  --locked --target-dir target/source-pinned-host` (1800 s).
+* 16:29:08–15 shell 67396 → Python 4932: same guarded `shutil.copytree`
+  procedure above, `target/packages/fl60` to absent `target/packages/fl60-pinned`.
+  6,574 files, full `1097b3ce` aggregate matched source before/after and copy.
+  Previous `fl60-source` left alone.
+* 16:29:21–26 shell 82524 → 80088 `target/source-pinned-host/release/psxrs-build.exe
+  relink --outdir target/packages/fl60-pinned -o FirstLight --machine`
+  (900 s): unchanged image, not linked. 16:29:41–44 shell 71952 → Python
+  81896 checked both trees. Only player, headless host and manifest differ.
+* Clean `git switch wave-fl60-source-live`, verified clean `7d76f36d`.
+  16:29:50–53 shell 75720 → py 67012 `py -B -m unittest discover -s scripts
+  -p 'test_play_*.py'` (180 s): 171 passed. Helper 58796 verified both
+  private snapshots and checked bus availability.
+
+Full SHA256 checks before/after launch (post helper 84816, 16:34:40–43):
+
+| Item | SHA256 |
+|---|---|
+| release, player and headless | `b480a74d0945a047646ede76ec394cb91e33f963467fb81a59865d67bfa978ad` |
+| retained lift image | `f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560` |
+| pinned manifest | `b6aba96fcdd2dabc2fcc355aa38b4a69a590bb497ce0b170804797842416933d` |
+| pinned package aggregate | `b5fe792845888f280248ade11cc9ff31df6d2a34e1af1760b71fa27ddcea21fd` |
+
+`run.json` matches the three file pins. Original full aggregate and
+both 6,327-bin cache aggregates identical to the initial pins above.
+No links. Runner `34217976`, CPU/functions headers `796957d0`/`27125c6f`,
+runtime C/object `5bd5d2b1`/`b3a07289` identical by full hashes. Incoming
+and Windows snapshot inventories, disposable marker and slot hashes match.
+
+### Launch and closure
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-source-probe --source target/packages/fl60-pinned/FirstLight_data `
+  --exe target/packages/fl60-pinned/FirstLight.exe --bus 02 --seconds 360 --label source-pinned-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_SOURCE_MISS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+450 s outer, 16:30:31–16:34:16. RDP #7 session 1 active, Default input
+desktop. Both 5090s healthy code 0 before/after; only Chrome 32428/35696
+on 02, log and nvidia-smi agree +1.4 s. CPU 9–30%, mean 25.6% over 22
+samples. First-missed-status/4 s guard +0.02; 889 status replies, initial
+frame zero then accepted presents 4→5832. No new System 42/153/4101/141;
+02 returned to 120 MiB, 0%.
+
+Private `D:\Projects\FL60-local\source-pinned-01\pids.log`, stdout/stderr
+and previews. Shell 75780 (+75436) → py 82784 → Python 64260 → player
+69484 (+67200) → lift 81908. Report helpers 65732/69756. Thread 73180
+set/cleared system awake (previous 0x80000000/0x80000001); supervision
+env cleared. Tracked tree and sampled helpers gone; 82396 reused by
+unrelated processes after exit. Harness/player/lift 0, 219.0 s harness, 21/21 steps,
+13 captures, five cleanup releases acknowledged, quit → quitting,
+presentation detached before DestroyWindow true, zero reported leaks,
+faults or cleanup errors. Unscored.
+
+Helper 432 `PrintWindow` HWND 15074956 (1252×676) and 001 yellow Continue.
+Visual confirmations +48.06 Continue, +78.09 pier/flashlight (003),
++165.78 left-stick prompt by officer (009), +200.98 Circle by dock lamps
+(011). Preview helpers 83312/69012/77984; 66076 failed converting the
+private RGBA preview to JPEG, 78828 converted RGB from existing files.
+No extra capture or launch. Walk ack +165.84, guest held 165.817→177.795
+(`read_us` to neutral); neon ack +201.05, guest Circle and left 128,0
+201.035→210.056 to neutral. No in-hold shots. 012 requested +211.75
+shows trailing neon by the net bin, 013 +215.72 standing at the same
+water gap. No assumption of continuous travel to release.
+
+### What survives the coverage failure
+
+`build/play/20261213-163031-source-pinned-01`, `player.out.txt` SHA256
+`c84253580eee5ab18273a56fc0a3ebc7423b95b2412c7bff6961bdfe530d4df2`,
+`frames.csv` `41aca4336706ba551eb6d7a33bc8b3c2daac58f00641c1d0b49e6eac4e02740d`.
+Offline helpers 83328/82216/77912, `play_frames.read/shift/select`,
+`1797197432707/1000 − 1797197431.5246518 = +1.182348 s`. Whole intervals
+only. CSV requested bytes, mean elapsed ms/flip, not exclusive costs.
+
+| Cut from ack | Actual span s | n | Total program B | B/flip | program read ms | Programs ms | Reads ms | interval ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Walk +2…11 | 167.857–176.826 | 149 | 66,106,416 | 443,667 | 0.260 | 21.884 | 28.648 | 60.195 |
+| Walk +2…6 | 167.857–171.821 | 70 | 90,968 | 1,300 | 0.002 | 17.513 | 27.257 | 56.634 |
+| Walk +6…11 | 171.890–176.826 | 78 | 64,834,352 | 831,210 | 0.488 | 25.711 | 29.853 | 63.278 |
+| Neon +2…4.17 | 203.078–205.172 | 18 | 227,592 | 12,644 | 0.016 | 28.773 | 37.861 | 116.376 |
+
+Walk split excludes the crossing flip ending 171.8904 with 1,181,096 B:
+90,968 + 1,181,096 + 64,834,352 = 66,106,416. All 55 consecutive ≥1 MB
+rows ending 171.8904–175.3643 total 65,870,464 B (1,197,645/flip,
+28.693 ms Programs); final 24 fall to 6,041 B/flip, 19.029 ms Programs.
+Exploratory neon +2…8 (45 rows, **not** a motion claim): last 25 ending
+205.695–208.980 average 1,400,164 B, 37.434 ms Programs. No module or
+pipeline builds in these cuts. One 0.3 ms wave create at +20.394 outside.
+
+`run.json` sets the switch to `1`; release player contains the switch and
+three record labels. No label found in 603,817-byte player output, game
+log or supervisor output. CSV arithmetic above is **not** reconciliation
+with successful `Noting` reads. Neither read time nor the Programs delta
+bounds the nested search across all maps. Cannot test the 1.795 ms/flip
+threshold or infer a recoverable share.
+
+**Cause and next change:** at `4f5ee1aa` only `source_miss.rs::Trace::drop`
+emits. `gpu/src/services/host.rs:109–117` explicitly notes the process
+ends without device drop. `lift_protocol/run.rs:50–52` retains Graphics
+in access's settle callback; `lift_run.rs:107` attaches access to Graphics,
+and `graphics/queue.rs::stop` stops the worker without clearing that Arc.
+The ordinary `DeviceRenderer::kept_lines` output **is present** at close.
+Recommend explicit once-only emission for all three maps at this existing
+post-queue-stop reporting point, including empty maps, with a missing-lock
+marker and no duplicate at drop. Test while owners remain live, repeated
+close and retained-owner exit before any separately granted probe.
