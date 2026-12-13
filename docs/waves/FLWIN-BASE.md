@@ -1571,3 +1571,28 @@ Build flat sorted member spans before locking, retain per-union report,
 layout/epoch checks and per-draw isolation; validate against existing
 group results and compare look service and bind waits on matching draws.
 The measured looks include queries; savings from grouping alone unknown.
+
+### 21:15 — matched booth plan from 7b9d72e1, Windows lift
+
+Lead ledger 21:10 supersedes center proposal and long grants. Freeze
+fl60-booth as speed through 034 neutral, test prefix and selector.
+Corrected release build/relink once. Strict supervision, no discovery,
+bytecode off, fresh saves. One at a time, 810 s each:
+`py scripts/play.py fl60-booth @base --bus <bus> --seconds 720
+[--env PSXRS_FRAMES_AHEAD=1] --label fl60-booth-<arm>` 02 default/two
+then 04 a1/b1/a2/b2, env only two and B. Require release, clean exits,
+correct hooks and views. Compare 2–11 s walk and first neon independently,
+check workloads, stalls, cache and service, same thresholds. If secondary
+prevents qualification propose through 032. Only after series investigate
+look grouping vs query/lock costs and CPU-test flat spans if justified.
+
+* `cargo build --release -p cli --locked` 73492→64744,
+  `target/release/psxrs-build.exe relink --outdir target/packages/fl60
+  -o FirstLight --machine` 71340→45068, 1800 s bounds, both 0.
+  `py -m unittest discover -s scripts -p test_play_fl60.py` 37844
+  red missing prefix/selector, `-p test_play_*.py` 61432→68640
+  green 129 (60 s). Frozen host, image, manifest SHA256:
+
+      CF59115E8E34ED1A63065295DBFB6AB5F0864F8116D0355A3ECD6CA545A02ED1
+      F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+      61CE6D8F97FF6956E6C47E9A7239BC48799D0D9714D4A1323CF20DB5AB474E80

@@ -349,6 +349,21 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "press Circle+LUp~28 ; 29", "shot onward ; 3",
          "key w~16 ; 17", "shot final ; 4", "shot still"]
 
+[fl60-booth]
+extends = "fl60-speed"
+about = "Windows lift: capture-free booth walk and first neon hold through 034 neutral"
+steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "press Circle~3 ; 4",
+         "press Cross~4 ; 30", "shot loading", "(press Cross~4 ; 8 | shot start) * 3",
+         "(wait 30 | shot wait) * 6", "shot neutral",
+         "press RLeft~0.20 ; 0.6", "shot left ; 3", "press RUp~0.20 ; 0.6", "shot up ; 3",
+         "(press RLeft~0.10 ; 0.6 | shot closer ; 3) * 3", "shot level",
+         "press RUp~0.12 ; 0.6", "shot higher ; 3", "shot dwell",
+         "(press RLeft~0.10 ; 0.6 | shot across ; 3) * 3", "shot far",
+         "press RUp~0.10 ; 0.6", "shot high ; 3",
+         "(press RRight~0.10 ; 0.6 | shot back ; 3) * 3", "shot instruction ; 6", "shot settled",
+         "press LUp~12 ; 13", "shot stopped ; 8", "shot prompt",
+         "press Circle+LUp~12 ; 13", "shot speed-stop ; 3", "shot neutral"]
+
 [fl60-control]
 extends = "firstlight-stall"
 about = "Windows lift: separate neutral, camera, movement and keyboard at the pier; inspect landmarks"

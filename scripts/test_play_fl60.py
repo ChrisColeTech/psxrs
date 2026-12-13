@@ -5,6 +5,26 @@ import play
 
 
 class MovementProbe(unittest.TestCase):
+    def test_booth_is_speed_through_neutral_034(self):
+        routes = play.load_scenarios()
+        speed = play.expand(routes['fl60-speed']['steps'])
+        booth = play.expand(routes['fl60-booth']['steps'])
+        self.assertEqual(booth, speed[:speed.index(('key w~16', 17))])
+        self.assertEqual(sum(s.startswith('shot ') for s, _ in booth), 34)
+        self.assertEqual(booth[-6:], [('press LUp~12', 13), ('shot stopped', 8),
+                                      ('shot prompt', 0), ('press Circle+LUp~12', 13),
+                                      ('shot speed-stop', 3), ('shot neutral', 0)])
+
+    def test_booth_selects_only_two_exact_holds(self):
+        from play_fl60_legs import spans_for
+        actions = [dict(ctl='press LUp~12', reply='pressed left', t=10),
+                   dict(ctl='press Circle+LUp~12', reply='pressed Circle', t=33)]
+        spans = spans_for('fl60-booth', actions, [(23, 24), (31, 32), (46, 47)])
+        self.assertEqual([(lo, hi) for _, _, lo, hi in spans], [(12, 21), (35, 44)])
+        for bad in (actions[:1], actions + actions, [actions[0], dict(actions[1], ctl='press R~12')]):
+            with self.assertRaises(ValueError):
+                spans_for('fl60-booth', bad, [])
+
     def test_repeated_holds_use_distinct_acknowledgements_and_reject_capture_overlap(self):
         from play_fl60_legs import windows
         hold = dict(ctl='press Circle+LUp~28', reply='pressed Circle')

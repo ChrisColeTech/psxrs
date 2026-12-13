@@ -35,19 +35,27 @@ def windows(events, captures):
             yield number, command, low, high
 
 
+def spans_for(scenario, events, captures):
+    spans = list(windows(events, captures))
+    if scenario == 'fl60-booth':
+        if [s[1] for s in spans] != ['press LUp~12', 'press Circle+LUp~12']:
+            raise ValueError('expected booth walk then first neon hold')
+    elif scenario != 'fl60-speed' or len(spans) != 11:
+        raise ValueError('incomplete movement sequence')
+    return spans
+
+
 def measure(folder):
     result = json.loads((folder / 'result.json').read_text(encoding='utf-8'))
     meta = json.loads((folder / 'run.json').read_text(encoding='utf-8'))
     if (meta.get('cache_discovery') or result.get('cache_discovery')
-            or meta['scenario'] != 'fl60-speed' or meta['backend'] != 'lift'
+            or meta['backend'] != 'lift'
             or not result['success'] or result['steps_done'] != result['steps']):
-        raise ValueError('requires a successful complete lift speed run')
+        raise ValueError('requires a successful complete lift movement run')
     events = [json.loads(s) for s in (folder / 'steps.jsonl').read_text(encoding='utf-8').splitlines()]
     start, rows = frames.read(folder / 'frames.csv')
     offset = frames.shift(folder, start)
-    spans = list(windows(events, frames.captures(folder)))
-    if len(spans) != 11:
-        raise ValueError('incomplete movement sequence')
+    spans = spans_for(meta['scenario'], events, frames.captures(folder))
     for number, command, low, high in spans:
         part = frames.select(rows, low, high, offset)
         shown = frames.presents(folder, low, high)
