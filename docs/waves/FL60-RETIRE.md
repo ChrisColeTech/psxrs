@@ -1194,3 +1194,28 @@ post-stop package check 66788→68740 (30 s, exit 0), full B pins
 and cache unchanged. Sleep crossed the report deadline. Release
 slots; fresh qualification grant needed with system awake for the
 bounded run. No power settings changed.
+
+#### 04:59 Dec 13 — retry1 blocked at session preflight
+
+Lead ledger 110–116, same `c96a9e80` plan with `-retry1` labels.
+Require active session and viable owned-window capture before any
+arm. Each 810 s arm would include relink through cleanup under a
+checked thread-scoped `ES_CONTINUOUS | ES_SYSTEM_REQUIRED` request,
+cleared in `finally` and bounded by supervisor thread lifetime.
+
+04:59:18 `quser` showed the supervising session 1 disconnected.
+`qwinsta` confirmed session 1 Disc, console 2 Conn, no Active user.
+Read-only `py -` 52228 (bytecode off, exit 0) independently found
+session 1 WTSConnectState 4 (Disconnected), active console ID 2,
+1024×600 metrics, `OpenInputDesktop` with read access failed with
+error 5. Cannot establish interactive capture viability. No window
+created, no screen capture, input, session or power change.
+
+04:59:29 offline checks 69324→65968 (30 s, 0) matched retained A
+and B, installed B player/runner, manifest, image, runner.c and
+6311-file cache pins above. Both controllers code 0. Bus 02 94 MiB
+0% (Terminal/Chrome), 04 331 MiB 0% (desktop apps/overlay), no
+game identified. No FirstLight or lift-image running. No power
+request acquired, relink, GPU launch or retry1 run directory.
+No performance observations. Resume only after reconnection of the
+supervising session and a fresh preflight.
