@@ -30,6 +30,11 @@ class Scenarios(unittest.TestCase):
             for key in ('route', 'match', 'references', 'controlled', 'checks', 'dialog'):
                 self.assertNotIn(key, scenario, name)
             steps = play_steps.expand(scenario['steps'])
+            if name == 'fl60-restore-probe':
+                self.assertTrue(scenario['requires_snapshot'])
+                self.assertEqual(steps, [('wait 22', 0), ('watch', 0)])
+                self.assertEqual(scenario['seconds'], 600)
+                steps = steps[:-1]  # Only this terminal, bounded operator watch is allowed.
             drives = ('wait', 'shot', 'press', 'release', 'key', 'unkey', 'motion')
             self.assertTrue(all(step.split()[0] in drives
                                 for step, _ in steps), name)

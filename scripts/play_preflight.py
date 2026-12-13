@@ -2,10 +2,13 @@
 presses, waits and screenshots: there are no picture references to check (owner, 2026-12-04)."""
 import hashlib
 import math
+from pathlib import Path
 
+import play_host
 import play_steps
 
-__all__ = ['sha256', 'unsupported']
+__all__ = ['IMAGE', 'lift', 'sha256', 'unsupported']
+IMAGE = play_host.image('lift-image')
 
 
 def sha256(path):
@@ -14,6 +17,26 @@ def sha256(path):
         while block := stream.read(1 << 22):
             value.update(block)
     return value.hexdigest()
+
+
+def lift(arguments, scenario, source):
+    """Why the run must not start, or None. Reads only."""
+    if arguments.real_save:
+        return '--real-save is refused: a test run keeps its saves in its own folder'
+    why = unsupported(arguments, scenario)
+    if why:
+        return why
+    image = Path(source) / IMAGE
+    if not image.is_file():
+        return 'no %s in %s' % (IMAGE, source)
+    wanted = getattr(arguments, 'image_sha256', None) or scenario.get('image_sha256')
+    if wanted and sha256(image) != wanted:
+        return 'the image is not the one wanted (%s)' % wanted
+    try:
+        play_steps.expand(scenario['steps'])
+    except ValueError as error:
+        return 'scenario steps: %s' % error
+    return None
 
 
 def unsupported(arguments, scenario):
@@ -26,8 +49,19 @@ def unsupported(arguments, scenario):
         requested.append('--faults')
     if requested:
         return '%s unsupported by backend %s' % (', '.join(requested), scenario['backend'])
+    if any(key in scenario for key in ('save_snapshot', 'snapshot_sha256')):
+        return 'scenario snapshots are refused; use --save-snapshot and --snapshot-sha256'
     if scenario.get('save') or scenario.get('save_seed'):
         return 'scenario saves are refused; use explicit --save-seed RUN for lift'
+    snapshot = getattr(arguments, 'save_snapshot', None)
+    digest = getattr(arguments, 'snapshot_sha256', None)
+    if (snapshot is None) != (digest is None):
+        return '--save-snapshot and --snapshot-sha256 are required together'
+    if snapshot is not None:
+        if scenario['backend'] != 'lift' or getattr(arguments, 'save_seed', None) is not None:
+            return '--save-snapshot requires lift without --save-seed'
+    elif scenario.get('requires_snapshot'):
+        return 'this probe requires --save-snapshot and --snapshot-sha256'
     if getattr(arguments, 'save_seed', None) is not None and scenario['backend'] != 'lift':
         return '--save-seed requires lift'
     if any(step.startswith('replay ') for step, _ in play_steps.expand(scenario['steps'])):

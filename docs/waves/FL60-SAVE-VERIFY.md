@@ -304,3 +304,94 @@ and destruction in cycle 2 each blocked the injected in-process control edge and
 requested one close without an answer. HWND and paint-reference teardown passed;
 `choice fixture teardown complete` printed. All three PIDs, fixture directory and
 opt-in confirmed absent afterward. No retry.
+
+### X9 Windows lift portability — 125500e8, Dec 13
+
+Verify the actual Studio New checkpoint from `cf323c6e:FLMAC-LEAD-HANDOFF.md`
+on the existing crossing-corrected `fd2a581f` host. Edit `scripts/play*.py`,
+`scripts/test_play*.py`, `scripts/scenarios.toml` and this document. Add explicit
+paired lift snapshot path and fingerprint, independent of completed-run seeds.
+Validate the exact four-file tree, marker, title, private paths and sorted per-file
+digest framing before and after disposable copy. Never synthesize run results.
+Use bounded watch only; inspect pictures before each deliberate control input.
+
+CPU: `py -B -m unittest discover -s scripts -p 'test_play_*.py'` (180 s), diff check.
+Only after passing and preflight: one ledger 15:13 EST restore grant on 02, 600 s
+inside 690 s, strict four-second guard. Record original integrity, PIDs, cleanup,
+actual movement, skipped content and elapsed time or first blocker. No new save,
+relink or retry. Retain private evidence outside Git.
+
+### Dec 13 result — portable partial shortcut, not a post-walk respawn
+
+Windows lift opened the Mac save, offered Continue, skipped the opening story movie
+and restored **Georgetown, 0% cleared, on the pier facing the flashlight**. Both the
+right-stick tutorial and the walk past the booth were required again. Fresh input
+reached the Circle instruction. No new save or subsequent speed run.
+
+`play_snapshot.py` requires a separate absolute root, no linked ancestors, exact
+case-sensitive names, singleton user/title/slot, three known file sizes, the real test
+marker and private regular files. The SHA256 covers all four sorted slash-relative
+UTF-8 names, each followed by NUL and its 32 binary SHA256 bytes. Recheck the original
+and independent `--test-run` copy before spawn, and the original after cleanup. The
+snapshot path never reaches the player. No prior-run metadata required or created.
+`--save-seed` retains its successful local lift run requirement. The restore scenario
+requires the pair and has only `wait 22` then bounded `watch`; the operator uses the
+run-local commands file after inspecting captures. No automatic menu steps.
+
+`py -B -m unittest discover -s scripts -p 'test_play_*.py'`, 180 s outer, exit 0:
+152 passed in 1.985 s before launch. After the run, moved lift preflight into
+`play_preflight.py` and snapshot argument handling into `play_snapshot.py` for file
+size; added missing-file, wrong-slot and existing/redirected destination coverage.
+Final CPU gate 154 passed in 2.027 s. New synthetic tests also cover the spawn path,
+independent copy, origin and hash, paired flags, seed/backend/discovery exclusions,
+invalid digests, marker, sizes, extras, traversal, junctions, hardlinks and mutation
+of either tree. No pre-change test run. `git diff --check` clean.
+
+One launch (690 s outer, `PYTHONDONTWRITEBYTECODE=1`, no retry):
+
+```powershell
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60/FirstLight_data `
+  --exe target/packages/fl60/FirstLight.exe --bus 02 --seconds 600 --label studio-restore `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+* WTS 1 rdp-tcp#7 active, input desktop opened/closed, foreground present, no owner
+  game. Both RTX 5090s OK/code 0, 616.92. Free MiB 02/04: 32073/25690 before,
+  32071/25624 after. Only Chrome on 02 at preflight. No new 153/4101 events;
+  last 06:16:19–20 local. Log and nvidia-smi agreed on 02 by +1.5 s.
+* Existing `fd2a581f` host pair `ffc2bd0d`, image `f3bb72d8`, manifest `ebe83ad2`,
+  runner.c `34217976` matched before and after. Staged runtime cache 6311 → 6327
+  bins; no relink. Original imported tree and incoming master independently verified
+  after exit against the above fingerprint. Disposable marker and title inventory
+  unchanged. Per-file hashes in private `run.json` and the Studio handoff.
+* Private evidence: `build/play/20261213-153724-studio-restore` (50 captures, steps,
+  logs, report, sheets and result); `D:\Projects\FL60-local\studio-restore-125500e8`
+  (supervisor logs, PID observations, inspection thumbnails). PowerShell 72176,
+  py 75856, Python 84864, FirstLight 77984, console 81340, lift-image 63500,
+  Python helper 64348. `pids.log` includes sampled monitoring helpers. All tracked
+  processes gone; scoped system-awake acquired and released on thread 77076,
+  opt-in cleared. Strict first-missed-status/four-second supervision, accepted
+  presents 0 → 5153. Operator `end`, all four cleanup releases acknowledged,
+  quit → quitting, player and harness exit 0, 186.5 s, no runtime or cleanup faults.
+  `player.out.txt:2483–2492` shows detach before window destruction and zero leaks.
+
+Capture reply times from `steps.jsonl`, seconds from player spawn, not exact first
+frame times. `player.out.txt:48` records `/savedata0/dis.dat` open at +1.334 s.
+
+| Evidence | Windows lift observation |
+|---|---|
+| 001 +23.84, 003 +34.78, 005 +44.91 | Menu fades in; Continue visibly highlighted above Battle Arenas/New Game. Cross~0.18 once at +44.95. |
+| 008–009, 010 +55.47, 011 +60.53 | Two Years Earlier loading → Georgetown pier 10.52 s after Cross → look at the flashlight. No opening story replay. |
+| 012–036 | RLeft~0.20 +76.98, camera response 016 +78.50; RUp~0.20 +93.98, RLeft~0.24 +107.56, RUp~0.16 +123.48. Glare clears; officer, boat and booth visible. |
+| 039 +140.89, 042 +153.91 | Use left stick to move. LUp~12 once at +153.95. |
+| 043–048 | Movement +155.41, booth passes on left, farther down dock facing lamps and blue sign. Circle to run at light speed +171.16. |
+
+Comparison: fresh Windows lift 02 `20261213-060019-looks-qual-b-retry2` in
+`psxrs-fl60/build/play`, same image but host `1312f833`, `fl60-watch`. Its 007–008
+show the boat story at +162.05/+192.88, 009 flashlight +224.02, 030 Circle +386.22.
+The restore captured those prompts **163.49 s and 215.06 s earlier**, respectively.
+Sampling, operator dwell, route and hosts differ; these are observed wall-clock
+differences, not a controlled speed comparison. Startup before 001 was not captured.
+Later checkpoints and existing-slot dialogs remain unverified on Windows.

@@ -380,6 +380,13 @@ steps = ["wait 22", "shot intro", "press Cross~4 ; 6", "press Options~4 ; 8", "p
          "press LUp~12 ; 13", "shot stopped ; 8", "shot prompt",
          "press Circle+LUp~12 ; 13", "shot speed-stop ; 3", "shot neutral"]
 
+[fl60-restore-probe]
+extends = "firstlight-stall"
+about = "Windows lift: observe a pinned private snapshot; operator input only after inspection"
+requires_snapshot = true
+watch_every = 5
+steps = ["wait 22", "watch"]
+
 [fl60-save-probe]
 extends = "fl60-watch"
 about = "Windows lift: pause at the first post-walk Circle prompt and inspect save availability"
