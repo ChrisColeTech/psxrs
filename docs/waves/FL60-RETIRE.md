@@ -1112,3 +1112,85 @@ translation, Circle, rack and releases. Compare capture-free seconds
 shown aggregates, looks, creation, descriptor traffic and concurrent
 load. Pair B−A within each round. Do not combine the 02 check with
 04 results or infer lock contention directly from timers left off.
+
+#### Retained arm protocol (plan `c96a9e80`)
+
+Lead released after 8505 tests, formatting and workspace Clippy.
+Windows lift, Python bytecode off. No inherited PSXRS switches.
+`target/fl60-looks-{A,B}.exe relink --outdir target/packages/fl60
+-o FirstLight --machine` (900 s) once before each arm. Verify previous
+package before relink, next after relink and before launch. Both
+`FirstLight.exe` and `FirstLight_data/psxrs-lift-run.exe` must match
+the retained executable. SHA256 pins (A/B, A/B manifest, lift-image,
+runner.c, pipelines.bin, aggregate cache in order):
+
+    D5293FBF84A3010F3A46FF800D296CF578D8102C746E62721750CA1753A9F51E
+    1312F83332D89C2E15631D69079AE81D0C897530702F234834F868C1C76BDFFA
+    48DED89DD064F4F4C0AEC4D1E2CBE6F891E963E6BD946DC69B73C82236405D8E
+    022c2932a3cff41104494d14985fba588bed680cbfc5979a26feacfefdcf5d0e
+    F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+    3421797648445C6D0216CF34F571D5501904BDC39C203B0B6A7C57F02552584F
+    12A7320F8F40D70D6BB255A4E467D89C51F3848DB119113EF3440C2AD4AB27E8
+    B916BA510F8810DC724631BB704294100DDAED60F2F2941776CFF2342D942FC7
+
+Aggregate = SHA256 of concatenated filename UTF-8 + raw SHA256
+of file bytes, sorted Windows paths under cache, 6311 `.bin` files.
+Predicted B manifest by substituting only the runner digest in A.
+Before grant: offline pins 74136, 70492→46808. Bus 04 at ~5 GiB,
+Explorer 19392, NVIDIA Overlay 27316/5608, WebView2, GitHub Desktop,
+SearchApp, shell, input, settings and Claude. WDDM process memory
+counters (Explorer 4557 MiB, Overlay 2075 MiB) are not additive.
+No game identified; no change to desktop processes.
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus BUS --seconds 720 --label looks-ARM` (810 s each).
+No discovery, diagnostics or frames-ahead override. Check GPU clients
+before launch, then harness bus guard and 4 s progress/fatal guard.
+System 153/4101 baseline records 11796/11797. `PrintWindow` on
+the player's own HWND at 027/029/031. Paths below relative to
+`build/play/20261213-`, supervisor logs in `target/looks-ARM.out`.
+
+#### Blocked — `010916-looks-qual-b` on 02, system idle sleep
+
+01:09:06 shell 70140 → relink 72960 exit 0; cache helpers
+69972/71992 (A before, B after). Shell 66624 (+68756 conhost),
+preflight 65800 verified B again. Only Chrome 32428/35696 on 02,
+67 MiB / 0%. 01:09:16 → py 75256 → Python 72224 → player 62496
+→ image 72384 (+72776 conhost). Confirmed paths, bus by log and
+nvidia-smi +1.4 s, frames ahead off, run.json hashes as pinned.
+3888 modules read, 910 graphics and 337 wave pipelines queued in
+420 ms. At +111.8 s CPU 12%, 3181 MiB / 12% GPU, frame 4336.
+
+Accepted presents 4395/4403/4411/4417/4417 at +113.64/113.89/
+114.16/114.44/114.72 s. Last frames.csv end 113216.678 ms from
+frame origin. System Kernel-Power 42 record **11800** at 01:11:12:
+entering sleep, reason System Idle. At 01:11:17 (+120.5 s),
+supervisor logged no presentation progress for 4 s; PID 62496
+quit pipe deadline exceeded, worker cancelled. Kernel-Power 107
+record 11802 reported resume; Kernel-General 1 record 11803
+advanced time from 01:11:25.818 to 04:57:24.500 local. Log tail
+shows 13558722 ms audio and 13558720 ms event wait spanning
+this gap. No Vulkan loss or fatal signature found. Progress stopped
+around the sleep transition; no attribution to B.
+
+810 s outer reported timeout, exit 143. No result.json, report.json
+or confirmed clean player/image exits. Five decodable 1920×1080
+harness captures through 005-start only. No PrintWindow stage,
+movement or valid cuts. **No retry and no 04 launches.** Preserved
+SHA256 player.out.txt / steps.jsonl / frames.csv / run.json /
+target/looks-qual-b.out:
+
+    646B92816946A769AA5016EB3AEB16B505ABEE0423DEA50A23735C22C93ED1C7
+    B1511322FFEE3233F8CC64AC60119A542559A20D0104061F29F58A2F091404BA
+    8205934811F53E05F5E7878D80160E27BF6D43BBC95EB60E1C3C451F233A2718
+    1F7302F3D7B66DC07E1A0E2B84FBDCA91183C1B21E156AB790A27A810E261FC8
+    FDB40D12EE30CADE1E272C59068B3589D18A241CA2AAFDE2884A8C0667183927
+
+04:57:43–04:58:08 all recorded run PIDs absent. No new 153/4101,
+both NVIDIA controllers code 0, both responsive, idle 94/326 MiB
+on 02/04. Offline `py -` timeline 76524 and image decode 76088;
+post-stop package check 66788→68740 (30 s, exit 0), full B pins
+and cache unchanged. Sleep crossed the report deadline. Release
+slots; fresh qualification grant needed with system awake for the
+bounded run. No power settings changed.
