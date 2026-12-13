@@ -841,3 +841,22 @@ first-pass looks; that broader timer includes descriptor work. Neon
 group ending 1797140485451 has 346539/42467/84 and 3419 ms. Detailed
 watch timers were disabled. Do not equate overlapping totals with
 recoverable frame time. Preserve same-draw stamp and mutation checks.
+
+### Dec 13 00:45 — retire-looks plan at 8f599853
+
+Test whether walking and neon LOOKS are dominated by batch checks,
+tracker lock acquisition, or the destructive query itself. Attribute
+only the outer `measured/read_kinds.rs` call using its existing clock
+and counts by batch size, texture, lone and program. Under
+`PSXRS_DIAG_LOOKS=1` alone sample exclusive substeps in thread-local
+`os::watch` instrumentation shared by GPU `Ordered`, the Windows
+tracker and push query. Keep thread names, same-clock totals and
+sample counts; compare with aligned `frames.csv` and renderer work.
+Do not sum parallel workers as frame cost. No new guest operations,
+waits or changes to release policy. After explicit lead release,
+test nested counting, sample partition and watch behavior, fmt,
+Clippy, style, build/relink retaining baseline and warm cache, one
+supervised 810 s bus 02 `retire-looks` WATCH run. Verify movement,
+hashes, PIDs and health. Commit diagnostics before optimizing.
+Choose the largest evidenced safe CPU reduction, test equivalence
+including invalidation, errors and epochs, measure CPU cost separately.
