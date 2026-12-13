@@ -889,3 +889,28 @@ the call. Successful empty replacement would not prove original work.
   No title retry recommended. Preflight cannot prove shader-dependent
   indices or workload cost, identify which producer wrote actual guest
   values, or prevent a further TDR. GPU grants remain suspended.
+
+### E serial checkpoint plan — 18:59, 7b46e457, CPU only
+
+Lead ledger correction read. No device, window, title or dump access; preserve
+183605. Mac reports `5dca7741` flmac-center through 030 (12 s LUp past
+booth), for later route review only. Test whether a failed proxy's readiness
+can complete its dependent and whether a later failure obscures earlier
+completion. Separate generation outcome from submission acceptance and
+empty recovery; keep diagnostic reads passive. Bound lane range observations
+and check descriptor coverage before exposure. Expected `platform/resources/
+{completion,fence_state,command_submit,command_handoff}.rs`, `wave_lane_record.rs`,
+existing in-flight probe/report and narrow associated modules + CPU fixtures.
+No changes to Mac, shader, driver or guest semantics. Run granted filtered
+gpu lib test and related CPU tests (600 s), gpu fmt and Clippy sequentially.
+Checkpoint by 19:43 or blocker; no retry.
+
+* Red `cargo test --locked -p gpu --lib fence_state::generations` 61788 →
+  57228 exit 101 (600 s): proxy `is_done=true` after a failed last wait
+  made the member mark itself completed and its own wait incorrectly succeed.
+  Positive signal control passed. Replaced the inner boolean with pending,
+  signalled or failed; only a real signal advances `completed`. Preserve
+  external readiness and propagate errors through the real wait. Old completed
+  serial is distinct from a newer failure. Green `fence_state::` 67376 →
+  33468 exit 0, 6 passed. This is a joined proof bug, **not a Windows TDR
+  explanation**: `driver_settings::joins_submissions` selects MoltenVK only.

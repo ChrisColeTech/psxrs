@@ -3,6 +3,14 @@ use crate::constants::overlap as words;
 use crate::model::Error;
 use std::time::{Duration, Instant};
 
+/// Readiness is not proof: a failed proxy must not complete its dependants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Outcome {
+    Pending,
+    Signalled,
+    Failed,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     sent: u64,
@@ -38,17 +46,20 @@ impl State {
         Ok(serial)
     }
 
-    /// Whether `wait(serial)` would return at once: completed, failed or not this generation's
-    /// (both errors), or `signalled` says the device is done with it (then it is completed).
-    pub fn poll(&mut self, serial: u64, signalled: impl FnOnce() -> bool) -> bool {
-        if self.failed || serial <= self.completed || serial != self.sent {
-            return true;
+    /// A previous generation's successful proof survives a later failure. A failed
+    /// dependency is ready to wait, but only the wait can report its error.
+    pub fn poll(&mut self, serial: u64, query: impl FnOnce() -> Outcome) -> Outcome {
+        if serial != 0 && serial <= self.completed {
+            return Outcome::Signalled;
         }
-        let done = signalled();
-        if done {
+        if self.failed || serial == 0 || serial != self.sent {
+            return Outcome::Failed;
+        }
+        let outcome = query();
+        if outcome == Outcome::Signalled {
             self.completed = serial;
         }
-        done
+        outcome
     }
 
     pub fn wait(
@@ -80,3 +91,6 @@ impl State {
 #[cfg(test)]
 #[path = "tests/overlap_fences.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "tests/fence_generations.rs"]
+mod generations;

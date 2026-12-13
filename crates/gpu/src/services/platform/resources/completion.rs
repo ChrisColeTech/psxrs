@@ -1,6 +1,6 @@
 //! Generation-tagged fence proofs stay valid after a slot is reused.
 use super::super::context::{Context, vk_error};
-use super::fence_state::State;
+use super::fence_state::{Outcome, State};
 use crate::constants::overlap as words;
 use crate::model::Error;
 use crate::services::completion::{Completion, Done};
@@ -139,17 +139,26 @@ impl Completion for Fence {
     }
 
     fn is_done(&self, serial: u64) -> bool {
+        self.outcome(serial) != Outcome::Pending
+    }
+}
+
+impl Fence {
+    fn outcome(&self, serial: u64) -> Outcome {
         let Ok(mut state) = self.state.lock() else {
-            return true;
+            return Outcome::Failed;
         };
         let proxy = self.proxy.lock().map_or(Proxy::Pending, |it| it.clone());
         state.poll(serial, || match proxy {
-            Proxy::Other(fence, serial) => fence.is_done(serial),
-            Proxy::Pending => false,
+            Proxy::Other(fence, serial) => fence.outcome(serial),
+            Proxy::Pending => Outcome::Pending,
             Proxy::Own => {
                 // SAFETY: this generation was submitted; the mutex excludes a reset meanwhile.
                 // An error is not "signalled": the next `wait` reports it.
-                unsafe { self.context.device.get_fence_status(self.handle) }.unwrap_or(false)
+                match unsafe { self.context.device.get_fence_status(self.handle) } {
+                    Ok(true) => Outcome::Signalled,
+                    _ => Outcome::Pending,
+                }
             }
         })
     }
