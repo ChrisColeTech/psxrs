@@ -204,6 +204,15 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**2026-12-13 — Mac → Windows checkpoint transfer verified.** Owner requested
+SMB transfer to `smb://192.168.0.9/D/Projects/FL60-local/incoming-d035597d/`.
+Copied only the test marker and three files under the `infamousssUser0` slot,
+preserving relative paths. Mac source and SMB readback both matched
+`d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2`.
+Windows lead independently confirmed the drop and a disposable copy. The
+temporary mount was released. No save data in Git. Transfer integrity does
+not establish where the title resumes; see the lead handoff for restore status.
+
 **Start here — [Mac lead handoff](waves/FLMAC-LEAD-HANDOFF.md)**, 2026-12-13.
 Post-audit queue/fence fixes integrated; restart census isolated `f69a66a3`,
 save choice implementation `ce592417`, cancellation verified `34a7961b`.

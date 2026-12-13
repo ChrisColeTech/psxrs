@@ -77,6 +77,16 @@ Private master: `/Users/chris/Projects/FLMAC-SAVE-local/new-ce592417-01/snapshot
 (sorted relative paths, UTF-8 name, NUL, binary SHA-256 per file). Never
 launch the source or master. This proves storage, not the resume point.
 
+### Windows handoff — verified transfer, 2026-12-13
+
+The owner authorized the four-file transfer to the empty Windows directory
+`D:\Projects\FL60-local\incoming-d035597d\` on `192.168.0.9`. Only the three
+slot files and marker were copied, with the marker last. Readback matched
+the full master fingerprint above. Windows Two independently verified both
+the drop and its disposable copy. Treat the drop as a seed only. No logs,
+caches, credentials, game images or fabricated harness metadata accompanied it.
+Windows owns its own restore verification; track gameplay results separately.
+
 `sceSaveDataDialogOpen` NID `4tPhsP6FpDI`. Request 152 bytes, common
 base 48, items 96, new item 56, result 72. Only the observed fresh list
 is supported. `RunHost` opts in before `window_ready` with a real surface
