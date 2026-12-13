@@ -1,10 +1,7 @@
 //! The wave-model runs in the stream (docs/waves/W3.md §3): dispatches are recorded into the
 //! open run's command buffer, each with its params in the run's window of one ring (a dynamic
-//! offset); `send` submits the run with no wait, and `retire` waits for every run sent, reads
-//! the status they reported (flags, written pages) and tells the write watch. The status (flags,
-//! page log) is shared by the runs between retirements. At most `RUNS` runs are owned. Each run
-//! opens and closes with a barrier over the whole queue, so the stream's order with the draw
-//! batches is the order of their submissions, with no wait on the host.
+//! offset). `send` submits without waiting. `retire` waits for all sent runs and reports
+//! shared status to the write watch. Queue barriers order runs with draw batches.
 
 use std::sync::Arc;
 
@@ -39,7 +36,6 @@ pub(crate) struct WaveStream {
     pub ring: HostBuffer,
     stride: u64,
     pub status: HostBuffer,
-    /// The open run, and whether its command buffer is recording.
     open: Option<(Run, bool)>,
     /// Dispatches recorded in the open run.
     pub queued: u64,
@@ -56,11 +52,10 @@ pub(crate) struct WaveStream {
     runs: u64,
     /// How many retirements there have been: a set recorded after the last one may be in use.
     pub retired: u64,
-    /// The programs recorded since the last retirement, for `retire::checking`.
     pub checked: Vec<u64>,
-    /// Views, uploads and samplers a deferred image dispatch still names. Dropped only
-    /// after the runs that use them have been waited for (`retire`).
+    /// Displaced imports and image owners held until full retirement.
     pending: Vec<Box<dyn Send>>,
+    pub(super) crossings: super::wave_crossings::Observer,
     /// Runs begun so far: names the open run (`wave_lane_kept.rs`).
     pub opened: u64,
     pub order: super::wave_order::Order, // where lane dispatches wait (`wave_order.rs`)
@@ -93,6 +88,7 @@ impl WaveStream {
             retired: 0,
             checked: Vec::new(),
             pending: Vec::new(),
+            crossings: super::wave_crossings::Observer::new(),
             opened: 0,
             order: Default::default(),
         })
@@ -108,9 +104,8 @@ impl WaveStream {
         self.dispatching() || !self.sent.is_empty()
     }
 
-    /// Whether a run is recorded or sent and not yet retired.
     pub fn in_flight(&self) -> bool {
-        !self.sent.is_empty() || self.open.as_ref().is_some_and(|(_, begun)| *begun)
+        retire::busy(self.sent.len(), self.open.as_ref().map(|(_, begun)| *begun))
     }
 
     /// Whether the open run holds dispatches (`wave_queued.rs`).
@@ -178,7 +173,6 @@ impl WaveStream {
         self.runs += 1;
     }
 
-    /// Submits the open run, if it recorded anything, and waits for nothing.
     pub fn send(&mut self) -> Result<(), Error> {
         let Some((mut run, begun)) = self.open.take() else {
             return Ok(());
@@ -193,6 +187,10 @@ impl WaveStream {
         self.queued = 0;
         // Held for the draw batch after it, to go with it (`command_joined.rs`).
         let sent = run.commands.send_held();
+        if sent.is_ok() {
+            self.crossings
+                .with(|t| t.sent(self.opened, run.commands.recording_fence()));
+        }
         self.sent.push(run);
         self.last = Some(sent?);
         Ok(())

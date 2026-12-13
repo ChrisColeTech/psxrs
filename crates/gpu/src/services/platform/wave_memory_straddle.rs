@@ -7,9 +7,12 @@
 //! own pages are imported once more as a piece of their own, so it binds in place.
 
 use ash::vk;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::{Entry, WaveMemory, imported, shared};
 use crate::constants::overlap::LANE_STRADDLES;
+use crate::services::platform::wave_flight::WaveFlight;
 
 /// The alignment of a straddling import's start and end (the 64 KiB a view is mapped at, so the
 /// host pointer meets any device's import alignment).
@@ -26,7 +29,12 @@ impl WaveMemory {
 
     /// Imports a piece over `bytes` at `address` when no one piece holds them and the two grid
     /// pieces that do are neighbours in one view. Any other case is left as it was: copied.
-    pub fn straddle(&mut self, address: u64, bytes: u64) -> Result<(), crate::model::Error> {
+    pub fn straddle(
+        &mut self,
+        address: u64,
+        bytes: u64,
+        flight: &WaveFlight,
+    ) -> Result<(), crate::model::Error> {
         let Some(end) = address.checked_add(bytes).filter(|_| bytes != 0) else {
             return Ok(());
         };
@@ -49,9 +57,6 @@ impl WaveMemory {
         let low = (address / ALIGN * ALIGN).max(start);
         let high = end.next_multiple_of(ALIGN).min(boundary + second.bytes);
         let pointer = first.pointer + (low - start);
-        if self.straddles.len() >= LANE_STRADDLES {
-            self.straddles.clear();
-        }
         let (piece, offset) = shared(&self.context, &self.host, pointer as usize, high - low)
             .map_err(|error| imported(low, high - low, error))?;
         let bytes = high - low;
@@ -61,7 +66,59 @@ impl WaveMemory {
             piece,
             offset,
         };
-        self.straddles.insert(low, entry);
+        // Sample only after import succeeds. Hold flight across the decision so
+        // a concurrent retirement cannot invalidate the recorded generation.
+        let cache = &mut self.straddles;
+        let full = cache.len() >= LANE_STRADDLES;
+        let held = self.crossings.enabled().then(|| flight.lock());
+        self.crossings.with(|trace| {
+            let Some(stream) = held.as_ref().and_then(|guard| guard.as_ref()) else {
+                trace.missing_stream();
+                return;
+            };
+            let now = stream.stamp();
+            if full {
+                trace.turnover();
+                for (&at, old) in cache.iter() {
+                    trace.displaced(at, Arc::strong_count(&old.piece), false, now);
+                }
+            } else if let Some(old) = cache.get(&low) {
+                trace.displaced(low, Arc::strong_count(&old.piece), true, now);
+            }
+            trace.install(
+                low,
+                bytes,
+                entry.piece.buffer,
+                Arc::strong_count(&entry.piece),
+                now,
+            );
+        });
+        install(cache, low, entry, |old| {
+            let mut guard = held.unwrap_or_else(|| flight.lock());
+            if let Some(stream) = guard.as_mut().filter(|s| s.in_flight()) {
+                stream.retain(old);
+            }
+        });
         Ok(())
     }
 }
+
+/// A recorded descriptor or transfer names a raw buffer, not its owner. The shared
+/// index is weak, so displacing even one entry can free a buffer still in flight.
+fn install<T: Send + 'static>(
+    cache: &mut BTreeMap<u64, T>,
+    low: u64,
+    entry: T,
+    retain: impl FnOnce(Box<dyn Send>),
+) {
+    if cache.len() >= LANE_STRADDLES {
+        retain(Box::new(std::mem::take(cache)));
+        cache.insert(low, entry);
+    } else if let Some(old) = cache.insert(low, entry) {
+        retain(Box::new(old));
+    }
+}
+
+#[cfg(test)]
+#[path = "tests/wave_memory_straddle.rs"]
+mod tests;

@@ -20,8 +20,7 @@ pub(super) struct Entry {
     queued: bool,
 }
 
-/// The writes put off, kept from run to run (`deferred_carry.rs`) and shared with the thread
-/// that lands them as their batches end (`deferred_shared.rs`).
+/// Writes shared with the landing thread across runs.
 pub(super) type Pending = Arc<Shared>;
 
 pub(super) struct Ordered<'a> {
@@ -84,9 +83,7 @@ impl Ordered<'_> {
         self.through(None)
     }
 
-    /// Lands the writes put off, the oldest first, up to the one with serial `last` (every
-    /// one, for `None`), waiting for each one's batch. The landing thread may have landed
-    /// some of them already.
+    /// Wait and land in order through `last` (all for None), skipping those already landed.
     fn through(&self, last: Option<u64>) -> Result<(), Error> {
         let mut queue = self.queue.entries()?;
         while let Some(entry) = queue.front() {
@@ -103,10 +100,7 @@ impl Ordered<'_> {
         Ok(())
     }
 
-    /// Every deferred write to bytes of this range lands now, so a later write there by the
-    /// device itself is not undone by one of them.
-    /// Only the put-off writes: the device work in flight is ordered with the write by the
-    /// queue, which makes it (`operation.rs`).
+    /// Land older labels first. Device writes are already ordered by the queue.
     pub fn land(&self, address: u64, length: u64) -> Result<(), Error> {
         self.landed(address, length)
             .map_err(|error| Error::Driver(error.to_string()))
@@ -163,10 +157,12 @@ impl GuestAccess for Ordered<'_> {
         self.memory.write(address, bytes)
     }
     fn watch(&self, address: u64, length: u64, since: Option<watch::Stamp>) -> watch::Watched {
-        match self.before(address, length, false) {
-            Ok(()) => self.memory.watch(address, length, since),
-            Err(_) => watch::Watched::unknown(),
-        }
+        watch::looks::time(watch::looks::Part::Ordered, || {
+            match self.before(address, length, false) {
+                Ok(()) => self.memory.watch(address, length, since),
+                Err(_) => watch::Watched::unknown(),
+            }
+        })
     }
 
     /// A range this memory refuses can't say: it is read whole, and refused as before.
@@ -180,7 +176,10 @@ impl GuestAccess for Ordered<'_> {
         let allowed = |&(address, length, _): &(u64, u64, Option<watch::Stamp>)| {
             self.before(address, length, false).is_ok()
         };
-        crate::services::watch_many::forward(looks, allowed, |kept| self.memory.watch_many(kept))
+        let inner = |kept: &[_]| self.memory.watch_many(kept);
+        watch::looks::time(watch::looks::Part::Ordered, || {
+            crate::services::watch_many::forward(looks, allowed, inner)
+        })
     }
 
     /// A read by address may reach any range: every deferred write lands first.

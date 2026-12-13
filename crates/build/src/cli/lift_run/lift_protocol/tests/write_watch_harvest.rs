@@ -3,6 +3,9 @@
 mod bench;
 #[path = "write_watch_harvest_fake.rs"]
 mod fake;
+#[cfg(windows)]
+#[path = "watch_push_reports.rs"]
+mod reports;
 
 use fake::{BASE, Fake};
 

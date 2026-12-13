@@ -841,3 +841,872 @@ first-pass looks; that broader timer includes descriptor work. Neon
 group ending 1797140485451 has 346539/42467/84 and 3419 ms. Detailed
 watch timers were disabled. Do not equate overlapping totals with
 recoverable frame time. Preserve same-draw stamp and mutation checks.
+
+### Dec 13 00:45 — retire-looks plan at 8f599853
+
+Test whether walking and neon LOOKS are dominated by batch checks,
+tracker lock acquisition, or the destructive query itself. Attribute
+only the outer `measured/read_kinds.rs` call using its existing clock
+and counts by batch size, texture, lone and program. Under
+`PSXRS_DIAG_LOOKS=1` alone sample exclusive substeps in thread-local
+`os::watch` instrumentation shared by GPU `Ordered`, the Windows
+tracker and push query. Keep thread names, same-clock totals and
+sample counts; compare with aligned `frames.csv` and renderer work.
+Do not sum parallel workers as frame cost. No new guest operations,
+waits or changes to release policy. After explicit lead release,
+test nested counting, sample partition and watch behavior, fmt,
+Clippy, style, build/relink retaining baseline and warm cache, one
+supervised 810 s bus 02 `retire-looks` WATCH run. Verify movement,
+hashes, PIDs and health. Commit diagnostics before optimizing.
+Choose the largest evidenced safe CPU reduction, test equivalence
+including invalidation, errors and epochs, measure CPU cost separately.
+
+### Read-look diagnostic checkpoint `ab9f48ed` (plan `eafc6a42`)
+
+`PSXRS_DIAG_LOOKS=1` only. `read_kinds::outer` keeps the frame
+counter's existing outermost rule across reads and looks. Same two
+clock reads, same ns as the frame counter. Charge to the finishing
+Unix 250 ms bucket via a per-thread Instant/Unix anchor. Each worker
+flushes independently outside its timed work. `diag looks ns <ms>
+<thread>|<kind> ...` has calls, members, ns, samples, sampled ns,
+then ten counts and ten exclusive ns in this order:
+
+1. Ordered hazard checks, deferred handling and forwarding
+2. Windows tracker remainder (including layout, scratch, answers)
+3. pages mutex acquired immediately
+4. pages mutex acquisition after WouldBlock
+5. actual backend query with no written pages
+6. query returning writes or failure
+7. push protection calls
+8. wave retirement within a hazard
+9. valid members and grouping
+10. report recording
+
+Program = `Source::unchanged`, texture = direct `watched_texture`,
+lone = `LookBatch::look` fallback (can include textures), batch =
+nonempty `LookBatch::batch` by size. A batched texture is not counted
+again. One xorshift choice per outer look, roughly 1/64 sampled; no
+per-member clocks on the ordinary path. Sampled mutex acquisition
+tries first and still takes the same lock. Subtract all nested child
+time, including protection from queries and retirement from Ordered.
+Uncharged remainder includes wrapper and timer costs. Per-query clocks
+perturb small calls; compare sampled vs unsampled, do not extrapolate
+raw sampled time by 64. Thread totals explain work, not additive
+critical-path latency. Frame rows are since the previous flip rounded
+to 0.001 ms; a bucket boundary generally cuts a frame.
+
+**Gates** (Windows lift; no inherited PSXRS variables, Python bytecode
+off, shell → cargo, exit 0). Tests added with change, no red claim.
+`cargo fmt -p os -p gpu -p cli` 47112/73048 and individual fmt checks
+73048 (120 s). 600 s gates:
+
+- `PSXRS_DIAG_LOOKS=1 cargo test --locked -p gpu -p os -p cli --lib
+  --bins --quiet -- look watch read_kinds deferred wave_flight`
+  69948 → 58356: CLI 48, GPU 51 (1 ignored), OS 3. Nested read/lookup
+  suppression, worker isolation, bucket size edges, counts, query
+  errors and watch/ordering regressions.
+- `cargo test --locked -p cli --test style --quiet` 74968 → 43408
+  (2 passed), `cargo clippy --locked --workspace --all-targets --
+  -D warnings` 74968 → 51004. Diff check clean.
+- `cargo build --release -p cli --locked` 75768 → 66204 (1800 s).
+  `target/release/psxrs-build.exe relink --outdir target/packages/fl60
+  -o FirstLight --machine` 34088 → 60296 (900 s). Kept pre-diagnostic
+  910206F1… in `target/fl60-pre-looks.exe`, checkpoint CLI as
+  `target/fl60-looks-A.exe`. 6310 module bins. SHA256 A = player,
+  unchanged image, new manifest, unchanged pre-play pipeline cache:
+
+      D5293FBF84A3010F3A46FF800D296CF578D8102C746E62721750CA1753A9F51E
+      F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+      48DED89DD064F4F4C0AEC4D1E2CBE6F891E963E6BD946DC69B73C82236405D8E
+      12A7320F8F40D70D6BB255A4E467D89C51F3848DB119113EF3440C2AD4AB27E8
+
+### 00:51:57 `build/play/20261213-005157-retire-looks`
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --env PSXRS_DIAG_LOOKS=1 --label retire-looks`
+(810 s). Frames ahead off, no discovery. pwsh 69196 (conhost 68008)
+→ py 21880 → Python 74264 → FirstLight 71200 → lift-image 73176
+and conhost 64532. Verified player path, shared sections and PCI bus
+02 by player log and nvidia-smi +7 s. Pre-run two Chrome processes,
+67 MiB idle, controllers code 0, latest 153/4101 records 11796/11797.
+
+407.6 s, 58/58, 32 captures, quit, harness/player/lift 0. CPU
+6/19.1/25% low/mean/high. 8901 paired F6, zero unpaired. No runtime
+faults, reported leaks or cleanup errors. Presentation detached +89 ms,
+window destroyed +191 ms. Recorded PIDs gone, bus 02 idle 47 MiB,
+controllers code 0, no new 153/4101. Metadata and post-run hashes
+matched the player, image and manifest above. Player log/report SHA256:
+
+    2CB3297A18AF3F178B9A7059DB3A7B66D3ACA7FAF6DFBA006CB921DBA3078DF0
+    0A3E99B67BE502FEC7A90263420CD5617826BCD470771E8C230188E106CD357D
+
+`PrintWindow` Python 6332/51648/69800 HWND 33687168 owned by 71200
+at 027/029/031. `legs.jpg` reviewed: move prompt through 028, walked
+past booth to Circle prompt 029–030, neon and green rack, ESCAPE
+DOCKS 031–032. Neutral right stick, LUp 364.01–375.98, Circle+LUp
+387.19–399.18 and both releases. Offline `py -c` local fl60-review
+with retire glob 65800, `py <temp>/fl60_looks.py` 40056, `py -`
+worker and query count check 74888, 30 s each, exit 0. 337 wave
+pairs validated, none new, 337 built at boot, 0.3 ms creation
++19.17 s, no movement-window builds.
+
+| Hold | capture-free s 2–11 | guest n/FPS | p50/p95/p99 ms | shown n/s/FPS |
+|---|---|---|---|---|
+| Walk |366.08–375.08|157/17.541|57.876/61.588/74.352|126/7.1/17.746|
+| Neon |389.25–398.25|72/8.069|114.668/206.904/268.496|55/7.1/7.746|
+
+**Reconciliation.** Spawn Unix 1797141118.2575412 s; frame origin
+1797141119346 ms. Whole log 56,045,773 calls, 183,911,785 members,
+876,458 samples. 100075.436 ms vs 100105.530 ms over 11336 flip
+rows (−0.030%; not exact; rounding alone cannot explain the full
+gap, worker tail flush at shutdown not guaranteed). Compare complete
+250 ms buckets vs flip ends in the same interval, not complete
+interval counts. All 35 buckets present in each hold.
+
+| Hold | Unix ms [a,b) | ends | diagnostic / frames ms | diagnostic / frames ms per flip |
+|---|---|---:|---:|---:|
+| Walk |1797141484500–1797141493250|154|2855.441/2866.462|18.542/18.613|
+| Neon |1797141507750–1797141516500|70|1706.816/1702.317|24.383/24.319|
+
+**Worker attribution.** Calls, members and ns include unsampled
+work. No direct texture calls; this does not mean no texture use.
+
+| Hold / worker / path | calls | members | ms/flip | samples | unsampled / sampled mean ns |
+|---|---:|---:|---:|---:|---:|
+| Walk gpu-looks batch |489456|5923498|10.631|7604|3317/5130|
+| Walk gpu-binds lone |1413156|1413156|4.941|22199|531/1028|
+| Walk gpu-commands program |462621|462621|2.970|7228|980/1541|
+| Neon gpu-looks batch |288725|3765655|14.983|4566|3608/5167|
+| Neon gpu-binds lone |647322|647322|5.416|10199|579/1003|
+| Neon gpu-commands program |280369|280369|3.984|4347|981/1888|
+
+Batch mean 12.10/13.04 members. Sizes 1, 2–4, 5–8, 9–16, 17–32,
+33+: walk calls 3130/82636/81843/260872/58950/2025, neon
+1422/40717/39743/161275/44896/672. 9–32 alone costs 8.22/12.72
+ms per flip. Adjacent renderer groups ending 1797141499856 and
+1797141519889: 563088/348652 first passes, 5078/3436 ms across
+163/85 presents, 1777/665 ms bind waits. The first pass includes
+descriptor work. The workers overlap: this supports pressure on
+the look stage, not a prediction of recoverable frame time.
+
+**Exclusive sampled percentages** (remaining share = wrappers).
+Ordered excludes wave retirement; tracker excludes grouping, mutex,
+backend and record. Empty and nonempty exclude protection time.
+
+| Hold / path | Ordered | tracker | lock fast / busy | empty / nonempty | protect | retire | group | record |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Walk batch |13.22|26.13|0.78/0.61|32.00/2.08|6.29|6.12|4.97|6.11|
+| Walk lone |21.32|25.82|3.85/20.80|16.41/0.05|0|0|0|3.74|
+| Walk program |18.82|20.63|2.28/37.89|11.59/0|0|0|0|2.57|
+| Neon batch |16.99|27.03|0.82/0.78|31.48/2.40|6.36|0.57|5.42|6.36|
+| Neon lone |16.30|26.63|3.89/22.60|18.10/0.11|0.08|0|0|3.92|
+| Neon program |40.66|16.21|2.20/24.08|9.62/0|0|0|0|2.12|
+
+Only six/two sampled batch retirements, so that share is noisy.
+Median bucket empty query share 34.87/33.93%; program Ordered
+10.76/12.01% (neon aggregate skewed). Busy acquisitions batch
+782/7604 and 349/4566; lone 2357/22199 and 1124/10199; program
+2024/7228 and 1044/4347. Every sampled batch reached both Ordered
+and tracker, backend calls matched records. Empty 56440/57444
+and 34866/35655; lone 22180/22199 and 10175/10199; program all.
+The last push line has 127.2M reports and 296.98M clean stripe
+passes. Empty does not imply clean: an armed subset also answers
+empty. Query timing includes stripe acquisition. Sampling adds
+clocks inside the lock; estimates describe this run, not a speed arm.
+
+**Selection.** Reduce push report work under the pages mutex on
+every union. Its mutable hot state, counters and print cadence have
+no other consumer. Move them under that existing lock; keep stripe
+locks and the exact harvest, report, layout and epoch boundaries.
+Measure clean stripes and armed subsets of a partially clean stripe
+against the diagnostic checkpoint with profiling off.
+
+`py -` 30272 (30 s, 0) located the whole-run mismatch at shutdown.
+Cumulative diagnostic minus frames at the four hold edges: +16.286,
++5.265, +0.099, +4.598 ms; at Unix 1797141523500 **+0.056 ms**.
+Final bucket 1797141523750 has only gpu-commands, not gpu-looks
+or gpu-binds. Flip ends at Unix 1797141523782 and 1797141523877 ms
+account for 48.094 ms of frame LOOKS vs 8.51 ms logged there. Exclude
+the partial tail; do not impute missing worker time. Both selected
+windows precede it.
+
+### Windows push optimization `09d7abde`
+
+`write_watch_push::State` now lives in `Pages`, exclusively borrowed
+by `Pages::report`. All destructive queries and their recordings
+were already serialized by this mutex. Removed two redundant mutex
+acquisitions and an atomic swap **per union**. Harvest counts exactly
+once per report, so the multiple of 200000 gives the same progress
+cadence. Harvest directly into existing bounded scratch, converting
+page numbers to the same runner addresses in place before recording.
+Only the block is shared with host disarming. Stripe locks, hot
+streaks, report failure/disable behavior, scratch cap, layout reads,
+per-union epoch advancement even on empty and in-flight invalidation
+are unchanged. No public release policy changes.
+
+**CPU comparison**, profiling off, no device. `PSXRS_LIFT_BENCH=1
+cargo test --release --locked -p cli --bin psxrs-build
+batch_cost_when_enabled -- --nocapture` 73864 → 73872 at `1d65d64c`
+(benchmark extension only after `ab9f48ed`). Saved A test executable.
+B release CPU tests below produced the corresponding B executable.
+`PSXRS_LIFT_BENCH=1 target/fl60-looks-bench-{A,B}.exe
+batch_cost_when_enabled --nocapture --test-threads=1`, shell 72968
+→ 74964/64072/69380/74568, A/B/A/B, all 0, 600 s bound. Each
+number median of seven rounds of 64 shuffled draws repeated 128
+times (OS 16). Clean summaries vs a partial stripe forcing armed-word
+checks for low bindings, synthetic block, no competing worker.
+
+| ns/draw | A1 | B1 | A2 | B2 |
+|---|---:|---:|---:|---:|
+| clean 1 |104|76|103|76|
+| clean 12 |517|363|510|359|
+| clean 20 |859|603|844|620|
+| partial 1 |120|97|118|100|
+| partial 12 |562|446|557|427|
+| partial 20 |890|675|907|644|
+| OS 12 |2894|2762|2777|3088|
+| OS 20 |4949|4605|4608|5124|
+
+12/20 clean push −27–30%, partial −21–29%. OS fallback mixed;
+no OS speed claim. Identical 800k progress counts. This measures
+CPU cost for empty queries, not real contention, dirty rates or FPS.
+
+**Final gates** (exit 0, no inherited switches). CLI fmt/check
+49580 (120 s). 600 s CPU gates:
+
+- `cargo test --locked -p cli --bin psxrs-build --quiet -- watch
+  harvest` 72924 → 72836, 48 passed. `cargo test --release --locked
+  -p cli --bin psxrs-build -- unions_record_only hot_streaks_follow`
+  72412 → 63424, 2 passed. New tests, no red claim: distinct and
+  merged union epochs, no scratch carryover, singleton history,
+  device writes, mapping invalidation, hot-page state across threads
+  and alternating single/batch reports. Existing oversized scratch
+  and injected failure assertions retained.
+- `cargo test --locked -p os -p gpu -p cli --lib --bins --quiet`
+  64912 → 42424 CLI 296, GPU 800 (3 ignored), OS 154 passed. CLI
+  fault text from injected errors. `cargo test --locked -p cli
+  --test style --quiet` 64912 → 71932, two passed. `cargo clippy
+  --locked --workspace --all-targets -- -D warnings` 64912 → 63036.
+- `cargo build --release -p cli --locked` 75360 → 70928 (1800 s).
+  Saved `target/fl60-looks-B.exe`, SHA256
+  `1312F83332D89C2E15631D69079AE81D0C897530702F234834F868C1C76BDFFA`.
+  Package remains warm on A, still matches `target/fl60-looks-A.exe`.
+  No B relink or comparison run. Next: separately granted matched
+  movements, diagnostics off; compare both worker pressure and shown
+intervals before attributing a gameplay improvement.
+
+### 01:06 Dec 13 — retained Windows lift A/B plan, 494c29e5
+
+Analysis/preparation until lead releases the gate. Pin A/B, verify
+player, headless runner, retained image, manifest and warm caches
+around each identical relink. Inspect bus users without disturbing
+them. No launch beside an owner's game. Diagnostics off, no discovery
+or frames-ahead override. One strict supervised `fl60-watch` B check
+on 02, then only if clean, A1/B1/A2/B2 sequentially on 04 per lead
+ledger, each 720 s with 810 s outer. Check owned PID tree, bus,
+captures, exits, faults and controller health before proceeding;
+stop on mismatch/reset/fault and retain evidence. Verify prompt,
+translation, Circle, rack and releases. Compare capture-free seconds
+2–11 on matched workloads only: guest complete intervals and tails,
+shown aggregates, looks, creation, descriptor traffic and concurrent
+load. Pair B−A within each round. Do not combine the 02 check with
+04 results or infer lock contention directly from timers left off.
+
+#### Retained arm protocol (plan `c96a9e80`)
+
+Lead released after 8505 tests, formatting and workspace Clippy.
+Windows lift, Python bytecode off. No inherited PSXRS switches.
+`target/fl60-looks-{A,B}.exe relink --outdir target/packages/fl60
+-o FirstLight --machine` (900 s) once before each arm. Verify previous
+package before relink, next after relink and before launch. Both
+`FirstLight.exe` and `FirstLight_data/psxrs-lift-run.exe` must match
+the retained executable. SHA256 pins (A/B, A/B manifest, lift-image,
+runner.c, pipelines.bin, aggregate cache in order):
+
+    D5293FBF84A3010F3A46FF800D296CF578D8102C746E62721750CA1753A9F51E
+    1312F83332D89C2E15631D69079AE81D0C897530702F234834F868C1C76BDFFA
+    48DED89DD064F4F4C0AEC4D1E2CBE6F891E963E6BD946DC69B73C82236405D8E
+    022c2932a3cff41104494d14985fba588bed680cbfc5979a26feacfefdcf5d0e
+    F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+    3421797648445C6D0216CF34F571D5501904BDC39C203B0B6A7C57F02552584F
+    12A7320F8F40D70D6BB255A4E467D89C51F3848DB119113EF3440C2AD4AB27E8
+    B916BA510F8810DC724631BB704294100DDAED60F2F2941776CFF2342D942FC7
+
+Aggregate = SHA256 of concatenated filename UTF-8 + raw SHA256
+of file bytes, sorted Windows paths under cache, 6311 `.bin` files.
+Predicted B manifest by substituting only the runner digest in A.
+Before grant: offline pins 74136, 70492→46808. Bus 04 at ~5 GiB,
+Explorer 19392, NVIDIA Overlay 27316/5608, WebView2, GitHub Desktop,
+SearchApp, shell, input, settings and Claude. WDDM process memory
+counters (Explorer 4557 MiB, Overlay 2075 MiB) are not additive.
+No game identified; no change to desktop processes.
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus BUS --seconds 720 --label looks-ARM` (810 s each).
+No discovery, diagnostics or frames-ahead override. Check GPU clients
+before launch, then harness bus guard and 4 s progress/fatal guard.
+System 153/4101 baseline records 11796/11797. `PrintWindow` on
+the player's own HWND at 027/029/031. Paths below relative to
+`build/play/20261213-`, supervisor logs in `target/looks-ARM.out`.
+
+#### Blocked — `010916-looks-qual-b` on 02, system idle sleep
+
+01:09:06 shell 70140 → relink 72960 exit 0; cache helpers
+69972/71992 (A before, B after). Shell 66624 (+68756 conhost),
+preflight 65800 verified B again. Only Chrome 32428/35696 on 02,
+67 MiB / 0%. 01:09:16 → py 75256 → Python 72224 → player 62496
+→ image 72384 (+72776 conhost). Confirmed paths, bus by log and
+nvidia-smi +1.4 s, frames ahead off, run.json hashes as pinned.
+3888 modules read, 910 graphics and 337 wave pipelines queued in
+420 ms. At +111.8 s CPU 12%, 3181 MiB / 12% GPU, frame 4336.
+
+Accepted presents 4395/4403/4411/4417/4417 at +113.64/113.89/
+114.16/114.44/114.72 s. Last frames.csv end 113216.678 ms from
+frame origin. System Kernel-Power 42 record **11800** at 01:11:12:
+entering sleep, reason System Idle. At 01:11:17 (+120.5 s),
+supervisor logged no presentation progress for 4 s; PID 62496
+quit pipe deadline exceeded, worker cancelled. Kernel-Power 107
+record 11802 reported resume; Kernel-General 1 record 11803
+advanced time from 01:11:25.818 to 04:57:24.500 local. Log tail
+shows 13558722 ms audio and 13558720 ms event wait spanning
+this gap. No Vulkan loss or fatal signature found. Progress stopped
+around the sleep transition; no attribution to B.
+
+810 s outer reported timeout, exit 143. No result.json, report.json
+or confirmed clean player/image exits. Five decodable 1920×1080
+harness captures through 005-start only. No PrintWindow stage,
+movement or valid cuts. **No retry and no 04 launches.** Preserved
+SHA256 player.out.txt / steps.jsonl / frames.csv / run.json /
+target/looks-qual-b.out:
+
+    646B92816946A769AA5016EB3AEB16B505ABEE0423DEA50A23735C22C93ED1C7
+    B1511322FFEE3233F8CC64AC60119A542559A20D0104061F29F58A2F091404BA
+    8205934811F53E05F5E7878D80160E27BF6D43BBC95EB60E1C3C451F233A2718
+    1F7302F3D7B66DC07E1A0E2B84FBDCA91183C1B21E156AB790A27A810E261FC8
+    FDB40D12EE30CADE1E272C59068B3589D18A241CA2AAFDE2884A8C0667183927
+
+04:57:43–04:58:08 all recorded run PIDs absent. No new 153/4101,
+both NVIDIA controllers code 0, both responsive, idle 94/326 MiB
+on 02/04. Offline `py -` timeline 76524 and image decode 76088;
+post-stop package check 66788→68740 (30 s, exit 0), full B pins
+and cache unchanged. Sleep crossed the report deadline. Release
+slots; fresh qualification grant needed with system awake for the
+bounded run. No power settings changed.
+
+#### 04:59 Dec 13 — retry1 blocked at session preflight
+
+Lead ledger 110–116, same `c96a9e80` plan with `-retry1` labels.
+Require active session and viable owned-window capture before any
+arm. Each 810 s arm would include relink through cleanup under a
+checked thread-scoped `ES_CONTINUOUS | ES_SYSTEM_REQUIRED` request,
+cleared in `finally` and bounded by supervisor thread lifetime.
+
+04:59:18 `quser` showed the supervising session 1 disconnected.
+`qwinsta` confirmed session 1 Disc, console 2 Conn, no Active user.
+Read-only `py -` 52228 (bytecode off, exit 0) independently found
+session 1 WTSConnectState 4 (Disconnected), active console ID 2,
+1024×600 metrics, `OpenInputDesktop` with read access failed with
+error 5. Cannot establish interactive capture viability. No window
+created, no screen capture, input, session or power change.
+
+04:59:29 offline checks 69324→65968 (30 s, 0) matched retained A
+and B, installed B player/runner, manifest, image, runner.c and
+6311-file cache pins above. Both controllers code 0. Bus 02 94 MiB
+0% (Terminal/Chrome), 04 331 MiB 0% (desktop apps/overlay), no
+game identified. No FirstLight or lift-image running. No power
+request acquired, relink, GPU launch or retry1 run directory.
+No performance observations. Resume only after reconnection of the
+supervising session and a fresh preflight.
+
+#### 05:51 Dec 13 — retry1 resumed at `71384fd5`, stopped in intro
+
+Session 1 Active rdp-tcp#7. WTS active and input desktop readable.
+Hidden/unpainted scratch windows failed the initial capture probe;
+after pumping paint messages the owned nonactivating 200×48 probe
+gave a nonuniform PID-verified `PrintWindow` (71864 HWND 4128850;
+again 31228 HWND 28575146 inside the arm). No screen copy, input or
+unlock. Preflight 75524→73648 verified installed B and retained A/B
+above. 02 Chrome 32428/35696, 63 MiB 6%; 04 desktop/overlay apps,
+783 MiB 7%, no game identified. Both controllers code 0.
+
+One 810 s outer bound for relink through cleanup. pwsh 72836,
+thread 69120 `SetThreadExecutionState(0x80000001)` returned
+0x80000000 at 05:52:47. In `finally`, same thread cleared with
+0x80000000, returned 0x80000001 at +35.77 s. Thread exited. No
+display request or power plan change. WTS and desktop checked
+while waiting for the capture stages. Python bytecode off.
+
+`target/fl60-looks-B.exe relink --outdir target/packages/fl60
+-o FirstLight --machine` 76780 exit 0. Cache checks 15152 / 75248 /
+76500 before relink, after and at launch: retained B, host, runner,
+manifest, image, runner.c and all 6311 warm cache files as pinned.
+
+`PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --label looks-qual-b-retry1`. Shell above
+(+9612 conhost) → py 76996 → Python 71624 → FirstLight 72936 →
+lift-image 75944 (+71500 conhost). `build/play/20261213-055256-looks-qual-b-retry1`.
+02 confirmed by log and nvidia-smi +1.4 s, no diagnostic switches,
+frames ahead off. run.json pinned hashes matched. 3888 modules,
+910 graphics and 337 wave pipelines queued in 446 ms, all 337 wave
+built at boot. CPU low/mean/high 10/14.7/19%; 02 2440 MiB 9%
+at +20.7 s.
+
+**Failed qualification, 1/58.** Accepted presents 488 from status
++19.53 through last status +23.16. Guest interval 3754.286 ms
+from +19.518 to +23.272, 268220672 texture bytes, 497.695 ms
+reads including 38.995 ms looks, zero modules/pipelines in that
+row. One 0.3 ms wave creation at +23.299. Intro shot began +23.41;
+front received capture at front +23.34, quit +23.49, capture
+completed +23.90. Guard logged four seconds without observed progress
+and quit acknowledged at harness +23.97. Reviewed 1920×1080
+`game/captures/001-intro.png`: dim First Light title and Cross prompt.
+Final front metrics at 24.0 show **520** presents, 521 guest rows.
+Progress resumed, but no fresh status reached the guard during
+capture. This is not evidence of a continuous four-second GPU hang.
+No attribution to the push change; retain the strict stop.
+
+Harness 1, player 0 after quit, 25.3 s, runtime faults empty, lift
+status 0, zero reported leaks, F6 363 paired/0 unpaired. Presentation
+detached and DestroyWindow succeeded. No movement, owned player
+PrintWindow stage or comparison cuts. **No 04 launches or retry.**
+SHA256 player.out.txt / report.json / frames.csv / steps.jsonl / intro:
+
+    246CF2D83AD2A77C63B635BDF97B4C7BC30B3CE1EB8F862BCBB5E606AD463296
+    4CE3481EA508530A297895EDE6FF47FF5F772EBFECEF931D560DA81466B37222
+    4C68B85D19A3D9F792CC06F4881E86E37DF79A0DECDCAA60E825ED0850B172DA
+    83D4E89B15B2738D606FEEA9449C704692864F22B3E85C636B09DE245C395F64
+    644033559B8893821C55145B92942E3727B402B93533E22012AB591D1C601650
+
+Offline `py -` 44528/58912 status and frame alignment, image review.
+Post-run 75032→2308 reverified B and full warm cache. Recorded PIDs
+gone, session active, no new System 42/153/4101, controllers code 0,
+both GPUs idle 126/815 MiB. Release slots. Next investigate observing
+accepted presents through capture without extending the deadline.
+
+#### 05:55 — Windows lift capture boundary plan (`51f3312d`)
+
+Replay retry1 with a fake clock and pipe through `QuietRun.capture`
+and the real guard, including a watchdog tick during the shot. In
+`scripts/play_supervise.py` and `scripts/play_lift_run.py`, ask once
+for synchronous status on the existing command path only in the
+last second of the strict presentation budget before a capture.
+Bound by remaining time. Never pause the watchdog, count a shot
+or guest frame, or renew on a stale or late reply. Keep discovery,
+unsupervised runs and movement polling unchanged. Focused Python
+tests first: actual commands, timing, stall and failure controls;
+full play suite after lead release. No launch, relink or build.
+
+#### 05:58 — capture-boundary correction `034900c4` (plan `d00ea2d4`)
+
+The strict guard now supplies the remaining status budget only
+when 0 < time left ≤ 1 s; expired means stop. `QuietRun.capture`
+does one synchronous `status` before requesting the shot in that
+case, on the existing command thread. Recheck the overall last-second
+exclusion after the call. Record the fresh frame for shot metadata;
+only the original guard's validated, increasing `accepted_presents`
+received before expiry renews its 4 s clock. No guard lock across
+the exchange, timer suspension, new reader or movement observer.
+Discovery opts out and keeps its existing pipeline rules.
+
+**Replay.** Offline `py -` 51232 (30 s, 0) read saved `steps.jsonl`
+action timestamps. Retry1 intro was the sole shot, 0.12 s left.
+Neither `005157-retire-looks` nor `003443-retire-coverage` would
+trigger at any of 32 shot starts each (minimum 2.79/2.81 s left).
+Those are rounded log timestamps, not new game runs. The replay
+feeds 474 at 19.27, 488 at 19.53, still 488 at 23.16. At 23.41:
+
+- Before: `capture captures\001-intro.png` → watchdog tick at
+  23.54 → `quit`, even in the recovery fixture.
+- After: `status` (120 ms budget) → hypothetical 494 at 23.44 →
+  `capture captures\001-intro.png` (4 s command cap); tick 23.54
+  passes, shot returns 23.97. Deadline 27.44, not 27.97.
+- Same guest frame 493 but still 488 presents: `status` → `capture`
+  → `quit` during capture, deadline remains 23.53. Missing, invalid,
+  stopped, decreasing, timed out or at/after deadline: `status` →
+  `quit`, no shot. Already expired: `quit` only. Real watchdog
+  thread can quit during a blocked status, and cannot be revived.
+  No extra poll with recent progress, ordinary runs or discovery.
+
+**Gates**, `PYTHONDONTWRITEBYTECODE=1`, shell → py, no GPU.
+`py -m unittest discover -s scripts -p test_play_supervise.py -k intro`
+71124→70816 red (30 s, 1; original missed status; repeated subtests
+also exposed fixture shot numbering, reset per case). Without filter
+67876→71632 14 passed, final 77132→73156 17 passed (30 s, 0).
+After lead release `py -m unittest discover -s scripts -p test_play_*.py`
+66696→62556 **137 passed** (60 s, 0). Diff check clean. Retained
+A/B, B package host, runner, image, manifest, pipeline and 6311-file
+aggregate match prior pins. No Rust build, relink or gameplay.
+The player's actual response within 120 ms is unknown. Recommend
+fresh strict B qualification on 02 after review, same pins and
+power/session controls; do not assume it will clear the intro.
+
+### 06:00 Dec 13 — retry2 at `60a03ee5`: 02 B and 04 A1 clean, 04 B1 device lost
+
+Lead reviewed supervisor, 156 independent play tests. Execute retained
+plan `c96a9e80`, exact pins in Retained arm protocol. `PYTHONDONTWRITEBYTECODE=1`,
+no inherited PSXRS switches. For each row, one 810 s outer covering:
+
+1. `target/fl60-looks-{B,A,B}.exe relink --outdir target/packages/fl60
+   -o FirstLight --machine`, exit 0 each.
+2. `PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+   target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+   --bus BUS --seconds 720 --label looks-ARM-retry2`.
+
+Verified retained executable, packaged host and headless runner,
+image, runner.c, manifest, pipeline and aggregate cache (6311 files)
+before/after relink, before launch and after run. B→B, B→A, A→B.
+run.json host/image/manifest match. Shared switches Vulkan, lift
+progress, WHERE=10, bus and frame CSV; frames ahead off, no diagnostics
+or discovery. Session 1 rdp-tcp#7 active, WTS and input desktop
+checked, nonblank PID-owned 200×48 `PrintWindow` probe each time.
+Supervising thread set 0x80000001 (previous 0x80000000) and cleared
+in finally with 0x80000000 (previous 0x80000001) on the same thread
+each time, including failed B1. No display request or power changes.
+
+`build/play/20261213-HHMMSS-looks-ARM-retry2`, matching supervisor
+logs `target/looks-ARM-retry2.out`. PIDs in order:
+
+| ARM / bus / HHMMSS | supervisor (+conhost) / thread | probe / relink | py → Python → player → image (+conhost) | outer s |
+|---|---|---|---|---:|
+| qual-b / 02 / 060019 |61004 (+70472) / 55208|68248 / 69840|75640→76292→58588→75444 (+76048)|449.61|
+| a1 / 04 / 060813 |73320 (+71624) / 60376|76384 / 74392|48936→75960→76412→67176 (+77632)|442.95|
+| b1 / 04 / 061555 |74132 (+72356) / 71844|44828 / 64260|58624→74500→65580→67844 (+74100)|38.67|
+
+Cache helpers 65316/75820/76132/70380, 57016/73204/23596/31932,
+75264/73200/73588 and post-failure shell 76564→64304. Checks
+before advancing: recorded processes gone (65316 reused by a later
+py process, also gone), controllers code 0, no new 42/153/4101
+through A1. PCI bus confirmed each by log and nvidia-smi +1.4 s.
+02 Chrome only; 04 WebView2, NVIDIA Overlay, GitHub Desktop, Search,
+Explorer, shell, input, settings and Claude on both starts. No game
+beside the player. Start MiB / GPU % 138/0, 1003/0, 1093/7.
+Whole-run CPU low/mean/high % 11/21.2/26, 10/20.7/29, 14/15/16.
+
+**Capture boundary.** Offline `py -` 62336: no pre-shot poll
+triggered in any arm. Minimum remaining budget at logged shot
+actions 2.79/3.10/1.86 s respectively; B1 stopped on a fatal
+signature, not the progress timer. All queued 3888 modules read,
+910 graphics and 337 wave pipelines (414/417/407 ms); sole in-frame
+wave creation each near +19 s (0.3/0.4/0.3 ms).
+
+**Clean runs.** Qual / A1: 406.6/401.6 s, 58/58, 32 game captures
+and three PID-owned window captures each; quit, harness/player/lift
+0, DestroyWindow succeeded, no runtime faults, leaks or cleanup
+errors, F6 paired 8916/9427, unpaired zero. `PrintWindow` helpers
+72408/71648/68008 HWND 985708 and 63952/72896/66496 HWND 21367102
+at 027/029/031. Offline Python 71060/64312 reviewed logs, cache
+pairs (337 validated, none new) and generated legs.jpg. Visually
+checked both: 027/028 left-stick prompt at booth, 029/030 translated
+view with Circle prompt, 031/032 green canoe rack and ESCAPE DOCKS.
+Animation, glare and neon decay vary. Right stick neutral. Front
+LUp press→release 363.03→375.01 / 358.65→370.68, Circle+LUp
+386.19→398.19 / 381.49→393.48, both released.
+
+Capture-free seconds 2–11 after acknowledgements (`play_fl60_legs`).
+Complete guest intervals, front metrics shown counts over their own
+span. Zero module/pipeline creation in all four cuts. **Different
+buses: these are individual observations, not a pair.**
+
+| Arm / cut s | guest n/FPS | p50/p95/p99 ms | shown n/s/FPS | looks / batch waits ms per flip |
+|---|---|---|---|---|
+| 02 B walk 365.11–374.11 |161/18.071|55.675/59.066/62.988|129/7.2/17.917|15.163/5.647|
+| 02 B neon 388.27–397.27 |73/8.213|114.022/204.425/266.816|56/7.1/7.887|20.386/10.007|
+| 04 A1 walk 360.73–369.73 |177/19.759|51.625/55.361/57.675|142/7.1/20.000|20.375/6.685|
+| 04 A1 neon 383.56–392.56 |83/9.337|99.730/175.855/236.142|64/7.1/9.014|25.292/10.080|
+
+In row order: submits/flip 2.14/7.79/2.09/7.76; descriptor bytes
+per flip 1401064/2045943/1430697/2058712. In-cut CPU/GPU samples
+24/36, 23/49, 26/38, 22/49 %. Offline Python 74088: overlapping
+renderer groups ending +371.58/401.69/371.51/391.54 s had
+10.206/7.011/6.268/6.681 ms bind wait per present. These are wider
+groups, not direct lock measurements. No movement observer added.
+
+**B1 stop.** 29.4 s, 1/58. 04 4187 MiB 60% at +20.4 s.
+Accepted presents 596 through +23.39. Intro shot requested +23.64,
+no capture completed. Guard reported device lost +24.2; capture
+and quit pipe closed (109), cleanup quit deadline, harness/player
+1/1. `player.out.txt:319–323,997–1001`: Vulkan fence wait −4,
+IP unknown 0x201795880 precision 0x10, device write V#1
+0x868020000, draw command buffer 6 word 1314 DrawIndex2 not run.
+Fatal queue submit −4, submitted owners retained until exit.
+
+Loss ring 9900–9910. 9907 has 68 bindings of 929b8015, 9908
+d7fe6238 ×4 (ready **or failed**, not completion proof), 9909/9910
+13/5 draw bindings. Offline Python 30164 compared last four against
+`20261212-223551-watch-a1` queues 16817–16820, predating the push
+change. All 38 printed lane/draw binding rows identical after
+stripping whitespace at ends and replacing `pipeline 0x[0-9a-f]+`
+with `pipeline` (LF join, SHA256
+`dfe0f17b5874702eecfc6946e50fa68e8d031434501a982e4db898beb7524322`).
+Recurring signature, not proof of faulting instruction, resource
+identity or cause. Different IP and unexecuted word from WATCH.
+
+System 153 records 11851–11853 Video11 GPUID 400 at 06:16:19,
+4101 record 11854 driver recovered 06:16:20, Application 1001
+12490/12491 LiveKernelEvent 141. At 06:16:39 all owned processes
+gone, session active, both 5090s driver 616.92 responsive, controller
+codes 0, 02/04 48/1081 MiB at 7% each. B pins and full warm cache
+intact. **No retry, A2/B2 not launched. No same-bus delta.**
+
+Preserved SHA256 player.out.txt / report.json in arm order,
+then B1 game/lift-run.log, steps.jsonl and frames.csv:
+
+    FEFE24D95FFDE9E6FF34EA08A43B75FDA4CCFCD17F7BD7B5295D97FDCFCDCDA4
+    7314F0AC066D35EFDEFB8B53F31F108B22BBD774668E3A52EA9AFAA0C3B6B63D
+    7AA324412191AB60211C4474F0C8E0D9B64DB1DA610060C5DBBF51C3DE1F6890
+    DB40DC4E202064426C9181DAB7DFAE3775A4AC2B340F4A8B2B54FF8CCCCCFF98
+    379FEF500D28072CDABA700ECB42F3EFB32CC0FFA19584E28CF9A4E384F394B6
+    157888AB0F897FD596B9A7973FE4680A92D5BA35F444E8C2B9829C3A4F25E4D2
+    A5816734601037CA1EF2D94515B0A5C451D0857052DEFE65FDC41921334B1BBC
+    366A980D26298217EE0FEED89BB31EC824CB853ABE4624D20F771781188978F6
+    52CD00D13F414675DE578C8096FD51C2C9C445062E540E8432C9448D1092FD78
+
+### 06:19 — CPU-only loss audit plan at `3bf37811`
+
+Read retained loss rings, successful boundary traces and prior
+FLWIN-BASE/WATCH evidence. Separate reporting range from producers,
+GPU IP from guest addresses, fence observations from completion proof.
+Trace generations, ranges, overlap, barriers, command/descriptor
+ownership and reset on success and failure. Compare retained source
+with integrated `966fba64`, including specialization and history.
+Analysis only pending CPU release. If an integrated lifetime defect
+is proven, first reproduce on CPU and limit changes to owned wave or
+command lifetime code; otherwise document the smallest discriminating
+experiment. Preserve package and evidence; no GPU, game or relink.
+
+#### 06:22 — supported CPU regression plan
+
+`wave_memory_straddle.rs` in both trees drops a crossing import on
+same-low replacement or capacity clear. `shared` is a weak index;
+`GuestChunk::drop` destroys the buffer and frees its memory. An
+earlier direct descriptor or queued transfer can still name it.
+Unlike mapping movement, neither eviction requires retirement. No
+evidence yet that B1 evicted anything. Extract the real map update,
+test both paths with sole-owner weak witnesses before/after retirement.
+Transfer displaced owners to the stream's existing pending list only
+while work is live, with no new wait. Finalize straddle lookup before
+copy/alias/capacity planning so eviction cannot invalidate the plan.
+Files: wave_memory_straddle, wave_lane_places, wave_lane, focused
+platform tests. Lead released CPU gates; no device opt-ins.
+
+#### 06:28 — offline audit result (`2bfc8523`, correction `6bfc5cb8`)
+
+**Finding:** a real premature release is possible on both `3bf37811`
+and integrated `966fba64`. No evidence of *that release* in either
+failed retry. Do not mark the device loss fixed.
+
+**Reporting sites.** `build/play/` 061555 B1 vs 223551 WATCH A1
+(`game/lift-run.log`, `player.out.txt`): same command buffer 6
+at guest 0x848ed2000, different unexecuted draws (word 1314, 72
+indices, VS/PS 8dc6a0300/8dc698e00 vs 3053, 13440 indices,
+8db1e3800/8db212400). Same zero-record, zero-stride V#1. The address
+36104699904 = 0x868020000 is exactly the end of the first 512 MiB
+mapping starting 0x848020000 and the start of the second in the
+historical Windows pool layout (`FLWIN.md` A1). It falls inside
+191400's observer V#7 [848022000,869e20000). This is a guest address
+comparison, not proof of the same live section serial or device VA.
+Unknown GPU IPs 0x201795880/0x201756520 (precision 0x10) have no
+retained mapping to pipeline code, a guest range or a particular draw.
+
+`bound_buffer::copied` can ask for zero bytes before padding to
+a dword. `Ordered::before` calls `device_before` before deferred
+landing; `WaveFlight::before_host` checks the stream under lock.
+`Writes::reaches` tests any-write (including range cap), bounded
+stores and queued labels/copies; zero length probes one byte here,
+unlike deferred landing. A hit retires the stream, not just the
+overlapping producer. `deferred_carry` labels its error "device
+write". Neither loss logged the precise reason. No evidence V#1
+itself wrote anything, crossed a map with a nonempty load or was
+the lane binding 1 below.
+
+**Successful controls.** Read-only `py -` PID 31972, exit 0. Compare
+the longest contiguous suffix of completed `frames.csv` rows ending
+at B1 #596 / WATCH A1 #718 against *any* position in each successful
+file; exact submits, modules, pipelines and all six read byte counts,
+no times. Lengths B1/A1 and first matching end rows (one-based):
+
+| Control | Rows matched | First ends |
+|---|---:|---:|
+| 060019 B 02 | 6/17 | 586/696 |
+| 060813 A1 04 | 6/17 | 564/701 |
+| 223956 WATCH boundary | 6/15 | 579/615 |
+| 192823 boundary | 6/15 | 535/609 |
+| 191751 lane isolate | 4/15 | 561/577 |
+
+For B1 the six-row suffix occurs four times in 060019, eight in
+060813. Last rows differ between losses (140256 vs 140800 descriptor
+bytes). 223956/192823 report 4790/4727 settlements and 1581/1560
+ten-draw shell matches. 191751 settled at least 80569/4244 of the two
+programs respectively (`FLWIN-BASE.md`). These controls show repeated
+workload coverage. Settlement changes timing; shell detection does
+not require those predecessors. Successful exits have no equivalent
+loss snapshot, and the failing frame has no completed row.
+
+**Bindings and overlaps.** The matching 38 rows above describe queues
+9907–9910 / 16817–16820 (WATCH submission IDs one higher). Only B1
+9908 reported ready-or-failed; all four WATCH queues unobserved.
+Keys 83a20c3d2dd82d4c / 27da8013070ef88b for 929b8015 ×68 then
+d7fe6238 ×4, followed by 13+5 draw bindings. No per-binding generations
+in those two runs. Do not transplant 191400's handles or keys
+f7ca7bb316573059 / de3413406e9c6c8e into them.
+
+Read-only `py -` PIDs 69420/23776 exit 0, 191400 `player.out.txt`
+from submission 7780 through 7791. Extend the earlier 203 scratch
+records with **12 direct**: 215 printed lane ranges (133 copy, 70
+kept, 12 direct), 64 nonzero stores. None covers 0x868020000.
+Intersect each store with every later dispatch's half-open read and
+store intervals separately: 18 pairs each, the same pairs. Four
+7780 b2/b3 → 7781/82 b3/b4 copies; 14 direct, all through 7784.
+These include repeated 12 MiB b5 at 86f378000 and, importantly,
+7781 run 1305 be8d8f81 b6 → 7783 run 1307 a16fa93a b0, both
+[86ff78100,870078100), **same crossing buffer 0x42281bc1450
++33024** (lines 634/685). This establishes use, not replacement.
+The separate 128 KiB range beginning 87007d100 starts beyond it.
+
+7788 run 1312 shows only 8/68 dispatches, ten buffer ranges each,
+b6–8 stores. 7789 run 1313 shows all four [2,1,1] dispatches,
+six ranges each on scratch 0x42281bc2950. b1 reads 151968, 151968,
+148200, 148200 bytes. Four disjoint b5 read/stores of 492 bytes:
+
+    guest half-open            scratch offset
+    869217000..8692171ec       22600656
+    8692866cc..8692868b8       22753120
+    8693be8e8..8693bead4       22912864
+    86942b38c..86942b578       23061568
+
+Second/fourth b1 start exactly at the preceding b5 end. No sampled
+earlier store reaches the eight kept reads (b0/2/3/4); missing 60
+dispatches prohibit a complete proof. Kept slots require the same
+open generation and no intervening tracked write; WATCH's continuous
+flight guard already covers planning the kept places through recording.
+
+**Ordering and reuse.** `wave_lane_copies` orders shader/transfer
+writes before copy-in, fill before copy and transfer before compute;
+shader writes before copy-back and transfer writes before subsequent
+compute/transfer. Back copies use logical spans, not padded slots.
+`wave_lane_record` tracks padded reads and logical stores. Windows
+orders each dispatch (`Order::after_lane`, compute write → read/write);
+run boundaries use ALL_COMMANDS memory write → read/write and end
+shader/transfer → host read. No missing dependency shown by these pairs.
+
+191400 timeline 7788→7789, driver-chain false, 7788 fence
+0x42281b93050/81 unobserved, 7789 0x42281b92dd0/81 wait failed.
+7790/91 accepted, unobserved 0x42282371610/943 and 0x42282372010/642;
+the former /941 and /942 signalled. Draw epochs 942/641, 64 distinct
+sets (`FLWIN-BASE.md`); epochs are not fence IDs. `Commands` arms
+a generation, retains pending proof, checks handoff and waits before
+reuse. Failed readiness cannot prove a generation or joined proxy.
+`slots` waits before moving sent to spare, quarantines errors;
+descriptor recycle invalidates on partial reset. Lane sets and
+scratch reset only at idle (`free_parts`), not on oldest reclaim.
+Failed wave waits leave the run sent. A barrier cannot keep a
+destroyed buffer alive.
+
+**Integrated comparison.** `c1a86a0c`/`7a87af10` address direct T#
+type specialization and unresolved image paths. Neither program is
+among the six Mac candidates. Stronger evidence: a deferred image
+dispatch closes its run immediately (`run_lane`), a stored image
+settles alone. Repeated same-key dispatches in one command buffer
+therefore argue against an image path for these variants. The printed
+10/6 ranges are buffers; a range dump alone cannot enumerate images.
+`S1.md` identifies packed format 9 SNORM and structured UINT16 final
+element respectively, already handled by `388ac33b`. `380241a4`
+moves proof polling/drop outside the history mutex, not ownership
+of imports. No duplicate change. The three corrected production
+paths and `render/guest_import.rs` matched integrated before edits.
+
+**Correction and limits.** `follow` settles before removing moved
+pieces. With no mapping change, a larger crossing at the same aligned
+low or insertion at 64 entries could instead drop the sole strong
+`GuestChunk` while an open/sent descriptor or queued transfer held
+only a raw `vk::Buffer`. A covering prefetch or draw may mask this.
+`6bfc5cb8` imports successfully before displacing anything, then
+moves the old entry or map to `WaveStream::pending` under the flight
+lock if work remains. A completed concurrent retirement needs no
+retention. Oldest-only reclaim and failed waits do not clear pending;
+full retirement releases after all waits. Cache capacity unchanged;
+displaced owners may temporarily add memory until then. Resolve
+crossings before alias and scratch sizing so recording uses that
+same map. No additional device wait.
+
+**CPU gates**, no PSXRS switches, 600 s limits. `cargo test --locked
+-p gpu --lib wave_memory::straddle --quiet` 74544→77792 red (both
+weak witnesses expired before retirement, exit 101); after fix
+74968→27224 `cargo fmt -p gpu`, →75940 same tests 2 passed. Sole
+owners now survive replacement/turnover and expire on clearing the
+simulated pending list. 66056→65572 `cargo fmt -p gpu --check`,
+→77492 `cargo test --locked -p cli --test style --quiet` 2 passed,
+→62292 `cargo test --locked -p gpu --lib --quiet -- wave_memory
+wave_stream wave_run::lane wave_flight wave_order in_flight
+descriptor_arena slots::tests fence_state command_chain delayed_inputs`
+87 passed including both new tests. 56356→66336 `cargo clippy --locked
+-p gpu --all-targets -- -D warnings` clean. All green exits 0.
+
+**Unproven:** no eviction record, no proof this caused the reset,
+no post-change gameplay or performance claim. If separately granted,
+smallest discriminator: one supervised intro through first title
+capture or 60 s, stop on first fault, normal batching; bounded ring
+of crossing installs/displacements, old buffer/interval, last use
+run, sole-owner flag, retirement and fence generations, plus host
+wait reason. Emit on success too. No displacement before a matched
+loss excludes this path for that occurrence; a sole-owner displacement
+before last use completes demonstrates exposure, not fault attribution.
+No launch, relink, package change or evidence cleanup in this audit.
+
+### 06:31 — crossing-intro plan at `1ed97502`
+
+Opt-in `PSXRS_DIAG_CROSSINGS=1` only. Bound detailed history and
+keep cumulative coverage, eviction and wait counts. Track import
+interval/buffer, strong count, actual recorded direct/transfer use,
+run and full-retirement generations, displacement reason, retention
+and host hazard reason/outcome. Print on success and failure. Check
+begun-but-uncounted work, sent and failed work versus idle; make
+absence of coverage distinct from observed zero turnover. No change
+to ordering, batching, cache size or waits. Expected files: platform
+wave memory/recording/stream/flight, diagnostic module, constants,
+focused CPU fixtures. Avoid Mac-owned code.
+
+Analysis and edits only until explicit CPU release. Then targeted
+CPU tests, fmt, style, Clippy, release lift build/relink with retained
+A/B and warm cache checks. One ledger grant, retry2 preflight,
+scoped awake request, supervision and recovery as above, 150 s outer:
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 60 --env
+PSXRS_DIAG_CROSSINGS=1 --label crossing-intro`. Check capture and
+process tree, stop at first fault, preserve evidence. Report whether
+turnover occurred while still referenced; if absent, name next test.
+
+#### 06:40 — night checkpoint, plan `3ddc19aa`, code `948b284e`
+
+Windows lift. Owner stopped before release build, relink or launch.
+No run active, no power request taken, no new device evidence.
+A/B, package, warm cache and previous captures untouched. No push.
+
+Opt-in observer tracks bounded live intervals, actual direct/transfer
+uses by buffer and contained address, last run/fence generation,
+full retirement, strong counts, turnover/replacement, retention,
+remap, gaps and host hazard outcomes. Successful milestones and
+drop summaries supplement error reports. Zero uses means missing
+coverage; gaps or truncated output limit inference. A last use since
+full retirement may already have completed via oldest reclaim.
+`command()` sets begun before returning even for transfer-only work;
+`send` keeps the run sent before propagating errors. Failed waits
+leave that run and all pending owners held. No idle-with-recorded
+path found under the flight lock; diagnostic counts that discrepancy.
+
+CPU only, 600 s limits, no PSXRS switches. Initial fmt/test
+74624→66308/74180, 65 passed. Final 59032→71268/72088
+`cargo fmt -p gpu` then `--check`, →42692 `cargo test --locked
+-p gpu --lib --quiet -- wave_crossings wave_memory wave_stream
+wave_run::lane wave_flight wave_order wave_gds command_submit` 65
+passed including four observer and three ownership fixtures (new
+coverage, no red claim). →43076 `cargo test --locked -p cli --test
+style --quiet` 2 passed; →73072 `cargo clippy --locked -p gpu
+--all-targets -- -D warnings` clean. All exit 0; PIDs gone.
+
+Next after renewed grant: build/relink with pins, then the single
+supervised 02 intro above. If covered with no turnover, next compare
+full 68+4 store/read and kept-slot histories at the matching draw
+boundary, including host wait reason and queue generations.

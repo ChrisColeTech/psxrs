@@ -120,6 +120,8 @@ impl WaveRunner {
         kinds.extend(samplers.iter().map(|it| (it.0, sampler, 1)));
         let words = run.words.map_or(0, |it| it.1.len());
         let mut set = None;
+        // Eviction can change which ranges fit directly. Plan and record against one map.
+        self.straddles(run);
         for _ in 0..2 {
             let parts = self.parts()?;
             let (align, room) = (parts.storage_align(), parts.scratch_bytes());
@@ -154,7 +156,6 @@ impl WaveRunner {
         }
         let set =
             set.ok_or_else(|| Error::Driver("no lane descriptor set after a settle".into()))?;
-        self.straddles(run);
         let ran = kept::recording(
             || flight.lock(),
             WaveStream::full,

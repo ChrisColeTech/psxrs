@@ -42,6 +42,7 @@ mod subgroups;
 mod table_limits;
 mod vulkan;
 mod wave_bank;
+mod wave_crossings;
 mod wave_flight;
 mod wave_memory;
 mod wave_order;

@@ -4,9 +4,7 @@
 //! reads them through (`wave_table.rs`, `shader::wave_layout`). A generation move costs what
 //! changed: a piece neither added nor removed maps no page again, and the table is kept across
 //! dispatches instead of being rebuilt (docs/waves/M7.md §21). A run that is gone has its pieces
-//! freed and its pages cleared at the next `follow`; every dispatch has been waited for by then.
-//! The lane path imports only the pieces its ranges reach (`wave_memory_reach.rs`); the wave
-//! model's `sync` imports the rest.
+//! freed and its pages cleared after settlement. Lanes import only the pieces they reach.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -45,16 +43,18 @@ pub(super) struct WaveMemory {
     complete: bool,
     /// By guest address: bytes, host pointer, and the import.
     pieces: BTreeMap<u64, Entry>,
-    /// Pieces over grid boundaries, for lane ranges (`wave_memory_straddle.rs`).
     straddles: BTreeMap<u64, Entry>,
+    crossings: super::wave_crossings::Observer,
     table: Option<Table>,
     /// This process's views of the sections; last, so the pieces in them are freed first.
     views: WaveViews,
 }
 
 impl WaveMemory {
-    /// Refused by name on a device without `guest_addresses`.
-    pub fn create(context: Arc<Context>) -> Result<Self, Error> {
+    pub fn create(
+        context: Arc<Context>,
+        crossings: super::wave_crossings::Observer,
+    ) -> Result<Self, Error> {
         if !context.supported.guest_addresses {
             let reason = "the wave model reads guest memory by address, and the device can't \
                           (VK_EXT_external_memory_host and bufferDeviceAddress)";
@@ -69,13 +69,12 @@ impl WaveMemory {
             complete: false,
             pieces: BTreeMap::new(),
             straddles: BTreeMap::new(),
+            crossings,
             table: None,
             views: WaveViews::default(),
         })
     }
 
-    /// The pieces the runs in `present` cut into: guest address, bytes, this process's
-    /// pointer (in the view kept of the run's section).
     fn wanted(
         &mut self,
         sections: &dyn GuestSections,
@@ -109,8 +108,7 @@ impl WaveMemory {
         Ok(table.handle())
     }
 
-    /// The imported buffer that holds `bytes` of guest memory at `address`, and the offset in
-    /// it; `None` when no one piece holds them all.
+    /// A single imported buffer and offset covering the whole range.
     pub fn locate(&self, address: u64, bytes: u64) -> Option<(vk::Buffer, u64)> {
         let (start, entry) = self.pieces.range(..=address).next_back()?;
         let offset = address - start;
@@ -170,6 +168,7 @@ impl WaveMemory {
             settle()?;
             // The memory there may be another mapping now: no import made before is reused.
             forget_shared();
+            self.crossings.with(|t| t.unmapped());
             self.straddles.clear();
         }
         for at in moved {

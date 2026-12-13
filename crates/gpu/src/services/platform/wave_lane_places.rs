@@ -131,11 +131,11 @@ impl WaveRunner {
         copy_plan_for(run.ranges, &fits, local && !in_place_asked(), groups)
     }
 
-    /// Finish imports before locking the stream.
+    /// Import outside the stream lock. Eviction checks for outstanding work under it.
     pub(super) fn straddles(&mut self, run: &LaneDispatch<'_>) {
         for range in run.ranges {
             let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
-            if let Err(error) = self.memory.straddle(range.address, bytes) {
+            if let Err(error) = self.memory.straddle(range.address, bytes, &self.flight) {
                 straddle_refused(&error);
             }
         }

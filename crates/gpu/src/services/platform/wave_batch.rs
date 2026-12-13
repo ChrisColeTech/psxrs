@@ -44,14 +44,16 @@ impl WaveRunner {
             return Err(Error::Unsupported(text.into()));
         }
         let mut held = flight.lock();
-        if held.is_none() {
-            *held = Some(WaveStream::create(&context)?);
-        }
+        let stream = match held.as_ref() {
+            Some(stream) => stream,
+            None => held.insert(WaveStream::create(&context)?),
+        };
+        let crossings = stream.crossings.clone();
         drop(held);
         // Without a bank, no workers and no store: each pipeline is made at its dispatch.
         let none = || WaveBank::new(&context, Arc::new(WorkerPool::new(0, "")), None);
         Ok(Self {
-            memory: WaveMemory::create(Arc::clone(&context))?,
+            memory: WaveMemory::create(Arc::clone(&context), crossings)?,
             pipelines: HashMap::new(),
             described: HashMap::new(),
             used: HashMap::new(),

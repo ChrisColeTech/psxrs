@@ -56,6 +56,10 @@ class QuietRun(Watch, play_steps.Run):
         print('%s %7.1f %s' % (time.strftime('%H:%M:%S'), self.now(), text), flush=True)
         self.note(say=text)
 
+    def status(self, timeout):
+        reply = self.control('status', timeout)
+        return dict(line.split(' ', 1) for line in (reply or '').splitlines() if ' ' in line)
+
     def check(self):
         if self.now() >= self.limit:
             if self.mute:
@@ -68,8 +72,7 @@ class QuietRun(Watch, play_steps.Run):
         if quiet_play.foreground()[1] == self.process.pid and not self.front_seen:
             self.front_seen = True
             self.say('our window was activated (in front): information only')
-        reply = self.control('status', min(2, max(0, self.limit - self.now())))
-        status = dict(line.split(' ', 1) for line in (reply or '').splitlines() if ' ' in line)
+        status = self.status(min(2, max(0, self.limit - self.now())))
         if self.now() >= self.limit:
             # A status asked for just before the limit gets almost no time to answer: only a
             # player that had already stopped answering fails the run (f3-reads, 2026-12-04).
@@ -126,7 +129,14 @@ class QuietRun(Watch, play_steps.Run):
         """A pipe capture in the run's own captures folder, for the contact sheets. None is
         asked for in the run's last second, and one whose reply the time limit cut off is not
         taken: both end the run at its time limit instead of failing it (F4 runs, 2026-12-04)."""
-        if self.limit - self.now() < CAPTURE_MARGIN:
+        now = self.now()
+        if self.guard and not self.cleaning and self.limit - now >= CAPTURE_MARGIN:
+            # Same command thread as the shot. The watchdog keeps running during both calls.
+            budget = self.guard.capture_poll(now)
+            if budget is not None:
+                self.frames = int(self.status(budget)['frame'])
+                now = self.now()
+        if self.limit - now < CAPTURE_MARGIN:
             self.note(capture_skipped=name, why='the last second of the run')
             raise End('the time limit')
         self.shots += 1

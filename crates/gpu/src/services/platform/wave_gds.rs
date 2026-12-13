@@ -81,6 +81,7 @@ impl WaveRunner {
                 // SAFETY: as above; the import is live until the run retires, the ranges are
                 // inside their buffers, and those are two buffers.
                 unsafe { device.cmd_copy_buffer(command, import, gds, &copy(at, offset, bytes)) };
+                stream.used_import(import, source, bytes);
                 stream.writes.read(Some((source, bytes)));
             }
             (
@@ -93,6 +94,7 @@ impl WaveRunner {
             ) => {
                 // SAFETY: as for a copy in.
                 unsafe { device.cmd_copy_buffer(command, gds, import, &copy(offset, at, bytes)) };
+                stream.used_import(import, target, bytes);
                 stream.writes.queue(target, bytes, None);
                 if crate::services::write_watch::watched().is_some() {
                     let what = format!("a device DMA copy from GDS {offset:#x}");

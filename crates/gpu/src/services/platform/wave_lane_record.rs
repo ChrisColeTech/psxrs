@@ -127,6 +127,13 @@ impl WaveRunner {
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[]);
             device.cmd_dispatch(command, x, y, z);
         }
+        if stream.crossings.enabled() {
+            for (range, place) in run.ranges.iter().zip(places) {
+                if let Place::Direct { buffer, .. } = place {
+                    stream.used_import(*buffer, range.address, range.bytes);
+                }
+            }
+        }
         if probe::enabled() {
             probe::lane(
                 command,

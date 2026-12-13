@@ -46,7 +46,7 @@ fn prepare_watch_real_queries_reuse_capacity_and_keep_edge_writes() {
 fn prepare_watch_oversized_report_is_complete_and_does_not_replace_warm_storage() {
     let mut pages = Pages::default();
     let first = pages
-        .report(0, PAGE as usize, |written| {
+        .report(0, PAGE as usize, |_, written| {
             written.push(0);
             Ok(())
         })
@@ -54,7 +54,7 @@ fn prepare_watch_oversized_report_is_complete_and_does_not_replace_warm_storage(
     let storage = (pages.written.as_ptr(), pages.written.capacity());
     let count = WATCH_SCRATCH_BYTES / size_of::<u64>() + 1;
     let report = pages
-        .report(0, count * PAGE as usize, |written| {
+        .report(0, count * PAGE as usize, |_, written| {
             written.extend((0..count).map(|i| i as u64 * PAGE));
             Ok(())
         })
@@ -66,7 +66,7 @@ fn prepare_watch_oversized_report_is_complete_and_does_not_replace_warm_storage(
     let epoch = pages.epoch;
     assert!(
         pages
-            .report(0, PAGE as usize, |written| {
+            .report(0, PAGE as usize, |_, written| {
                 written.push(0);
                 Err("query failed".into())
             })

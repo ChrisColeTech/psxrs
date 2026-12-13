@@ -6,7 +6,6 @@
 //! single look would have seen is lost, and each look is answered for its own pages only.
 
 use std::ops::{Range, RangeInclusive};
-use std::sync::PoisonError;
 
 use os::watch::{Stamp, Watched};
 
@@ -72,11 +71,12 @@ impl Tracker {
         if self.off.load(std::sync::atomic::Ordering::Relaxed) {
             return answers;
         }
-        let valid = members(looks);
-        let before = self.layout();
         // Only input arithmetic moves out of the critical section. A destructive
         // query and its recording still run under the same lock for the whole draw.
-        let batch = groups(valid, WATCH_MERGE_GAP_PAGES);
+        let (before, batch) = os::watch::looks::time(os::watch::looks::Part::Group, || {
+            let valid = members(looks);
+            (self.layout(), groups(valid, WATCH_MERGE_GAP_PAGES))
+        });
         if super::gaps::on() {
             let own = batch.members.iter().map(|m| m.last - m.first + 1).sum();
             let queried = batch
@@ -86,7 +86,7 @@ impl Tracker {
                 .sum();
             super::gaps::batch(looks.len() as u64, own, queried);
         }
-        let mut recorded = self.pages.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut recorded = os::watch::looks::lock(&self.pages);
         // Another caller may have disabled tracking while we sorted or waited.
         if self.off.load(std::sync::atomic::Ordering::Relaxed) {
             return answers;
@@ -96,8 +96,8 @@ impl Tracker {
                 continue;
             }
             let size = (union.end() - union.start() + 1) * WATCH_PAGE;
-            let report = recorded.report(base, size as usize, |written| {
-                self.query(memory, base, union.clone(), written)
+            let report = recorded.report(base, size as usize, |state, written| {
+                self.query(state, memory, base, union.clone(), written)
             });
             let Ok(epoch) = report else {
                 self.off.store(true, std::sync::atomic::Ordering::Relaxed);

@@ -12,6 +12,10 @@ use crate::services::flushes::Flush;
 use crate::services::platform::wave_retire_causes::{self as diag, Observe, Scope};
 use crate::services::platform::wave_status::{status_flags, written_pages};
 
+#[path = "wave_stream_owners.rs"]
+mod owners;
+pub(super) use owners::busy;
+
 /// `PSXRS_DIAG_WRITE_PLANS=1`: each dispatch is retired alone, and the pages it wrote that its
 /// write plan didn't name are logged with its program (docs/waves/W3.md §7.2).
 pub(in crate::services::platform) fn checking() -> bool {
@@ -63,6 +67,8 @@ impl WaveStream {
         // Both direct and fallback retirements can clear status before reporting a fault.
         // A watch may turn the error into "unknown"; preserve it for checked publication.
         let result = self.retire_all(scope);
+        self.crossings
+            .with(|t| t.retirement(self.stamp(), result.is_ok()));
         remember(&mut self.release_fault, result)
     }
 
@@ -109,7 +115,7 @@ impl WaveStream {
         let started = Instant::now();
         let result = self.sent[0].commands.wait_sent();
         sample.waited(started);
-        result?;
+        result.inspect_err(|_| self.crossings.with(|t| t.retirement(self.stamp(), false)))?;
         if let Some(timing) = self.sent[0].commands.take_timing() {
             let waited = started.elapsed();
             batch_times::add(Flush::WaveDispatches, Timing { waited, ..timing });
@@ -119,29 +125,28 @@ impl WaveStream {
 
     fn retire_now(&mut self, sample: &mut impl Observe) -> Result<Option<Duration>, Error> {
         let mut gpu: Option<Duration> = None;
-        // Oldest first; a run whose wait fails stays sent with those after it, never reused.
-        while !self.sent.is_empty() {
-            let run = &mut self.sent[0];
-            let started = Instant::now();
-            let waited = run.commands.wait_sent();
-            sample.waited(started);
-            let timing = run.commands.take_timing();
-            let waited = waited.map(|()| started.elapsed());
-            if let (Ok(waited), Some(timing)) = (&waited, timing) {
-                let time = Timing {
-                    waited: *waited,
-                    ..timing
-                };
-                batch_times::add(Flush::WaveDispatches, time);
-                gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
-            }
-            waited?;
-            let run = self.sent.remove(0);
-            self.spare.push(run);
-        }
-        // The GPU has finished the runs that name these views and uploads.
-        sample.cleanup();
-        self.pending.clear();
+        owners::drain(
+            &mut self.sent,
+            &mut self.spare,
+            &mut self.pending,
+            sample,
+            |run, sample| {
+                let started = Instant::now();
+                let waited = run.commands.wait_sent();
+                sample.waited(started);
+                let timing = run.commands.take_timing();
+                let waited = waited.map(|()| started.elapsed());
+                if let (Ok(waited), Some(timing)) = (&waited, timing) {
+                    let time = Timing {
+                        waited: *waited,
+                        ..timing
+                    };
+                    batch_times::add(Flush::WaveDispatches, time);
+                    gpu = Some(gpu.unwrap_or_default() + timing.gpu.unwrap_or_default());
+                }
+                waited.map(drop)
+            },
+        )?;
         self.retired += 1;
         let bytes = self.status.bytes();
         let mut written = written_pages(bytes).unwrap_or_else(|| self.imported.clone());
