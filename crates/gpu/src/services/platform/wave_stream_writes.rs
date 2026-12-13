@@ -50,6 +50,8 @@ pub(crate) struct Writes {
     lane: Spans,
     /// Some run may read any guest memory (a wave-model dispatch reads it by address).
     reads_any: bool,
+    /// Diagnostic provenance since the last full retirement: whole wave, range cap, or both.
+    read_origin: u8,
     /// What the runs read: a lane dispatch's bindings and a queued copy's source.
     reads: Spans,
     /// The labels and copies queued after the dispatches: a label's word with its range,
@@ -92,13 +94,34 @@ impl Writes {
 
     /// A range a run reads, or `None` for any memory.
     pub fn read(&mut self, range: Option<(u64, u64)>) {
+        self.record_read(range, super::super::release::enabled);
+    }
+
+    fn record_read(&mut self, range: Option<(u64, u64)>, diagnose: impl Fn() -> bool) {
         match range {
-            None => self.reads_any = true,
+            None => {
+                self.reads_any = true;
+                if diagnose() {
+                    self.read_origin |= 1;
+                }
+            }
             Some((at, bytes)) => self.reads.insert(at, bytes),
         }
         if self.reads.0.len() > MOST_RANGES {
             self.reads_any = true;
+            if diagnose() {
+                self.read_origin |= 2;
+            }
             self.reads = Spans::default();
+        }
+    }
+
+    pub(crate) fn read_origin(&self) -> &'static str {
+        match self.read_origin {
+            1 => "wave",
+            2 => "cap",
+            3 => "both",
+            _ => "bounded",
         }
     }
 

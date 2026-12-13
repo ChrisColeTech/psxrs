@@ -186,3 +186,319 @@ these straddle hold edges, not exact selector workloads.
    selector builds. Require repeatable improvement in guest and shown
    throughput and check p95/p99, faults and exit. WAIT-FL's displaced
    waits are a specific reason not to accept a smaller timer alone.
+
+## 23:30 follow-up plan — 0707d275
+
+Ledger follow-up. Static work only until lead releases the CPU slot.
+Under the existing retire switch classify ReleaseMem by raw data and
+interrupt selects (3 distinct), width/alignment, existing import coverage,
+deferred overlap and unbounded-read origin. Attach measured wait to the
+initiating class and observe subsequent dependencies, stating blind spots.
+No speculative mapping, landing, submission or changed ordering. Test
+decode, overlap, provenance, attribution and displacement boundaries.
+After explicit release: targeted GPU CPU gates, fmt, Clippy, style,
+release CLI and retained relink. Same strict 810 s plan command as above
+with `--label retire-release` once on 02. Recheck PIDs, health, movement,
+workload and complete buckets. Recommend a candidate only from measured
+coverage and dependency risk; otherwise use the larger alternate target.
+
+## 23:49 follow-up result — b39121f8, Windows CUSA00575 lift
+
+**Prototype a chain of ordered release words, not a single skipped
+settle.** All 1637.086 ms of neon ReleaseMem `wait_sent` met the
+observed candidate conditions. Every first predicted blocker was the
+next ReleaseMem, less than 1 ms after the original retirement. A rule
+accepting only interrupt 0 would cover **zero**. No policy change here.
+
+### What the new counters mean
+
+`PSXRS_DIAG_RETIRES=1` adds `diag release ns <unix_ms>|...` on the
+command thread, one line per nonempty 250 ms bucket. Each `|` group:
+
+1. Space-separated data select, interrupt select, bytes, guest address
+   mod 8, import, deferred, unbounded-read origin, follows, queued overlap.
+   `written` gives width; raw interrupt 3 is separate from 0 even though
+   `memory_release.rs` returns false for both. `mapped` requires the
+   full range in `WaveMemory::locate` with dword-aligned buffer offset,
+   including any existing straddle. No `reach`, import or map change.
+   `none` means no lookup; `missing` means no existing coverage.
+   `try_lock` on deferred entries before `dispatches_done` distinguishes
+   empty, apart, overlap and busy without landing or waiting. On actual
+   write hazards record `stream.follows()`, queued-range overlap and
+   `read(None)` (wave), range cap, both or bounded. Dashes/zeroes for
+   unsampled hazards do not establish that the stream was empty.
+2. Semicolon fields: cause; detail; next opcode; first draw/dispatch
+   before or at the predicted blocker; first target access; first
+   WaitRegMem outcome; blocker opcode; reason; gap bin. Gap from end
+   of measured retirement, **after** the actual wait, not GPU slack.
+3. Last field: releases, retirement calls, wait calls, actual wait ns,
+   packet and work counts through first blocker or end of observation.
+   Charge to the initiating retirement completion (last if multiple;
+   none multiple here), else packet end. Delayed output, never add to
+   `diag retire ns`: same `Sample.wait`, checked against the old rows.
+
+Observe through the next release's own operation, then replace the
+previous record. Only detached address metadata survives, not buffers
+or proofs. An opt-in `DeviceWrites` wrapper forwards each call once;
+on this command thread only, compare later host accesses with the
+released bytes and retired `Writes::reaches`. Also observe the actual
+in-order wait decision and next nonempty full retirement. A met wait
+is a use, not a forced flush. This is a prediction under the old
+hazards. No observation of raw guest CPU polls, other threads' accesses
+or arbitrary shader addresses. Dispatch counts are packet opportunities,
+not proof of useful overlap. Aggregation cannot link successive
+releases into exact chains or determine their counterfactual duration.
+
+### Gates and retained build
+
+After explicit CPU release. Bytecode off throughout; CPU-only, no
+Vulkan flag. All gates exit 0. `cargo fmt -p gpu` 75548/75024,
+`cargo fmt -p gpu --check` 58856 (120 s). 600 s gates:
+
+- `cargo test --locked -p gpu --lib --quiet -- wave_release
+  wave_retire_causes wave_stream wave_flight executor::deferred
+  executor::wait_order executor::written executor::memory::release
+  executor::lander` 74396 → 72120, 42 pass. Final with
+  `PSXRS_DIAG_RETIRES=1` and `executor::operation` replacing
+  `executor::memory::release` 69724 → 13648, 48 pass. Device-gated
+  bodies skipped. Tests new, no prior red run: actual executor writes
+  once for interrupt 0–3 and raises events for 1/2 only; deferred
+  overlap, busy and no landing; disjoint cap vs wave vs both; exact
+  width, offset, zero and overflow; high-word met wait vs flush;
+  first shadow match, error forwarding and delayed bucket accounting.
+- `cargo clippy --locked -p gpu --all-targets -- -D warnings`
+  49420 → 69516 and 72384 → 75584. `cargo test --locked -p cli
+  --test style --quiet` 70920 → 65860 and 32928 → 61548, 2 pass each.
+  Staged diff check clean.
+- `cargo build --release -p cli --locked` 13124 → 68936 (1800 s),
+  `target/release/psxrs-build.exe relink --outdir target/packages/fl60
+  -o FirstLight --machine` 21912 → 5824 (900 s). Prior DD1DFC66… host
+  saved as `target/fl60-retire-causes.exe`, 6310 module bins, pipeline
+  cache unchanged by relink. CLI = host. Host, unchanged image, manifest
+  checked against run and after exit, then pre-play pipeline cache:
+
+      FF0610F6AC2CA12B51AF9BEF1CFF5C09E7F9E638F08FFC891B1FA6E1D9C8B7F4
+      F3BB72D892BA70E38F847D5122D24C1A48B864B998FA646F427659750889C560
+      10EAC75EDE950663B3A8C9F2B9F4CE5656B37F63055A1BDB6AC4BF809FE0720A
+      12A7320F8F40D70D6BB255A4E467D89C51F3848DB119113EF3440C2AD4AB27E8
+
+### 23:40:40 `build/play/20261212-234040-retire-release`
+
+One `PSXRS_FL60_SUPERVISE=1 py scripts/play.py fl60-watch --source
+target/packages/fl60/FirstLight_data --exe target/packages/fl60/FirstLight.exe
+--bus 02 --seconds 720 --env PSXRS_DIAG_RETIRES=1 --label retire-release`
+(810 s). First missed deadline supervision, frames ahead off, no discovery.
+Bus 02 verified by log and nvidia-smi +1.4 s, existing Chrome load,
+CPU 7/17.4/24% low/mean/high. pwsh 73176 → py 68748 → Python 74628 →
+FirstLight 34108 → lift-image 73180 and conhost 73864. PrintWindow
+74996/75116/67996 HWND 29623824 owned by 34108. 406.3 s, 58/58,
+32 captures, quit. Harness/player/lift 0, no runtime faults, reported
+leaks or cleanup errors. F6 7510/0. Detached +39 ms, destroyed +132 ms.
+All owned run PIDs gone; 02 idle 67 MiB, both controllers code 0, no
+new System 153/4101. `player.out.txt`, `report.json` SHA256:
+
+    19A928ABB096944742F2620C7425D630B443B83877CA121F62802D0BCAD21719
+    74D1152AEEF6BD903D792564E2A14B2B97DF15997B4AB3A942495FEE0AE78AEB
+
+Offline `py -c` review using local fl60-review.py retire glob 66852,
+`py -` bucket and class checks 72596/72452, 30 s each, 0. 337 validated
+wave records, 337 built at boot, one 0.3 ms create +34.716 s; no new
+pairs or selector builds. `legs.jpg` including owned windows: later
+prompt than prior run (transition 024–025, move 026–028), translation
+past booth 029, Circle 030, green rack and ESCAPE DOCKS 031–032.
+Right stick neutral; LUp 362.83–374.82, Circle+LUp 386.02–398.01,
+both released. Diagnostic only, not a matched speed arm.
+
+| Hold | seconds 2–11 | guest n/FPS | p50/p95/p99 ms | shown n/s/FPS |
+|---|---|---|---|---|
+| Walk |364.88–373.88|148/16.49|61.70/66.57/80.00|118/7.1/16.62|
+| Neon |388.08–397.08|69/7.80|118.54/212.23/282.26|54/7.1/7.61|
+
+Same complete-bucket method, spawn Unix 1797136840.5510924 s, frame
+origin 1797136841640 ms. Adjacent 361.40–371.41 and 391.43–401.44 s
+groups: 3406/4301 draws and 233/490 dispatches per flip, not selectors.
+
+| Hold | [a,b) Unix ms | flip ends | reads / read looks / programs / batch waits ms per flip | descriptor MB |
+|---|---|---:|---|---:|
+| Walk |1797137205500–1797137214250|145|28.22/19.70/24.75/5.69|1.597|
+| Neon |1797137228750–1797137237500|68|38.56/25.37/37.78/9.42|2.211|
+
+All 81,111 releases select 1, interrupt 3, dword at address mod 8 = 0.
+Only 200 retired: 197 wave reads-any (2424.1153 ms) and three bounded
+read overlaps (0.5298 ms). All 200 mapped, deferred empty, follows true,
+no queued overlap. No range cap. Calls/`wait_sent` counts/ns reconcile
+with ReleaseMem retirement rows per bucket and globally (200/2153/
+2424645100); zero retirement errors.
+
+- Walk: **0/1063** releases retired. Looks 290 calls, 92.588 ms wait;
+  oldest 20 calls, 0.039 ms wait. Keep the read-looks target.
+- Neon: **100/1855** releases retired. All direct, host write, wave
+  `read(None)`, 958 waits, **1637.0857 ms = 24.075 ms/flip**, in 34/35
+  buckets. Separate cleanup 21.283 ms, notify 20.455, other 0.240.
+  Looks 68 calls, 1.008 ms wait; oldest 99 calls, 0.142 ms wait.
+  Neither of these is included in the release table.
+
+| Next opcode and observation | releases | waits | wait ms | share | first predicted blocker / gap |
+|---|---:|---:|---:|---:|---|
+| ReleaseMem, no intervening work |37|505|755.1854|46.1%|ReleaseMem <100 µs|
+| WaitRegMem target met, DispatchDirect |30|79|134.6257|8.2%|ReleaseMem <100 µs|
+| WaitRegMem target met, DispatchDirect |33|374|747.2746|45.6%|ReleaseMem 100–999 µs|
+
+All 100 first matches were another host store against the old
+reads-any set, not a reread of the released bytes requiring a flush.
+The 63 met-wait paths had 1197 packets through the blocker, exactly
+one work packet each. Their 881.9003 ms is 53.9% of release wait.
+Neither a met compare after today's host write nor mapped coverage
+proves that an asynchronous implementation is safe or faster.
+
+### Recommended next change
+
+1. Prototype **select 1, interrupt 3** only for this measured PS4 path.
+   Validate all six words, guest write access, generation, dword and
+   existing single-buffer coverage. Narrow to a live dispatch chain
+   with the measured hazard, including its next eligible word even
+   without another dispatch; do not queue the 1755 no-wait packets
+   indiscriminately. Recheck under the flight guard. Reject ambiguous
+   overlaps or missing proofs before recording. Never clear reads-any.
+2. Keep `reads_done`, older deferred landing and live draw protections.
+   Use the ordered word machinery (`QueuedWrite::Word`, `WaveRunner::label`)
+   with a locate-only entry, transfer barriers, queued range and exact
+   `guest_wrote` invalidation. Preserve the release submission boundary:
+   record **before** `dispatches_done`, then send even when no work
+   follows. A successful queued-write early return in `operation.rs`
+   currently omits both that send and ReleaseMem invalidation. Do not
+   just extend `memory::queued_write`. Preserve queue order for consecutive
+   transfers, `to_host`, retained resources, status errors and completion
+   for CPU polling. Propagate failure after recording, never replay.
+3. `wait_order::met_in_order` already accepts `InOrder::Memory` plus a
+   known queued word. Prove masked target matches, later overwrites,
+   unknown or deferred conflicts and failed compares go through the
+   correct path. Test two releases back-to-back and release → met wait
+   → dispatch → release, same/different addresses, immediate host poll,
+   prior shader reader, label overlap, generation change, errors and
+   all fallback forms. Require real device readback with sentinels.
+4. New grant: measure actual chain coverage, next full retire location,
+   wait flushes, oldest pressure (16 runs), handoffs, bind/batch waits,
+   status/visibility, movement and health. Reject displaced waits or
+   regressions even if the ReleaseMem counter vanishes. Only then use
+   matched diagnostic-off speed arms. No measured saving claimed here.
+
+## 23:52 ordered prototype plan — 17b22b6d
+
+Exclusive CPU slot. First establish packet semantics, control, writable
+live destination and lifetime through completion. Only with those proofs
+implement `PSXRS_QUEUE_RELEASE=1`, retaining deferred and live protections,
+barriers, prompt submission, watch and guest notifications. No hazard
+relaxation or replay. Test consecutive and dispatch-separated words,
+masked waits, competing writes, fallback and failure; fmt/Clippy/style.
+No compute_lane*, compute_state or wave_bank edits.
+
+Ledger 43–52: one 600 s bus 02 `ordered_release_device` only after
+CPU checks; require real prior read, CPU poll and sentinel readback.
+Only if safe and green clear fixture environment, rebuild and relink,
+then one strict 810 s bus 02 `retire-queued` lift diagnostic. Verify
+movement, workload, displaced waits, PIDs and health. If proof fails,
+stop the GPU path and pursue the next safe CPU lever.
+
+### 23:54 proof gate — no guest write authority in the assigned path
+
+`GuestAccess` provides read/write, watch, sections and queue_pending,
+but no non-mutating write authorization. `GuestSections` supplies a
+generation, views and duplicate handles, not guest protections. Windows
+`lift_protocol/guest_access.rs::write` checks `inside` and, for the
+mirror, `guest_track::allowed(..., Protections::WRITE)` separately from
+the view. `protect.rs` changes protections after settling; this does not
+require replacing a view. A writable imported handle, same generation
+and successful read thus cannot prove permission. A zero-length write
+returns before `allowed`; a same-value store is a real conflicting write.
+The prior classification established coverage only. No eligibility claim
+for any of its 100 waited packets. Do not consume the fixture or play
+grant on a path that cannot establish this precondition.
+
+CPU-only fallback plan: pin the refusal with an executor test. For
+the 19.70/25.37 ms read-looks target, benchmark `watch_many::forward`
+with 12/20 looks and mixed refusals; avoid copying all-allowed batches.
+Keep a single ordered evaluation of each side-effecting predicate,
+one inner call even on empty input, answer normalization and refusal
+positions. Check both users and the prior device/deferred ordering gates.
+
+**Semantics:** reference-matched, not console-measured. Upstream
+`shadps4-emu/shadPS4` `3ab91d2b1ccca473e2c5be19e104382b6f318582`
+`src/video_core/amdgpu/pm4_cmds.h` 328/339, 910–995: select 1
+stores the low dword; 3 is DataAfterWriteConfirm without interrupt.
+The older local fork `bd9aa7ec` 336/963–966 instead signals IRQ
+for its undocumented 3. The newer upstream matches this executor.
+That resolves the modeled store/event, not authorization or the
+visibility of an asynchronous transfer to an unsynchronized CPU poll.
+
+`cargo test --locked -p gpu --lib release_permission -- --nocapture`
+57304 → 75772, 600 s, exit 0, one new test passed without Vulkan.
+Real Windows pagefile section, modeled guest protections: same readable
+word, serial and generation, same six-word select 1 interrupt 3 packet.
+Read-only refuses before notification; once writable, 7 becomes 99,
+neighbor stays 7, one exact guest_wrote, no IRQ. No pre-change red run.
+This demonstrates why a GPU-only check cannot discriminate. A future
+handoff needs a default-deny capability from `GuestAccess` and the
+Windows lift owner covering this word's guest rights, view identity
+and validity through completion, including protection/unmap races.
+Do not infer that the actual game's words were read-only.
+
+### 00:01 Dec 13 — CPU fallback e1b98ad7
+
+`530f9907` permission regression, `2ab61143` explicit fixture errors.
+`e1b98ad7` changes `services/watch_many.rs::forward`, used by
+`executor/deferred.rs` and `gfx10/checked.rs`. The check can land
+pending writes. Stop the initial scan at the first refusal; if none,
+pass the original slice to the backing watch and reuse its answer
+vector. Resize to the requested length (unknown padding or truncate).
+Otherwise copy the accepted prefix, record that refusal, check only
+the suffix, gather and scatter in order. No cached answers or merged
+draws. No changes to watch epochs, hazard policy or guest memory.
+
+`PYTHONDONTWRITEBYTECODE=1`, no PSXRS switches; CPU only. Intel Core
+Ultra 9 285K load snapshots 4/2% at benchmark command starts. One
+heavy gate at a time, 600 s outer except fmt 120 s. Commands exit 0
+unless noted. `cargo test --locked --release -p gpu --lib
+watch_forward_cost -- --ignored --nocapture --test-threads=1`
+63740 → 67908 baseline and 58976 → 66336 changed. Median of nine
+50,000-batch samples per cell, ns/batch. Includes a fresh answer
+vector and synthetic predicate, no OS query, contention or actual
+device. Mixed refuses one rotating position (all refused at size 1).
+
+| Looks | All allowed before / after | Mixed before / after |
+|---:|---:|---:|
+|1|141 / 48|74 / 74|
+|4|165 / 49|161 / 166|
+|12|319 / 53|318 / 229|
+|20|433 / 58|434 / 292|
+|32|542 / 64|541 / 390|
+
+All-allowed 12/20 saves 266/375 ns per batch here. Mixed four is
+5 ns worse. The fraction of real all-allowed batches and the share
+of read-looks time spent forwarding are unknown. No FPS inference.
+
+- Before: `cargo test --locked --release -p gpu --lib watch_forward::
+  -- --test-threads=1` 28988 → 73180 exit 101 as intended: original
+  slice identity failed. Every refusal mask for lengths 0–6, duplicates,
+  exact/short/long answers, ordered checks and one backing call passed.
+- After: `cargo test --locked --release -p gpu --lib --quiet`
+  74016 → 72388, 791 pass, 3 ignored. Includes both forwarding tests.
+  Vulkan-gated bodies skipped. This builds only a CPU test executable.
+- `cargo fmt -p gpu` 61516/66820/71452, check 58612 initially
+  flagged a line wrap, formatted 74248; final fmt and `--check` 73600.
+  `cargo clippy --locked -p gpu --all-targets -- -D warnings`
+  8356 → 69604 first rejected unwrap/panic in mock trait methods;
+  after explicit errors 60988 → 70400 clean.
+- Final `cargo test --locked -p gpu --lib --quiet -- release_permission
+  watch_many gfx10::checked executor::deferred executor::wait_order
+  executor::operation` 73848 → 61792, 27 pass, benchmark ignored.
+  `cargo test --locked -p cli --test style --quiet` 27432 → 62336,
+  2 pass. Staged diff check clean.
+
+No queued-release implementation enabled or delivered. Both GPU grants
+unused. No CLI release rebuild or relink. Retained host FF0610F6…,
+image F3BB72D8…, manifest 10EAC75E… match the full hashes above.
+Next: coordinate the OS/lift capability and a completion proof before
+reopening the device path. In particular, raw host polling must not
+observe a success word ahead of prior writes or a failed status check;
+`locate` plus a queue barrier alone does not establish that contract.

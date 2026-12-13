@@ -13,6 +13,11 @@ use crate::model::Error;
 impl WaveRunner {
     /// Sends the open run, waiting for nothing.
     pub fn send(&mut self) -> Result<(), Error> {
+        if super::super::release::enabled() {
+            super::super::release::locate(|at, bytes| {
+                self.memory.locate(at, bytes).map(|(_, offset)| offset)
+            });
+        }
         self.flight.send()
     }
 

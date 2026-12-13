@@ -15,6 +15,14 @@ use crate::constants::opcodes::END_OF_PIPE_EVENT;
 use crate::model::Error;
 
 impl<'a> Ordered<'a> {
+    pub(in crate::services::executor) fn deferred_at(
+        &self,
+        address: u64,
+        bytes: u64,
+    ) -> &'static str {
+        self.queue.snapshot(address, bytes)
+    }
+
     #[cfg(test)]
     pub fn new(memory: &'a dyn GuestAccess) -> Self {
         Self::carrying(memory, Pending::default())
@@ -32,6 +40,11 @@ impl<'a> Ordered<'a> {
 
     /// With the device work in flight that the host's reads and writes wait for (W3).
     pub fn waiting_for(mut self, device: Option<Arc<dyn DeviceWrites>>) -> Self {
+        let device = if crate::services::platform::release::enabled() {
+            device.map(crate::services::platform::release::observed)
+        } else {
+            device
+        };
         self.queue.waiting_for(device.clone());
         self.device = device;
         self

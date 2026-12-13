@@ -1,6 +1,24 @@
 use super::Writes;
 
 #[test]
+fn unbounded_reads_distinguish_wave_from_disjoint_range_overflow() {
+    let mut writes = Writes::default();
+    let mut wave = Writes::default();
+    wave.record_read(None, || true);
+    assert_eq!(wave.read_origin(), "wave");
+    for i in 0..super::MOST_RANGES as u64 {
+        writes.record_read(Some((i * 8, 4)), || true);
+    }
+    assert_eq!(writes.read_origin(), "bounded");
+    assert_eq!(writes.reaches(4, 4, true), None);
+    writes.record_read(Some((0x100000, 4)), || true);
+    assert_eq!(writes.read_origin(), "cap");
+    assert_eq!(writes.reaches(4, 4, true), wave.reaches(4, 4, true));
+    writes.record_read(None, || true);
+    assert_eq!(writes.read_origin(), "both");
+}
+
+#[test]
 fn a_read_touches_only_the_ranges_the_runs_may_write() {
     let mut writes = Writes::default();
     writes.add(Some(&[(0x1000, 0x100), (0x4000, 0)]));

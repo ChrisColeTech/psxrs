@@ -33,6 +33,8 @@ mod pipeline_cache;
 mod present;
 mod present_support;
 mod queue;
+#[path = "wave_release.rs"]
+pub(crate) mod release;
 mod render;
 mod resources;
 mod state;
@@ -77,6 +79,10 @@ pub(crate) use wave_run::{LaneDispatch, LaneRan, LaneRange, WaveDispatch, WaveIm
 // The tests' own guest memory.
 #[cfg(test)]
 mod owned_words;
+
+#[cfg(all(test, windows))]
+#[path = "tests/release_permission.rs"]
+mod release_permission;
 
 #[cfg(test)]
 #[path = "render/tests/lane_stencil.rs"]

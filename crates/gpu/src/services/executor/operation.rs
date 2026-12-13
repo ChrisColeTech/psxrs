@@ -4,6 +4,7 @@ use super::{Executor, Ordered, Renderer, memory, needs_draws_done, transfers};
 use crate::constants::opcodes::*;
 use crate::formats::pm4;
 use crate::model::Error;
+use crate::services::platform::release;
 use os::GraphicsEvent;
 
 #[cfg(test)]
@@ -47,9 +48,19 @@ impl Executor {
         }
         if opcode == WAIT_REGISTER_OR_MEMORY {
             let queued = |address| renderer.queued_word(address);
-            if super::wait_order::met_in_order(body, memory, queued)? {
+            let met = super::wait_order::met_in_order(body, memory, queued)?;
+            if release::enabled() {
+                release::wait(body, met);
+            }
+            if met {
                 return Ok(());
             }
+        }
+        if opcode == RELEASE_MEMORY
+            && release::enabled()
+            && let Some((address, bytes)) = written(opcode, body)
+        {
+            release::begin(body[1], address, bytes, memory.deferred_at(address, bytes));
         }
         if !matches!(opcode, DISPATCH_DIRECT | NOP) && registers.is_none() {
             renderer.dispatches_done()?;

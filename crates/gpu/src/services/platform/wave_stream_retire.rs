@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{WaveStream, Writes};
+use super::WaveStream;
 use crate::model::Error;
 use crate::services::batch_times::{self, Timing};
 use crate::services::flushes::Flush;
@@ -125,7 +125,7 @@ impl WaveStream {
         let flags = status_flags(bytes);
         let runs = std::mem::take(&mut self.runs);
         self.status.bytes_mut().fill(0);
-        self.writes = Writes::default();
+        sample.clear_writes(&mut self.writes);
         flags.map_err(|error| match runs {
             0 | 1 => error,
             _ => Error::Unsupported(format!("one of {runs} dispatches run together: {error}")),

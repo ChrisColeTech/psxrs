@@ -28,6 +28,7 @@ thread_local! {
 /// and made the counted walk unlike the uncounted one (`docs/waves/WAIT-FL.md`).
 pub(crate) fn because_packet(opcode: Option<u8>) {
     if wanted() {
+        super::release::packet(opcode);
         if opcode.is_none() {
             clear();
         }
@@ -36,7 +37,7 @@ pub(crate) fn because_packet(opcode: Option<u8>) {
 }
 
 /// The packet's name, from a table of every opcode's made on first use.
-fn packet_name(opcode: u8) -> &'static str {
+pub(super) fn packet_name(opcode: u8) -> &'static str {
     static NAMES: OnceLock<Vec<&'static str>> = OnceLock::new();
     let names = NAMES.get_or_init(|| {
         let name = |opcode| crate::formats::pm4::opcode_name(opcode).unwrap_or("a packet");
@@ -93,6 +94,9 @@ fn take() -> Names {
 
 /// The normal path specializes to no extra clocks or counters inside the wait loop.
 pub(super) trait Observe {
+    fn clear_writes(&mut self, writes: &mut super::wave_stream::Writes) {
+        *writes = super::wave_stream::Writes::default();
+    }
     fn waited(&mut self, _: Instant) {}
     fn cleanup(&mut self) {}
     fn notify(&mut self, work: impl FnOnce()) {
