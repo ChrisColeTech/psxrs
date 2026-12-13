@@ -204,6 +204,26 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-CLOCK-STOP cold run closed**: fresh build 96887 exit 0, observer
+97276 exit 0, harness 97277 exit 1 solely on 14 restart warnings, player
+97278 exit 0. 136 steps, 88 captures, G40 passed. Quit to shell close 0.25 s
+at an import boundary; not evidence of a live clock cancellation.
+
+**Warm verification**: same agent, one M2 Ultra lift run with retained store,
+720 s + 60 s cleanup, harness, player, bounded observer. Same lock, load,
+hash, PID, conditional sample and recovery rules as cold. Stop on hang,
+device loss, reset or freeze. Verify socket quit and exits, no relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-clock-stop-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-CLOCK-STOP live verification:** CPU gates closed (9484 passed,
 43 ignored). Same agent, fresh isolated package, existing packages preserved.
 One CPU build (1800 s), read-only CUSA00575 + patch. Only after verifying

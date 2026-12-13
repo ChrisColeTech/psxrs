@@ -175,3 +175,185 @@ progress; preserve fault evidence. Require socket quit, worker detach,
 host-requested guest end or normal return, backend status 0, runtime
 join, front acknowledgement, shell close, player exit 0 and Mac G40.
 Report harness warnings independently. No timeout extension or retry.
+
+## Granted live verification — `8e16722f`, 2026-12-13
+
+**Clean lift shutdown and Mac G40 true.** One fresh build and one cold
+`flmac-ramp` using the two commands above exactly (docs/14:207–226).
+136/136 steps, 88/88 in-process PNGs, player exit 0. Harness exit 1
+solely for 14 primitive-restart warnings. The linked poll is present,
+but the terminal guest PC names a mutex import. This is not proof that
+main took the new poll, nor a matched replay of the previous timeout.
+
+### Build and pre-launch gate
+
+* `target/FirstLightClock` absent, `target` inside the worktree, 294 GiB
+  available. CPU build 96887, 1800 s bound, load 3.29/5.48/5.43,
+  `@result ok target/FirstLightClock/FirstLightClock.app`, exit 0 in
+  370.964 s. 46,786 functions, 2,665,208 instructions, 116 chunks,
+  **117/117 objects compiled, zero hits**, five frames-ahead hooks.
+* `target/FirstLightClock/FirstLightClock_data/manifest.json`: lift,
+  arm64, protocol/code 3/3, CUSA00575, source
+  `/Users/chris/games/inFAMOUS-First-Light/CUSA00575`, patch
+  `/Users/chris/games/inFAMOUS-First-Light/CUSA00575-patch`. Source,
+  patch, title, modules, runtime modules and runtime match the existing
+  manifest. Build output, both manifest image hashes and independent
+  SHA-256 agree; image 315,899,312 bytes. Independent pre/post hashes:
+
+| Artifact | SHA-256 |
+|---|---|
+| Release host and packaged `psxrs-lift-run` | `7b41e3373af9bb7b7921e8a36b32c3c3f4a022ce1c38de66112fe3c639cd0696` |
+| `psxrs_cpu.h` | `3fd211e335e353f5751767b76b9a621de38a24186bca0080151a04f5c4f9ed63` |
+| `lift-image.dylib` | `9d43da74752a1c867e1446fcbd389c69d6f562700eda6a69723f5d904e1720d0` |
+| Manifest | `f91cd39a95acb825dfdac092413a9fe50e90616cb7b6b688234dcb759f428d45` |
+
+`target/FirstLight/FirstLight_data` original manifest `32b39fd7…`,
+image `6c67e49c…` and cache `c13f1665…` hashes unchanged. No existing
+package or store was used as a build destination or cache seed.
+
+**Linked instruction check before launch.** `nm -n`, `xcrun dyld_info
+-exports`, Mach-O segment inspection and `xcrun llvm-objdump -d` on
+the new image (unslid virtual addresses). Exported `_lx_runner_run`,
+`_lx_hook`, `_lx_runner_lifecycle_v2` (little-endian 2 at `__TEXT`
+offset `0x125d1c70`), `_lx_request_stop_v2` and `_lx_clock_end`.
+
+* `_lx_request_stop_v2` at `0x12594620` materializes `0x1260c000 +
+  0x9d8` (local `_lifecycle_fault`), sets w9 to 1 and executes
+  `stlr w9,[x8]` at `0x1259462c`.
+* The sampled guest function is now `_f_14060bb40` at `0x8c465e4`
+  (`generated/chunk_00055.c:18858,18892,18899–18905`). The initial
+  clock read checks the word at `0x8c46a00`. More importantly the
+  **repeated** loop loads the same address into x20 at `0x8c46d88–d8c`.
+  On continuing past the comparison at `0x8c46e14`, `ldapr w8,[x20]`
+  at `0x8c46e18` reloads it; zero branches back to `0x8c46d94` to call
+  `_lx_tsc`. Nonzero calls `_lx_clock_end` at `0x8c46e24` and the
+  positive answer goes to the return epilogue `0x8c46fac–fc8`.
+  Followed both branch islands `0xf836798/7a0` to `0x12594634` and
+  `0x125968e4` respectively. The load was not hoisted out of the loop.
+
+### Ownership and observer
+
+`build/play/20261213-023930-flmac-clock-stop`. Observer 97276 exit 0,
+harness 97277 exit 1, player 97278 exit 0; checked child relationship
+and executable. Launch load 4.81/6.77/6.41, WindowServer, Terminal,
+screen sharing and OpenCode active. Harness load 18–38%, 32/34/34/33%
+at +345.5/355.7/365.7/376.4 s. M2 Ultra, patched MoltenVK 1.4.2 psxrs
+(`player.out.txt:354`), ICD SHA-256 `ca22418e…`, dylib `4b720b6d…`.
+No inherited VK or PSXRS overrides. `run.json` confirms host, package,
+hashes, scenario and diagnostics. Ordinary history.
+
+720 s + 60 s cleanup. Atomic lock acquired, no cache directory before
+spawn. FLMAC-CAPTURE external observer separated complete status replies,
+control IDs/ticks, CSV/metrics progress, verified new graphics keys and
+timestamped dispatch completions. Checked monotonic deadlines independent
+of file activity. Neither 10 s without progress nor 5 s delayed close
+triggered; **no sample**. No recovery, second issuer, relaunch, observed
+reset/loss/freeze or forced termination. Player gone +493.413, harness
+gone +564.233 observer s. All build/run PIDs gone; GPU lock released.
+
+### Active movement and route limits
+
+Sheets 3–8 and guest pad reads. Right stick left/up +284.391/288.676,
+forward +347.936–359.955 past officer, booth and light; Circle prompt
+034. Circle + forward +362.993–366.041. 035 begins the effect, 036
+purple dash, 037 still approaching, 038–040 **at the shed**, not past
+the cooler despite steer +367.564–368.760 and W +369.791–373.777.
+Red border and healing warning, black 046–047, back on dock 048.
+Second interruption by cooler, black 059 and dock again 060. Do not
+count those transitions or stationary intervals as active walking.
+061–063 dash through the dock, aerial 064–068. Salmon Lake overpass,
+tower and street at 069–077, police objective 079, wall run 080,
+then a planter at 082–088. Final W +473.909–485.945 does not establish
+continued forward motion. Neither the earlier Georgetown street nor
+the prior Market District rooftop is a paired later cut.
+
+`play_frames` shift +3.444549 s, nearest ranks, whole intervals between
+first capture reply and last request, intermediate captures included.
+Counts below are CSV pipeline creates and translations, then dispatch
+builds by logged completion time within the cut (a subset of creates,
+not additional work). No clock-overhead or speedup inference.
+
+| Capture cut / spawn s | n | FPS | p50 / p95 / p99 / max ms | >100 | Creates / translations | Dispatch builds / ms |
+|---|---:|---:|---|---:|---|---|
+| 031–033 booth 349.364–355.944 | 95 | 14.558 | 68.22 / 74.24 / 87.48 / 87.48 | 0 | 2 / 28 | 0 / 0 |
+| 035–037 first burst 364.458–368.253 | 27 | 7.183 | 87.14 / 556.19 / 616.59 / 616.59 | 7 | 85 / 25 | 81 / 882.0 |
+| 061–063 dock dash 421.204–425.687 | 45 | 10.247 | 89.37 / 112.17 / 418.51 / 418.51 | 8 | 13 / 32 | 9 / 359.6 |
+| 074–076 street 455.548–460.171 | 45 | 9.815 | 90.11 / 172.95 / 251.26 / 251.26 | 12 | 58 / 184 | 8 / 49.8 |
+| 078–080 police/wall 465.509–470.058 | 55 | 12.321 | 64.86 / 246.28 / 256.53 / 256.53 | 6 | 25 / 27 | 13 / 82.2 |
+
+For continuity only, 035–039 +364.458–372.419: 77 intervals, 9.799
+FPS, p95/99 177.08/616.59 ms, 92 creates and 49 translations. Reject
+as a matched escape. Mixed progress buckets ending +354.400/+374.418/
++464.657: busy/idle/idle before full per flip 31.95/37.72/26.19,
+35.42/60.55/37.66 and 38.41/53.82/42.24 ms. Mean GPU states
+6.5/7.2/7.2 of 15. Not exact cut timings.
+
+### Cold compilation and stalls
+
+**Cold package cache, not a claim about OS or driver caches.**
+`player.out.txt:368–369`: no `pipelines.bin`, zero modules read and zero
+graphics/wave pipelines queued. `:8921–8924` agrees with CSV: 4965
+translations / 2864 ms and 1540 creates, including eight translations
+and eight pipelines in the initial row. 14,513,581 ahead asks; 1151
+worker builds, 13 draw-time builds / 80.8 ms, zero waiting at close.
+Wave bank 0 read/built/given at boot, 376 dispatch builds / 4066.0 ms.
+Observer validated 1164 graphics keys by header, version, length,
+payload and order-zero key digests, counting embedded Unix ns only
+within the run (+3.463–475.094). Store `modules-dbacdfa94084e0d6`
+final kind 1–5 counts 4963/2/1401/1164/375. All payloads and lengths
+checked, kind 3–5 keys verified. 375 stored bank records (373 lane
+layout, two wave) are not 376 unique keys. The six prior Line digest
+prefixes are present; no per-hash execution trace here.
+
+283/23/6/3 completed intervals over 100/250/500/1000 ms; 18 of 23 and
+all three over a second had creates. Largest flip 3837 +132.098–133.419:
+1321.520 ms, 324 creates, 710 translations, 443.55 ms graphics pipeline
+phase. Flip 3566 1269.136 ms, 203 creates, 448 translations. Flip 461
+1035.711 ms, 142 creates, 282 translations. Next to 3837, flip 3838
+took 669.708 ms with 587 translations but zero creates. First burst
+flips 8425/8437 took 616.592/556.191 ms, 40/15 dispatch builds totaling
+352.8/334.3 ms respectively, neither overlapping capture. These clocks
+can overlap. Saved 64,123,241 payload bytes, wrapper length/checksum
+verified. File SHA-256 `825c36a1a446c7406cd7f30ee255c8af3bab71096165d8bf918b13183edc7d88`.
+
+### Presentation, guest and shutdown
+
+* `result.json`: 493.3 s player, 136/136 steps, no step or cleanup
+  error. 486 metrics rows, 94 input events, 1823 status replies.
+  Game flips / completed GNM submits / accepted presents at +415.23
+  9087/18471/9087, +418.07 9141/18580/9141, +465.51 9670/20154/9670,
+  +492.18 10095/21557/10095. Final CSV flip 10105 at +492.749.
+  Flip 9117 was 31.985 ms at +416.206 during the different dock route.
+* 88/88 in-process 1920×1080 PNGs; 796 intact `mac-ctl` records, nine
+  per capture and four quit events. No failed replies. Median/p95/max
+  ms enqueue→dequeue 0.74/1.15/1.61, host→PNG 24.17/74.52/98.46,
+  PNG→publish 392.86/426.96/475.50, enqueue→written 420.54/485.35/
+  548.35. Longest 075; 076 ID 1867 completed in 420.392 ms.
+* `player.out.txt:8914–8920` quit 2007 enqueued/dequeued/replied/written
+  492.684681/492.685763/492.685780/492.685796 on control clock.
+  `DONE 1 0 0 0 0 0 7fff000000000163 140a690a0 3`, backend status 0,
+  67,028,295 calls, zero leaked mappings/handlers/TLS. Guest log
+  `game/lift-run.log:3` clean end. `generated/functions.c:124763` maps
+  RIP to host import 355, `chunk_00095.c:9692` loads `0x140e973a8`;
+  `runner.c:398` and manifest map it to `9UK1vLZQft4` (libkernel
+  `scePthreadMutexLock`). Evidence of host-requested main end at an
+  import boundary, **not affirmative evidence of a clock-poll hit**.
+  No independent guest halt or named import fault. Individual guest
+  worker exits are not enumerated by this diagnostic.
+* `:8925–8927` presentation worker stop then surface destroyed at Unix
+  1797148063.722 (+492.823 spawn s), cache saved. `game/run.log:2206–2208`
+  socket quit 492.69 → detach acknowledged 492.94 → shell closed 492.94.
+  This requires presentation worker success and runtime completion/join.
+  `quit (quitting), exit code 0`. **Mac G40 true** in `report.md:160`
+  and independent `play_close.summary`. No deadline path exercised.
+  Zero skipped draws. Two existing lane refusals (binary64, integer
+  mask), no unresolved-path refusal. Harness exit 1: 14 MoltenVK
+  primitive-restart `VK_ERROR_FEATURE_NOT_PRESENT` warnings, no other
+  final runtime faults. Not a clean harness qualification.
+
+Read-only preflight/analysis PIDs 97229, 97245, 97434, 97443 and
+97455 exited 0. Next useful check, only under a new grant: replay the
+same image with this expanded store to separate repeatable movement
+cost from cold builds. If live poll attribution is required, first add
+a bounded stop-only reason at the guest ending path with CPU controls
+for import versus clock stop. Do not infer it from successful close.
