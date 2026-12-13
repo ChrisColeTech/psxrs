@@ -8,6 +8,40 @@ GATES = ('Continue', 'pier', 'move', 'Circle')
 ACK_SECONDS = 35
 HOLD = 36
 INPUT = 'Circle+LUp'
+PULSES = {f'{axis}~{duration}' for axis in ('RLeft', 'RRight', 'RUp', 'RDown')
+          for duration in ('0.08', '0.12')}
+MAX_AIM = 4
+SETTLE = 12
+# Walk, stopped and Circle shots, full Circle decision, timed neon and cleanup.
+ROUTE_RESERVE = 95
+NEUTRAL = ('Snapshot { buttons: {}, axes: Axes { left: (128, 128), right: (128, 128), '
+           'l2: 0, r2: 0 } }')
+
+
+def pulse(run, value):
+    if value not in PULSES:
+        raise Stop('invalid aim')
+    axis = value.partition('~')[0]
+    coordinate = 'x' if axis in ('RLeft', 'RRight') else 'y'
+    level = 0 if axis in ('RLeft', 'RUp') else 255
+    if run.limit - run.now() < ROUTE_RESERVE + SETTLE + 12:
+        raise Stop('insufficient time for aim and route')
+    if run.status(2).get('effective_input') != NEUTRAL:
+        raise Stop('aim requires neutral')
+    try:
+        if run.control('press ' + value, 1) != f'pressed right stick {coordinate} {level}':
+            raise Stop('aim press failed')
+        run.wait(0.25)
+    finally:
+        # Like neon, attempt release even if a status check latched the guard.
+        if run.process.poll() is None:
+            reply = play_steps.Run.control(run, 'release ' + axis, 1)
+            if reply != 'released right stick ' + coordinate:
+                raise Stop('aim release failed')
+    run.check()
+    if run.status(2).get('effective_input') != NEUTRAL:
+        raise Stop('aim did not return to neutral')
+    run.wait(SETTLE)
 
 
 def checkpoint(run, name):
@@ -15,20 +49,38 @@ def checkpoint(run, name):
     previous = getattr(run, 'confirmed', ())
     if GATES[len(previous):len(previous) + 1] != (name,):
         raise Stop('unexpected checkpoint: ' + name)
-    shot = run.capture(name)
-    expected = f'ack {name} {shot.name} {secrets.token_hex(8)}'
-    until = min(run.limit, run.now() + ACK_SECONDS)
-    run.say(f'inspect {shot.name} then append exactly: {expected}')
+    aim = name == 'move' and getattr(run, 'source_probe', False) and run.guard is not None
+    history = getattr(run, 'checkpoint_history', '')
+    for count in range(MAX_AIM + 1):
+        shot = run.capture(name)
+        proof = f'{name} {shot.name} {secrets.token_hex(8)}'
+        expected = 'ack ' + proof
+        choices = {}
+        if aim and count < MAX_AIM:
+            choices = {f'aim {proof} {value}': value for value in PULSES}
+        deadline = run.limit - ROUTE_RESERVE if aim else run.limit
+        until = min(deadline, run.now() + ACK_SECONDS)
+        run.say(f'inspect {shot.name} then append exactly: {expected}')
+        line = decision(run, name, history, expected, choices, until)
+        history += line + '\n'
+        if line == expected:
+            run.checkpoint_history = history
+            run.confirmed = (*previous, expected)
+            run.note(confirmed=name, capture_name=shot.name)
+            return
+        run.note(aim=choices[line], capture_name=shot.name)
+        pulse(run, choices[line])
+
+
+def decision(run, name, history, expected, choices, until):
     while True:
         run.check()
         text = run.commands.read_text(encoding='utf-8') if run.commands.exists() else ''
         if run.now() >= until:
             raise Stop('checkpoint timeout: ' + name)
-        history = ''.join(line + '\n' for line in previous)
-        if text == history + expected + '\n':
-            run.confirmed = (*previous, expected)
-            run.note(confirmed=name, capture_name=shot.name)
-            return
+        for line in (expected, *choices):
+            if text == history + line + '\n':
+                return line
         if text != history:
             raise Stop('stale or invalid checkpoint input: ' + name)
         run.wait(0.25)

@@ -42,6 +42,7 @@ class QuietRun(Watch, play_steps.Run):
         game = folder / 'game'
         super().__init__(folder, process, steps, seconds, play_host.socket_dir(game))
         self.game, self.watcher = game, watcher
+        self.source_probe = scenario.get('source_probe') is True
         self.commands, self.sent = folder / 'commands.txt', 0
         self.frames, self.used, self.front_seen, self.mute = -1, '0', False, False
         self.next_status, self.load, self.log_at = 0.0, Load(), 0
