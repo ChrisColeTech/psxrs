@@ -5,12 +5,15 @@
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 // Here, not beside it: tests outside the crate take this file alone by its path.
 #[path = "key_hash.rs"]
 mod key_hash;
 use key_hash::Folded;
 pub(crate) use key_hash::KeyMap;
+
+type Eviction<'a, K> = &'a mut dyn FnMut(&K, Duration);
 
 /// Elements that are shared, not copied, with their hash worked out once.
 #[derive(Clone, Debug)]
@@ -79,11 +82,26 @@ impl<K: Clone + Eq + Hash, V> Kept<K, V> {
 
     /// Keeps the value, in place of any other under its key.
     pub fn add(&mut self, key: K, value: V) -> Arc<V> {
+        self.add_observed(key, value, None)
+    }
+
+    /// Optionally report the actual victim and just the oldest-entry search, before removal.
+    #[inline]
+    pub fn add_observed(
+        &mut self,
+        key: K,
+        value: V,
+        mut observe: Option<Eviction<'_, K>>,
+    ) -> Arc<V> {
         self.uses += 1;
         let value = Arc::new(value);
         self.held.insert(key, (Arc::clone(&value), self.uses));
         while self.held.len() > self.limit {
+            let start = observe.as_ref().map(|_| Instant::now());
             let oldest = self.held.iter().min_by_key(|(_, (_, used))| *used);
+            if let (Some(report), Some(start), Some((key, _))) = (&mut observe, start, oldest) {
+                report(key, start.elapsed());
+            }
             let Some(key) = oldest.map(|(key, _)| key.clone()) else {
                 break;
             };

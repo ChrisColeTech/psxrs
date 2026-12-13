@@ -9,7 +9,7 @@ use shader::{ExportControl, FetchShader, ResourcePlan};
 
 pub(super) use super::module_key::Key;
 use super::read_plan::{Plan, Scratch};
-use super::sources::Sources;
+use super::sources::{Kind, Sources};
 use super::stages::Second;
 use crate::constants::{KEPT_MODULES, KEPT_PROGRAMS};
 use crate::formats::spirv;
@@ -113,10 +113,10 @@ impl Modules {
             read_scratch: Scratch::default(),
             preserves_special_floats,
             rounds_each_operation: false,
-            programs: Sources::new(KEPT_PROGRAMS),
+            programs: Sources::configured(KEPT_PROGRAMS, Kind::Draw),
             calls: Kept::new(KEPT_PROGRAMS),
             exports: Kept::new(KEPT_PROGRAMS),
-            fetches: Sources::new(KEPT_PROGRAMS),
+            fetches: Sources::configured(KEPT_PROGRAMS, Kind::Fetch),
             compiled: Kept::new(KEPT_MODULES),
             linked: Kept::new(KEPT_MODULES),
             seconds: HashMap::new(),
