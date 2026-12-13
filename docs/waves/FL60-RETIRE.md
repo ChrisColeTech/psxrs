@@ -1491,3 +1491,167 @@ while work is live, with no new wait. Finalize straddle lookup before
 copy/alias/capacity planning so eviction cannot invalidate the plan.
 Files: wave_memory_straddle, wave_lane_places, wave_lane, focused
 platform tests. Lead released CPU gates; no device opt-ins.
+
+#### 06:28 — offline audit result (`2bfc8523`, correction `6bfc5cb8`)
+
+**Finding:** a real premature release is possible on both `3bf37811`
+and integrated `966fba64`. No evidence of *that release* in either
+failed retry. Do not mark the device loss fixed.
+
+**Reporting sites.** `build/play/` 061555 B1 vs 223551 WATCH A1
+(`game/lift-run.log`, `player.out.txt`): same command buffer 6
+at guest 0x848ed2000, different unexecuted draws (word 1314, 72
+indices, VS/PS 8dc6a0300/8dc698e00 vs 3053, 13440 indices,
+8db1e3800/8db212400). Same zero-record, zero-stride V#1. The address
+36104699904 = 0x868020000 is exactly the end of the first 512 MiB
+mapping starting 0x848020000 and the start of the second in the
+historical Windows pool layout (`FLWIN.md` A1). It falls inside
+191400's observer V#7 [848022000,869e20000). This is a guest address
+comparison, not proof of the same live section serial or device VA.
+Unknown GPU IPs 0x201795880/0x201756520 (precision 0x10) have no
+retained mapping to pipeline code, a guest range or a particular draw.
+
+`bound_buffer::copied` can ask for zero bytes before padding to
+a dword. `Ordered::before` calls `device_before` before deferred
+landing; `WaveFlight::before_host` checks the stream under lock.
+`Writes::reaches` tests any-write (including range cap), bounded
+stores and queued labels/copies; zero length probes one byte here,
+unlike deferred landing. A hit retires the stream, not just the
+overlapping producer. `deferred_carry` labels its error "device
+write". Neither loss logged the precise reason. No evidence V#1
+itself wrote anything, crossed a map with a nonempty load or was
+the lane binding 1 below.
+
+**Successful controls.** Read-only `py -` PID 31972, exit 0. Compare
+the longest contiguous suffix of completed `frames.csv` rows ending
+at B1 #596 / WATCH A1 #718 against *any* position in each successful
+file; exact submits, modules, pipelines and all six read byte counts,
+no times. Lengths B1/A1 and first matching end rows (one-based):
+
+| Control | Rows matched | First ends |
+|---|---:|---:|
+| 060019 B 02 | 6/17 | 586/696 |
+| 060813 A1 04 | 6/17 | 564/701 |
+| 223956 WATCH boundary | 6/15 | 579/615 |
+| 192823 boundary | 6/15 | 535/609 |
+| 191751 lane isolate | 4/15 | 561/577 |
+
+For B1 the six-row suffix occurs four times in 060019, eight in
+060813. Last rows differ between losses (140256 vs 140800 descriptor
+bytes). 223956/192823 report 4790/4727 settlements and 1581/1560
+ten-draw shell matches. 191751 settled at least 80569/4244 of the two
+programs respectively (`FLWIN-BASE.md`). These controls show repeated
+workload coverage. Settlement changes timing; shell detection does
+not require those predecessors. Successful exits have no equivalent
+loss snapshot, and the failing frame has no completed row.
+
+**Bindings and overlaps.** The matching 38 rows above describe queues
+9907–9910 / 16817–16820 (WATCH submission IDs one higher). Only B1
+9908 reported ready-or-failed; all four WATCH queues unobserved.
+Keys 83a20c3d2dd82d4c / 27da8013070ef88b for 929b8015 ×68 then
+d7fe6238 ×4, followed by 13+5 draw bindings. No per-binding generations
+in those two runs. Do not transplant 191400's handles or keys
+f7ca7bb316573059 / de3413406e9c6c8e into them.
+
+Read-only `py -` PIDs 69420/23776 exit 0, 191400 `player.out.txt`
+from submission 7780 through 7791. Extend the earlier 203 scratch
+records with **12 direct**: 215 printed lane ranges (133 copy, 70
+kept, 12 direct), 64 nonzero stores. None covers 0x868020000.
+Intersect each store with every later dispatch's half-open read and
+store intervals separately: 18 pairs each, the same pairs. Four
+7780 b2/b3 → 7781/82 b3/b4 copies; 14 direct, all through 7784.
+These include repeated 12 MiB b5 at 86f378000 and, importantly,
+7781 run 1305 be8d8f81 b6 → 7783 run 1307 a16fa93a b0, both
+[86ff78100,870078100), **same crossing buffer 0x42281bc1450
++33024** (lines 634/685). This establishes use, not replacement.
+The separate 128 KiB range beginning 87007d100 starts beyond it.
+
+7788 run 1312 shows only 8/68 dispatches, ten buffer ranges each,
+b6–8 stores. 7789 run 1313 shows all four [2,1,1] dispatches,
+six ranges each on scratch 0x42281bc2950. b1 reads 151968, 151968,
+148200, 148200 bytes. Four disjoint b5 read/stores of 492 bytes:
+
+    guest half-open            scratch offset
+    869217000..8692171ec       22600656
+    8692866cc..8692868b8       22753120
+    8693be8e8..8693bead4       22912864
+    86942b38c..86942b578       23061568
+
+Second/fourth b1 start exactly at the preceding b5 end. No sampled
+earlier store reaches the eight kept reads (b0/2/3/4); missing 60
+dispatches prohibit a complete proof. Kept slots require the same
+open generation and no intervening tracked write; WATCH's continuous
+flight guard already covers planning the kept places through recording.
+
+**Ordering and reuse.** `wave_lane_copies` orders shader/transfer
+writes before copy-in, fill before copy and transfer before compute;
+shader writes before copy-back and transfer writes before subsequent
+compute/transfer. Back copies use logical spans, not padded slots.
+`wave_lane_record` tracks padded reads and logical stores. Windows
+orders each dispatch (`Order::after_lane`, compute write → read/write);
+run boundaries use ALL_COMMANDS memory write → read/write and end
+shader/transfer → host read. No missing dependency shown by these pairs.
+
+191400 timeline 7788→7789, driver-chain false, 7788 fence
+0x42281b93050/81 unobserved, 7789 0x42281b92dd0/81 wait failed.
+7790/91 accepted, unobserved 0x42282371610/943 and 0x42282372010/642;
+the former /941 and /942 signalled. Draw epochs 942/641, 64 distinct
+sets (`FLWIN-BASE.md`); epochs are not fence IDs. `Commands` arms
+a generation, retains pending proof, checks handoff and waits before
+reuse. Failed readiness cannot prove a generation or joined proxy.
+`slots` waits before moving sent to spare, quarantines errors;
+descriptor recycle invalidates on partial reset. Lane sets and
+scratch reset only at idle (`free_parts`), not on oldest reclaim.
+Failed wave waits leave the run sent. A barrier cannot keep a
+destroyed buffer alive.
+
+**Integrated comparison.** `c1a86a0c`/`7a87af10` address direct T#
+type specialization and unresolved image paths. Neither program is
+among the six Mac candidates. Stronger evidence: a deferred image
+dispatch closes its run immediately (`run_lane`), a stored image
+settles alone. Repeated same-key dispatches in one command buffer
+therefore argue against an image path for these variants. The printed
+10/6 ranges are buffers; a range dump alone cannot enumerate images.
+`S1.md` identifies packed format 9 SNORM and structured UINT16 final
+element respectively, already handled by `388ac33b`. `380241a4`
+moves proof polling/drop outside the history mutex, not ownership
+of imports. No duplicate change. The three corrected production
+paths and `render/guest_import.rs` matched integrated before edits.
+
+**Correction and limits.** `follow` settles before removing moved
+pieces. With no mapping change, a larger crossing at the same aligned
+low or insertion at 64 entries could instead drop the sole strong
+`GuestChunk` while an open/sent descriptor or queued transfer held
+only a raw `vk::Buffer`. A covering prefetch or draw may mask this.
+`6bfc5cb8` imports successfully before displacing anything, then
+moves the old entry or map to `WaveStream::pending` under the flight
+lock if work remains. A completed concurrent retirement needs no
+retention. Oldest-only reclaim and failed waits do not clear pending;
+full retirement releases after all waits. Cache capacity unchanged;
+displaced owners may temporarily add memory until then. Resolve
+crossings before alias and scratch sizing so recording uses that
+same map. No additional device wait.
+
+**CPU gates**, no PSXRS switches, 600 s limits. `cargo test --locked
+-p gpu --lib wave_memory::straddle --quiet` 74544→77792 red (both
+weak witnesses expired before retirement, exit 101); after fix
+74968→27224 `cargo fmt -p gpu`, →75940 same tests 2 passed. Sole
+owners now survive replacement/turnover and expire on clearing the
+simulated pending list. 66056→65572 `cargo fmt -p gpu --check`,
+→77492 `cargo test --locked -p cli --test style --quiet` 2 passed,
+→62292 `cargo test --locked -p gpu --lib --quiet -- wave_memory
+wave_stream wave_run::lane wave_flight wave_order in_flight
+descriptor_arena slots::tests fence_state command_chain delayed_inputs`
+87 passed including both new tests. 56356→66336 `cargo clippy --locked
+-p gpu --all-targets -- -D warnings` clean. All green exits 0.
+
+**Unproven:** no eviction record, no proof this caused the reset,
+no post-change gameplay or performance claim. If separately granted,
+smallest discriminator: one supervised intro through first title
+capture or 60 s, stop on first fault, normal batching; bounded ring
+of crossing installs/displacements, old buffer/interval, last use
+run, sole-owner flag, retirement and fence generations, plus host
+wait reason. Emit on success too. No displacement before a matched
+loss excludes this path for that occurrence; a sole-owner displacement
+before last use completes demonstrates exposure, not fault attribution.
+No launch, relink, package change or evidence cleanup in this audit.
