@@ -7,9 +7,11 @@ use os::RegistryError;
 
 use super::{Job, NAME};
 
+type Jobs = VecDeque<(Job, bool)>;
+
 #[derive(Default)]
 pub(super) struct Queue {
-    pub jobs: VecDeque<(Job, bool)>,
+    pub jobs: Jobs,
     /// Frame boundaries queued or running.
     pub frames: usize,
     pub running: bool,
@@ -45,8 +47,8 @@ impl super::CommandThread {
         }
     }
 
-    /// Sets what the thread does after a job when no other is queued, before that job counts
-    /// as ended, so a drain or a frame wait sees it done. Replaces the one set before.
+    /// Sets what the live thread does when a successful job leaves no other queued, before
+    /// that job counts as ended. Stop waits for selected work but never selects more.
     pub fn on_idle(&self, idle: Box<dyn Fn() -> Result<(), RegistryError> + Send + Sync>) {
         if let Ok(mut queue) = self.shared.lock() {
             queue.idle = Some(std::sync::Arc::from(idle));
@@ -55,21 +57,31 @@ impl super::CommandThread {
 }
 
 impl Queue {
-    /// Drops every queued job, counting each as ended.
-    pub fn drop_jobs(&mut self) {
-        self.ended += self.jobs.len() as u64;
-        self.jobs.clear();
-        self.frames = 0;
+    /// Selection under the lock commits this callback even if stop wins the next lock.
+    pub fn select_idle(&self) -> Option<Idle> {
+        self.idle
+            .as_ref()
+            .filter(|_| !self.stopped && self.jobs.is_empty())
+            .cloned()
     }
 
-    /// Keeps a job's error if it is the first, printed, and drops the queued jobs; answers it
-    /// then, to be told (`on_failure`).
-    pub fn record(&mut self, done: Result<(), RegistryError>) -> Option<RegistryError> {
+    /// Count only queued jobs as ended. The worker still owns any running frame.
+    /// Return the captures for disposal outside the queue lock.
+    pub fn discard(&mut self) -> Jobs {
+        self.ended += self.jobs.len() as u64;
+        self.frames -= self.jobs.iter().filter(|(_, frame)| *frame).count();
+        std::mem::take(&mut self.jobs)
+    }
+
+    /// Keep the first error and return its discarded jobs and hook for unlocked handling.
+    pub fn record(
+        &mut self,
+        done: Result<(), RegistryError>,
+    ) -> Option<(RegistryError, Jobs, Option<Told>)> {
         let error = done.err().filter(|_| self.failed.is_none())?;
         eprintln!("{NAME}: {error}");
         self.failed = Some(error.clone());
-        self.drop_jobs();
-        Some(error)
+        Some((error, self.discard(), self.hook.clone()))
     }
 
     /// The kept failure, or the stop, as the guest's call's answer.

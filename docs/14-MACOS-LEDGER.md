@@ -221,6 +221,26 @@ Pass 2 accepted for investigation: 20 ranked sets / 85 entries. See
 Separate queue stop and stale fence CPU waves first. No live stall cause
 assigned. Auditor allocation closed; no active device work.
 
+**FLMAC-QUEUE Mac CPU gates closed.** Lead checked the queue, worker and
+landing callers. Repeated the commands below, with full `cargo clippy
+--all-targets -- -D warnings` for the last gate. Debug 18659 and release
+18664 each passed 14, full GPU crate 18667 passed 7826 (device opt-ins off),
+fmt 18875 and Clippy 18879 exited 0. Windows and CI pending. No game claim.
+
+**FLMAC-QUEUE** from `aa71eb45`, independent audit `fce1c039` Q.1–3.
+Mac wave owns CommandThread and queue only. Windows owns lender tests.
+Sequential CPU gates, 600 s each, Mac validator exported, opt-ins unset.
+Report PIDs and evidence in `docs/waves/FLMAC-QUEUE.md`. No GPU/game grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib command_thread -- --test-threads=1
+cargo test --release --locked -p gpu --lib command_thread -- --test-threads=1
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+```
+
 **FLMAC-LANE-PROOF closed**: observer 87321 exit 0, harness 87322 exit 1
 (14 primitive restart warnings), player 87323 exit 0, G40 passed. All six
 hashes recorded both shapes: 905 records, 12 preloaded acquisitions, 893

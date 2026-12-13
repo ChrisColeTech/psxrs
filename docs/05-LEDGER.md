@@ -119,8 +119,11 @@ Integrated the reviewed Mac audit `fce1c039` (20 sets, 85 entries;
 49140940080 passed 4/4). On Windows, isolated `b40b3e52` passed
 `cargo test --locked -p gpu --lib command_thread -- --test-threads=1`
 both debug and `--release` (14/14 each, five stop cases), 8022 GPU
-crate tests, package fmt and workspace Clippy. Queue CI still pending.
-Isolated `7e70bc95` uses the same CPU gates with filter `fence`.
+crate tests, package fmt and workspace Clippy. Queue CI 49142121326
+passed 4/4. Merged with both independent Mac ledger entries retained.
+Isolated `7e70bc95` passed the same CPU gates with filter `fence`
+(24/24 debug and release, eight outer fence controls, 8354 crate tests).
+Fence CI pending; lazy proxy selection changes the measured wait boundary.
 No device or title opt-ins.
 
 ### W-FL60-RETIRE — Windows lift, base `02515a0d`
