@@ -76,7 +76,7 @@ Commands above, in order, no Vulkan or dump environment:
   2917 Clippy exit 0. `git diff --check` clean. Pre-existing docs/14
   grant edit belongs to the lead.
 
-## Proposed device gate — separate grant required
+## Device gate — approved and completed at `ce570876`
 
 One foreground Cargo invocation plus its test child per ICD on M2 Ultra,
 serial, 600 s each. In order, set `ICD` to each absolute path:
@@ -103,6 +103,59 @@ cover red output, changed bytes, stale lookups and refused last-owner
 draws both over and under budget. A real asynchronous fence failure is
 not injected on Mac; the CPU test covers propagation. Stop on failed
 gate, hang, loss, reset or freeze; verify PIDs gone, no retry.
+
+### Device results, 2026-12-13
+
+**12/12 passed**, one invocation above per ICD, serial on M2 Ultra.
+`ps` verified each child's parent, command and test filter while running.
+Cargo reported a successful child result each time (4 passed, 0 failed,
+0 ignored, 813 filtered). `ps -p` returned no rows for each pair before
+advancing or closing. No validation error, failed gate, hang, device
+loss, reset, freeze or retry. Times are libtest elapsed, not benchmarks.
+
+| ICD | Load 1/5/15 | Cargo / test PID | Exits | Tests | Seconds |
+|---|---|---|---|---|---:|
+| Patched MoltenVK | 4.75/6.18/5.22 | 3243 / 3273 | 0 / 0 | 4/4 | 1.42 |
+| SDK MoltenVK | 4.91/6.10/5.22 | 3286 / 3287 | 0 / 0 | 4/4 | 0.22 |
+| KosmicKrisp | 4.76/6.00/5.20 | 3304 / 3305 | 0 / 0 | 4/4 | 0.63 |
+
+Live `lsof -nP -p <child> -Fn` showed the following loaded libraries
+(SHA-256 prefixes). Each child also mapped the SDK's
+`/Users/chris/VulkanSDK/macOS/lib/libVkLayer_khronos_validation.dylib`
+(`c4d93ad34b5e164f`, manifest `VK_LAYER_KHRONOS_validation` 1.4.363).
+
+* 3273: `/Users/chris/Projects/psxrs-issref/build/moltenvk/lib/libMoltenVK.dylib`
+  (`4b720b6dd7509069`); driver reported `1.4.2 psxrs`, concurrent
+  dispatch and chain render on, queue family 0, Apple M2 Ultra.
+* 3287: `/Users/chris/VulkanSDK/macOS/lib/libMoltenVK.dylib`
+  (`13f4411183d002a1`); both MoltenVK runs reported safe math.
+* 3305: `/Users/chris/VulkanSDK/macOS/lib/libvulkan_kosmickrisp.dylib`
+  (`45fd5cb16d4f5e77`); driver 28, NoContraction.
+
+Same `gpu-6aa671b96d142fd7` test executable throughout, SHA-256
+`abd3ede4068a2b55b3955b7453bb78aa89f18f46019c2207a5a5fc0705737d8d`
+after first and last gates. `PSXRS_VULKAN=1` takes the device path in
+`requests::device`; context creation must succeed. All three runs
+reported actual draw pipeline creation. The four tests exercised:
+
+* `a_kept_texture_is_never_made_again_and_a_changed_one_is`: kept and
+  equal new bytes reuse the image, changed bytes replace it, red readback.
+* `a_refused_draw_holding_the_last_reference`: both budget cases,
+  last-owner release on refusal, subsequent successful red draw.
+* `an_eviction_or_a_replacement_after_the_lookup`: stale draws keep
+  their original image without undoing eviction/replacement, red readback.
+* `kept_texture_single_and_batch_use_the_looked_up_image`: actual
+  `images` vs `image` on current, replaced and evicted lookups per
+  driver. Each eligible single took **one lock and zero `found` vectors**
+  vs two and one, with matching identity, comparison size/count and
+  expected use/stamp transitions. New, over-limit LRU and repeated batch
+  fallback assertions passed. This does not measure live hit frequency.
+
+Patched MoltenVK printed one `[mvk-info]` physical-device destruction
+line with **256 MB of GPU memory still allocated** during the last test.
+No validation or driver error accompanied it. The line does not establish
+which fixture owned the memory or whether it persisted. No leak-free
+claim; check memory trend separately in any granted timing arms.
 
 ## Proposed timing after device acceptance
 

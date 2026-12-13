@@ -204,6 +204,29 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-KEPT-HIT pair 1**: device gates closed, 12 passed with validation;
+one patched MoltenVK teardown reported 256 MB outstanding. Watch memory.
+Retain baseline `7b41e337…` by copying executable to
+`$PWD/build/flmac-kept-a/psxrs-build` (A, `4822b15a` source). Candidate B
+`$PWD/target/release/psxrs-build` after one sequential CPU build (600 s):
+`PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val cargo build --release --locked -p cli --bin psxrs-build`.
+Verify toolchain, hashes and production delta. Separate grants A1 then B1,
+labels `flmac-kept-a1`, `flmac-kept-b1` and absolute HOST paths above.
+One M2 Ultra lift run each, 720 s + 60 s cleanup, same agent, harness, player
+and bounded observer. Identical verified APFS cache seeds; restore original.
+Record PIDs, load and RSS, use FLMAC-CAPTURE recovery and stop rules. No
+relaunch. Require matched setup, clean player quit, G40 and PIDs gone before B1;
+stop on unexpected fault, hang, loss, reset or freeze. Keep known warnings.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLightClock/FirstLightClock_data" \
+  --exe "$HOST" --label "$LABEL" --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' \
+  --env PSXRS_DIAG_GPU_GAPS=1 --env PSXRS_DIAG_GPU_PSTATE=1 \
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_MAC_CAPTURE=1
+```
+
 **FLMAC-KEPT-HIT device verification**: CPU gates passed, 7730 GPU crate
 tests passed with 43 ignored. Three serial M2 Ultra grants, one invocation
 per ICD as specified under FLMAC-KEPT-HIT.md “Proposed device gate”:
