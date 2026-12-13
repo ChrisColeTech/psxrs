@@ -1,8 +1,5 @@
-//! The macOS single-process run (docs/13 §3.3, Model 2; docs/waves/M5b.md): the player `dlopen`s
-//! `lift-image.dylib` (`services::platform::LiftImage`), reserves the guest window at its base, and
-//! runs the guest on this thread, serving every HLE import through one C→Rust callback over the
-//! `os` registry. Guest memory, maps and thread calls go back into the image (`access`) — there is
-//! no second process, so the Windows pipes, slots and write-watch mirror are gone.
+//! macOS single-process lift (docs/13 §3.3): the player loads `lift-image.dylib` and serves
+//! HLE imports through one C→Rust callback. Memory and thread calls go back into the image.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -26,6 +23,8 @@ mod hooks;
 mod import_args;
 #[path = "single_process/import_counts.rs"]
 mod import_counts;
+#[path = "single_process/save_trace.rs"]
+mod save_trace;
 
 /// The shared state the import callback reads: the bound imports, the registry, guest memory and
 /// the run's recorded stop. One run at a time in this process.
@@ -36,6 +35,7 @@ struct Run {
     registry: Arc<os::Registry>,
     access: Arc<access::Access>,
     stop: Mutex<Option<String>>,
+    saves: save_trace::Trace,
 }
 
 /// The named stop: a failed import's message, or the guest's halt.
@@ -95,6 +95,7 @@ pub(super) fn execute(
         registry,
         access,
         stop: Mutex::new(None),
+        saves: save_trace::Trace::new(),
     });
     *RUN.lock().map_err(|error| error.to_string())? = Some(Arc::clone(&run));
     let resolver = Arc::clone(&run.access);
@@ -110,6 +111,7 @@ pub(super) fn execute(
     crate::services::platform::install_gfx(None);
     *RUN.lock().map_err(|error| error.to_string())? = None;
     run.registry.stop_lifecycle();
+    run.saves.report();
     let stopped = run.stop.lock().map_err(|error| error.to_string())?.clone();
     let trace = run.registry.trace().map_err(|error| error.to_string())?;
     Ok(Done {
@@ -157,7 +159,7 @@ fn serve(call: &ImportCall<'_>) -> Option<(u64, bool)> {
                 caller,
                 args: &args,
             };
-            let result = run.registry.call_bound(import, bound);
+            let result = run.saves.call(&run.registry, import, bound);
             if let Err(error) = &result
                 && faults::is_fault(error)
             {

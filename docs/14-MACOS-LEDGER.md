@@ -204,6 +204,38 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE E4b probe**: CPU gates closed (5 focused / 198 CLI passed).
+One unmeasured M2 Ultra lift launch, 720 s + 60 s cleanup. Agent owns
+player and single bounded supervisor/control issuer only. Use a new private
+`ROOT=/Users/chris/Projects/FLMAC-SAVE-local/<unique>/game` outside Git.
+Verify package and cache, preserve original via APFS cache-only clone under
+exclusive lock, restore after exit. Follow FLMAC-SAVE.md post-walk procedure.
+Record PIDs, load, control and capture evidence, G40, errors and relative
+save fingerprints only. No owner profile, real-save override or reload.
+Stop on hang, loss, reset or freeze; socket quit, verify PIDs gone, no relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PSXRS_VULKAN=1 PSXRS_LIFT_PROGRESS=1 PSXRS_LIFT_WHERE=10 PSXRS_DIAG_SAVE=1 \
+  PSXRS_DIAG_PAD_READS=1 PSXRS_DIAG_MAC_CAPTURE=1 \
+  target/release/psxrs-build play \
+  /Users/chris/Projects/psxrs-flmac-verify/target/FirstLightClock/FirstLightClock_data \
+  --test-run "$ROOT"
+```
+
+**FLMAC-SAVE** from `b2112135`, audit E4b. CPU-only Mac lift save and dialog
+observation, Windows owns shared restore harness. Sequential 600 s gates;
+record PIDs in `docs/waves/FLMAC-SAVE.md`. No game, profile or device grant.
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p cli --bin psxrs-build save_trace
+cargo test --locked -p cli
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-AUDIT — 2026-12-13.** Fresh independent audit from `macos` `aa71eb45`
 in `/Users/chris/Projects/psxrs-flmac-audit`, branch `flmac-audit`. Auditor
 owns `docs/waves/FLMAC-AUDIT.md`; lead owns this ledger and independent review.
