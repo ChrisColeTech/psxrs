@@ -20,6 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-DRAW-LRU — Dec 13, X9 Windows lift
 
+**Renewal after `bf8b94aa`:** scan-01 stopped 14/21, 008/009 reticle
+below and right of flashlight, no move prompt. Player and lift 0,
+harness 1; original grants closed, indexed never launched. Lead inspected
+009 vs source-close-01. Retained agent owns only scoped source-probe
+camera intervention, tests and report on `wave-fl60-source-live`.
+Allow up to four fresh operator-confirmed timed right-stick cardinal
+pulses of 0.08 or 0.12 s at move only, one per image; require neutral,
+settle and new prompt proof. No other gate or route changes. Repeat
+Python suite below (180 s). Renew the two exact serial 02 grants below
+with labels `draw-scan-02` then `draw-index-02` only; same 360 s each,
+450 s outer per run, same binaries, cache, snapshot, diagnostics, health,
+strict guard, PIDs and cleanup. No build, relink, retry or 04. Fail closed
+on missing proof. Compare matched walking only after correcting aim;
+record every correction and exclude tutorial from diagnostic cuts.
+
 **Diagnostic qualification** `c9315768`: lead repeated seven release
 tests. Mixed 241.52/138.31 and 243.74/139.35 ns per operation, no FPS
 inference. Lead transplanted code to `425a63a5` on `wave-fl60-draw-pinned`.
