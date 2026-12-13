@@ -29,6 +29,39 @@ impl Drop for Stripe<'_> {
 }
 
 impl GuestView {
+    /// Diagnostic sample, not a lease. Do not follow the log or acquire the runner stripe.
+    pub(crate) fn release_snapshot(&self, at: u64) -> &'static str {
+        let page = at / WATCH_PAGE;
+        if page >= track::PAGES || !self.block.ready() {
+            return "untracked";
+        }
+        let stripe = page / track::STRIPE_PAGES;
+        if self.block.busy(stripe) {
+            return "stripe-busy";
+        }
+        let Ok(mirror) = self.mirror.try_read() else {
+            return "mirror-busy";
+        };
+        let mapped = self.block.page_bit(track::MAPPED, page);
+        let plain = self.block.page_bit(track::PLAIN, page);
+        let covered = mirror
+            .ranges
+            .range(..=at)
+            .next_back()
+            .is_some_and(|(_, end)| at + 4 <= *end);
+        if self.block.busy(stripe) || mirror.generation != self.block.log_generation() {
+            "changing"
+        } else if !mapped {
+            "unmapped"
+        } else if !plain {
+            "protected"
+        } else if !covered || self.host(at, 4).is_none() {
+            "no-section"
+        } else {
+            "eligible"
+        }
+    }
+
     /// The runner marks a committed, writable page plain even while the watch arms it.
     /// Check both bits under the same stripe used by runner commit, protect and unmap.
     /// No such proof outside the tracked window or when tracking failed.

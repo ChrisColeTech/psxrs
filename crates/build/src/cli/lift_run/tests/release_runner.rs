@@ -39,6 +39,11 @@ pub(crate) fn check(
     let (events, observed) = std::sync::mpsc::channel();
     let channel = Channel::over(child.stdin.take().expect("runner input"), output, events);
     let mut access = Access::open(channel, child, 0..0, Some(block)).expect("open lift memory");
+    access.releases = None;
+    access.map(at, MAP_PAGE, 3).expect("map");
+    access.write(at, &[7; 8]).expect("sentinels");
+    assert_eq!(access.release_snapshot(at), "eligible");
+    assert!(access.release_word(at).unwrap().is_none());
     access.releases = Some(Releases::default());
     let inspect = || {
         access
@@ -55,9 +60,8 @@ pub(crate) fn check(
         99,
         0,
     ];
-    access.map(at, MAP_PAGE, 3).expect("map");
-    access.write(at, &[7; 8]).expect("sentinels");
     let before = access.watch(at, 4, None).stamp.expect("watch stamp");
+    assert_eq!(access.release_snapshot(at), "eligible");
     assert!(access.watch(at, 4, Some(before)).unchanged);
     let limit = std::time::Duration::from_secs(5);
     let mut device = Device {
@@ -98,9 +102,11 @@ pub(crate) fn check(
                 s.spawn(|| {
                     if unmap {
                         memory.unmap(at, MAP_PAGE).expect("AMM unmap");
+                        assert_eq!(memory.release_snapshot(at), "absent");
                         memory.map(at, MAP_PAGE, 3).expect("remap");
                     } else {
                         memory.protect(at, MAP_PAGE, 1).expect("revoke");
+                        assert_eq!(memory.release_snapshot(at), "readonly");
                         assert!(memory.release_word(at).is_err());
                         memory.protect(at, MAP_PAGE, 3).expect("restore");
                     }

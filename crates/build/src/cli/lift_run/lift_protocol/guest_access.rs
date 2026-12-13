@@ -97,6 +97,11 @@ impl Access {
 }
 
 impl GuestAccess for Access {
+    #[cfg(windows)]
+    fn release_snapshot(&self, at: u64) -> &'static str {
+        self.observe_release(at)
+    }
+
     fn release_word(
         &self,
         at: u64,

@@ -92,6 +92,20 @@ impl Releases {
 }
 
 impl Access {
+    #[cfg(windows)]
+    pub(super) fn observe_release(&self, at: u64) -> &'static str {
+        let Some(view) = self.views.as_ref().filter(|view| view.active()) else {
+            return "private";
+        };
+        if !at.is_multiple_of(4) || inside("release", at, 4).is_err() {
+            return "address";
+        }
+        match self.protections.word_snapshot(at) {
+            "writable" => view.release_snapshot(at),
+            reason => reason,
+        }
+    }
+
     pub(in super::super) fn changing(
         &self,
         range: Option<(u64, u64)>,

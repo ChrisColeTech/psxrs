@@ -12,6 +12,11 @@ use crate::RegistryError;
 
 /// Guest memory by guest address, usable from any thread at any time.
 pub trait GuestAccess: Send + Sync {
+    /// Diagnostic snapshot only. Never grants permission, takes a ticket or waits for work.
+    fn release_snapshot(&self, _at: u64) -> &'static str {
+        "unsupported"
+    }
+
     fn read(&self, address: u64, bytes: &mut [u8]) -> Result<(), RegistryError>;
     fn write(&self, address: u64, bytes: &[u8]) -> Result<(), RegistryError>;
 
