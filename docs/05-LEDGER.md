@@ -18,6 +18,33 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
+### W-FL60-SAVE-VERIFY — Windows lift movement scout, Dec 13
+
+`97d09e56`: timed input clamps at 30 s; 12 s booth walk cannot contain
+two 10 s groups. Studio reports no autosave through Evade the Police;
+Studio owns later manual New and reload. Windows owns harness gates and
+one **unscored** 02 scout. Sole CPU gate `py -B -m unittest discover
+-s scripts -p 'test_play_*.py'` (180 s). After passing, from
+`D:\Projects\psxrs-fl60-save`, active desktop, no owner game, healthy
+cards, unchanged `ffc2bd0d` pair and image, supervised and awake:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-scout --source target/packages/fl60/FirstLight_data `
+  --exe target/packages/fl60/FirstLight.exe --bus 02 --seconds 360 --label restore-scout-01 `
+  --env PSXRS_DIAG_PAD_READS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+450 s outer. Log owned shell, Python, player, lift and helper PIDs and
+exits. Visible Continue, pier, move and Circle gates. Intermediate
+captures explicitly permitted to locate route obstructions during
+36 s untimed Circle+LUp with bounded explicit release. Strict four-second
+guard, stop on fault or lost status, cleanup and health checks as before.
+No retry, relink, timing qualification or 04 grant.
+
 ### Lead handoff — 2026-12-13, 15:13 EST — First Light CUSA00575
 
 **Resume here. Both platforms verified Continue from the same snapshot.**
