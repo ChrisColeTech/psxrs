@@ -85,6 +85,36 @@ Lead reviewed `a1b44b4f` fault retention and publication recheck. At `8f599853`
 8472 GPU/OS/CLI tests passed, plus per-package formatting and workspace Clippy.
 CPU slot handed back for read-look attribution. Checked release remains opt-in.
 
+`494c29e5`: 005157-retire-looks, host d5293fbf image f3bb72d8, 58/58 exit 0,
+8901 paired F6, zero unpaired. Lead verified movement. Batch 10.63 / 14.98
+ms/flip, clean synthetic push 27–30% faster. After lead CPU gate, grant
+W-FL60-RETIRE exclusive retained lift relinks, diagnostics off. One B bus 02
+qualification; only if clean, sequential bus 04 A/B/A/B. A d5293fbf B 1312f833.
+Each 810 s outer, same WATCH supervision, owned shell/py/Python/player/image/
+helper PID tree, verify exits and health before next. Stop on fault, mismatch
+or lost device; preserve evidence, verify recovery. Record concurrent load.
+
+`py scripts/play.py fl60-watch @base --bus 02 --seconds 720 --label looks-qual-b`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label looks-a1`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label looks-b1`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label looks-a2`
+
+`py scripts/play.py fl60-watch @base --bus 04 --seconds 720 --label looks-b2`
+
+`4ecb363b`: 010916-looks-qual-b interrupted before movement, Kernel-Power 42
+System Idle. No 04 launches. Previous grants closed, processes gone, controller
+codes 0. Independent 494c29e5 gate 8505 tests, fmt, Clippy and 4/4 CI passed.
+Fresh W-FL60-RETIRE grant: repeat the five commands above in order with
+`-retry1` appended to each label, same conditional gates, retained hashes,
+owned trees and 810 s bound per arm. Use a temporary Windows system-required
+request scoped to each supervising process during relink/play through cleanup,
+verify acquisition and release in finally. No display or power plan changes.
+Stop on interruption, failed qualification, fault or mismatch. Check active
+session and capture viability after resume before using either GPU.
+
 ### W-FL60-WATCH — Windows lift, base `28c98ed4`
 
 `D:\Projects\psxrs-fl60`, `wave-fl60-watch`, retained local First Light package.
