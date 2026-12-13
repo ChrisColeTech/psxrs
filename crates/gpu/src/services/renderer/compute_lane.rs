@@ -12,7 +12,7 @@ use std::sync::{Arc, OnceLock};
 use shader::{DispatchModule, ShaderBinary, compile_lane};
 
 use super::compute_lane_for::{COMPILES, TYPE_FIELD, direct_images};
-use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
+use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, trace, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use crate::model::Error;
 use crate::services::platform::{Compute, WaveRunner};
@@ -30,6 +30,7 @@ pub(super) fn wanted() -> bool {
 type Numbered = (Key, LaneFor, Vec<Option<u32>>);
 type Module = (DispatchModule, u64);
 type Compiled = Result<Module, String>;
+type Lookup<'a> = Result<&'a Module, &'a str>;
 
 /// The lane modules, by program, state and texel numbers, each with its pipeline's key.
 #[derive(Default)]
@@ -42,24 +43,20 @@ pub(super) struct LaneState {
 }
 
 impl LaneState {
-    fn module(
-        &mut self,
-        key: Key,
-        want: &LaneFor,
-        bin: &ShaderBinary,
-        doubles: bool,
-    ) -> Result<&Module, &str> {
+    fn module(&mut self, key: Key, want: &LaneFor, bin: &ShaderBinary, fp64: bool) -> Lookup<'_> {
         let user = &bin.registers.user_sgprs;
         let mut types = Vec::new();
         if want.tables.is_some() {
-            let paths = self.direct.get(&key).ok_or("unresolved lane image paths")?;
+            let paths = self.direct.get(&key).map(Vec::as_slice);
+            trace::lookup(paths, user);
+            let paths = paths.ok_or("unresolved lane image paths")?;
             let kind = |&(a, b): &(usize, usize)| user.get(a..b).map(|w| w[3] & TYPE_FIELD);
             types.extend(paths.iter().map(kind));
         }
         self.modules
             .entry((key, want.clone(), types))
             .or_insert_with_key(|numbered| {
-                let result = compile(numbered, bin, doubles);
+                let result = compile(numbered, bin, fp64);
                 let plan = result.as_ref().ok().map(|p| &p.0);
                 if want.tables.is_none()
                     && let Some(paths) = direct_images(plan, bin, key.2)
@@ -69,10 +66,12 @@ impl LaneState {
                 result
             })
             .as_ref()
+            .inspect(|(module, key)| trace::selected(module, *key))
             .map_err(String::as_str)
     }
 
     fn tell(&mut self, hash: u64, text: &str) {
+        trace::refused();
         if self.told.insert(hash) {
             eprintln!("lane path: program {hash:016x} goes to the wave model: {text}");
         }
@@ -105,6 +104,7 @@ impl DispatchState {
         (memory, recorder, before): super::live_reads::With<'_>,
         hash: u64,
     ) -> Result<bool, Error> {
+        let _proof = self.wave_bank.as_ref().and_then(|b| b.proof.begin(hash));
         // No put-off write lands for this: the device reads only the dispatch's ranges, and
         // those that reach one of them land before it is recorded (`land_reached`).
         let Some(sections) = memory.sections_for(0, 0) else {
@@ -177,6 +177,7 @@ impl DispatchState {
             let (parts, device) = ((&mut *runner, &mut *texels), device.as_deref_mut());
             match run_lane(parts, &run, (memory, sections), device, &mut *before)? {
                 Lane::Ran { gpu, .. } => {
+                    trace::recorded();
                     super::compute_lane_times::add(hash, gpu);
                     lane.last.insert(*key, wanted);
                     return Ok(true);

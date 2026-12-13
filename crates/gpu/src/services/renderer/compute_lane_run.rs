@@ -1,8 +1,6 @@
-//! One lane-path dispatch on the device (docs/waves/W1c.md §1, docs/waves/L1-GFX7.md H1-H4):
-//! its inputs resolved by `DispatchModule::lane_inputs` with no dispatch proofs, then recorded
-//! by the wave runner with the dispatches before it and not waited for
-//! (`platform/wave_lane.rs`): its buffers bound in place in imported guest memory or copied by
-//! the device, its images as the draws bind them (`compute_lane_images.rs`). The descriptors
+//! One lane-path dispatch (docs/waves/W1c.md §1). The wave runner records it with earlier
+//! dispatches (`platform/wave_lane.rs`), importing or copying buffers and binding images
+//! as the draws do (`compute_lane_images.rs`). The descriptors
 //! are read by the CPU, as shadPS4 reads them; a read waits for the runs in flight only where
 //! their writes may land (`platform/wave_flight.rs`). An image dispatch that stores to guest
 //! memory is waited for, then written back. One that does not is submitted and not waited
@@ -25,6 +23,9 @@ use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
 use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
+
+#[path = "compute_lane_trace.rs"]
+pub(crate) mod trace;
 
 /// One dispatch of a lane module.
 pub(crate) struct LaneRun<'a> {
@@ -155,8 +156,8 @@ pub(crate) fn run_lane(
         gds,
         group: None,
     };
-    // Itself, or a cut module's two halves (`compute_lane_cut.rs`).
     let lanes = &cut::halves(lane, module, run.group)[..];
+    trace::pipelines(lanes);
     let (ran, images) = match device {
         None if inputs.images.is_empty() && inputs.samplers.is_empty() => {
             let defer = !super::compute_lane_times::wanted();

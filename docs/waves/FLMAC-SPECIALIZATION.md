@@ -430,3 +430,294 @@ and one read-only preflight store listing used bare `python3` without
 that setting. The observer, harness and post-run analysis used the
 absolute Homebrew interpreter and bytecode suppression. Only this wave
 doc changed in the working tree.
+
+## FLMAC-LANE-PROOF plan — `abbde785`, `flmac-lane-proof`
+
+Add a bounded runtime hash filter and record actual lane decisions, direct
+descriptor types, selected variants and synchronous pipeline acquisition
+outcomes. Distinguish recording from GPU completion. No added synchronization
+of device work, cache-policy changes or title constants. Expected files:
+renderer `compute_lane{,_for,_run}.rs` as needed, sibling trace helper,
+`platform/wave_bank.rs` and focused tests. Check positive, refusal and
+disabled paths, attribution and bounds. Run only the five sequential CPU
+gates in docs/14 with the Mac validator, 600 s each. Propose the warm
+diagnostic for separate approval.
+
+### Implementation and evidence contract
+
+The preceding ramp associated compiled shaders by constants, bindings
+and time. It could not join a guest program to `Lane::Ran`. This diagnostic
+places one scope around `DispatchState::lane`, including its refusal and
+error exits. No title or hash constants in the implementation.
+
+* `compute_lane_trace.rs`, under `compute_lane_run`: the renderer's bank
+  reads `PSXRS_DIAG_LANE_PROOF` at construction. Select 1–16 distinct
+  comma-separated hexadecimal u64s, optional `0x`, up to 320 bytes.
+  Unset, empty, `0`, malformed, duplicate or oversized lists disable it.
+  A selected hash with no lane attempt prints `rows=0`, not a success.
+* `compute_lane.rs` observes direct user spans at the actual typed lookup.
+  `direct` is `(start SGPR, current type)`; unknown path set, no direct
+  paths and a missing descriptor are respectively `None`, `Some([])` and
+  a missing type inside a pair. `compiled` lists `(binding, shape, type
+  if available)` from the selected module; `variant` is its local u64
+  identity. Each typed lookup clears the prior attempt, so planning and
+  `Again` don't inflate terminal counts or lend a failed variant a key.
+  `Refused` is counted even after the first per-hash warning. `Error` is
+  the default for exits without a recorded or refused result.
+* `compute_lane_run.rs` captures the actual `LaneDispatch` keys after
+  `halves`, before recording. `Recorded` requires `Lane::Ran`: accepted
+  for recording, possibly already submitted, **not** a GPU completion,
+  output check or timing. No change to defer, settle, fallback or keys.
+* `platform/wave_bank.rs` captures only successful `take` paths on the
+  recording thread. `preloaded` = `get_or_build` returned an existing
+  object, possibly after an existing worker wait. `built` = created here,
+  including when the dispatch built a queued key itself. Each take includes
+  the existing full length-prefixed SPIR-V SHA-256, not the kind-5 filename.
+  `wave_lane.rs:135–142` calls `take` only on a runner-local miss and keeps
+  the object before any ring retry. Only for `Recorded` is `local` the
+  number of keys without a take. For cuts the two keys are ordered but a
+  lone take is not attributed to a particular half. Local u64 keys are
+  decimal and process-local, not the full `(key, binding kinds)` map key.
+* Thread-local observations do not sample differences in global counters.
+  Up to four direct and four compiled images per row, 32 distinct rows per
+  selected hash per bank; repeated rows increment a saturating count.
+  Aggregation uses `try_lock` only, with no lock held across dispatch.
+  `dropped` counts contention or row overflow. Formatting is deferred to
+  `WaveBank::line` via `DeviceRenderer::kept_lines` on close. `host.rs`
+  itself uses `try_lock`: missing summaries, `unavailable`, nonzero drops,
+  truncation or broken framing invalidate a completeness claim. Aggregates
+  cannot establish temporal 9→8→9 order. No new GPU query, wait, cache
+  lookup, file writer or per-dispatch print.
+
+### CPU gates — no device or game
+
+Sequential, 600 s per command, `PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val`,
+no GPU, trace or dump opt-ins. Python by absolute path with
+`PYTHONDONTWRITEBYTECODE=1`. All listed PIDs checked gone.
+
+| Command | PID | Load 1/5/15 | Exit and outcome |
+|---|---:|---|---|
+| `cargo test --locked -p gpu --lib compute_lane` | 86338 | 2.23/2.68/3.44 | 0; 22 passed (19 CPU bodies, 3 opt-in returns), 773 filtered |
+| `cargo test --locked -p gpu` | 86375 | 3.14/2.86/3.49 | 0; 7300 passed, 0 failed, 41 ignored, 143 summaries |
+| `cargo fmt --all --check` | 87045 | 10.82/6.38/4.84 | 1; wrapping and trailing blank line |
+| `cargo fmt --all --check` | 87049 | 6.97/5.92/4.73 | 0 after scoped edits |
+| `cargo clippy --locked -p gpu --all-targets -- -D warnings` | 87074 | 5.49/5.65/4.66 | 0 |
+| `cargo build --release --locked -p cli --bin psxrs-build` | 87243 | 4.68/5.48/4.64 | 0; 13.39 s |
+
+Five new tests; no pre-existing diagnostic to run them against.
+`tests/compute_lane_checks.rs` compares real traced s0/s4 9→8→9 and two
+type-14 refusals with fresh untraced selection, checking descriptor, shape,
+variant, no false recording and one terminal count per attempt. The four
+`tests/compute_lane_trace.rs` cases cover exact/disabled selection, bank
+sources versus local and unsuccessful exits, cuts versus other threads,
+and contention/overflow/incomplete descriptors. Bank and recording events
+in these unit tests are injected, not Vulkan results. Existing shape and
+SPIR-V validation passed. No test here proves live driver attribution.
+
+Release host SHA-256
+`296334ccc86ce7e232ba3e2df6a50c96c9b3c3aec76ae06997de1f5b96de06b5`
+contains the switch and summary prefix. Image, manifest, patched ICD and
+dylib still match the preceding verification. Read-only check 87244 exit
+0: same 6163/14/1783/1510/500 records, checked kind-5 digests and all six
+candidate kind-3 SPIR-V keys from the table above. `pipelines.bin` still
+`23fbf12d83b2c51bf8bd8eba60082a6e407c3ef58031612962b5fef18e3823f9`.
+
+### Proposed warm lift grant — not run
+
+One M2 Ultra launch with this host, unchanged v2 CUSA00575 + patch,
+same isolated base and expanded store, no rebuild. Harness, owned player
+and bounded observer, 720 s + 60 s cleanup, FLMAC-CAPTURE observer,
+atomic lock, recovery and safety rules, socket quit, check PIDs and G40.
+Stop on safety event; no automatic relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lane-proof-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1 \
+  --env PSXRS_DIAG_LANE_PROOF=406fbf28,8607c0db,ae955b19,6148a7c6,c83407ff,deed60fb
+```
+
+Verify load, hashes, actual preload, player opt-in and six complete
+`lane-proof` summaries. For each candidate require positive `Recorded`
+counts at s0 type 8, compiled Line 8 at the predicted slot, actual key
+and matching retained SPIR-V on acquisition. Separately check Plane 9,
+distinct keys, local reuse, builds, refusals and errors. A different
+digest pairing falsifies that prior association; a build instead of a
+preload is a warm miss, not necessarily a lane failure. Report absent
+hashes as unobserved. Match 031–033 and 035–039 visually and by input,
+report full-interval tails and creation costs separately. Do not infer
+speedup from these diagnostic counts or a different route.
+
+## FLMAC-LANE-PROOF warm lift — 2026-12-13, `b0b20930`
+
+**All six guest hashes positively recorded both direct s0 types.** All
+12 predicted SPIR-V keys were acquired from preload, then reused locally.
+Zero selected dispatch builds, refusals, errors, drops or truncated rows.
+This closes the hash attribution question at the recording boundary.
+It does not establish GPU completion per dispatch or a steady FPS gain.
+
+### Run and controls
+
+One M2 Ultra invocation of the **exact command above** (docs/14:207–223),
+`build/play/20261213-004832-flmac-lane-proof-warm`, `flmac-lane-proof`,
+720 s + 60 s cleanup. No rebuild, retry or relaunch. No inherited PSXRS
+or VK overrides. Same scenario definition and steps as the preceding
+specialization ramp. `run.json` confirms lift and the exact six-hash
+selection. `nm -gU` confirmed `_lx_hook`, `_lx_runner_run` and v2 marker.
+Host SHA-256 before and after and in `game/lift-run.log:1`:
+`296334ccc86ce7e232ba3e2df6a50c96c9b3c3aec76ae06997de1f5b96de06b5`.
+Image `6c67e49c…` and manifest `32b39fd7…` unchanged before/after;
+ICD `ca22418e…` and library `4b720b6d…` match the full hashes above.
+`player.out.txt:354` confirms MoltenVK 1.4.2 psxrs.
+
+Observer 87321 exit 0, harness 87322 **exit 1**, owned player 87323
+**exit 0**. Checked parent and executable, acquired the ledger lock by
+atomic mkdir, released after both children exited. All three PIDs gone
+and lock absent. Player gone +493.663, harness +567.549 observer seconds.
+Launch load 1.87/3.95/4.17, WindowServer, screen sharing, OpenCode and
+Terminal active. Harness load 8–32%, 26/25/25% at +346.4/356.6/367.1.
+Observer used complete lines, vnode notifications and independent
+monotonic deadlines, tracking status, control IDs/ticks, frames, metrics
+and completed work separately. Only the harness issued controls. No
+capture recovery, safety trip, observed freeze/reset/loss or forced exit.
+
+### Direct observations, not inferred by timestamp
+
+`player.out.txt:3847–3876`: six headers, each `dropped=0 rows=4`, all
+24 rows intact and `Recorded`. Every row has exactly one direct descriptor
+at s0, matching compiled type and shape at the indicated binding, and
+one actual runner key equal to the selected variant. Each row pair below
+has **one preloaded take, the listed local hits and zero builds**.
+`SPIR-V` is the logged digest prefix; `store` is the separate kind-5
+key prefix over that digest **and binding kinds**, recovered by unique
+full-digest join, not printed by the trace. The u64 variant/runner keys
+are local to this process.
+
+| Guest | Slot | s0 → compiled | Variant = runner key | SPIR-V | Store | Recorded | Local |
+|---|---:|---|---:|---|---|---:|---:|
+| 406fbf28 | 11 | 9 → Plane | 15567534173171447511 | 6c64e71169 | 7c5509061dc9 | 7 | 6 |
+| 406fbf28 | 11 | 8 → Line | 13516383342417079491 | 86ee0f5158 | 331dba2a15ba | 4 | 3 |
+| 8607c0db | 11 | 9 → Plane | 5758851753434237795 | eed2ea1f72 | 1da75ce60681 | 7 | 6 |
+| 8607c0db | 11 | 8 → Line | 92282802650257886 | eea4fd7ebb | 432adfcbef90 | 4 | 3 |
+| ae955b19 | 11 | 9 → Plane | 7159018319219933368 | 969cd499c2 | 17376ba4019a | 7 | 6 |
+| ae955b19 | 11 | 8 → Line | 5088510952859959630 | 8e2474fa96 | 83ca04f009b4 | 4 | 3 |
+| 6148a7c6 | 11 | 9 → Plane | 3470200111284057296 | ef364b6c30 | 2a8e7c61ac5d | 494 | 493 |
+| 6148a7c6 | 11 | 8 → Line | 3061682260482508433 | 887e84ffbf | 5b73ae7218eb | 352 | 351 |
+| c83407ff | 10 | 9 → Plane | 9169251538339930028 | ee56e411b7 | 982c7edd289a | 7 | 6 |
+| c83407ff | 10 | 8 → Line | 13888003997778516836 | c620a1427c | 8fdf2fbf81bf | 6 | 5 |
+| deed60fb | 11 | 9 → Plane | 13147462837480681400 | e7ea71688b | 06661a4a6971 | 7 | 6 |
+| deed60fb | 11 | 8 → Line | 14321034590587035605 | a6d8261550 | 0877783cae37 | 6 | 5 |
+
+529 Plane (6 bank + 523 local), 376 Line (6 + 370): **905 recorded,
+12 preloaded, 893 local**. All 12 SPIR-V digests match the earlier
+associations. Each matched one pre-existing kind-5 record and its
+kind-3 payload, binding 0 storage buffer, one sampled image, 13 bindings
+for `c83407ff`, 14 otherwise. No unresolved-path warnings; only prior
+`a8b68717` binary64 and `c73c37c1` lane-mask refusals (`:437,2471`).
+`Lane::Ran` proves recording, not when submitted, executed or completed.
+Preloaded does not rule out waiting for a worker. Aggregates do not
+establish 9→8→9 order, a per-flip attribution or per-shader output.
+
+### Matched movement and remaining stalls
+
+Visual inspection of in-process sheets 3–5, 7–8 and guest pad reads:
+right stick left/up +282.670/+286.970, forward +346.470–358.460 past
+officer, booth and light, 034 Circle prompt, Circle + forward
++361.365–364.358, purple burst 035, shed 036, left gap 037, past shed
+038 and cooler 039. Left correction +365.941–367.111, W +368.120–372.132.
+041 sprint, **042 white** (prior bright transition), 043 aerial, then
+Salmon Lake and police objective. The next frames recover; no claim of
+pixel equivalence. Reject 078–080 as paired: park and sculpture this time
+versus brick ledge and rooftop before. 083–088 against a wall/bench,
+not a forward-walking sample.
+
+Whole intervals, `play_frames` shift +1.850796 s, nearest ranks, first
+reply to last request, intermediate captures included. Prior is only
+`20261213-002051-flmac-specialization-ramp` on this isolated line.
+
+| Cut | n / total ms | FPS | p50 / p95 / p99 / max ms | >100 ms | creates / translations |
+|---|---|---:|---|---:|---|
+| Prior booth | 90 / 6484.694 | 13.879 | 72.26 / 76.55 / 85.06 / 85.06 | 0 | 0 / 0 |
+| 031–033 +347.853–354.351 | 93 / 6432.032 | 14.459 | 70.11 / 75.66 / 84.78 / 84.78 | 0 | 0 / 0 |
+| Prior burst | 79 / 7677.702 | 10.290 | 89.63 / 132.06 / 343.75 / 343.75 | 12 | 0 / 0 |
+| 035–039 +362.865–370.796 | 82 / 7836.691 | 10.464 | 87.98 / 123.41 / 347.39 / 347.39 | 9 | 0 / 0 |
+
+Edges excluded 68.08/72.15 and 84.09/100.53 ms; minima 56.16 and
+78.52 ms. No 60 Hz intervals. Different load, cache state and diagnostic
+overhead; these differences aren't an A/B speedup. 041–048 lost the
+four >250 ms intervals (max 1478.089 → 242.123 ms). No creates between
++40 and +423 s. The earlier six builds totalling 3241.9 ms did not recur.
+The burst hitch did: flip 8350 at +364.996 took 347.385 ms without a
+create or capture overlap, programs 95.22, reads 64.61, batch waits
+58.48 ms. Another non-build stall 8768 at +402.704 took 417.384 ms
+before 054, programs 210.01 and reads 125.21 ms. Timers can overlap.
+
+`player.out.txt:368–391,3843–3846,3879`: accepted 83,634,312 bytes in
+157 ms from prior `23fbf12d…` file; 6177 modules, 1510 graphics and
+500 wave-bank keys queued/read in 1440 ms. Graphics 1595 worker / 0
+draw builds, wave-bank 500 built at boot, 367 given, 16 dispatch builds
+totalling 1298.9 ms **outside the six** (prior 62 / 10099.3 ms overall).
+CSV matches 2111 creates including eight first-row; 251 translations /
+140 ms. Final kind 1–5 counts 6414/14/1859/1595/515. Observer validated
+1510 + 85 graphics keys, 500 baseline bank keys and 16 distinct logged
+dispatch completions. Post-run length and payload checks plus kind 3–5
+digest verification: 15 new lane-layout bank files match 15 completions
+by mtime within +0.94–1.83 ms, +17.404 s / 1.2 ms unmatched. Final
+86,253,859-byte payload length and SHA-256 verified, file SHA-256
+`417b318034c86300a64b863200fcca92d43a25d1e2a64a89e2f21165675ba194`.
+
+400/23/2 intervals >100/250/1000 ms versus prior 413/53/5. Of 23 over
+250 ms, 13 had creates. Both >1 s stalls occurred on the divergent route:
+9417 +451.832–452.843 (1010.548 ms, 14 creates, 23 translations,
+874.637 ms graphics pipeline phase) and 9599 +472.026–473.477
+(1451.351 ms, 19 creates, 29 translations, 1237.590 ms graphics pipeline
+phase). Both began before overlapping captures 073/081, neither had a
+dispatch build. The preceding 9598 alone spent 508.812 of 599.406 ms
+in pipelines. Zero draw-thread builds does not imply zero pipeline waits.
+Flip 9669 instead had three dispatch builds / 338.1 of 423.14 ms.
+Earlier 689/858/706 ms loading stalls near +17/116/130 also occurred
+in the prior ramp, without creates in those intervals.
+
+### Exit and evidence limits
+
+493.5 s player, 136/136 steps, 94 inputs, 9852 CSV flips, 485 metrics
+rows, 1821 logged statuses (last 9844 frames and accepted presents).
+88/88 1920×1080 PNGs and complete nine-event capture traces. Median/max
+ms enqueue→dequeue 0.62/1.90, host 33.08/728.81, PNG 391.67/483.72,
+overall 430.33/1133.64 (081 longest). Quit 2005 enqueue/dequeue/reply/
+written 492.525225/492.526273/492.526284/492.526291; `:3838` reply
+interleaves with `DONE`. Lift backend 0, 65,606,003 calls, clean
+`game/lift-run.log:3`. Worker stop then detach Unix 1797141405.334,
+`game/run.log:2204–2206` socket quit 492.53 → front detach 492.82 →
+shell closed 492.83. **Mac G40 true** in report and independent replay.
+No cleanup errors, zero skipped draws. Harness failed solely on 14
+primitive-restart `VK_ERROR_FEATURE_NOT_PRESENT` warnings. Read-only
+analyses 87391, 87403, 87451 and 87485 exited 0.
+
+### Next steady-state proposal — eliminate redundant graphics key copies
+
+Target `platform/render/pipeline_bank.rs:67–83` and `single_flight.rs:89–98`
+with focused CPU tests, outside read-watch and retirement. **14,034,579**
+ahead asks vs 1595 graphics builds including preload. `Recorder::queue`
+asks per draw. `PipelineBank::ask` clones the vector-bearing `PipelineKey`
+before `Flight::queue` even on an already-adopted hit; `contains_key`
+then `adopt` probes it again. The command thread and recorder are separate:
+the CSV pipeline phase (3.83/5.09 ms per flip in booth/burst) includes
+recorder-side key construction and `take`, not a measurement of that clone.
+Mixed buckets ending +352.46/+372.51 have 3120/3848 draws per flip,
+GPU busy 31.63/38.23 ms, idle 37.55/58.12 ms, idle before full batches
+25.99/42.71 ms, mean states 7.8/7.3 of 15. Idle attribution is not causation.
+
+Propose a borrowed queue probe for graphics ahead asks under the existing
+single lock: return immediately for an adopted hit, preserve first-asker
+adoption for equal store keys (`W3c.md`), clone only for insertion or
+adoption. Keep worker ownership, feedback recomputation at record time,
+ordering, LRU, failure retry and wave-bank behavior. Prove clone counts
+and exact queued/building/ready semantics, race and eviction cases before
+any separately granted timing comparison. Measure command-thread ask
+time and matched tails; reject if savings are negligible. This removes
+specific repeated CPU work, not the entire frame deficit or cold hitches.

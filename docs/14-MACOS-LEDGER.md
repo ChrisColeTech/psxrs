@@ -204,6 +204,42 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-LANE-PROOF closed**: observer 87321 exit 0, harness 87322 exit 1
+(14 primitive restart warnings), player 87323 exit 0, G40 passed. All six
+hashes recorded both shapes: 905 records, 12 preloaded acquisitions, 893
+local reuses, no selected builds or refusals. Recording is not per-dispatch
+completion evidence. Booth 14.459 FPS, burst 10.464 FPS; no causal gain claimed.
+
+**FLMAC-LANE-PROOF warm lift**: CPU gates closed, 7300 passed, 41 ignored,
+release `296334cc…`. One M2 Ultra lift run, same agent, harness, player and
+bounded observer, 720 s + 60 s cleanup. Verify lock, PIDs, load, hash selection,
+store and actual acquisitions, G40, close and exit. FLMAC-CAPTURE recovery
+rules; stop on hang, device loss, reset or freeze, no relaunch.
+
+```sh
+VK_DRIVER_FILES=/Users/chris/Projects/psxrs-issref/build/moltenvk/MoltenVK_icd.json \
+  PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/play.py flmac-ramp \
+  --seconds 720 --source "$PWD/target/FirstLight/FirstLight_data" \
+  --exe "$PWD/target/release/psxrs-build" --label flmac-lane-proof-warm \
+  --env 'PSXRS_LIFT_FRAMES={run}/frames.csv' --env PSXRS_DIAG_GPU_GAPS=1 \
+  --env PSXRS_DIAG_GPU_PSTATE=1 --env PSXRS_DIAG_PAD_READS=1 \
+  --env PSXRS_DIAG_MAC_CAPTURE=1 \
+  --env PSXRS_DIAG_LANE_PROOF=406fbf28,8607c0db,ae955b19,6148a7c6,c83407ff,deed60fb
+```
+
+**FLMAC-LANE-PROOF**: isolated `abbde785`, same agent, bounded opt-in
+non-serializing lane outcome trace. CPU only, sequential 600 s each, PIDs
+and evidence in FLMAC-SPECIALIZATION.md, GPU/dump opt-ins off:
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p gpu --lib compute_lane
+cargo test --locked -p gpu
+cargo fmt --all --check
+cargo clippy --locked -p gpu --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-SPECIALIZATION verification closed**: 85838 build 0; 85959 observer 0,
 85960 harness 1 (14 restart warnings), 85961 lift player 0, G40 passed. All
 136 steps and 88 captures completed. Six prior refusals absent, six matching
