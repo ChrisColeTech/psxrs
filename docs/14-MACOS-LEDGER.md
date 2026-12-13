@@ -204,6 +204,26 @@ step needs a Windows machine, run or recording.
 
 ## In flight
 
+**FLMAC-SAVE-DIALOG mode probe**: CPU gates closed (7 focused, 560 OS
+passed). Approve exact command and procedure at FLMAC-SAVE-DIALOG.md:146–167
+on release `f36443d5…`. One M2 Ultra lift, 720 s + 60 s cleanup, agent
+owns one supervisor/control issuer and player. Fresh private test root,
+verified cache clone and restoration. Observe one visible Save Game choice
+only. Record PIDs, load, request shape, named failure and G40. No relaunch.
+
+**FLMAC-SAVE-DIALOG**: isolated from `37b62e25`. CPU-only ABI and mode
+investigation, one Mac agent. No behavior, profile, front or harness edits.
+Sequential 600 s gates, record PIDs in `docs/waves/FLMAC-SAVE-DIALOG.md`:
+
+```sh
+export PSXRS_SPIRV_VAL=/opt/homebrew/bin/spirv-val
+cargo test --locked -p os --lib save_dialog
+cargo test --locked -p os
+cargo fmt --all --check
+cargo clippy --all-targets -- -D warnings
+cargo build --release --locked -p cli --bin psxrs-build
+```
+
 **FLMAC-SAVE E4b closed**: 29723 supervisor exit 1 on named guest stop,
 29736 lift player exit 0, socket quit and G40 passed, cache restored.
 At the post-walk Circle prompt, Options → Save Game led to a successful

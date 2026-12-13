@@ -12,6 +12,7 @@
 //! `system/commondialog.h:20-44` (statuses and codes).
 
 mod online;
+mod save_dialog;
 mod status;
 mod system;
 
@@ -144,6 +145,7 @@ pub(crate) fn register(
 ) -> Result<(), RegistryError> {
     online::register(registry, &service)?;
     system::register(registry)?;
+    let probe = Arc::new(save_dialog::Probe::new());
     // Whether each library is started; neither can get past that status.
     let started = [MSG, SAVE].map(|library| (library, Arc::new(AtomicBool::new(false))));
     for (library, nid, name, arity, call) in CALLS.into_iter().chain(status::CALLS) {
@@ -156,8 +158,9 @@ pub(crate) fn register(
         } else {
             &[library]
         };
-        for library in names {
+        for &library in names {
             let (started, service) = (Arc::clone(started), Arc::clone(&service));
+            let probe = Arc::clone(&probe);
             registry.register_with_arity(
                 library,
                 nid,
@@ -175,6 +178,9 @@ pub(crate) fn register(
                         Call::Open if !started.load(Ordering::SeqCst) => INVALID_STATE,
                         Call::Open if parameter == 0 => ARG_NULL,
                         Call::Open => {
+                            if library == SAVE {
+                                probe.observe(args, parameter);
+                            }
                             let reason = "the front has no surface to show a dialog on";
                             return Err(RegistryError::new(name, "dialog", reason));
                         }
