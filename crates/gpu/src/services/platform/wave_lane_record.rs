@@ -16,21 +16,24 @@ use super::{LaneDispatch, LaneRan};
 use crate::model::Error;
 use crate::services::platform::in_flight::probe;
 use crate::services::platform::wave_order::{Order, Touches};
+use crate::services::platform::wave_stream::WaveStream;
 
 #[path = "wave_lane_coverage.rs"]
 mod coverage;
 
 impl WaveRunner {
-    /// Writes `set` for `run` and records it: the batch's command buffer is begun by its first.
+    /// Place and bind only in the run whose command buffer is recording.
     pub(super) fn record(
         &mut self,
+        stream: &mut WaveStream,
+        command: vk::CommandBuffer,
         run: &LaneDispatch<'_>,
         (set, kinds): (vk::DescriptorSet, &Kinds),
-        places: &[Place],
         (images, samplers): WaveImages<'_, '_>,
     ) -> Result<LaneRan, Error> {
-        let (context, flight) = (Arc::clone(&self.context), Arc::clone(&self.flight));
+        let context = Arc::clone(&self.context);
         let device = &context.device;
+        let places = &self.places(run, stream)[..];
         let parts = self.parts()?;
         coverage::check(
             run.ranges,
@@ -92,13 +95,6 @@ impl WaveRunner {
         let objects = parts.pipelines.get(&key);
         let objects = objects.ok_or_else(|| Error::Driver("a pipeline was not kept".into()))?;
         let (pipeline, layout) = (objects.pipeline, objects.layout);
-        let mut held = flight.lock();
-        let stream = held.as_mut();
-        let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
-        if stream.full() {
-            stream.send()?;
-        }
-        let command = stream.command()?;
         stream.count();
         let by_range = context.orders_by_range;
         let [reads, writes] = ranges(run);

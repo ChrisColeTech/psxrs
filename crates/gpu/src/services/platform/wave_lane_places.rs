@@ -7,6 +7,7 @@ use ash::vk;
 use super::super::WaveRunner;
 use super::plan::{copied_alias, copy_plan_for, in_place_asked, same_range};
 use super::{LaneDispatch, LaneParts, LaneRange};
+use crate::services::platform::wave_stream::WaveStream;
 
 /// The most bytes a binding may start before its range (`shader` `MAX_FETCH_ALIGNMENT`).
 const MOST_BEFORE: u64 = 256;
@@ -130,17 +131,18 @@ impl WaveRunner {
         copy_plan_for(run.ranges, &fits, local && !in_place_asked(), groups)
     }
 
-    /// Each range's place in run `opened`, its scratch slot taken or a kept copy's bound
-    /// again (`wave_lane_kept.rs`). A range across the import grid gets a piece of its own
-    /// first where it can (`wave_memory_straddle.rs`), so it may bind in place.
-    pub(super) fn places(&mut self, run: &LaneDispatch<'_>, opened: u64) -> Vec<Place> {
-        let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
+    /// Finish imports before locking the stream.
+    pub(super) fn straddles(&mut self, run: &LaneDispatch<'_>) {
         for range in run.ranges {
             let bytes = range.padded.unwrap_or(range.bytes).max(range.bytes);
             if let Err(error) = self.memory.straddle(range.address, bytes) {
                 straddle_refused(&error);
             }
         }
+    }
+
+    pub(super) fn places(&mut self, run: &LaneDispatch<'_>, stream: &WaveStream) -> Vec<Place> {
+        let align = self.lane.as_ref().map_or(4, LaneParts::storage_align);
         let mut places: Vec<Place> = Vec::with_capacity(run.ranges.len());
         let copied = self.copied(run, align);
         for (index, (range, copy)) in run.ranges.iter().zip(&copied).enumerate() {
@@ -159,7 +161,7 @@ impl WaveRunner {
                 continue;
             }
             let stored = (run.ranges.iter()).any(|it| it.stored && same_range(it, range));
-            places.push(self.copied_place((opened, range, stored)));
+            places.push(self.copied_place((stream.opened, range, stored), &stream.writes));
         }
         places
     }
