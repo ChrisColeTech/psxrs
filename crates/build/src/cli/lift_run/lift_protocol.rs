@@ -47,3 +47,8 @@ pub(super) use run::execute;
 #[cfg(windows)]
 #[path = "tests/lift_protocol.rs"]
 mod tests;
+
+#[cfg(test)]
+#[cfg(windows)]
+#[path = "tests/release_runner.rs"]
+pub(crate) mod release_runner;

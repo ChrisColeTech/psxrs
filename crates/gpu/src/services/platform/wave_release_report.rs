@@ -5,6 +5,36 @@ use super::{Class, Release, next::Path};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+/// Keep raw header, both controls, upper address bits and every trailing word.
+/// Don't group by changing low immediates or destination. Include unused low data.
+pub(crate) fn coverage(header: u32, body: &[u32], rights: super::Name) {
+    let &[event, control, low, high, data, ref tail @ ..] = body else {
+        return;
+    };
+    let mut raw = format!("{header:08x}/{event:08x}/{control:08x}/{high:08x}");
+    if matches!(control >> 29, 0 | 3 | 4) {
+        let _ = write!(raw, "/{data:08x}");
+    }
+    for word in tail {
+        let _ = write!(raw, "/{word:08x}");
+    }
+    super::TRACE.with_borrow_mut(|trace| {
+        if let Some(r) = &mut trace.current {
+            r.class.controls = raw;
+            r.class.rights = rights;
+        }
+        if let Some(last) = &mut trace.previous {
+            last.class.following =
+                if !matches!(body, [0x62f, 0x2300_0000, _, _, _, 0]) || high > 0xff || low & 3 != 0
+                {
+                    "other"
+                } else {
+                    rights
+                };
+        }
+    });
+}
+
 #[derive(Default)]
 pub(super) struct Buckets {
     start: u128,
@@ -37,7 +67,7 @@ impl Buckets {
         t.work += r.next.work;
     }
 
-    fn line(&self) -> String {
+    pub(super) fn line(&self) -> String {
         let mut line = format!("diag release ns {}", self.start);
         for ((c, path), t) in &self.totals {
             let _ = write!(
@@ -58,6 +88,14 @@ impl Buckets {
             for field in path.fields() {
                 let _ = write!(line, ";{}", if field.is_empty() { "-" } else { field });
             }
+            let _ = write!(
+                line,
+                ";{} {} {} {}",
+                c.controls,
+                c.rights,
+                u8::from(c.waited),
+                c.following
+            );
             let _ = write!(
                 line,
                 ";{} {} {} {} {} {}",

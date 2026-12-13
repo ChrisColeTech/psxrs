@@ -86,7 +86,7 @@ impl Executor {
     /// `operation`, measured.
     pub(super) fn measured(
         &mut self,
-        opcode: u8,
+        (opcode, header): (u8, u32),
         predicated: bool,
         body: &[u32],
         memory: &Ordered<'_>,
@@ -95,6 +95,14 @@ impl Executor {
         // `PSXRS_DIAG_RETIRES=1`: a retirement the packet makes is counted under its name
         // (FLWIN-REF R12); one with a cause of its own keeps that.
         crate::services::platform::because_packet(Some(opcode));
+        use crate::services::platform::release;
+        if opcode == crate::constants::opcodes::RELEASE_MEMORY
+            && release::enabled()
+            && let Some((at, bytes)) = super::written::written(opcode, body)
+        {
+            release::begin(body[1], at, bytes, memory.deferred_at(at, bytes));
+            release::coverage(header, body, memory.memory.release_snapshot(at));
+        }
         let run = || self.operation(opcode, predicated, body, memory, renderer);
         let ran = measured::packet(opcode, body, run);
         crate::services::platform::because_packet(None);

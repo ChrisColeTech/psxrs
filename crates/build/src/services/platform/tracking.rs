@@ -1,7 +1,4 @@
-//! The host's side of push-model write tracking (`constants/track.rs`): the shared block that
-//! says per guest page whether the runner's page is armed or plain, its stripe locks, and the
-//! protection changes the host makes in the runner (`VirtualProtectEx`). The policy (what to arm,
-//! in which order) is `lift_protocol/write_watch_push.rs`; this is the memory and the calls.
+//! Shared page bits, stripes and runner protection changes for `lift_protocol/write_watch_push`.
 
 use std::os::windows::io::AsRawHandle;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -114,6 +111,10 @@ impl TrackBlock {
     /// The writes the runner's handler has taken so far.
     pub fn faults(&self) -> u64 {
         self.word64(words::FAULTS).load(Ordering::Relaxed)
+    }
+
+    pub(super) fn busy(&self, stripe: u64) -> bool {
+        self.lock_word(stripe).load(Ordering::Acquire) != 0
     }
 
     /// Takes a stripe's lock; false when it stayed held for `LOCK_PATIENCE`.

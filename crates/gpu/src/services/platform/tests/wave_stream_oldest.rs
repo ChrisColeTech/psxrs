@@ -6,6 +6,16 @@ use crate::services::platform::Context;
 use crate::services::platform::wave_stream::{RUNS, WaveStream};
 
 #[test]
+fn consumed_status_survives_an_empty_retirement_and_another_failure() {
+    let mut fault = None;
+    let fail = |text: &str| Err::<(), _>(crate::model::Error::Driver(text.into()));
+    let first = super::remember(&mut fault, fail("first")).unwrap_err();
+    super::remember(&mut fault, Ok(())).unwrap();
+    assert!(super::remember(&mut fault, fail("later")).is_err());
+    assert_eq!(fault, Some(first.to_string()));
+}
+
+#[test]
 fn a_fifth_run_takes_back_the_oldest_and_leaves_the_others_in_flight() {
     if std::env::var_os("PSXRS_VULKAN").is_none() {
         eprintln!("wave stream fixture compiled; device check skipped (PSXRS_VULKAN unset)");

@@ -1,6 +1,20 @@
 use super::Protections;
 
 #[test]
+fn word_snapshot_needs_explicit_full_rights_and_never_waits() {
+    let rights = Protections::default();
+    assert_eq!(rights.word_snapshot(8), "absent");
+    rights.set(8, 3, 3).unwrap();
+    assert_eq!(rights.word_snapshot(8), "partial");
+    rights.set(8, 4, 0x11).unwrap();
+    assert_eq!(rights.word_snapshot(8), "readonly");
+    rights.set(8, 4, 0x20).unwrap();
+    assert_eq!(rights.word_snapshot(8), "writable");
+    let _held = rights.ranges().unwrap();
+    assert_eq!(rights.word_snapshot(8), "rights-busy");
+}
+
+#[test]
 fn the_latest_call_wins_and_the_rest_of_a_range_keeps_its_protection() {
     let kept = Protections::default();
     kept.set(0x4000, 0x10000, 0x33).expect("map");

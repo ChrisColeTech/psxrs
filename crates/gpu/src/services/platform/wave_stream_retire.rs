@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use super::WaveStream;
 use crate::model::Error;
 use crate::services::batch_times::{self, Timing};
+use crate::services::completion::Done;
 use crate::services::flushes::Flush;
 use crate::services::platform::wave_retire_causes::{self as diag, Observe, Scope};
 use crate::services::platform::wave_status::{status_flags, written_pages};
@@ -32,7 +33,40 @@ impl WaveStream {
         self.full_retirement(Scope::Direct)
     }
 
+    /// A failed submit can be replaced by an empty submission that signals the same
+    /// fence. Check each actual answer before waiting on the last run outside the lock.
+    pub(in crate::services::platform) fn release_submitted(
+        &mut self,
+    ) -> Result<Option<Done>, Error> {
+        if let Some(fault) = &self.release_fault {
+            return Err(Error::Driver(fault.clone()));
+        }
+        let result = self.submission_proof();
+        remember(&mut self.release_fault, result)
+    }
+
+    fn submission_proof(&mut self) -> Result<Option<Done>, Error> {
+        if self.sent.is_empty() {
+            return Ok(None);
+        }
+        for run in &mut self.sent {
+            run.commands.check()?;
+            run.commands.handed_over()?;
+        }
+        self.last
+            .clone()
+            .map(Some)
+            .ok_or_else(|| Error::Driver("missing wave release fence".into()))
+    }
+
     fn full_retirement(&mut self, scope: Scope) -> Result<Option<Duration>, Error> {
+        // Both direct and fallback retirements can clear status before reporting a fault.
+        // A watch may turn the error into "unknown"; preserve it for checked publication.
+        let result = self.retire_all(scope);
+        remember(&mut self.release_fault, result)
+    }
+
+    fn retire_all(&mut self, scope: Scope) -> Result<Option<Duration>, Error> {
         self.send().inspect_err(|_| diag::idle())?;
         if self.sent.is_empty() {
             diag::idle();
@@ -52,6 +86,11 @@ impl WaveStream {
     /// after it stay in flight, and what they all wrote is told at the next retirement: the
     /// stream is still in flight until then, so a host read still waits for it.
     pub(super) fn oldest(&mut self) -> Result<super::Run, Error> {
+        let result = self.reclaim();
+        remember(&mut self.release_fault, result)
+    }
+
+    fn reclaim(&mut self) -> Result<super::Run, Error> {
         if self.sent.len() < 2 || whole() {
             self.full_retirement(Scope::Fallback)?;
             let spare = self.spare.pop();
@@ -132,6 +171,12 @@ impl WaveStream {
         })?;
         Ok(gpu)
     }
+}
+
+fn remember<T>(fault: &mut Option<String>, result: Result<T, Error>) -> Result<T, Error> {
+    result.inspect_err(|error| {
+        fault.get_or_insert_with(|| error.to_string());
+    })
 }
 
 #[cfg(test)]

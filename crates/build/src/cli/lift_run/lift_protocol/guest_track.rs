@@ -7,7 +7,29 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::write_watch::push::Push;
+use crate::constants::guest::WINDOW_SIZE;
 use crate::constants::track::{SWITCH_ENV, SWITCH_WATCH};
+use os::RegistryError;
+
+/// Past the guest and AMM windows is the runner's own memory.
+pub(super) fn inside(kind: &'static str, address: u64, length: usize) -> Result<(), RegistryError> {
+    let end = address.checked_add(length as u64);
+    let amm = os::mapper::in_amm_window(address, length as u64);
+    if amm || end.is_some_and(|end| end <= WINDOW_SIZE) {
+        return Ok(());
+    }
+    Err(refused(kind, address, length, "outside the guest's memory"))
+}
+
+pub(super) fn refused(
+    kind: &'static str,
+    address: u64,
+    length: usize,
+    reason: &str,
+) -> RegistryError {
+    let detail = format!("{address:#x}+{length:#x}: {reason}");
+    RegistryError::new("guest memory", kind, detail)
+}
 
 #[cfg(windows)]
 pub(crate) type Tracking = crate::services::platform::TrackBlock;

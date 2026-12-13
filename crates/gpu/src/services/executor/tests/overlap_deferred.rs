@@ -38,6 +38,64 @@ fn add(ordered: &Ordered<'_>, probe: &Arc<Probe>, at: u32, serial: u64, fails: b
 }
 
 #[test]
+fn a_lander_can_win_during_the_release_wait_without_replaying_the_word() {
+    struct Race(
+        std::sync::Weak<Shared>,
+        Arc<Probe>,
+        std::sync::atomic::AtomicBool,
+    );
+    impl Completion for Race {
+        fn wait(&self, _: u64) -> Result<(), Error> {
+            if self.2.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                return Ok(());
+            }
+            let queue = self
+                .0
+                .upgrade()
+                .ok_or_else(|| Error::Driver("lost queue".into()))?;
+            assert_eq!(
+                queue.snapshot(8, 4),
+                "overlap",
+                "not locked across the wait"
+            );
+            assert_eq!(queue.land_oldest(0, &*self.1)?, Some(false));
+            Ok(())
+        }
+    }
+    let probe = Arc::new(Probe::default());
+    let ordered = Ordered::new(&*probe);
+    let fence = Race(Arc::downgrade(&ordered.queue), probe.clone(), false.into());
+    ordered
+        .push(
+            [0x504, 8, 1 << 29, 42, 0],
+            Some(Done::new(Arc::new(fence), 1)),
+        )
+        .unwrap();
+    add(&ordered, &probe, 16, 2, false);
+    ordered.before_release(8).unwrap();
+    assert_eq!(*probe.0.lock().unwrap(), ["write 8", "wait 2", "write 16"]);
+}
+
+#[test]
+fn release_drains_in_order_once_and_does_not_lose_a_lander_failure() {
+    let probe = Arc::new(Probe::default());
+    let ordered = Ordered::new(&*probe);
+    add(&ordered, &probe, 8, 1, false);
+    add(&ordered, &probe, 16, 2, false);
+    ordered.before_release(16).unwrap();
+    assert_eq!(
+        *probe.0.lock().unwrap(),
+        ["wait 1", "write 8", "wait 2", "write 16"]
+    );
+    add(&ordered, &probe, 24, 3, true);
+    let (serial, _) = ordered.queue.oldest().unwrap();
+    assert!(ordered.queue.land_oldest(serial, &*probe).is_err());
+    let error = ordered.before_release(8).unwrap_err();
+    assert!(error.to_string().contains("injected wait"));
+    assert_eq!(probe.0.lock().unwrap().len(), 5, "failure was not retried");
+}
+
+#[test]
 fn release_snapshot_neither_waits_for_the_queue_nor_lands_a_label() {
     let probe = Arc::new(Probe::default());
     let ordered = Ordered::new(&*probe);

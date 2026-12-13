@@ -12,6 +12,7 @@ mod next;
 mod report;
 pub(super) use next::full;
 pub(crate) use next::{observed, wait};
+pub(crate) use report::coverage;
 
 pub(crate) fn enabled() -> bool {
     wanted()
@@ -21,6 +22,10 @@ type Name = &'static str;
 
 #[derive(Default, Debug, Eq, PartialEq, Ord, PartialOrd)]
 struct Class {
+    controls: String,
+    rights: Name,
+    waited: bool,
+    following: Name,
     select: u32,
     interrupt: u32,
     bytes: u64,
@@ -171,6 +176,7 @@ pub(super) fn measured(
             r.ms = ms;
             r.calls += 1;
             r.waits += waits;
+            r.class.waited |= waits != 0;
             r.waited += time;
             r.class.cause = if r.calls == 1 { cause } else { "multiple" };
             r.class.detail = if r.calls == 1 { detail } else { "multiple" };

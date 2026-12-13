@@ -100,6 +100,12 @@ impl WaveFlight {
 }
 
 impl DeviceWrites for WaveFlight {
+    fn release_submitted(&self) -> Result<Option<crate::services::completion::Done>, Error> {
+        self.lock()
+            .as_mut()
+            .map_or(Ok(None), WaveStream::release_submitted)
+    }
+
     /// The last run sent, while any is in flight: the queue ran every one before it first.
     fn sent(&self) -> Option<crate::services::completion::Done> {
         if !self.flying.load(Ordering::Acquire) {

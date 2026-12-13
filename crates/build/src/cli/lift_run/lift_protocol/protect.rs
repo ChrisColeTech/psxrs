@@ -32,6 +32,7 @@ pub(super) fn protect(
     let access = Protections::access(protection) & (Protections::READ | Protections::WRITE);
     let request = format!("PROTECT {address:x} {size:x} {access:x}");
     settle(&memory.settle)?;
+    let _gate = memory.changing(Some((address, size)))?;
     let line = memory
         .watch
         .changing_range((address, size), || channel.transact(thread, &request))
@@ -56,6 +57,7 @@ pub(super) fn map(
         u64::from_str_radix(value, 16).ok()
     };
     // The runner places whole 16 KiB pages (`map_place`); an answer it can't give moves all.
+    let mut gate = memory.changing(None)?;
     let line = memory
         .watch
         .placing(|| {
@@ -70,6 +72,9 @@ pub(super) fn map(
         .map_err(|error| protocol_error("map", error))?;
     let mapped = mapped_at(&line).ok_or_else(|| protocol_error("map", line.clone()))?;
     let given = if mapped == 0 { 0 } else { size };
+    if let Some(held) = gate.as_mut().filter(|_| given != 0) {
+        held.revoke(mapped, given);
+    }
     memory.protections.set(mapped, given, protection)?;
     Ok(mapped)
 }
@@ -127,6 +132,7 @@ fn unmapped(
     (address, size): (u64, u64),
 ) -> Result<(), RegistryError> {
     let request = format!("UNMAP {address:x} {size:x}");
+    let _gate = memory.changing(Some((address, size)))?;
     let line = memory
         .watch
         .changing_range((address, size), || channel.transact(thread, &request))

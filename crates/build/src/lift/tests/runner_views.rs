@@ -13,13 +13,23 @@ use crate::services::platform::{GuestView, TrackBlock};
 
 const FIRST: u64 = 0x8_0000_0000;
 
-fn guest() -> String {
+fn guest(poll: bool) -> String {
     let unwind = translator::emit_unwind(&[]);
+    // Report the old value on a different watch page before polling the shared word.
+    let action = if poll {
+        format!(
+            "uint32_t*p=(uint32_t*)(uintptr_t)(LX_MEMORY_BASE(c)+{FIRST:#x}ull);\
+             lx_store(c,{FIRST:#x}ull+4096,4,__atomic_load_n(p,__ATOMIC_ACQUIRE));\
+             while(__atomic_load_n(p,__ATOMIC_ACQUIRE)!=99){{}}"
+        )
+    } else {
+        format!("lx_store(c,{FIRST:#x}ull+8,8,7);")
+    };
     format!(
         "#include \"psxrs_cpu.h\"\nvoid lx_host_import(Cpu*c,uint32_t x);\n\
          void lx_dispatch(Cpu*c){{uint64_t top=c->gpr[4];c->gpr[4]=top-0x100;\
          lx_store(c,c->gpr[4],8,0x400010ull);lx_host_import(c,0);\
-         lx_store(c,{FIRST:#x}ull+8,8,7);\
+         {action}\
          c->gpr[4]=top-0x100;lx_store(c,c->gpr[4],8,0x400020ull);lx_host_import(c,0);\
          c->gpr[4]=top;lx_import_return(c);}}\n{unwind}"
     )
@@ -27,7 +37,7 @@ fn guest() -> String {
 
 struct Peer {
     child: Child,
-    output: BufReader<std::process::ChildStdout>,
+    output: Option<BufReader<std::process::ChildStdout>>,
 }
 
 impl Drop for Peer {
@@ -40,7 +50,11 @@ impl Drop for Peer {
 impl Peer {
     fn line(&mut self) -> String {
         let mut line = String::new();
-        self.output.read_line(&mut line).expect("line");
+        self.output
+            .as_mut()
+            .unwrap()
+            .read_line(&mut line)
+            .expect("line");
         line.trim_end().to_owned()
     }
 
@@ -68,7 +82,7 @@ impl Peer {
     }
 }
 
-fn start(root: &std::path::Path, block: &TrackBlock) -> Peer {
+fn start(root: &std::path::Path, block: &TrackBlock, poll: bool) -> Peer {
     let clang = crate::lift::toolchain::clang().expect("clang");
     let import = serde_json::json!({
         "requester": "eboot.bin", "slot": 0x1000, "nid": "NID", "library": "libkernel",
@@ -84,7 +98,7 @@ fn start(root: &std::path::Path, block: &TrackBlock) -> Peer {
             "if(!commit_guest(0x1000,0x1000,PAGE_READWRITE))return 3;",
         );
     std::fs::write(root.join("runner.c"), runner).expect("runner");
-    std::fs::write(root.join("guest.c"), guest()).expect("guest");
+    std::fs::write(root.join("guest.c"), guest(poll)).expect("guest");
     std::fs::write(root.join("psxrs_cpu.h"), translator::runtime_header()).expect("header");
     let image = crate::lift::toolchain::link(&clang, root, &[root.join("guest.c")]).expect("link");
     let mut child = Command::new(image)
@@ -97,7 +111,36 @@ fn start(root: &std::path::Path, block: &TrackBlock) -> Peer {
         .spawn()
         .expect("runner");
     let output = BufReader::new(child.stdout.take().expect("stdout"));
-    Peer { child, output }
+    Peer {
+        child,
+        output: Some(output),
+    }
+}
+
+#[test]
+fn checked_release_through_a_real_lift_mirror() {
+    if std::env::var_os("PSXRS_LIFT_PROBE").is_none() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("psxrs-release-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let name = format!("Local\\psxrs-release-test-{}", std::process::id());
+    let block = TrackBlock::create(&name).unwrap();
+    let mut peer = start(&root, &block, true);
+    eprintln!("CPU lift probe PID {}", peer.child.id());
+    let call = peer.line();
+    assert!(call.contains(" CALL 0 400010 "));
+    let request = u64::from_str_radix(call.split_whitespace().nth(1).unwrap(), 16).unwrap();
+    let output = peer.output.take().unwrap();
+    crate::cli::lift_run::lift_protocol::release_runner::check(
+        &mut peer.child,
+        output,
+        block,
+        FIRST,
+        request,
+    );
+    drop(peer);
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 fn read(view: &GuestView, address: u64, length: usize) -> Vec<u8> {
@@ -115,7 +158,7 @@ fn the_host_and_the_runner_share_guest_memory_through_logged_sections() {
     std::fs::create_dir_all(&root).expect("folder");
     let name = format!("Local\\psxrs-views-test-{}", std::process::id());
     let mut block = TrackBlock::create(&name).expect("block");
-    let mut peer = start(&root, &block);
+    let mut peer = start(&root, &block, false);
     block.attach(&peer.child).expect("attach");
     let block = Arc::new(block);
     let view = GuestView::open(Arc::clone(&block), &peer.child).expect("mirror");

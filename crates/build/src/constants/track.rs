@@ -14,6 +14,8 @@
 /// runs with no write watch (every look "unknown", as before M7 §28).
 pub const SWITCH_ENV: &str = "PSXRS_LIFT_TRACK";
 #[cfg(windows)]
+pub const CHECKED_RELEASE: &str = "PSXRS_CHECKED_RELEASE";
+#[cfg(windows)]
 pub const SWITCH_WATCH: &str = "watch";
 #[cfg(not(windows))]
 pub const SWITCH_OFF: &str = "off";

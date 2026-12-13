@@ -47,6 +47,25 @@ impl Protections {
         access
     }
 
+    /// Diagnostic only: observe explicit coverage without waiting for a protection change.
+    pub fn word_snapshot(&self, at: u64) -> &'static str {
+        let Ok(ranges) = self.0.try_lock() else {
+            return "rights-busy";
+        };
+        match ranges.range(..=at).next_back() {
+            Some((_, &(end, bits))) if at < end => {
+                if end - at < 4 {
+                    "partial"
+                } else if Self::access(bits) & Self::WRITE == 0 {
+                    "readonly"
+                } else {
+                    "writable"
+                }
+            }
+            _ => "absent",
+        }
+    }
+
     pub fn set(&self, start: u64, size: u64, protection: u32) -> Result<(), RegistryError> {
         let mut ranges = self.ranges()?;
         let end = start.saturating_add(size);
