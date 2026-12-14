@@ -20,6 +20,19 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`868e52f1` offline producers closed. Lead recomputed 207 scratch rows,
+47 copy-to-kept and 77 kept-to-kept intersections, all exact read-only;
+23 kept reads without visible origins, all run 1312. Do not assume the
+missing 60 dispatches were safe. W-FL60-PRODUCER-TRACE in `psxrs-fl60-save`
+on isolated `wave-fl60-producer-trace` from `1f7c0358`. Retained agent
+owns CPU-only bounded diagnostic and fixtures for complete 68+4
+placement evidence, opt-in only. First predicted edge: ordinal 24 b6
+to first consumer b1. No waits, policy or default changes. Gates:
+`cargo test --locked -p gpu --lib producer_trace`, `cargo test --locked
+-p gpu`, `cargo fmt -p gpu --check`, `cargo clippy --locked -p gpu
+--all-targets -- -D warnings`, `cargo test --locked -p cli --test style`
+(1200 s each). No game, GPU, relink or cache access.
+
 Independent audit returned read-only. Lead reproduced the normalized
 42-row suffix across five losses, 8+10 matching **CSV** control windows
 and five distinct Windows 141 dump references (two WER events each).
