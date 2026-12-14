@@ -1902,3 +1902,20 @@ target and build trees per the worktree-only brief.
 ### Questions
 
 None.
+
+## City-resolve-11 — Windows X9 lift, Dec 13 2026
+
+Plan `bc8ae04a`, route from `2e14ab3a`. Only this document changes.
+Build clean `560c9116`, verify post-cost-10 pins and independent
+copy to absent fl60-resolve, relink there, check only host pair and
+manifest change. Return to route plus plan for scripts and play.
+Serial bounds 1800/900/1200 s. One supervised 02 restore with all
+four probes, 900/990 s, guarded as court-09 including independent
+wall, PID, health, awake, PrintWindow and strict status guards.
+Match early timing and visuals. Apply `4176e0f2` sustained rack veto
+and fresh pre-nine cue before appending. End early on mismatch.
+Only at matched 093 one clean hold before +810 targeting reset
++5.5–6.5 s; separate safe end by +870. No retry or save input.
+Preserve stages and evidence. Check every complete DONE group, all
+three levels, shell vs renderer and early vs later named costs.
+No score or continuous-motion inference.
