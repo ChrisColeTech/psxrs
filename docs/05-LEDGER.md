@@ -20,6 +20,22 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`48898be8` roof-06 closed before any input or PNG, 566 CSV rows.
+Lead verified raw `b22a78ef`, system 11887/11886, driver recovery,
+35008/58216 gone, both adapters OK. No forced attempt. No final queue
+or producer text; cannot assign this loss to the five 42-row matches.
+Last ten workload rows unmatched in bench-03, title-01, bench-04 or
+sidewalk-05. `context::vk_error` launches detached loss reporting;
+`resources/uncertain.rs` exits immediately on pending failure.
+W-FL60-LOSS-DELIVERY: retained agent `psxrs-fl60-save`, isolated
+`wave-fl60-loss-delivery` from `1e705a7d`. CPU only. Reproduce missing
+delivery and test a bounded lock-safe opt-in snapshot before exit,
+preserving immediate fatal ownership and ordinary diagnostics. Gates:
+`cargo test --locked -p gpu --lib loss_delivery -- --nocapture`,
+`cargo test --locked -p gpu`, `cargo fmt -p gpu --check`,
+`cargo clippy --locked -p gpu --all-targets -- -D warnings`,
+`cargo test --locked -p cli --test style` (1200 s each). No live grant.
+
 `d60e9b7a` sidewalk-05 closed, explicit end +822.59, exit 0,
 no deadline callback or cleanup errors. Lead checked 195–210 sheet,
 raw `f02d4038`, 144 rows / 87 builds / five >500 ms intervals between
