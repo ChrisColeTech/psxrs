@@ -20,6 +20,29 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Reviewed `3ed513da` audit, confirmed two indirect draw paths outside
+the packet timer. Lead recomputed court-09 35/36 R−D +36620/+40462;
+do not backfill. Dispatch 6270.8 + settle 3419.6 of 19567.5 ms
+exclusive measured submit = 49.52%, not a saving. Keep legacy packet
+pair but require indirect mix and flip provenance before comparison.
+W-FL60-DISPATCH-COST X9 Windows lift CPU only, retained agent
+`psxrs-fl60-save` `wave-fl60-dispatch-cost` from `7022ad87e`. Opt-in
+completed-submit opcode census and dispatch cost attribution, no
+change to execution/overlap. Serial 1200 s gates: `cargo test --locked
+-p gpu --lib dispatch_cost`, `cargo test --locked -p gpu`,
+`cargo fmt -p gpu --check`, `cargo clippy --locked -p gpu --all-targets
+-- -D warnings`, `cargo test --locked -p cli --test style`. No live grant.
+
+Studio `0436cad4` exit review complete, 142/142 twice. One isolated
+`flmac-pass-lazy-01` M2 Ultra lift from `psxrs-flmac-pass`:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/flmac_pass.py
+--granted-m2-ultra-lift --granted-lazy-01 --host-sha256
+d0c3174acf647b55b0b74a574e622a5f1a73984aa7f7d4f28fcce3502299b52f`.
+Require player-only switch, actual header, mapping and prior-poll
+terminal plus existing gates. Exclusive logs, observed_run, retained
+Popen, 720/20/210 s limits, strict quarantine, independent absence
+and postcheck. Stop first blocker. No retry or promotion.
+
 Cross-host handoff: Studio confirms both `macos` refs at CI-green
 `8a591c6c`. `flmac-pass` `87fe166b` / `d233f9e5` reviewed: outer
 parent retains supervisor handle, records original identities, PID,
