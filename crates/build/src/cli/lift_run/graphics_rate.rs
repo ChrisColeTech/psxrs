@@ -4,8 +4,10 @@
 
 mod apr;
 mod audio;
+mod group;
 mod memory;
 
+use group::{Clock, Group};
 use memory::{draw_buffers, host_imports, new_targets, stream_copies};
 use std::io::Write;
 use std::sync::{LazyLock, Mutex};
@@ -23,7 +25,9 @@ static RATE: LazyLock<Option<Mutex<Rate>>> = LazyLock::new(|| {
         }
         // `2`: also the fine timers, per read, binding and look (gpu `measured/level.rs`).
         gpu::start_measuring(level == "2");
-        Mutex::new(Rate::new(Instant::now()))
+        let mut rate = Rate::new(Instant::now());
+        rate.clock = Clock::enabled(rate.since);
+        Mutex::new(rate)
     })
 });
 
@@ -35,6 +39,7 @@ pub(super) enum Kind {
 
 struct Rate {
     since: Instant,
+    clock: Option<Clock>,
     /// How many, and how long they took: submits, then flips.
     done: [(u32, Duration); 2],
     /// When the last flip ended (in an earlier interval too), and the times between flips.
@@ -46,6 +51,7 @@ impl Rate {
     fn new(since: Instant) -> Self {
         Self {
             since,
+            clock: None,
             done: [(0, Duration::ZERO); 2],
             flipped: None,
             frames: Vec::new(),
@@ -61,7 +67,7 @@ impl Rate {
         took: Duration,
         now: Instant,
         ps5: impl FnOnce() -> (u64, Duration),
-    ) -> Option<String> {
+    ) -> Option<(String, Option<Group>)> {
         let (count, total) = &mut self.done[kind as usize];
         *count += 1;
         *total += took;
@@ -83,18 +89,20 @@ impl Rate {
             String::new()
         };
         let spread = spread(std::mem::take(&mut self.frames));
-        let flipped = self.flipped;
-        *self = Self {
-            flipped,
-            ..Self::new(now)
-        };
-        Some(format!(
+        let group = self
+            .clock
+            .as_mut()
+            .map(|c| c.close(self.since, now, flips, kind));
+        self.since = now;
+        self.done = [(0, Duration::ZERO); 2];
+        let line = format!(
             "lift progress graphics: {submits} submits{ps5} took {} ms and {flips} flips {} ms in \
              {} ms; {spread}\n",
             submitting.as_millis(),
             flipping.as_millis(),
             length.as_millis()
-        ))
+        );
+        Some((line, group))
     }
 }
 
@@ -116,7 +124,7 @@ fn spread(mut frames: Vec<Duration>) -> String {
     )
 }
 
-/// The renderer's own split of the same interval.
+/// Renderer phases since their previous swaps, which can lag the rate reset.
 fn phases(taken: &[(&str, u64, Duration)]) -> String {
     let each = taken.iter();
     let each = each.map(|(name, count, total)| format!("{count} {name} {} ms", total.as_millis()));
@@ -159,8 +167,9 @@ pub(super) fn measure_when<T>(
             (times.buffers.count, times.buffers.time)
         })
     });
-    if let Some(mut line) = line {
-        line.push_str(&phases(&gpu::take_phases()));
+    if let Some((mut line, group)) = line {
+        let (renderer, swaps) = group::sample(&group, gpu::take_phases);
+        line.push_str(&phases(&renderer));
         line.push_str(&batches(&gpu::take_flushes()));
         line.push_str(&super::batch_times::line(&gpu::take_batch_times()));
         line.push_str(&gpu::gpu_gaps_line());
@@ -179,9 +188,7 @@ pub(super) fn measure_when<T>(
         line.push_str(&host_imports(&gpu::take_host_imports()));
         line.push_str(&audio::lines(&os::AudioUse::take()));
         line.push_str(&apr::line(&os::AprUse::take(), &os::ReadOrder::take()));
-        for measured in gpu::take_measures() {
-            line.push_str(&format!("lift progress measured {measured}\n"));
-        }
+        group::finish(&mut line, group, swaps, gpu::take_measures);
         // One write, so another writer of the log cannot land inside the line.
         let _ = std::io::stderr().write_all(line.as_bytes());
     }
