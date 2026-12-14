@@ -20,6 +20,24 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `90e61e1a`: reviewed family/identity and 001 preload admission,
+49 CPU passes including benign process-group migration. One new isolated
+`flmac-pass-ownership-01` granted with the `108a69d8` command and limits
+below, unique exclusive logs, both groups and seed restoration required.
+Preserve earlier failed clone. No retry. Both macos refs at green `e6efedd6`.
+
+`792869b1` reviewed, five lead group fixtures passed. Use measured draw
+packets and DISPATCH_DIRECT together as workload proxies from one DONE
+snapshot. Keep recorded draws separate. Neither proves guest flip IDs
+or per-flip execution. Retain 5% group and pooled checks and two
+consecutive fully interior groups. Local Python `monotonic` and `time`
+report 15.625 ms resolution vs QPC `perf_counter` 100 ns. Nanosecond
+wall-offset intersections alone are unsuitable for a live grant.
+W-FL60-GROUP-CLOCK follow-up on same branch/tree, CPU only: bound
+Windows QPC alignment directly, retain wall diagnostics separately.
+Same three CLI gates plus `py -B -m unittest discover -s scripts`
+with `PYTHONDONTWRITEBYTECODE=1` (1200 s each). No live grant.
+
 `47c10dda` roof-07 closed 2/2, 742.7 s, exit 0, no deadline
 attempts or cleanup errors. Lead checked geometry 188–205, raw
 `c55ff421`, replies +690.765–716.422, independently counted 171
