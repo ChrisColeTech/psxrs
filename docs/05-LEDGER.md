@@ -20,6 +20,31 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Lead repeated 31 clean-hold fixtures at `3d11aebd`. W-FL60-CLEAN-HOLD
+retained Windows agent, `psxrs-fl60-save`, isolated lift verification:
+`wave-fl60-clock-host` `7022ad87e` = roof-07 host `a279ae55` plus
+clock. `PYTHONDONTWRITEBYTECODE=1` throughout. Serial gates
+`cargo test --locked -p cli graphics_rate` (1200 s), `cargo build
+--release -p cli --locked --target-dir target/source-pinned-host`
+(1800 s). Verify roof-07 post pins below, independent copy of
+`fl60-delivery` to absent `target/packages/fl60-clock`. Relink
+`target/source-pinned-host/release/psxrs-build.exe relink --outdir
+target/packages/fl60-clock -o FirstLight --machine` (900 s), verify
+only host pair and manifest change. Clean switch `wave-fl60-clock-route`
+`ce93e4142` = roof-07 scripts plus clock and hold. Require
+`py -B -m unittest discover -s scripts` (1200 s) before one unscored
+02 run, 900 s / 990 s outer, exact roof-07 command below replacing
+both `fl60-delivery` with `fl60-clock`, label `city-clock-08`,
+adding `--env PSXRS_DIAG_GROUP_CLOCK=1`. Same save, strict guards,
+PID tracking, awake, desktop/owner exclusion, early PrintWindow and
+health checks. Match vented roof 193–195 from roof-07 visually.
+Only there issue `clean-hold Circle+LUp~28` once, target ack offset
+below. Submit before +810; no queued lines during hold. Require
+complete, neutral, advancing status, verified PID and clear queue
+before separate `end` by +870 or earlier. No hold starts after +830,
+no appends after stop. Report QPC joins, guest edges, endpoint,
+captures, packet counts and rejected groups. No retry, saves or 04.
+
 Studio `36b074ad` / `eded4e25` reviewed. `PSXRS_DIAG_PRELOAD=1`
 observer (off) logs scalar phases from detached reader; neither a
 pending sample nor silence proves completion. Lead checked writer
