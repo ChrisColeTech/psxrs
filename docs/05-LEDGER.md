@@ -20,6 +20,37 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`a279ae55` emergency report reviewed; lead repeated ten CPU fixtures.
+No cause or device recovery inference from CPU tests. Roof-06 PIDs
+gone, driver recovered. W-FL60-LOSS-DELIVERY retained agent in
+`psxrs-fl60-save`: `cargo build --release -p cli --locked --target-dir
+target/source-pinned-host` (1800 s) on `a279ae55`. Independent copy
+verified `fl60-producers` (`9b4d5a9b`, 9377 cache `c3106eff`, pipeline
+`c7796643`) to absent `target/packages/fl60-delivery`. Relink with
+`target/source-pinned-host/release/psxrs-build.exe relink --outdir
+target/packages/fl60-delivery -o FirstLight --machine` (900 s).
+Check host pair, manifest, unchanged image, runner and warmed cache.
+Clean switch to `wave-fl60-sidewalk` `48898be8` for one unscored lift
+route attempt on bus 02 only, 900 s / 990 s outer:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-delivery/FirstLight_data `
+  --exe target/packages/fl60-delivery/FirstLight.exe --bus 02 --seconds 900 --label city-roof-07 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Same roof-06 strict supervision, owner exclusion, desktop, health,
+awake, PID tracking and cleanup. Early PID-owned PrintWindow. Require
+stable progress through title before operator input, fresh visual and
+queue/neutral checks, match pipe hang for one `Circle+LUp~30`. Last
+hold by +830 and explicit end by +870 or earlier, never after a stop.
+No retries, saves or 04. On loss preserve emergency and ordinary reports
+separately, verify recovery, stop. No attempt to induce a reset.
+
 `48898be8` roof-06 closed before any input or PNG, 566 CSV rows.
 Lead verified raw `b22a78ef`, system 11887/11886, driver recovery,
 35008/58216 gone, both adapters OK. No forced attempt. No final queue
