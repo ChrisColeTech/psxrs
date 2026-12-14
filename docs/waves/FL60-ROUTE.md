@@ -2242,3 +2242,122 @@ beyond the authorized gate.
 ### Questions
 
 None.
+
+## City-nvme-12 — Windows X9 lift, Dec 13 2026
+
+Plan `9f32c03d` from `467b3f05`. Verify P: base, patch and combined
+pins; independently copy verified post-11 fl60-resolve to absent
+fl60-nvme. Patch only the two manifest drive letters, require exact
+inverse and all other files identical. Serial 1200 s layered-folder
+test and read-only package probe. No E: access or relink. If clean,
+one `866c7342` command with new paths/label, 02 only, 900/990 s.
+Require desktop, health, storage, owner, PID, wall, scoped awake,
+early PrintWindow and strict first-miss/4 s stop. Match court-09;
+veto sustained rack mismatch or absent/late fresh pre-nine cue.
+Only on 093 match one clean hold before +810 targeting reset
++5.5–6.5 s. Separate safe end by +870 or early on divergence.
+No append after stop. Preserve evidence; no retry, save or score.
+Reconcile all complete groups, three cost levels, shell and renderer,
+separating early and later observations on this storage baseline.
+
+### Built
+
+**Blocked before launch.** The actual manifest source probed
+successfully and returned the exact patch-first P: layers. My
+read-only probe then unnecessarily required the patch to probe as
+a standalone game. That failed, making the gate nonzero. No retry
+or player start. This is a probe design error, not evidence of a
+bad copy or failed lift mount.
+
+`wave-fl60-resolve-route` from `467b3f05`, Dec 13 2026 UTC−05.
+46916→90156 23:29:42.718–51.376 verified all 15 resolve-11 evidence
+pins, post inventory `e3d88237…`, cache `caaaaa15…`, pipeline
+`6dab68cb…` against the full pins above and every size/hash in
+`target/city-resolve-11/post.json`. Copied `target/packages/fl60-resolve`
+to absent sibling `fl60-nvme`. All 9846 files byte-identical before
+edit, single links, independent identities, no reparse points.
+
+Editor patch only on staged `FirstLight_data/manifest.json` lines
+28368–9: `source` and `patch` drive letters to P:. PID 89536 and
+probe wrapper 72424 verified reversing the two substitutions gives
+the original bytes plus one terminal LF (638771→638772). Exactly
+two P: roots, no remaining E: paths. The other 9845 files match:
+host pair `448086cb…`, lift image `f3bb72d8…`, cache including
+pipeline unchanged. No relink, E: access or dump writes.
+
+### Tests
+
+Serial CPU gates, 1200 s each, `PYTHONDONTWRITEBYTECODE=1`, Python
+via `py -B`. Existing test, no code changes or pre-change failure.
+
+1. `cargo test --locked -p cli layered_folders_serve_the_upper_first_and_show_the_lower`
+   28964→88408 23:30:41–31:14, CPU 2→3%, exit 0. **1 passed**:
+   upper file wins, lower-only file remains visible in `/app0`.
+2. 89180→72424 23:31:34.782–35.511 CPU 7→6%, wrapper exit 1.
+   In-memory `rustc --edition=2024 --crate-name nvme_layers -L
+   dependency=target/debug/deps --extern package=target/debug/deps/libpackage-136b7ff9487bc7fa.rlib
+   -o target/city-nvme-12/probe.exe -` PID 90220 exit 0.
+   PID 81716 `probe.exe <manifest.source> <manifest.patch>` nonzero.
+   For each argument the observer called `package::probe`, checked
+   title ID, then compared `package::services::layers` to
+   `[manifest.patch, manifest.source]`. The first iteration passed.
+   The second failed at `package::probe` (`<anon>:5:26`, unwrap of
+   `NotASource`, field `icon0.png`, offset 0), before its layer call.
+
+### Verified
+
+33240 rehashed 934 files (16918219874 bytes, 8.047 s), using the
+preceding recipe with slash-delimited prefixes. Base 667 files
+12680000076 bytes, patch 267 files 4238219798 bytes. All three
+match the lead pins. Both snapshot verifications passed. 70036:
+active RDP #7, both 5090s OK/0, P: and D: healthy, System 11901,
+Partition/Diagnostic 515. No `build/play` folder for this label.
+
+`target/city-nvme-12/probe.log` records PS4 CUSA00575 01.00,
+`UP9000-CUSA00575_00-FIRSTLIGHTSHIP00`, and these layers in order:
+
+```text
+P:\Games\PS4\DUMPS\inFAMOUS-First-Light\CUSA00575-patch
+P:\Games\PS4\DUMPS\inFAMOUS-First-Light\CUSA00575
+```
+
+51408 confirmed `sce_sys/icon0.png` present in base (400858 bytes),
+absent in patch. `crates/package/src/services/folder.rs:50` requires
+the icon for standalone PS4 probing. `overlay.rs:47` uses folder
+identity for sibling selection. `crates/build/src/cli/lift_run/app0.rs:25`
+probes the manifest **source**, then resolves its layers. Neither
+that file nor `crates/package` differs from `560c9116`. The standalone
+patch requirement was mine, not the lift's. No missing file inferred
+from the prior USB stop.
+
+SHA-256 (stage inventory recipe as in city-cost-10). Logs, probe and
+prelaunch inventory retained in `target/city-nvme-12`:
+
+```text
+base tree 2cac69c5db573d82d4c80977a360b6769293443e2e845e11bfa1bd3a0ea33d25
+patch tree 39fb3e031e8941d9627b0f91eb9c2ce506a4dc4e8a43af540dd224b5c7e33d02
+combined tree 99a9ed00f33a3c6b81af7c1b25d6af5fec5f5ad8fc931e549589665ac476e89a
+manifest 74642b781bf1dcbe773fc35147c0eae65e36db3441bb82f780dfd09569c1829b
+nvme-pre 39e3a3ed1499a9d5756e05e99def4de02489819e236ff7f8e5caabd430ff0ffb
+cpu.log a10ddf5d639c69768bd51acb5647b5da27c9fe0517eefa3e7385d62d459d0546
+cpu.err cbbe88e4ccdb5b0d005b0d15629f606f67d866312f797f840f40ddd9ec0bb4af
+probe.log 52b42d3401f935cea8eb322df835ffb948af88cef1304f08deacb537a76d14c5
+probe.exe 7f7b51bc4c912ec77444cf75ca612d0d828127c07224f26a79e121854cb65b27
+```
+
+### Unproven
+
+No live NVMe baseline, route, groups, shell comparison or named-key
+costs. For a new allocation, re-pin the preserved stage and run
+only the manifest-source probe plus exact layer comparison, matching
+the lift. Leave the patch contents alone.
+
+### Slips
+
+The in-memory observer added the unnecessary standalone patch check
+described above. Retained `target/city-nvme-12/probe.exe` and its
+stdout; error transcribed above. No retry or bypass of nonzero exit.
+
+### Questions
+
+None.
