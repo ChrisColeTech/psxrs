@@ -20,6 +20,26 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `0dc0b8c4` independent audit reviewed against loader and
+MoltenVK lazy patch. All four ready introductions loaded in 135–250
+ms with one pre-shot dispatch build; three unready had 21/21/23.
+Only Counts measured 112268 ms; both PASS loads incomplete. Separate
+CPU-only, opt-in phase instrumentation approved on `flmac-pass`;
+observe pending create vs writer, merge and destruction before 001.
+No lazy switch, release build, schedule change or device grant.
+
+`6ea9a709` reviewed, lead repeated real QPC parent/child fixture
+and seven Python checks; pushed isolated for CI. Benign PID 31540
+100k adjacent precise-wall/QPC reads had a 200 ns common offset
+interval, not long-run proof. Require independent clock checks.
+
+W-FL60-CLEAN-HOLD X9 lift CPU-only retained Windows agent on
+`psxrs-fl60-save`, branch `wave-fl60-clean-hold` from `6ea9a709`.
+Opt-in supervised watch single hold with no screenshots inside,
+same status, watchdog, ownership and cleanup gates. No new game,
+stage, GPU, score or live grant. `PYTHONDONTWRITEBYTECODE=1`,
+`py -B -m unittest discover -s scripts` (1200 s).
+
 Lead offline scheduling check (lift, no grant): `city-sidewalk-05`
 and `city-roof-07` raw `lift progress graphics:` durations, 81/73
 complete lines. Sum every consecutive triple of printed integer ms;
