@@ -2670,3 +2670,26 @@ The rack veto ended the attempt without corrective input.
 ### Questions
 
 None.
+
+## City-recorder-14 — Windows X9 lift, Dec 14 2026
+
+Plan `6fc974dd` from `2c5cbf0a` on `wave-fl60-recorder-route`.
+This document only. Verify NVMe-13 post.json, stage, saves and
+read-only P: pins; independent copy into absent fl60-recorder.
+Switch clean to `wave-fl60-recorder-cost` `322f2c18` for locked
+release CLI and isolated relink (1200/900 s). Check only host pair
+and its required runner hash metadata; return clean to this plan.
+Verify source-only base probe and [patch,base], harness tests
+(1200 s each), all five diagnostics, progress, full log headroom,
+hardware, ownership, storage, desktop and clocks.
+
+If clean, one supervised bus 02 restore `city-recorder-14` with
+NVMe-13 controls, 900/990 s. Scoped awake, owned PrintWindow,
+Bridge/wall and PID checks. Stop on first lost status, four-second
+presentation gap, fault, storage/health issue or divergence.
+Verified visual cues through seven only, never eight. Separate end
+after neutral guest read, advancing status, clear queue and correct
+PID by +870 s. Preserve evidence, verify neutral and owned exits.
+No retry, prior-stage edits, E: access or score. Reconcile all
+complete groups and keys per `ddf7eca8` §§2–3, including unresolved
+ns and dominance bounds for both consumers. No speed inference.
