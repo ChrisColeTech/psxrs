@@ -20,6 +20,19 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `0436cad4` lazy-01 closed strict failure. Reported mapped
+driver and lazy_env=true, Create 24.137458 ms, queue 1046 ms, 001
+passed. One observed run, not causal speed or rendering equivalence.
+031–033 markers present, 1437829 map rows lost 0, no pending/complete
+or certified tickets. `draw_record_writer::publish` writes the map
+before `clocks()` and pending creation. Missing publication cannot
+identify the first rejection. 73/136, 42 PNGs. 80979/80980/81012
+exit 1, player 81013 exit 0 G40 true. TERM tracker/sheets, sheets −15,
+Circle release error, 14 warnings. Automatic restore/unlock and
+independent postcheck 81057 reported. Quarantine. CPU-only offline
+publication and stop audits requested, no retry. Origin macos green
+`8bdf337f`.
+
 Reviewed `3ed513da` audit, confirmed two indirect draw paths outside
 the packet timer. Lead recomputed court-09 35/36 R−D +36620/+40462;
 do not backfill. Dispatch 6270.8 + settle 3419.6 of 19567.5 ms
