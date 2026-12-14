@@ -602,3 +602,232 @@ None.
 ### Questions
 
 None.
+
+## Sidewalk-05 renewal from `e43c4743`
+
+Plan: one unscored Windows lift scout on 02, `city-sidewalk-05`,
+900 s / 990 s outer on bench-04 post pins. Verify grounded Evade
+the Police, aim for the 139 alley exit, then turn along the sidewalk.
+Inspect each move, confirm fresh progress, PID and neutral queue;
+count only visibly displaced samples inside a single timed hold.
+No new holds from +830; explicitly end by +870 under the same checks.
+Compare stalls and builds, verify deadline fields and preserve evidence.
+
+### Built
+
+Existing Windows lift host and watch-close harness, report only.
+Exact bench-04 invocation above with only `--label city-sidewalk-05`
+substituted. `build/play/20261213-195955-city-sidewalk-05` and
+`D:\Projects\FL60-local\city-sidewalk-05`. Precheck 61372 verified
+original/replay and all three bench-04 post hashes above, host pair,
+release, image, manifest, both snapshots and 7/10/7/10/13 prior
+evidence hashes with 105/207/1/4/246 PNGs. Active RDP #7 Default
+session 1, both 5090s OK/0, no owner game or residual player; 02
+102 MiB 0%, Chrome 32428/35696. Supervisor 73440 thread 73484 →
+py 71864 → Python 68352 → player 75316 → lift 76920. Bus confirmed
+by log and nvidia-smi +1.4. PrintWindow 75888, HWND 17697358,
+1252×676: Continue selected.
+
+### Tests
+
+One unscored lift scout, no implementation change or before/after
+test. Dec 13 2026 UTC−05, 19:59:55–20:14:10 including reporting.
+990 s outer. Supervisor and harness exited 0.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-producers/FirstLight_data `
+  --exe target/packages/fl60-producers/FirstLight.exe --bus 02 --seconds 900 --label city-sidewalk-05 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Operator checks 84544/84980 held a live process handle verified
+against the package path and startup PID. Each visual choice required
+the prior queue fully acknowledged in order, a post-ack capture,
+recent running status with advancing accepted presents, neutral host
+and guest, no stop/error and the handle still live before append.
+Shot 178 was too old (16.98 s); rejected locally, nothing queued.
+Reinspected at 182. `checks.log` records the choices, status times,
+three counts and image ages. 23 timed presses acknowledged in order,
+23 active/neutral pairs in 856 guest samples, then `end` only.
+228 capture replies and PNGs. No menu navigation or save action.
+
+### Verified
+
+**Best single neon run: 26.813 s between capture replies 202 and
+209, from a brick wall over the roof to a curved plaza path.**
+This is sampled displacement under one input, not 26.813 s of
+stall-free rendering. The straight sidewalk attempt was blocked.
+
+#### Route and limits
+
+Seconds from harness start for acknowledgements and captures;
+guest edges below are `read_us` in seconds, first active to first
+neutral, not exact physical transition times. C = Circle.
+
+* Continue Cross~0.18 +70.06. RLeft~0.20, RUp~0.20, RLeft~0.24,
+  RUp~0.16 at +91.95/105.88/123.02/137.22. At the movement prompt
+  043, LUp~12 +171.00 led to the light-speed prompt. C+L0.04/1~14
+  +197.70 reached stacked boats, C+L0.45/1~5 +231.38 preceded
+  the water reset. Back at Georgetown, C+LUp~10 +261.97 and
+  C+LUp~11 +305.47. Dock 088, scripted flight through 100,
+  landing 101 +373.91, standing between planters with Evade the
+  Police 102 +379.09. Exclude all of this from city motion.
+* RDown~0.65 +398.08 then RRight~1.10/0.48/0.38 at
+  +413.22/436.25/455.84 aligned the red brick alley, circular
+  vent on left, open end past pale corner on right (130).
+
+| Press | Ack | Guest seconds | Visible boundary |
+|---|---:|---|---|
+| L0.32/1~9 |472.34|472.353–481.316|134–137 brick, mesh, corner, planter; 138 already at bench |
+| L0.58/1~20 |495.89|495.905–515.870|142–144 along bench then into lit double doors; 145–147 stuck |
+| RLeft~1.1 |522.55|522.562–524.041|turn back toward street |
+| LUp~4.2 |539.25|539.193–543.423|156–157 tiled apron to leaves and bike rack |
+| RLeft~0.45 |557.72|557.712–558.226|165 median ahead, police in road |
+| C+LUp~18 |582.80|582.738–600.743|167 healing warning, 171 washout, 172–174 black, 175 climbing after reset; exclude |
+| C+LUp~28 |644.08|644.096–672.049|186–193 rooftop crossing into Seattle Center; 195 hanging at pipes |
+| C+LUp~80 |711.98|711.922–741.915|202–209 wall to plaza; 210 neutral near tables |
+| C+L-0.30/1~30 |787.33|787.366–817.486|220–227 tables, arches, trees, back up facade; 228 after release |
+
+Compared bench-04 139 directly: same leaf-covered sidewalk, raised
+median across the lane and white-tipped bollards. Here 137 passes
+the rectangular planter; 138–140 face down the walk with a bench,
+hydrant and tree nearer and bollards farther right. Same exit area,
+different pose. The alley samples 134–137 span +473.73–479.11
+(5.38 s vs bench-04 5.33 and warm-02 5.57); 138 +484.25 is after
+neutral. The right bias (202,0) carried past the bench but turned
+inward by 144. Count only +497.28–501.92 (4.64 s). No sustained
+street walk before police reset.
+
+After the reset, 186–193 span +645.422–671.703 (26.281 s):
+roof vents, gap, opposite roof terrace, second gap, vertical wall.
+68 status samples all C with left (128,0). Several long stalls.
+Do not bridge the neutral hang at 195–201 to the next press.
+
+`~80` was an overlong request: `crates/front/src/services/control/press.rs:19`
+clamps to **30 s**. Actual guest reads 711921687–741914961 us;
+host neutral +742.06. Within +713.250–740.063 all 69 status
+samples show C and (128,0), accepted presents 11124→11263; all
+26 guest samples agree. 202 leaves the pipes, 203 climbs brick,
+204–205 clear the rooftop equipment, 206 passes the tower skyline,
+207 descends through yellow foliage, 208 crosses circular paving,
+209 follows the curved path. No intervening reset or visible
+obstruction. 210 +745.11 is outside. Legacy captures have no
+frame ID: reply spans are evidence brackets, not motion clocks.
+
+Final angled hold: 220–227 nominally 26.984 s but **222 and 223
+are pixel-identical** during a stall. Exclude the full span;
+224–227 (+800.297–815.578) revisit the arches, not a straight
+corridor. Do not combine holds.
+
+#### Stalls and builds
+
+Spawn unix 1797209995.555152; CSV epoch 1797209996651 ms,
+shift +1.095848 s. 11,768 rows through +823.521. As above, group
+by interval end and logged dispatch completion, not start. CSV is
+sum of `pipelines`; wave is timed dispatch creates only.
+
+| Harness seconds | CSV | Wave | Wave ms | Max interval ms (end s) |
+|---|---:|---:|---:|---:|
+| 0–305.47 |1713|1|0.3|2342.711 (19.276) |
+| 305.47–316.41 dock |0|0|0|221.179 (312.256) |
+| 316.41–384.14 crossing |4|0|0|347.104 (354.646) |
+| 384.14–472.34 |0|0|0|203.127 (416.342) |
+| 472.34–495.89 alley |3|0|0|529.294 (479.783) |
+| 495.89–522.55 sidewalk |0|0|0|224.967 (497.819) |
+| 522.55–582.80 curb |9|0|0|490.969 (542.911) |
+| 582.80–600.75 reset |38|0|0|698.923 (595.220) |
+| 600.75–644.08 rooftop |25|16|3812.1|2409.310 (605.627) |
+| 644.08–672.05 crossing |158|19|4569.2|2356.047 (663.588) |
+| 672.05–711.98 |44|0|0|467.943 (673.539) |
+| 711.98–742 plaza |91|4|374.5|1039.306 (717.700) |
+| 742–787.27 |3|2|296.5|445.101 (779.762) |
+| 787.27–817.49 arches |85|14|4844.8|3011.851 (794.281) |
+| 817.49–end |8|0|0|411.156 (822.740) |
+
+No dispatch builds on the dock crossing through the sidewalk
+(warm-02 ramp/script 4/63, bench-04 0/2). No repeat of warm-02's
+4316.547/6277.091 ms gaps. New terrain and different dwell;
+no causal speed comparison. Best bracket 202–209 contains 144
+completed rows, 87 builds, five intervals over 500 ms. Its worst
+gap contains **no** wave completion; all four at +731.346–731.635.
+Worst overall +791.269–794.281 overlaps four wave completions
+(916.8, 779.9, 492.8, 444.4 ms; 2633.9 total). Presents 11632
+at +791.39 through +791.94, 11634 at +795.12. Largest separation
+between observed advances 3.73 s; not a measured 3.73 s freeze.
+Strict first missed status / 4 s guard did not fire.
+
+2181 total = 1636 graphics workers + 4 at draw + 485 wave boot +
+56 wave dispatch (13897.4 ms). Draw creates +596.114/655.199/
+677.856/811.761 (317.1/0.4/66.7/519.7 ms). Graphics read 1227,
+wave read/built/given/made 485/485/395/56. Loaded 59,887,452
+bytes in 27 ms, saved 72,766,910. Postcheck 74964: 1573 added
+(723/382/413/55 kinds 1/3/4/5), only pipelines.bin changed among
+existing files. Original, replay, hosts, release, image, manifest,
+generated assets, both snapshots, staged save/marker and all prior
+evidence checks intact.
+
+#### End and custody
+
+Last hold +787.33, guest neutral 817.486. Queue clear, neutral
+running status +822.03/.31/.59 with 11760/11761/11762 presents;
+`end` appended using +822.59 check. Nothing later from operator.
+2288 status calls, last +823.14 frame 11765. Twelve cleanup
+releases +823.17–823.47. Close requested +823.497, detached
++823.538, DestroyWindow true +823.691. Lift status 0, zero
+reported leaks. `asked to end`, `quit (quitting), exit code 0`,
+2/2 steps in 825.8 s, success, reports complete, unscored.
+`deadline.timer_fired_s` and `timer_poll` null, `attempts` and
+`errors` empty, `exit_checked_s` 825.782. No cleanup errors,
+failure reasons or runtime faults. Bench-04 remains failed.
+
+Producer close first 177:178 recorded-only, stale/uncertain,
+72 dispatches, 704 bindings, footer present, last 272462 retired
+through 272453, mixed/truncated zero, missed false. No execution
+inference. CPU 9–29%, mean 22.38% over 81 samples. Report children
+28840/58948. Awake restored on 73484 (set returned 0x80000000,
+restore 0x80000001). Tracked processes gone; old IDs 83296/35908
+reused by WUDFHost/analysis. Both 5090s OK/0; 02 126 MiB 0%.
+No new System 42/153/4101/141 or Application 1000/1001 observed.
+Grant spent. Raw evidence retained, SHA-256:
+
+```text
+staging 9624   9b4d5a9bb93072f8fcbb430945edfcb394e0de63e059c463111ab29be5bd9eaa
+cache 9377     c3106eff00a5efe502a298d8ff52532ef8658e7d59c9eb0f8474f62b87f87b59
+pipelines.bin  c7796643e4ed72a85a756c8d4aae27283571d50ac87cfbe208594ce63273fee7
+player.out.txt f02d40387d9a908a12620fe5794699c85e995e5691ca13fa7da7775ab6b9839c
+steps.jsonl    24293f54fdceaff3f5da20df09fe036f7fe2ebe47eb3f14449c716bdcb1378cb
+frames.csv     71236ef8f081a3f73fae795b5a312369f66ee9e7ff1e0c4fa65e684277c89064
+commands.txt   e8ac1de411afa963a7cc047e87535069760b3dd8456ca2737806fb6e57234eef
+result.json    c3e21e99729a146c85b5105f932d1842bb438d518302a2988272422a6383c069
+pids.log       62b653200fc6c1d306c3eaa84921d3fe32b06f4124f188dbbb753d8e03edcde3
+owned.png      ec25c390647a1ab8b737a1900d27058029cb6e8bb7ee376f8161cde36b282a66
+checks.log     2c3d7a8f5d33844ae0c1822c91e17f9ad5fc9a367419fd89623d6368f98bb15e
+103-watch.png  ebb848bea4847b6b93fb56dc2d09428a0285a9461cc3ad5ed1023cef9523afe7
+138-watch.png  f22963f4a50f4588de256d120c762b1db55cd7bccde48b9fa3b664eea7330dca
+186-after.png  ea9ab1c16f60940058aea1092679d6975cc08b3f03850f85841a5b567adae61d
+193-watch.png  159b40524edba999a58319ad6509f55f7a3d96a1dd98b66244aac90f77586cef
+202-after.png  50b7373fde75970bf169382cd55e5d5b97741744c7eea1a2f8ea11902bdd8d01
+209-watch.png  d8d44d9aa11e075f460d11156877cb945bd0a58b022b07745748efbc81a5c413
+227-watch.png  3b20c59821df255b0ecb42a4508824b26930ba1e57031e3045244b298ea45a4b
+```
+
+### Unproven
+
+No continuous frame-by-frame guarantee, 30 s qualification or FPS
+claim. For a separately granted repeat, prefer the pipe hang at
+195–201 facing the tower, C+LUp~30 to the plaza. For walking,
+aim farther left toward the curb at 138 instead of the doors.
+
+### Slips
+
+Some offline analysis shells used `py -B` without explicitly setting
+`PYTHONDONTWRITEBYTECODE=1`. Bytecode writing was disabled by `-B`;
+the live harness and supervisor used both. No source files affected.
+
+### Questions
+
+None.
