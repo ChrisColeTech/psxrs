@@ -831,3 +831,114 @@ the live harness and supervisor used both. No source files affected.
 ### Questions
 
 None.
+
+## Roof-06 renewal from `d60e9b7a`
+
+Plan: verify sidewalk-05 pins and evidence, then one unscored
+Windows lift `city-roof-06` on 02 (900 s / 990 s outer). Inspect
+each transition against 175–210. Require matched pipes and heading
+before `Circle+LUp~30`. Check live PID, progress, queue, neutral
+and stop state before each command. No holds from +830; explicitly
+end by +870. Compare single-hold displacement, capture timing,
+builds and gaps; record first mismatch and verify teardown.
+
+### Built
+
+Report only. **Blocked before the first image: device lost at
+fence wait.** No movement sample, not a failed navigation match.
+Reviewed sidewalk-05 raw 175–210 and `route1.jpg`: vented rooftop,
+two gaps, dark windows over horizontal pipes on brick (195–201),
+then tower, yellow foliage, circular paving and curved path.
+None of those transitions was observed in roof-06.
+
+### Tests
+
+One Windows lift run, Dec 13 2026 UTC−05, 20:20:28–20:20:59,
+990 s outer. Exact sidewalk-05 CLI and environment above with only
+`--label city-roof-06` substituted. `PYTHONDONTWRITEBYTECODE=1`
+and `py -B` also for offline work. No code change or retry.
+`build/play/20261213-202029-city-roof-06` and
+`D:\Projects\FL60-local\city-roof-06`. Grant spent.
+
+* Pre/post 63252/85704: exact sidewalk-05 SHA-256 values above
+  for 9624 staged files, 9377 cache files and `pipelines.bin`.
+  No additions or changes. Verified original/replay, host pair,
+  release, image, manifest, both snapshots, staged save and marker.
+  Six earlier sets intact: 7/10/7/10/13/15 pinned files and
+  105/207/1/4/246/228 PNGs respectively.
+* Active RDP #7 session 1 Default desktop, both RTX 5090s OK/0,
+  no owner game or residual player. Bus 02 131 MiB 0%, Chrome
+  32428/35696. Confirmed 02 via log and nvidia-smi +1.5.
+  CPU load samples 8/16/14%. Supervisor 84164 thread 50288 →
+  py 79628 → Python 82312 → player 35008 → lift 58216.
+  Report child 49916. Full tree observations in `pids.log`.
+
+### Verified
+
+* Strict supervision stopped on **device loss**, not the 4 s
+  presentation guard. Accepted presents 559 +21.52, 566 +21.78
+  through last status +23.67 (83 count-bearing replies). First
+  watch capture returned no bytes, WinError 109 at +24.56. No
+  capture record or PNG. Operator helper 82088 failed its startup
+  assertion; PrintWindow helper 35212 refused on existing result.
+  Both exited 1. No window verification, `commands.txt`, press
+  or operator `end`; no append after stop.
+* `player.out.txt:340–342` reports device lost, unknown instruction
+  pointer `0x2025faa50` precision `0x10`, completion uncertain,
+  submitted owners retained until exit, Vulkan fence wait
+  `VkResult -4`. No final producer or queue report. System 11887
+  nvlddmkm 153 at 20:20:53.510 (`\Device\Video11`, GPUID 200);
+  11886 Display 4101 at 20:20:53.739 confirms driver recovery.
+  Application 1001 records 12550/12551 at 20:20:56 both reference
+  LiveKernelEvent 141 and `WATCHDOG-20261213-2020.dmp`. No new
+  System 42. Same event signature as bench-03, earlier in startup
+  (566 vs 715 rows), different unknown IP. No attribution to a draw.
+* Offline comparison 63312: spawn unix 1797211229.4071207, CSV
+  epoch 1797211230883 ms, 566 rows through +21.640. Longest
+  completed interval 2206.744 ms ending +18.200; last 17.407 ms.
+  No completed interval spans the terminal stall. Loaded 72,766,910
+  bytes in 31 ms; 5264 modules read, 1640 graphics and 540 wave
+  pipelines queued in 732 ms. CSV `pipelines` sum 2181; one timed
+  dispatch create +18.218 (0.4 ms), none logged at loss.
+  Sidewalk-05 first 566 rows ended +21.091, sum 1713, longest
+  2342.711 ms, one dispatch create +19.317 (0.3 ms). Its 001
+  requested +23.563 and returned +24.407. Here progress had
+  already stopped before the watch step +23.66. No comparison
+  possible to the later 26.813 s / 87-build plaza bracket.
+* Guard quit also hit WinError 109. Cleanup quit exceeded its pipe
+  deadline, worker cancelled. No successful detach or DestroyWindow
+  evidence. Player, harness and supervisor exit 1; separate lift
+  code unknown. Failed 1/2 steps, 29.8 s, reports complete.
+  `supervision: device lost` cleanup error. Timer callback/poll
+  null, attempts/errors empty, exit checked +29.781. All tracked
+  processes gone. Awake restored on 50288 (set returned 0x80000000,
+  restore 0x80000001). Both adapters OK/0, 02 132 MiB 0% after.
+
+Retained SHA-256:
+
+```text
+player.out.txt b22a78ef7395509e48460dd98d22c6f8b91fd293acf8744c7847a41da96d445f
+steps.jsonl    28d6607febb13d3d31351f77c683bccb146d97031e9f952827ec5ec13884b671
+frames.csv     66f6f2ccbcc29e1c24859f362664649dcafd8ab7f157a158046c35473a7d44f6
+result.json    1923a14fc2b35b7fc56c5d57946ec9ac6e01c8c69909cad1b9a5479e876f925b
+run.log        b8de912c3572a631b8220a770802b6e099fbb59f072b85d8f31548ef914de67c
+lift-run.log   c727600e3134f6ba880c322e231fa7549a9c70b4ad59b59a5f5999061e92c5f5
+run.json       c1b386aa71acbe0c9262d0f6396b6715b7437fe7a1b09c5f5a2090b3bdcf20fc
+pids.log       9dfe8acf8df6d33faf5c23cc0fa6f0dc70609beda08ea124da0cb48ab7eb09c1
+stdout.log     9aaa91b095e9eb494333657dca24a89e0d539d4d873dfd090ee1730cb0e7747a
+```
+
+### Unproven
+
+Pipe-hang repeatability, endpoint and displacement remain unknown.
+Compare the two startup fence losses with the successful title
+trace before a separately granted attempt. Capture the owned window
+earlier during startup; do not wait for watch capture 001.
+
+### Slips
+
+None.
+
+### Questions
+
+None.
