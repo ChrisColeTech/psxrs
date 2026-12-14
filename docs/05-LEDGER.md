@@ -20,6 +20,26 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`1e0454f4` merged green `4176e0f2`. `2c5cbf0a` nvme-13 closed exit
+0, no storage interruption. Lead reviewed rack montage (058 already
+hit before press eight), verified `d704c356`, `0751aaec`, all 21
+detail sums. 7857645 entered −41788 no-target = 7815857 accepted;
+zero scissor skips; renderer +1112 across independent cuts.
+918737 direct: 62.475 s own, 20.866 s inside before→device, all
+3798 label sent proofs 6.988 s under cfe61c5c. Neither proves pure
+blocking. known_dwords region 2.550 s, 0.946 s in 18–21 including
+0.195 s overflow, includes setup. No matched hold or score.
+
+CPU only Windows lift X9. Independent `wave-fl60-recorder-audit`
+in `psxrs-fl60-groups-audit` from `1e0454f4` for recorder delay,
+label drain and route alternatives. `wave-fl60-lane-reach` retained
+`psxrs-fl60-save` agent from `560c9116`: opt-in module-local reuse
+of constant reach, dynamic length checks retained. Serial 1200 s
+gates `cargo test --locked -p gpu --lib lane_reach`, same `--release`
+focused CPU comparison, `cargo test --locked -p gpu`, `cargo fmt
+-p gpu --check`, `cargo clippy --locked -p gpu --all-targets -- -D
+warnings`, `cargo test --locked -p cli --test style`. No live grant.
+
 Studio `5a08c4d2`: lead matched all three preregistered blob
 hashes and confirmed no Rust/Cargo changes from `80decc18`.
 `interval()` may report present before checking full coverage.
