@@ -33,6 +33,12 @@ def shot_file(name):
 
 
 class Run:
+    group_clock = None
+
+    def enable_group_clock(self):
+        import play_group_clock
+        self.group_clock = play_group_clock.Clock()
+
     def __init__(self, folder, process, steps, seconds, sock_dir=None):
         self.folder, self.process, self.steps, self.limit = folder, process, steps, seconds
         self.sock_dir = sock_dir
@@ -60,14 +66,21 @@ class Run:
             timeout = min(timeout, self.deadline.remaining())
             if timeout <= 0:
                 raise TimeoutError('overall run deadline')
+        timing = {}
+        if self.group_clock:
+            timing['qpc_request'] = self.group_clock.sample()
         try:
             reply = play_control.pipe(self.process.pid, line, timeout, self.sock_dir).strip()
-            self.note(ctl=line, reply=reply)
+            if self.group_clock:
+                timing['qpc_reply'] = self.group_clock.sample()
+            self.note(ctl=line, reply=reply, **timing)
             if word == 'release' and reply.startswith('released '):
                 self.pending.discard(inputs)
             return reply
         except (OSError, TimeoutError) as error:
-            self.note(ctl=line, error=str(error))
+            if self.group_clock:
+                timing['qpc_error'] = self.group_clock.sample()
+            self.note(ctl=line, error=str(error), **timing)
             return None
 
     def release_inputs(self):
