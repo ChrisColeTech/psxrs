@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio coordination: `flmac-pass` supervisor `108a69d8` reviewed, no
+crate/Cargo delta from `bbeadad7` release. One M2 Ultra lift translation
+baseline authorized after docs/14 allocation, not a speed or replay run.
+From `psxrs-flmac-pass`, `PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3
+scripts/flmac_pass.py --granted-m2-ultra-lift --host-sha256
+b8936318fdb30e68fcc2ad2d2d14893a85abf2b224a9ae68de1e66a56af9a5e0`.
+720 s ceiling, 20 s close, 210 s reporting only after player exit.
+Require post-032 arm, actual 033 veto, successful ticket and job checks,
+bounded publication, strict verdict, restored seed, owned PID exits and
+lock release. Quarantine restart-only failure. No retry.
+
 `a279ae55` emergency report reviewed; lead repeated ten CPU fixtures.
 No cause or device recovery inference from CPU tests. Roof-06 PIDs
 gone, driver recovered. W-FL60-LOSS-DELIVERY retained agent in
