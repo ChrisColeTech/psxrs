@@ -1,7 +1,5 @@
-//! The wave-model runs in the stream (docs/waves/W3.md §3): dispatches are recorded into the
-//! open run's command buffer, each with its params in the run's window of one ring (a dynamic
-//! offset). `send` submits without waiting. `retire` waits for all sent runs and reports
-//! shared status to the write watch. Queue barriers order runs with draw batches.
+//! Wave-model runs (W3 §3). `send` submits without waiting; `retire` waits for all sent
+//! runs and reports shared status. Queue barriers order runs with draw batches.
 
 use std::sync::Arc;
 
@@ -9,6 +7,7 @@ use ash::vk;
 use shader::wave_layout::{PARAM_WORDS, STATUS_WORDS};
 
 use super::context::Context;
+use super::producer_trace::Recorder;
 use super::resources::{Commands, HostBuffer};
 use crate::model::Error;
 
@@ -21,8 +20,7 @@ pub(crate) use writes::Writes;
 
 /// The most dispatches one run holds.
 pub(super) const SLOTS: u64 = 256;
-/// The most runs owned at once: the open one and those sent. A run is sent at each batch's end;
-/// with four, the recorder stopped for the oldest 4+ times a frame (FPS-FL.md step 12).
+/// With four runs the recorder stopped for the oldest 4+ times a frame (FPS-FL.md step 12).
 pub(super) const RUNS: u64 = 16;
 
 /// One run's command buffer and its window of the params ring.
@@ -56,6 +54,7 @@ pub(crate) struct WaveStream {
     /// Displaced imports and image owners held until full retirement.
     pending: Vec<Box<dyn Send>>,
     pub(super) crossings: super::wave_crossings::Observer,
+    pub(super) producers: Option<Box<Recorder>>,
     /// Runs begun so far: names the open run (`wave_lane_kept.rs`).
     pub opened: u64,
     pub order: super::wave_order::Order, // where lane dispatches wait (`wave_order.rs`)
@@ -89,6 +88,7 @@ impl WaveStream {
             checked: Vec::new(),
             pending: Vec::new(),
             crossings: super::wave_crossings::Observer::new(),
+            producers: Recorder::enabled(),
             opened: 0,
             order: Default::default(),
         })
@@ -108,7 +108,6 @@ impl WaveStream {
         retire::busy(self.sent.len(), self.open.as_ref().map(|(_, begun)| *begun))
     }
 
-    /// Whether the open run holds dispatches (`wave_queued.rs`).
     pub fn dispatching(&self) -> bool {
         self.queued > 0
     }
@@ -117,8 +116,7 @@ impl WaveStream {
         self.queued >= SLOTS
     }
 
-    /// The open run's command buffer, recording: a new run begins with a barrier from every
-    /// submission before it in the queue, so it sees what they wrote.
+    /// A new run begins with a barrier from every preceding submission.
     pub fn command(&mut self) -> Result<vk::CommandBuffer, Error> {
         if self.open.is_none() {
             let run = match self.spare.pop() {
@@ -143,6 +141,9 @@ impl WaveStream {
             let command = run.commands.begin()?;
             *begun = true;
             self.opened += 1;
+            if let Some(trace) = &self.producers {
+                trace.opened(self.opened);
+            }
             super::wave_run::stream_barrier(&self.context.device, command);
         }
         Ok(run.commands.buffer)
@@ -162,12 +163,10 @@ impl WaveStream {
         for (at, word) in params.iter().take(PARAM_WORDS as usize).enumerate() {
             slot[at * 4..at * 4 + 4].copy_from_slice(&word.to_le_bytes());
         }
-        self.queued += 1;
-        self.runs += 1;
+        self.count();
         Ok(offset)
     }
 
-    /// Counts a dispatch with no params (a lane dispatch, `wave_lane.rs`).
     pub fn count(&mut self) {
         self.queued += 1;
         self.runs += 1;
@@ -184,6 +183,9 @@ impl WaveStream {
         // Every submission after it in the queue, a draw batch's too, sees what it wrote.
         super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
         super::wave_run::to_host(&self.context.device, run.commands.buffer);
+        if let Some(trace) = &mut self.producers {
+            trace.seal(self.opened, self.queued);
+        }
         self.queued = 0;
         // Held for the draw batch after it, to go with it (`command_joined.rs`).
         let sent = run.commands.send_held();

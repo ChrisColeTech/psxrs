@@ -14,12 +14,14 @@ use super::copies::{copy_back, copy_in};
 use super::places::Place;
 use super::{LaneDispatch, LaneRan};
 use crate::model::Error;
-use crate::services::platform::in_flight::probe;
+use crate::services::platform::in_flight::{self, Work, probe};
 use crate::services::platform::wave_order::{Order, Touches};
 use crate::services::platform::wave_stream::WaveStream;
 
 #[path = "wave_lane_coverage.rs"]
 mod coverage;
+#[path = "producer_trace_lane.rs"]
+mod producer_trace;
 
 impl WaveRunner {
     /// Place and bind only in the run whose command buffer is recording.
@@ -117,16 +119,11 @@ impl WaveRunner {
         // its run retires (the parts' sets and slots are freed only with nothing in flight).
         unsafe {
             device.cmd_bind_pipeline(command, point, pipeline);
-            let work = crate::services::platform::in_flight::Work::Lane;
-            crate::services::platform::in_flight::bound(
-                command,
-                work,
-                pipeline,
-                (run.key, run.groups),
-            );
+            in_flight::bound(command, Work::Lane, pipeline, (run.key, run.groups));
             device.cmd_bind_descriptor_sets(command, point, layout, 0, &[set], &[]);
             device.cmd_dispatch(command, x, y, z);
         }
+        producer_trace::observe(stream, command, scratch, run, places);
         if stream.crossings.enabled() {
             for (range, place) in run.ranges.iter().zip(places) {
                 if let Place::Direct { buffer, .. } = place {

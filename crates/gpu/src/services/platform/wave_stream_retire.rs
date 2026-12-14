@@ -148,6 +148,9 @@ impl WaveStream {
             },
         )?;
         self.retired += 1;
+        if let Some(trace) = &mut self.producers {
+            trace.retired(self.opened);
+        }
         let bytes = self.status.bytes();
         let mut written = written_pages(bytes).unwrap_or_else(|| self.imported.clone());
         if checking() {

@@ -7,7 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{Binding, State, Submission, Work, with};
 
-static REPORTED: AtomicBool = AtomicBool::new(false);
+pub(in crate::services::platform) static REPORTED: AtomicBool = AtomicBool::new(false);
+// Queue-only test crates have no wave stream. Only an opted-in stream installs a reporter.
+pub(in crate::services::platform) static PRODUCERS: std::sync::OnceLock<fn()> =
+    std::sync::OnceLock::new();
 
 impl State {
     pub(super) fn bind(&mut self, buffer: u64, mut binding: Binding) {
@@ -31,7 +34,12 @@ pub(in crate::services::platform) fn lost() {
     }
     let printed = std::thread::Builder::new()
         .name("gpu-lost".into())
-        .spawn(|| eprint!("{}", with(|state| text(state))));
+        .spawn(|| {
+            if let Some(report) = PRODUCERS.get() {
+                report();
+            }
+            eprint!("{}", with(|state| text(state)));
+        });
     if printed.is_err() {
         eprintln!("in flight at the loss: the report's thread could not be started");
     }

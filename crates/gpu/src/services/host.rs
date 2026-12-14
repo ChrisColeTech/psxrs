@@ -113,6 +113,7 @@ impl Host {
     /// dropping the device, so a save at drop alone never happens (docs/12 F9).
     pub fn close_window(&self) -> Result<(), Error> {
         self.source_close.report(&self.renderer);
+        super::platform::producer_trace::close();
         let closed = self.presenter.close(Presenter::detach);
         if let Ok(presenter) = self.presenter.retained() {
             match presenter.context().save_pipeline_cache() {

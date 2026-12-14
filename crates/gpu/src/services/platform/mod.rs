@@ -32,6 +32,7 @@ mod pipeline;
 mod pipeline_cache;
 mod present;
 mod present_support;
+pub(super) mod producer_trace;
 mod queue;
 #[path = "wave_release.rs"]
 pub(crate) mod release;

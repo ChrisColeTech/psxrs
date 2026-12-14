@@ -15,7 +15,7 @@ use ash::vk::{self, Handle};
 use crate::services::completion::Done;
 
 #[path = "in_flight_report.rs"]
-mod report;
+pub(super) mod report;
 pub(super) use report::lost;
 #[path = "in_flight_probe.rs"]
 pub(super) mod probe;
@@ -84,7 +84,7 @@ struct State {
 static STATE: Mutex<Option<State>> = Mutex::new(None);
 
 thread_local! {
-    static PROGRAM: Cell<u64> = const { Cell::new(0) };
+    pub(super) static PROGRAM: Cell<u64> = const { Cell::new(0) };
 }
 
 fn with<T>(work: impl FnOnce(&mut State) -> T) -> T {

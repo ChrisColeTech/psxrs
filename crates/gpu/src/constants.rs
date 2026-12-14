@@ -11,6 +11,7 @@ pub mod opcodes;
 pub mod overlap;
 pub mod prepare;
 pub mod present;
+pub mod producer_trace;
 pub use prepare::{
     DESCRIPTOR_SPAN_BYTES, PREPARE_SCRATCH_BYTES, PROGRAM_WATCH_BYTES, READ_PLAN_RANGE,
 };
