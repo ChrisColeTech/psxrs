@@ -20,6 +20,26 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`866c7342` resolve-11 failed before input, grant closed. Lead
+verified `9f4183bc`/`9ba61327`, `sceKernelPread` OS 21, only 643
+accepted shells and zero direct in group 1. Do not infer failed
+file. Both manifest roots on E: disk 5. Partition/Diagnostic 1006
+records 492–515: disks 5–8 same USB parent showed zero capacity
+20:17:23, 23:17:01 and **after player exit** 23:19:55, returning
+~10 s later each time. Physical cause unknown. Pause E: launches.
+
+W-FL60-SOURCE Windows lift retained route agent, `psxrs-fl60-save`
+`wave-fl60-resolve-route` from `866c7342`. One local storage-only
+gate, 1800 s: base and patch CUSA00575{,-patch} from read-only
+`E:\Games\PS4\DUMPS\inFAMOUS-First-Light` to new exclusive staging
+outside repo on P: internal NVMe, verify all bytes via per-file
+SHA-256 and independent re-read of both trees, publish by same-volume
+rename only if clean into absent `P:\Games\PS4\DUMPS\inFAMOUS-First-Light`.
+Expected 667+267 files, 12680000076+4238219798 bytes. No DLC, links,
+overwrite, automatic retry, launch or change to existing packages.
+Abort on source instability or mismatch. Record provenance, hashes,
+events and propose isolated manifest relocation. No GPU allocation.
+
 Predeclare Studio offline discriminator before any later run: ≥1
 whole exact P/CCSSLLLLLLLL/E strictly within (external arm−1 s, arm)
 using full clock bounds padded 25 ms each end predicts recurrence
