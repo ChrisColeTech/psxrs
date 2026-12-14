@@ -20,6 +20,20 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `4097cf8c` reviewed: fixture-only terminal logging, one
+predeclared 91233 matrix 185/185, 16/16 unsynchronized, 20 tracker
+retirements, 85/85 disappearance checks. Non-EIO failure 90921
+unexplained; recurrence stops. Verified unchanged Rust/Cargo and
+frozen witness blobs. Conditioned on docs/14 and fresh preflight,
+one isolated `psxrs-flmac-pass` M2 Ultra lift:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/flmac_pass.py
+--granted-m2-ultra-lift --granted-witness-01 --host-sha256
+83ec43c821911da6ba5ce0c5874ca81243df57b6c427f523e6e47e7623421231`.
+Exclusive logs and retained parent, verified disposable clone,
+player-only lazy, unchanged gates and 720/20/210 s ceilings. Only
+after independent absence, restoration, unlock and re-pin run frozen
+offline witness once per `9bd6d99f`. No retry, replay or promotion.
+
 `d5787273` reviewed. Lead repeated nvme-13 A/B sends 5706/3501
 and device 13964.9254/6877.3507 ms. First drain savings can move
 to image acquisition; exact label proof savings can move to the
