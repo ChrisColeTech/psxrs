@@ -1,6 +1,7 @@
 //! Packet returns in the same completed submits as the legacy timers. No borrowing across
 //! execution: even a recursively entered direct packet gets its own stack-local parent.
 pub(crate) mod before;
+pub(crate) mod recorder_cost;
 pub(crate) mod resolve;
 mod rows;
 mod scopes;
@@ -22,6 +23,7 @@ static ENABLED: AtomicBool = AtomicBool::new(false);
 pub(super) fn configure() {
     let enabled = std::env::var(SWITCH).is_ok_and(|value| value == "1");
     ENABLED.store(enabled, Ordering::Relaxed);
+    recorder_cost::configure(enabled);
 }
 
 pub(super) fn enabled() -> bool {
@@ -54,6 +56,7 @@ pub(super) struct Group {
     rows: BTreeMap<Key, Row>,
     named: usize,
     active: Option<Call>,
+    spare: Option<Box<recorder_cost::Costs>>,
 }
 
 #[derive(Debug, Default)]
@@ -100,14 +103,7 @@ impl Group {
 }
 
 fn group<T>(note: impl FnOnce(&mut Group, usize) -> T) -> Option<T> {
-    with(|open| {
-        let depth = open.depth;
-        open.totals
-            .dispatch
-            .as_deref_mut()
-            .map(|it| note(it, depth))
-    })
-    .flatten()
+    with(|open| Some(note(open.totals.dispatch.as_deref_mut()?, open.depth))).flatten()
 }
 
 pub(super) fn packet<E>(
@@ -120,13 +116,7 @@ pub(super) fn packet<E>(
     };
     let direct = opcode == DISPATCH_DIRECT;
     let parent = if direct {
-        group(|group, depth| {
-            group.active.replace(Call {
-                depth,
-                ..Call::default()
-            })
-        })
-        .flatten()
+        group(|group, depth| group.begin(depth)).flatten()
     } else {
         None
     };
@@ -141,6 +131,7 @@ pub(super) fn packet<E>(
         if direct && let Some(mut call) = std::mem::replace(&mut group.active, parent) {
             call.row.finish(body, result.is_ok());
             group.add(call.key, &call.row);
+            group.recycle(call.row);
         }
     });
     if counted.is_none() {

@@ -9,7 +9,9 @@
 //! dropped jobs would have written makes no next call (GTA VI's render thread), so the failure
 //! is also told to the run as it happens (`on_failure`).
 
+mod observation;
 mod queue;
+use super::measured::dispatch_cost::recorder_cost::drain::Drain;
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{JoinHandle, ThreadId};
@@ -66,6 +68,7 @@ impl Shared {
                 queue = waited;
             };
             queue.running = true;
+            queue.observe_start();
             drop(queue);
             let mut done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job))
                 .unwrap_or_else(|_| Err(refused("a queued job panicked")));
@@ -79,6 +82,7 @@ impl Shared {
             let Ok(mut queue) = self.lock() else { return };
             queue.running = false;
             queue.ended += 1;
+            queue.observe_end();
             queue.frames -= usize::from(frame);
             let told = queue.record(done).zip(queue.hook.clone());
             self.progress.notify_all();
@@ -117,17 +121,21 @@ impl CommandThread {
 
     /// Queues `job`; on the command thread, runs it now.
     pub fn push(&self, job: Job) -> Result<(), RegistryError> {
-        self.queue(job, false)
+        self.queue(job, false).map(drop)
     }
 
     /// As `push`, for a job that ends a frame.
     pub fn push_frame(&self, job: Job) -> Result<(), RegistryError> {
-        self.queue(job, true)
+        self.queue(job, true).map(drop)
     }
 
-    fn queue(&self, job: Job, frame: bool) -> Result<(), RegistryError> {
+    pub(crate) fn push_ticket(&self, job: Job) -> Result<Option<u64>, RegistryError> {
+        self.queue(job, false)
+    }
+
+    fn queue(&self, job: Job, frame: bool) -> Result<Option<u64>, RegistryError> {
         if self.on_thread() {
-            return job();
+            return job().map(|()| None);
         }
         let mut queue = self.shared.lock()?;
         queue.answer()?;
@@ -135,31 +143,28 @@ impl CommandThread {
         queue.queued += 1;
         queue.frames += usize::from(frame);
         self.shared.work.notify_one();
-        Ok(())
+        Ok(Some(queue.queued))
     }
 
-    /// Waits while more than `ahead` frames are queued or running.
-    pub fn wait_ahead(&self, ahead: usize) -> Result<(), RegistryError> {
-        self.wait_until(|queue| queue.frames <= ahead)
-    }
-
-    /// Waits until every job queued before the call has run. Jobs queued while it waits are not
-    /// waited for: a title that keeps submitting would starve a wait for an empty queue.
-    pub fn drain(&self) -> Result<(), RegistryError> {
-        let before = self.shared.lock()?.queued;
-        self.wait_until(|queue| queue.ended >= before)
-    }
-
-    fn wait_until(&self, done: impl Fn(&Queue) -> bool) -> Result<(), RegistryError> {
+    fn wait_until(
+        &self,
+        done: impl Fn(&Queue) -> bool,
+        observation: Option<&mut Drain>,
+    ) -> Result<(), RegistryError> {
         if self.on_thread() {
             return Ok(());
         }
         let queue = self.shared.lock()?;
         let waiting = |queue: &mut Queue| queue.answer().is_ok() && !done(queue);
-        let queue = self.shared.progress.wait_while(queue, waiting);
-        queue
-            .map_err(|_| refused("the queue's lock is poisoned"))?
-            .answer()
+        let mut queue = self
+            .shared
+            .progress
+            .wait_while(queue, waiting)
+            .map_err(|_| refused("the queue's lock is poisoned"))?;
+        if let Some(observation) = observation {
+            observation.returned(&mut queue);
+        }
+        queue.answer()
     }
 
     /// Takes no more jobs, drops the queued ones, and waits for the running one to end.

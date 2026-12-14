@@ -19,6 +19,8 @@ pub(super) struct Queue {
     /// reach what the first was when it was called.
     pub queued: u64,
     pub ended: u64,
+    pub watch: Option<super::observation::Watch>,
+    pub dropped: u64,
     /// Told of the first failure, outside the lock (`on_failure`).
     pub hook: Option<Told>,
     /// Run after a job when no other is queued, before that job counts as ended (`on_idle`).
@@ -57,6 +59,7 @@ impl super::CommandThread {
 impl Queue {
     /// Drops every queued job, counting each as ended.
     pub fn drop_jobs(&mut self) {
+        self.dropped += self.jobs.len() as u64;
         self.ended += self.jobs.len() as u64;
         self.jobs.clear();
         self.frames = 0;

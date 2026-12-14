@@ -22,6 +22,10 @@ pub(super) struct Before {
 }
 
 impl Before {
+    pub(super) fn devices(&self) -> (u64, u128) {
+        (self.sent, self.device_ns)
+    }
+
     fn own(&mut self, elapsed: u128, before: u128, after: u128) -> u128 {
         let own = exclusive(elapsed, before, after);
         self.invalid += u64::from(own.is_none());

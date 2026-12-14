@@ -17,14 +17,15 @@ use super::request::{Bound, DrawRequest};
 use super::stencil_planes::DrawnTargets;
 use crate::model::Error;
 use crate::services::command_thread::CommandThread;
-use crate::services::completion::Done;
 use crate::services::flushes::Flush;
+use crate::services::measured::dispatch_cost::recorder_cost::{Probe, Trace};
 use crate::services::measured::draw_path::{self, Part};
 use crate::services::platform::{
     HostSpans, KeptIndex, PipelineBank, RenderDevice, TableImageIndex,
 };
 #[path = "recorder_sent.rs"]
 mod sent;
+#[cfg(test)]
 use sent::Sent;
 #[path = "recorder_asks.rs"]
 mod asks;
@@ -133,33 +134,35 @@ impl Recorder {
         Ok(self.thread.drain()?)
     }
 
-    /// Sends the draws so far; their `Done` waits for the queue to send them, then for them.
-    pub fn send(&self, why: Flush) -> Result<Option<Done>, Error> {
-        self.quiet()?;
-        let sent = Arc::new(Sent {
-            thread: Arc::clone(&self.thread),
-            done: Mutex::new(None),
-        });
-        let (device, answer) = (Arc::clone(&self.device), Arc::clone(&sent));
-        self.thread.push(Box::new(move || {
-            let mut device = locked(&device).map_err(|error| error.into_registry("send"))?;
-            let done = device
-                .send(why)
-                .map_err(|error| error.into_registry("send"))?;
-            if let Ok(mut held) = answer.done.lock() {
-                *held = Some(done);
-            }
-            Ok(())
-        }))?;
-        Ok(Some(Done::new(sent, 0)))
-    }
-
     /// The device as it stands, every queued draw recorded: for what needs it now.
     pub fn device(&self) -> Result<MutexGuard<'_, RenderDevice>, Error> {
-        self.quiet()?;
-        draw_path::timed(Part::RecorderDrain, || self.thread.drain())?;
-        locked(&self.device)
+        acquire(&self.thread, &self.device, || self.quiet(), Probe::off())
     }
+
+    pub(super) fn before_device(
+        &self,
+        trace: &Option<Arc<Trace>>,
+    ) -> Result<MutexGuard<'_, RenderDevice>, Error> {
+        let probe = Probe::new(trace, false);
+        acquire(&self.thread, &self.device, || self.quiet(), probe)
+    }
+}
+
+fn acquire<'a, T>(
+    thread: &CommandThread,
+    device: &'a Mutex<T>,
+    quiet: impl FnOnce() -> Result<(), Error>,
+    mut probe: Probe<'_>,
+) -> Result<MutexGuard<'a, T>, Error> {
+    let quiet = quiet();
+    probe.quiet(quiet.is_ok());
+    quiet?;
+    draw_path::timed(Part::RecorderDrain, || {
+        probe.drain(|sample| thread.observed_drain(sample))
+    })?;
+    let guard = locked(device);
+    probe.lock(guard.is_ok());
+    guard
 }
 
 /// The targets a draw samples while it draws into them: each is copied before the draw, and
@@ -175,6 +178,9 @@ fn own_targets(request: &DrawRequest) -> Vec<u64> {
     sampled.filter(|at| written.contains(at)).collect()
 }
 
+#[cfg(test)]
+#[path = "tests/recorder_cost.rs"]
+mod recorder_cost;
 #[cfg(test)]
 #[path = "tests/recorder.rs"]
 mod tests;

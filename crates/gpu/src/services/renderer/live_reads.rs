@@ -122,10 +122,11 @@ impl LiveReads {
         stored: Option<&[(u64, u64)]>,
         recorder: &Recorder,
     ) -> Result<(), Error> {
+        let trace = std::cell::Cell::new(None);
         self.before_with(
             stored,
-            || recorder.send(Flush::LiveRead),
-            || recorder.device(),
+            || recorder.send_observed(Flush::LiveRead, |sent| trace.set(sent.clone())),
+            || recorder.before_device(&trace.take()),
         )
     }
 

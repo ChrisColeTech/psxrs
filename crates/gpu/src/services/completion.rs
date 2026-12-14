@@ -17,6 +17,11 @@ pub trait Completion: Send + Sync {
         Ok(())
     }
 
+    /// Whether this proof directly composes two submissions (diagnostic only).
+    fn is_composed(&self) -> bool {
+        false
+    }
+
     /// How long a thread that looks for `is_done` again and again sleeps between looks, when
     /// this completion asks for a shorter one than the looker's own (an event's).
     fn look(&self) -> Option<std::time::Duration> {
@@ -46,6 +51,10 @@ impl Done {
         self.owner.sent(self.serial)
     }
 
+    pub(crate) fn is_composed(&self) -> bool {
+        self.owner.is_composed()
+    }
+
     pub fn look(&self) -> Option<std::time::Duration> {
         self.owner.look()
     }
@@ -72,6 +81,10 @@ impl Completion for Both {
     fn sent(&self, _: u64) -> Result<(), Error> {
         self.0.sent()?;
         self.1.sent()
+    }
+
+    fn is_composed(&self) -> bool {
+        true
     }
 
     fn look(&self) -> Option<std::time::Duration> {

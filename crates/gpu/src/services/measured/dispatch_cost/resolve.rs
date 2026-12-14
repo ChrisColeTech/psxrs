@@ -38,6 +38,10 @@ pub(super) struct Resolve {
 }
 
 impl Resolve {
+    pub(super) fn proofs(&self) -> (u64, u128) {
+        self.steps[Step::Sent as usize]
+    }
+
     fn charge(&mut self, step: Step, elapsed: u128, before: u128, after: u128) {
         let mut own = exclusive(elapsed, before, after);
         if matches!(step, Step::Land) {
@@ -124,13 +128,27 @@ impl Drop for Lane {
     }
 }
 
+pub(crate) fn missing_proof() {
+    if super::recorder_cost::enabled() {
+        active(|call, _| {
+            if call.row.resolve.sent_base.is_some() {
+                call.row.missing_proof();
+            }
+        });
+    }
+}
+
 /// The proof may also be queried outside lane resolution. Only bill a reached label.
 pub(crate) fn sent<E>(work: impl FnOnce() -> Result<(), E>) -> Result<(), E> {
     if !enabled() {
         return work();
     }
     let start = active(|call, base| call.row.resolve.sent_base.map(|_| (Instant::now(), base)));
+    let proof = start.flatten().and_then(|_| super::recorder_cost::begin());
     let result = work();
+    if let Some(base) = proof {
+        super::recorder_cost::end(base);
+    }
     if let Some(Some((clock, base))) = start {
         let elapsed = clock.elapsed().as_nanos();
         active(|call, after| {

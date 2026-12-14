@@ -73,3 +73,63 @@ fn real_pending_words_count_only_sent_inside_land_even_on_failure() {
     assert!(row.contains("sent_errors=1 "));
     assert!(row.ends_with("invalid=0"));
 }
+
+#[test]
+fn recorder_cost_missing_and_composed_non_recorder_proofs_keep_short_circuits() {
+    let _mode = crate::services::measured::dispatch_cost::recorder_cost::mode();
+    let memory = Memory::default();
+    let ordered = Ordered::new(&memory);
+    let proof = Arc::new(Proof::default());
+    let done = |serial| Done::new(proof.clone(), serial);
+    struct Block;
+    impl Completion for Block {
+        fn wait(&self, _: u64) -> Result<(), Error> {
+            Err(Error::Driver("cannot settle".into()))
+        }
+    }
+    ordered
+        .push(
+            [0x504, 64, 1 << 29, 0, 0],
+            Some(Done::new(Arc::new(Block), 0)),
+        )
+        .unwrap();
+    let composed = done(3).after(done(2));
+    ordered
+        .push([0x504, 128, 1 << 29, 9, 0], Some(composed))
+        .unwrap();
+    // The failed earlier settle leaves this proofless entry pending.
+    assert!(ordered.push([0x504, 256, 1 << 29, 8, 0], None).is_err());
+    let submission = submit();
+    packet(DISPATCH_DIRECT, &[1; 3], || {
+        let _scope = scope(Part::Resolve);
+        let mut lane = Lane::start();
+        lane.next(Step::Land);
+        let mut queue = |_, _| panic!("neither entry can publish");
+        assert!(!ordered.queue_pending(128, 4, &mut queue));
+        assert!(!ordered.queue_pending(256, 4, &mut queue));
+        Ok::<_, ()>(())
+    })
+    .unwrap();
+    drop(submission);
+    assert_eq!(*proof.0.lock().unwrap(), [2]);
+    assert!(memory.0.lock().unwrap().is_empty());
+    let lines = take_measures();
+    let row = lines
+        .iter()
+        .find(|s| s.starts_with("recorder-cost v=1 source=sent total"))
+        .unwrap();
+    for word in [
+        "parents=1",
+        "calls=0",
+        "composed=1",
+        "no_recorder=1",
+        "missing_done=1",
+    ] {
+        assert!(row.split_whitespace().any(|part| part == word), "{row}");
+    }
+    assert!(
+        lines
+            .iter()
+            .any(|s| s.starts_with("dispatch-resolve v=1 total") && s.contains("sent_errors=1 "))
+    );
+}

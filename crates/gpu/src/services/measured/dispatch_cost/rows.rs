@@ -3,6 +3,7 @@
 use std::sync::atomic::Ordering;
 
 use super::before::Before;
+use super::recorder_cost::{self, Costs};
 use super::resolve::Resolve;
 use super::scopes::{PARTS, Part};
 use super::{Group, OPCODES, OUTSIDE, Span, Totals};
@@ -34,6 +35,7 @@ pub(super) struct Key {
 
 #[derive(Debug, Default)]
 pub(super) struct Row {
+    pub recorder: Option<Box<Costs>>,
     pub before: Before,
     pub resolve: Resolve,
     pub ok: u64,
@@ -55,6 +57,7 @@ impl Row {
     pub(super) fn finish(&mut self, body: &[u32], ok: bool) {
         self.before.finish(self.parts[Part::Before as usize]);
         self.resolve.finish(self.parts[Part::Resolve as usize]);
+        self.finish_recorder();
         self.ok = u64::from(ok);
         self.error = u64::from(!ok);
         match body.get(..3) {
@@ -67,6 +70,7 @@ impl Row {
     }
 
     fn merge(&mut self, other: &Self) {
+        self.merge_recorder(other);
         self.before.merge(&other.before);
         self.resolve.merge(&other.resolve);
         self.ok += other.ok;
@@ -90,12 +94,9 @@ impl Row {
         self.parts.iter().sum()
     }
 
-    fn before_line(&self, name: &str) -> String {
-        self.before.line(name, self.parts[Part::Before as usize])
-    }
-
-    fn resolve_line(&self, name: &str) -> String {
-        self.resolve.line(name, self.parts[Part::Resolve as usize])
+    fn detail(&self, name: &str, before: &mut Vec<String>, resolve: &mut Vec<String>) {
+        before.push(self.before.line(name, self.parts[Part::Before as usize]));
+        resolve.push(self.resolve.line(name, self.parts[Part::Resolve as usize]));
     }
 
     fn line(&self, name: &str) -> String {
@@ -174,8 +175,10 @@ pub(super) fn append(totals: &Totals, lines: &mut Vec<String>) {
         ));
     }
     lines.push(sum.line("total"));
-    let mut before = vec![sum.before_line("total")];
-    let mut resolve = vec![sum.resolve_line("total")];
+    let (mut before, mut resolve) = (Vec::new(), Vec::new());
+    sum.detail("total", &mut before, &mut resolve);
+    let mut recorder = Vec::new();
+    recorder_cost::append(&sum, "total", &mut recorder);
     for (key, row) in &group.rows {
         let program = match key.program {
             Program::Hash(hash) => format!("{hash:016x}"),
@@ -184,10 +187,11 @@ pub(super) fn append(totals: &Totals, lines: &mut Vec<String>) {
         };
         let name = format!("path={:?} program={program}", key.path);
         lines.push(row.line(&name));
-        before.push(row.before_line(&name));
-        resolve.push(row.resolve_line(&name));
+        row.detail(&name, &mut before, &mut resolve);
+        recorder_cost::append(row, &name, &mut recorder);
     }
     lines.extend(before);
     lines.extend(resolve);
     group.shells.append(lines);
+    lines.extend(recorder);
 }

@@ -12,6 +12,7 @@ fn sent(thread: &Arc<CommandThread>) -> Arc<Sent> {
     Arc::new(Sent {
         thread: Arc::clone(thread),
         done: Mutex::new(None),
+        trace: None,
     })
 }
 
