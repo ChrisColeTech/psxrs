@@ -8,13 +8,12 @@ use os::GuestAccess;
 use os::sections::GuestSections;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, OtherWork, Work};
 
+use super::compute_lane::compiled::LaneModule;
 use super::compute_lane_cut as cut;
-use super::compute_lane_for::untyped_formats;
 pub(crate) use super::compute_lane_for::{COMPILES, LaneFor, uses_gds};
-use super::compute_lane_for::{degamma, image_tables, known_dwords, lane_ranges, lane_stores};
-use super::compute_lane_images::{lane_images, texel_numbers, write_back};
+use super::compute_lane_for::{lane_ranges, lane_stores};
+use super::compute_lane_images::{lane_images, write_back};
 use super::compute_lane_labels::land_reached;
-use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
 use crate::services::measured::dispatch_cost::resolve::{self, Step};
@@ -23,10 +22,12 @@ use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
 
 #[path = "compute_lane_trace.rs"]
 pub(crate) mod trace;
+mod variants;
+pub(super) use variants::{descriptors, image_variant};
 
 /// One dispatch of a lane module.
-pub(crate) struct LaneRun<'a> {
-    pub module: &'a DispatchModule,
+pub(crate) struct LaneRun<'a, M = DispatchModule> {
+    pub module: &'a M,
     pub key: u64,
     pub user: &'a [u32],
     pub groups: [u32; 3],
@@ -52,48 +53,17 @@ pub(crate) enum Lane {
     Refused(String),
 }
 
-/// Resolve the descriptors that must agree before `lane_inputs` checks the module.
-pub(super) fn descriptors(
-    run: &LaneRun<'_>,
-    guest: &dyn GuestAccess,
-    read: &mut dyn FnMut(u64) -> Option<u32>,
-    probe: &mut resolve::Lane,
-) -> Result<(Vec<shader::BoundMemory>, Option<LaneFor>), String> {
-    let module = run.module;
-    let formats = untyped_formats(module, run.user, guest)?;
-    // Specialize planning images for the T#s before checking texel numbers.
-    let tables = Some(image_tables(module, run.user, guest)?);
-    let reason = |e: shader::Error| e.to_string();
-    probe.next(Step::Stores);
-    let stores = module.store_formats(run.user, read).map_err(reason)?;
-    probe.next(Step::Buffers);
-    let bindings = module.buffer_memory(run.user, read).map_err(reason)?;
-    probe.next(Step::Lengths);
-    let lengths = known_dwords(module, &bindings);
-    let held = run.compiled;
-    let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
-    let again = ((&formats, &tables, &stores, &lengths) != compiled).then(|| LaneFor {
-        formats,
-        tables,
-        stores,
-        lengths,
-        ..held.clone()
-    });
-    Ok((bindings, again))
-}
-
 /// Runs `run` over guest memory. A render `device` is needed only for a module with images.
 pub(crate) fn run_lane(
     (runner, cache): (&mut WaveRunner, &mut TexelCache),
-    run: &LaneRun<'_>,
+    run: &LaneRun<'_, impl LaneModule>,
     (guest, sections): (&dyn GuestAccess, &dyn GuestSections),
     device: Option<&mut RenderDevice>,
     before: super::live_reads::Before<'_>,
 ) -> Result<Lane, Error> {
     let _resolve = scope(Part::Resolve);
     let mut probe = resolve::Lane::start();
-    let module = run.module;
-    let held = run.compiled;
+    let module = run.module.shader();
     let mut read = |address: u64| {
         let mut bytes = [0; 4];
         guest.read(address, &mut bytes).ok()?;
@@ -123,16 +93,8 @@ pub(crate) fn run_lane(
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
     probe.next(Step::Ranges);
-    let numbers = texel_numbers(module, &inputs);
-    let orders = lane_orders(module, &inputs, device.as_deref())?;
-    let degamma = degamma(&inputs);
-    if (&numbers, &orders, &degamma) != (&held.numbers, &held.orders, &held.degamma) {
-        return Ok(Lane::Again(LaneFor {
-            numbers,
-            orders,
-            degamma,
-            ..held.clone()
-        }));
+    if let Some(next) = image_variant(run, &inputs, device.as_deref())? {
+        return Ok(Lane::Again(next));
     }
     let ranges = lane_ranges(module, &inputs);
     let gds = match module.resources().gds_binding(uses_gds(module)) {

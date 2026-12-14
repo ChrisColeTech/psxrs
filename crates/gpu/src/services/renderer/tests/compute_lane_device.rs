@@ -100,10 +100,10 @@ fn sequence(source: Source) {
             Source::Table => Vec::new(),
             _ => vec![Some(kind << 28)],
         };
-        let (module, id) = modules[&(key, held.clone(), types)].as_ref().unwrap();
+        let entry = modules[&(key, held.clone(), types)].as_ref().unwrap();
         let shape = shader::ImageShape::of_type(kind).unwrap();
-        assert_eq!(module.resources().images[0].shape, shape);
-        keys.push(*id);
+        assert_eq!(entry.shader.resources().images[0].shape, shape);
+        keys.push(entry.key);
     }
     assert_ne!(keys[0], keys[1]);
     assert_eq!(keys, [keys[0], keys[1], keys[0], keys[0], keys[1], keys[0]]);

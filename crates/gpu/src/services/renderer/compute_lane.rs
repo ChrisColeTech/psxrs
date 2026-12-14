@@ -1,19 +1,20 @@
 //! Gfx7 lane dispatch (docs/16 §6.1): refusals fall back to wave, then checked execution.
 //! Diagnostic PSXRS_DIAG_WAVE_MODEL forces wave unless unset or `0`.
 
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
 use std::sync::{Arc, OnceLock};
 
-use shader::{DispatchModule, ShaderBinary, compile_lane};
+use shader::ShaderBinary;
 
+use self::compiled::{Module, compile};
 use super::compute_lane_for::{COMPILES, TYPE_FIELD, direct_images};
 use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, trace, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use crate::model::Error;
 use crate::services::measured::dispatch_cost::{self, Part, Path};
 use crate::services::platform::{Compute, WaveRunner};
+
+pub(super) mod compiled;
 
 pub(super) fn wanted() -> bool {
     const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
@@ -24,7 +25,6 @@ pub(super) fn wanted() -> bool {
 // Direct T# types follow the fixed path order for this program. Planning
 // assumes 2D; each subsequent lookup must use the current dispatch's types.
 type Numbered = (Key, LaneFor, Vec<Option<u32>>);
-type Module = (DispatchModule, u64);
 type Compiled = Result<Module, String>;
 type Lookup<'a> = Result<&'a Module, &'a str>;
 
@@ -52,7 +52,7 @@ impl LaneState {
             .entry((key, want.clone(), types))
             .or_insert_with_key(|numbered| {
                 let result = compile(numbered, bin, fp64);
-                let plan = result.as_ref().ok().map(|p| &p.0);
+                let plan = result.as_ref().ok().map(|entry| &entry.shader);
                 if want.tables.is_none()
                     && let Some(paths) = direct_images(plan, bin, key.2)
                 {
@@ -61,7 +61,7 @@ impl LaneState {
                 result
             })
             .as_ref()
-            .inspect(|(module, key)| trace::selected(module, *key))
+            .inspect(|entry| trace::selected(&entry.shader, entry.key))
             .map_err(String::as_str)
     }
 
@@ -71,21 +71,6 @@ impl LaneState {
             eprintln!("lane path: program {hash:016x} goes to the wave model: {text}");
         }
     }
-}
-
-fn compile(wanted: &Numbered, binary: &ShaderBinary, doubles: bool) -> Compiled {
-    let mut binary = wanted.1.binary(binary);
-    binary.registers.doubles = doubles;
-    let module = compile_lane(&binary).map_err(|error| error.to_string())?;
-    let mut hasher = DefaultHasher::new();
-    wanted.hash(&mut hasher);
-    let key = hasher.finish();
-    super::shader_dump::dump(key, "lane", module.words_to_validate());
-    if let Ok(cut) = module.cut() {
-        super::shader_dump::dump(key, "lane-first", &cut.first);
-        super::shader_dump::dump(key, "lane-second", &cut.second);
-    }
-    Ok((module, key))
 }
 
 impl DispatchState {
@@ -120,8 +105,8 @@ impl DispatchState {
         let mut wanted = lane.last.get(key).cloned().unwrap_or_default();
         let doubles = context.supported.doubles;
         for _ in 0..=COMPILES {
-            let (module, module_key) = match lane.module(*key, &wanted, binary, doubles) {
-                Ok((module, module_key)) => (module, *module_key),
+            let entry = match lane.module(*key, &wanted, binary, doubles) {
+                Ok(entry) => entry,
                 // A planning compile its 2D images refuse: compiled for no T# assumed instead.
                 Err(_) if wanted.tables.is_none() => {
                     wanted = wanted.unassumed();
@@ -133,6 +118,7 @@ impl DispatchState {
                     return Ok(false);
                 }
             };
+            let module = &entry.shader;
             let gds = match uses_gds(module) {
                 true => {
                     if compute.is_none() {
@@ -155,8 +141,8 @@ impl DispatchState {
                 None => None,
             };
             let run = LaneRun {
-                module,
-                key: module_key,
+                module: entry,
+                key: entry.key,
                 user: &binary.registers.user_sgprs,
                 groups,
                 gds,
