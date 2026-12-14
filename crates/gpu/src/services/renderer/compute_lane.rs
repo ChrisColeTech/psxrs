@@ -11,28 +11,35 @@ use std::sync::{Arc, OnceLock};
 
 use shader::{DispatchModule, ShaderBinary, compile_lane};
 
-use super::compute_lane_for::COMPILES;
-use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
+use super::compute_lane_run::{COMPILES, Lane, LaneFor, LaneRun, run_with_reach, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use crate::model::Error;
 use crate::services::measured::dispatch_cost::{self, Part, Path};
 use crate::services::platform::{Compute, WaveRunner};
 
-/// The environment variable that sends every dispatch to the wave model.
-const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
+pub(super) mod reach;
+#[cfg(test)]
+mod tests;
 
 /// Whether the lane path is on: unless the wave model is forced (read once).
 pub(super) fn wanted() -> bool {
+    const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| !std::env::var(SWITCH).is_ok_and(|it| it != "0"))
 }
 
 type Numbered = (Key, LaneFor);
 
+struct Compiled {
+    module: DispatchModule,
+    key: u64,
+    reach: Option<Box<[(u32, u32)]>>,
+}
+
 /// The lane modules, by program, state and texel numbers, each with its pipeline's key.
 #[derive(Default)]
 pub(super) struct LaneState {
-    modules: HashMap<Numbered, Result<(DispatchModule, u64), String>>,
+    modules: HashMap<Numbered, Result<Compiled, String>>,
     /// What each program last ran compiled for: its next dispatch starts there, not planning.
     last: HashMap<Key, LaneFor>,
     told: HashSet<u64>,
@@ -50,7 +57,8 @@ fn compile(
     wanted: &Numbered,
     binary: &ShaderBinary,
     doubles: bool,
-) -> Result<(DispatchModule, u64), String> {
+    cache: bool,
+) -> Result<Compiled, String> {
     let mut binary = wanted.1.binary(binary);
     binary.registers.doubles = doubles;
     let module = compile_lane(&binary).map_err(|error| error.to_string())?;
@@ -62,7 +70,8 @@ fn compile(
         super::shader_dump::dump(key, "lane-first", &cut.first);
         super::shader_dump::dump(key, "lane-second", &cut.second);
     }
-    Ok((module, key))
+    let reach = cache.then(|| module.constant_reach().into_boxed_slice());
+    Ok(Compiled { module, key, reach })
 }
 
 impl DispatchState {
@@ -109,9 +118,10 @@ impl DispatchState {
         for _ in 0..=COMPILES {
             let numbered = (*key, wanted.clone());
             let compiled = lane.modules.entry(numbered.clone());
-            let compiled = compiled.or_insert_with(|| compile(&numbered, binary, doubles));
-            let (module, module_key) = match compiled {
-                Ok((module, module_key)) => (&*module, *module_key),
+            let build = || compile(&numbered, binary, doubles, reach::enabled());
+            let compiled = compiled.or_insert_with(build);
+            let entry = match compiled {
+                Ok(entry) => entry,
                 // A planning compile its 2D images refuse: compiled for no T# assumed instead.
                 Err(_) if wanted.tables.is_none() => {
                     wanted = wanted.unassumed();
@@ -123,6 +133,7 @@ impl DispatchState {
                     return Ok(false);
                 }
             };
+            let module = &entry.module;
             let gds = match uses_gds(module) {
                 true => {
                     if compute.is_none() {
@@ -146,7 +157,7 @@ impl DispatchState {
             };
             let run = LaneRun {
                 module,
-                key: module_key,
+                key: entry.key,
                 user: &binary.registers.user_sgprs,
                 groups,
                 gds,
@@ -163,7 +174,9 @@ impl DispatchState {
                 false => None,
             };
             let (parts, device) = ((&mut *runner, &mut *texels), device.as_deref_mut());
-            match run_lane(parts, &run, (memory, sections), device, &mut *before)? {
+            let guest = (memory, sections);
+            let reach = entry.reach.as_deref();
+            match run_with_reach(parts, &run, guest, device, &mut *before, reach)? {
                 Lane::Ran { gpu, .. } => {
                     super::compute_lane_times::add(hash, gpu);
                     lane.last.insert(*key, wanted);

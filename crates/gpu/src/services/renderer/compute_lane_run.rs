@@ -1,17 +1,16 @@
 //! Lane dispatch (W1c, L1-GFX7): CPU descriptor reads respect in-flight writes. Record
 //! asynchronously; wait for image stores before write-back, else retain views to retirement.
 
-use std::time::Duration;
-
 use ash::vk;
 use os::GuestAccess;
 use os::sections::GuestSections;
 use shader::{DispatchMemory, DispatchModule, DispatchSize, OtherWork, Work};
 
+use super::compute_lane::reach::known_dwords;
 use super::compute_lane_cut as cut;
 use super::compute_lane_for::untyped_formats;
-pub(crate) use super::compute_lane_for::{COMPILES, LaneFor, uses_gds};
-use super::compute_lane_for::{degamma, image_tables, known_dwords, lane_ranges, lane_stores};
+pub(crate) use super::compute_lane_for::{COMPILES, Lane, LaneFor, uses_gds};
+use super::compute_lane_for::{degamma, image_tables, lane_ranges, lane_stores};
 use super::compute_lane_images::{lane_images, texel_numbers, write_back};
 use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
@@ -33,29 +32,25 @@ pub(crate) struct LaneRun<'a> {
     pub compiled: &'a LaneFor,
 }
 
-/// How a lane dispatch went, when the device had no fault.
-#[derive(Debug, Eq, PartialEq)]
-pub(crate) enum Lane {
-    /// Device time only when waited for.
-    Ran {
-        direct: u32,
-        copied: u32,
-        images: u32,
-        gpu: Option<Duration>,
-    },
-    /// The module must be compiled for these first.
-    Again(LaneFor),
-    /// The lane path can't take this dispatch, and why: it goes to the wave model.
-    Refused(String),
+/// Standalone dispatches have no persistent module entry.
+pub(crate) fn run_lane(
+    parts: (&mut WaveRunner, &mut TexelCache),
+    run: &LaneRun<'_>,
+    guest: (&dyn GuestAccess, &dyn GuestSections),
+    device: Option<&mut RenderDevice>,
+    before: super::live_reads::Before<'_>,
+) -> Result<Lane, Error> {
+    run_with_reach(parts, run, guest, device, before, None)
 }
 
 /// Runs `run` over guest memory. A render `device` is needed only for a module with images.
-pub(crate) fn run_lane(
+pub(super) fn run_with_reach(
     (runner, cache): (&mut WaveRunner, &mut TexelCache),
     run: &LaneRun<'_>,
     (guest, sections): (&dyn GuestAccess, &dyn GuestSections),
     device: Option<&mut RenderDevice>,
     before: super::live_reads::Before<'_>,
+    reach: Option<&[(u32, u32)]>,
 ) -> Result<Lane, Error> {
     let _resolve = scope(Part::Resolve);
     let mut probe = resolve::Lane::start();
@@ -86,7 +81,7 @@ pub(crate) fn run_lane(
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
     probe.next(Step::Lengths);
-    let lengths = known_dwords(module, &bindings);
+    let lengths = known_dwords(module, reach, &bindings);
     let held = run.compiled;
     let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
     if (&formats, &tables, &stores, &lengths) != compiled {
