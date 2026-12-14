@@ -20,6 +20,25 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Reviewed Studio `18344960` report and docs/14. From published ns
+markers the arm+2.4 s cutoff wins by 224.801209 ms over 033−150 ms;
+watcher +6.886166…6.903250 ms, 204 timestamp +1.413458…1.430542 ms
+past cutoff. Verified CONTROL identity, coverage bounds, 233959 ns
+first absence→sweep and 149343333 ns remaining. 14 restart warnings
+separate from Circle release. 13 private hashes listed, not rehashed
+on Windows. Four-run offline audit pending. No live grant.
+
+Reviewed `77885249` reach audit: real lookup includes direct T# types,
+Mac device test destructures module tuple, old shrink fixture starts
+unassumed and counts opcode-like words. Retained Windows agent X9
+lift `wave-fl60-reach-port` from `09a3b0a7`, `psxrs-fl60-cost-port`.
+CPU only; opt-in port into current lookup and real descriptor path.
+Serial 1200 s each `cargo test --locked -p gpu --lib compute_lane`
+debug/release and switch subprocesses, dispatch_cost and lane proof,
+`cargo test --locked -p gpu`, fmt, GPU all-target Clippy -D warnings,
+CLI style. Validate SPIR-V where available. Require separate Studio
+CPU compile before integration. No live work.
+
 Dec 14 Studio witness-01 grant closed, **strict failure**. Studio
 reports 73/136, Circle release error and 14 warnings. Player 91454
 exit 0 G40, harness 91453 exit 1, tracker 91477 NOTE_EXIT and two
