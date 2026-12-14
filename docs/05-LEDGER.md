@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `d8aef497` neutral review: 008 cinematic, 009–012 flashlight
+prompt. R/O rail (0,0), W/L (−4,−1) vs R009; each pair includes
+one twelve-positive and one negative history. Lead checked Host→Png
+capture ordering and recomputed 009→012 CSV lower-end differences
+R/W/L/O 1499/1548/1555/1570. Retained frame ID unknown; no matched
+simulation tick. G28 landmarks precede first sampled right-stick
+write by 526/1294/1142/291 ms. The earlier program split predates
+these pulses. Studio assigned offline 013–015 relative to own 012,
+two rigid patches, baseline jitter and ambiguity limits before
+measurement. No live gating, schedule change or launch.
+
 Studio `728f06ea` closes the `f45dc674` digest check. All eight
 reconstructed digests match 12 Mac groups; lead rehashed eight
 Windows groups and verified full inverse 249/263/B digests against
