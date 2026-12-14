@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `4f02ed02` reviewed: explicit Instruments `CmdBufferCommitted`
+event, not Vulkan return or independent latency evidence. Lead
+recomputed both examples and exact splits, 4×40 rounded series
+within 4.803 µs aggregate error each. Matched first holes R1/O
+1023/1054, committed 186622831/177321803 ns (80.49/77.97% of
+matched post-encode). Other/unassigned Active overlaps just
+0.118968/0.021593 ms/flip there; no global idle inference.
+1121/1247 other holes remain outside attribution. Studio assigned
+offline DRIVER-SPLIT only with verified identities, no proximity
+joins. Stop at missing evidence; no live or queue changes. Origin
+macos FF green `5ff84733`.
+
 Reviewed `ddf7eca8`, conditional go for one Windows X9 lift
 diagnostic. Pre-publication poison could retain a guard across
 drain in both versions; no known normal trigger. Separate bounded
