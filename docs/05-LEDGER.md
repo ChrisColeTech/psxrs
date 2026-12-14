@@ -20,6 +20,30 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`ae7a8f66` clock-08 closed 384.4 s exit 0, no deadline or cleanup
+errors. Lead independently checked `c6cccdc1`, 38 groups, 1254 ordered
+controls, QPC offset width 404 ns. Compared `ascent.jpg`/`match.jpg`:
+roof-07 183 and clock-08 090 both courtyard facing high beside fire
+escape; eight seconds produced 54 vs 70 interval ends after rounded
+ack, vent roof vs rail fence. No causal attribution. Hold withheld.
+
+W-FL60-CLEAN-HOLD retained Windows agent, `psxrs-fl60-save` on
+`wave-fl60-clock-route` `ae7a8f66`. One **new** unscored courtyard
+route, exact clock-08 command in `ae7a8f66:docs/waves/FL60-ROUTE.md`
+except `--label city-court-09`, bus 02 only, 900 s / 990 s outer.
+No relink. Require inventory `bbe67651`, host `b1c73746`, pipeline
+`0f5936f0`, save `d035597d`. Match 090/183 courtyard and heading,
+not the rooftop. Replace the 8 s ascent with a single
+`clean-hold Circle+LUp~28` there. No other ascent, no continuation.
+Same scoped awake, desktop/owner, PID, early PrintWindow, health,
+wall sampling, strict status and four-second watchdog. Target ack
+5.5–6.5 s from reset, issue before +810; no other queued input.
+Only after complete, fresh advancing neutral, verified PID and clear
+queue issue separate `end` by +870 or earlier. If unmatched, end early.
+Never append after stop. Preserve all evidence. No retries, saves,
+04, builds or scoring. Two endpoint images cannot prove continuous
+movement; this tests clock, command and group containment only.
+
 Studio `536afcaf` reviewed; scripts/docs only since `6a98409e`
 release PID 79695. One M2 Ultra lift `flmac-pass-preload-01` after
 docs/14 allocation, from `psxrs-flmac-pass`:
