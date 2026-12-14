@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `90e61e1a` ownership-01 closed **failed** at 001 +24.33,
+1/136, no tickets. Studio reports wrapper/supervisor 75874/75875
+exit 1, harness 75906 launcher transition and player 75907 PGID
+migration observed. Load began; no completion or queue proof, 23
+dispatch builds, 459 CSV rows. Harness SIGINT, socket quit player 0,
+G40 true; harness exit and worker identities unverified. Lock retained
+until recovery 75938; recheck 75971, original 33322475 / `638a9299`
+and wrapper `cfacb28a` restored. Preserve both failures. CPU-only
+stop diagnostics and independent preload audit requested. No live grant.
+`pipeline_cache_load.rs::load` includes driver creation, exclusive
+handle acquisition, merge and destruction; no single phase identified.
+
 Studio `90e61e1a`: reviewed family/identity and 001 preload admission,
 49 CPU passes including benign process-group migration. One new isolated
 `flmac-pass-ownership-01` granted with the `108a69d8` command and limits
