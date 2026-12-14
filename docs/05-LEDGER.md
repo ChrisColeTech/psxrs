@@ -20,6 +20,23 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`2e14ab3a` city-cost-10 closed; owned exit 0, GPUs healthy. Lead
+checked `f7962e02` raw player log: 24 complete groups, all opcode,
+detail and ns equations passed, 1043726 direct, residual 442114600
+of 66721210600 ns. Renderer 9516944 vs 9549842 non-skip packets.
+Resolve 23.775 s, before 19.284 s; these are mixed startup through
+dock, not savings. Verified 065 already shows healing warning before
+press nine unlike court-09 067. No matched courtyard, hold or score.
+Retain unchanged `fl60-clock` and advanced `fl60-cost` separately.
+
+CPU-only follow-up X9 lift. Independent `wave-fl60-cost-audit` from
+`7993442b` in `psxrs-fl60-groups-audit`, archived evidence only:
+renderer eligibility, dock divergence and next resolve discriminator.
+Retained Windows `psxrs-fl60-save` `wave-fl60-before-cost` from
+`9f2571a6`: split measured before callback by unsent check, send and
+recorder access under existing switch. Same five serial 1200 s CPU
+gates as dispatch-cost below. No build of player or device grant.
+
 W-FL60-DISPATCH-COST Windows lift: reviewed and pushed `9f2571a6`,
 lead repeated 6/6. Retained `psxrs-fl60-save` agent, one diagnostic
 bus 02 allocation `city-cost-10`. From clean `9f2571a6` run `cargo
