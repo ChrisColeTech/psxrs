@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio reject-01 closed failed, preliminary handoff. First complete
+claim 204 Expired, zero tickets. First observed post-arm CONTROL
+begin 362531864292 minus seen 350594026333 = 11.937837959 s vs
+≤2.4 s admission. `loaded` classifies at stage completion even when
+inactive. Writer verified 166839594 B then Proof 707, errno 0.
+Different run from lazy-01; no retroactive attribution. Player 89814
+exit 0 G40, harness 89813 exit 1, reports finished after 34.5 s.
+Tracker 89827 BSDMissing then lifetime latch; supervisor 89782
+exit 1, parent 89781. Recovery 89881 and postcheck 89913 reported
+restored/unlocked. CPU-only independent coverage and tracker audits
+requested; preserve quarantine and schedule. Grant spent.
+
 Studio confirms `macos` FF `18feea6e`. Reviewed `abd28958` pins,
 label/timestamp vs `play_lift`, negative tests, reported 153/153.
 Release `80decc18` PID 89530, old hosts preserved. After docs/14
