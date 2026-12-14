@@ -20,6 +20,22 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`d60e9b7a` sidewalk-05 closed, explicit end +822.59, exit 0,
+no deadline callback or cleanup errors. Lead checked 195–210 sheet,
+raw `f02d4038`, 144 rows / 87 builds / five >500 ms intervals between
+202–209. Wall → rooftop → plaza, 26.813 s capture-reply bracket only.
+Requested ~80 clamped to 30; never request more than 30. Not scored.
+Retained Windows agent `psxrs-fl60-save` `wave-fl60-sidewalk` granted
+one unscored repeat on 02, same `city-bench-04` command below except
+`--label city-roof-06`, 900 s / 990 s outer. Require sidewalk-05 post
+pins 9624 staging `9b4d5a9b`, 9377 cache `c3106eff`, pipeline `c7796643`.
+Match pipe hang and tower heading before `Circle+LUp~30`, verify
+displacement, endpoint, builds, pad edges and gaps; no joining holds.
+Same desktop/owner exclusion, scoped awake, PID log, PrintWindow, health,
+first missed status / 4 s guard, fresh progress and queue/neutral checks.
+Last hold by +830, explicit `end` by +870 or earlier, never after a stop.
+Preserve evidence. No retries, builds, saves, script edits, 04 or scoring.
+
 `67b46e9b` CPU cleanup: lead repeated 172 tests and 189 after applying
 `45c2c8f7` on `17f6251a` → `e43c4743` isolated `wave-fl60-sidewalk`.
 Any kill attempt still fails. Bench-04 interleaving remains unknown.
