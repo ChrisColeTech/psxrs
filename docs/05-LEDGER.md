@@ -20,6 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Integrated green `3ed513da` at `468e2b3c`. Reviewed `4176e0f2`;
+lead reproduced N−R 30515 in groups 3–21, rack left-edge R−G
+46/65/86 vs 3/13/1 during press eight and named 11.7339109 of
+23.7749323 s resolve. Reject the rack mismatch before press nine.
+No-target and empty-scissor are successful exits, shares unknown.
+`9f2571a6` green on isolated host only. `da41e7af` callback split
+reviewed, lead repeated 10 focused tests. Origin macos green `18feea6e`.
+
+W-FL60-RESOLVE-COST X9 Windows lift, retained agent `psxrs-fl60-save`
+`wave-fl60-resolve-cost` from `da41e7af`. Same five serial 1200 s
+CPU gates as dispatch-cost. Bound resolve child attribution to
+descriptor/setup work and deferred labels including sent() separately.
+Count successful no-target/empty-scissor exits in completed submits.
+Existing switch, no execution changes. No device grant.
+
 Studio `80decc18` reviewed. First claimant invalidates capture;
 incomplete payload unavailable, not chronological proof. Separate
 watcher, ticket, E job/completion and writer milestones. Original
