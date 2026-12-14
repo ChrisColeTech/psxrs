@@ -20,6 +20,29 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio confirms local/origin macos `59bbb2fc`. Exploratory
+pre-link pixel sets: lead rescanned Windows lift Court-09 / Cost-10 /
+NVMe-13 `player.out.txt` (`4586f784` / `f7962e02` / `d704c356`),
+`py -B -` in memory. 37/24/21 complete groups, sequential IDs,
+sorted unique counts matched and zero dropped programs. SHA-256
+prefix over lowercase 16-hex IDs joined by one ASCII space, no LF:
+
+| Groups respectively | Count | Prefix |
+|---|---:|---|
+| 13/10/13 |249| `2f212d78868ecfe2` |
+| —/—/14 |250| `f9912f7baf2bb24f` |
+| —/11/15 |263| `7f05e22940547b90` |
+| 15/12/— |268| `a62eae1840c2b0b4` |
+| 16/13/17 |268| `4e97ebdde3bbf63d` |
+
+All three see `322671a6` and `aa2f8338` before first measured
+`d4b68fad` (groups 15/12/16). NVMe-13 G16→17 removes exactly
+that pair while CONTROL and `dd80372e` persist. Equal counts can
+hide different sets. These are completed-submit sets, not order,
+multiplicity, linked passes or matching Mac progression. Different
+Continue routes and storage; no pooling. Requested Studio set hashes;
+this exploratory observation does not change the frozen forecast.
+
 Studio `83682afc` compile-only pass reviewed. Native arm64
 `387a7f29` (verified parent of report-only `633787a9`), check,
 test --no-run and Clippy exited 0. Dep-info and nm confirm Mac
