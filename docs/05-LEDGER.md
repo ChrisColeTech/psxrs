@@ -20,6 +20,13 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `5a08c4d2`: lead matched all three preregistered blob
+hashes and confirmed no Rust/Cargo changes from `80decc18`.
+`interval()` may report present before checking full coverage.
+For the proposed unseen witness-01 require both covered=true and
+determinate states; otherwise inconclusive. Preserve raw states.
+External markers only, no modeled fallback. No live grant yet.
+
 `145c817b` nvme-12 closed prelaunch. Lead checked `74642b78`
 manifest inversion, `52b42d34` log, app0::root and folder_layers.
 Source probe correctly returned CUSA00575 and [patch,base].
