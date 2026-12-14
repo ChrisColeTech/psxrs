@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Dec 14: `da41e7af` and `560c9116` CI green. Lead ported just cost
+accounting to `09a3b0a7` from `015d7376`; three conflicts resolved,
+current direct T# keys and proof retained. Full GPU CPU suite, style,
+fmt, Clippy and 14 focused passed; see FL60-COST-PORT. Await port CI.
+`8e449a61` pushed separately: immutable per-module reach experiment,
+128-load fixture 363.79→37.17 ns, +16 B inline even off. No gameplay
+claim. Independent CPU read-only audit `wave-fl60-reach-audit` from
+`015d7376` in `psxrs-fl60-groups-audit` before acceptance; examine
+specialization, dynamic ranges, memory and timing, lead-port risks.
+
 Studio `4097cf8c` reviewed: fixture-only terminal logging, one
 predeclared 91233 matrix 185/185, 16/16 unsynchronized, 20 tracker
 retirements, 85/85 disappearance checks. Non-EIO failure 90921
