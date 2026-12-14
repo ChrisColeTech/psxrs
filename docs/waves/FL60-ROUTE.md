@@ -942,3 +942,236 @@ None.
 ### Questions
 
 None.
+
+## Roof-07 — delivery host `a279ae55`, harness `48898be8`
+
+Plan: one unscored 02 Windows lift scout `city-roof-07` on the
+independent warmed `fl60-delivery` stage (900 s / 990 s outer).
+Capture the owned window early. Require stable title and inspected
+landmarks, fresh progress, live PID, neutral and empty queue. Match
+the sidewalk-05 pipe hang and tower heading before `Circle+LUp~30`.
+No new hold from +830; end by +870 or earlier. Stop on failure;
+keep emergency and ordinary evidence separate and check recovery.
+
+### Built
+
+Dec 13 2026 UTC−05, `D:\Projects\psxrs-fl60-save`. Clean
+`wave-fl60-loss-delivery` at `a279ae55`, Windows lift:
+
+```powershell
+cargo build --release -p cli --locked --target-dir target/source-pinned-host
+target/source-pinned-host/release/psxrs-build.exe relink --outdir target/packages/fl60-delivery -o FirstLight --machine
+```
+
+Build 86352→69064 20:37:34–38:05, 1800 s bound, exit 0.
+78884→67604 copied `fl60-producers` to absent `fl60-delivery`
+between commands. Both inventories equal to roof-06 `pre.json`,
+9624 regular single-link files, no reparse points. Relink 64684→47716
+20:38:35–40, 900 s bound, exit 0; lift-image unchanged, not linked.
+84596 verified only two hosts and manifest changed, JSON only
+`hashes.runner`. Clean switch to `wave-fl60-sidewalk` `48898be8`.
+
+Initial 47712 confirmed producer inventory before build; optional
+snapshot import unavailable on the build branch. Full preflight
+45068 on the harness branch verified both snapshots, original,
+replay, producers and stage plus seven prior evidence sets
+(7/10/7/10/13/15/9 pins and 105/207/1/4/246/228/0 captures).
+All Python via `py -B`, `PYTHONDONTWRITEBYTECODE=1`.
+
+### Tests
+
+`build/play/20261213-203953-city-roof-07` and
+`D:\Projects\FL60-local\city-roof-07`. Active Default RDP #7
+session 1. No owner game or residual player, both 5090s OK/0,
+02 139 MiB 0%, Chrome 32428/35696. Supervisor 85988 thread 24016 →
+py 82964 → Python 75232 → player 82372 → lift 30936. Confirmed 02
+by log and nvidia-smi +1.4. PrintWindow 30560 at 20:40:02,
+HWND 12126826, 1252×676: purple streaks on black. Captures 002–005
+show Continue highlighted with frames advancing 740→1656.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-delivery/FirstLight_data `
+  --exe target/packages/fl60-delivery/FirstLight.exe --bus 02 --seconds 900 --label city-roof-07 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Operator 37756/64128 pinned a live handle to 82372 verified against
+the delivery path. Each append required a reviewed capture younger
+than 14 s after previous ack, exact queue/ack agreement, running
+status with advancing presents, host and pad neutral, and no stop.
+First decision +52.28 (2099/2114/2130 accepted presents).
+
+### Verified
+
+**Startup passed. Reached the Science Center curb from the vented
+roof, but did not reproduce the pipe hang.** No `Circle+LUp~30`
+sent. The best separate hold brackets **25.657 s** of sampled neon
+travel, 196–203. Not a replay of sidewalk-05's 202–209.
+
+One supervised run 20:39:53–20:52:43 including reporting, 990 s
+outer. 001 requested +23.656, returned +24.484, Continue highlighted;
+sidewalk-05 +23.563/+24.407, roof-06 no reply image. Strict first
+missed status / 4 s supervision. 2045 count-bearing status replies;
+largest separation between observed advances 3.55 s (413 +14.33
+to 415 +17.88). No guard trip, device loss, emergency or ordinary
+loss report. No loss suffix to normalize.
+
+#### Inputs and landmarks
+
+22 timed presses in order, 22 guest active→neutral pairs in 772
+pad samples, 207 capture replies and PNGs. Local checks refused
+128 (age 18.88 s) and 190 (final gate assertion); neither queued.
+Reinspected 132 and 193 before proceeding. No save or menu actions
+beyond Continue. C = Circle, ack in harness seconds, guest `read_us`
+in seconds to first neutral, not an exact physical transition.
+
+* Cross~0.18 +53.48. RLeft~0.20, RUp~0.20, RLeft~0.24,
+  RUp~0.16 +71.39/83.01/93.25/102.59 tracked the flashlight.
+  035 movement prompt, LUp~12 +131.03. 044 light-speed prompt,
+  C+L0.04/1~14 +157.81 to stacked boats, C+L0.45/1~5 +187.16,
+  washout 058, black 060, Georgetown dock 061. C+LUp~10 +214.50
+  through +224.485 guest neutral was sufficient for the crossing
+  this time. Exclude scripted 068–079. 080 +287.656 grounded
+  Evade the Police between planters matches sidewalk-05 102.
+
+| Press | Ack | Guest seconds | Observation |
+|---|---:|---|---|
+| C+LUp~10 |297.06|297.044–307.093|083–086 past round planter; 087 at bank sign, 091–092 reset, 093 courtyard |
+| RLeft~0.72 |353.48|353.497–354.913|098 pale facade |
+| RRight~0.55 |375.80|375.742–376.367|106 fire escape over brick |
+| C+L0.26/1~12 |393.19|393.123–405.276|110–114 fire escape, rooftop, gap; 115 landed on elevated rail |
+| C+LUp~16 |429.01|429.037–444.992|120–124 rail to windows and tower-facing rooftop; 125 airborne after neutral, 127 street |
+| RRight~0.72 |493.11|493.072–494.507|138 steps across road |
+| RUp~0.46 |514.47|514.427–514.867|146 alley entrance |
+| RRight~0.36 |532.83|532.855–533.175|154 steps left of alley |
+| L0.45/1~6 |554.75|554.704–560.947|157–160 across road, mesh door on right |
+| RUp~0.85 |578.26|578.211–579.790|168 overhead light, 169–171 washout/reset, 172 courtyard |
+| RLeft~0.46 |622.26|622.201–622.635|181 red brick just right of fire escape |
+| C+LUp~8 |641.97|641.914–650.117|184–187 bins and wall ascent; 188 vented roof |
+| C+LUp~28 |689.33|689.280–717.304|196–203 vented roof to Science Center curb |
+
+The direct approach first overshot the bins to the bank. At 114
+the tower was near center, then 115 on rails rather than the
+opposite roof. After the next reset, 188–195 show the same vent
+box, pipes, skylight and facing buildings as sidewalk-05 179–185,
+but farther back by the red cable. **First discrepancy on the
+28 s crossing:** by 198–199 the character was low beside the
+elevated track and arched windows rather than above the opposite
+roof as in sidewalk-05 188–189. 200 cleared roof ducts, 201 rose
+past equipment with tower left, 202 descended over yellow trees,
+203 crossed the sign at the curb. No observed neutral hang below
+dark windows on horizontal pipes (sidewalk-05 195–201). 204–207
+already neutral among shrubs by a post, outside the plaza rather
+than on the curved path by tables.
+
+196 request/reply +689.875/690.765, 203 +715.531/716.422. All
+70 intervening statuses (9299→9467 presents) and 25 guest samples
+show Circle with left (128,0). Legacy captures have no frame ID.
+Count the reply bracket only; no addition of the earlier ascent
+or inference of uninterrupted rendering between samples.
+
+#### Builds and gaps
+
+Spawn unix 1797212393.998990, CSV epoch 1797212395097 ms,
+shift +1.098010 s. 9636 rows through +740.326. Same interval-end
+and dispatch-completion grouping as sidewalk-05.
+
+| Harness seconds | CSV pipelines | Wave creates | Wave ms | Max completed interval ms (end s) |
+|---|---:|---:|---:|---:|
+| 0–24.484 |2181|1|0.4|3597.694 (17.840) |
+| 24.484–214.50 |0|0|0|845.844 (62.572) |
+| 214.50–287.656 |1|0|0|397.868 (265.046) |
+| 287.656–393.19 |1|0|0|316.407 (332.231) |
+| 393.19–429.01 |8|4|560.5|426.233 (405.119) |
+| 429.01–493.11 |9|4|1077.0|1281.040 (450.402) |
+| 493.11–641.97 |4|0|0|452.883 (600.998) |
+| 641.97–689.33 |5|4|1156.5|742.140 (650.289) |
+| 689.33–717.305 |3|0|0|477.791 (716.446) |
+| 717.305–end |10|0|0|268.800 (717.890) |
+
+196–203: 171 completed rows, one CSV build +698.897, no wave
+creates, no intervals >500 ms, max 373.482 ms ending +708.552.
+The single at-draw create (328.7 ms) logged +716.381, but its
+nearby CSV row ends +716.446 **after** 203. Sidewalk-05 28 s
+crossing 186–193 had 154 CSV builds, 19 wave creates and max
+2356.047 ms; its separate 202–209 had 87 builds, four wave
+creates and max 1039.306 ms. Different path, timing and host:
+consistent with warming but no attribution or speed comparison.
+
+Total 2222 = 1668 graphics workers + one at draw + 540 wave boot
+plus 13 dispatch (2794.4 ms). Graphics read 1640, wave read/built/
+given/made 540/540/438/13. Loaded 72,766,910 bytes in 32 ms,
+saved 73,827,082. Postcheck 85476: 177 new cache entries
+(104/32/29/12 kinds 1/3/4/5), only pipelines.bin changed among
+existing files. Original, replay, producers, hosts, image,
+manifest, generated inputs, snapshots, staged save and marker,
+and all prior evidence pins intact.
+
+#### Stop and custody
+
+Last hold ack +689.33. Guest neutral +717.304. Clear queue, live
+player and neutral progress 9626/9628/9630, `end` appended on
++739.55 check. Last status +740.06 at 9634. Ten cleanup releases
++740.09–740.34, close requested +740.377, detached +740.467,
+DestroyWindow true +740.602. Lift status 0, zero reported leaks.
+`asked to end`, `quit (quitting), exit code 0`, success 2/2 in
+742.7 s. Timer and poll null; no attempts, deadline errors, cleanup
+errors, faults or failure reasons. Exit checked +742.719. Harness
+and supervisor exit 0. Reports complete. Normal producer **close
+first** 177:178 stale/uncertain, 72 dispatches, 704 bindings,
+footer present; last run 240989, retired through 240983, partial,
+mixed and truncated zero, missed false. No execution inference.
+
+Report children 78068/82176. Awake restored on 24016 (set returned
+0x80000000, restore 0x80000001). Tracked processes gone; nvidia-smi
+ID 85476 subsequently reused by postcheck. CPU 10–30%, mean 22.32%
+over 72 samples. Both adapters OK/0, 02 144 MiB 0%. No new System
+42/153/4101/141 or Application 1000/1001 observed. Grant spent.
+Evidence retained; SHA-256:
+
+```text
+host pair      b3e9164d849c22032067e8d0d004fec90815e407c3c621f6ed4747cfb57cc1ea
+manifest       28476a8c576301c73e43724af4bd2af2b9d394b7f8ab555c29e51ddc59a1caa3
+lift image     f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560
+pre 9624       a3f18c9cb683b8c501dc0e910d3d44c1d6ac48c51b4d8101146e39b8477f362e
+post 9801      cb670f9637dda07843454456a23e174836e83ddb7a6843eb09179fabbca0634c
+cache 9554     efe9fb576bd506c9cf96f80a8625fc19329721e46cc63d8ba23726c83a17c458
+pipelines.bin  0f5936f0c225b85229d268994e4725df3ad819e9b3867bd947cffbdf5e474f43
+player.out.txt c55ff421d3c64a427bab4d2f65321e03f5fb4c38d184f8f72d0f5d13d2706434
+steps.jsonl    95c5f30c227dddfc6dc4574cdb0ce91ff508d39c9e1d4dd8f23eb4e872b99867
+frames.csv     07b3fb6348b5a3b883189dbe927c619872a5d3d0d57367b4753cd5c865bc9b3a
+commands.txt   bb5e02c477a9ba8a8da01be63ac646afb79e17a02ea7133ca2f999c2911cc42b
+result.json    502c58f7c74926527f1dc872ee1c807796d0ebce48dfc8a0c82cf625de1563ab
+pids.log       54603d328891ab6ee466289bb0d59416a0dc47d85fb47f27d29c6742023d110c
+owned.png      b747db68c68a9aaa046bbeef13083c00b7f6e27f6a0c68b58738cb538b425b1d
+checks.log     4d8786fcb258c0d6bb7bcbc6aaf9b04638b1e844efcd9b7cac9a3d8611296c5e
+001-watch.png  95cec70e38217ad84edeeb7d63420738c52251939ad2bf9a65ee52a965fc3b62
+080-watch.png  8d3ea08c8097389f059db13a7487d57417bcfb7354762c0a1406c096da97e303
+115-watch.png  48f52082706a4004156604aef13d476b3f697b784e518a41d268113bc789f3c3
+193-watch.png  c9dee8adc0949433ad44c82924ba94c3e39e56342d9d33c6078f38086c146fcf
+196-after.png  288011c0d02340028f48fe11e630483516ca3e26c141227f534c8d809f5303d9
+199-watch.png  c8176325c655b375a86967ac3e600657449292f17a073134ade8fef97c0dd68b
+201-watch.png  f204e5d5389b2a51c793be4a1f3efb014828adcbca1cfe0ae40335dae304cdeb
+203-watch.png  60cc0c9d673c89162c820418e3caa4798cc2f14b905e04d70a4ffb7c1fb566f8
+204-watch.png  f88429904cbcf06e9ecacd828104f16c04fee4e6ec8621641f6e88ab476277a9
+```
+
+### Unproven
+
+No repeat of the exact pipe start or plaza endpoint. For another
+separately granted scout, align closer to the twin vents than 193
+and verify height over the track against sidewalk-05 188–189.
+No loss occurred to test emergency delivery live. One successful
+startup does not establish a fix for the earlier losses.
+
+### Slips
+
+None.
+
+### Questions
+
+None.
