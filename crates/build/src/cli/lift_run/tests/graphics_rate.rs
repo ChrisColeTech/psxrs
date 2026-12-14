@@ -122,21 +122,21 @@ fn a_line_covers_one_interval() {
     let took = Duration::from_millis;
     let mut rate = Rate::new(start);
     let none = || -> (u64, Duration) { panic!("PS5 buffers asked for before the interval ended") };
-    assert_eq!(rate.add(Kind::Submit, took(5), at(1), none), None);
-    assert_eq!(rate.add(Kind::Submit, took(20), at(9), none), None);
+    assert!(rate.add(Kind::Submit, took(5), at(1), none).is_none());
+    assert!(rate.add(Kind::Submit, took(20), at(9), none).is_none());
     let line = rate.add(Kind::Flip, took(7), at(12), || (0, Duration::ZERO));
     assert_eq!(
-        line.as_deref(),
+        line.as_ref().map(|(text, _)| text.as_str()),
         Some(
             "lift progress graphics: 2 submits took 25 ms and 1 flips 7 ms in 12000 ms; no \
              frame times\n"
         )
     );
     // The first of these frames began in the interval before.
-    assert_eq!(rate.add(Kind::Flip, took(1), at(13), none), None);
+    assert!(rate.add(Kind::Flip, took(1), at(13), none).is_none());
     let next = rate.add(Kind::Flip, took(2), at(22), || (0, Duration::ZERO));
     assert_eq!(
-        next.as_deref(),
+        next.as_ref().map(|(text, _)| text.as_str()),
         Some(
             "lift progress graphics: 0 submits took 0 ms and 2 flips 3 ms in 10000 ms; 2 frame \
              times: least 1000.0 ms, median 1000.0 ms, 95% 9000.0 ms, most 9000.0 ms\n"
@@ -158,7 +158,7 @@ fn ps5_command_buffers_are_counted_as_submits() {
         ps5,
     );
     assert_eq!(
-        line.as_deref(),
+        line.as_ref().map(|(text, _)| text.as_str()),
         Some(
             "lift progress graphics: 590 submits (590 of them PS5 command buffers) took 8582 ms \
              and 1 flips 3 ms in 10000 ms; no frame times\n"

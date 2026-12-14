@@ -33,6 +33,20 @@ def shot_file(name):
 
 
 class Run:
+    group_clock = None
+    clean_enabled = False
+    clean_probe = None
+
+    def enable_group_clock(self, name=None, env=None):
+        import play_group_clock
+        self.group_clock = play_group_clock.Clock()
+        self.clean_enabled = (name == 'fl60-restore-probe' and env is not None
+                              and env.get('PSXRS_DIAG_GROUP_CLOCK') == '1'
+                              and env.get('PSXRS_LIFT_PROGRESS') in ('1', '2')
+                              and env.get('PSXRS_DIAG_PLAIN_PROGRESS') != '1'
+                              and env.get('PSXRS_DIAG_PAD_READS') == '1'
+                              and env.get('PSXRS_GPU_BUS') == '02')
+
     def __init__(self, folder, process, steps, seconds, sock_dir=None):
         self.folder, self.process, self.steps, self.limit = folder, process, steps, seconds
         self.sock_dir = sock_dir
@@ -54,20 +68,33 @@ class Run:
     def control(self, line, timeout=10):
         word, _, rest = line.partition(' ')
         inputs = rest.split('~', 1)[0]
-        if word == 'press':
+        if word == 'press' and not self.clean_probe:
             self.pending.add(inputs)  # Missing reply may still mean the press was applied.
         if self.deadline and not self.cleaning and word not in ('release', 'quit'):
             timeout = min(timeout, self.deadline.remaining())
             if timeout <= 0:
                 raise TimeoutError('overall run deadline')
+        timing = {}
+        if self.group_clock:
+            timing['qpc_request'] = self.group_clock.sample()
+        if self.clean_probe:
+            self.clean_probe.request(line, timing.get('qpc_request'))
+            if word == 'press':
+                self.pending.add(inputs)
         try:
             reply = play_control.pipe(self.process.pid, line, timeout, self.sock_dir).strip()
-            self.note(ctl=line, reply=reply)
+            if self.group_clock:
+                timing['qpc_reply'] = self.group_clock.sample()
+            if self.clean_probe:
+                self.clean_probe.response = reply, timing.get('qpc_reply'), self.now()
+            self.note(ctl=line, reply=reply, **timing)
             if word == 'release' and reply.startswith('released '):
                 self.pending.discard(inputs)
             return reply
         except (OSError, TimeoutError) as error:
-            self.note(ctl=line, error=str(error))
+            if self.group_clock:
+                timing['qpc_error'] = self.group_clock.sample()
+            self.note(ctl=line, error=str(error), **timing)
             return None
 
     def release_inputs(self):
