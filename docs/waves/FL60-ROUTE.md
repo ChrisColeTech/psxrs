@@ -2361,3 +2361,312 @@ stdout; error transcribed above. No retry or bypass of nonzero exit.
 ### Questions
 
 None.
+
+## City-nvme-13 — Windows X9 lift, Dec 13 2026
+
+Plan `11dedd4d` from `145c817b`. Re-pin fl60-nvme, P: and restore.
+One 1200 s read-only probe of manifest.source and its ordered layers.
+On success one supervised bus 02 restore, unchanged nvme-12 command
+except label, 900/990 s. Check owner, desktop, PID, health, storage,
+wall and awake scope, early PrintWindow and strict status/4 s stop.
+Court-09 visuals and timing, `4176e0f2` rack and fresh pre-nine veto.
+Only at matched 093 one clean hold before +810 targeting reset
++5.5–6.5 s. Safe separate end by +870 or earlier on mismatch.
+No append after stop, no retry or save. Check all complete groups,
+shell vs renderer, three cost levels, overflow and named keys by
+phase. Preserve evidence and stages. No score or comparison.
+
+### Built
+
+**Windows X9 lift reached the docks on P:. Route veto after press
+eight, before nine.** At the rack the healing warning was already
+visible in both the second and third after-shots. No matched 093,
+no hold. A separate `end` completed normally. This is one unscored
+NVMe diagnostic, not a pooled storage or speed result.
+
+`wave-fl60-resolve-route` at `145c817b`, allocation `11dedd4d`.
+Only the route document changed in Git. The stdin observer now
+calls `package::probe` and `package::services::layers` on the
+manifest source alone. The patch argument supplies the expected
+upper path only. No player build, relink, package edit or E: access.
+
+### Tests
+
+Dec 13 2026, UTC−05. PID 90972 checked all 9846 stage sizes and
+SHA-256s against `target/city-nvme-12/pre.json`, single links, no
+reparse points, manifest and inventory pins, both snapshot pins
+and 10 MHz QPC. 59792 rehashed P: in 8.109 s; all three full tree
+pins in nvme-12 matched (667 base + 267 patch, 16918219874 B).
+
+One read-only CPU probe, 1200 s bound. 84284→77340, rustc 59036
+and probe 59212, 23:34:47.447–48.266, CPU 0→1%, exit 0. Same rustc
+stdin command as nvme-12 with output `target/city-nvme-13/probe.exe`;
+`probe.exe <manifest.source> <manifest.patch>` asserted CUSA00575
+and exact ordered path equality. PS4 01.00, content ID
+`UP9000-CUSA00575_00-FIRSTLIGHTSHIP00`, layers under
+`P:\Games\PS4\DUMPS\inFAMOUS-First-Light`:
+`[CUSA00575-patch, CUSA00575]`. This assertion also passed last
+time; the separate standalone patch check that failed was removed.
+No overlay repair or repeat CPU suite.
+
+### Verified
+
+`PYTHONDONTWRITEBYTECODE=1`, `PSXRS_FL60_SUPERVISE=1`, one launch:
+
+```powershell
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-nvme/FirstLight_data `
+  --exe target/packages/fl60-nvme/FirstLight.exe --bus 02 --seconds 900 --label city-nvme-13 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 --env PSXRS_DIAG_GROUP_CLOCK=1 `
+  --env PSXRS_DIAG_DISPATCH_COST=1 --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Outer 990 s, 23:35:48.795–23:39:41.107. 90692→90072→68112
+(observer)→90556→72488 (harness)→64684 (FirstLight)→79720
+(lift-image); sampled descendants in `pids.log`. Active RDP #7,
+Default input desktop. Two 02 checks found only Chrome 32428/35696;
+131 MiB, 0%. Player log and nvidia-smi confirmed 02 at +1.44.
+Thread 88552 set continuous system/display awake and restored its
+previous state in finally. PID-owned PrintWindow at observer +7.063,
+HWND 22939904, 1252×676: inspected opening Sony title. CPU 22
+samples 6–29%, mean 22.73%; GPU samples 131–5817 MiB, 0–63%.
+
+First missed status / 4 s presentation watchdog active. 610 status
+replies, longest observed gap between advances 3.276 s (484→493).
+No watchdog action, fault or cleanup error. 223.046 s exit check,
+quit acknowledged, player/harness/outer exit 0. 87272/76604 health:
+both 5090s OK/0, P: disk 0 and D: disk 1 healthy online NVMe,
+no new System/Application event observed during run, Partition
+1006 still 515. Owned processes gone; 89444/80056 were reused by
+later pwsh/py, not surviving nvidia-smi. 02 returned to Chrome
+only, 134 MiB, 0%. No retry or bus 04.
+
+#### Route and clock evidence
+
+`build/play/20261213-233549-city-nvme-13` (run) and
+`target/city-nvme-13` (observer). Human visual decisions, checked
+queue prefix, exact prior replies, PID/window, live stream, recent
+running neutral statuses with three increasing present counts,
+neutral connected guest read and previous guest edges before
+advancing. 63 captures, 233 pad log rows. First active → first
+neutral guest read in µs, call counter delta (not frame IDs):
+
+```text
+cue  reply s  press                 first      neutral    calls
+009   74.97   Cross~0.18          74898433    75052546      5
+016   94.91   RLeft~0.20          94843196    95023272      6
+019  103.77   RUp~0.20           103724686   103924979      5
+025  113.77   RLeft~0.24         113713888   113921795      5
+029  122.28   RUp~0.16           122209259   122373917      4
+039  149.83   LUp~12             149799965   161866997    200
+047  176.58   Circle+L0.04/1~14  176563915   190567940    114
+056  206.31   Circle+L0.45/1~5   206278902   211312928     48
+```
+
+Same prefix and acknowledgments as court-09, not the same tempo:
+eight replied at +206.31 vs +189.95. 056/057 show the straight
+rack approach. Automatic 058-before already has a red perimeter
+and neon hit, unlike court 055. It is captured after queue append.
+`rack.jpg` columns court-09 / this run / cost-10. Relative to
+eight reply, 059 (+0.559…1.496 s) is a white burst; 060
+(+2.556…3.469) and 061 (+5.093…6.003) both show “YOUR FAST-HEALING
+POWER IS FAILING / RUN AWAY!” vs court 057 turning and 058 fading
+without that warning. 062 (+6.003…6.978) still warns; court first
+shows it in 059 of this sequence. This is an earlier warning,
+not a claim of the identical red-edge pattern as cost-10. 063
+dark. No further route append; veto precedes the fresh pre-nine
+window. `end` alone +220.33 on 062, presents 6394/6399/6404,
+neutral, six cleanup releases +220.75…220.91. No save or recovery.
+
+89096: Bridge accepted 21 footers and 687 ordered control exchanges.
+First group measured only; 2–21 structural, adjacent and wall
+overlapping. Unix origin 1797222950822149100 ns; QPC origin
+[368762363706598,368762363707102] ns. Implied Unix−QPC
+[1796854188458441998,1796854188458442502] within independent
+[1796854188458441900,1796854188458444800], 2996 samples spanning
+launch and player exit, max gap 140.596 ms. CSV epoch 1797222950820
+ms, 6418 rows, longest interval 3147.427 ms ending 18906.708 ms.
+5383 modules read, 3611 records given, zero missing/translations;
+1675 graphics and 562 wave boot pipelines, one wave creation at
+dispatch (1797222969759 ms Unix, 0.3 ms), 2238 builds in CSV.
+Producer close sampled, complete=3148, rejected-count=23, partial=0,
+missed=false; not an exhaustive execution witness.
+
+#### Complete-group reconciliation
+
+79344 checked contiguous begin/end IDs 1–21 through 210.206912 s,
+excluding the unclosed tail. One graphics, renderer, measured
+times/timers and all-sample header per group. 6276 flip deltas
+match graphics and renderer presents. Graphics submits 15005 vs
+15003 measured DONE submits matching headers. Displayed submitting
+188521.4 ms vs timers 107764.7 + phases 79868.0 + tracking 780.1
++ untimed 108.4 (rounding); per-group timer sums within precision.
+
+Ordered OK including skips: INDEX_2 7298265, OFFSET_2 0, AUTO
+467515 (legacy 7765780), INDIRECT 8921 including 62 zero skips,
+INDEX_INDIRECT 83006, DISPATCH_DIRECT 918737. No opcode errors,
+outside-OPEN unclassified swaps or outside shell counts. Each
+group: first five minus skips = entered; accepted + no-target =
+entered, empty-before/clamp and all shell/local/handoff errors zero.
+
+```text
+groups   entered no-target accepted   local  handoff renderer  R−accepted
+ 1–7     1142601   20440    1122161      0   1122161  1122161       0
+ 8        161481    1988     159493      0    159493   159493       0
+ 9–17    4924220   16561    4907659      0   4907659  4908171    +512
+18–21    1629343    2799    1626544     47   1626497  1627144    +600
+all      7857645   41788    7815857     47   7815810  7816969   +1112
+```
+
+Independent renderer deltas: 4/5 +97/−97, 10/11 +496/−496,
+13–15 +344/+62/−406, 17/18 +512/−512, 20/21 +923/+189.
+Do not assign the uncancelled 1112 to shell errors or assume a
+balancing tail. Different sampling boundaries.
+
+All three levels had the same 863 detail keys counted across
+groups, ≤64 named pairs per group plus spill. Every field summed
+to its group total. Every detail and total passed exclusive ns
+identities including residual, before/resolve equal their parent
+parts, invalid zero. Direct counts/own match legacy and timed
+rows at display precision; no missing submits/keys, short bodies,
+zero dimensions or errors. Lane 915770 (62256.49 ms), Wave 2967
+(218.40 ms, groups 18–21 only). 381 Again, 927278 lane records,
+310665 direct and 7632220 copied-or-kept placements. Settle timer
+7096 / 4389655300 ns; nested subset 5964 / 73102500 ns excluded
+from own. Do not add child times again.
+
+```text
+direct exclusive ns                before exclusive ns
+program         994518500          unsent          44041200
+before        21029590000          send            21701100
+setup          2680265500          device       20865776800
+resolve       21027317800          residual        98070900
+images         2737727400          total        21029590000
+device          180727500
+prepare        3628003500          resolve exclusive ns       calls
+flight_lock      46966600          formats        625787700  916151
+record         9633550700          store_formats  326460700  916151
+send            149098600          buffer_memory 3188944200  916151
+checked_run             0          known_dwords  2549692800  916151
+residual        367123700          lane_inputs   5910993600  915836
+own           62474889800          ranges         877295600  915836
+                                   land_other     220093800  915770
+                                   sent          6987595700    3798
+                                   residual       340453700
+                                   total        21027317800
+```
+
+Before calls 918813 all stored-none = 902626 skipped + 16187
+sent/completed. Storage, skip/send, completion and error identities
+held per key; no send/device errors. Resolve stage reach counts
+nonincreasing through land; no sent errors. Visits are not packet
+counts. Resolve sent is `Ordered::queue_words` proof inside land,
+distinct from before LiveRead send and direct send. Before device
+includes acquiring and dropping the guard, not measured GPU time.
+
+#### Workload split
+
+Group ranges are descriptive: 1–7 startup/menu, 8 straddles Cross,
+9–17 later through forward movement, 18–21 mixed Circle/dock work.
+No interior hold. Rounded ms, `dev` within before, `proof` within
+resolve. Named Lane rows only; dash means no named row.
+
+```text
+groups   key        packets      own   before      dev  resolve   proof  record
+ 1–7     all         267987 20867.94  9239.80  9184.85  4264.83    0.00 3094.35
+         a2fcc356      2920  5939.66  3682.05  3675.69   355.90    0.00  202.18
+         a8b68717      2920  5954.01  5504.82  5500.14    70.52    0.00  107.23
+         929b8015    204400  5686.11    26.68     0.00  2639.56    0.00 2024.40
+         cfe61c5c/5b1e2375 —
+ 8       all          28922  2630.55   865.32   859.43   731.84  244.92  331.01
+         a2fcc356       307   914.35   484.36   483.76    73.66    0.00   24.86
+         a8b68717       307   437.73   373.36   372.97     7.84    0.00   10.99
+         cfe61c5c        51   250.46     0.30     0.14   246.72  244.92    0.96
+         5b1e2375      4808   114.62     0.63     0.00    51.88    0.00   39.41
+ 9–17    all         436350 27129.67  7339.12  7263.32 12333.18 6448.19 4271.67
+         a2fcc356      2105  8261.67  7204.86  7198.81   287.90    0.00  174.13
+         a8b68717      2105   479.03    53.66    53.02    44.06    0.00   64.70
+         cfe61c5c      3646  6729.65    22.70    11.49  6577.15 6448.19   69.08
+         5b1e2375    285169  6706.98    37.54     0.00  3075.36    0.00 2352.84
+18–21    all         185478 11846.74  3585.36  3558.18  3697.46  294.49 1936.52
+         a2fcc356       422  2851.07  2607.92  2606.67    59.90    0.00   35.20
+         a8b68717       422  1040.16   952.04   951.22    13.53    0.00   19.01
+         cfe61c5c       101   304.90     0.70     0.29   299.21  294.49    2.64
+         5b1e2375     41486   992.71     5.51     0.00   456.79    0.00  353.48
+```
+
+The paired before keys both sent 2920 times early. In 9–17,
+`a2fcc356` sent 2105 times vs `a8b68717` just 26; in 18–21,
+422 vs 327. Across named rows, 5820/5755 before calls with
+114/2254 skips. `a2fcc356` also spent 2269.74 ms in images.
+`cfe61c5c` accounts for **all 3798 resolve sent calls**; 3799
+formats visits, 3798 lands, 60.57 ms other land, 6987.60 ms proof
+of 7123.08 ms resolve. Its late named row is in 18 only.
+`5b1e2375` had 331512 formats visits, 331463 lands, zero proof
+calls and all before calls skipped. Its 3584.03 ms resolve includes
+1713.58 lane inputs, 918.16 buffer memory, 245.24 known dwords,
+169.57 ranges and 46.48 other land. In 9–17 alone the first three
+are 1470.93/789.66/209.66 ms. Similar own totals there conceal
+different work.
+
+All overflow is Lane, 18–21 only; counts equal each header.
+
+```text
+group packets   own ms    setup   before  resolve   record  residual
+18       2363   397.421  303.814   0.324   52.861   26.147   0.600
+19      11636  1112.970  653.962   1.568  274.292  126.035   2.931
+20       1043    45.644    1.369   0.145   27.680   11.430   0.267
+21       5297   407.988  192.201   0.700  130.181   58.446   1.294
+```
+
+20339 spill packets, 1964.02 ms own, 1151.35 setup of 1480.34
+late setup. 20341 before calls all skipped. Resolve 485.01 ms,
+20515 formats visits, 20339 lands, zero sent, 194.72 known dwords,
+151.86 lane inputs, 88.39 buffer memory. Cannot recover individual
+programs from spill or infer absence from missing late named rows.
+
+#### Preservation and SHA-256
+
+85132 reverified incoming and restore snapshots, run marker and all
+three restored file hashes. No inventory differences against NVMe
+pre or prior clock/cost/resolve pins (`1ace0d40`, `04ac79de`,
+`e3d88237`). NVMe pre/post `39e3a3ed…`, manifest `74642b78…`,
+cache `caaaaa15…`, pipeline `6dab68cb…`, image `f3bb72d8…`,
+host `448086cb…` as pinned above. `validated.json` retains each
+group and all three detail maps. Captures digest is SHA-256 of
+sorted PNG basenames each followed by NUL and raw SHA-256.
+
+```text
+probe.log e671d3a33fde6b46bef5dade3006df60d22ae819fb9c7ee43d5a79aab83d49f5
+owned.png 0c391d8cca4aad7de9844a6aca96612ad429715f59222d38d67898d107855585
+checks.log 2fab1f45bf69c8863a34465fd170b18e8f0e55c0c4648728db02ab73e162d027
+pids.log eff2c76d006101657fd026188d470ecd15128b90ad68c10efba0fe8c3476c1b0
+wall.log 324009723bf71a648509fa86d3cf01c54987bdabbf62a45e3f4685780b1d4b0a
+rack.jpg b033096095383479b21a2ccfa1003a0ec201912a23f612bc6fb4a9e01e480ccf
+validated.json aa66bbf75c4870a30f06ebf9f91155e0b2964d247597d1d6574c6cec78e56c34
+post.json c54b025c30658de2669ce51ce7db87797e73f3aa60a9fb3c692fe9945a8723ee
+commands.txt 4229840387c0541e0a02653834b852aa5f645723e59b1dbf2179ac0459e5a91a
+steps.jsonl 2b09184410b8b7a7c9dd4eea0342363f1edec316b943646e7596017420b553f0
+player.out.txt d704c3565af3d7b4e6c50105b502164fa003c2dcee83c1217631d7101174be03
+frames.csv 725aceeb55b5d4e75615a609a63d0800cd877c99df887533e79d44a24325580e
+result.json 0751aaec11a6b5231b6cad54fb44bd22a2f953993753d532dde46090370dca20
+run.json 55f3c0644164ded36506b6d408b36297fe54612758ce021eb214e41f209a3373
+report.md d44c01b4343255f6ab16f30e0990b5b54b6cee188d6caf8bed98a3e1eb22ec9c
+captures 6bdb5172ea567e8b871b061eaa0aded6d47eda668387da76cb7d99b44e630cf2
+```
+
+### Unproven
+
+No matched courtyard, interior hold, causal storage diagnosis or
+speed inference. Next, use the preserved captures to examine attack
+phase between the last neutral watch and automatic before-eight;
+equal guest call counts did not align the encounter.
+
+### Slips
+
+Press timing drifted from the reference as documented above.
+The rack veto ended the attempt without corrective input.
+
+### Questions
+
+None.
