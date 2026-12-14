@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`d5787273` reviewed. Lead repeated nvme-13 A/B sends 5706/3501
+and device 13964.9254/6877.3507 ms. First drain savings can move
+to image acquisition; exact label proof savings can move to the
+following LiveRead. Need enqueue target, drain snapshot, job start,
+publication, end and wake evidence before changing waits. Earlier
+scout decision: 056 ~+22 s after seven; 057 already too late for
+court request +26.161 s. Cost-10 +26.277 still diverged. No guarantee.
+Studio `553709c0` tracker identity and post-reap checks reviewed;
+retain failed 90921 and single predeclared terminal-evidence matrix.
+Studio confirmed `924d41e9`. No live allocation.
+
 Studio tracker 31/31 focused, but independent combined PID 90921
 183/184 (harness 90962, player 90963, non-EIO argv refusal).
 Other 184/184 does not clear it. Errno unknown: `failed()` attaches
