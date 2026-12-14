@@ -20,6 +20,22 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`d42f711f` court-09 closed success, exit 0 +376.375, no timer or
+cleanup errors. Lead verified `4586f784`, 093–095 and QPC bridge,
+37 groups, only 35/36 interior: 60/68 counted flips, 224797/224647
+draw packets, 48763/42117 direct dispatches, 261417/265109 renderer
+draws. One 28 s timed input, no internal screenshots, 103 active
+statuses, 29 active guest samples. Wall sampler startup gap 26.221 s
+before input. Endpoint brick ledge; no continuous travel proof or
+score. Three interior builds. Stage advanced to 9815 `1ace0d40`,
+9568 cache `a3679c48`, pipeline `3b6e9907`. No live grant.
+
+Independent `wave-fl60-groups-audit` from `2ccf6c59` in
+`psxrs-fl60-groups-audit`: offline findings only, reconcile packet
+and renderer counts, flip provenance and exposed costs. Studio
+`289019d3` mapping and lazy wiring reviewed, awaiting combined exit
+and full tests. Origin macos advanced to green `7e46c6b0`.
+
 `00060628` integrated reviewed CI-green `3d11aebd` including clock
 and hold; staged crates/scripts matched tested tip. No performance
 admission. Studio `f8558828` evidence confirms lower bounds 22.243421542
