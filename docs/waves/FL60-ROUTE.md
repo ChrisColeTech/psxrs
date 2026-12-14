@@ -1577,3 +1577,21 @@ strict supervision and PID logging continued. One launch only.
 ### Questions
 
 None.
+
+## City-cost-10 — Windows X9 lift, Dec 13 2026
+
+Plan on `wave-fl60-dispatch-route` from `d42f711f`, ledger `7993442b`.
+Only this document changes. Build clean `9f2571a6`, verify court-09
+pins, make independent absent `fl60-cost` copy, relink there and
+check only host pair and manifest differ. Return here for harness
+tests. Serial 1800/900/1200 s gates. Preserve every stage.
+
+Only after all gates and health, desktop, owner, snapshot and probe
+checks: one strict supervised bus 02 `city-cost-10` (900/990 s).
+Track PIDs, load, scoped awake, wall from startup, early PrintWindow,
+status and four-second presentation guard. Repeat court-09 visually;
+only at 093 match issue one clean hold before +810, target ack
+reset +5.5–6.5 s; separate safe end by +870. No retry or save input.
+Check every complete group, DONE census and exclusive cost equations,
+renderer and settle separately; require QPC containment for interior
+claims. Verify exit, health and pins. No speed or continuous travel claim.
