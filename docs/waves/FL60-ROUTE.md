@@ -2693,3 +2693,101 @@ PID by +870 s. Preserve evidence, verify neutral and owned exits.
 No retry, prior-stage edits, E: access or score. Reconcile all
 complete groups and keys per `ddf7eca8` §§2–3, including unresolved
 ns and dominance bounds for both consumers. No speed inference.
+
+### Built
+
+**Blocked before launch.** `6fc974dd:docs/05-LEDGER.md` says
+“Only host pair may change.” The prescribed relink produced three
+changed files. Unlike the earlier cost/resolve controls, the latest
+allocation does not explicitly allow the manifest. The only JSON
+value changed is `hashes.runner`; serialization also removed one
+terminal LF. No other byte difference after substituting the host
+digest and accounting for that LF. No attempt to restore a stale
+digest, hand-edit the stage or relax the launch condition.
+
+Windows X9 lift, UTC−05. Route plan `5376bed1` on `2c5cbf0a`.
+PID 89024 rehashed 667 base + 267 patch files, 16918219874 B:
+all three full tree pins above matched. PID 84440 matched both
+private saves `d035597d…`, all 16 NVMe-13 evidence pins above
+including `post.json` `c54b025c…`, and all 9846 stage sizes and
+SHA-256s. Copied `target/packages/fl60-nvme` into absent sibling
+`fl60-recorder`; verified identical inventories, independent
+single links and no reparse points. Clean switch to
+`wave-fl60-recorder-cost` `322f2c1872f3515d16de633f0f43beff830e8c13`
+for both commands; clean return to `wave-fl60-recorder-route`
+at `5376bed1460d0212b34d912198e325c32d2309b8` for harness checks.
+
+```text
+cargo build --release -p cli --locked --target-dir target/source-pinned-host
+72424→61880 01:12:56–13:29 CPU 0→3% 1200 s exit 0
+target/source-pinned-host/release/psxrs-build.exe relink --outdir target/packages/fl60-recorder -o FirstLight --machine
+88852→40160 01:13:43–48 CPU 1→1% 900 s exit 0 @result ok
+```
+
+### Tests
+
+No new code or pre-change failing test. `PYTHONDONTWRITEBYTECODE=1`.
+`py -B -m unittest discover -s scripts` 61064→75796
+01:14:25–58 CPU 0→0%, 1200 s, 268 passed, exit 0.
+Source-only stdin probe as NVMe-13, 1200 s: 70604→87464 rustc
+and 90248 `target/city-recorder-14/probe.exe` 01:15:17–18,
+exit 0. `package::probe(manifest.source)` PS4 CUSA00575 01.00
+`UP9000-CUSA00575_00-FIRSTLIGHTSHIP00`; exact ordered layers
+`[manifest.patch, manifest.source]` under the verified P: root.
+
+### Verified
+
+89860/84324: `FirstLight.exe` and staged `psxrs-lift-run.exe`
+match release. `FirstLight_data/manifest.json` 638772→638771 B.
+`322f2c18:crates/build/src/lift/relink/mod.rs:124` records the
+headless hash. Substituting its one old occurrence `448086cb…`
+with the release hash produces exactly the new bytes plus LF.
+Other 9843 files including lift image, generated inputs, cache
+and pipelines unchanged. Both P: paths unchanged. PID 82024
+rechecked both inventories in full and both saves after tests.
+SHA-256 (stage convention as city-cost-10):
+
+```text
+nvme stage 39e3a3ed1499a9d5756e05e99def4de02489819e236ff7f8e5caabd430ff0ffb
+recorder stage cf943109a0875a5688b70136381a80047ee036c8c65c35ef11a0f15df5084396
+release and host pair b65487726a4ef26d719491f4ea502420269fe6601d7e95b526d896b62518d5b5
+manifest 2420961ff27eaa3142ae8dca2d7b8ce878271b8125b8755438359b9d094abab9
+lift-image f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560
+target/city-recorder-14/pre.json cd261a595129fb4d966d7098e612d239ecb67185bcc4a628f7e9d13bac767386
+build.err dc089bbc302f508df0c229938abea43a8043a8e6ae250d34ea84c4b4f109a648
+relink.log cdc279a55d36abe73caf05eac7f75c501d931ac0aa9dad2744715d8aa82e5556
+tests.err 4bf84cf633a4a3556627f6f606a5e43e905887872b8078fe51e81cad63817eca
+probe.log d3d2b9e7508a2bdfe873ecf7f3253dec3e37c691e82003cdc9019b92c2cb2da9
+```
+
+Binary contains `PSXRS_DIAG_{PAD_READS,PRODUCERS,GROUP_CLOCK,
+DISPATCH_COST,RECORDER_COST}` and all five measurement row
+prefixes. Both cost checks require exact `1`. No ambient PSXRS
+flags. 80216: 639120375808 B free on D: vs prior log 1758736 B
+and audit increment ≤37597500 B over 90 takes. Buffered binary
+read preserved a 2785-byte test line and split NVMe-13 footer.
+QPC 10 MHz. Active RDP #7 session 1, Default input desktop.
+76188: both 5090s OK/0, bus 02 Chrome 32428/35696 only, 106 MiB,
+0%, no player; P: disk 0 partition 3 and D: disk 1 healthy online
+NVMe, Partition/Diagnostic 515. These are preflight observations
+only; repeat immediately before any separately confirmed launch.
+
+### Unproven
+
+No `build/play/*city-recorder-14*`, harness launch, awake scope,
+player, input, retry, E: access or prior package edit. No live
+environment, capture, Bridge, groups or cleanup to certify. All
+coverage denominators, unresolved/explained ns and dominant
+components for the requested keys are unavailable, not zero.
+No speed inference.
+
+### Slips
+
+None. The manifest delta was produced by the allocated command.
+
+### Questions
+
+Does the launch grant accept exactly this automatic runner hash
+and terminal LF delta? Recommend explicitly pinning the verified
+stage above, then rechecking gates before the single launch,
+without rebuilding or relinking.
