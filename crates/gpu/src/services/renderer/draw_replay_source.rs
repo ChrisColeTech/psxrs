@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use super::{Kind, Reason, Row, SOURCE_BUCKETS, SOURCE_RECENT, Store, Trace, unix_ns};
-use crate::constants::prepare::{DRAW_REPLAY_ENV, SOURCE_MISS_ENV};
+use crate::constants::prepare::{DRAW_SHADOW_ENV, SOURCE_MISS_ENV};
 
 #[path = "draw_replay_report.rs"]
 mod report;
@@ -62,7 +62,7 @@ impl Trace {
         indexed: bool,
     ) -> Option<Box<Self>> {
         let mut trace = Self::selected(kind, std::env::var(SOURCE_MISS_ENV).ok().as_deref())?;
-        let setting = std::env::var(DRAW_REPLAY_ENV).ok();
+        let setting = std::env::var(DRAW_SHADOW_ENV).ok();
         trace.enable_replay(limit, indexed, setting.as_deref());
         Some(trace)
     }

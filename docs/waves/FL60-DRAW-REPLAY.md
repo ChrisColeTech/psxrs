@@ -6,7 +6,11 @@ not test whether the two policies choose the same victims.
 
 ## Plan and falsifier
 
-Add `PSXRS_DIAG_DRAW_REPLAY=1` alongside `PSXRS_DIAG_SOURCE_MISS=1`.
+Use `PSXRS_DIAG_DRAW_SHADOW=1` alongside `PSXRS_DIAG_SOURCE_MISS=1`.
+The pinned Windows probe `1f7c0358` and its isolated Python preflight
+used `PSXRS_DIAG_DRAW_REPLAY=1`. Keep that spelling only for the
+historical pair. The integration candidate reserves `PSXRS_DIAG_DRAW_REPLAY`
+for the existing `<file.drec>` GPU test. There is no boolean alias.
 Prefer scan primary (`PSXRS_DRAW_LRU` absent) with indexed shadow.
 In `renderer/sources.rs`, `source_miss.rs` and new `draw_replay_*`
 siblings, start an empty equal-capacity opposite-policy `Store<()>`
