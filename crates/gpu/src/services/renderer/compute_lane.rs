@@ -15,6 +15,7 @@ use super::compute_lane_for::COMPILES;
 use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{self, Part, Path};
 use crate::services::platform::{Compute, WaveRunner};
 
 /// The environment variable that sends every dispatch to the wave model.
@@ -75,6 +76,7 @@ impl DispatchState {
         (memory, recorder, before): super::live_reads::With<'_>,
         hash: u64,
     ) -> Result<bool, Error> {
+        dispatch_cost::path(Path::Lane);
         // No put-off write lands for this: the device reads only the dispatch's ranges, and
         // those that reach one of them land before it is recorded (`land_reached`).
         let Some(sections) = memory.sections_for(0, 0) else {
@@ -154,7 +156,10 @@ impl DispatchState {
             let images = !module.resources().images.is_empty();
             // With images it may store to any of them: the draws that read live go first.
             let mut device = match images || !module.resources().built_images.is_empty() {
-                true => before(None).and_then(|()| recorder.device()).map(Some)?,
+                true => {
+                    let _device = dispatch_cost::scope(Part::Device);
+                    before(None).and_then(|()| recorder.device()).map(Some)?
+                }
                 false => None,
             };
             let (parts, device) = ((&mut *runner, &mut *texels), device.as_deref_mut());
@@ -164,7 +169,10 @@ impl DispatchState {
                     lane.last.insert(*key, wanted);
                     return Ok(true);
                 }
-                Lane::Again(found) => wanted = found,
+                Lane::Again(found) => {
+                    dispatch_cost::again();
+                    wanted = found;
+                }
                 Lane::Refused(text) => {
                     lane.tell(hash, &text);
                     return Ok(false);

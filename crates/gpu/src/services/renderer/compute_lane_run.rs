@@ -3,10 +3,8 @@
 //! by the wave runner with the dispatches before it and not waited for
 //! (`platform/wave_lane.rs`): its buffers bound in place in imported guest memory or copied by
 //! the device, its images as the draws bind them (`compute_lane_images.rs`). The descriptors
-//! are read by the CPU, as shadPS4 reads them; a read waits for the runs in flight only where
-//! their writes may land (`platform/wave_flight.rs`). An image dispatch that stores to guest
-//! memory is waited for, then written back. One that does not is submitted and not waited
-//! for; its views stay alive until that run retires.
+//! are read by the CPU, waiting where in-flight writes may land (`platform/wave_flight.rs`).
+//! Wait for guest image stores before write-back; otherwise retain views until retirement.
 
 use std::time::Duration;
 
@@ -24,6 +22,7 @@ use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{Part, scope};
 use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
 
 /// One dispatch of a lane module.
@@ -65,6 +64,7 @@ pub(crate) fn run_lane(
     device: Option<&mut RenderDevice>,
     before: super::live_reads::Before<'_>,
 ) -> Result<Lane, Error> {
+    let _resolve = scope(Part::Resolve);
     let module = run.module;
     let formats = match untyped_formats(module, run.user, guest) {
         Ok(formats) => formats,
@@ -168,6 +168,7 @@ pub(crate) fn run_lane(
             return Err(Error::Unsupported(text.into()));
         }
         Some(device) => {
+            let _images = scope(Part::Images);
             // Guest texel reads wait for a deferred dispatch that may write those bytes
             // (`WaveFlight::before_host` through `GuestAccess`). A stored image is waited
             // for below, before it is written back.

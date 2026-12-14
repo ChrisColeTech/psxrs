@@ -1,5 +1,4 @@
-//! Wave-model runs (W3 §3). `send` submits without waiting; `retire` waits for all sent
-//! runs and reports shared status. Queue barriers order runs with draw batches.
+//! Wave runs (W3 §3): `send` submits, `retire` waits for sent runs and reports shared status.
 
 use std::sync::Arc;
 
@@ -10,6 +9,7 @@ use super::context::Context;
 use super::producer_trace::Recorder;
 use super::resources::{Commands, HostBuffer};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{Part, scope};
 
 #[path = "wave_stream_retire.rs"]
 mod retire;
@@ -180,7 +180,7 @@ impl WaveStream {
             self.open = Some((run, false));
             return Ok(());
         }
-        // Every submission after it in the queue, a draw batch's too, sees what it wrote.
+        let _send = scope(Part::Send);
         super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
         super::wave_run::to_host(&self.context.device, run.commands.buffer);
         if let Some(trace) = &mut self.producers {

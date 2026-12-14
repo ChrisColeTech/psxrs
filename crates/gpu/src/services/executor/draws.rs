@@ -9,6 +9,10 @@ use crate::constants::registers::SHADER_REGISTER_BASE;
 use crate::model::{Draw, Indices};
 use os::GuestAccess;
 
+#[cfg(test)]
+#[path = "tests/dispatch_cost.rs"]
+mod dispatch_cost;
+
 fn word(body: &[u32], index: usize) -> Result<u32, String> {
     body.get(index)
         .copied()
@@ -136,6 +140,7 @@ impl Executor {
         self.indirect_register(vertex_register, base_vertex, "base vertex")?;
         self.indirect_register(instance_register, first_instance, "first instance")?;
         if count == 0 || instances == 0 {
+            crate::services::measured::dispatch_cost::zero(opcode);
             return Ok(None);
         }
         let indices = match indexed {

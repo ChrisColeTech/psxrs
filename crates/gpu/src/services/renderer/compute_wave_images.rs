@@ -24,6 +24,7 @@ use super::wave_texels::TexelCache;
 use super::wave_time::{Phase, Timeline};
 use crate::model::Error;
 use crate::model::descriptors::{Sampler, Texture};
+use crate::services::measured::dispatch_cost::{Part, scope};
 use crate::services::platform::{DispatchImage, RenderDevice, WaveRunner};
 
 #[path = "compute_wave_kept.rs"]
@@ -151,6 +152,7 @@ pub(crate) fn run_wave(
     let mut watch = Timeline::new(run.key, run.groups, run.module.images.len());
     let dispatch = |params| dispatch(run, params);
     let Some(device) = device.filter(|_| !run.module.images.is_empty()) else {
+        let _resolve = scope(Part::Resolve);
         if !run.module.images.is_empty() {
             let text = "a wave-model program that reads images, with no render device to hold them";
             return refuse(text.into());
@@ -164,6 +166,7 @@ pub(crate) fn run_wave(
     };
     // The T#s it binds are read through `guest`, which waits for a dispatch in flight that
     // may write them (`platform/wave_flight.rs`).
+    let _images = scope(Part::Images);
     let found = bound(
         run.module,
         run.user,
