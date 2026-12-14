@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`c4d0aad8` recorder-14 preflight stopped before launch. Lead checked
+`322f2c18` relink/mod.rs:124, both binaries and inverted manifest
+bytes, compared all 9846 inventory records. Accept exactly the new
+host pair plus automatic hashes.runner replacement and removal of
+one terminal LF. Pin `fl60-recorder` stage `cf943109`, pre.json
+`cd261a59`, manifest `2420961f`, host `b6548772` (full hashes in
+`c4d0aad8`). No rebuild, relink or edits. Resume unused single bus
+02 Windows lift `city-recorder-14` under `6fc974dd` from clean route
+`c4d0aad8` after fresh pins, unused run path and immediate health,
+ownership and desktop checks. All prior limits apply, press seven
+last, no retry.
+
 Studio `4f02ed02` reviewed: explicit Instruments `CmdBufferCommitted`
 event, not Vulkan return or independent latency evidence. Lead
 recomputed both examples and exact splits, 4×40 rounded series
