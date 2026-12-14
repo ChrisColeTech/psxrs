@@ -20,6 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`67b46e9b` CPU cleanup: lead repeated 172 tests and 189 after applying
+`45c2c8f7` on `17f6251a` → `e43c4743` isolated `wave-fl60-sidewalk`.
+Any kill attempt still fails. Bench-04 interleaving remains unknown.
+One bus 02 lift scout for retained agent `psxrs-fl60-save` on this
+isolated branch. Same exact `city-bench-04` command below, replace label
+only with `city-sidewalk-05`. 900 s / 990 s outer, no retry. Require
+bench-04 verified post pins (8051 staging `c21c0e53`, 7804 cache
+`ffec4d72`, pipeline `330379f3`), all prior evidence intact. Same strict
+guard, desktop, health, awake, owner exclusion, PrintWindow and tracked
+PID controls. Visually align at alley exit 139; turn along sidewalk
+before police reset. Stop starting holds by +830 s. Confirm neutral,
+clear queue, live PID and advancing status, submit watch `end` by +870 s
+or earlier when done; never send after stop. Verify deadline diagnostics.
+Unscored, no save actions, script edits, build or 04.
+
 `17f6251a` city-bench-04 grant closed. Lead verified SHA `0b909398`,
 zero dispatch creates +496.61–747.19, 718.029 ms max interval, then
 six builds totaling 1542.6 ms in a 1768.456 ms gap. Different route;
