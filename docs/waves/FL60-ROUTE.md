@@ -1175,3 +1175,197 @@ None.
 ### Questions
 
 None.
+
+## Clock-08 — Windows X9 lift, Dec 13 2026
+
+Plan: one supervised 02 restore watch on independently relinked
+`fl60-clock` (`7022ad87e` host, `ce93e4142` harness). Compare fresh
+images to roof-07 193–195. Only from the matched vent roof facing
+the Science Center, submit one `clean-hold Circle+LUp~28` before
++810, aiming for ack 5.5–6.5 s after a QPC rate reset. No queued
+actions during it. Require neutral progress and clear queue before
+separate `end` by +870. Preserve strict stop, no retry. Check clock
+bounds, packets, builds, guest input and endpoints without scoring.
+
+### Built
+
+`D:\Projects\psxrs-fl60-save`, UTC−05. Clean `wave-fl60-clock-host`
+at `7022ad87e`. All Python `py -B`, `PYTHONDONTWRITEBYTECODE=1`.
+
+```powershell
+cargo test --locked -p cli graphics_rate
+cargo build --release -p cli --locked --target-dir target/source-pinned-host
+target/source-pinned-host/release/psxrs-build.exe relink --outdir target/packages/fl60-clock -o FirstLight --machine
+```
+
+Test 34936→76792 21:29:20–50 CPU 26→5%, 1200 s bound; 14 passed.
+Build 49308→59956 21:30:08–39 CPU 16→7%, 1800 s bound. 73516
+verified original, replay, producers and roof-07 post-stage and
+18 pins (207 PNGs). 65288→85496 copied `fl60-delivery` to absent
+`fl60-clock`, 21:30:54–31:04. Identical inventories before relink:
+9801 regular single-link files, no reparse points, 9554 cache entries.
+Relink 83532→77028 21:31:11–16, 900 s bound. All exit 0.
+78716 confirmed only host pair and `manifest.json` (`hashes.runner`)
+changed, image unchanged/not linked. Clean switch to
+`wave-fl60-clock-route` `ce93e4142`.
+
+### Tests
+
+`py -B -m unittest discover -s scripts` 81800→68208, 21:32:03–35,
+CPU 3→0%, 1200 s bound, 268 passed, exit 0. 72968 verified both
+external snapshots and the earlier seven evidence sets (7/10/7/10/
+13/15/9 pins; 105/207/1/4/246/228/0 captures). 48792 verified
+post-relink stage, 10 MHz QPC and bus 02. Active RDP #7 session 1
+Default, no owner game or residual player, both 5090s OK/0.
+02 95 MiB 0%, Chrome 32428/35696. System baseline 11887/11886.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-clock/FirstLight_data `
+  --exe target/packages/fl60-clock/FirstLight.exe --bus 02 --seconds 900 --label city-clock-08 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 --env PSXRS_DIAG_GROUP_CLOCK=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+`build/play/20261213-213341-city-clock-08`, external
+`D:\Projects\FL60-local\city-clock-08`. Supervisor 83084 thread
+82428 → py 73708 → Python 50276 → player 34936 (PID reused) →
+lift 46412. 990 s outer. Confirmed 02 +1.5. PrintWindow 73624 at
+21:33:49.743, player HWND 13961886, 1252×676 purple streaks.
+Title 001–003 Continue, frames 623→1190 before input.
+
+Operator 62872/60760 verified the executable and held a live
+process handle. Each append required an inspected recent image
+after the last ack, exact command/ack agreement, no stop, fresh
+running status with advancing presents, host and guest neutral.
+Separate precise Unix wall read between performance-counter reads
+in `wall.log`. `prior.jpg`/`aim.jpg` derived from actual roof-07
+captures; 080 and 172 show the same courtyard, 181 angled up
+just right of the fire escape. Target 193–195: twin pipes and
+lit vent box left, coiled red cable at feet, skylight and round
+vent right, yellow foliage and windows beyond the track.
+
+### Verified
+
+**Route blocked. Zero clean commands.** The eight-second approach
+reached the roof edge at a fence beside the elevated track, not
+the vent and red cable. No attempt to steer back, no retry. The
+5.5–6.5 s target has no clean acknowledgement to measure.
+
+In order, ordinary `press` arguments (each separately checked):
+
+```text
+Cross~0.18  RLeft~0.20  RUp~0.20  RLeft~0.24  RUp~0.16
+LUp~12  Circle+L0.04/1~14  Circle+L0.45/1~5  Circle+LUp~10
+RLeft~0.46  Circle+LUp~8
+```
+
+`ascent.jpg` compares roof-07 183–188/193 to 090–095/103 here.
+090 matches the courtyard, looking above the windows beside the
+fire escape. 092 passes the bins; 093 is already high on the wall;
+094 clears the pipes. 095 and 103 show the fence and buildings
+across the street. No vent-roof to Science Center curb displacement
+demonstrated. Relative to each ascent ack, the roof-07 187 exchange
+ended +6.920 s on the wall; 094 here ended +5.938 s at the roof.
+Capture cadence differed; these are exchange times, not positions
+at exact instants or proof of the cause.
+
+#### Approach diagnostics only
+
+38 ordered complete measured groups, 19 flip triggers, 19 submit;
+reset spacing 10.0001225–10.0878205 s. One graphics, renderer and
+measured line per pair; graphics counts match flip deltas. Group 1
+has no predecessor; 2–38 structural, wall overlap and adjacent.
+Raw Unix origin intersection [1797215622548080500,1797215622548080500]
+ns. No wall correction. `Bridge` at 10 MHz: QPC origin
+[361435091149598,361435091150002] ns. Implied Unix minus QPC
+[1796854187456930498,1796854187456930902] ns lies within the
+3975 independent wall samples' intersection
+[1796854187456930200,1796854187456933200] ns. All 1254 control
+exchanges validated and ordered.
+
+Last ordinary ascent press +320.75 harness time, QPC exchange
+[361754660580199,361754690995601] ns. Reply upper at rate
+319.599846 s, 8.917505 s after reset 31. 19 active host statuses
++320.78 to +328.62, neutral +328.89; last active request through
+neutral reply [361762567078199,361762842286301] ns. No group
+strictly inside reply upper +2 s to last active lower −1 s.
+32 starts before press; 33 ends after neutral. Shots 091–094
+also interrupt this ordinary hold. No qualifying group anywhere.
+
+| Group | Rate start → reset (s) | Measures through (s) | Flips | Draw packets | DISPATCH_DIRECT | Renderer draws |
+|---|---|---:|---:|---:|---:|---:|
+| 32 | 310.6823408 → 320.6835601 | 320.6836761 | 147 | 375574 | 60565 | 417878 |
+| 33 | 320.6835601 → 330.7156562 | 330.7157768 | 79 | 280845 | 57292 | 328584 |
+
+402 pad records; 11 active runs each followed by neutral. Last
+`scePadReadState` sequence: nine logged 0x2000 left (128,0)
+reads at 320667932–328074463 us, sample 320665982 us, right
+centered and triggers zero. Neutral read 328670988 us, sample
+328646701 us, still neutral 329145680. First active to neutral
+read 8.003056 s. Sparse reads do not prove continuous delivery.
+No guest IDs inferred from calls, presents, flips or CSV rows.
+
+6616 CSV rows, longest interval 3059.035 ms, 2222 pipeline builds,
+last at CSV +19180.851 ms, none around ascent. 5368 modules loaded,
+4470 records given, zero missing. 1669 worker builds, zero at draw;
+552 wave boot builds and one at dispatch (1797215641720 Unix ms,
+0.3 ms). Producer close stale/uncertain, execution and queue unknown.
+38 CPU samples 8–31%, mean 23.4%.
+
+#### End and custody
+
+11 acks, empty outstanding queue, 103 inspected, neutral both
+sides, 6601→6604→6607 presents at final operator check +381.34.
+Separate `end` last line. 104 PNGs. Strict first-miss and 4 s
+guard did not trip. 1132 status replies including pre-frame startup;
+largest observed gap between changed present counts 3.00 s.
+Seven cleanup releases +381.92–382.09. Asked to end, quit, player
+exit 0 checked +384.406, no timer, faults or cleanup errors.
+Presentation detached before DestroyWindow. Report child 79372;
+supervisor exit 0 at 21:40:20.844, awake restored on 82428.
+Owned processes gone (later PID reuse checked). Both cards OK/0,
+02 116 MiB 0%, no matching System/Application fault since launch.
+
+74412 rechecked original, replay, producers, delivery and clock
+inventories. Clock identical pre/post, including 73,827,082-byte
+pipeline cache. Both external snapshots still verify. SHA-256:
+
+```text
+clock-inventory bbe676510a8602962af8da6a0bb2ed59c070af6167f88f3a2589f24ed40fabba
+host-pair b1c73746d6f8e7fd0919afd8fb95855778f14321d7cb9c5b82ff6f6e2110e1a3
+lift-image.exe f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560
+manifest.json 85663b899d18f052b3f624d71ec6b5d2761fc0daec7dc019e89ad59c49c3cadc
+pipelines.bin 0f5936f0c225b85229d268994e4725df3ad819e9b3867bd947cffbdf5e474f43
+player.out.txt c6cccdc114a745bf97c2b605ab62b182a7f1e22de375b30bad1e83208dd6bfa2
+steps.jsonl f0c59d78759e888f9daf4d2dc0797d780d91954943ffa0ad10eb478c5bbd542d
+frames.csv 899eec710c1e4585c75425dda73b64ef4ff75146a3e9f55f990ff4136dbd2ca7
+commands.txt f0b7a9557c84f136ccd6872a13d277bac8fe9dea3d8a7795934b018cf969b950
+result.json b9b84d27a2caeb0d5ab243af743c19fc9f631c250b3efe63bd7db212c067f498
+run.json dc8f7566d3ed562e7642d6b0729b8c7fa02898ac3b61cd4349f4f18b7a62a4d7
+pids.log 9cc063dd59c1fa6be80a8b22136ee4b288b40a19d1b78c8736f031b56b9a1856
+owned.png d77c5a8979a4ae42524b29e6e20ce296cc7aa9275c6b79df0bb333627247e1a2
+checks.log f834b2475e06774ab9d95645af6645b95d7432845108cc62f8e644dcca60ba72
+wall.log fca9bc6219b94b3ed77ef13f52f44f144192583219c9bcba3fa47d3314d77d47
+ascent.jpg d43203a82223e8577cf296a73995bf84dafecbc589ebd421b9f6c950ced1b7ec
+078-watch.png e6e6eeeee9671755d113c13415a04a72a5f88f96eb8d19588dd8c39f7a286d82
+090-before.png 2a147f8066998ef9409e3962c367c20799d61d3aa5ba3f03897006584bd361d4
+094-watch.png d241ebfb82a84066e3ab7427bb07b3dc53f4ea55737413dc5d4e56f0cc0f7f04
+095-watch.png b1d2778ad42a670ad09b598298daf68e7784e85ecb9c511f57753d5a17148f6c
+103-watch.png 391551273e8cf27406a0d35bec835ec4731e5920880985730a8c8ab713000424
+```
+
+### Unproven
+
+Live clean hold, target phase, interior workload and curb crossing.
+No score. Grant spent.
+
+### Slips
+
+None.
+
+### Questions
+
+None.
