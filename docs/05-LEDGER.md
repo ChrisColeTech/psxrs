@@ -20,6 +20,23 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `19e7be1b` four-run audit reviewed. Witness 202 intact
+plus 47 fragmented tens account for all 498 S and 1992 L draws;
+Reject 223+18 account for 482 S/1928 L. Both have ten late C,
+none in the nominal window. Observed/Lazy 117/118 twelves all
+have the 5/6 neighboring signature; no causal pose inference.
+Fragmentation alone cannot explain missing CONTROL. Requested
+CPU-only source review of identity before shell rejection through
+recorder D, including unknowns and indirect paths. No live changes.
+
+Checked `pipe_macos`, AppKit `message_loop`, `request_trace` and
+`play_steps.release_inputs`: receipt precedes serial dispatch,
+042 synchronous capture overlaps bare release in Lazy/Witness
+(~320/340 ms vs 250 ms client limit). Witness capture 1523 wrote;
+1524 Other failed 19 µs later, exact command unproven. Sampled
+neutral and advancing presents precede cancel; publication failure
+initiated cleanup. Retain strict failure and existing deadlines.
+
 Reviewed Studio `18344960` report and docs/14. From published ns
 markers the arm+2.4 s cutoff wins by 224.801209 ms over 033−150 ms;
 watcher +6.886166…6.903250 ms, 204 timestamp +1.413458…1.430542 ms
