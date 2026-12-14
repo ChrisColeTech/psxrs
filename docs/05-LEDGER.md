@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `6a98409e`: reviewed new-child EIO recovery, pinned BSD
+identity before argv, parent revalidation and final classification
+within shared 40 ms. Studio reports two 88/88 CPU gates, eight
+unsynchronized families; observed recoveries 79446/79508. Historical
+cleanup cause unknown. Release build only granted after preserving
+`b8936318`: `cargo build --release --locked -p cli --bin psxrs-build`
+(600 s). Require separate CPU validation of `flmac-pass-preload-01`
+paths, `PSXRS_DIAG_PRELOAD=1`, payload/PID and phase evidence before
+considering a device run. No Mac live grant or seed exchange.
+
 Lead repeated 31 clean-hold fixtures at `3d11aebd`. W-FL60-CLEAN-HOLD
 retained Windows agent, `psxrs-fl60-save`, isolated lift verification:
 `wave-fl60-clock-host` `7022ad87e` = roof-07 host `a279ae55` plus
