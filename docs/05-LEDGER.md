@@ -20,6 +20,25 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`467b3f05` verified P: disk 0 partition 3. Lead rehashed all
+934 files, 16918219874 B, combined `99a9ed00`, patch `39fb3e03`,
+base-only `2cac69c5db573d82d4c80977a360b6769293443e2e845e11bfa1bd3a0ea33d25`.
+`app0::root` probes manifest source then sibling layers patch first.
+W-FL60-SOURCE Windows lift retained `psxrs-fl60-save` route agent
+from `467b3f05`. Verify post-11 pins, independently copy fl60-resolve
+to absent target/packages/fl60-nvme. Editor only, change copied
+manifest.json source/patch E:→P: only, verify inverse (allow final LF),
+host/image/cache/nonmanifest identity, P: pins and actual layer order.
+CPU gate `cargo test --locked -p cli layered_folders_serve_the_upper_first_and_show_the_lower`
+and read-only package probe, 1200 s each. No relink. If clean, one
+bus 02 `city-nvme-12` using exact resolve-11 launch at `866c7342`
+with both package paths now `fl60-nvme` and new label. Same 900 s /
+990 s outer, scoped awake, owner and desktop exclusion, early
+PrintWindow, wall, PID/health, watchdog, rack/press-nine/court vetoes,
+single hold, strict stop/end deadlines and all accounting as
+`bc8ae04a`. Owned harness/player and observers only. Stop on storage
+failure. No retry or score. New storage baseline; never pool with E:.
+
 Studio `7513961a` four evidence docs reviewed. Map `40e7313b`,
 1,371,572 rows, no lost/X, 0/48/192 C/S/L inside cutoff. First
 tracker tuple comparison failed 173958 ns after harness reap; missing
