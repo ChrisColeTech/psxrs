@@ -20,6 +20,13 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Reviewed `340a237f` tracker fixtures and `c3e53096` offline witness.
+Windows lead ran exact Git blobs via `py -B -` in memory, 7/7
+`test_flmac_witness` passed. Studio retrospective pre/post counts
+3/32, 0/0, 7/31 (modeled); 10/33, 0/0 (external). R1 earlier edge
+controls ambiguous, observed nominal first −4.917 ms ready slack.
+Keep rule frozen, no new independent test yet. Await tracker gates.
+
 `467b3f05` verified P: disk 0 partition 3. Lead rehashed all
 934 files, 16918219874 B, combined `99a9ed00`, patch `39fb3e03`,
 base-only `2cac69c5db573d82d4c80977a360b6769293443e2e845e11bfa1bd3a0ea33d25`.
