@@ -1,5 +1,6 @@
 //! Packet returns in the same completed submits as the legacy timers. No borrowing across
 //! execution: even a recursively entered direct packet gets its own stack-local parent.
+pub(crate) mod before;
 mod rows;
 mod scopes;
 

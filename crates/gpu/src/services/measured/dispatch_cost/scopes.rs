@@ -36,7 +36,7 @@ pub(super) const PARTS: [&str; 11] = [
 #[must_use]
 pub(crate) struct Scope(Option<(Instant, Part, u128)>);
 
-fn active<T>(work: impl FnOnce(&mut Call, u128) -> T) -> Option<T> {
+pub(super) fn active<T>(work: impl FnOnce(&mut Call, u128) -> T) -> Option<T> {
     with(|open| {
         let call = open.totals.dispatch.as_mut()?.active.as_mut()?;
         if open.depth != call.depth + 1 {
@@ -64,18 +64,21 @@ impl Drop for Scope {
     }
 }
 
+/// Remove completed legacy children (including tracking) and already billed v1 scopes.
+pub(super) fn exclusive(elapsed: u128, before: u128, after: u128) -> Option<u128> {
+    elapsed.checked_sub(after.checked_sub(before)?)
+}
+
 impl Call {
-    /// Difference of two snapshots of completed legacy children (including tracking)
-    /// and already billed inner scopes. The packet's remaining own time is residual.
     pub(super) fn charge(&mut self, part: Part, elapsed: u128, before: u128, after: u128) {
-        let own = after
-            .checked_sub(before)
-            .and_then(|n| elapsed.checked_sub(n));
-        if let Some(ns) = own {
+        if let Some(ns) = exclusive(elapsed, before, after) {
             self.row.parts[part as usize] += ns;
             self.classified += ns;
         } else {
             self.row.invalid += 1;
+            if matches!(part, Part::Before) {
+                self.row.before.invalid += 1;
+            }
         }
     }
 }

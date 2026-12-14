@@ -2,7 +2,8 @@
 //! overflow keeps the path and all costs, not an arbitrary sample extrapolated to the rest.
 use std::sync::atomic::Ordering;
 
-use super::scopes::PARTS;
+use super::before::Before;
+use super::scopes::{PARTS, Part};
 use super::{Group, OPCODES, OUTSIDE, Span, Totals};
 use crate::constants::dispatch_cost::PROGRAM_PATHS;
 
@@ -32,6 +33,7 @@ pub(super) struct Key {
 
 #[derive(Debug, Default)]
 pub(super) struct Row {
+    pub before: Before,
     pub ok: u64,
     pub error: u64,
     pub zero: u64,
@@ -49,6 +51,7 @@ pub(super) struct Row {
 
 impl Row {
     pub(super) fn finish(&mut self, body: &[u32], ok: bool) {
+        self.before.finish(self.parts[Part::Before as usize]);
         self.ok = u64::from(ok);
         self.error = u64::from(!ok);
         match body.get(..3) {
@@ -61,6 +64,7 @@ impl Row {
     }
 
     fn merge(&mut self, other: &Self) {
+        self.before.merge(&other.before);
         self.ok += other.ok;
         self.error += other.error;
         self.zero += other.zero;
@@ -80,6 +84,10 @@ impl Row {
 
     fn classified(&self) -> u128 {
         self.parts.iter().sum()
+    }
+
+    fn before_line(&self, name: &str) -> String {
+        self.before.line(name, self.parts[Part::Before as usize])
     }
 
     fn line(&self, name: &str) -> String {
@@ -158,12 +166,16 @@ pub(super) fn append(totals: &Totals, lines: &mut Vec<String>) {
         ));
     }
     lines.push(sum.line("total"));
+    let mut before = vec![sum.before_line("total")];
     for (key, row) in &group.rows {
         let program = match key.program {
             Program::Hash(hash) => format!("{hash:016x}"),
             Program::Missing => "missing".to_owned(),
             Program::Overflow => "overflow".to_owned(),
         };
-        lines.push(row.line(&format!("path={:?} program={program}", key.path)));
+        let name = format!("path={:?} program={program}", key.path);
+        lines.push(row.line(&name));
+        before.push(row.before_line(&name));
     }
+    lines.extend(before);
 }
