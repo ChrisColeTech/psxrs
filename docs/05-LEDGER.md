@@ -20,6 +20,26 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Lead offline scheduling check (lift, no grant): `city-sidewalk-05`
+and `city-roof-07` raw `lift progress graphics:` durations, 81/73
+complete lines. Sum every consecutive triple of printed integer ms;
+max 31019/31719 ms respectively (each triple truncated by <3 ms).
+For a future single 28 s vent-to-curb hold target **ack 5.5–6.5 s
+after a known rate reset**, not after log delivery. With ≥10 s periods
+the next reset comes ≥3.5 s after ack; if three periods total <31.722 s
+the third follows <26.222 s after ack. This leaves room for two
+complete groups inside ack+2 to actual release−1. Historical planning
+only: require full observed counter-swap envelopes inside both margins,
+actual input, movement and guest-flip evidence. Reject late snapshots,
+captures or early release. `play_watch.py` currently takes three after
+shots plus periodic shots; it cannot score this block as written.
+No hold extension, chaining, watchdog suspension or speed authorization.
+
+Studio recovery evidence `efa051f0` reviewed: `6f377d5c` supervisor,
+`48641236` result, `bab542ef` player. No first caught census error
+retained. Test delayed reap before serial reporting; pending is not
+exit. Historical cause unresolved.
+
 Studio `90e61e1a` ownership-01 closed **failed** at 001 +24.33,
 1/136, no tickets. Studio reports wrapper/supervisor 75874/75875
 exit 1, harness 75906 launcher transition and player 75907 PGID
