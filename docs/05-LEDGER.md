@@ -20,6 +20,23 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Dec 14 Studio witness-01 grant closed, **strict failure**. Studio
+reports 73/136, Circle release error and 14 warnings. Player 91454
+exit 0 G40, harness 91453 exit 1, tracker 91477 NOTE_EXIT and two
+absence probes, both workers finished. Automatic restoration/unlock
+and independent postcheck 91487 preceded frozen assessment 91528.
+Evidence commit and private hashes pending lead review.
+
+Per `9bd6d99f`, both covered, absent→absent (zero definite and edge
+passes each side), one prospective negative agreement. No exact
+twelve anywhere reported. First nominal CONTROL line 1245937
+(10798/3) started +12.364402541 s, at least 9.964402541 s beyond
+the latest permitted cutoff even before padding. Claim 204 Expired;
+writer verified 170301981 B then 707 Proof, errno 0. No certified
+capture or speed result. Retain quarantine. Studio offline audit:
+compare missing CONTROL vs split passes at matched guest progression,
+and order Circle release, warnings and cancellation. No retry.
+
 Dec 14: `da41e7af` and `560c9116` CI green. Lead ported just cost
 accounting to `09a3b0a7` from `015d7376`; three conflicts resolved,
 current direct T# keys and proof retained. Full GPU CPU suite, style,
