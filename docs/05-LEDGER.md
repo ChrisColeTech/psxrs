@@ -20,6 +20,22 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `ea27d2b3` reviewed. Movement text first readable 023
+Reject/Witness/Lazy and 019 Observed; all show it at 030 before
+first sampled LUp by 419–433 ms from the upper capture bracket.
+Unreadable intervening shots cannot date unlock. Lazy shares the
+negative histories' text landmark despite 118 twelves. Close route
+proxies and dedicated acquisition retries; preserve exact gates.
+
+W-FLMAC-POST-ENCODE: independent offline audit and Studio lead
+rescan, original R1/O moving cuts only. R1 1023 matched holes
+26.281 = 0.325 before + 20.159 during + 5.797 after encoding
+ms/flip; O 1054 matched 25.987, same-buffer backlog overlap 13.578
+not additive. Require actual buffer/commit evidence and clock bounds
+before separating host-held vs committed intervals; unknown otherwise.
+No queue changes, capture or speed claim. Origin macos FF green
+`0ea2de70`. Reach-port CI still queued.
+
 Studio `24125db3` protocol → `4be254a9` pulse review **indeterminate**.
 Lead recomputed 24 reported fits: max sampled competitor gap 1.3603%
 vs required >10%; best A/B errors ≥16.099/8.379, above twice even
