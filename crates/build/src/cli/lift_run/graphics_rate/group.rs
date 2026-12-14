@@ -1,11 +1,14 @@
 //! Two independent renderer reads follow the rate reset. Keep the reset ticket with its
 //! caller even if another thread closes the next group before this one gets to the swaps.
 
+mod anchors;
+
 use std::sync::Mutex;
-use std::time::{Instant, UNIX_EPOCH};
+use std::time::Instant;
 
 use super::Kind;
 use crate::constants::frames::{GROUP_BEGIN, GROUP_CLOCK, GROUP_END};
+use anchors::Anchors;
 
 pub(super) struct Clock {
     origin: Instant,
@@ -75,49 +78,35 @@ fn bracket<T>(
     (value, before.map(|start| (start, now())))
 }
 
-/// Offset bounds assuming the wall clock and Instant advance together between samples.
-/// A disjoint pair rejects that assumption; overlap alone cannot prove it.
-struct Anchor {
-    bounds: Bounds,
-    unix: Option<u128>,
-}
-
 struct Snapshot {
     group: Group,
     phases: Bounds,
     packets: Bounds,
     measured: bool,
-    wall: Anchor,
+    anchors: Anchors,
 }
 
 impl Snapshot {
     fn ordered(&self) -> bool {
         let (a, b) = self.phases;
         let (c, d) = self.packets;
-        let (e, f) = self.wall.bounds;
-        self.measured && self.group.end <= a && a <= b && b <= c && c <= d && d <= e && e <= f
-    }
-
-    fn offset(&self) -> Option<(u128, u128)> {
-        let unix = self.wall.unix?;
-        let (a, b) = self.wall.bounds;
-        let elapsed = |t: Instant| {
-            t.checked_duration_since(self.group.origin)
-                .map(|d| d.as_nanos())
-        };
-        Some((
-            unix.checked_sub(elapsed(b)?)?,
-            unix.checked_sub(elapsed(a)?)?,
-        ))
+        let (e, f) = self.anchors.wall;
+        let (g, h) = self.anchors.counter;
+        self.measured
+            && self.group.end <= a
+            && a <= b
+            && b <= c
+            && c <= d
+            && d <= e
+            && e <= f
+            && f <= g
+            && g <= h
     }
 
     /// Only local consistency. Consumers must also check the whole emitted sequence,
     /// the harness anchor, and the outer envelope against the usable movement block.
-    fn adjacent(&self, prev: &Self) -> bool {
+    fn structural(&self, prev: &Self) -> bool {
         let (p, g) = (&prev.group, &self.group);
-        let (Some((a, b)), Some((c, d))) = (prev.offset(), self.offset()) else {
-            return false;
-        };
         prev.ordered()
             && self.ordered()
             && p.origin == g.origin
@@ -125,12 +114,18 @@ impl Snapshot {
             && p.end == g.since
             && p.hi == g.lo
             && g.hi > g.lo
-            && prev.wall.bounds.1 < g.end
-            && a <= d
-            && c <= b
+            && prev.anchors.counter.1 < g.end
     }
 
-    fn mark(&self, line: &mut String, adjacent: bool) {
+    fn wall_overlap(&self, prev: &Self) -> bool {
+        let offset = |s: &Self| s.anchors.offset(s.group.origin);
+        matches!((offset(prev), offset(self)), (Some((a, b)), Some((c, d))) if a <= d && c <= b)
+    }
+
+    fn mark(&self, line: &mut String, prev: Option<&Self>) {
+        let structural = prev.is_some_and(|p| self.structural(p));
+        let wall_overlap = prev.is_some_and(|p| self.wall_overlap(p));
+        let adjacent = structural && wall_overlap;
         let g = &self.group;
         let (id, lo, hi) = (g.id, g.lo, g.hi);
         let ns = |t: Instant| t.saturating_duration_since(g.origin).as_nanos();
@@ -143,15 +138,11 @@ impl Snapshot {
         let (since, end) = pair((g.since, g.end));
         let (a, b) = pair(self.phases);
         let (c, d) = pair(self.packets);
-        let (e, f) = pair(self.wall.bounds);
-        let unix = self
-            .wall
-            .unix
-            .map_or_else(|| "missing".to_owned(), |n| n.to_string());
+        let anchors = self.anchors.fields(g.origin);
         line.push_str(&format!(
             "{GROUP_END} id={id} since_ns={since} end_ns={end} trigger={trigger} flips_lo={lo} \
              flips_hi={hi} phases_before_ns={a} phases_after_ns={b} measures_before_ns={c} \
-             measures_after_ns={d} wall_before_ns={e} unix_ns={unix} wall_after_ns={f} \
+             measures_after_ns={d} {anchors} structural={structural} wall_overlap={wall_overlap} \
              measured={} adjacent={adjacent}\n",
             self.measured
         ));
@@ -170,26 +161,18 @@ pub(super) fn finish(
         line.push_str(&format!("lift progress measured {measured}\n"));
     }
     if let (Some(group), Some(phases), Some(packets)) = (group, phases, packets) {
-        let before = Instant::now();
-        let unix = UNIX_EPOCH.elapsed().ok();
-        let after = Instant::now();
-        let wall = Anchor {
-            bounds: (before, after),
-            unix: unix.map(|t| t.as_nanos()),
-        };
         let current = Snapshot {
             group,
             phases,
             packets,
             measured,
-            wall,
+            anchors: Anchors::read(),
         };
         static LAST: Mutex<Option<Snapshot>> = Mutex::new(None);
         let mut last = LAST
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let adjacent = last.as_ref().is_some_and(|prev| current.adjacent(prev));
-        current.mark(line, adjacent);
+        current.mark(line, last.as_ref());
         *last = Some(current);
     }
 }

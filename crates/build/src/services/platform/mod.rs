@@ -19,6 +19,7 @@ mod memory;
 mod page_guard;
 #[cfg(windows)]
 mod process_modules;
+mod qpc;
 #[cfg(windows)]
 mod slots;
 #[cfg(windows)]
@@ -53,6 +54,7 @@ pub use memory::available_bytes;
 pub use page_guard::Guard as PageGuard;
 #[cfg(windows)]
 pub use process_modules::modules_of;
+pub(crate) use qpc::performance_counter;
 #[cfg(all(test, windows))]
 pub use slots::GuestAnswer;
 #[cfg(windows)]
