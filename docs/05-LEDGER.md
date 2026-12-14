@@ -20,6 +20,14 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio corrected stale status: clean local `18feea6e` → `78ac6072`,
+matches origin. Reject-01 leftovers reconcile: 223 intact tens plus
+10×(S|SL8) and 8×(S|S|L8) = 482 short, 1928 long; ten standalone
+controls. Reported complete twelve counts R1/counts/observed/lazy/
+reject 118/0/117/118/0. Shot 032 green-patch x 161/123/152/161/143
+retrospective only (five runs, no independent validation). Earlier
+cues overlap. No image check or arm delay; retain 200 ms freshness.
+
 Studio reject-01 preliminary map: **zero** exact 2+2+8 anywhere,
 24 ten-only 2+8 in the armed P window vs 33 lazy-01 twelve proxies.
 Reported 223 intact tens leave 36 short and 144 long subject rows
