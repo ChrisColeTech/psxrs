@@ -47,7 +47,12 @@ class Watch:
         if not self.commands.is_file():
             return
         lines = self.commands.read_text(encoding='utf-8').splitlines()
-        for line in lines[self.sent:]:
+        queued = lines[self.sent:]
+        if any('clean-hold' in line for line in queued):
+            import play_clean_hold
+            play_clean_hold.execute(self, lines)
+            return True
+        for line in queued:
             self.sent += 1
             if line.strip() == 'end':
                 raise End('asked to end')
@@ -57,6 +62,10 @@ class Watch:
             before = self.capture('before')
             self.check()
             play_steps.Run.step(self, 'press', line[6:], line)
+            if self.clean_enabled:
+                if not hasattr(self, 'operator_acks'):
+                    self.operator_acks = []
+                self.operator_acks.append((line, self.now()))
             for delay in (0.4, 1.0, 1.5):
                 self.wait(delay)
                 after = self.capture('after')
@@ -66,7 +75,8 @@ class Watch:
         due = 0.0
         while True:
             self.check()
-            self.operator()
+            if self.operator():  # The clean hold just took its validated post-shot.
+                due = self.now() + self.watch_every
             if self.now() >= due:
                 due = self.now() + getattr(self, 'watch_every', 5.0)
                 path = self.capture('watch')

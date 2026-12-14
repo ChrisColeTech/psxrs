@@ -122,7 +122,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                                      seconds, scenario, None)
         run.started, run.deadline = started, deadline
         if env.get('PSXRS_DIAG_GROUP_CLOCK') == '1':
-            run.enable_group_clock()
+            run.enable_group_clock(name, env)
         run.reader, run.gpu_text = gpu.look, gpu.memory
         if play_supervise.enabled():
             play_supervise.supervise(run, discovery, spawned_unix)
