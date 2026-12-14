@@ -20,6 +20,33 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Reviewed `ddf7eca8`, conditional go for one Windows X9 lift
+diagnostic. Pre-publication poison could retain a guard across
+drain in both versions; no known normal trigger. Separate bounded
+CPU investigation needed before claiming poison robustness.
+Require explained = drain − unmatched − unknown, over drain and
+parent; never infer later-job cost from ordinal gaps alone.
+
+W-FL60-RECORDER-ROUTE: retained agent `psxrs-fl60-save` from
+`2c5cbf0a`, `wave-fl60-recorder-route`. Plan first. Re-pin NVMe-13
+post.json `c54b025c`, stage `39e3a3ed`, save and P: tree. Independent
+copy to absent `target/packages/fl60-recorder`, switch clean to
+`322f2c18`, `cargo build --release -p cli --locked --target-dir
+target/source-pinned-host` (1200 s), `target/source-pinned-host/release/psxrs-build.exe
+relink --outdir target/packages/fl60-recorder -o FirstLight --machine`
+(900 s). Only host pair may change. Return to pinned route harness;
+verify exact switches, layer probe as NVMe-13, full log headroom
+and harness tests, 1200 s each. If clean, one bus 02 lift launch
+exactly as `2c5cbf0a` city-nvme-13, both paths `fl60-recorder`,
+label `city-recorder-14`, add `--env PSXRS_DIAG_RECORDER_COST=1`.
+Same 900/990 s, ownership limited to own harness/player/observers,
+scoped awake, desktop and owner exclusion, early PrintWindow,
+Bridge/wall, first missed status or 4 s gap stops, GPU/storage checks.
+Follow verified cues through press seven only; separate `end` after
+guest neutral, advancing status, clear queue and correct PID by
++870 s, earlier on divergence. No eighth press, retry, E:, score or
+bus 04. Preserve evidence; reconcile per `ddf7eca8` §§2–3.
+
 Preliminary Studio POST-ENCODE handoff, report pending. Original
 cuts have 1412 R1 and 1496 O uniquely matched buffers respectively
 (1023/1054 selected holes). Studio reports Instruments commit-time
