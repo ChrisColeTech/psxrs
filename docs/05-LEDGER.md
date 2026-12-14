@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `7513961a` four evidence docs reviewed. Map `40e7313b`,
+1,371,572 rows, no lost/X, 0/48/192 C/S/L inside cutoff. First
+tracker tuple comparison failed 173958 ns after harness reap; missing
+second BSD read with unchanged first tuple alone passed in rehearsals.
+Exact changed field unknown. Requested separately pushed fixtures
+(absent from this tree). CPU-only bound tracker exit observation
+approved, ≤150 ms within existing deadlines, no signals, require
+two fresh absence probes and family clearance. Any identity mismatch
+including parent remains sticky. No automatic recovery claim.
+
 `866c7342` resolve-11 failed before input, grant closed. Lead
 verified `9f4183bc`/`9ba61327`, `sceKernelPread` OS 21, only 643
 accepted shells and zero direct in group 1. Do not infer failed
