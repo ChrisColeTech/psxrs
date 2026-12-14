@@ -20,6 +20,13 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio tracker 31/31 focused, but independent combined PID 90921
+183/184 (harness 90962, player 90963, non-EIO argv refusal).
+Other 184/184 does not clear it. Errno unknown: `failed()` attaches
+it but formatted exceptions and diagnostic dedup can lose detail.
+Requested bounded CPU reproduction retaining redacted terminal fields;
+no wider retry or live grant. Origin macos FF green `924d41e9`.
+
 `1e0454f4` merged green `4176e0f2`. `2c5cbf0a` nvme-13 closed exit
 0, no storage interruption. Lead reviewed rack montage (058 already
 hit before press eight), verified `d704c356`, `0751aaec`, all 21
