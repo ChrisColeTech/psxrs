@@ -2,7 +2,7 @@
 //! First is immutable. Only a complete subsequent pair swaps the latest buffer, without
 //! waiting. Loss stops publication before the existing gpu-lost thread reads the archive.
 
-use super::super::in_flight::report::{PRODUCERS, REPORTED};
+use super::super::in_flight::report::{PAIR, PRODUCERS, REPORTED};
 use super::Window;
 use crate::constants::producer_trace::ENV;
 use std::io::{self, Write};
@@ -11,6 +11,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 #[path = "producer_trace_output.rs"]
 mod output;
+#[path = "loss_delivery_pair.rs"]
+mod pair;
+
+#[cfg(test)]
+#[path = "tests/loss_delivery.rs"]
+mod loss_delivery;
 
 static ARCHIVE: OnceLock<Arc<History>> = OnceLock::new();
 static CLOSED: AtomicBool = AtomicBool::new(false);
@@ -31,6 +37,7 @@ pub(super) fn attach(value: Option<&str>) -> Option<Arc<History>> {
     if history.streams.fetch_add(1, Relaxed) != 0 {
         return None;
     }
+    let _ = PAIR.set(pair::summary);
     let _ = PRODUCERS.set(|| {
         if let Some(history) = ARCHIVE.get() {
             history.print(true);

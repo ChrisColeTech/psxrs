@@ -1,15 +1,23 @@
 //! The report of what was in flight at a device loss (`in_flight.rs`). Printed once, after the
-//! device fault report, on a thread of its own: the loss is seen inside fence and queue calls
-//! whose locks the report's checks of each submission's fence take too.
+//! device fault report. Only the optional non-polling tail can run here: the detached
+//! report's fence checks may need locks held by the caller.
 
 use std::fmt::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::{Binding, State, Submission, Work, with};
 
+#[path = "loss_delivery.rs"]
+mod loss_delivery;
+#[cfg(test)]
+#[path = "tests/loss_delivery_queue.rs"]
+pub(in crate::services::platform) mod loss_delivery_queue;
+
 pub(in crate::services::platform) static REPORTED: AtomicBool = AtomicBool::new(false);
 // Queue-only test crates have no wave stream. Only an opted-in stream installs a reporter.
 pub(in crate::services::platform) static PRODUCERS: std::sync::OnceLock<fn()> =
+    std::sync::OnceLock::new();
+pub(in crate::services::platform) static PAIR: std::sync::OnceLock<fn() -> String> =
     std::sync::OnceLock::new();
 
 impl State {
@@ -32,6 +40,7 @@ pub(in crate::services::platform) fn lost() {
     if REPORTED.swap(true, Ordering::SeqCst) {
         return;
     }
+    loss_delivery::emit();
     let printed = std::thread::Builder::new()
         .name("gpu-lost".into())
         .spawn(|| {
@@ -45,13 +54,18 @@ pub(in crate::services::platform) fn lost() {
     }
 }
 
+fn ordered(state: &State) -> Vec<&Submission> {
+    let mut submissions: Vec<_> = state.sent.iter().collect();
+    submissions.sort_by_key(|it| (it.queued.unwrap_or(u64::MAX), it.number));
+    submissions
+}
+
 pub(super) fn text(state: &State) -> String {
     let mut out = format!(
         "in flight at the loss: the last {} submissions, in the queue's order, then those \
          without queue confirmation (ready includes failed waits; no completion proof)\n",
         state.sent.len()
     );
-    let mut ordered: Vec<&Submission> = state.sent.iter().collect();
     if super::probe::enabled() {
         let missed = super::probe::MISSED.load(Ordering::Relaxed);
         let _ = writeln!(
@@ -60,8 +74,7 @@ pub(super) fn text(state: &State) -> String {
              do not prove submission acceptance"
         );
     }
-    ordered.sort_by_key(|it| (it.queued.unwrap_or(u64::MAX), it.number));
-    for submission in ordered {
+    for submission in ordered(state) {
         submission_text(&mut out, submission);
     }
     out
