@@ -10,6 +10,7 @@ use os::GuestAccess;
 use shader::{DispatchEntry, Generation, ShaderBinary, ShaderRegisters, ShaderStage};
 
 use super::{DeviceRenderer, Dispatch, Error, Registers};
+use crate::services::measured::dispatch_cost::{self, Part};
 
 /// `COMPUTE_PGM_LO`/`HI`, as absolute register indices (SH base 0x2c00).
 const COMPUTE_PROGRAM: u32 = 0x2c00 + 0x20c;
@@ -32,6 +33,7 @@ impl DeviceRenderer {
         dispatch: &Dispatch,
         memory: &dyn GuestAccess,
     ) -> Result<(), Error> {
+        let lookup = dispatch_cost::scope(Part::Program);
         let low = u64::from(registers.get(COMPUTE_PROGRAM));
         let high = u64::from(registers.get(COMPUTE_PROGRAM + 1) & 0xff);
         let address = (low | high << 32) << 8;
@@ -44,6 +46,7 @@ impl DeviceRenderer {
         }
         let resources = registers.get(COMPUTE_RESOURCES);
         let (program, number) = self.compute.codes.program(address, memory)?;
+        dispatch_cost::program(program.hash);
         let mut binary = compute_binary(registers, &program).map_err(|error| {
             Error::Unsupported(format!(
                 "a compute dispatch of {:?} at program {address:#x}: its program {:016x}: {error}",
@@ -51,6 +54,8 @@ impl DeviceRenderer {
             ))
         })?;
         binary.registers.rounds_each_operation = self.rounds_each_operation;
+        drop(lookup);
+        let _setup = dispatch_cost::scope(Part::Setup);
         super::compute_dump::dump(
             program.hash,
             &binary.code,
@@ -74,7 +79,10 @@ impl DeviceRenderer {
         // The draws before it were made before it began (`execution.rs`).
         let mut state = self.binds.now("a dispatch")?;
         let (live, recorder) = (&mut state.live, &self.recorder);
-        let mut before = |stored: Option<&[(u64, u64)]>| live.before_dispatch(stored, recorder);
+        let mut before = |stored: Option<&[(u64, u64)]>| {
+            let _before = dispatch_cost::scope(Part::Before);
+            live.before_dispatch(stored, recorder)
+        };
         let with: super::live_reads::With<'_> = (memory, recorder, &mut before);
         (self.compute).dispatch(&binary, (resources, number), groups, with, hash)
     }

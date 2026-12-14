@@ -4,6 +4,8 @@
 pub mod cache;
 #[path = "../../src/constants/descriptors.rs"]
 pub mod descriptors;
+#[path = "../../src/constants/dispatch_cost.rs"]
+pub mod dispatch_cost;
 #[path = "../../src/constants/draw_trace.rs"]
 pub mod draw_trace;
 #[path = "../../src/constants/gfx10_draw.rs"]

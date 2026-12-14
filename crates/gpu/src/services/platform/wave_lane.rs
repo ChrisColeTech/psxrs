@@ -1,14 +1,8 @@
-//! A lane-path dispatch (`shader::compile_lane`) recorded into the wave runner's command buffer
-//! with the wave model's (`wave_batch.rs`) and not waited for, as shadPS4 records a dispatch
-//! into the open command buffer (`vk_rasterizer.cpp:325-357`; docs/waves/L1-GFX7.md H1-H3):
-//! its pipeline kept per module (`wave_lane_parts.rs`), a descriptor set of its own, each V#'s
-//! range bound in place in the imported guest memory (`wave_memory.rs`), or, where the device
-//! can't bind it there (an offset off the storage alignment, a range across two pieces, a
-//! formatted load's padded binding), copied by the device into a scratch slot before it and,
-//! when stored, back after it, in the queue's order. Its word block is a slot of a host ring.
-//! One that is not deferred is waited for. A deferred image dispatch is submitted and not
-//! waited for, so a later draw or target-part copy cannot pass it; the wave model's image
-//! dispatches still run alone.
+//! Lane dispatches share the wave runner's open command buffer (docs/waves/L1-GFX7.md H1-H3).
+//! Each has its own set, a pipeline kept per module, a host ring slot for its words and V#s
+//! bound in place in imported memory or copied by the device into scratch (misalignment,
+//! straddles, padded loads). Stored copies go back in queue order. Deferred image dispatches
+//! are submitted without waiting so later draws and target-part copies cannot pass them.
 
 use std::time::Duration;
 
@@ -20,6 +14,7 @@ use super::super::compute_images::image_kinds;
 use super::batch::STORAGE;
 use super::{WaveImages, WaveRunner};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{self, Part};
 use crate::services::platform::wave_stream::WaveStream;
 pub(super) use parts::LaneParts;
 
@@ -86,6 +81,7 @@ impl WaveRunner {
         (images, samplers): WaveImages<'_, '_>,
         defer: bool,
     ) -> Result<Result<LaneRan, String>, Error> {
+        let _prepare = dispatch_cost::scope(Part::Prepare);
         let alone = !defer || super::super::wave_program_times::wanted();
         if alone {
             because("lane alone");
@@ -162,6 +158,7 @@ impl WaveRunner {
             WaveStream::command,
             |stream, cmd| self.record(stream, cmd, run, (set, &kinds), (images, samplers)),
         )?;
+        dispatch_cost::lane_record(ran.direct, ran.copied);
         let gpu = match alone {
             true => {
                 because("lane alone");

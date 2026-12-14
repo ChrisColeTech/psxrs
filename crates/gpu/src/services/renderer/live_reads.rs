@@ -13,6 +13,7 @@ use super::recorder::Recorder;
 use super::request::{Bound, DrawRequest};
 use crate::model::Error;
 use crate::services::flushes::Flush;
+use crate::services::measured::dispatch_cost::before::Probe;
 
 /// The most ranges kept apart.
 const MOST: usize = 4096;
@@ -121,12 +122,31 @@ impl LiveReads {
         stored: Option<&[(u64, u64)]>,
         recorder: &Recorder,
     ) -> Result<(), Error> {
-        if !self.unsent(stored) {
+        self.before_with(
+            stored,
+            || recorder.send(Flush::LiveRead),
+            || recorder.device(),
+        )
+    }
+
+    fn before_with<S, D, E>(
+        &mut self,
+        stored: Option<&[(u64, u64)]>,
+        send: impl FnOnce() -> Result<S, E>,
+        device: impl FnOnce() -> Result<D, E>,
+    ) -> Result<(), E> {
+        let mut probe = Probe::start();
+        let needed = self.unsent(stored);
+        probe.checked(stored.is_some(), needed);
+        if !needed {
             return Ok(());
         }
-        recorder.send(Flush::LiveRead)?;
-        drop(recorder.device()?);
-        Ok(())
+        let sent = send().map(drop);
+        probe.sent(sent.is_ok());
+        sent?;
+        let access = device().map(drop);
+        probe.device(access.is_ok());
+        access
     }
 }
 
@@ -135,6 +155,9 @@ pub(crate) type Before<'a> = &'a mut dyn FnMut(Option<&[(u64, u64)]>) -> Result<
 /// What a dispatch runs with: guest memory, the recorder and `Before`.
 pub(super) type With<'a> = (&'a dyn os::GuestAccess, &'a Recorder, Before<'a>);
 
+#[cfg(test)]
+#[path = "tests/dispatch_cost.rs"]
+mod dispatch_cost;
 #[cfg(test)]
 #[path = "tests/live_reads.rs"]
 mod tests;

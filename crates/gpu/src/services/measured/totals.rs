@@ -3,6 +3,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+use super::dispatch_cost::Group;
 use super::kinds::{KINDS, POINTS, SPANS};
 use crate::constants::MEASURED_PROGRAMS;
 
@@ -70,6 +71,7 @@ impl Reads {
 
 #[derive(Debug, Default)]
 pub(super) struct Totals {
+    pub dispatch: Option<Box<Group>>,
     pub submits: u64,
     /// The submits' time, from when they have the renderer. It is exactly the sum of the
     /// timers' own times, the phases' and the next two.
@@ -93,6 +95,9 @@ pub(super) struct Totals {
 
 impl Totals {
     pub fn add(&mut self, other: &Self) {
+        if let Some(group) = &other.dispatch {
+            self.dispatch.get_or_insert_with(Box::default).merge(group);
+        }
         self.submits += other.submits;
         self.submitting += other.submitting;
         self.rest += other.rest;

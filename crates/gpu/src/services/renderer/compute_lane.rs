@@ -1,8 +1,5 @@
-//! A gfx7 dispatch runs on the lane path (docs/16 §6.1, docs/waves/W1c.md, L1-GFX7.md): a
-//! program it refuses, or a dispatch it can't bind, goes on to the wave model and then the
-//! checked path. Each program's first refusal is printed once, with its hash and the reason.
-//! **Diagnostic, never for play:** `PSXRS_DIAG_WAVE_MODEL` set (to anything but `0`) sends
-//! every dispatch to the wave model, for an A/B.
+//! Gfx7 lane dispatch (docs/16 §6.1): refusals fall back to wave, then checked execution.
+//! Diagnostic PSXRS_DIAG_WAVE_MODEL forces wave unless unset or `0`.
 
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
@@ -15,12 +12,11 @@ use super::compute_lane_for::{COMPILES, TYPE_FIELD, direct_images};
 use super::compute_lane_run::{Lane, LaneFor, LaneRun, run_lane, trace, uses_gds};
 use super::compute_state::{DispatchState, Key};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{self, Part, Path};
 use crate::services::platform::{Compute, WaveRunner};
 
-const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
-
-/// Whether the lane path is on: unless the wave model is forced (read once).
 pub(super) fn wanted() -> bool {
+    const SWITCH: &str = "PSXRS_DIAG_WAVE_MODEL";
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| !std::env::var(SWITCH).is_ok_and(|it| it != "0"))
 }
@@ -32,7 +28,6 @@ type Module = (DispatchModule, u64);
 type Compiled = Result<Module, String>;
 type Lookup<'a> = Result<&'a Module, &'a str>;
 
-/// The lane modules, by program, state and texel numbers, each with its pipeline's key.
 #[derive(Default)]
 pub(super) struct LaneState {
     modules: HashMap<Numbered, Compiled>,
@@ -105,8 +100,8 @@ impl DispatchState {
         hash: u64,
     ) -> Result<bool, Error> {
         let _proof = self.wave_bank.as_ref().and_then(|b| b.proof.begin(hash));
-        // No put-off write lands for this: the device reads only the dispatch's ranges, and
-        // those that reach one of them land before it is recorded (`land_reached`).
+        dispatch_cost::path(Path::Lane);
+        // `land_reached` lands writes to the dispatch's ranges before recording.
         let Some(sections) = memory.sections_for(0, 0) else {
             self.lane
                 .tell(hash, "guest memory isn't kept as sections here");
@@ -171,7 +166,10 @@ impl DispatchState {
             let images = !module.resources().images.is_empty();
             // With images it may store to any of them: the draws that read live go first.
             let mut device = match images || !module.resources().built_images.is_empty() {
-                true => before(None).and_then(|()| recorder.device()).map(Some)?,
+                true => {
+                    let _device = dispatch_cost::scope(Part::Device);
+                    before(None).and_then(|()| recorder.device()).map(Some)?
+                }
                 false => None,
             };
             let (parts, device) = ((&mut *runner, &mut *texels), device.as_deref_mut());
@@ -182,7 +180,10 @@ impl DispatchState {
                     lane.last.insert(*key, wanted);
                     return Ok(true);
                 }
-                Lane::Again(found) => wanted = found,
+                Lane::Again(found) => {
+                    dispatch_cost::again();
+                    wanted = found;
+                }
                 Lane::Refused(text) => {
                     lane.tell(hash, &text);
                     return Ok(false);

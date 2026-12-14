@@ -2,6 +2,7 @@ use super::{DeviceRenderer, Dispatch, Draw, Error, Registers, Renderer, draw_log
 use crate::services::completion::Done;
 use crate::services::executor::QueuedWrite;
 use crate::services::flushes::Flush;
+use crate::services::measured::dispatch_cost::shell::Outcome;
 use os::GuestAccess;
 
 impl Renderer for DeviceRenderer {
@@ -17,9 +18,18 @@ impl Renderer for DeviceRenderer {
         super::draw_settle::Boundary::before(&mut self.boundary, || {
             self.compute.flight.retire_for_draw()
         })?;
-        let Some(shell) = self.shell(registers, draw, memory)? else {
-            draw_log::log(None);
-            return Ok(());
+        let mut skip = Outcome::NoTarget;
+        let shell = match self.shell(registers, draw, memory, &mut skip) {
+            Ok(Some(shell)) => shell,
+            Ok(None) => {
+                skip.note();
+                draw_log::log(None);
+                return Ok(());
+            }
+            Err(error) => {
+                Outcome::Error.note();
+                return Err(error);
+            }
         };
         if let Some(probe) = &mut self.boundary {
             probe.observe(draw, &shell.request);
@@ -31,9 +41,13 @@ impl Renderer for DeviceRenderer {
         let record = super::draw_record::wanted(&shell.request);
         if record.is_some() || shell.stores() || self.binds.inline() {
             let record = record.map(|index| (index, registers, draw));
-            return self.made_here(shell, memory, record);
+            let result = self.made_here(shell, memory, record);
+            Outcome::local(result.is_ok()).note();
+            return result;
         }
-        self.binds.hand_off(shell, memory)
+        let result = self.binds.hand_off(shell, memory);
+        Outcome::handoff(result.is_ok()).note();
+        result
     }
 
     /// The wave-model dispatches put off (`platform/wave_stream.rs`) are sent, not waited for:

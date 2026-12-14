@@ -1,10 +1,5 @@
-//! One lane-path dispatch (docs/waves/W1c.md §1). The wave runner records it with earlier
-//! dispatches (`platform/wave_lane.rs`), importing or copying buffers and binding images
-//! as the draws do (`compute_lane_images.rs`). The descriptors
-//! are read by the CPU, as shadPS4 reads them; a read waits for the runs in flight only where
-//! their writes may land (`platform/wave_flight.rs`). An image dispatch that stores to guest
-//! memory is waited for, then written back. One that does not is submitted and not waited
-//! for; its views stay alive until that run retires.
+//! Lane dispatch (W1c, L1-GFX7): CPU descriptor reads respect in-flight writes. Record
+//! asynchronously; wait for image stores before write-back, else retain views to retirement.
 
 use std::time::Duration;
 
@@ -22,6 +17,8 @@ use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::resolve::{self, Step};
+use crate::services::measured::dispatch_cost::{Part, scope};
 use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
 
 #[path = "compute_lane_trace.rs"]
@@ -30,22 +27,19 @@ pub(crate) mod trace;
 /// One dispatch of a lane module.
 pub(crate) struct LaneRun<'a> {
     pub module: &'a DispatchModule,
-    /// Names the module's pipeline across dispatches.
     pub key: u64,
     pub user: &'a [u32],
     pub groups: [u32; 3],
     /// The guest's GDS, for a module that uses it; the group memory, for a cut one.
     pub gds: Option<vk::Buffer>,
     pub group: Option<vk::Buffer>,
-    /// What the module was compiled for.
     pub compiled: &'a LaneFor,
 }
 
 /// How a lane dispatch went, when the device had no fault.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Lane {
-    /// It ran: buffers bound in place, buffers copied, images; and the device's time when it
-    /// was waited for.
+    /// Device time only when waited for.
     Ran {
         direct: u32,
         copied: u32,
@@ -63,17 +57,18 @@ pub(super) fn descriptors(
     run: &LaneRun<'_>,
     guest: &dyn GuestAccess,
     read: &mut dyn FnMut(u64) -> Option<u32>,
+    probe: &mut resolve::Lane,
 ) -> Result<(Vec<shader::BoundMemory>, Option<LaneFor>), String> {
     let module = run.module;
     let formats = untyped_formats(module, run.user, guest)?;
-    // A planning module's images are 2D, which the dispatch's check would refuse: compiled
-    // for the T#s first, then for their texel numbers.
+    // Specialize planning images for the T#s before checking texel numbers.
     let tables = Some(image_tables(module, run.user, guest)?);
-    // A formatted store through a V# in a table: compiled for the words found there.
     let reason = |e: shader::Error| e.to_string();
+    probe.next(Step::Stores);
     let stores = module.store_formats(run.user, read).map_err(reason)?;
+    probe.next(Step::Buffers);
     let bindings = module.buffer_memory(run.user, read).map_err(reason)?;
-    // Its constant loads proven in range (`known_dwords`): compiled for what is known.
+    probe.next(Step::Lengths);
     let lengths = known_dwords(module, &bindings);
     let held = run.compiled;
     let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
@@ -95,6 +90,8 @@ pub(crate) fn run_lane(
     device: Option<&mut RenderDevice>,
     before: super::live_reads::Before<'_>,
 ) -> Result<Lane, Error> {
+    let _resolve = scope(Part::Resolve);
+    let mut probe = resolve::Lane::start();
     let module = run.module;
     let held = run.compiled;
     let mut read = |address: u64| {
@@ -102,7 +99,7 @@ pub(crate) fn run_lane(
         guest.read(address, &mut bytes).ok()?;
         Some(u32::from_le_bytes(bytes))
     };
-    let bindings = match descriptors(run, guest, &mut read) {
+    let bindings = match descriptors(run, guest, &mut read, &mut probe) {
         Ok((_, Some(next))) => return Ok(Lane::Again(next)),
         Ok((bindings, None)) => bindings,
         Err(text) => return Ok(Lane::Refused(text)),
@@ -120,13 +117,14 @@ pub(crate) fn run_lane(
         bindings: &bindings,
         others: &others,
     };
+    probe.next(Step::Inputs);
     let inputs = match module.lane_inputs(&dispatch, &mut read) {
         Ok(inputs) => inputs,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
+    probe.next(Step::Ranges);
     let numbers = texel_numbers(module, &inputs);
     let orders = lane_orders(module, &inputs, device.as_deref())?;
-    // And for the samplers that force sRGB decoding (`degamma.rs`).
     let degamma = degamma(&inputs);
     if (&numbers, &orders, &degamma) != (&held.numbers, &held.orders, &held.degamma) {
         return Ok(Lane::Again(LaneFor {
@@ -146,7 +144,9 @@ pub(crate) fn run_lane(
     };
     let stored = lane_stores(module, &ranges, gds.is_some());
     let plain = inputs.images.is_empty() && inputs.samplers.is_empty() && stored.is_some();
+    probe.next(Step::Land);
     land_reached((&ranges, plain), guest, runner)?;
+    drop(probe);
     let lane = LaneDispatch {
         key: run.key,
         spirv: inputs.spirv,
@@ -169,9 +169,8 @@ pub(crate) fn run_lane(
             return Err(Error::Unsupported(text.into()));
         }
         Some(device) => {
-            // Guest texel reads wait for a deferred dispatch that may write those bytes
-            // (`WaveFlight::before_host` through `GuestAccess`). A stored image is waited
-            // for below, before it is written back.
+            let _images = scope(Part::Images);
+            // GuestAccess waits for deferred writes; wait for stored images before write-back.
             let found = lane_images(module, &inputs, (guest, Some(&*device), cache))?;
             let defer = found.written.is_empty() && !super::compute_lane_times::wanted();
             let (ran, keep) =

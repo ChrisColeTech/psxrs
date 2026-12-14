@@ -124,7 +124,8 @@ fn select(
             group: None,
             compiled: &wanted,
         };
-        let (bindings, again) = descriptors(&run, memory, &mut read)?;
+        let mut probe = crate::services::measured::dispatch_cost::resolve::Lane::start();
+        let (bindings, again) = descriptors(&run, memory, &mut read, &mut probe)?;
         if let Some(next) = again {
             wanted = next;
             continue;

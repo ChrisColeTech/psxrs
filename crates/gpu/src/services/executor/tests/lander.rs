@@ -12,6 +12,9 @@ use super::super::{DeviceWrites, Executor};
 use crate::model::Error;
 use crate::services::completion::{Completion, Done};
 
+#[path = "dispatch_cost_labels.rs"]
+mod dispatch_cost;
+
 /// Guest memory that lists the addresses written.
 #[derive(Default)]
 struct Memory(Mutex<Vec<u64>>);

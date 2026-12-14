@@ -165,8 +165,8 @@ fn dispatches_and_register_writes_have_their_own_timers() {
     let frame = || {
         let submit = submit();
         spent(Span::Packets, || {
-            packet(DISPATCH_DIRECT, &[], || sleep(PAUSE));
-            packet(SET_CONTEXT_REGISTER, &[], || sleep(PAUSE));
+            packets::timed(DISPATCH_DIRECT, &[], || sleep(PAUSE));
+            packets::timed(SET_CONTEXT_REGISTER, &[], || sleep(PAUSE));
         });
         drop(submit);
         taken()

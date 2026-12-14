@@ -8,10 +8,8 @@ use super::totals::Totals;
 use crate::constants::{MEASURED_PLACES, MEASURED_WRITES};
 use crate::services::renderer::request::TextureKey;
 
-/// How many points of each kind there were.
 type Counts = [u32; POINTS.len()];
 
-/// Where a place's last read was.
 pub(super) struct Last {
     points: Counts,
     writes: usize,
@@ -30,7 +28,6 @@ pub(super) struct Seen {
 pub(crate) struct Frame {
     inside: Duration,
     outer: Option<Span>,
-    /// What measuring had cost when the timer started.
     cost: Duration,
     /// The timer that started. A phase has none.
     span: Option<Span>,
@@ -38,15 +35,14 @@ pub(crate) struct Frame {
 
 pub(super) struct Open {
     pub totals: Totals,
-    /// The time of the timers that have ended inside the current one, and of the tracking.
-    inside: Duration,
+    /// Completed children and tracking in the current timer.
+    pub(super) inside: Duration,
+    pub(super) depth: usize,
     current: Option<Span>,
     before: Seen,
     seen: Seen,
-    /// The different texture ranges, for finding the ones that overlap.
     ranges: Vec<(u64, u64)>,
     points: Counts,
-    /// The ranges that the executor wrote, in order, up to a limit.
     writes: Vec<(u64, u64)>,
     all_writes: usize,
 }
@@ -58,7 +54,8 @@ impl Open {
             ..Seen::default()
         };
         Self {
-            totals: Totals::default(),
+            totals: super::dispatch_cost::submit_totals(),
+            depth: 0,
             inside: Duration::ZERO,
             current: None,
             before,
@@ -70,7 +67,6 @@ impl Open {
         }
     }
 
-    /// The submit, which took `all`, has ended.
     pub fn close(mut self, all: Duration) -> (Totals, Seen) {
         self.totals.submits += 1;
         self.totals.submitting += all;
@@ -79,6 +75,7 @@ impl Open {
     }
 
     pub fn enter(&mut self, span: Option<Span>) -> Frame {
+        self.depth += 1;
         if span == Some(Span::Packets) {
             self.point(Point::Buffer);
         }
@@ -92,17 +89,20 @@ impl Open {
         }
     }
 
-    /// The timer that `frame` started has ended, after `all`. Answers what measuring cost
-    /// meanwhile.
+    /// Returns tracking cost during the timer.
     pub fn leave(&mut self, frame: Frame, all: Duration) -> Duration {
         let inside = std::mem::replace(&mut self.inside, frame.inside + all);
         let own = all.saturating_sub(inside);
+        self.depth -= 1;
         self.current = frame.outer;
         match frame.span {
             Some(span) => {
                 let (count, total) = &mut self.totals.spans[span as usize];
                 *count += 1;
                 *total += own;
+                if let Some(group) = &mut self.totals.dispatch {
+                    group.closed(span, self.depth, own);
+                }
             }
             None => self.totals.phases += own,
         }

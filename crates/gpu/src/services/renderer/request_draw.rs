@@ -12,11 +12,11 @@ use super::float_pairs::{self, Sampled};
 use super::formats;
 use super::request::{ColorSpec, DrawRequest, StageRequest};
 use super::stages::{self, Stage};
-use super::targets;
 use super::targets::Targets;
 use super::{DeviceRenderer, refuse};
 use crate::constants::registers::*;
 use crate::model::{Draw, Error, Registers, pipeline_state};
+use crate::services::measured::dispatch_cost::shell::Outcome;
 use crate::services::phases::{Phase, timed};
 
 /// A draw as the command thread leaves it: a request whose streams, indices and bindings are
@@ -45,6 +45,10 @@ impl Shell {
     }
 }
 
+#[path = "request_draw/area.rs"]
+mod area;
+use area::Area;
+
 impl DeviceRenderer {
     /// The draw's shell; `None` when it has no target or its scissor is empty.
     pub(super) fn shell(
@@ -52,10 +56,17 @@ impl DeviceRenderer {
         registers: &Registers,
         draw: &Draw,
         memory: &dyn GuestAccess,
+        skip: &mut Outcome,
     ) -> Result<Option<Shell>, Error> {
-        let Some(targets) = targets::targets(registers)? else {
+        let Some(area) = area::select(registers, skip)? else {
             return Ok(None);
         };
+        let Area {
+            targets,
+            viewport,
+            raster,
+            mut scissor,
+        } = area;
         let Targets {
             colors: color_targets,
             depth,
@@ -63,19 +74,6 @@ impl DeviceRenderer {
             depth_test,
             stencil,
         } = targets;
-        let Some(viewport) = pipeline_state::viewport(registers) else {
-            return refuse("a draw before any viewport was set");
-        };
-        let raster = pipeline_state::raster(registers);
-        if raster.polygon_mode != 2 {
-            return refuse(format!("polygon mode {} (not filled)", raster.polygon_mode));
-        }
-        let mut scissor = pipeline_state::scissor(registers);
-        scissor.right = scissor.right.min(extent.width as i32);
-        scissor.bottom = scissor.bottom.min(extent.height as i32);
-        if scissor.right <= scissor.left || scissor.bottom <= scissor.top {
-            return Ok(None);
-        }
         let drawn: Vec<u64> = color_targets
             .iter()
             .map(|(_, target)| target.address)
@@ -176,3 +174,7 @@ impl DeviceRenderer {
         }))
     }
 }
+
+#[cfg(test)]
+#[path = "tests/dispatch_cost_shell.rs"]
+mod dispatch_cost;

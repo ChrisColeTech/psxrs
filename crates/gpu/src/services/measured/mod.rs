@@ -4,6 +4,7 @@
 //! shared totals when it ends, so a line has whole submits only. PS5 submits aren't measured.
 
 pub(crate) mod bind_drains;
+pub(crate) mod dispatch_cost;
 pub(crate) mod draw_path;
 mod kinds;
 mod level;
@@ -61,14 +62,15 @@ fn tracked(note: impl FnOnce(&mut Open)) {
     });
 }
 
-/// What the submits that ended since the last call did, as short lines; none when nothing is
-/// measured.
+/// Progress for finished submits. No lines unless measuring.
 pub fn take_measures() -> Vec<String> {
     match on() {
         true => {
-            let mut lines = std::mem::take(&mut done().0).lines();
+            let totals = std::mem::take(&mut done().0);
+            let mut lines = totals.lines();
             let others = reuse::line().into_iter().chain(bind_drains::line());
             lines.extend(draw_path::line().into_iter().chain(others));
+            dispatch_cost::append(&totals, &mut lines);
             lines
         }
         false => Vec::new(),
@@ -175,12 +177,10 @@ impl Drop for Submit {
     }
 }
 
-/// Measuring is one switch for the whole program, so only the tests holding this turn it on,
-/// one at a time, and each finds only its own submits in the totals.
+/// Serialize tests of process-wide measurement.
 #[cfg(test)]
 static ALONE: Mutex<()> = Mutex::new(());
 
-/// Measuring on, alone, from nothing.
 #[cfg(test)]
 pub(crate) fn measuring_alone() -> MutexGuard<'static, ()> {
     let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
