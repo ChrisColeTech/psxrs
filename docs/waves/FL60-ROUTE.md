@@ -2111,3 +2111,134 @@ None.
 ### Questions
 
 None.
+
+## W-FL60-SOURCE — Windows X9 lift, Dec 13 2026
+
+Plan `95b1e6d8`, route from `866c7342`. One storage-only operation,
+1800 s. Verify E: disk 5 and P: disk 0 NVMe, paths, absence and
+space. Monitor Partition/Diagnostic 1006 on disks 5–8. Read only
+the allocated base and patch trees on E:. Stream into an exclusive
+new sibling on P:, hash every file and independently reread both
+trees. Require stable inventories, sizes, mtimes, hashes, events
+and health before same-volume no-replace rename. Stop on any error;
+no retry. Record provenance and propose isolated relocation only.
+No package, manifest, code, launch or build work.
+
+### Built
+
+**Published** `P:\Games\PS4\DUMPS\inFAMOUS-First-Light` by
+same-parent no-replace rename after all checks. Source
+`E:\Games\PS4\DUMPS\inFAMOUS-First-Light` opened read-only.
+Only `CUSA00575` and `CUSA00575-patch`, no DLC. This external
+storage move by copy is the specific `95b1e6d8` allocation after
+the repeated USB interruptions. Existing packages still name E:.
+Only this report changed in the worktree.
+
+### Tests
+
+Storage verification only. Required exact per-root counts and
+bytes from the ledger, regular single-link files, ordinary
+directories and no reparse components. Checked path uniqueness,
+space and absent destination; created only the missing `DUMPS`
+parent and new exclusive staging subtree. Used 4 MiB streamed
+reads, SHA-256, exclusive `xb` creation, full-write checks and
+per-file flush to disk. Preserved file modification times.
+
+Independent full rereads with newly opened handles on E: and
+staged P: matched every copy-time digest. Checked device, file
+identity, size and mtime before and after reads, including open
+handles. Repeated both inventories before publication, including
+directories; verified names, sizes and file mtimes across trees.
+Checked final identity and inventory after rename and disappearance
+of the staging name. All passed. No code tests or pre-change test.
+
+### Verified
+
+Windows lift storage only, Dec 13 2026 UTC−05. Preflight 77992
+23:23:01: E: disk 5 partition 2 WDC WD40 00FYYZ-01UL1B2 USB;
+P: disk 0 partition 3 KINGSTON SNV2S1000G NVMe. Both NTFS, online
+and healthy. P: free 268873461760 bytes, required 16918219874
+plus 1 GiB margin; 251953205248 free at final health check.
+
+One 1800 s PowerShell gate `49328` → `py -B -u -` 91028 →
+Python 3.12.5 89132, in memory, `PYTHONDONTWRITEBYTECODE=1`.
+23:24:04.764–23:26:38.157, exit 0. Health subprocesses 66744
+and 90888 (`Get-Partition`, `Get-Disk`, `Get-Volume`), mappings
+and health confirmed both times. 191 total CPU samples via
+`GetSystemTimes`, 0.67–9.29%, mean 2.38%.
+
+* Unique sibling `.fl60-source-f1f5d35de3d74e51a4ba3a8f5140039a`
+  under `P:\Games\PS4\DUMPS`. Copy 23:24:06.490–23:26:12.692.
+  E: reread complete 23:26:24.583, P: 23:26:36.442.
+* Baselines Partition/Diagnostic 1006 record 515, System 11901.
+  Records 508–511 reported zero capacity for disks 5–8; 512–515
+  showed their return at 23:20:05. Monitored the latest 1006
+  across **all** disks, requiring it to remain 515, plus new
+  storage warnings/errors (disk, NTFS, stornvme, storahci,
+  UASPStor, volmgr). Background checks at 750 ms intervals plus
+  synchronous gates, abort on monitor or I/O error. 197 checks
+  through publish gate, 198 through postcheck, zero failures.
+* Rechecked parent device and absence immediately before Windows
+  `os.rename` at 23:26:38.024. Postcheck 23:26:38.142. PID
+  90436 at 23:26:47 still saw 515 and no new System records.
+  No retries, overwrite, external script or dump bytes in repo.
+
+| Root | Files | Bytes |
+|---|---:|---:|
+| CUSA00575 | 667 | 12680000076 |
+| CUSA00575-patch | 267 | 4238219798 |
+| Combined | 934 | 16918219874 |
+
+25 directories including both title roots, excluding their parent.
+Fingerprint: sort file paths relative to `inFAMOUS-First-Light`
+by UTF-8 bytes, preserving case, `/` separators, including title
+root. SHA-256 of concatenated `path + NUL + ASCII decimal byte
+size + NUL + raw 32-byte SHA-256` records, no newlines. Path-only
+hash uses just `path + NUL` per file. No directory or timestamp
+fields. Patch subset uses the same paths including its root.
+
+```text
+combined tree  99a9ed00f33a3c6b81af7c1b25d6af5fec5f5ad8fc931e549589665ac476e89a
+combined paths 2c302e05df3386598c86b8b627a33293c9c44c9307ef58c89ae15fc1305d8c21
+patch tree     39fb3e031e8941d9627b0f91eb9c2ce506a4dc4e8a43af540dd224b5c7e33d02
+patch paths    d38ed3e71c1c5459c5f11996726b638cb0f77351907c992ce1a8b7a483858983
+CUSA00575/eboot.bin 155bd094caa24d2581de0c01d961e5847718d4caf120fa1ec8841e5522ae899b
+CUSA00575/sce_sys/param.sfo 5d73b2ef9ce9789ea6147b9eff6ad2aa2c31b89ba18c5a13767bb06727be5513
+CUSA00575/art/cache/world_title.xpps de7c89d193a34e6d64b94c1c7e15762333a52e266204c8511814b883a11a3d04
+CUSA00575-patch/eboot.bin 693dc18504f30ae106bcd33cbb0c1d29a3dbbdb330754ee9dc2194ca6b56e240
+CUSA00575-patch/sce_sys/param.sfo 2a1d8303f6833c3170c5cf4c937652b57278dfa9169c63f84e6251388aeee381
+CUSA00575-patch/art/cache/world_title.xpps 18c64093d5841c39777f471c78f0ad46cdf957b16a0b02d82ba0d5de86244fbb
+```
+
+### Unproven
+
+Rereads may use the OS cache. This establishes byte agreement,
+not physical media reliability, the cause of the USB events, or
+gameplay recovery. No launch, build or system configuration change.
+
+**Proposed next stage only:** under separate allocation re-pin P:
+against the combined fingerprint. Verify the entire post-resolve-11
+inventory `e3d88237…`, cache `caaaaa15…`, pipeline `6dab68cb…` and
+manifest `5997568d…` above. Independently copy that package to
+an absent isolated stage, retaining the advanced cache explicitly.
+Change only the copy's top-level `source` and `patch` drive prefixes
+from E: to P:. Require exact JSON equality after reversing those
+two substitutions, no residual E: path, unchanged host pair, lift
+image and all other files. Re-pin the new manifest and inventory.
+`cli/lift_run.rs` calls `app0::root(&manifest.source)` and
+`cli/lift_run/app0.rs` resolves sibling layers; verify actual
+patch-first, base-second resolution on P: before seeking a run.
+Changing `patch` alone would not relocate the source.
+
+### Slips
+
+The optional base-only summary used a bare `CUSA00575` prefix,
+also matching `CUSA00575-patch`. Its result was the combined hash,
+not a separate base pin. Reported only the combined and patch
+fingerprints. The count checks used the trailing slash and all
+934 individual digest comparisons used exact paths. No second pass
+beyond the authorized gate.
+
+### Questions
+
+None.
