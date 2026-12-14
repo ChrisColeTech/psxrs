@@ -1369,3 +1369,211 @@ None.
 ### Questions
 
 None.
+
+## Court-09 — Windows X9 lift, Dec 13 2026
+
+Plan on `wave-fl60-clock-route` `ae7a8f66`: repeat the supervised
+clock-08 command with label `city-court-09` only (02, 900 s,
+990 s outer). Match 090/183 high courtyard aim beside fire escape.
+Replace the ordinary ascent there with `clean-hold Circle+LUp~28`
+once before +810; aim ack reset +5.5–6.5 s. No continuation.
+Separate `end` after completion and fresh ownership, neutral,
+queue and progress checks by +870; end early on mismatch.
+Check wall, QPC containment, packets, builds, pad and endpoints.
+No motion assumption or score. Only this report changes.
+
+### Built
+
+Existing `fl60-clock` host and harness. No build or relink.
+All Python `py -B`, `PYTHONDONTWRITEBYTECODE=1`. PID 63340
+verified all 19 clock-08 file pins above, both external snapshots
+`d035597d`, stage `bbe67651` (9801 single-link files, 9554 cache
+entries), host pair `b1c73746`, pipelines `0f5936f0`. PID 83256
+checked QPC 10 MHz and 02 (119 MiB, 0%, Chrome 32428/35696).
+No owner game, both 5090s OK/0, active RDP #7 session 1 Default,
+System baseline 11887/11886.
+
+### Tests
+
+Single live Windows lift verification, no code changes or unit gate.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-clock/FirstLight_data `
+  --exe target/packages/fl60-clock/FirstLight.exe --bus 02 --seconds 900 --label city-court-09 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 --env PSXRS_DIAG_GROUP_CLOCK=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+`build/play/20261213-214655-city-court-09` and external
+`D:\Projects\FL60-local\city-court-09`. UTC−05. Supervisor
+71088 thread 73840 → 30548 → 85940 → 86512 → lift 64132.
+Bus 02 confirmed +1.5. PrintWindow 77900 21:47:02.984 player
+86512 HWND 11668062, 1252×676 Sony presents. Early window-use
+events logged as dropped. Title 007→008 frames 2463→2771 before
+Continue. Independent sampler 33476/72112 and operator 82100/87152
+on verified PID with live handle. Each command required recent
+visual, exact queue/ack match, fresh advancing running status,
+neutral host and pad, live wall sampling and no stop.
+
+### Verified
+
+008 Continue, 015–029 four flashlight adjustments, 038 walk,
+045 sprint, 053 green boat rack, 065 back down the lit dock.
+First nine clock-08 presses in order, all with distinct sampled
+active→neutral guest transitions. Dock `Circle+LUp~10` ack +235.02,
+active/neutral reads 234937128/244914683 us. 072–074 aerial
+transition off the dock. No operator input during that transition.
+
+083 courtyard landing, 085 high view, `RLeft~0.46`, then 090–091
+match clock-08 090 and roof-07 183: green fire escape upper left,
+reticle just to its right on dark wall above lit windows, moon
+above, tree right. No eight-second ascent. From status +336.05
+(7186→7188→7191), operator sampled reset 33 +4.398 s, allowing
+for watch poll, both progress checks and pre-shot. One
+`clean-hold Circle+LUp~28`, ack +337.86, exact reply
+`pressed Circle+left stick y 0`. QPC exchange in ns
+[362565984283699,362566014813301].
+
+#### Clock and containment
+
+**Groups 35 and 36 strictly inside.** 37 complete ordered begin/end
+pairs, each with one graphics, renderer and measured line; flip
+deltas match graphics counts. First has no predecessor; 2–37 all
+structural, wall-overlapping and adjacent. `play_group_join.Bridge`
+accepted all footers without corrections and 1178 ordered control
+exchanges. Raw Unix origin intersection 1797216416724371800 ns
+(single point). QPC origin [362229267440898,362229267441402] ns,
+width 504 ns. Implied Unix minus QPC
+[1796854187456930398,1796854187456930902] ns inside independent
+precise wall intersection [1796854187456930200,1796854187456933300]
+ns. 81 + 3587 external observations (startup gap below); 303
+during press through neutral, max successive gap there 95.107 ms.
+
+Reset 33 at rate 330731065500 ns. Reply sample 362566014813200
+QPC ns ±101 ns, or **+6.016306197 to +6.016306903 s** from
+reset. Pre-shot 093 [362564783696999,362565678611301] QPC ns.
+Neutral progress before pre-shot 7193→7196, after 7203→7206.
+Only 105 status controls between press and 094: 103 active
+Circle, left (128,0), right centered, triggers zero, +337.89 to
++365.84 (7206→7396 presents); then neutral +366.12 at 7398,
+still neutral +366.41 at 7401. Maximum successive request gap
+in that sequence 370.863 ms. Release bracket from last active
+request lower through first neutral reply upper
+[362593975180999,362594269866201] ns, width 294.685202 ms.
+Observed duration bounds vs press exchange 27.960368–28.285583 s
+(rounded). Post-shot 094 [362594551295199,362595486469501] ns,
+`complete` +367.34. No capture, queue addition or other control
+during the hold.
+
+Strict QPC limits (ack upper +2 s, release lower −1 s):
+**(362568014813301,362592975180999)** ns. Tested full envelopes
+`since_ns + origin_low` through `measures_after_ns + origin_high`.
+35 starts 2.035100197 s inside; 36 finishes 2.856458797 s
+inside. 34 begins too early and 37 finishes too late.
+
+| ID/trigger | Since → reset (rate ns) | Measures through | Counted flips | Draw packets | DISPATCH_DIRECT | Renderer draws |
+|---|---|---:|---:|---:|---:|---:|
+| 34 flip | 330731065500 → 340782472600 | 340782628300 | 82 | 192119 | 56006 | 251661 |
+| 35 flip | 340782472600 → 350806407100 | 350806568900 | 60 | 224797 | 48763 | 261417 |
+| 36 submit | 350806407100 → 360851118000 | 360851280800 | 68 | 224647 | 42117 | 265109 |
+| 37 flip | 360851118000 → 370873043000 | 370873189900 | 89 | 137440 | 54588 | 192494 |
+
+Interior pair 7238→7298→7366, 128 counted flips, measured
+449444 draw packets and 90880 direct dispatches. Renderer draws
+526526 separately. No mapping to guest IDs.
+
+#### Pad and endpoint
+
+393 logged pad observations; 11 active runs separated by neutral.
+Before clean press, neutral `read_us=337046509`. 29 connected
+`scePadReadState` observations, 0x2000, left 128,0 right 128,128
+triggers 0,0, same `sample_us=337784589`, reads 337872429 through
+365053741 us (Unix ms 1797216753559–1797216780740, largest gap
+1088 ms). Neutral `sample_us=365759406`, read 365812923 us
+(1797216781499 ms), again 366027166. First active to first
+neutral read 27.940494 s. These are sampled guest observations,
+not an exact press duration. Even the last active logged Unix ms
+precedes neutral but is over 3.16 s beyond 36's measures end.
+
+093 confirms courtyard. 094 shows neon against brick looking up,
+095 ordinary watch +373.59 shows character on a narrow ledge
+along the brick wall, lit building opposite. `endpoints.jpg` in
+external folder combines 093–095, last brightened for inspection.
+Evidence supports a changed position, not the path or amount
+of time moving. No continuation input.
+
+#### Builds and close
+
+CSV epoch 1797216416722 ms, 7474 rows, 2225 pipeline builds,
+longest interval 2379.126 ms. **Three late builds**, one each at
+CSV ends 349953.094, 355149.295, 355549.910 ms (pipelines_ms
+46.807, 4.614, 74.575). By elapsed time one in 35 and two in
+36; same split on ordinal slices (7238,7298] and (7298,7366].
+CSV epoch and rate origin differ; do not equate individual row
+boundaries to resets. No interval >500 ms in those slices.
+5368 modules read; 4691 given, 9 missing, 14 kept. 1669 pipelines
+read at boot, 1672 worker builds, zero at draw or waiting.
+552 wave boot builds, only dispatch creation Unix ms 1797216435197
+(0.4 ms, before route). Producer close execution and queue unknown.
+
+Separate `end` last, check +372.56 after 094 with PID live,
+all 11 acks accounted, queue clear, host and guest neutral,
+7455→7457→7460. 95 PNGs; 1065 status replies, largest observed
+gap between changed present counts 2.46 s, no first-miss or 4 s
+trip. Seven cleanup releases +373.89–374.06. Asked to end, quit,
+lift exit 0 checked +376.375, no timer, cleanup errors or faults.
+Presentation detached before DestroyWindow. CPU 37 samples
+11–32%, mean 23.6%. Report children 75340/87932. Supervisor
+exit 0 21:53:23.976, awake restored thread 73840. Owned processes
+gone, later PID reuse checked. Both 5090s OK/0, 02 121 MiB 0%,
+no matching System/Application fault since launch.
+
+88900 verified snapshots and delivery unchanged. Clock host pair,
+image and manifest unchanged. **Cache advanced**: 14 new files,
+only existing change pipelines.bin 73827082→73860955 bytes.
+Post-run SHA-256, 9815 files / 9568 cache:
+
+```text
+clock-inventory 1ace0d40edcacc2b5ffff84239417c321e03930f4cdf44935656f18a87150307
+clock-cache a3679c48c4412ac8941743875391ea0466fe08edeec6d0cdde8de0d0686c39d4
+pipelines.bin 3b6e99072518649df45ed9d505274b92b7bc92655dbb01cd35c807906f0ce1c1
+player.out.txt 4586f78435aafbcc17b923cf3de5c65acc1f14972d6d03eb3cef0e3179e85240
+steps.jsonl 7037176e7a1976226644a326afa6823ad2cd79d574624836bc812b3fdbcdc6af
+frames.csv 650247705a495c7b54db3142ee02ddd8e32821eb0ca3e7eadc64f317bc656b05
+commands.txt a7e75c1e079255baa24fd9a03b6ee9b57c8a704cce790cef30679d94eef003b1
+result.json fe2a50fefafa57a0f0145e90d34646621edd725792466afaf091540067b5f02b
+run.json 552703c3c72bf5a4c4f1868f96349c06d1c6415e7e9b5356494f588bdaef5002
+pids.log efe921e73b6b22300dcb8456e52535cb1da00a66f6db3c673d93fefa856a341c
+owned.png 013574b9d1501d12d947b24ea2f5f3dd90a21fb2a2a4e9e744d2b5ac8b6de28f
+checks.log 1893ea9074ab03b2ceb470b57c6495c2f5f20f714807500b02d9bb1743796faa
+wall.log 43b88d38aedcae1152d5ce7dce7ab82f2a409de0d9025cae0e2c69ddbdc170e0
+wall2.log 552a74560e53ef737190239adaeb547162e0112be260d104d976acb9e9a938f7
+choices.log 1450e59e659fc47dc6047a2e88e1d62920d1a514d72c541ba30967e3dd4c7945
+083-watch.png 021d9b1121ddf34c9a20be7799b2634a7ab2d131785502598646add21981cbc5
+085-watch.png 81c73c8375a564f82f54ea1a6a5a0b89b6b5cf94624474b7741468c71a066782
+091-watch.png 5a5cb84aea78fe3b9b2d94b000e97e0c593f9fd55695d211c45d66a5c260b675
+093-clean_before.png bcf6ab395737dd8552a33fe70974cc2a7ef29ae018c910cffb118f296bfb2a71
+094-clean_after.png 73d6e8f64903584b30a43d2e56c358285a385bb7b4c9d7f8de832e42f2c10633
+095-watch.png 2aa1bd51d1fe00d20de022d115e3ddcdf1ab76bafb55c189eb601bf9af75e5c4
+```
+
+### Unproven
+
+Continuous movement or pad state between observations, distance,
+guest flip identity and workload equivalence. No score. Grant spent.
+Any future comparison must account for the changed cache.
+
+### Slips
+
+External observer 86288/83092 exited 1 (`StopIteration` reading
+steps before the started record). 26.221 s gap from `wall.log`
+to `wall2.log` at startup. Independent sampling resumed before
+any input; no gap of that kind during hold. Harness wall anchors,
+strict supervision and PID logging continued. One launch only.
+
+### Questions
+
+None.
