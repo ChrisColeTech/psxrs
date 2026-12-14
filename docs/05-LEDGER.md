@@ -20,6 +20,32 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`8d95b2d5` producer-title-01 closed normally, 85300/6348 gone. Lead
+verified SHA `77a5937e`, 704 bindings, 307 unique prior-copy joins,
+208 adjacent stores and exact run 181 b6 writers 24/25/47/48 for
+run 182 b1 reads. First recorded pair stale at close, not a loss trace.
+No cause established. Retained agent `psxrs-fl60-save` at `8d95b2d5`
+owns one **unscored** warm bus 02 city scout, 900 s / 990 s outer:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-producers/FirstLight_data `
+  --exe target/packages/fl60-producers/FirstLight.exe --bus 02 --seconds 900 --label city-bench-04 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Require producer-title-01 post pins `343299a0` and `240f06df`, previous
+assets and evidence intact. Same desktop, owner exclusion, GPU health,
+awake, strict first missed status / 4 s presentation guard, tracked
+supervisor/harness/player/lift, PrintWindow and cleanup. Require fresh
+advancing status, correct live PID, no pending/late commands and visual
+confirmation before each timed input. Compare actual warm-02 landmarks
+and builds. Scout beyond bench only under confirmed control. No save
+menu, retry, build, relink or 04. Preserve latest trace on failure.
+
 Studio `0b96a5cf` from `76f134b6`: 118/117 ordered pass matches on
 retained maps. Per-draw capture breaks grouping. CPU-only translation
 capture scope: `renderer/modules.rs` module/link only (keep Windows
