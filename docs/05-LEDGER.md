@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio reject-01 preliminary map: **zero** exact 2+2+8 anywhere,
+24 ten-only 2+8 in the armed P window vs 33 lazy-01 twelve proxies.
+Reported 223 intact tens leave 36 short and 144 long subject rows
+plus 10 controls to classify. Neighbor multiplicities 4+5 vs 5+6
+and 031–033 perspectives differ. Third right-stick pulse sampled
+twice vs once is not proof of lost input. Requested historical
+cross-check and prospective visual veto; retain schedule and exact
+twelve. Origin macos FF green `78ac6072`, asked Studio to verify
+local SHA due to conflicting earlier reports.
+
 `560c9116` reviewed including shell gate order, nested sent and
 early-return scopes; lead repeated 14/14. W-FL60-RESOLVE-COST Windows
 lift retained `psxrs-fl60-save` agent. One unscored bus 02 diagnostic
