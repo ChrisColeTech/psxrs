@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `24125db3` protocol → `4be254a9` pulse review **indeterminate**.
+Lead recomputed 24 reported fits: max sampled competitor gap 1.3603%
+vs required >10%; best A/B errors ≥16.099/8.379, above twice even
+the largest neutral errors. All 12 sampled neutral writes precede
+the host brackets by ≥0.512 s at displayed precision; this does not
+identify simulation ticks. No pulse adjustment. Retire edge fits.
+Last offline check: bracket explicit tutorial transitions through
+030; if inconclusive close route analysis and reassess cost of
+exact-pass acquisition vs measured alternatives. No live grant.
+
 Studio `d8aef497` neutral review: 008 cinematic, 009–012 flashlight
 prompt. R/O rail (0,0), W/L (−4,−1) vs R009; each pair includes
 one twelve-positive and one negative history. Lead checked Host→Png
