@@ -20,6 +20,15 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `7784d7ee` typed CPU fixtures: real wrapper checks are separate
+from synthetic translation regeneration. Windows verified modules.rs
+auto-merges; docs/14 only conflict. Additional CPU-only scope reserved:
+renderer/{draw_trace,module_key}.rs, platform/render/{recorder_map,
+tests/recorder_map}.rs for ticket initialization, pre-clone limits,
+successful in-window job completion and lossless seal. Require combined
+staging cap including transient allocations and writer verification.
+No live grant. `macos` fast-forwarded to CI-green `518be6a3`.
+
 `8d95b2d5` producer-title-01 closed normally, 85300/6348 gone. Lead
 verified SHA `77a5937e`, 704 bindings, 307 unique prior-copy joins,
 208 adjacent stores and exact run 181 b6 writers 24/25/47/48 for
