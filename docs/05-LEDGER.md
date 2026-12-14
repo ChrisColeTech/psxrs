@@ -20,6 +20,20 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Windows `ce0b4c21`/`322f2c18` recorder-cost pushed from isolated
+`560c9116`. Lead reviewed queue lock/snapshot, observed drain,
+send publication and caller slices. Matched both stdout hashes,
+summed 7913 passed / 45 ignored; repeated `cargo test --locked -p
+gpu --lib recorder_cost --quiet` PID 85948 (1200 s), 15/15.
+Both diagnostic switches require 1. Queue progress alone cannot
+certify publication. Joined drains can include unknown ns; report
+both unmatched and unknown before estimating any exposure.
+
+Independent W-FL60-RECORDER-COST-AUDIT Windows X9 lift read-only
+in `psxrs-fl60-groups-audit` `wave-fl60-recorder-cost-audit`
+from `f14056ee`. Check semantics, timing and live-readiness limits
+before any allocation. No player, build or device grant.
+
 Studio `ea27d2b3` reviewed. Movement text first readable 023
 Reject/Witness/Lazy and 019 Observed; all show it at 030 before
 first sampled LUp by 419–433 ms from the upper capture bracket.
