@@ -79,6 +79,9 @@ impl Call {
             if matches!(part, Part::Before) {
                 self.row.before.invalid += 1;
             }
+            if matches!(part, Part::Resolve) {
+                self.row.resolve.invalid += 1;
+            }
         }
     }
 }

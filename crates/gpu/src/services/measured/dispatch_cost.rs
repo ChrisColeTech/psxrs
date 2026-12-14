@@ -1,8 +1,10 @@
 //! Packet returns in the same completed submits as the legacy timers. No borrowing across
 //! execution: even a recursively entered direct packet gets its own stack-local parent.
 pub(crate) mod before;
+pub(crate) mod resolve;
 mod rows;
 mod scopes;
+pub(crate) mod shell;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -47,6 +49,7 @@ struct Returns {
 
 #[derive(Debug, Default)]
 pub(super) struct Group {
+    shells: shell::Counts,
     packets: [Returns; OPCODES.len()],
     rows: BTreeMap<Key, Row>,
     named: usize,
@@ -70,6 +73,7 @@ pub(super) fn submit_totals() -> Totals {
 
 impl Group {
     pub(super) fn merge(&mut self, other: &Self) {
+        self.shells.merge(&other.shells);
         for (mine, next) in self.packets.iter_mut().zip(&other.packets) {
             mine.ok += next.ok;
             mine.error += next.error;

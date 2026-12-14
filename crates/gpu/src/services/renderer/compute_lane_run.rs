@@ -1,10 +1,5 @@
-//! One lane-path dispatch on the device (docs/waves/W1c.md §1, docs/waves/L1-GFX7.md H1-H4):
-//! its inputs resolved by `DispatchModule::lane_inputs` with no dispatch proofs, then recorded
-//! by the wave runner with the dispatches before it and not waited for
-//! (`platform/wave_lane.rs`): its buffers bound in place in imported guest memory or copied by
-//! the device, its images as the draws bind them (`compute_lane_images.rs`). The descriptors
-//! are read by the CPU, waiting where in-flight writes may land (`platform/wave_flight.rs`).
-//! Wait for guest image stores before write-back; otherwise retain views until retirement.
+//! Lane dispatch (W1c, L1-GFX7): CPU descriptor reads respect in-flight writes. Record
+//! asynchronously; wait for image stores before write-back, else retain views to retirement.
 
 use std::time::Duration;
 
@@ -22,28 +17,26 @@ use super::compute_lane_labels::land_reached;
 use super::compute_store_orders::lane_orders;
 use super::wave_texels::TexelCache;
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::resolve::{self, Step};
 use crate::services::measured::dispatch_cost::{Part, scope};
 use crate::services::platform::{LaneDispatch, RenderDevice, WaveRunner};
 
 /// One dispatch of a lane module.
 pub(crate) struct LaneRun<'a> {
     pub module: &'a DispatchModule,
-    /// Names the module's pipeline across dispatches.
     pub key: u64,
     pub user: &'a [u32],
     pub groups: [u32; 3],
     /// The guest's GDS, for a module that uses it; the group memory, for a cut one.
     pub gds: Option<vk::Buffer>,
     pub group: Option<vk::Buffer>,
-    /// What the module was compiled for.
     pub compiled: &'a LaneFor,
 }
 
 /// How a lane dispatch went, when the device had no fault.
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Lane {
-    /// It ran: buffers bound in place, buffers copied, images; and the device's time when it
-    /// was waited for.
+    /// Device time only when waited for.
     Ran {
         direct: u32,
         copied: u32,
@@ -65,6 +58,7 @@ pub(crate) fn run_lane(
     before: super::live_reads::Before<'_>,
 ) -> Result<Lane, Error> {
     let _resolve = scope(Part::Resolve);
+    let mut probe = resolve::Lane::start();
     let module = run.module;
     let formats = match untyped_formats(module, run.user, guest) {
         Ok(formats) => formats,
@@ -81,16 +75,17 @@ pub(crate) fn run_lane(
         guest.read(address, &mut bytes).ok()?;
         Some(u32::from_le_bytes(bytes))
     };
-    // A formatted store through a V# in a table: compiled for the words found there.
+    probe.next(Step::Stores);
     let stores = match module.store_formats(run.user, &mut read) {
         Ok(stores) => stores,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
+    probe.next(Step::Buffers);
     let bindings = match module.buffer_memory(run.user, &mut read) {
         Ok(bindings) => bindings,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
-    // Its constant loads proven in range (`known_dwords`): compiled for what is known.
+    probe.next(Step::Lengths);
     let lengths = known_dwords(module, &bindings);
     let held = run.compiled;
     let compiled = (&held.formats, &held.tables, &held.stores, &held.lengths);
@@ -116,10 +111,12 @@ pub(crate) fn run_lane(
         bindings: &bindings,
         others: &others,
     };
+    probe.next(Step::Inputs);
     let inputs = match module.lane_inputs(&dispatch, &mut read) {
         Ok(inputs) => inputs,
         Err(error) => return Ok(Lane::Refused(error.to_string())),
     };
+    probe.next(Step::Ranges);
     let numbers = texel_numbers(module, &inputs);
     let orders = lane_orders(module, &inputs, device.as_deref())?;
     // And for the samplers that force sRGB decoding (`degamma.rs`).
@@ -145,7 +142,9 @@ pub(crate) fn run_lane(
     };
     let stored = lane_stores(module, &ranges, gds.is_some());
     let plain = inputs.images.is_empty() && inputs.samplers.is_empty() && stored.is_some();
+    probe.next(Step::Land);
     land_reached((&ranges, plain), guest, runner)?;
+    drop(probe);
     let lane = LaneDispatch {
         key: run.key,
         spirv: inputs.spirv,

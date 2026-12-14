@@ -4,6 +4,7 @@
 
 use super::{Entry, Ordered};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::resolve;
 
 /// The dword at an address in queue order.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -69,7 +70,7 @@ impl Ordered<'_> {
         }
         for (serial, address, words, done) in found {
             // Its batch is on the queue before the caller's work is sent.
-            if done.is_some_and(|done| done.sent().is_err()) {
+            if done.is_some_and(|done| resolve::sent(|| done.sent()).is_err()) {
                 return false;
             }
             let places = [address, address + 4];
