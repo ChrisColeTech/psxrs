@@ -20,6 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `83682afc` compile-only pass reviewed. Native arm64
+`387a7f29` (verified parent of report-only `633787a9`), check,
+test --no-run and Clippy exited 0. Dep-info and nm confirm Mac
+device consumer inclusion. No Mac execution. Port CI queued,
+run 49220138258. Origin macos FF green `924d41e9`→`59bbb2fc`.
+
+W-FL60-RECORDER-COST X9 Windows lift, retained implementer in
+`psxrs-fl60-save` `wave-fl60-recorder-cost` from `560c9116`
+(NVMe-13 instrumentation ancestry, separate from reach). CPU only.
+Implement opt-in recorder wait attribution per `d5787273`, preserve
+queue/failure semantics. Serial 1200 s each cargo test --locked
+-p gpu --lib recorder_cost, dispatch_cost, command_thread, recorder,
+full GPU CPU suite, fmt, GPU all-target Clippy -D warnings and CLI
+style. No live grant. Report coverage and unobservable intervals.
+
 Windows lift `wave-fl60-reach-port` code `387a7f29`, report
 `633787a9` pushed. Lead reviewed typed selector, entry-owned plan,
 current binding caps, both variant checks and Mac-only consumer.
