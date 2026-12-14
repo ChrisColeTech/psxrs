@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `536afcaf` reviewed; scripts/docs only since `6a98409e`
+release PID 79695. One M2 Ultra lift `flmac-pass-preload-01` after
+docs/14 allocation, from `psxrs-flmac-pass`:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/flmac_pass.py
+--granted-m2-ultra-lift --host-sha256
+d0c3174acf647b55b0b74a574e622a5f1a73984aa7f7d4f28fcce3502299b52f`.
+Exclusive logs, observer on, lazy override absent. Prior-poll successful
+terminal phase plus normal preload, queue and progress required at 001.
+720 s ceiling / 20 s close / ≤210 s post-player only. Same ownership,
+movement, veto, publication, quarantine, lock and restoration gates.
+Stop first blocker. No retries, timing or replay.
+
 Studio `6a98409e`: reviewed new-child EIO recovery, pinned BSD
 identity before argv, parent revalidation and final classification
 within shared 40 ms. Studio reports two 88/88 CPU gates, eight
