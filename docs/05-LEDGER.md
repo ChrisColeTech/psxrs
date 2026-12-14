@@ -20,6 +20,19 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `536afcaf` preload-01 closed **failed** 001, 1/136, no
+tickets. Studio reports 70,920,416 B, lazy_env=false, Create 119375 ns
+with no Created through 23 supervisor samples (~22.24 s pending),
+26 raw including shutdown. Pending phase includes scheduling; no
+evidence of reaching writer/merge or identifying internal driver cost.
+Wrapper/supervisor 79873/79874 and harness 79905 exit 1, player 79906
+exit 0 G40 true. BSD query errno 3 without independent absence proof,
+sticky after 12.85 ms; tracker/worker order rejected. Recovery 79948
+and recheck 79981 report ESRCH, groups clear, original 33322475 /
+`638a9299` / `cfacb28a` restored and lock gone. CPU-only exit-window
+fixtures and isolated lazy-cache proposal requested. No live grant,
+driver change or global override. First-use cost remains unmeasured.
+
 `ae7a8f66` clock-08 closed 384.4 s exit 0, no deadline or cleanup
 errors. Lead independently checked `c6cccdc1`, 38 groups, 1254 ordered
 controls, QPC offset width 404 ns. Compared `ascent.jpg`/`match.jpg`:
