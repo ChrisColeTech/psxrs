@@ -20,6 +20,22 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Windows lift `wave-fl60-reach-port` code `387a7f29`, report
+`633787a9` pushed. Lead reviewed typed selector, entry-owned plan,
+current binding caps, both variant checks and Mac-only consumer.
+Matched all three log hashes and summed 8551 passed / 45 ignored.
+Repeated `cargo test --locked -p gpu --lib fresh_switch_processes
+-- --nocapture` (1200 s, wrapper 85796, VulkanSDK 1.3.268.0 spirv-val).
+72336/62948/80172 unset/0/invalid scanned 4; 91120 exact 1 used
+4 plans. All standalone scan, fingerprint `1f3f9a845a4f8a95`,
+32 selections / 57 visits. CPU only, no live parity or FPS result.
+
+Studio CPU-only cross-check assigned at detached
+`387a7f299a98bef044e1a9936699ad5cc3a81a8d`: serial 1200 s each
+GPU crate all-target check, `cargo test --locked -p gpu --lib
+--no-run` and all-target Clippy with warnings denied. Require
+Mac-only device fixture compilation. Await Studio and CI before merge.
+
 Studio design `3eaef000` reviewed against executor operation, shell,
 stages and draw_record_live/observe. The declared u64 pixel hash
 first exists after successful program resolution. Target/scissor
