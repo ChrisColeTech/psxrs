@@ -20,6 +20,24 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`47c10dda` roof-07 closed 2/2, 742.7 s, exit 0, no deadline
+attempts or cleanup errors. Lead checked geometry 188–205, raw
+`c55ff421`, replies +690.765–716.422, independently counted 171
+completed CSV rows, one build, maximum 373.482 ms. Vented roof to
+Science Center curb via `Circle+LUp~28`, NOT the pipe/plaza route.
+No frame IDs, captures inside, no score. Preserve `fl60-delivery`
+host `b3e9164d`, stage 9801 `cb670f96`, cache 9554 `efe9fb57`,
+pipeline `0f5936f0`. No live grants. Studio recovery `8940a37e`:
+harness exit code and transient workers unknown. Require pre-001
+load and queue proof before reconsidering launch.
+
+W-FL60-GROUP-CLOCK: retained Windows agent `psxrs-fl60-save`,
+`wave-fl60-group-clock` from `747da775`, X9 lift CPU only. Opt-in
+rate reset, flip and renderer snapshot bounds for workload admission.
+One heavy gate at a time, 1200 s each: `cargo test --locked -p cli`,
+`cargo fmt -p cli --check`, `cargo clippy --locked -p cli --all-targets
+-- -D warnings`. No package, device, game or speed grant.
+
 Studio baseline `108a69d8` spent at startup (supervisor 75308 exit 1,
 harness 75339 interrupted, player 75340 exit 0, G40 true, 1/136,
 zero tickets). Studio reports all known PIDs absent, both groups empty,
