@@ -1595,3 +1595,310 @@ reset +5.5–6.5 s; separate safe end by +870. No retry or save input.
 Check every complete group, DONE census and exclusive cost equations,
 renderer and settle separately; require QPC containment for interior
 claims. Verify exit, health and pins. No speed or continuous travel claim.
+
+### Built
+
+**Dock divergence. No courtyard, no clean hold, no interior groups.**
+One Windows X9 lift launch. The first nine commands matched court-09;
+after the ninth, the character was still beside the covered boat.
+Withheld the camera turn and hold. Explicit early end, player and
+harness exit 0. Grant spent. The census and cost accounting reconcile
+in all 24 complete groups, but they describe a mixture of startup,
+title, tutorial and dock work, not a repeat of court-09 groups 35/36.
+
+Plan `7439aca9` on `d42f711f`. No code changes. Worktree
+`D:\Projects\psxrs-fl60-save`, Dec 13 2026 UTC−05. Clean switch to
+`wave-fl60-dispatch-cost` at `9f2571a6` for build through relink.
+All Python `py -B`, `PYTHONDONTWRITEBYTECODE=1`.
+
+```powershell
+cargo build --release -p cli --locked --target-dir target/source-pinned-host
+target/source-pinned-host/release/psxrs-build.exe relink --outdir target/packages/fl60-cost -o FirstLight --machine
+```
+
+* Build 79528→88360 22:29:54–22:30:26, CPU 7→4%, 1800 s, exit 0.
+  87632/83532/85876 verified all court-09 post pins above, including
+  18 evidence files, 9815-file clock inventory, 9568 cache entries
+  and pipelines.bin. Inventory SHA-256 over default Python JSON of
+  sorted (stage-relative POSIX path, lowercase SHA-256) pairs; cache
+  uses those same paths. Pipeline size on disk 73,861,011 bytes;
+  court-09's size prose differs by 56 bytes but its full hash matches.
+* 79312→85596 22:31:18–24 copied `fl60-clock` into absent `fl60-cost`
+  and verified equal per-file sizes and digests, regular single-link
+  independent files, no reparse points. Relink 87960→86688
+  22:31:31–36, CPU 0→5%, 900 s, exit 0, `@result ok`, lift image
+  unchanged/not linked. 90144 checked **only** `FirstLight.exe`,
+  `FirstLight_data/psxrs-lift-run.exe` and manifest `hashes.runner`
+  changed. Clean return to `wave-fl60-dispatch-route` at plan.
+
+```text
+release and host pair 3735320b4ec05ddac71863f27e7662de51021c14f6ebdfa63d288d3886a85c6a
+manifest 2d32269d781479f2efd4e17f708a2a63416d6d9d19e734900bfa2b4c622bca7f
+lift-image f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560
+cost-pre c72a7463779709b49969275d4c77665745de433727218e5fa7e826f4987c2f22
+```
+
+### Tests
+
+`py -B -m unittest discover -s scripts` 90720→13604 22:32:04–37,
+CPU 12→3%, 1200 s, **268 passed**, exit 0. Existing harness suite
+including snapshot isolation, first-miss and presentation guard,
+clock bridge and clean-hold rejection. No new code or pre-change
+test failure. One diagnostic run under `7993442b`:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-cost/FirstLight_data `
+  --exe target/packages/fl60-cost/FirstLight.exe --bus 02 --seconds 900 --label city-cost-10 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 --env PSXRS_DIAG_GROUP_CLOCK=1 `
+  --env PSXRS_DIAG_DISPATCH_COST=1 --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+35908/63560/90556 checked Default input desktop, 10 MHz QPC, host
+probe strings including v1, both snapshots (`incoming-d035597d`
+and `windows-restore-01/game`), both complete stages, scenario,
+02 ownership and no player. RDP #7 session 1 active, both 5090s
+OK/0, System baseline 11887/11886. No owner game. Two immediate
+02 checks at launch: Chrome 32428/35696 only, 124 MiB, 0%.
+Harness verified a fresh isolated restore; normal measured progress
+1 and all four probes in `run.json`. No save action.
+
+### Verified
+
+`build/play/20261213-223536-city-cost-10`, supporting logs under
+`target/city-cost-10`. Outer 87928 (990 s) → 91128 → 71056
+(wall sampler, operator and PID tracking in-process) → 91056 →
+71972 → player 89316 → lift 68208. Report Python observed 79228.
+Start 22:35:36.262, bus 02 confirmed by log and nvidia-smi +1.5.
+Scoped awake thread 62768. PID-verified PrintWindow +7.152 from
+supervisor start, HWND 29427444, 1252×676, Sony presents. Early
+window-use events dropped. Operator waited for the started record,
+checked ancestry, executable and live process handle, inspected
+captures, required exact prior queue and replies, neutral pad and
+host, three advancing running statuses, live wall sampler, no stop.
+
+#### Route and boundary
+
+Ack times are harness seconds. Guest columns are first sampled
+active and following neutral `read_us`, not exact edges. 262 pad
+observations, connected, nine distinct active runs.
+
+| Inspected before | Timed press | Ack | Active → neutral |
+|---|---|---:|---|
+| 003 Continue | Cross~0.18 | 40.98 | 40943361→41128728 |
+| 010 Georgetown flashlight | RLeft~0.20 | 58.02 | 57965154→58177568 |
+| 014 light high left | RUp~0.20 | 66.53 | 66490372→66688669 |
+| 019 left | RLeft~0.24 | 75.14 | 75080505→75314646 |
+| 024 high | RUp~0.16 | 85.66 | 85638119→85776634 |
+| 033 move prompt | LUp~12 | 109.31 | 109303854→121397423 |
+| 042 sprint prompt | Circle+L0.04/1~14 | 137.83 | 137824480→151775942 |
+| 050 green rack | Circle+L0.45/1~5 | 164.14 | 164143047→169141539 |
+| 062 lit dock after reset | Circle+LUp~10 | 213.02 | 212971627→223042102 |
+
+047–048 past shed; 053–057 rack and healing warning, 058 fade,
+059–062 back at dock. `comparison.jpg` pairs prior 065–068/070/073
+with current 063–066/068/073. **Pre-press state not identical:**
+current 064 and automatic 065 already show intense light, 065 the
+healing warning, whereas prior 067 had an officer ahead and red
+edges. Current 068–069 still on dock, 070–073 standing beside the
+boat, no aerial transition. 074 last watch. No recovery input.
+
+Ninth QPC exchange [365362693709899,365362724546601] ns. Ten
+active guest observations (0x2000, left 128,0, right centered,
+triggers zero, sample_us 212955724), last read 222066096.
+Ordinary captures 066–069 inside this press. Group 22 envelope
+[365361085778798,365371127559902] ns starts **before** the press.
+No clean command or clean status event, no eligible comparison.
+
+CSV epoch 1797219338290 ms, 5172 rows including first empty interval,
+2235 builds. Longest interval 2196.315 ms at startup. In the
+nominal 10 s after the ninth QPC reply mapped to Unix time, **74
+interval ends vs court-09's 92**; max 2130.082 vs 238.393 ms.
+Current row ending 218374.771 ms: 10 builds, pipelines_ms 4.144;
+prior window zero builds. Distinct wave log: ten dispatch creations
+at Unix ms 1797219554639–1797219556565, durations summing 1937.2 ms.
+Don't add those to CSV or command times. Group 22 prepare 2039.9835
+ms, **1948.2267 ms in Lane overflow**, so the individual program
+attribution is lost there. Time overlap is a lead, not cause.
+No equivalence of CSV ends, guest IDs, resets or input duration.
+
+#### Clock and accounting checks
+
+91108/67212: `play_group_join.Bridge` accepted 24 sequential footers
+without corrections. 2–24 structural, wall-overlapping and adjacent.
+757 ordered control exchanges. Unix origin 1797219338295605500 ns;
+QPC origin [365150838674598,365150838675102] ns. Implied Unix−QPC
+[1796854187456930398,1796854187456930902] within independent precise
+wall intersection [1796854187456930300,1796854187456932300] ns.
+3330 samples from before launch through exit, max gap 103.531 ms.
+
+90584 checked **every** complete begin/end pair, ids 1–24, one
+graphics/renderer/measured times/timers/v1 header/total per group,
+six ordered opcodes, 1205 detail rows. Flip deltas equal graphics
+counts. `sample=all`, no missing group, outside-OPEN swaps all zero.
+Per group, measured submits match v1; attempts = ok including skips
++ errors. Three legacy draw attempts reproduce timed draw count;
+direct attempts reproduce legacy dispatch count and path returns.
+Zero skips bounded by ok, indirect only. Every row and total:
+own = eleven exclusive parts + residual, invalid 0. All fields
+sum from distinct path/program rows to total, including overflow;
+≤64 named pairs per group, spill packets match header. Own ns
+equals header exactly. Settle count matches timer, nested count
+and ns within settle totals. Dispatch and settle within 0.05 ms
+of printed timers; timer sum and submit decomposition within
+0.05 ms per rounded term. 81280 checked group 22 and take offsets.
+
+All complete groups only; tail after #24 excluded. D = timed three,
+I = DRAW_INDIRECT, X = DRAW_INDEX_INDIRECT, Z = skipped subset,
+Δ = renderer draws − (D+I+X−Z), N = direct dispatches, O = overflow
+packets. No errors. Times ms rounded; settle separate.
+
+|ID|Flips|DONE|D|I|X|Z|Renderer|Δ|N|O|Own|Settle|Residual|
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+|1|318|637|641|0|0|0|642|1|0|0|0|0|0|
+|2|257|513|37508|176|0|1|37066|-617|8125|0|3107.284|42.792|3.397|
+|3|515|1030|199634|1025|0|4|197050|-3605|46144|0|3489.671|0|17.960|
+|4|587|1174|226598|1161|0|1|223670|-4088|52244|0|3253.631|0.017|20.094|
+|5|245|504|257696|203|1340|3|258337|-899|32855|0|2892.879|113.684|13.057|
+|6|330|688|464626|329|2614|0|464405|-3164|61396|0|3734.221|0.032|24.793|
+|7|296|627|490940|293|2645|1|491509|-2368|54001|0|3484.991|0.051|23.797|
+|8|277|583|544414|262|2609|2|545067|-2216|46341|0|3012.975|0.030|22.886|
+|9|280|598|542375|277|2685|1|543096|-2240|45114|0|3078.035|0.055|22.685|
+|10|203|438|559253|203|2583|1|560414|-1624|43582|0|2853.213|0.065|20.427|
+|11|178|393|566796|178|2546|0|568110|-1410|43513|0|2613.109|0.086|19.936|
+|12|170|374|557045|170|2501|0|558526|-1190|38711|0|2324.198|0.104|18.845|
+|13|165|375|568845|163|2699|1|570519|-1187|40711|0|2409.131|0.122|18.435|
+|14|137|437|486661|137|4628|0|490407|-1019|39404|1716|2980.837|539.072|16.792|
+|15|79|650|313583|79|11668|0|324845|-485|42443|5926|3051.373|1572.968|17.267|
+|16|103|746|389282|103|18112|0|406879|-618|48809|1269|2667.606|735.295|21.869|
+|17|98|958|373528|101|21672|3|394624|-674|49587|5297|2793.712|1075.754|22.360|
+|18|103|924|362536|189|21676|94|383649|-658|50361|11183|2478.502|1145.375|21.834|
+|19|171|731|457529|125|8458|0|465107|-1005|48868|2678|2434.686|284.857|18.575|
+|20|162|851|404436|191|11807|83|416010|-341|51974|6338|2334.747|637.096|18.290|
+|21|151|815|528975|167|11967|16|539369|-1724|57059|10449|2835.124|429.428|21.588|
+|22|83|712|304153|166|10999|83|314628|-607|43445|3381|3916.849|1673.647|15.784|
+|23|92|843|348040|184|15875|92|363455|-552|47086|10719|2321.008|1444.631|19.567|
+|24|101|846|381268|143|18799|42|399560|-608|51953|2976|2653.429|866.480|21.876|
+
+5101 counted flips; 16447 DONE submits. Graphics submits coincidentally
+sum to 16447 but differ in ten groups (graphics−DONE −5 to +4).
+DRAW_INDEX_2 8970657, DRAW_INDEX_OFFSET_2 0, DRAW_INDEX_AUTO 395705:
+D 9366362. I 6025 incl. 428 zero skips, X 177883 incl. 0 skips.
+9549842 successful non-skip packets vs 9516944 independent renderer
+draws. **R−D +150582 becomes Δ −32898**, not equality. Different
+take boundaries and packet vs recording semantics; do not backfill
+court-09 or assign this difference to one cause.
+
+#### Exclusive command-thread elapsed time
+
+Summed displayed submitting 218276.7 ms: timers 120307.9, phases
+96913.8, tracking 953.0, untimed 101.9 (rounding). Direct 1043726
+ok, zero errors, short bodies or zero dimensions. Lane 1035427
+(66408.6306 ms), Wave 8299 (312.5800 ms); no unknown/missing,
+Checked or NoStores. 437 Again, 1044379 lane records, 562050 direct
+and 8267812 copied-or-kept binding placements, not bytes or copies.
+
+| Exclusive part | ns |
+|---|---:|
+| resolve | 23774932300 |
+| before | 19284285200 |
+| record | 10810114400 |
+| prepare | 5711017900 |
+| setup | 3044988100 |
+| images | 2099961900 |
+| program | 1177168300 |
+| device | 198846800 |
+| send | 124947500 |
+| flight_lock | 52833600 |
+| checked_run | 0 |
+| residual | 442114600 |
+| **own** | **66721210600** |
+
+Residual 0.663%. **Separate** 4426 wave settles 10561642800 ns,
+of which 1993 / 66278600 ns nested in direct packets, already out
+of own. Never add nested context twice. Overflow in groups 14–24:
+Lane 60143 / 7541352900 ns, Wave 1789 / 31366400 ns. Combined
+61932 packets (5.93%), 7572719300 ns (11.35% of own). Costs retained,
+hashes lost. Named Lane observations across takes, not full rankings:
+
+* `00000000a2fcc356` 4302 returns, 16978.2789 ms own, 13870.2893
+  before. `00000000a8b68717` 4302, 4477.0526 own, 3603.1998 before.
+  `live_reads::before_dispatch` checks unsent reads and can send and
+  wait for recorder submission. This is not isolated blocking time.
+* `00000000cfe61c5c` 3947, 7700.6641 own, 7519.3859 resolve.
+  `000000005b1e2375` 396201, 9260.0875 own, 4214.5250 resolve and
+  3327.0794 record. Resolve includes descriptor, guest memory and
+  range work; record includes copy commands, not their GPU execution.
+
+#### Close and preservation
+
+Last append separate `end` at status +247.98, live handle, nine
+acks, clear queue, neutral host and guest, 5161→5163→5166.
+74 capture PNGs, 667 statuses; max changed-present reply gap
+3.8971479 s (4891→4908, +217.55 to +221.45). No first-miss or
+four-second trip. Seven cleanup releases +248.25–248.42. Asked to
+end, quit, exit 0 checked +250.640, steps 2/2, no deadline, cleanup
+error or fault. Presentation detached before DestroyWindow.
+Producer close execution and queue unknown. CPU 25 samples 11–30%,
+mean 24.56%. Supervisor exit 0 22:39:55.954, awake restored same
+thread. 81460 confirmed owned exit; both 5090s OK/0, bus 02
+118 MiB 0%, same Chrome only; no matching System/Application events
+since launch. PID log is a sampled parent census: exclude 77636
+`vctip` started 22:17:51, before launch (reused parent PID 79184).
+Three other matching numbers started after exit. No PID kills.
+
+89900/87876: both private snapshots, staged marker and save bytes
+unchanged. `fl60-clock` **identical** (all 9815 files). Cost noncache
+unchanged. 5377 modules read, 3645 given, 0 not found, 20 kept;
+1672 pipelines read and built on workers, none at draw or waiting;
+552 wave boot builds, 11 at dispatch including early 0.4 ms.
+20 new module bins, no removals, only existing change pipelines.bin
+73861011→74246777 bytes. Cost post 9835 files, 9588 cache. SHA-256:
+
+```text
+cost-post 04ac79deb47319ee0099418727023af1d9a4c3b4ac27d7382f5edf61b6744dea
+cost-cache 446ccf0cd9748b68f5fb21d1c5837db02196085a3f6d03946cdf5bcc63e7ddab
+pipelines.bin 4357c33870236563570d5c77e6dc736721570428a2d4405006b54be00bdead97
+player.out.txt f7962e02d62bc7119e6d6130dfeffb569b9fa2f7345eb9573a5a5445d84be714
+steps.jsonl d93a61101e6751f6a01e74b3e2f446fe6407b45dbd028059278f31d21ed41b50
+frames.csv 0edfbca5188f5da4649891af9997f7f66dcba75d2cab4a820b092a7f443ee8a5
+commands.txt f622ce1afb546b38ff69db8f194564fe522ff795a3bb4bff7ff588b8b3e9662c
+result.json 1b6474bb7dc6a7a407b50da6426130c33e62e8e44121df3837b5cf4245b080a3
+run.json 6411798e3965ef50c84558f0558a3c509b9dcf9912e73488e734e6e73aadbab6
+pids.log c0703a858b5223bb1fbad0e1965f907c2b304ebe06a859a4847604ec704455a9
+owned.png d2571ce99488ed3857561a2fd8873b72c408bb4ca467a083e4dd6e4a4a741781
+wall.log 0bb39f92304cbff3e7886374e941409389686f6c1a141e55be4a7a87ca873c9d
+checks.log cf1f17d011c550193bede5a07d00664cea993b6b0ba6013ff7d5bd41c1926425
+comparison.jpg 1bd2596783fd59c915d801efc6d89d3733acc734b31c7d5b05dc02f2858e8fd4
+validated.json e276e7ce9c132f1d4635baf1f1a4c2a37d4364f90381673f6b7bb1fd1c07c2cc
+003-watch.png f4de2e289b13bb72c4f3d80a77bd4df6ee8eca3c8cff1ac789614961d1f88523
+050-watch.png 16cc796432470850e512ea6aeb24d208a9b07a0c03dcbf209f2b9c72d28bdfd3
+062-watch.png 0f1a0e34b23f91a5f3f6f8933e70d408b9bc6bc9efaf6a7f1f30f9cd08a62c2b
+064-watch.png 4d0399f431b3ba9f5937780f1d086cc78b95ce8e2479ce85e6fc566317228622
+065-before.png f4060b78c79adf85114ea93aa3d35ec04353904930876dd7184682d29ebee20f
+070-watch.png f2d915d0b2b20a1418aac4b44cc1c5d59b0bcb670d48dd6bade24f2bd6154276
+073-watch.png 8315c493c6f67ee00359f11932d9ba0c582aeeca1f41cda373988237bb125d9f
+074-watch.png 134f0dd7fb4d803097e5d77078db729fea9d2381e980eccb314ce69ddd68e6a7
+```
+
+### Unproven
+
+No courtyard containment, continuous movement, guest flip identity,
+speed, counter equivalence, overhead or recoverable fraction. Next
+offline: trace the renderer eligibility boundary and separate unsent
+checks from recorder submission in the two high-before programs.
+Any new route requires a new grant and explicit choice of cache;
+the cost stage advanced. No retry.
+
+### Slips
+
+The sampled PID log included one unrelated older process through
+parent PID reuse, identified and excluded above. No action on it.
+No code edits. Diagnostic evidence kept under the worktree's ignored
+target and build trees per the worktree-only brief.
+
+### Questions
+
+None.
