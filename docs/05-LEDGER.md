@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Cross-host handoff: Studio confirms both `macos` refs at CI-green
+`8a591c6c`. `flmac-pass` `87fe166b` / `d233f9e5` reviewed: outer
+parent retains supervisor handle, records original identities, PID,
+signed exit or exception and independent postcheck in separate fsynced
+records. A wait exception is not exit. Require PID/group clearance,
+lock absence and verified original seed before accepting restoration.
+If retained, recheck immutable pins only, reconcile independently and
+repeat postcheck after restoration. Never relaunch to fill evidence.
+No Studio live grant until combined exit review and full suite.
+
 `d42f711f` court-09 closed success, exit 0 +376.375, no timer or
 cleanup errors. Lead verified `4586f784`, 093–095 and QPC bridge,
 37 groups, only 35/36 interior: 60/68 counted flips, 224797/224647
