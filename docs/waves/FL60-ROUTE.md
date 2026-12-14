@@ -1919,3 +1919,195 @@ Only at matched 093 one clean hold before +810 targeting reset
 Preserve stages and evidence. Check every complete DONE group, all
 three levels, shell vs renderer and early vs later named costs.
 No score or continuous-motion inference.
+
+### Built
+
+**Blocked before input.** The one `city-resolve-11` launch failed
+during startup on `sceKernelPread` (Windows error 21, device not
+ready). Strict supervision sent quit. Player exit 0, harness exit 1,
+0/2 steps. Grant spent. One complete startup group, **no direct
+dispatches** in it. No route sample or retry.
+
+Windows X9 lift, Dec 13 2026 UTC−05, `D:\Projects\psxrs-fl60-save`.
+Plan `b097a20a` on `2e14ab3a`, clean switch to `wave-fl60-resolve-cost`
+`560c9116` for build and relink, clean return to
+`wave-fl60-resolve-route` at plan for harness and run. No code changes.
+`PYTHONDONTWRITEBYTECODE=1`, Python via `py -B`. Serial gates:
+
+```powershell
+cargo build --release -p cli --locked --target-dir target/source-pinned-host
+target/source-pinned-host/release/psxrs-build.exe relink --outdir target/packages/fl60-resolve -o FirstLight --machine
+```
+
+* Build 85016→51332 23:12:33–13:04, CPU 0→4%, 1800 s, exit 0.
+* 90532→86748 23:13:25–33 verified all 20 cost-10 evidence pins
+  above and post-cost-10 `fl60-cost` inventory, cache and pipeline
+  against the full SHA-256s above (`04ac79de`, `446ccf0c`, `4357c338`).
+  Copied to absent `fl60-resolve`. Compared all 9835 sizes and hashes,
+  including 9588 cache files; independent single links, no reparse
+  points. Inventory convention as in city-cost-10.
+* Relink 83432→89876 23:13:43–48, CPU 1→4%, 900 s, exit 0,
+  `@result ok`. 49236 verified only `FirstLight.exe`, staged
+  `psxrs-lift-run.exe` and manifest `hashes.runner` changed; both
+  hosts match the release. Lift image unchanged. SHA-256:
+
+```text
+release and host pair 448086cbc68b47b398ec0ed7b8d3b4857a30942db4701b6d94a14d9ae206e761
+manifest 5997568d209dcc1ce144ab88a81dc496ad1bbbb87e48c4d055f3c291f9405685
+lift-image f3bb72d892ba70e38f847d5122d24c1a48b864b998fa646f427659750889c560
+resolve-pre 881e6117668ffde78d6c4e9fc50f838da09d1b0057023b5598dbbf0cd126953a
+```
+
+### Tests
+
+`py -B -m unittest discover -s scripts` 82088→63800 23:14:13–45,
+CPU 4→2%, 1200 s, **268 passed**, exit 0. Existing snapshot,
+supervision, clock, clean hold and cleanup tests; no new tests or
+pre-change failure. Sole live allocation `bc8ae04a`:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-resolve/FirstLight_data `
+  --exe target/packages/fl60-resolve/FirstLight.exe --bus 02 --seconds 900 --label city-resolve-11 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 --env PSXRS_DIAG_GROUP_CLOCK=1 `
+  --env PSXRS_DIAG_DISPATCH_COST=1 --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+### Verified
+
+Run `build/play/20261213-231643-city-resolve-11`; supporting logs,
+reference sheet, inventories and owned capture `target/city-resolve-11`.
+85988 (precheck, exited before PID reuse), 78680, 85696 and 81220:
+both snapshots verified, three complete inventories checked, all
+four switches and output prefixes present, QPC 10 MHz. Active RDP
+#7 session 1 Default desktop, both 5090s OK/0, System 11889/11888.
+No player or owner game. Two further immediate bus 02 looks:
+Chrome 32428/35696 only, 141 MiB, 0%. `run.json` records isolated
+verified copy, lift, normal progress, four probes and bus 02.
+
+Outer 72448 (990 s) → 71056 → 88480 (awake thread 66484, wall and
+PID tracking) → 86124 → 90216 → player 85988 → lift 88652.
+Report child 76836. Outer 23:16:43.097–23:17:05.959, exit 1.
+Both started records identify the same player, checked by path,
+ancestry and live handle. Bus confirmed by log and nvidia-smi +1.44.
+Inspected PID-owned PrintWindow +7.110 supervisor seconds, HWND
+11798420, 1252×676, Sony presents. CPU 6% and 15% at +0.16/+10.42.
+All 16 pad records connected and neutral. **No operator command**,
+not even `end`: stopped during initial wait before watch. No save
+input, rack, ninth cue, courtyard, hold or subsequent append.
+
+#### First failure and storage evidence
+
+`player.out.txt:246`: libkernel `+r3rMFwItV4`, thread 3, caller
+`0x14831d2d6`, `sceKernelPread file: The device is not ready. (os error 21)`.
+`game/lift-run.log:3` and `game/run.log:95` corroborate the same
+stop. `crates/os/src/startup_file_io.rs` maps `source.read_at`
+failure to this `file` error. The failing descriptor, path and
+offset are not printed. Earlier thread 3 closed file 7, then at
+lift 17681 ms opened `/app0/art/cache/world_title.xpps` with result
+`0x80020002` (not found; cost-10 got 7). That failed open did
+**not** supply a descriptor for the subsequent failing read.
+
+Read-only checks 89612/77776/70732/78084/77712. This manifest
+names **E:** for both base and patch. Windows Partition/Diagnostic
+event 1006 records 500–503 at 23:17:01.786–787, roughly +17.8 s
+from spawn, report **zero capacity and zero partitions** on disks
+5–8 sharing a USB parent. Records 504–507 at 23:17:11.261–320,
+after exit, show capacity and two partitions each again. Disk 5
+returned with 4000787030016 bytes. Postcheck E: disk 5 partition 2,
+online; NTFS 98 record 11892 E: healthy 23:17:12.861. Disk 6
+(postcheck K:) duplicate identifier warning 11890 and 14 ClassPnP
+507 non-ReadWrite failures were also **after** exit. Both E: roots,
+eboots and `art/cache/world_title.xpps` visible afterward (base
+24005328, patch 24021504 bytes). Strong evidence of a coincident
+storage interruption; exact failed file and physical cause unknown.
+Saved event XML locally for 23:16:40–23:17:20.
+
+Front stopped +20.33, control quit +20.38, harness +20.44
+`safety stop: lift import failed; quit: quitting`. Presentation
+detached before DestroyWindow; player exit checked +21.625.
+No timer fire, forced attempt or deadline error. `result.json`
+correctly failed, cleanup lists the supervision fault, report
+complete. Awake restored on thread 66484. PID 42336 found all
+sampled owned PIDs gone; both 5090s OK/0, bus 02 141 MiB 0%,
+same Chrome only. No GPU reset evidence.
+
+#### Complete group only
+
+68648/82660: `play_group_join.Bridge` accepted footer 1 and 73
+ordered status exchanges. Largest changed-present reply gap
+2.9904474 s (414→419), last accepted 446. No missed status or
+four-second trip. 291 precise wall observations from before launch
+through exit, max successive gap 93.9855 ms. QPC origin
+[367617656474198,367617656474802] ns; Unix origin
+[1797221805113405100,1797221805113405200] ns. Implied Unix−QPC
+[1796854187456930298,1796854187456931002] inside independent
+[1796854187456930200,1796854187456933300] ns. No adjacent pair.
+
+Group 1 submit trigger through 10028150500 rate ns, 319 flips,
+319 renderer presents. 639 DONE submits vs 641 graphics submits.
+8259.6 ms submitting vs timers 7847.6 + phases 409.5 + tracking
+0.7 + untimed 1.7 ms; individual timer sum 7847.7 ms, consistent
+within printed precision. `sample=all`, no missing submit data.
+Six opcodes: only DRAW_INDEX_AUTO nonzero, 643 OK = legacy draws.
+Zero skips, errors and outside swaps. DONE shell entered 643 =
+accepted 643 = successful handoffs 643; local, both scissor exits,
+no target, all errors and outside swaps zero. Independent renderer
+644 draws, **R−accepted = +1**, not a same-cut identity.
+
+Direct count, legacy own, settles and overflow packets all zero.
+No detail rows at any level. All 24 cost, 15 before and 20 resolve
+total fields excluding version zero, including invalid, residual
+and nested context: empty sums match both parent joins, all count
+identities and all three time partitions **only trivially**.
+No observations for `cfe61c5c`, `5b1e2375`, `a2fcc356` or `a8b68717`.
+No later group. Do not bill the tail to group 1: 447 CSV rows
+including first blank interval; close log 562 wave boot builds,
+4 given to a dispatch, none made at dispatch. Producer close
+execution and queue unknown.
+
+#### Preservation
+
+77384 verified both private snapshots, disposable marker and all
+three save files unchanged. `fl60-clock` and `fl60-cost` identical
+to preflight. Resolve added 11 module files; no removals, only
+existing change `pipelines.bin` 74246777→74280502 bytes on disk.
+9846 files, 9599 cache. Evidence SHA-256:
+
+```text
+resolve-post e3d882370f297984dd08af5facddf458f44d492cafdf742d82919c76a1c39252
+resolve-cache caaaaa15d0d98c450ab4be04445a84fcb8a463d51fa7e0eb3db8b94d6da48ab7
+pipelines.bin 6dab68cb91defc794050fce561e203cc474b4267253e45369cc86f73f34f9a6c
+player.out.txt 9f4183bc6639088eedca5595cd7d21ec2904bb988682284c4a564c93a3b1998f
+result.json 9ba61327f81245c7d0ebc8a20df790d232f439f74ac70d3dedb04ab9b1ce5fbe
+run.json ef1aa0485d612a24ca28d95ce568edac5a9f1c2dac0fa95d5b41038695f06095
+steps.jsonl 59173c13c2456a28b49dd8645971b5a67a3e8e8003e6984ab3e4531106dbc347
+frames.csv bf1e2f47b2fee295977190e888f64eec567f5a01301d82e9870724949d027c23
+lift-run.log 93802b0ae37e8260174d639d673f2eb3fa72bad198871397c60f2ffcb21f8e7c
+run.log 4a9dd6fc829ec456a7fbceaf2601a4b80bcc3527916f54295f96e18635ac8158
+report.json 27ad3a350e5e5380e43461591e3dffa35208cd4343eafbe5a47d474c168549c0
+wall.log d2a1f98da9b954b0460f5824bac5a038553201c449252f9a195dec68ac386b63
+checks.log 89946e5d4bbc7944afcfe1afd5f4b066eb8ac78f21001db44eb99fd1c06c74d1
+pids.log a287d24e71a4894149d3491a6f1816d2d7673e501888f8491f556dbc239c79d5
+owned.png 52866349431f89d2d2e7ffa49896cfaf47f4bd2bea0e5778a110418c1d62f1bc
+outer.log de277497cd892febb01de63e5a6525832ed0914610c92a9b57eb258ce23d8385
+stdout.log d7330fa99a058437a7b748e0544caf66cfd40dbe4694e371f2387bddabb2ad20
+storage-events.log b6491503679d6dbfaa660f2fe788b0d58d24bd28f956f7a1531b86a22d31eee1
+```
+
+### Unproven
+
+Nonempty live cost attribution, early/later comparison and route
+equivalence remain open. Check stability of the manifest's actual
+source volume and re-pin the chosen cache before any new grant.
+No score.
+
+### Slips
+
+None.
+
+### Questions
+
+None.
