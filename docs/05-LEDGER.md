@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio design `3eaef000` reviewed against executor operation, shell,
+stages and draw_record_live/observe. The declared u64 pixel hash
+first exists after successful program resolution. Target/scissor
+and indirect zero skips have unknown identity. `loaded` observes
+CONTROL after both links, before handoff; pre/post is selected at
+observation by watcher state, not external arm or stage start.
+Before adding a sidecar, check retained Reject/Witness sample
+completeness and error paths, then Lazy→Reject code/config drift.
+No exact flip join or guest omission inferred. Design only.
+
 Studio `19e7be1b` four-run audit reviewed. Witness 202 intact
 plus 47 fragmented tens account for all 498 S and 1992 L draws;
 Reject 223+18 account for 482 S/1928 L. Both have ten late C,
