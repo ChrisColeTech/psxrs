@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`00060628` integrated reviewed CI-green `3d11aebd` including clock
+and hold; staged crates/scripts matched tested tip. No performance
+admission. Studio `f8558828` evidence confirms lower bounds 22.243421542
+and 25.251192834 s (`lo_ns` minus Create). `314f8210` lazy proposal:
+all four GPU stage sites omit specialization info; nonempty driver
+variant map copy ownership unresolved. CPU-only supervisor wiring
+and owned benign child mapping rehearsal approved. Require player-only
+intent, actual environment header, mapped executable identity and
+first-use costs. No activation or live grant yet.
+
 Studio `536afcaf` preload-01 closed **failed** 001, 1/136, no
 tickets. Studio reports 70,920,416 B, lazy_env=false, Create 119375 ns
 with no Created through 23 supervisor samples (~22.24 s pending),
