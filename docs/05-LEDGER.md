@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Preliminary Studio POST-ENCODE handoff, report pending. Original
+cuts have 1412 R1 and 1496 O uniquely matched buffers respectively
+(1023/1054 selected holes). Studio reports Instruments commit-time
+matching submission start + duration and Active start − latency.
+Recomputed R1 1.131138 + 4.665571 = 5.796709 ms/flip (80.49%
+post-commit); O 1.252874 + 4.433045 = 5.685919 (77.97% post).
+Same-event derivations may share the source. Commit does not prove
+eligibility, scheduling or a recoverable wait; pre-commit is not
+necessarily a CPU stall. No queue change.
+
 Windows `ce0b4c21`/`322f2c18` recorder-cost pushed from isolated
 `560c9116`. Lead reviewed queue lock/snapshot, observed drain,
 send publication and caller slices. Matched both stdout hashes,
