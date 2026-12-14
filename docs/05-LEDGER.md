@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `36b074ad` / `eded4e25` reviewed. `PSXRS_DIAG_PRELOAD=1`
+observer (off) logs scalar phases from detached reader; neither a
+pending sample nor silence proves completion. Lead checked writer
+ownership, terminal paths and lazy environment parsing. Studio reports
+8556 GPU CPU passes / 43 ignored, 62 supervisor tests passed. Known
+child pending 57.155 ms then ESRCH and reporting exercised; installed
+Python supports kqueue, 50 ms polling is fallback. Two earlier bare
+launch fixtures rejected new-child argv EIO. Test-only readiness
+barrier does not prove normal launch. Require CPU-only unsynchronized
+exec-race rehearsal with birth/UID/parent pinned before EIO, no
+provisional ownership or signals. No live or release grant.
+
 Studio `0dc0b8c4` independent audit reviewed against loader and
 MoltenVK lazy patch. All four ready introductions loaded in 135–250
 ms with one pre-shot dispatch build; three unready had 21/21/23.
