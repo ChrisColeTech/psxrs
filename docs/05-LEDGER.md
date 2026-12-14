@@ -20,6 +20,46 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `0b96a5cf` from `76f134b6`: 118/117 ordered pass matches on
+retained maps. Per-draw capture breaks grouping. CPU-only translation
+capture scope: `renderer/modules.rs` module/link only (keep Windows
+Kind, source_traces, configured Draw/Fetch), request_draw.rs, request.rs
+StageTrace, platform/render/recorder_map_events.rs and draw_record
+siblings, constants and fixtures. Require typed final binary round trip
+and unique tickets through E and successful job. No live grant. Translation
+alone cannot verify output parity. Integration candidate `93437d8c`
+keeps `PSXRS_DIAG_DRAW_REPLAY` for .drec and uses `PSXRS_DIAG_DRAW_SHADOW`
+for cache checks. `macos` advanced to green `94c79906`.
+
+W-FL60-PRODUCER-TRACE `1e705a7d` pinned CPU gates passed; lead repeated
+seven fixtures and checked count-before-observe and pre-send sealing.
+Single supervised Windows lift title check, **45 s total** / 135 s outer,
+bus 02 only. Retained agent `psxrs-fl60-save`, clean `1e705a7d`:
+`cargo build --release -p cli --locked --target-dir target/source-pinned-host`
+(1800 s). Verify `868e52f1` replay after pins (7938 files `62850a82`,
+7691 bins `240f06df`, pipeline `969f537f`). Independent copy only to
+absent `target/packages/fl60-producers`. `target/source-pinned-host/release/psxrs-build.exe
+relink --outdir target/packages/fl60-producers -o FirstLight --machine`
+(900 s). Require identical lift image, generated files, runner and
+cache pins, new host pair verified. Clean switch to `wave-fl60-source-live`
+`868e52f1` for existing harness only.
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-producers/FirstLight_data `
+  --exe target/packages/fl60-producers/FirstLight.exe --bus 02 --seconds 45 --label producer-title-01 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+Same bench-03 desktop, owner exclusion, awake, first missed status /
+4 s presentation guard, owned supervisor/harness/player/lift PID log,
+PrintWindow, cleanup, GPU health and post-event checks. No operator
+input or retries. Preserve all earlier evidence. Check 68+4 identity,
+complete output, ordered placements and uncertainties; no timing claim.
+
 `868e52f1` offline producers closed. Lead recomputed 207 scratch rows,
 47 copy-to-kept and 77 kept-to-kept intersections, all exact read-only;
 23 kept reads without visible origins, all run 1312. Do not assume the
