@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio baseline `108a69d8` spent at startup (supervisor 75308 exit 1,
+harness 75339 interrupted, player 75340 exit 0, G40 true, 1/136,
+zero tickets). Studio reports all known PIDs absent, both groups empty,
+original APFS inode/tree/wrapper restored and lock released manually.
+Lead confirmed `job.rs` calls `setpgid(0,0)`; harness-group membership
+alone cannot establish player ownership or exit. CPU-only supervisor
+rehearsal required for framework argv transition, child discovery,
+both groups and interrupted cleanup. No repeat grant. Windows deadline
+fix `67b46e9b` passed CI, separate from this Mac supervisor issue.
+
 Studio coordination: `flmac-pass` supervisor `108a69d8` reviewed, no
 crate/Cargo delta from `bbeadad7` release. One M2 Ultra lift translation
 baseline authorized after docs/14 allocation, not a speed or replay run.
