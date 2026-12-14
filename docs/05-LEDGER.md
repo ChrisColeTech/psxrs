@@ -20,6 +20,16 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `7b858aab` reviewed: map `3cce4a1b` 175180223 B, 118 matching
+spans / 33 clipped proxies, zero certified. First recorder CONTROL
+535859 ready arm+33.315 ms leaves just 8.315 ms after 25 ms padding;
+producer creation and watcher visibility unknown. A linked-cache hit
+still passes `live::routing` before lookup. TERM followed SIGINT by
+5.010 s, just 4.287 s after player absence: exception cleanup used
+5/2/2 rather than normal report budget. No evidence of report hang.
+CPU-only first-reject/writer diagnostics and separately bounded
+post-ESRCH reporting tests approved. Strict failure remains latched.
+
 Studio `0436cad4` lazy-01 closed strict failure. Reported mapped
 driver and lazy_env=true, Create 24.137458 ms, queue 1046 ms, 001
 passed. One observed run, not causal speed or rendering equivalence.
