@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Predeclare Studio offline discriminator before any later run: ≥1
+whole exact P/CCSSLLLLLLLL/E strictly within (external arm−1 s, arm)
+using full clock bounds padded 25 ms each end predicts recurrence
+of that shape in the subsequent admission window, not ticket success.
+Separate ambiguous edges, inadequate coverage and loss from negatives.
+First subsequent CONTROL counts even if too early. Historical fitting
+only: reported proxy R1/counts/observed 3/0/7, actual lazy/reject
+10/0. Observed ready +20.083 ms already fails 25 ms margin. Counts
+absence limited to its window. Offline fixtures approved, no runtime
+change, new gate, delayed arm, retry or device allocation.
+
 Studio corrected stale status: clean local `18feea6e` → `78ac6072`,
 matches origin. Reject-01 leftovers reconcile: 223 intact tens plus
 10×(S|SL8) and 8×(S|S|L8) = 482 short, 1928 long; ten standalone
