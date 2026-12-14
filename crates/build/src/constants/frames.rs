@@ -2,6 +2,10 @@
 
 /// The switch: the CSV file the rows are written to (`PSXRS_LIFT_FRAMES=<path>`).
 pub const ENV: &str = "PSXRS_LIFT_FRAMES";
+/// Opt in alongside lift progress. Group times are nanoseconds from rate initialization.
+pub const GROUP_CLOCK: &str = "PSXRS_DIAG_GROUP_CLOCK";
+pub const GROUP_BEGIN: &str = "lift progress group begin:";
+pub const GROUP_END: &str = "lift progress group end:";
 /// The file's first line names the wall-clock time of `end_ms` 0, in Unix milliseconds, so a
 /// harness can align rows with its own clock; the second, the columns of every row.
 pub const START: &str = "#start_unix_ms=";
