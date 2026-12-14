@@ -20,6 +20,19 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `728f06ea` closes the `f45dc674` digest check. All eight
+reconstructed digests match 12 Mac groups; lead rehashed eight
+Windows groups and verified full inverse 249/263/B digests against
+`FLMAC-CONTROL-OFFLINE.md`. From published channel ticks and S
+offsets, first reported post-arm loaded CONTROL was 10.071941 s
+(Reject) / 9.954843 s (Witness) beyond cutoff at the low endpoint,
+before binding and recording. First D ready follows by 6.019792 /
+5.957375 ms at equal offset, not a request join. Missing `pre=`
+is not an explicit zero. Defer sidecar. `6a98409e..80decc18`
+adds a pre-arm clock read on initialized shells; impact unknown.
+Studio to compare retained neutral 008–012 at equivalent tutorial
+progression before stick inputs. No schedule change or new run.
+
 Cross-host follow-up to `f987d2d9`: compared actual Windows sets,
 not just counts. Court13=Cost10=NVMe13 (249), Cost11=NVMe15 (263),
 Court16=Cost13=NVMe17 (B, 268). First measured CONTROL groups
