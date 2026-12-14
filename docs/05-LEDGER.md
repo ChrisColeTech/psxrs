@@ -20,6 +20,24 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`560c9116` reviewed including shell gate order, nested sent and
+early-return scopes; lead repeated 14/14. W-FL60-RESOLVE-COST Windows
+lift retained `psxrs-fl60-save` agent. One unscored bus 02 diagnostic
+`city-resolve-11`, same serial build (1800 s), relink (900 s), scripts
+(1200 s), exact command, environment, PID scope and 900/990 s limits
+as city-cost-10 below with these substitutions:
+host `560c9116`, source for independent stage copy **post-cost-10**
+`fl60-cost` (full `2e14ab3a` pins `04ac79de`, `446ccf0c`, `4357c338`);
+absent `target/packages/fl60-resolve` as relink destination and both
+launch paths. Harness `wave-fl60-resolve-route` from `2e14ab3a`.
+Keep both prior stages. Require active desktop, owner exclusion,
+scoped awake, PID/health, early PrintWindow, wall and strict status
+guards. Apply `4176e0f2` rack and pre-nine veto before appending;
+end early on mismatch. Only if visually matched proceed to court-09
+093 for one clean hold under same deadlines. No retries. Validate
+all three cost partitions and shell census on complete groups;
+separate early and later workloads. No speed comparison.
+
 Studio reject-01 closed failed, preliminary handoff. First complete
 claim 204 Expired, zero tickets. First observed post-arm CONTROL
 begin 362531864292 minus seen 350594026333 = 11.937837959 s vs
