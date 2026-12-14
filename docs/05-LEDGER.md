@@ -20,6 +20,21 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`145c817b` nvme-12 closed prelaunch. Lead checked `74642b78`
+manifest inversion, `52b42d34` log, app0::root and folder_layers.
+Source probe correctly returned CUSA00575 and [patch,base].
+Extra standalone patch probe rejected absent icon0.png, expected
+for this overlay: only base is probed standalone by lift. No repair.
+W-FL60-SOURCE new one-shot Windows lift bus 02 `city-nvme-13`,
+retained `psxrs-fl60-save` `wave-fl60-resolve-route` at `145c817b`.
+Re-pin unchanged `fl60-nvme` inventory `39e3a3ed`, manifest, P: tree
+and save. Source-only `package::probe(manifest.source)` and
+`layers(manifest.source)==[patch,base]` read-only 1200 s preflight.
+Then exact `9f32c03d` launch changing only label to `city-nvme-13`,
+900/990 s outer, same owned PID scope, watchdog, route, end and
+accounting gates. No build of player, relink, edits to package,
+retry, bus 04 or score.
+
 Reviewed `340a237f` tracker fixtures and `c3e53096` offline witness.
 Windows lead ran exact Git blobs via `py -B -` in memory, 7/7
 `test_flmac_witness` passed. Studio retrospective pre/post counts
