@@ -20,6 +20,35 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+W-FL60-DISPATCH-COST Windows lift: reviewed and pushed `9f2571a6`,
+lead repeated 6/6. Retained `psxrs-fl60-save` agent, one diagnostic
+bus 02 allocation `city-cost-10`. From clean `9f2571a6` run `cargo
+build --release -p cli --locked --target-dir target/source-pinned-host`
+(1800 s). Verify full court-09 post pins `d42f711f` (inventory
+`1ace0d40`, cache `a3679c48`, pipeline `3b6e9907`); independently copy
+`fl60-clock` to absent `target/packages/fl60-cost`, verify, then
+`target/source-pinned-host/release/psxrs-build.exe relink --outdir
+target/packages/fl60-cost -o FirstLight --machine` (900 s). Only host
+pair and manifest may change. Switch clean to `wave-fl60-dispatch-route`
+`d42f711f`, `py -B -m unittest discover -s scripts` (1200 s).
+`PYTHONDONTWRITEBYTECODE=1` throughout; `PSXRS_FL60_SUPERVISE=1` for:
+
+```powershell
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-cost/FirstLight_data `
+  --exe target/packages/fl60-cost/FirstLight.exe --bus 02 --seconds 900 --label city-cost-10 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 --env PSXRS_DIAG_GROUP_CLOCK=1 `
+  --env PSXRS_DIAG_DISPATCH_COST=1 --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+990 s outer, only owned harness/player and observer descendants logged
+by PID. Same court-09 precautions and deadlines below, match 093,
+one `clean-hold Circle+LUp~28` then end. No retry. Validate DONE,
+all opcode and cost identities, residuals, overflow and independent
+renderer differences. No score. Preserve original stage for control.
+Studio `e0f8f418` reviewed, 149/149 twice reported, post-ESRCH
+report allowance only; awaiting first-rejection evidence. No Mac run.
+
 Studio `7b858aab` reviewed: map `3cce4a1b` 175180223 B, 118 matching
 spans / 33 clipped proxies, zero certified. First recorder CONTROL
 535859 ready arm+33.315 ms leaves just 8.315 ms after 25 ms padding;
