@@ -20,6 +20,18 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+`17f6251a` city-bench-04 grant closed. Lead verified SHA `0b909398`,
+zero dispatch creates +496.61–747.19, 718.029 ms max interval, then
+six builds totaling 1542.6 ms in a 1768.456 ms gap. Different route;
+no matched timing. Grounded courtyard, alley exit 139 and sidewalk 207;
+police reset and wall obstruction. No qualified leg. Harness 1 despite
+quit acknowledgement, DestroyWindow true and player 0. Preserve failure.
+W-FL60-WATCH-CLOSE: retained agent `psxrs-fl60-save` switched to
+`wave-fl60-watch-close` from `8bdf337f`, CPU-only. Reproduce deadline
+race and clarify kill attempt vs observed exit, preserve forced failure
+and hard deadlines. `py -B -m unittest discover -s scripts -p
+'test_play_*.py'` with PYTHONDONTWRITEBYTECODE=1, 180 s. No live grant.
+
 Studio `7784d7ee` typed CPU fixtures: real wrapper checks are separate
 from synthetic translation regeneration. Windows verified modules.rs
 auto-merges; docs/14 only conflict. Additional CPU-only scope reserved:
