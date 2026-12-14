@@ -390,3 +390,215 @@ save files/marker verified. Prior 7/10 listed evidence hashes and
 Next boundary: correlate the preserved fence and queue tail with the
 Windows watchdog report before a separately granted title-screen check.
 No evidence yet that warming changed the bench outcome.
+
+## Bench-04 renewal from `8d95b2d5`
+
+Plan: one unscored supervised Windows lift `city-bench-04` on 02,
+900 s / 990 s outer using producer-title staging and pinned restore.
+Check live PID, advancing status, neutral controls, clear queue and
+inspect captures before each timed input. Match warm-02 landmarks;
+require grounded Evade the Police before city scouting. Compare bench
+builds and gaps, seek sustained visible travel, exclude script, reset,
+obstruction and idle holds. Preserve loss trace if any. Report only.
+
+### Built
+
+Existing `8d95b2d5` watch and `1e705a7d` producer host. One Windows
+lift launch from `D:\Projects\psxrs-fl60-save`, Dec 13 UTC−05:
+
+```powershell
+$env:PYTHONDONTWRITEBYTECODE='1'
+$env:PSXRS_FL60_SUPERVISE='1'
+py -B scripts/play.py fl60-restore-probe --source target/packages/fl60-producers/FirstLight_data `
+  --exe target/packages/fl60-producers/FirstLight.exe --bus 02 --seconds 900 --label city-bench-04 `
+  --env PSXRS_DIAG_PAD_READS=1 --env PSXRS_DIAG_PRODUCERS=1 `
+  --save-snapshot D:\Projects\FL60-local\windows-restore-01\game `
+  --snapshot-sha256 d035597d9535ba88841567397d4a378cfb133fb86a9c3867cd0f39b7820cd5c2
+```
+
+`build/play/20261213-192908-city-bench-04`; supervisor and owned
+capture under `D:\Projects\FL60-local\city-bench-04`. Precheck 78184:
+original/replay/staging inventories `1097b3ce`/`62850a82`/`343299a0`,
+7691 warmed entries `240f06df`, pipeline `969f537f`, host pair and
+release `c947ef57`, both snapshots and prior 7/10/7/10 evidence pins
+with 105/207/1/4 PNGs verified. Active RDP #7 session 1 Default,
+both 5090s OK/0. No residual game or owner game; Chrome 32428/35696
+on 02. Supervisor 82988 thread 85996 → py 85172 → Python 83300 →
+FirstLight 83552 → lift 14124. Log and nvidia-smi confirmed +1.4.
+PrintWindow 66712, HWND 9177706 PID 83552, 1252×676: yellow Continue.
+
+### Tests
+
+No implementation change. Compared warm-02 captures to this watch;
+times as above, press ack then guest active → neutral. Single-line
+operator submissions, matching executable PID, recent advancing
+accepted presents, neutral effective input and previous acks checked.
+
+| Input | Ack | Guest pair | Evidence |
+|---|---:|---|---|
+| Cross~0.18 |41.25|41.196→41.380|001 owned Continue, 012–013 flashlight|
+| RLeft~0.20 |84.84|84.795→84.970|020–021 light high left|
+| RUp~0.20 |104.70|104.643→104.929|025–026 still left|
+| RLeft~0.24 |123.08|123.039→123.287|035 high|
+| RUp~0.16 |146.47|146.402→146.599|041–044 officer, move|
+| LUp~12 |172.30|172.216→184.246|047–054 past booth to Circle prompt|
+| Circle+LUp~12 |212.73|212.681→224.777|058–066 through shed lane, stopped at water by green rack|
+| Circle+LUp~10 |276.00|275.923→285.984|070 restored light, 074–075 black again, 076–081 shed wall and reset; reject|
+| Circle+LUp~10 |319.30|319.255→329.333|082 restored, 086 light, 087–090 right past boxes, 091 aerial +331.30|
+
+Exclude 091–102: 092 across water, street, Salmon Lake, Space Needle,
+descent; 102 +387.73 objective with neon. **103 +392.69 grounded
+Evade the Police** between planters, 104 searchlight, matching
+warm-02 171–173. No city input until this confirmation.
+
+| Input | Ack | Guest pair | Evidence |
+|---|---:|---|---|
+| RDown~0.65 |415.01|414.942→416.472|109–110 sky to planter|
+| RRight~1.10 |434.08|434.080→435.584|115–120 past alley to pale wall|
+| RLeft~0.38 |463.03|463.063→463.400|125–130 alley left of center|
+| L-0.34/1~8 |496.61|496.542→504.944|134–139 past mesh and planter to street bollards|
+| LRight~3 |540.84|540.872→544.738|146–151 around tree to planter by news boxes|
+| RRight~0.75 |573.16|573.106→574.574|156–161 columns, blue phone and meter behind planter|
+| LUp~3 |608.55|608.476→611.902|165–171 past tree and phone to tiled arcade, officer, bench|
+| RRight~1.15 |644.62|644.655→646.147|175–180 healing warning, two benches and lit door|
+| LLeft~2.4 |678.95|678.920→681.323|185–190 along benches, stopped at column|
+| RLeft~1.04 |710.72|710.652→712.217|197–198 opening between columns|
+| LUp~6 |735.06|735.087→741.141|202–207 arcade through columns to leaf-covered sidewalk|
+| RLeft~0.74 |769.09|769.055→770.457|214–215 washout, 219 black, 220 courtyard reset +796.28|
+| RDown~0.65 |824.61|824.559→826.004|220–221 grounded objective then sky; 228 planter|
+| L-0.48/1~15 |846.03|845.963→860.939|234–237 to brick vent and bins, still there 239–241; blocked|
+
+### Verified
+
+**Passed the alley obstruction, not a qualified corridor.** The
+bench area stayed responsive. The harness nevertheless **failed at
+cleanup**, not on the presentation guard. No device loss.
+
+* Offline checks 80088/37756/81616/63700: 23 command lines in order,
+  23 press acks and 23 matching guest active → neutral pairs among
+  936 pad samples. Last timed press +846.03; final guest neutral by
+  860.939. No queued leftover, menu or save input. The eleven releases
+  +900.22–900.51 are harness cleanup, not operator commands.
+* Best candidate `L-0.34/1` (guest 84,0), **not** warm-02's straight
+  hold. 134 +496.56 start, 135 +498.05 stepping off, 136 +499.98
+  brick utility boxes facing mesh, 137 +502.51 beside window through
+  left opening, 138 +503.38 beyond corner. 139 +508.23 already at
+  bollards beyond the planter, not stuck as in warm-02 196. Host
+  neutral observed +504.80, guest neutral 504.944. The final crossing
+  is bracketed, not timed. 135–138 span 5.33 s versus warm-02
+  192–195's 5.57 s; the farther endpoint does **not** establish a
+  longer continuous interval. Never count the entire eight seconds.
+* Warm-02 205–207 faced one bench between a meter and circular vent.
+  Here 157–161 show the planter, columns and meter above foliage;
+  167 passes the blue phone into the arcade, 168 has a bench at right,
+  177–180 show **two** benches by a lit door. Same area, different
+  approach; no exact meter/bench/vent view or identical workload claim.
+  187–190 show the end of lateral movement by the column.
+* Second candidate 203 +736.48 turning out of the recess, 204 +738.58
+  between columns, 205 +741.14 approaching curb. 206 +742.01 already
+  beyond the guest neutral edge, 207 +747.19 stopped. No credit for
+  camera moves, separate starts, or idle time. 207–210 stationary;
+  211 flash, 212–215 washed out, then black and reset. Last hold
+  reached a wall by 235 +849.51 and stayed there through 246.
+
+#### Warm comparison
+
+Spawn unix 1797208149.127296, CSV epoch 1797208150297 ms, shift
++1.169704 s. 12,933 rows through +900.509. Same completion/end
+conventions as warm-02. `CSV` sums the `pipelines` column, not just
+dispatch builds. Wave numbers are the explicit timed dispatch messages.
+
+| Harness seconds | CSV | Wave creates | Sum ms | Max completed interval ms (end s) |
+|---|---:|---:|---:|---:|
+| 0–319.30 |1675|1|0.3|2555.064 (19.631)|
+| 319.30–336.48 ramp |0|0|0|226.523 (326.121)|
+| 336.48–392.69 to grounded |3|2|210.0|422.962 (366.608)|
+| 392.69–496.61 |0|0|0|167.248 (402.573)|
+| 496.61–540.84 alley |18|0|0|435.661 (504.994)|
+| 540.84–608.55 tree/planter |2|0|0|718.029 (543.873)|
+| 608.55–735.06 arcade/benches |5|0|0|222.534 (645.634)|
+| 735.06–747.19 to sidewalk |0|0|0|237.699 (737.540)|
+| 747.19–769.09 stationary |6|6|1542.6|1768.456 (750.498)|
+| 769.09–796.28 reset |4|0|0|350.848 (790.474)|
+| 796.28–end |0|0|0|130.797 (825.311)|
+
+Warm-02 ramp/script had 4/63 wave creates versus 0/2 here.
+Its lateral/bench phases had 25+33 (4071.7+5855.9 ms) and
+4316.547/6277.091 ms gaps. Neither repeated here. No dispatch
+build between +386.020 and +748.807. Consistent with warming;
+different host, camera, route and dwell prevent a causal comparison.
+At the next gap +748.730…750.498 all six completions fall inside:
++748.807/.883/.955, +749.447/.879, +750.342 (72.2, 74.0, 69.9,
+456.1, 419.8, 450.6 ms). Accepted presents 11347 unchanged from
++748.81 through +750.23, then 11348 +750.51. No inference about
+the responsible object or time beyond the measured overlap.
+
+CSV total 1713 = 1227 graphics workers + 0 at draw + 477 wave boot
++ 9 wave dispatch (1752.9 ms). Graphics read 1197, wave read/built/
+given/made 477/477/388/9. Loaded 59,018,529 bytes in 26 ms, saved
+59,887,452 bytes. Postcheck 62712: 113 added (52 kind 1, 23 kind 3,
+30 kind 4, 8 kind 5), only pipelines.bin changed in staged cache.
+Original, replay, generated assets, hosts, image, manifest, snapshots,
+staged save/marker and earlier evidence pins intact.
+
+#### Stop and custody
+
+Strict guard from +0.00. 2512 status calls, last +899.95 at 12925
+accepted presents. Largest separation between newly observed counts
+3.11 s (+649.61→652.72), no reported safety stop. 246 capture records
+and PNGs. CPU 6–31%, mean 23.17% over 88 samples. Close report
+`first` 178:179 (72 lanes, 704 bindings, footer present), stale and
+uncertain at last run 307186, retired through 307180. Neither mixed
+nor truncated, no missed flag; not loss evidence or proof of execution.
+
+**Result failed, harness exit 1.** Both steps done; time limit,
+902.8 s with cleanup, sole error `independent deadline ended the
+player`. Preserve this verdict despite `quit (quitting), exit code 0`.
+Close requested +900.548, detached +900.589, DestroyWindow true
++900.713; shell closed, lift status 0 and zero reported leaks.
+`scripts/play_deadline.py:64–85` sets `forced` after a live poll
+and before the kill call (timer grace 2 s); `play_lift.py:170–171`
+reports that flag. The flag alone cannot distinguish a kill taking
+effect from a normal exit racing it. No runtime faults reported.
+
+Supervisor 19:29:08–19:44:46, report children 86448/77840. Awake
+set/restored on thread 85996 (previous 0x80000000, restore returned
+0x80000001). Owned processes gone; old conhost IDs 71896/62956
+reused after exit at 19:44:49. Both adapters OK/0, 02 at 111 MiB,
+0%. No new System 42/153/4101/141 or relevant Application 1000/1001.
+Grant spent. Preserved raw evidence; SHA-256:
+
+```text
+staging 8051   c21c0e537a67913af7baa2f9ef7d3d6622db664613af5d5dd8d7cadfd491cc94
+cache 7804     ffec4d722a39bd249627cc451f6f0eb2571fe736949685fd31229b48ca715768
+pipelines.bin  330379f3222f952fced8713301585e713dc7f90de772fc90a6c0cce8f3842412
+player.out.txt 0b909398be614a1df0af30091bd6dd84fd5eccf6d2dc69397e0578041c40d342
+steps.jsonl    ef95337c501032c0d63c924f0f0fcca7eeca821fdcc5dcaca9844edbe4500347
+frames.csv     6995c23b2a390404ec6a9cb87bcfdf9046d13d446e2d90910ef2368bc1c93e02
+commands.txt   28a1953595c7925ce21ea67d7ada570aab461ae2fc86999121b255e8be30b11d
+result.json    1ff4273cd0ce36fdeb7758f83ec6ee35a179d7ebfc332f808898d2e2e0eab6ae
+pids.log       d6c19537a207586acc1a9948767dec29e1f9351e198b898b5b0e78aea882419f
+owned.png      9e31bbf8ea3d0399a0f73185727fa6887fa3c735d67bb0d5dc0d12b51091c527
+103-watch.png  2e5d0a8b72e94796205bb7546858eec5e12ac740cbcf307c7b238167f56001a3
+139-watch.png  7bb2d071549d82d0b5ffde703212eca7a1e98c5fde847ca38c4ad30ccf99cc25
+168-after.png  c5b319b995a57d08d14c97a193cf0faefd72b4d8ff199ad85a70f711e290779c
+180-watch.png  8c14202ad7857908ee914d0037d6d1fe1dcc96de42e5b8a1ec8aaa895dfdc323
+207-watch.png  a1c491c187b747affb14c3d3f059d56a36e5173de60632da3ecb205ad1f58959
+220-watch.png  23f0cd9c9e0956e7a283d8ea3d9a37c98b9f169546b2fc34afaf7700a9185930
+```
+
+### Unproven
+
+No longer continuous movement qualification, identical bench replay,
+or FPS claim. Next route candidate: from the confirmed alley exit
+at 139, turn along the sidewalk before the police reset rather than
+pausing under the arcade. Separately investigate the deadline/exit
+race with a CPU fixture before treating teardown as successful.
+
+### Slips
+
+None.
+
+### Questions
+
+None.
