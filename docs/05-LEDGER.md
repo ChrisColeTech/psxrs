@@ -20,6 +20,19 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio confirms `macos` FF `18feea6e`. Reviewed `abd28958` pins,
+label/timestamp vs `play_lift`, negative tests, reported 153/153.
+Release `80decc18` PID 89530, old hosts preserved. After docs/14
+allocation and preflight one M2 Ultra lift from `psxrs-flmac-pass`:
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 scripts/flmac_pass.py
+--granted-m2-ultra-lift --granted-reject-01 --host-sha256
+83ec43c821911da6ba5ce0c5874ca81243df57b6c427f523e6e47e7623421231`.
+Exclusive `flmac-pass-reject-01` logs, observed_run retained handle,
+disposable clone, player-only lazy and all prior gates. 720/20/210 s
+ceilings per FLMAC-REPORT. Capture first claim and writer milestones
+separately. Require independent absence, restoration and re-pin.
+No retry, replay or promotion.
+
 Integrated green `3ed513da` at `468e2b3c`. Reviewed `4176e0f2`;
 lead reproduced N−R 30515 in groups 3–21, rack left-edge R−G
 46/65/86 vs 3/13/1 during press eight and named 11.7339109 of
