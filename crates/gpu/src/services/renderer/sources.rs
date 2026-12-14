@@ -1,12 +1,9 @@
-//! What was made from guest memory, kept with **every byte that was read to make it**. Each
-//! use reads the same places again and compares them all, so any write that changed a byte is
-//! noticed, whoever made it. The compare is exact (a checksum could miss a change).
-//!
+//! Keep every byte read to make a source. Reuse requires exact equality, never a hash.
 //! From `PROGRAM_WATCH_BYTES` read (S7d-2, X9-PREPARE.md), a use first asks the write watch
 //! about the range of all its reads since the look made before they were last found equal.
 //! "Unchanged" (no page written, no mapping changed) means memory holds those bytes, as for
 //! textures and streams (READS.md (g)); every other answer reads and compares in full, and
-//! `PSXRS_WATCH_CHECK` always does. Equality is never taken from a hash.
+//! `PSXRS_WATCH_CHECK` always does.
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -141,7 +138,8 @@ impl<T> Sources<T> {
 
     pub fn configured(limit: usize, kind: Kind) -> Self {
         let store = Store::configured(limit, &kind);
-        Self(store, Vec::new(), Trace::configured(kind))
+        let trace = Trace::configured(kind, limit, matches!(store, Store::Indexed(_)));
+        Self(store, Vec::new(), trace)
     }
 
     /// The kept value when everything read for it is unchanged, or a new one from `make`,
@@ -152,7 +150,11 @@ impl<T> Sources<T> {
         memory: &dyn GuestAccess,
         make: impl FnOnce(&dyn GuestAccess) -> Result<T, Error>,
     ) -> Result<Arc<T>, Error> {
-        let reason = match self.0.get(&address) {
+        let held = self.0.get(&address);
+        if let Some(trace) = &mut self.2 {
+            trace.lookup(address, held.is_some());
+        }
+        let reason = match held {
             Some(source) => match source.unchanged(memory, &mut self.1) {
                 Ok(()) => return Ok(Arc::clone(&source.value)),
                 Err(reason) => reason,

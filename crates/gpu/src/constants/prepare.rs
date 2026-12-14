@@ -10,6 +10,7 @@ pub const READ_PLAN_RANGE: &str = "descriptor read plan field outside its resolv
 /// Opt-in source miss evidence, bounded per renderer map.
 pub const SOURCE_MISS_ENV: &str = "PSXRS_DIAG_SOURCE_MISS";
 pub const DRAW_LRU_ENV: &str = "PSXRS_DRAW_LRU";
+pub const DRAW_SHADOW_ENV: &str = "PSXRS_DIAG_DRAW_SHADOW";
 pub const SOURCE_BUCKET_MS: u64 = 250;
 pub const SOURCE_BUCKETS: usize = 4096;
 pub const SOURCE_RECENT: usize = 64;
