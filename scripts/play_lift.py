@@ -16,7 +16,7 @@ import quiet_play
 import play_result
 import play_save
 import play_snapshot
-from play_deadline import Deadline
+from play_deadline import Deadline, record_exit
 from play_preflight import IMAGE, lift as preflight, sha256
 
 QUIT_WAIT = 30.0
@@ -40,10 +40,8 @@ def environment(scenario, extra, current=None):
     return dict(current, **wanted)
 
 
-def close(process, asked=False, sock_dir=None):
-    """Always: the pipe's quit, then, if the player has not exited 30 s later, its own process
-    through this handle (its job ends the game's process with it). Nothing else is ended.
-    `asked`: quit was sent already (GPU 1 became busy), so its exit is waited for first."""
+def close(process, asked=False, sock_dir=None, deadline=None):
+    """Quit, wait, then target only this handle. If already asked, wait first."""
     if asked:
         with contextlib.suppress(subprocess.TimeoutExpired):
             process.wait(QUIT_WAIT)
@@ -57,12 +55,15 @@ def close(process, asked=False, sock_dir=None):
         process.wait(QUIT_WAIT)
         return 'quit (%s), exit code %s' % (reply, process.poll())
     except subprocess.TimeoutExpired:
-        process.terminate()
+        if deadline and os.name == 'nt':  # Windows terminate and kill are the same operation.
+            deadline.force('quit timeout')
+        else:
+            process.terminate()
     try:
         process.wait(QUIT_WAIT)
     except subprocess.TimeoutExpired:
-        return 'STILL RUNNING after quit and its handle\'s end: %d' % process.pid
-    return 'did not exit 30 s after quit (%s): ended by its handle' % reply
+        return 'STILL RUNNING after quit and termination request: %d' % process.pid
+    return f'did not exit within {QUIT_WAIT:g}s of quit ({reply}); ended by its handle: unknown'
 
 
 def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
@@ -95,13 +96,14 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                 sheet_every=scenario.get('sheet_every', 0), started=folder.name[:15],
                 gpu=play_gpu.BUS)
     if discovery:
-        meta.update(cache_discovery=True, purpose='cache discovery only; not qualification or timing')
+        meta.update(cache_discovery=True,
+                    purpose='cache discovery only; not qualification or timing')
     manifest = Path(source) / 'manifest.json'
     meta['manifest_sha256'] = sha256(manifest) if manifest.is_file() else None
     (folder / 'run.json').write_text(json.dumps(meta, indent=1), encoding='utf-8')
     print(folder, flush=True)
     process = run = deadline = None
-    error, ended, closed, cleanup = None, None, 'not started', []
+    error, ended, cleanup = None, None, []
     started, spawned_unix = time.monotonic(), None
     try:
         game, before = folder / 'game', quiet_play.foreground()
@@ -116,8 +118,8 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
                                        stderr=subprocess.STDOUT, creationflags=quiet_play.FLAGS,
                                        env=env)
         deadline = Deadline(process, seconds, started)
-        run = play_lift_run.QuietRun(folder, process, play_steps.expand(scenario['steps']), seconds,
-                                     scenario, None)
+        run = play_lift_run.QuietRun(folder, process, play_steps.expand(scenario['steps']),
+                                     seconds, scenario, None)
         run.started, run.deadline = started, deadline
         run.reader, run.gpu_text = gpu.look, gpu.memory
         if play_supervise.enabled():
@@ -139,17 +141,7 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
     except (Exception, KeyboardInterrupt) as stop:
         error = '%s: %s' % (type(stop).__name__, stop)
     finally:
-        for label, action in cleanup_actions(run, process, deadline):
-            try:
-                value = action()
-                if label == 'player':
-                    closed = value
-                    if 'ended by' in value or 'STILL RUNNING' in value:
-                        cleanup.append(value)
-                elif value:
-                    cleanup.append('%s: %s' % (label, value))
-            except Exception as failure:
-                cleanup.append('%s: %s' % (label, failure))
+        closed = clean_up(run, process, deadline, cleanup)
     if snapshot:
         try:
             play_snapshot.verify(snapshot.root, snapshot.digest)
@@ -159,16 +151,15 @@ def start(arguments, scenario, name, source, executable, folder, gpu=play_gpu):
         unchanged = sha256(Path(source) / IMAGE) == meta['image_sha256']
     except OSError as failure:
         unchanged, error = False, str(failure)
-    result = dict(exit_code=process.poll() if process else None,
-                  seconds=round(time.monotonic() - started, 1), spawned_unix=spawned_unix,
+    result = dict(seconds=round(time.monotonic() - started, 1), spawned_unix=spawned_unix,
                   steps_done=run.steps_done if run else 0,
                   steps=len(play_steps.expand(scenario['steps'])),
                   step_error=error, ended=ended, closed=closed,
                   cleanup_errors=cleanup, image_unchanged=unchanged)
     if discovery:
-        result.update(cache_discovery=True, wave_completions=getattr(run and run.guard, 'completions', 0))
-    if deadline and deadline.forced:
-        cleanup.append('independent deadline ended the player')
+        result.update(cache_discovery=True,
+                      wave_completions=getattr(run and run.guard, 'completions', 0))
+    record_exit(result, process, deadline)
     play_result.finish(folder, result)
     return folder
 
@@ -183,11 +174,25 @@ def cleanup_actions(run, process, deadline):
         if run.watcher and run.watcher.is_alive():
             yield 'watcher', run.watcher.stop
     if process:
-        asked = bool(run and ((run.watcher and run.watcher.found) or
-                              (guard and guard.asked)))
-        yield 'player', lambda: close(process, asked=asked,
-                                    sock_dir=play_host.socket_dir(run.game) if run else None)
+        asked = bool(run and (run.watcher and run.watcher.found or guard and guard.asked))
+        yield 'player', lambda: close(process, asked, run.sock_dir if run else None, deadline)
     if run:
         yield 'events', run.events.close
     if deadline:
         yield 'deadline', deadline.close
+
+
+def clean_up(run, process, deadline, errors):
+    closed = 'not started'
+    for label, action in cleanup_actions(run, process, deadline):
+        try:
+            value = action()
+            if label == 'player':
+                closed = value
+                if value.startswith(('did not exit', 'STILL RUNNING')):
+                    errors.append(value)
+            elif value:
+                errors.append('%s: %s' % (label, value))
+        except Exception as failure:
+            errors.append('%s: %s' % (label, failure))
+    return closed
