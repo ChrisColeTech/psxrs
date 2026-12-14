@@ -20,6 +20,24 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Cross-host follow-up to `f987d2d9`: compared actual Windows sets,
+not just counts. Court13=Cost10=NVMe13 (249), Cost11=NVMe15 (263),
+Court16=Cost13=NVMe17 (B, 268). First measured CONTROL groups
+Court15 and Cost12 are B plus P=`322671a6 aa2f8338` minus
+`0669f820 9e1699a4`; NVMe16 is B plus P. Hashes as below.
+
+Reconstructed Studio Lazy/Reject/Witness (L/R/W) from reported
+deltas, pending full Mac digest check. Relative to Windows 249,
+R/W33 add `2dae8f8f 96f2b35d a6ec015e ce6c19ae f3652fd4` and
+remove `947b9a11 961c93ba a6d23116 abc3c768 b1a2ceec`; L33 retains
+`b1a2ceec`. All 34 match NVMe14 minus `93efbd54` plus `0669f820`,
+including P. Relative to Windows 263, R/W35 add `0669f820 b1a2ceec`
+and remove `93efbd54`; L35 additionally has CONTROL. Reconstructed
+SHA prefixes R/W33 `65725192b97cc383`, L33 `60368c0fb026fde7`,
+34 `5f52c8322fdfcde9`, R/W35 `a40cb1aee1b318c2`, L35 `a9fa3f2e1f46448a`.
+P presence at 34 does not distinguish them. Earlier windows remain
+exploratory; set equality does not imply equivalent game state.
+
 Studio confirms local/origin macos `59bbb2fc`. Exploratory
 pre-link pixel sets: lead rescanned Windows lift Court-09 / Cost-10 /
 NVMe-13 `player.out.txt` (`4586f784` / `f7962e02` / `d704c356`),
