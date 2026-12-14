@@ -20,6 +20,17 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ### W-FL60-ROUTE — Dec 13 Windows lift
 
+Studio `80decc18` reviewed. First claimant invalidates capture;
+incomplete payload unavailable, not chronological proof. Separate
+watcher, ticket, E job/completion and writer milestones. Original
+lazy-01 failure unknown. Merge-tree vs `a86bb6b4` docs/14 only.
+Authorized Studio clean isolated `cargo build --release --locked
+-p cli --bin psxrs-build` (600 s) after pinning and preserving
+`d0c3174a` separately. CPU-only `flmac-pass-reject-01` proposal:
+fresh paths, new binary pins including outer observer, distinct
+grant, stale label/hash refusal and full supervisor rerun. No
+activation, seed exchange or live authorization.
+
 `2e14ab3a` city-cost-10 closed; owned exit 0, GPUs healthy. Lead
 checked `f7962e02` raw player log: 24 complete groups, all opcode,
 detail and ns equations passed, 1043726 direct, residual 442114600
