@@ -32,14 +32,24 @@ Six reach logs hash-checked under D:\Projects\FL60-local\reach-port-633787a9.
 
 `scripts/build/prune.ps1 -BudgetGB 0 -KeepDays 0 -Root <checkout>`
 selected eight Cargo trees each in the two remaining clean side checkouts.
-D: free 638827421696 -> 959031762944 bytes (+298.21 GiB net). Retain:
+D: free 638827421696 -> 959031762944 bytes (+298.21 GiB net). Then
+consolidated both side checkouts into the primary workspace and removed
+them with `git worktree remove`. Only `D:\Projects\psxrs` remains.
 
 - `psxrs-fl60` 4.89 GiB, pushed fd2a581f, isolated crossing lifetime
   research, packaged build and device-loss evidence.
 - `psxrs-fl60-save` 25.67 GiB, pushed c4d0aad8, 13 package directories,
   route evidence and recorder-14 preflight. Host and pre.json pins checked
   after prune; no recorder-14 play directory. Both histories contain
-  unmatched patches; do not bulk merge. Retire after evidence disposition.
+  unmatched patches; retain pushed branches, do not bulk merge.
+
+Path map: 14 builds under `target/packages` (retire's `fl60` renamed
+`fl60-retire`), 61 play entries under `build/play`, route `target/city-*`
+unchanged relative to the new root. Other files grouped by purpose under
+`build/fl60-retire-fd2a581f` and `build/fl60-route-c4d0aad8`. Verified 418
+same-volume move identities and recorder-14 pre.json, manifest and both
+host SHA-256 pins. Historical absolute paths are stale; recheck inventory
+and harness compatibility from the primary root before any launch.
 
 Studio offline on Giga-link; disk review unconfirmed. Reviewed published
 69cd6d7e DRIVER-SPLIT identities, exclusions and example ordering; recomputed
