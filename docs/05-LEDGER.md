@@ -51,6 +51,14 @@ same-volume move identities and recorder-14 pre.json, manifest and both
 host SHA-256 pins. Historical absolute paths are stale; recheck inventory
 and harness compatibility from the primary root before any launch.
 
+Follow-up cleanup removed 2,144 capture files across 44 reported runs,
+57 old log/CSV files, 3,108 stale Cargo outputs and nine PDBs. Historical
+reports may reference removed files. Retained all six device-loss cohorts,
+clock-08 through NVMe-13 and recorder preflight. Primary `scripts/build/prune.ps1
+-BudgetGB 5 -KeepDays 14` selected seven caches, then zero on repeat
+`-WhatIf`. D: free 967033344000 -> 1050342039552 bytes (+77.59 GiB);
+14 FL60 package directories still present.
+
 Studio offline on Giga-link; disk review unconfirmed. Reviewed published
 69cd6d7e DRIVER-SPLIT identities, exclusions and example ordering; recomputed
 R1/O partitions to 186622831/177321803 ns (zero residual). Scheduled follows
