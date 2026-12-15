@@ -18,7 +18,37 @@ inventing a value from nothing, or claiming verification that did not happen (do
 
 ## Slices and steps
 
-### W-FL60-ROUTE — Dec 13 Windows lift
+### W-FL60 - Dec 14 Windows lift worktree closeout and Studio handoff
+
+`ab22af47` pushed the reviewed typed reach/dispatch port and three audits.
+Individual CI passed; integration CI 49424903068 queued at review. No speed
+claim or default change. Removed clean dialog-check (93437d8c), cost-port
+(633787a9) and groups-audit (ddf7eca8) after checking remote gameplay
+ancestry. Detached restart-check (952df749) is **not** merged here:
+retained in origin/flmac-restart at f69a66a3 and keep-flmac-restart-952df749.
+Removed only its disposable checkout. Retired 15 local and 16 remote
+merged FL60 refs with ancestry checks and expected remote tips.
+Six reach logs hash-checked under D:\Projects\FL60-local\reach-port-633787a9.
+
+`scripts/build/prune.ps1 -BudgetGB 0 -KeepDays 0 -Root <checkout>`
+selected eight Cargo trees each in the two remaining clean side checkouts.
+D: free 638827421696 -> 959031762944 bytes (+298.21 GiB net). Retain:
+
+- `psxrs-fl60` 4.89 GiB, pushed fd2a581f, isolated crossing lifetime
+  research, packaged build and device-loss evidence.
+- `psxrs-fl60-save` 25.67 GiB, pushed c4d0aad8, 13 package directories,
+  route evidence and recorder-14 preflight. Host and pre.json pins checked
+  after prune; no recorder-14 play directory. Both histories contain
+  unmatched patches; do not bulk merge. Retire after evidence disposition.
+
+Studio offline on Giga-link; disk review unconfirmed. Reviewed published
+69cd6d7e DRIVER-SPLIT identities, exclusions and example ordering; recomputed
+R1/O partitions to 186622831/177321803 ns (zero residual). Scheduled follows
+first Active in 334/366 matched holes. No eligibility or savings inference.
+Next Studio CPU scope: other families' 5.003 ms/flip strict setup overlap.
+No new device grant. Sync only after integration CI passes.
+
+### W-FL60-ROUTE - Dec 13 Windows lift
 
 `c4d0aad8` recorder-14 preflight stopped before launch. Lead checked
 `322f2c18` relink/mod.rs:124, both binaries and inverted manifest
