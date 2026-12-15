@@ -3,8 +3,8 @@
 //! where they are, then for them.
 
 use os::GuestAccess;
-use shader::{BoundMemory, FetchedWord, ImageResource, UntypedFormat, WordPath};
 use shader::{DispatchInputs, DispatchModule, FetchedBuffer, ShaderBinary, TexelNumber};
+use shader::{FetchedWord, ImageResource, UntypedFormat, WordPath};
 
 use super::stages::words_at;
 use crate::services::platform::LaneRange;
@@ -63,18 +63,6 @@ impl LaneFor {
         binary.registers.buffer_dwords = self.lengths.clone();
         binary
     }
-}
-
-/// Limit known lengths to constant reach; loads beyond a short range stay guarded.
-pub(super) fn known_dwords(module: &DispatchModule, bindings: &[BoundMemory]) -> Vec<(u32, u32)> {
-    let reach = module.constant_reach().into_iter();
-    let bound = |binding: u32| bindings.iter().find(|it| it.binding == binding);
-    reach
-        .filter_map(|(binding, end)| {
-            let dwords = u32::try_from(bound(binding)?.range.bytes / 4).unwrap_or(u32::MAX);
-            Some((binding, dwords.min(end)))
-        })
-        .collect()
 }
 
 /// The bindings a lane module decodes sRGB for, from the S#s and T#s the dispatch binds

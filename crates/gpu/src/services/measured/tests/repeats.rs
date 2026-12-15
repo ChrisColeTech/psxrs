@@ -43,7 +43,7 @@ fn each_point_between_two_reads_is_counted() {
     assert_eq!((nothing.places, nothing.repeated), (1, 1));
     let run = |opcode: u8, body: &[u32], target: Option<u64>| {
         let reads = around(|| {
-            packet(opcode, body, || {
+            packets::timed(opcode, body, || {
                 if let Some(target) = target {
                     write(target, 4);
                 }

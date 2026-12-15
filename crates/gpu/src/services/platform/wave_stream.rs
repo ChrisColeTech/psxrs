@@ -1,10 +1,5 @@
-//! The wave-model runs in the stream (docs/waves/W3.md §3): dispatches are recorded into the
-//! open run's command buffer, each with its params in the run's window of one ring (a dynamic
-//! offset); `send` submits the run with no wait, and `retire` waits for every run sent, reads
-//! the status they reported (flags, written pages) and tells the write watch. The status (flags,
-//! page log) is shared by the runs between retirements. At most `RUNS` runs are owned. Each run
-//! opens and closes with a barrier over the whole queue, so the stream's order with the draw
-//! batches is the order of their submissions, with no wait on the host.
+//! Wave runs (W3 §3): `send` submits, `retire` waits for sent runs and reports shared status.
+//! Queue barriers order each run with draw batches without a host wait.
 
 use std::sync::Arc;
 
@@ -14,6 +9,7 @@ use shader::wave_layout::{PARAM_WORDS, STATUS_WORDS};
 use super::context::Context;
 use super::resources::{Commands, HostBuffer};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{Part, scope};
 
 #[path = "wave_stream_retire.rs"]
 mod retire;
@@ -187,7 +183,7 @@ impl WaveStream {
             self.open = Some((run, false));
             return Ok(());
         }
-        // Every submission after it in the queue, a draw batch's too, sees what it wrote.
+        let _send = scope(Part::Send);
         super::wave_run::stream_barrier(&self.context.device, run.commands.buffer);
         super::wave_run::to_host(&self.context.device, run.commands.buffer);
         self.queued = 0;

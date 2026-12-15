@@ -14,6 +14,7 @@ use super::super::super::WaveRunner;
 use super::LaneRange;
 use super::places::{Place, slot_bytes};
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{Part, scope};
 use crate::services::platform::wave_stream::Writes;
 
 /// The most copies kept for one run: First Light's dispatches bind at most ten ranges.
@@ -103,7 +104,11 @@ pub(super) fn recording<S, G, C, T>(
 where
     G: std::ops::DerefMut<Target = Option<S>>,
 {
-    let mut held = lock();
+    let mut held = {
+        let _lock = scope(Part::FlightLock);
+        lock()
+    };
+    let _record = scope(Part::Record);
     let stream = held
         .as_mut()
         .ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;

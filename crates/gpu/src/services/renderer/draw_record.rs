@@ -81,7 +81,8 @@ impl DeviceRenderer {
         let noting = Noting::new(memory);
         // The first request's texture reads are not used again: each is read here.
         self.binds.now("a draw record")?.pool.forget_textures();
-        if let Some(shell) = self.shell(registers, draw, &noting)? {
+        let mut skip = crate::services::measured::dispatch_cost::shell::Outcome::NoTarget;
+        if let Some(shell) = self.shell(registers, draw, &noting, &mut skip)? {
             let mut state = self.binds.now("a draw record")?;
             let again = super::binds::built(shell, &mut state, &noting)?;
             state.pool.keep_request(again);

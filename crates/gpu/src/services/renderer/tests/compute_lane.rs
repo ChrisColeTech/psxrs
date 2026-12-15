@@ -10,6 +10,8 @@ mod checks;
 #[cfg(target_os = "macos")]
 #[path = "compute_lane_device.rs"]
 mod device;
+#[path = "compute_lane_reach.rs"]
+mod reach;
 
 #[allow(dead_code)]
 #[path = "../../../../../shader/tests/support/wave_images.rs"]
@@ -107,24 +109,25 @@ fn select(
         Some(u32::from_le_bytes(bytes))
     };
     for _ in 0..=COMPILES {
-        let (module, pipeline) = match state.module(key, &wanted, binary, false) {
+        let entry = match state.module(key, &wanted, binary, false) {
             Err(_) if wanted.tables.is_none() => {
                 wanted = wanted.unassumed();
                 continue;
             }
-            Ok((module, key)) => (module, *key),
+            Ok(entry) => entry,
             Err(error) => return Err(error.to_owned()),
         };
         let run = LaneRun {
-            module,
-            key: pipeline,
+            module: entry,
+            key: entry.key,
             user,
             groups: [1; 3],
             gds: None,
             group: None,
             compiled: &wanted,
         };
-        let (bindings, again) = descriptors(&run, memory, &mut read)?;
+        let mut probe = crate::services::measured::dispatch_cost::resolve::Lane::start();
+        let (bindings, again) = descriptors(&run, memory, &mut read, &mut probe)?;
         if let Some(next) = again {
             wanted = next;
             continue;
@@ -142,13 +145,14 @@ fn select(
             bindings: &bindings,
             others: &others,
         };
-        let inputs = module
+        let inputs = entry
+            .shader
             .lane_inputs(&dispatch, &mut read)
             .map_err(|e| e.to_string())?;
         assert_eq!(inputs.images.len(), 1);
         let selected = Selected {
             shape: inputs.resources.images[0].shape,
-            key: pipeline,
+            key: entry.key,
             spirv: inputs.spirv.to_vec(),
             descriptor: inputs.images[0].1,
         };

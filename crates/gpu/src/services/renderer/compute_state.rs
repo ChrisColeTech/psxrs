@@ -1,7 +1,5 @@
-//! The gfx7 compute modules a device renderer keeps, and the run of one dispatch: compile the
-//! program once per code and state, check it against the dispatch's memory, and run it on the
-//! device, writing back the dwords it changed. This mirrors the gfx10 dispatch
-//! (`services/gfx10/dispatch`) for the PS4's `DispatchDirect`.
+//! Gfx7 compute: compile once per code and state, check against the dispatch's memory,
+//! run on the device and write back the changed dwords.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,6 +8,7 @@ use shader::{DispatchMemory, DispatchModule, DispatchSize, Operation, OtherWork}
 use shader::{ShaderBinary, Work, compile_dispatch};
 
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{self, Part, Path};
 use crate::services::platform::{Binding, Compute, Context, Kind, run_compute_buffers};
 
 #[path = "compute_state_gds.rs"]
@@ -99,7 +98,7 @@ impl DispatchState {
             None => return Ok(()),
             Some(refusal) => refusal,
         };
-        // The checked path reads guest memory a wave-model dispatch put off may write.
+        dispatch_cost::path(Path::Checked);
         crate::services::platform::because("checked path");
         self.settle()?;
         let DispatchState {
@@ -162,6 +161,7 @@ impl DispatchState {
                 .any(|op| matches!(op, Operation::Shared { gds: true, .. })),
         );
         if stored.is_empty() && gds.is_none() {
+            dispatch_cost::path(Path::NoStores);
             return Ok(());
         }
         if compute.is_none() {
@@ -181,6 +181,7 @@ impl DispatchState {
                 bytes: crate::constants::GDS_BYTES,
             });
         }
+        let _run = dispatch_cost::scope(Part::CheckedRun);
         checked
             .run(|inputs| {
                 run_compute_buffers(

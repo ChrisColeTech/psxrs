@@ -17,6 +17,7 @@ use super::textures::integer_formats::texel_number;
 use crate::constants::tiling::{IMAGE_1D_ARRAY, IMAGE_2D_ARRAY};
 use crate::model::Error;
 use crate::model::descriptors::Texture;
+use crate::services::measured::dispatch_cost::{self, Part, Path};
 use crate::services::platform::{Compute, WaveRunner};
 
 #[path = "compute_wave_store.rs"]
@@ -69,9 +70,13 @@ impl DispatchState {
         (memory, recorder, before): super::live_reads::With<'_>,
         hash: u64,
     ) -> Result<Option<String>, Error> {
+        dispatch_cost::path(Path::Wave);
         // The wave model, and the checked path after it, may write guest memory anywhere:
         // the draws that read it as they run go to the queue first.
-        before(None)?;
+        {
+            let _device = dispatch_cost::scope(Part::Device);
+            before(None)?;
+        }
         let DispatchState {
             context,
             compute,
@@ -163,7 +168,10 @@ impl DispatchState {
         let ran = match module.images.is_empty() {
             true => run_wave((runner, texels), &run, (memory, sections), None),
             false => {
-                let mut device = recorder.device()?;
+                let mut device = {
+                    let _device = dispatch_cost::scope(Part::Device);
+                    recorder.device()?
+                };
                 run_wave(
                     (runner, texels),
                     &run,

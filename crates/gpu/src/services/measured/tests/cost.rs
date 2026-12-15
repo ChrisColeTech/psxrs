@@ -38,7 +38,7 @@ fn what_measuring_costs() {
                 let place = (draw * READS + index) % PLACES;
                 read(Kind::Buffers, place << 12, 256, || ());
             }
-            packet(INCREMENT_DRAW_COUNTER, &[], || {
+            packets::timed(INCREMENT_DRAW_COUNTER, &[], || {
                 (0..WRITES).for_each(|index| write(1 << 40 | (draw * 64 + index * 16), 16));
             });
         }

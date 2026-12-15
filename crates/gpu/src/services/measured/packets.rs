@@ -1,14 +1,27 @@
 //! Which timer a packet of the draw stream has, and which points it is.
 
 use super::kinds::{Point, Span};
-use super::{on, spent, with};
+use super::{dispatch_cost, on, spent, with};
 use crate::constants::opcodes::*;
 
 /// Executes a packet of the draw stream as `work`.
-pub(crate) fn packet<T>(opcode: u8, body: &[u32], work: impl FnOnce() -> T) -> T {
+pub(crate) fn packet<E>(
+    opcode: u8,
+    body: &[u32],
+    work: impl FnOnce() -> Result<(), E>,
+) -> Result<(), E> {
     if !on() {
         return work();
     }
+    let run = || timed(opcode, body, work);
+    if dispatch_cost::enabled() {
+        dispatch_cost::packet(opcode, body, run)
+    } else {
+        run()
+    }
+}
+
+pub(super) fn timed<T>(opcode: u8, body: &[u32], work: impl FnOnce() -> T) -> T {
     let span = match opcode {
         DRAW_INDEX_2 | DRAW_INDEX_OFFSET_2 | DRAW_INDEX_AUTO => Span::Draws,
         DMA_DATA => Span::Dma,

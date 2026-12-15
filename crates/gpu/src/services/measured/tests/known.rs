@@ -39,7 +39,7 @@ fn every_line_has_its_own_known_time() {
         timed(Phase::Textures, || rest(120));
         spent(Span::Packets, || {
             rest(160);
-            packet(DRAW_INDEX_AUTO, &[], || {
+            packets::timed(DRAW_INDEX_AUTO, &[], || {
                 rest(200);
                 timed(Phase::Reads, || rest(60));
                 timed(Phase::Programs, || {

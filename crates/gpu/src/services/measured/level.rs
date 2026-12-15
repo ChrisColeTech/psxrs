@@ -22,6 +22,7 @@ pub(super) fn fine() -> bool {
 
 /// Measures from now on: the coarse timers, and with `fine` the fine ones too.
 pub fn start_measuring(fine: bool) {
+    super::dispatch_cost::configure();
     FINE.store(fine, Ordering::Relaxed);
     ON.store(true, Ordering::Relaxed);
 }

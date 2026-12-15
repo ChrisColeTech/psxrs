@@ -21,6 +21,7 @@ use super::wave_bank::WaveBank;
 use super::wave_flight::WaveFlight;
 use super::wave_memory::WaveMemory;
 use crate::model::Error;
+use crate::services::measured::dispatch_cost::{Part, scope};
 use crate::services::renderer::wave_time;
 
 #[path = "wave_batch.rs"]
@@ -80,6 +81,7 @@ impl WaveRunner {
         (images, samplers): WaveImages<'_, '_>,
         defer: bool,
     ) -> Result<(), Error> {
+        let _prepare = scope(Part::Prepare);
         self.fits(run)?;
         let mut watch = wave_time::Timeline::new(run.key, run.groups, images.len());
         let alone = !defer || !images.is_empty() || wave_time::alone();
@@ -112,7 +114,11 @@ impl WaveRunner {
             self.settle()?;
         }
         let imported = (moved || !described).then(|| self.memory.ranges());
-        let mut held = self.flight.lock();
+        let mut held = {
+            let _lock = scope(Part::FlightLock);
+            self.flight.lock()
+        };
+        let record = scope(Part::Record);
         let stream = held.as_mut();
         let stream = stream.ok_or_else(|| Error::Driver("the wave stream was not made".into()))?;
         if let Some(imported) = imported {
@@ -167,6 +173,7 @@ impl WaveRunner {
         }
         between(device, command);
         drop(held);
+        drop(record);
         watch.mark(wave_time::Phase::Submitted);
         if alone || super::wave_stream::checking() || super::wave_program_times::wanted() {
             super::because("wave alone");
