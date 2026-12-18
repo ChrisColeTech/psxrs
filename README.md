@@ -58,6 +58,25 @@ pwsh -File scripts/build/build.ps1
 This builds the app into `dist/psxrs`. Contributors: read `AGENTS.md` and
 `docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md` first.
 
+### Keep build caches small
+
+On macOS and Windows, run the standalone pruner with PowerShell 7 from the repository root:
+
+```sh
+pwsh -NoProfile -File scripts/build/prune.ps1 -WhatIf
+pwsh -NoProfile -File scripts/build/prune.ps1
+```
+
+The first command previews the paths and their combined logical size. The second removes
+recognized caches older than 14 days and trims the oldest remaining ones to a 5 GiB budget.
+Use `-BudgetGB 0 -KeepDays 0` to clear all recognized caches. The budget applies when you
+run the command, not during compilation. On macOS it includes `target/launcher` and explicit
+Apple target triples. The pruner also checks for stale, marked release stages.
+
+This does not build a release or remove `target/` wholesale. Games, the lift object cache,
+published releases, tools and unrecognized paths stay in place. For occasional builds,
+`CARGO_INCREMENTAL=0 cargo build --locked` on macOS avoids retaining incremental state.
+
 ## Credits
 
 Built with what we learned from PS4Recomp, shadPS4, AnyPS5, rps5e, pkg-to-anyps5, OpenOrbis and

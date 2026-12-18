@@ -1,9 +1,24 @@
 Set-StrictMode -Version Latest
 $script:BuildEnvironment = '^(PSXRS_|VK_|CARGO_TARGET_|CARGO_BUILD_|CARGO_PROFILE_|CARGO_INCREMENTAL$|CARGO_ENCODED_RUSTFLAGS$|RUSTFLAGS$|RUSTC($|_)|RUSTDOC($|_))'
 
+function Get-ReleaseProcesses {
+    if ($IsWindows) { return Get-CimInstance Win32_Process }
+    if (-not $IsMacOS) { throw 'release process checks require Windows or macOS' }
+
+    # ps can report a short command name. Use the executable path from the process instead.
+    foreach ($item in Get-Process -ErrorAction Stop) {
+        $path = $item.Path
+        $name = if ($path) { [IO.Path]::GetFileName($path) } else { $item.ProcessName }
+        [pscustomobject]@{ Name=$name; ProcessId=$item.Id; ExecutablePath=$path }
+    }
+}
+
 function Assert-NoReleaseUsers([string]$Root) {
-    foreach ($process in Get-CimInstance Win32_Process) {
+    foreach ($process in Get-ReleaseProcesses) {
         $compiler = $process.Name -match '^(cargo|rustc|cl|clang(-cl|-[0-9]+)?|link|lld(-link)?|ld\.lld)\.exe$'
+        if ($IsMacOS) {
+            $compiler = $compiler -or $process.Name -match '^(cargo|rustc|rustdoc|clippy-driver|clang(\+\+|-[0-9]+)?|cc|ld|lld|ld\.lld|xcodebuild)$'
+        }
         $distribution = $process.ExecutablePath -and
             (Test-Within (Join-Path $Root 'dist') $process.ExecutablePath)
         if ($compiler -or $distribution) {
@@ -16,9 +31,9 @@ function Assert-DeletionPlanIdle([string]$Root, [string[]]$Paths) {
     # Validate every tree and take one process snapshot before the first candidate is removed.
     foreach ($path in $Paths) {
         Assert-OwnedPath $Root $path
-        $null = @(Get-TreeFiles $path)
+        $null = Get-TreeFiles $path -Measure
     }
-    foreach ($process in Get-CimInstance Win32_Process) {
+    foreach ($process in Get-ReleaseProcesses) {
         if (-not $process.ExecutablePath) { continue }
         foreach ($path in $Paths) {
             if (Test-Within $path $process.ExecutablePath) {

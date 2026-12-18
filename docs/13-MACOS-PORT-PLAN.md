@@ -892,12 +892,11 @@ naming. Exit gate (ML, §5.1): `cd launcher; cargo test --locked` passes on the 
   `host_window_capture.py:14,64`); its Mac sibling asks the player for an in-process capture over
   the control socket, so the harness never needs Screen Recording. `AGENTS.md`'s `py` launcher does
   not exist on macOS: the Mac lane is `python3` with `PYTHONDONTWRITEBYTECODE=1`.
-- `scripts/build/build.ps1:35` throws unless the Rust host is `x86_64-pc-windows-msvc`, and
-  `build/cache.ps1:26-27` lists only Windows triples, so prune never sees an
-  `aarch64-apple-darwin` cache. PowerShell 7 runs on the Mac (`/usr/local/bin/pwsh` here), so the
-  Mac release lane is a host branch in these scripts, not a second script family: the triple in
-  prune's list, a Mac host check, `dist/psxrs` holding `psxrs-build`, the adapter dylib and the
-  Vulkan loader + driver JSON (§8).
+- [Standalone pruning](waves/FLMAC-PRUNE.md) supports PowerShell 7 on the Mac, including
+  native and explicit Apple triples and the launcher workspace. `scripts/build/build.ps1`
+  still requires Windows x64. The remaining Mac release lane should be a host branch in
+  these scripts, with a Mac host check and `dist/psxrs` holding `psxrs-build`, the adapter
+  dylib and the Vulkan loader + driver JSON (§8).
 - Whether the harness transport change belongs to this port is Q-M4; this plan's answer is yes for
   `play_control.py` (M3 needs `status`/`quit` from a script) and later for the rest.
 

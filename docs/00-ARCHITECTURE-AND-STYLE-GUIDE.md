@@ -221,9 +221,9 @@ write into them, or run a build inside them; point the environment variables at 
   an oracle. Nothing runs under `arch -x86_64`.
 - **Signing is ad hoc only.** Apple's linker ad-hoc signs every arm64 binary and dylib it links;
   there is no Developer ID signing and no notarisation. Any re-sign is ad hoc (`codesign -s -`).
-- **Scripts.** `scripts/build/*.ps1` are not macOS-aware (`build.ps1` refuses a non-Windows Rust
-  host; prune lists only Windows triples): do not use them for Mac builds or pruning until docs/13
-  §4.9 lands. Build with `cargo` directly.
+- **Scripts.** Build with `cargo` directly; `scripts/build/build.ps1` packages Windows only.
+  PowerShell 7 supports the standalone `scripts/build/prune.ps1` and `scripts/build/tests.ps1`
+  on macOS. Preview with `-WhatIf`; see [FLMAC-PRUNE](waves/FLMAC-PRUNE.md).
 - **Python** is `/opt/homebrew/bin/python3` or `/usr/bin/python3`, called by path, with
   `PYTHONDONTWRITEBYTECODE=1`. Never a project virtualenv: the first `python3` on `PATH` can be one.
   There is no `py`.

@@ -19,11 +19,17 @@ function Snapshot([string]$Path) {
         $_.FullName + ':' + (Get-FileHash -LiteralPath $_.FullName).Hash
     }) -join "`n")
 }
-$root = Join-Path ([IO.Path]::GetTempPath()) ('psxrs release tests spaces ' + [guid]::NewGuid().ToString('N'))
+$temp = [IO.Path]::GetTempPath()
+# macOS normally gives /var/folders/... via the system /var -> private/var link.
+if ($IsMacOS -and $temp.StartsWith('/var/')) { $temp = "/private$temp" }
+$root = Join-Path $temp ('psxrs release tests spaces ' + [guid]::NewGuid().ToString('N'))
 $outside = "$root-neighbor"
 $link = Join-Path $root 'target/debug/deps/escape'
 try {
     Assert (@(Get-PrunePlan $root 0 0).Count -eq 0) 'empty checkout has prune candidates'
+    Put (Join-Path $root 'games/FirstLight/FirstLight_data/objects/chunk.o')
+    & "$PSScriptRoot/prune.ps1" -Root $root
+    Assert (-not (Test-Path (Join-Path $root 'target'))) 'empty prune created target'
     Assert (Test-SystemDll 'mfplat.dll') 'Media Foundation system dependency misclassified'
     Assert (Test-SystemDll 'mfreadwrite.dll') 'Media Foundation reader dependency misclassified'
     foreach ($dll in 'vcruntime140.dll','libLLVM-23.dll','unknown-plugin.dll') {
@@ -40,7 +46,8 @@ try {
     Assert ((Snapshot $root) -eq $before) 'WhatIf mutated the fixture'
     Refuses { Remove-OwnedTree $root $outside }
     Refuses { Remove-OwnedTree $root (Join-Path $root '../outside') }
-    $null = New-Item -ItemType Junction -Path $link -Target $outside
+    $linkType = if ($IsMacOS) { 'SymbolicLink' } else { 'Junction' }
+    $null = New-Item -ItemType $linkType -Path $link -Target $outside
     Refuses { Get-TreeFiles (Join-Path $root 'target/debug/deps') }
     Refuses { Copy-VerifiedTree (Join-Path $root 'target/debug/deps') (Join-Path $root 'copied') }
     $plan = @(Get-PrunePlan $root 0 0)
@@ -95,16 +102,25 @@ try {
     $published = Invoke-ReleaseTransaction $root $compile $assemble $verify
     Assert ($published -eq (Join-Path $root 'dist/psxrs')) 'wrong publication destination'
     Assert (-not (Test-Path -LiteralPath $old)) 'successful mock release was not replaced'
-    function Get-CimInstance { [pscustomobject]@{ Name='cargo.exe'; ProcessId=123; ExecutablePath='elsewhere' } }
-    try { Refuses { Assert-NoReleaseUsers $root } } finally { Remove-Item Function:Get-CimInstance }
-    function Get-CimInstance {
-        [pscustomobject]@{ Name='renamed-player.exe'; ProcessId=123; ExecutablePath=(Join-Path $root 'dist/psxrs/game.exe') }
+    & {
+        function Get-ReleaseProcesses {
+            $name = if ($IsMacOS) { 'cargo' } else { 'cargo.exe' }
+            [pscustomobject]@{ Name=$name; ProcessId=123; ExecutablePath='elsewhere' }
+        }
+        Refuses { Assert-NoReleaseUsers $root }
     }
-    try { Refuses { Assert-NoReleaseUsers $root } } finally { Remove-Item Function:Get-CimInstance }
-    function Get-CimInstance {
-        [pscustomobject]@{ Name='unrelated.exe'; ProcessId=123; ExecutablePath=(Join-Path $root 'dist-neighbor/tool.exe') }
+    & {
+        function Get-ReleaseProcesses {
+            [pscustomobject]@{ Name='renamed-player'; ProcessId=123; ExecutablePath=(Join-Path $root 'dist/psxrs/game') }
+        }
+        Refuses { Assert-NoReleaseUsers $root }
     }
-    try { Assert-NoReleaseUsers $root } finally { Remove-Item Function:Get-CimInstance }
+    & {
+        function Get-ReleaseProcesses {
+            [pscustomobject]@{ Name='unrelated'; ProcessId=123; ExecutablePath=(Join-Path $root 'dist-neighbor/tool') }
+        }
+        Assert-NoReleaseUsers $root
+    }
     Put (Join-Path $root 'source with spaces') 'verified bytes'
     Copy-VerifiedFile (Join-Path $root 'source with spaces') (Join-Path $root 'copy with spaces')
     Assert ((Get-FileHash (Join-Path $root 'source with spaces')).Hash -eq
@@ -121,9 +137,10 @@ try {
         Assert ($env:CARGO_TARGET_DIR -eq 'old redirect with spaces') 'original environment was not restored'
     } finally { [Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', $original, 'Process') }
     Test-ReleaseCleanup $root
+    if ($IsMacOS) { Test-MacPrune $root }
     Write-Host 'PASS: dry-run, spaces, protected games, link/escape guards, age/budget, stage ownership, rollback, contents, hashes, environment'
 } finally {
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force }
-    if (Test-Path -LiteralPath $root) { Remove-OwnedTree ([IO.Path]::GetTempPath()) $root }
-    if (Test-Path -LiteralPath $outside) { Remove-OwnedTree ([IO.Path]::GetTempPath()) $outside }
+    if (Test-Path -LiteralPath $root) { Remove-OwnedTree $temp $root }
+    if (Test-Path -LiteralPath $outside) { Remove-OwnedTree $temp $outside }
 }

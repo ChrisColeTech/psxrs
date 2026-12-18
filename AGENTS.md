@@ -37,7 +37,8 @@ pwsh -File scripts/build/tests.ps1            # CPU-only temporary packaging/pru
 On the Mac (zsh): `cargo check --workspace --all-targets --locked`, the same clippy and fmt,
 `PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo test --workspace`,
 `cargo run -p cli --bin psxrs-build -- doctor`, `cd launcher; cargo test --locked`. The
-`scripts/build/*.ps1` scripts are not macOS-aware yet (docs/13 §4.9): not for Mac builds.
+standalone `prune.ps1` and `tests.ps1` support PowerShell 7 on macOS. `build.ps1` still
+packages Windows releases only (docs/13 §4.9).
 
 Release scripts own `target/cargo-release` and stage before publishing `dist/psxrs`; never remove
 `target` wholesale (it also holds games). Prune keeps packages, game objects, tools, unknown paths

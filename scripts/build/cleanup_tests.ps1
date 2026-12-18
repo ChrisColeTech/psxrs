@@ -1,4 +1,4 @@
-# Temporary fixtures only; the finite ping child exercises actual executable-path enumeration.
+# Temporary fixtures only; a finite child exercises actual executable-path enumeration.
 function Test-ReleaseCleanup([string]$Parent) {
     $case = Join-Path $Parent 'cleanup cases'
     $owned = Join-Path $case 'target/cargo-release'
@@ -38,10 +38,12 @@ function Test-ReleaseCleanup([string]$Parent) {
     } finally { Remove-Item Function:Move-Item }
     Assert (Test-Path -LiteralPath $duplicate) 'publication rename failure removed compiled cache'
     $null = Invoke-ReleaseTransaction $case {} { param($at) Put (Join-Path $at 'new.exe') } {}
-    function Get-CimInstance {
-        [pscustomobject]@{ Name='tool.exe'; ProcessId=123; ExecutablePath=$duplicate }
+    & {
+        function Get-ReleaseProcesses {
+            [pscustomobject]@{ Name='tool.exe'; ProcessId=123; ExecutablePath=$duplicate }
+        }
+        Refuses { Invoke-ReleaseCleanup $case }
     }
-    try { Refuses { Invoke-ReleaseCleanup $case } } finally { Remove-Item Function:Get-CimInstance }
     Assert (Test-Path -LiteralPath $duplicate) 'in-use owned target removed'
     Invoke-ReleaseCleanup $case
     Assert (-not (Test-Path -LiteralPath $owned)) 'lean left owned target/profile/duplicates'
@@ -54,7 +56,15 @@ function Test-ReleaseCleanup([string]$Parent) {
     Put (Join-Path $first 'keep-until-entire-plan-is-validated')
     Put (Join-Path $case 'target/release/.cargo-lock')
     $helper = Join-Path $busy 'selected-test-tool.exe'
-    Copy-VerifiedFile (Join-Path $env:SystemRoot 'System32/ping.exe') $helper
+    if ($IsMacOS) {
+        Copy-VerifiedFile '/bin/sleep' $helper
+        # The system signature is not valid at the relocated fixture path.
+        $null = Invoke-ReleaseTool '/usr/bin/codesign' @('--force','-s','-', $helper) $case
+        $arguments = @('10')
+    } else {
+        Copy-VerifiedFile (Join-Path $env:SystemRoot 'System32/ping.exe') $helper
+        $arguments = @('-n','10','-w','1000','127.0.0.1')
+    }
     $lock = Open-ReleaseLock $case
     $lock.Dispose()
     $start = [Diagnostics.ProcessStartInfo]::new($helper)
@@ -62,12 +72,13 @@ function Test-ReleaseCleanup([string]$Parent) {
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
-    foreach ($arg in '-n','10','-w','1000','127.0.0.1') { $start.ArgumentList.Add($arg) }
+    foreach ($arg in $arguments) { $start.ArgumentList.Add($arg) }
     $child = [Diagnostics.Process]::Start($start)
     try {
         $out = $child.StandardOutput.ReadToEndAsync()
         $err = $child.StandardError.ReadToEndAsync()
         $before = Snapshot $case
+        Assert (-not $child.HasExited) 'fixture process exited before the idle checks'
         foreach ($dry in $false, $true) {
             $failure = ''
             try { & "$PSScriptRoot/prune.ps1" -Root $case -BudgetGB 0 -KeepDays 0 -WhatIf:$dry }
@@ -82,15 +93,42 @@ function Test-ReleaseCleanup([string]$Parent) {
         $null = $err.GetAwaiter().GetResult()
         $child.Dispose()
     }
-    function Get-CimInstance {
-        [pscustomobject]@{ Name='native-run.exe'; ProcessId=123; ExecutablePath=$package }
-        [pscustomobject]@{ Name='other-test.exe'; ProcessId=124; ExecutablePath="$busy-neighbor/tool.exe" }
+    & {
+        function Get-ReleaseProcesses {
+            [pscustomobject]@{ Name='native-run'; ProcessId=123; ExecutablePath=$package }
+            [pscustomobject]@{ Name='other-test'; ProcessId=124; ExecutablePath="$busy-neighbor/tool" }
+        }
+        Assert-DeletionPlanIdle $case @($first,$busy)
     }
-    try {
-        & "$PSScriptRoot/prune.ps1" -Root $case -BudgetGB 0 -KeepDays 0
-    } finally { Remove-Item Function:Get-CimInstance }
+    & "$PSScriptRoot/prune.ps1" -Root $case -BudgetGB 0 -KeepDays 0
     Assert (-not (Test-Path -LiteralPath $first)) 'protected-package process blocked cache cleanup'
     Assert (-not (Test-Path -LiteralPath $busy)) 'sibling-prefix process blocked cache cleanup'
     Assert (Test-Path -LiteralPath $package) 'protected package touched by prune'
     Write-Host 'PASS: lean-owned-target/KeepCache/failed-publication, whole-plan live-process refusal, protected/sibling processes'
+}
+
+function Test-MacPrune([string]$Parent) {
+    $case = Join-Path $Parent 'mac profiles'
+    $profiles = 'debug','launcher/release','aarch64-apple-darwin/release',
+        'launcher/aarch64-apple-darwin/debug','x86_64-apple-darwin/debug'
+    foreach ($profile in $profiles) {
+        Put "$case/target/$profile/.cargo-lock"
+        Put "$case/target/$profile/build/compiler/out/cache.o" '12345678'
+        Put "$case/target/$profile/psxrs-build"
+    }
+    $protected = 'games/FirstLight/FirstLight_data/objects/chunk.o','target/psxrs-lift-cache/chunk.o',
+        'dist/psxrs/psxrs','build/moltenvk/lib/libMoltenVK.dylib','target/launcher/debug/build/no-marker'
+    foreach ($path in $protected) { Put (Join-Path $case $path) }
+    $plan = @(Get-PrunePlan $case (32 / 1GB) 14)
+    Assert ($plan.Count -eq 1 -and $plan[0].Bytes -eq 8) 'profiles did not share one byte budget'
+    $before = Snapshot $case
+    & "$PSScriptRoot/prune.ps1" -Root $case -BudgetGB 0 -KeepDays 0 -WhatIf
+    Assert ((Snapshot $case) -eq $before) 'Mac dry run changed files'
+    & "$PSScriptRoot/prune.ps1" -Root $case -BudgetGB 0 -KeepDays 0
+    foreach ($profile in $profiles) {
+        Assert (-not (Test-Path "$case/target/$profile/build")) "cache remained: $profile"
+        Assert (Test-Path "$case/target/$profile/psxrs-build") "binary removed: $profile"
+    }
+    foreach ($path in $protected) { Assert (Test-Path (Join-Path $case $path)) "removed: $path" }
+    Write-Host 'PASS: native and Apple triples, launcher, shared budget and protected Mac artifacts'
 }

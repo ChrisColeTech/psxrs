@@ -23,25 +23,46 @@ function Assert-OwnedPath([string]$Root, [string]$Path) {
     Assert-NoLinks $Path
 }
 
-function Get-TreeFiles([string]$Path) {
+function Get-TreeFiles([string]$Path, [switch]$Measure) {
     Assert-NoLinks $Path
-    $pending = [Collections.Generic.Stack[string]]::new()
-    $pending.Push([IO.Path]::GetFullPath($Path))
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $dir = [IO.DirectoryInfo]::new([IO.Path]::GetFullPath($Path))
+    $pending.Push($dir)
+    $latest = $dir.LastWriteTimeUtc
+    $bytes = 0L
     while ($pending.Count) {
-        foreach ($item in Get-ChildItem -LiteralPath $pending.Pop() -Force) {
+        # Walk one level at a time so a link is rejected before descent. In measure
+        # mode even a large incremental tree never becomes an array of FileInfos.
+        foreach ($item in $pending.Pop().EnumerateFileSystemInfos()) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 throw "linked entry refused: $($item.FullName)"
             }
-            if ($item.PSIsContainer) { $pending.Push($item.FullName) } else { $item }
+            if ($item -is [IO.DirectoryInfo]) { $pending.Push($item) }
+            elseif ($Measure) {
+                $bytes += $item.Length
+                if ($item.LastWriteTimeUtc -gt $latest) { $latest = $item.LastWriteTimeUtc }
+            } else { $item }
         }
     }
+    if ($Measure) { [pscustomobject]@{ Bytes=$bytes; Time=$latest } }
 }
 
 function Remove-OwnedTree([string]$Root, [string]$Path) {
     Assert-OwnedPath $Root $Path
     if (Test-Path -LiteralPath $Path) {
-        $null = @(Get-TreeFiles $Path) # Check the whole tree before deleting a single file.
-        Remove-Item -LiteralPath $Path -Recurse -Force
+        $null = Get-TreeFiles $Path -Measure
+        if ($IsMacOS) {
+            try { [IO.Directory]::Delete($Path, $true) }
+            catch [IO.IOException] {
+                # Finder can recreate .DS_Store during removal. Never retry over new build data.
+                foreach ($file in Get-TreeFiles $Path) {
+                    if ($file.Name -cne '.DS_Store') { throw }
+                }
+                [IO.Directory]::Delete($Path, $true)
+            }
+        } else {
+            Remove-Item -LiteralPath $Path -Recurse -Force
+        }
     }
 }
 

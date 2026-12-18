@@ -13,6 +13,8 @@ jobs:
       PSXRS_SPIRV_VAL: C:\msys64\ucrt64\bin\spirv-val.exe
     steps:
       - uses: actions/checkout@v4
+      - name: Release and cache pruning fixtures
+        run: pwsh -NoProfile -File scripts/build/tests.ps1
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -46,6 +48,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Release and cache pruning fixtures
+        run: pwsh -NoProfile -File scripts/build/tests.ps1
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

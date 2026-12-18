@@ -1,5 +1,10 @@
 # 14 — macOS (Apple-silicon) port ledger
 
+**2026-12-17 — [Mac cache pruning](waves/FLMAC-PRUNE.md).**
+`pwsh -NoProfile -File scripts/build/prune.ps1 -WhatIf` previews the
+shared 5 GiB / 14-day policy. Remove `-WhatIf` to apply. Native Mac
+fixtures passed; Windows packaging remains a separate command.
+
 **2026-12-17 — [Studio artifact closeout](waves/FLMAC-RETIRE.md).**
 One `macos` checkout. First Light lift in `games/FirstLight/`, native
 Mac distribution in `dist/psxrs/`, patched driver in `build/moltenvk/`.
