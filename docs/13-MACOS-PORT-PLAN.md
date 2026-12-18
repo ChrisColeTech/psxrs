@@ -893,10 +893,10 @@ naming. Exit gate (ML, §5.1): `cd launcher; cargo test --locked` passes on the 
   the control socket, so the harness never needs Screen Recording. `AGENTS.md`'s `py` launcher does
   not exist on macOS: the Mac lane is `python3` with `PYTHONDONTWRITEBYTECODE=1`.
 - [Standalone pruning](waves/FLMAC-PRUNE.md) supports PowerShell 7 on the Mac, including
-  native and explicit Apple triples and the launcher workspace. `scripts/build/build.ps1`
-  still requires Windows x64. The remaining Mac release lane should be a host branch in
-  these scripts, with a Mac host check and `dist/psxrs` holding `psxrs-build`, the adapter
-  dylib and the Vulkan loader + driver JSON (§8).
+  native and explicit Apple triples and the launcher workspace. [Mac packaging](waves/FLMAC-RELEASE.md)
+  uses the same `scripts/build/build.ps1` transaction as Windows, with a native host check.
+  `dist/psxrs` contains the launcher, build CLI, native runner, Vulkan loader, MoltenVK
+  and relative driver JSON. The lift runner is part of the CLI, not a separate adapter dylib.
 - Whether the harness transport change belongs to this port is Q-M4; this plan's answer is yes for
   `play_control.py` (M3 needs `status`/`quit` from a script) and later for the rest.
 

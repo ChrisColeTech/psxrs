@@ -47,16 +47,30 @@ F1 shows the controls. The keyboard and pads both work; F11 or Alt+Enter toggles
 
 ## Build from source
 
-With [Rust](https://rustup.rs/), PowerShell 7, the Visual Studio Build Tools and llvm-mingw:
+Install [Rust](https://rustup.rs/) and PowerShell 7. Windows x64 also needs the Visual Studio
+Build Tools and llvm-mingw. On Apple silicon use native arm64 tools, Xcode's command line
+tools and the LunarG Vulkan SDK (`~/VulkanSDK` or `VULKAN_SDK`).
 
 ```powershell
 git clone https://github.com/ChrisColeTech/psxrs
 cd psxrs
+cargo fetch --locked
+cargo fetch --locked --manifest-path launcher/Cargo.toml
 pwsh -File scripts/build/build.ps1
 ```
 
-This builds the app into `dist/psxrs`. Contributors: read `AGENTS.md` and
-`docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md` first.
+The build runs offline after the initial fetch. It verifies the relocated package before
+replacing `dist/psxrs`, then removes its Cargo output and prunes recognized caches.
+Use `-KeepCache` for repeated builds or `-Jobs 8` to limit compiler parallelism.
+
+On macOS, run `./dist/psxrs/psxrs` or `./dist/psxrs/psxrs-build doctor`. Keep the
+distribution together: it includes its Vulkan loader and MoltenVK. The script uses
+the patched driver if `build/moltenvk` is present (build it with
+`bash scripts/build/moltenvk_mac.sh`), otherwise the SDK driver. Explicit loader
+and driver environment settings take precedence. Compiling games still needs Apple
+clang. Keep game output under `games/`, separate from `dist/` and `target/`.
+
+Contributors: read `AGENTS.md` and `docs/00-ARCHITECTURE-AND-STYLE-GUIDE.md` first.
 
 ### Keep build caches small
 

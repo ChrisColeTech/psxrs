@@ -1,5 +1,11 @@
 # 14 — macOS (Apple-silicon) port ledger
 
+**2026-12-17 — [Apple silicon lean release](waves/FLMAC-RELEASE.md).**
+Studio lead: `pwsh -NoProfile -File scripts/build/build.ps1 -Jobs 12`,
+serial Cargo release builds (1800 s each), headless launcher `--doctor`
+in the relocated stage (60 s, Vulkan enumeration only). No game or
+window. Validate hashes and publication before cache cleanup.
+
 **2026-12-17 — [Mac cache pruning](waves/FLMAC-PRUNE.md).**
 `pwsh -NoProfile -File scripts/build/prune.ps1 -WhatIf` previews the
 shared 5 GiB / 14-day policy. Remove `-WhatIf` to apply. Native Mac

@@ -10,6 +10,28 @@ use std::path::PathBuf;
 
 use ash::vk;
 
+/// Configure the same defaults for `doctor` and the renderer. Resolve beside the
+/// executable, never relative to a game's directory or the caller's working directory.
+#[cfg(target_os = "macos")]
+pub fn select_packaged_vulkan(folder: &std::path::Path) {
+    let loader = folder.join("lib/libvulkan.dylib");
+    let manifest = folder.join("MoltenVK_icd.json");
+    if !loader.is_file() || !manifest.is_file() || !folder.join("lib/libMoltenVK.dylib").is_file() {
+        return;
+    }
+    // SAFETY: called only at the beginning of main, before starting any threads.
+    unsafe {
+        if std::env::var_os("PSXRS_VULKAN_LOADER").is_none() {
+            std::env::set_var("PSXRS_VULKAN_LOADER", loader);
+        }
+        if std::env::var_os("VK_DRIVER_FILES").is_none()
+            && std::env::var_os("VK_ICD_FILENAMES").is_none()
+        {
+            std::env::set_var("VK_DRIVER_FILES", manifest);
+        }
+    }
+}
+
 /// The portability driver the probe reached, e.g. `MoltenVK: Apple M2 Ultra (1 device)`.
 pub fn driver() -> Result<String, String> {
     let loader = loader()

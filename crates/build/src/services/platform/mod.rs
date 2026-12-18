@@ -71,5 +71,7 @@ pub use tracking::TrackBlock;
 pub use tracking_log::LoggedView;
 #[cfg(not(windows))]
 pub use vulkan::driver as vulkan_driver;
+#[cfg(target_os = "macos")]
+pub use vulkan::select_packaged_vulkan;
 #[cfg(all(test, windows))]
 pub(crate) use watched::watched_pages;

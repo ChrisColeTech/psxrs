@@ -93,10 +93,12 @@ function Invoke-ReleaseTool([string]$Program, [string[]]$Arguments, [string]$Dir
 }
 
 function Open-ReleaseLock([string]$Root) {
-    $target = Join-Path $Root 'target'
-    Assert-OwnedPath $Root $target
-    $null = New-Item -ItemType Directory -Force -Path $target
-    $path = Join-Path $target '.psxrs-release.lock'
+    # Keep a stable lock even when a lean Mac build removes its empty target directory.
+    $folder = if ($IsMacOS) { 'build' } else { 'target' }
+    $directory = Join-Path $Root $folder
+    Assert-OwnedPath $Root $directory
+    $null = New-Item -ItemType Directory -Force -Path $directory
+    $path = Join-Path $directory '.psxrs-release.lock'
     Assert-NoLinks $path
     return [IO.File]::Open($path, 'OpenOrCreate', 'ReadWrite', 'None')
 }

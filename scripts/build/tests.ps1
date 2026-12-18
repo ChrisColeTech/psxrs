@@ -137,7 +137,12 @@ try {
         Assert ($env:CARGO_TARGET_DIR -eq 'old redirect with spaces') 'original environment was not restored'
     } finally { [Environment]::SetEnvironmentVariable('CARGO_TARGET_DIR', $original, 'Process') }
     Test-ReleaseCleanup $root
-    if ($IsMacOS) { Test-MacPrune $root }
+    if ($IsMacOS) {
+        Test-MacPrune $root
+        . "$PSScriptRoot/macos.ps1"
+        . "$PSScriptRoot/macos_tests.ps1"
+        Test-MacPackage $root
+    }
     Write-Host 'PASS: dry-run, spaces, protected games, link/escape guards, age/budget, stage ownership, rollback, contents, hashes, environment'
 } finally {
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force }

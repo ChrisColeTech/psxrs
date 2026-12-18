@@ -29,7 +29,7 @@ cargo test                   # seconds-fast; real dumps opt-in via PSXRS_DUMP_PS
 cargo fmt --all --check      # CI runs fmt, clippy --all-targets -- -D warnings, and cargo test
 cd launcher; cargo test      # the launcher (a fake psxrs-build, egui_kittest); fmt, clippy too
 pwsh -File scripts/build/build.ps1             # validated dist/psxrs; lean Cargo caches by default
-pwsh -File scripts/build/build.ps1 -KeepCache  # keep caches; -Jobs and -LlvmMingw overrides
+pwsh -File scripts/build/build.ps1 -KeepCache  # keep caches; -Jobs; -LlvmMingw on Windows
 pwsh -File scripts/build/prune.ps1 -BudgetGB 5 -KeepDays 14 -WhatIf
 pwsh -File scripts/build/tests.ps1            # CPU-only temporary packaging/prune fixtures
 ```
@@ -37,8 +37,8 @@ pwsh -File scripts/build/tests.ps1            # CPU-only temporary packaging/pru
 On the Mac (zsh): `cargo check --workspace --all-targets --locked`, the same clippy and fmt,
 `PSXRS_SPIRV_VAL=$(brew --prefix)/bin/spirv-val cargo test --workspace`,
 `cargo run -p cli --bin psxrs-build -- doctor`, `cd launcher; cargo test --locked`. The
-standalone `prune.ps1` and `tests.ps1` support PowerShell 7 on macOS. `build.ps1` still
-packages Windows releases only (docs/13 §4.9).
+release, prune and fixture commands above support native arm64 PowerShell 7 on macOS.
+The Mac release validates the packaged loader and driver via the launcher's headless doctor.
 
 Release scripts own `target/cargo-release` and stage before publishing `dist/psxrs`; never remove
 `target` wholesale (it also holds games). Prune keeps packages, game objects, tools, unknown paths

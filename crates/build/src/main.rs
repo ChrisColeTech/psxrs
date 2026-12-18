@@ -20,6 +20,10 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 fn main() {
     let mut arguments: Vec<String> = std::env::args().skip(1).collect();
     let exe = std::env::current_exe().ok();
+    #[cfg(target_os = "macos")]
+    if let Some(folder) = exe.as_deref().and_then(std::path::Path::parent) {
+        services::platform::select_packaged_vulkan(folder);
+    }
     let stem = exe
         .as_ref()
         .and_then(|path| path.file_stem())

@@ -18,16 +18,20 @@ function Get-ToolchainFiles([string]$Llvm) {
     }
 }
 
-function New-ReleasePackage([string]$Root, [string]$Artifacts, [string]$Llvm,
-                           [string]$Crt, [string]$Destination) {
+function Copy-ReleasePayload([string]$Root, [string]$Artifacts, [string]$Destination, [string]$Suffix) {
     $null = New-Item -ItemType Directory -Force -Path $Destination
-    foreach ($name in 'psxrs.exe', 'psxrs-build.exe', 'native-run.exe') {
-        Copy-VerifiedFile (Join-Path $Artifacts $name) (Join-Path $Destination $name)
+    foreach ($name in 'psxrs', 'psxrs-build', 'native-run') {
+        Copy-VerifiedFile (Join-Path $Artifacts "$name$Suffix") (Join-Path $Destination "$name$Suffix")
     }
     foreach ($name in 'LICENSE', 'README.md', 'Cargo.lock') {
         Copy-VerifiedFile (Join-Path $Root $name) (Join-Path $Destination $name)
     }
     Copy-VerifiedTree (Join-Path $Root 'LICENSES') (Join-Path $Destination 'LICENSES')
+}
+
+function New-ReleasePackage([string]$Root, [string]$Artifacts, [string]$Llvm,
+                           [string]$Crt, [string]$Destination) {
+    Copy-ReleasePayload $Root $Artifacts $Destination '.exe'
     $bundled = Join-Path $Destination 'toolchain/llvm-mingw'
     foreach ($file in Get-ToolchainFiles $Llvm) {
         Copy-VerifiedFile $file (Join-Path $bundled ([IO.Path]::GetRelativePath($Llvm, $file)))
@@ -40,7 +44,8 @@ function New-ReleasePackage([string]$Root, [string]$Artifacts, [string]$Llvm,
     $audit | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $Destination 'imports.json')
 }
 
-function Write-ReleaseManifest([string]$Root, [string]$Package, [string]$CompilerVersion) {
+function Write-ReleaseManifest([string]$Root, [string]$Package, [string]$CompilerVersion,
+                               [string]$Triple) {
     $commit = (Invoke-ReleaseTool 'git' @('-C', $Root, 'rev-parse', 'HEAD') $Root).Trim()
     $dirty = (Invoke-ReleaseTool 'git' @('-C', $Root, 'status', '--porcelain=v1') $Root).TrimEnd()
     $files = @(Get-TreeFiles $Package | Sort-Object FullName | ForEach-Object {
@@ -50,7 +55,7 @@ function Write-ReleaseManifest([string]$Root, [string]$Package, [string]$Compile
     })
     $metadata = [ordered]@{ schema=1; project='psxrs'; commit=$commit; dirty=([bool]$dirty)
         dirty_paths=$dirty; built_utc=[datetime]::UtcNow.ToString('o'); profile='release'
-        target='x86_64-pc-windows-msvc'; compiler=$CompilerVersion; files=$files }
+        target=$Triple; compiler=$CompilerVersion; files=$files }
     $metadata | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $Package 'release.json')
 }
 
