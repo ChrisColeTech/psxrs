@@ -925,3 +925,270 @@ returns, reject active-join as the close blocker; if presenter stop is
 reached, distinguish drain from detach. Require independently authorized
 stall-time stacks before attributing the original pre-quit failure. Keep
 the safety deadline, retirement and lease rules. No further run here.
+
+## Observed timing — `3b999dbe`, 2026-12-13, separate post-review grant
+
+**Reject batch-local sampled lease sharing as the multi-ms recorder
+experiment.** Even giving it *all* repeated view/sampler lookup and owner
+push time, including clock costs, yields an estimated **0.452 ms/flip**
+in the strict intersection (five-flip block 95% range **0.375–0.525**).
+Owner pushes alone: **0.188**. Mandatory texture resolution is much
+larger (**2.066**, range **1.454–2.752**), with a long tail and independent
+evidence of mutex contention. Sharing cannot claim that work. Next measure
+the shared texture map's acquisition and hold separately, not another
+descriptor scratch or lease change.
+
+### Launch, controls and safety
+
+`build/play/20261213-180312-flmac-resources-observed`. One warm Mac M2
+Ultra `lift` run under docs/14 after the separate close-progress review.
+Exact “Proposed timed grant only” commands, changing label to
+`flmac-resources-observed`, adding
+`--env 'PSXRS_DIAG_CLOSE_PROGRESS={run}/close.progress'` and using the
+lead-verified host. No rebuild. 720 s + 60 s cleanup, one control issuer,
+no recovery, conditional stack sample, relaunch, loss, reset or freeze.
+
+* Supervisor **50294 exit 0**, harness **50298 exit 1**, player **50299
+  exit 0**, path/parent/command checked at startup and immediately before
+  attachment. Launch load 1.55/2.93/3.97; 031 load 5.59/4.28/4.18.
+  Harness 23/24/25% near +346/356/366 s. Player at observer +351.76/
+  356.79 s: 394/402% CPU, 7585504/7633632 KiB RSS, peak 9436448 KiB.
+* 031 reply +347.355955 spawn s, file present, forward pad, fresh CSV
+  8240 and accepted 8230. Actual `admit` Unix bracket
+  1797203340.221977…340.232635, decision 1797203340.238290, CSV epoch
+  1797202994.387. 42 recent full periods, p floored to 75 ms, 16.31 ms
+  lag, [3.60,6.30] s, **35** forecast, 2531283.22 reserved forecast rows
+  vs 2621440 cap. One conditional 8 s Metal System Trace + Time Profiler
+  **50414 exit 0** +347.603…389.722 observer s including finalize, within
+  180 s. No other profiler.
+* Checked free before and under `psxrs/build/gpu.lock`. APFS cache-only
+  `clonefile` and `renamex_np(RENAME_SWAP)` reversed in finally. Original,
+  clone, active seed and restored sorted tree all
+  `638a9299d650a78920bec40725930bb247f1b8b1126841765c625d50f7ebb536`.
+  Original inode **33322475**, wrapper SHA-256 `cfacb28a…2628` independently
+  rechecked. Used clone `build/flmac-resources-observed` inode **34710926**
+  retained separately. Player absent by +492.693, harness done +563.006,
+  restored and unlocked +564.797. All owned PIDs independently absent
+  and lock gone before export.
+* Before/after full hashes matched: host
+  `7b56f21fe9be7ab6baa5fe46df65d2ed67c6797a30e147e268c4c9a82727887a`
+  also in `game/lift-run.log:1`, `FirstLightClock` v2 image `9d43da74…`,
+  manifest `f91cd39a…`, ICD `ca22418e…`, dylib `4b720b6d…`. Patched
+  MoltenVK 1.4.2 psxrs on M2 Ultra, concurrent dispatch and chain render.
+  `run.json` confirms timed, map `342:24:240`, close observer, unselected
+  pixel metadata, no `.drec`. 8553 starting records, 70,920,416-byte
+  preload 135 ms, 5324 modules read and 1268 graphics/430 wave queued
+  in 1128 ms. 155 translated, 1316 graphics worker builds, none at draw,
+  48 new graphics keys (+420.420…475.631), one wave create at dispatch
+  (+17.031, 1.2 ms). Final kinds 5477/2/1568/1316/430. Record lengths,
+  versions, names, payloads, keys for 3–5 checked. Saved 72,369,292 bytes,
+  wrapper length, digest and Vulkan header/UUID verified, file SHA-256
+  `6e5808a09097fd92ab122bca37ebb2cccd055d6fbd2561a58de1a84129e04fc6`.
+* 136/136 steps, 485 metrics, 1822 statuses, 88 in-process 1920×1080 PNGs.
+  **Strict failure solely 14 restart warnings**. Zero skipped draws.
+  Silent device 2 false, 11 underruns. 9993 CSV rows, p50/95/99/max
+  39.419/98.599/140.972/826.737 ms, 479 >100 ms. Last status
+  flips/GNM/accepted 9980/21910/9980. Quit 2006 written text interleaved
+  with DONE (`player.out.txt:3720–3726`), reply `quitting`, backend 0,
+  no reported leak counters. Worker stop/detach Unix 1797203484.879.
+  Front socket quit 491.86 → acknowledged detach and shell closed 492.14.
+  **G40 true** in report and independent `play_close.summary`.
+* `close.progress` PID matched, contiguous 0–4762, monotone reads,
+  serials and masks, maximum sample gap 110.459 ms, bracket 10 µs, no
+  fault bit. Longest repeated positive returned serial 715.331 ms.
+  Index 4760 joining non-frame 53889 with 53890 enqueued, masks
+  207/127/0. 4761–4762 returned 53889, joined, detached and entered
+  cache save (463/895/1855). Stream ends there; save confirmed separately
+  by `player.out.txt:3733`. No sustained command plateau.
+
+### Calibration and evidence accounting
+
+Serial exports after exit (180 s each): controller 50499, run 1 TOC
+50500 confirmed attached PID and all schemas, GPU 50501, encoders 50505,
+CPU 50506, all exit 0 and gone. Read-only
+`PYTHONDONTWRITEBYTECODE=1 /opt/homebrew/bin/python3 -`, 120 s each:
+50516 integrity, 50546 ticket replay, 50547 calibration, 50553 joint
+bounds and GPU, 50560 interval/stack/estimate, 50581 mutex paths, 50586
+endpoint and tail checks, 50591 controls, 50594 prior-cut comparison, 50603 totals check,
+exit 0. 50551 exit 1 deliberately stopped on an even-only endpoint
+mismatch below. First interval script had a syntax error before PID
+printing; corrected offline. No repeated live runs or exports.
+
+* `recorder.map` 209521247 bytes, SHA-256
+  `bd85a4c5b1bf07a51ef80956e0990cd062bac1bfc117f45312b74ec4e77b5234`.
+  v3 header, **1871480** rows, footer agrees, lost 0, X 0. 1031431 D,
+  414757 R, 52084 T, 159594 A, 71581 C, 59037 P and E each, 11980 S,
+  11979 B. Exclude leading batch 0 (43 D and unmatched E), trailing open
+  11979/1. One producer fingerprint, every D guest-present and monotonic
+  in job order, previous commands ended before next taken. R iff guest
+  `6353e48b` linked `3e73b99dc184653a`/8837; adjacent comparison flags
+  agree, all exact-mask formulas checked. Replayed SipHash-1-3 with
+  DefaultHasher's zero keys over little-endian seed `10632076930156415821`
+  and one-based queued serial. **No** missing/extra or wrong ticket,
+  part/ordinal, probability, invalid, out-of-order or out-of-D bracket.
+  Selection 12.558%, 9674 equal timestamps retained, not dropped.
+* Spawn Unix 1797202992.876622, CSV shift +1.510378 s. Sheet 3: officer,
+  booth, light; guest forward +345.907…357.917. 031 reply to 033 request
+  +347.355955…353.938352 s: 93 whole intervals, 52 within nominal trace,
+  46 after common stream start, six overlapping 032 removed. **8295–8334**
+  (40), trace `[0.867833,3.859072)` s, zero counted builds. Mean
+  74.781 ms, 13.372 FPS, p50/95/max 73.550/78.106/110.485 ms; no tail
+  trimming. TOC epoch 1797203342.951, duration 8.989453 s. Encoding,
+  player Active and CPU start 0.380487/0.382082/0.381904, all past 8.97 s.
+  XML references resolved, 57496 encoder, 79598 GPU, 34536 CPU rows.
+* New fit: interpolate adjacent S Unix-minus-midpoint to search ±1.5 ms;
+  require equal ordered recorder `0xf1685e` BeginRendering Encoding counts
+  per Metal buffer. Intersect start−P and end−E bracket constraints, no
+  fitting to GPU times. 1598 unique ≥3-pass interior sequences. 801 even
+  batches give trace minus map ns `[−348561007334,−348561006042]`;
+  797 odd held out admit the midpoint **−348561006688** with joint bounds
+  `[−348561007333,−348561006042]`. The even-only left endpoint misses
+  batches 4837/4951 by **1 ns** (56 non-family draws, no R/T); disclosed,
+  not rounded away. At both common endpoints all 1496/1496 uniquely match;
+  no competing ordered match within ±2 µs of midpoint. S projection
+  359.689–361.355 µs later; cut brackets median/max 42/375 ns.
+* Batches 3954–5449: 6855/6855 render passes, 129222/129222 D, **54243
+  R, 6784 T**, 100% family adjacency and exposure mapped at both common
+  bounds. Recorder activity inside buffer limits, midpoint minimum margins
+  2.313/11.895 µs. All 8951 C calls overlap exactly one same-buffer blit
+  at midpoint (4812 blits, 1–6 each). 160 packet-thread image blits plus
+  dispatch, clear, fill, update, non-pass transfers and outside counter
+  work are not mapped to D. All 27325 in-cut player Active rows joined
+  to application labels by PID + Metal command buffer and encoder IDs;
+  **5806** outside the matched recorder buffers. All matched buffers
+  have Active work. Other processes/unattributed rows never fill in a
+  player ID. Player union depth zero **26.326**, all depths **30.581**
+  ms/flip, other/unassigned adds 0.287 in player holes. BeginRendering
+  18.634, dispatch 7.087, copy-image 4.199 all-depth unions overlap.
+  BeginRendering in the 384 pure 128-draw family buffers only 0.522.
+
+### From queued work to exposed intervals
+
+Use all-depth player Active union, internal holes ≥100 µs. **2301**
+holes (41.172 ms/flip), 1054 ending at first Active of a matched buffer
+(25.987); all 1054 have an unambiguous starting buffer. 743 before
+128-draw buffers (21.777), 317 before pure family buffers (10.877).
+Remaining 1247 holes, 15.185 ms/flip, excluded from attribution. This is
+player inactivity, not proof of a globally idle GPU or a delayed commit.
+CSV batch waits 10.995 ms/flip are separate host timers. Nearby progress
+groups `player.out.txt:2348–2353,2421–2426` report 26.47/29.79 ms/flip
+gaps before full batches, GPU state 6.8/7.8 of 15, not this cut.
+
+Union positive `[next D.ready, D.taken)` per waiting job as before. Of
+matched holes, 19.151 ms/flip overlap such backlog anywhere, **13.578**
+when the waiting job is in the buffer ending the hole. **Strict** below
+also requires the executing D to belong to that same buffer and clips
+to its own preparation or measured bracket. No ready stamp by itself
+counts as enqueue. Times are elapsed ms per all 40 flips, not CPU time.
+
+| D cohort | n | T | Entered→commands | With same-batch backlog | Strict | Strict touch / whole |
+|---|---:|---:|---:|---:|---:|---:|
+| Other families | 74979 | — | 23.789 | 20.450 | 5.003 | 19267 / 17322 |
+| Seed incl. 40 switches | 464 | 64 | 0.772 | 0.771 | 0.010 | 15 / 3 |
+| All eight | 51400 | 6417 | 12.080 | 9.718 | **4.480** | 20019 / 18442 |
+| Six | 2379 | 303 | 0.647 | 0.528 | 0.259 | 1078 / 1009 |
+
+Every family draw in this cut: seven Guest reads, five verified Kept
+textures and three samplers, one Words; no unsupported flags. 51400/53779
+adjacent pairs (95.58%) all-eight, remaining 2379 same two image changes
+and vertex Guest change as counts. Unknown final buffer descriptors, guest
+alias and current cache-generation status remain unknown. At both common
+bounds all-eight strict setup is 4.478–4.483 ms/flip. The **4.480** is
+an exact overlap at midpoint for all setup, not a lease budget.
+
+### Randomized estimate and controls
+
+For each occurrence sum clipped T ns ×256 / 40 / 1e6 (inverse inclusion,
+no extra slot multiplier). Raw all-eight figures. Positive strict n
+excludes zero-length points only from the touch count; zeros remain in
+the estimate. Last column: 2.5–97.5 percentiles of 5000 circular
+moving-block resamples of eight five-flip blocks, seed 50299, assigned
+by bracket start. These approximate cut/selection uncertainty, not
+cross-run confidence or deterministic maxima.
+
+| Part | n / strict positive | p50 / p95 ns | Elapsed | Backlog | Strict | Strict block range |
+|---|---:|---:|---:|---:|---:|---:|
+| Image resolution incl. phase wrapper | 964 / 338 | 375 / 3584 | 5.134 | 4.064 | **2.066** | 1.454–2.752 |
+| View lookup | 956 / 311 | 42 / 167 | 0.543 | 0.440 | 0.177 | 0.143–0.211 |
+| Image + view pushes | 1005 / 303 | 42 / 166 | 0.334 | 0.273 | 0.141 | — |
+| Sampler get | 618 / 226 | 42 / 84 | 0.240 | 0.195 | 0.088 | 0.071–0.104 |
+| Sampler push | 612 / 165 | 41 / 42 | 0.109 | 0.090 | 0.046 | — |
+| Both push classes | 1617 / 468 | — | 0.443 | 0.363 | 0.188 | 0.150–0.226 |
+| All view/sampler/push work | 3191 / 1005 | — | 1.226 | 0.998 | **0.452** | 0.375–0.525 |
+| Driver updates alone | 419 / 162 | 166 / 250 | 0.370 | 0.300 | 0.138 | 0.103–0.177 |
+| Guest resolution | 1421 / 385 | 41 / 42 | 0.280 | 0.218 | 0.108 | 0.086–0.130 |
+| Empty before image | 220 / 39 | 41 / 42 | 0.033 | 0.025 | 0.010 | — |
+| Empty before update | 202 / 40 | 41 / 42 | 0.037 | 0.028 | 0.011 | — |
+
+* The measured nonempty classes estimate 7.010 elapsed, 2.765 strict.
+  The ~1.716 strict residual is unassigned, **not** an estimate of
+  missing owner costs. Includes preflight, pipeline, allocation, Words,
+  descriptor assembly, other setup and estimation/observer error.
+  Driver-only strict vertex/pixel 0.029/0.109; descriptor update dominance
+  not supported. Partial-pair strict image 0.052, view/sampler/push 0.027,
+  driver 0.015. No positive seed T intersections; sparse, not proof of zero.
+* **Generous gross screen:** even including seeds, changed slots and
+  partials in the family, all view/sampler/push work is 1.353 elapsed
+  (1.224–1.498) and **0.480 strict** (0.399–0.554). The measured stages
+  include required lookups and capture overhead; a candidate cannot
+  assume they disappear. Nearby release counts for *all* draws cost
+  (12+14+4)/144 = 0.208 and (13+14+3)/127 = 0.236 ms/flip. Even adding
+  the larger contextual figure in full to the 0.554 high estimate gives
+  ~0.79, well below the 2 ms screen. Different windows: illustrative,
+  not a bound on true wall benefit. The measured ceiling applies to
+  the specified work only, not every possible redesign.
+* Empty controls had 100/220 and 65/202 zeros. Many short operations
+  are one clock tick. Subtracting 42 or 84 ns from each positive clipped
+  point (floor zero) as sensitivity gives 0.184/0.098 for all-eight
+  view/sampler/push vs 0.452 raw; for pushes alone 0.063/0.036. Do not
+  credit these as precise corrections. At offset endpoints the gross
+  0.452 changes by <0.001; shrinking every queue bound inward 10 µs at
+  both ends gives 0.404. Dropping the five largest gives 0.434. Other
+  process overlap affects at most 373 sampled ns of this class at midpoint.
+* Mandatory image includes the existing phase timer, upload bookkeeping,
+  checked cache reuse, locking, stamp/LRU update and owner acquisition.
+  **Not removable by sharing.** Of 338 positive strict samples, 36 ≥1 µs
+  account for 1.371 ms/flip and 15 ≥5 µs for 1.011. Drop five largest:
+  1.610; cap at elapsed p99: 1.955; queue contraction: 1.783. Do not
+  promote a 2.066 estimate to 2 ms available savings.
+* Selected vs unselected exact preparation means 10108 vs 9300 ns,
+  medians 7875 vs 7083; empty-arm mean 10004. Difference scaled by
+  selected count ~0.130 ms/flip, **not** a measured off-mode delta.
+  Matching after 032 to before 033 in counts: 42 flips, 70.820 ms,
+  129881 D and 51547 exact, 12.181 ms/flip exact preparation vs here
+  40, 74.781, 129222 D, 51400 exact and 12.080. Similar repetition and
+  grouping but unequal per-flip work, preload, pose, load and profiling.
+  No wall gain or attribution of the full difference to observation.
+
+### Running evidence and decision
+
+11641 Running points in cut, 1922 recorder. Inside strict exact D setup:
+recorder **152**, binds 179, looks 174, packet 110. Concurrency, not
+additive time. Recorder exact samples 152–165 at clock bounds, 124 under
+objects at midpoint; 46 `mach_absolute_time` leaves, 26 `kept_image`
+stacks, 13 of the latter at `__psynch_mutexwait` (13 at both endpoints).
+Across the cut, 58 recorder mutex-wait leaves under `kept_image` plus
+one `pthread_mutex_lock`, and 19 mutex-wait/lock leaves under the looks
+thread's texture index. **Only four** recorder points directly inside
+any measured T at midpoint (two image, two view), just one strict, itself
+a clock leaf, zero or one across alignment bounds. Time Profiler records
+Running samples only, nominal 1 ms weights, no context-switch timeline.
+No conversion of point counts to wait durations or on-CPU milliseconds.
+No evidence that the two threads contended with each other at a particular
+sample or that an idle interval would collapse by the full overlap.
+
+**Highest-value next experiment:** distinguish contention at the shared
+texture-map mutex from work under it and existing phase accounting.
+`platform/render/textures.rs:95–106,152–188` calls `reuse` on Kept hits;
+`texture_room.rs:12–31` and `Textures::index` use the same map on looks.
+Request separate scope coordinated with Windows. First a CPU differential
+using the observed five-Kept pattern, 95.58% repeats, competing index
+reader vs single thread, and replacement/eviction controls. Then only
+with fresh grants, randomize a single bracket among lock acquisition,
+locked lookup/update, outside-lock bookkeeping and an empty control;
+compare tail contribution on the same strict joins with Running stacks.
+If acquisition is small or clocks explain the tail, reject contention
+as next target. If it dominates, test reducing repeated lock handoffs
+while preserving per-use identity, stamp, LRU, errors, visibility to
+readers and release semantics. No lease shortcut, skipped checks, host
+wait removal or automatic rerun justified.

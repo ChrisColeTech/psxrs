@@ -1,5 +1,13 @@
 # 14 — macOS (Apple-silicon) port ledger
 
+**2026-12-17 — [Studio artifact closeout](waves/FLMAC-RETIRE.md).**
+One `macos` checkout. First Light lift in `games/FirstLight/`, native
+Mac distribution in `dist/psxrs/`, patched driver in `build/moltenvk/`.
+Earlier worktree and raw trace paths are historical. The remaining
+5.003 ms/flip setup overlap was distributed across 181 pixel IDs;
+no single family met the 2 ms screen. See [driver timing](waves/FLMAC-DRIVER-SPLIT.md)
+for the separate committed-gap results. No active run.
+
 Current status: `macos` tip `a59e9a20`, R18 integrated at `73bd6973`. Only
 `/Users/chris/Projects/psxrs` remains as a worktree. M7 is **in progress**.
 The packed CPU-FP image was rebuilt and routed: pier 6.269 fps, median 160 ms,
