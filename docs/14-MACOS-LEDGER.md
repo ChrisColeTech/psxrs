@@ -1,10 +1,10 @@
 # 14 — macOS (Apple-silicon) port ledger
 
-**2026-12-17 — [Apple silicon lean release](waves/FLMAC-RELEASE.md).**
-Studio lead: `pwsh -NoProfile -File scripts/build/build.ps1 -Jobs 12`,
-serial Cargo release builds (1800 s each), headless launcher `--doctor`
-in the relocated stage (60 s, Vulkan enumeration only). No game or
-window. Validate hashes and publication before cache cleanup.
+**2026-12-17 — [Apple silicon lean release](waves/FLMAC-RELEASE.md) closed.**
+Studio `pwsh -NoProfile -File scripts/build/build.ps1 -Jobs 12` at
+`f58722ff`, PID 23545 exit 0. Serial Cargo builds (1800 s each),
+relocated launcher `--doctor` (60 s, Vulkan enumeration only) passed.
+All 15 payload files verified, `target/` absent, game hashes unchanged.
 
 **2026-12-17 — [Mac cache pruning](waves/FLMAC-PRUNE.md).**
 `pwsh -NoProfile -File scripts/build/prune.ps1 -WhatIf` previews the
